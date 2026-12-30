@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -15,8 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -37,6 +40,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -986,6 +990,86 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
     }
 
     @Test
+    fun stargateWireframeChevronTrapezoidsMirrorInRtlAndClampTipInsets() {
+        assertTrue(computeStargateWireframeChevronTrapezoids(widthPx = 0f, heightPx = 48f, isRtl = false).isEmpty())
+        assertTrue(computeStargateWireframeChevronTrapezoids(widthPx = 4f, heightPx = 48f, isRtl = true).isEmpty())
+        assertTrue(computeStargateWireframeChevronTrapezoids(widthPx = 72f, heightPx = 2f, isRtl = false).isEmpty())
+        assertTrue(computeStargateWireframeChevronTrapezoids(widthPx = 72f, heightPx = 48f, isRtl = false, count = 0).isEmpty())
+
+        val width = 72f
+        val height = 48f
+        val ltr = computeStargateWireframeChevronTrapezoids(widthPx = width, heightPx = height, isRtl = false)
+        val rtl = computeStargateWireframeChevronTrapezoids(widthPx = width, heightPx = height, isRtl = true)
+
+        assertEquals(7, ltr.size)
+        assertEquals(7, rtl.size)
+        assertEquals(2f, ltr.first().left, 0.01f)
+        assertEquals(width - 2f, ltr.last().right, 0.01f)
+        assertEquals(width - 2f, rtl.first().right, 0.01f)
+        assertEquals(2f, rtl.last().left, 0.01f)
+
+        for (i in ltr.indices) {
+            val lSeg = ltr[i]
+            val rSeg = rtl[i]
+            assertEquals(i, lSeg.logicalIndex)
+            assertEquals(i, rSeg.logicalIndex)
+            assertEquals(lSeg.width, rSeg.width, 0.01f)
+            assertEquals("RTL segment $i must mirror LTR horizontally", width - lSeg.right, rSeg.left, 0.01f)
+            assertTrue("Expected positive trapezoid tip inset for segment $i", lSeg.tipInset > 0f)
+            assertTrue(
+                "Expected trapezoid tip inset (${lSeg.tipInset}) <= 25% of width (${lSeg.width})",
+                lSeg.tipInset <= lSeg.width * 0.25f + 0.001f,
+            )
+            assertTrue(
+                "Expected non-inverted trapezoid top edge for segment $i",
+                lSeg.left + lSeg.tipInset < lSeg.right - lSeg.tipInset,
+            )
+            if (i < ltr.lastIndex) {
+                assertTrue("Expected LTR segment $i to precede ${i + 1}", lSeg.right <= ltr[i + 1].left + 0.01f)
+                assertTrue("Expected RTL segment $i to sit right of ${i + 1}", rSeg.left >= rtl[i + 1].right - 0.01f)
+            }
+        }
+        // Active chevron (index 2) shifts from left half in LTR to right half in RTL.
+        assertTrue("Active LTR chevron must sit in left half", ltr[2].left + ltr[2].width * 0.5f < width * 0.5f)
+        assertTrue("Active RTL chevron must sit in right half", rtl[2].left + rtl[2].width * 0.5f > width * 0.5f)
+
+        // Narrow positive canvas width still clamps tipInset <= 25% of segment width without inverting paths.
+        val narrow = computeStargateWireframeChevronTrapezoids(widthPx = 14f, heightPx = 48f, isRtl = false)
+        assertEquals(7, narrow.size)
+        for (seg in narrow) {
+            assertTrue("Expected positive narrow segment width", seg.width > 0f)
+            assertTrue("Expected positive narrow tip inset", seg.tipInset > 0f)
+            assertTrue("Expected narrow tip inset <= 25% of width", seg.tipInset <= seg.width * 0.25f + 0.001f)
+            assertTrue("Expected non-inverted narrow trapezoid", seg.left + seg.tipInset < seg.right - seg.tipInset)
+        }
+
+        // Compose LayoutWireframePreview in both LTR and RTL without errors.
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("stargate_sg1"),
+                    layout = LayoutPacks.STARGATE,
+                ) {
+                    LayoutWireframePreview(
+                        chrome = NavChrome.STARGATE_COMMAND,
+                        selected = true,
+                        modifier = Modifier
+                            .size(width = 72.dp, height = 48.dp)
+                            .testTag("stargate_wireframe_preview"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_wireframe_preview").assertIsDisplayed()
+
+        composeRule.runOnIdle { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stargate_wireframe_preview").assertIsDisplayed()
+    }
+
+    @Test
     fun materialYouLightModeSingleTokenEditKeepsLightModeAndResolvedBaseTokens() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.setPalette("ink")
@@ -1145,6 +1229,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         val scaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
         val previousScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         var highContrastOverride by mutableStateOf(false)
+        var crtEffectsEnabled by mutableStateOf(true)
         var crtPausedByPowerPolicy by mutableStateOf(false)
 
         try {
@@ -1157,7 +1242,7 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
                 ) {
                     AppearanceStudioLauncherCard(
                         currentPaletteKey = "pipboy_green",
-                        crtEffectsEnabled = true,
+                        crtEffectsEnabled = crtEffectsEnabled,
                         crtPausedByPowerPolicy = crtPausedByPowerPolicy,
                         onOpenStudio = {},
                     )
@@ -1170,35 +1255,147 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             val crtPaused = app.getString(R.string.settings_appearance_badge_crt_paused)
 
             val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtOn", substring = true).assertIsDisplayed()
 
-            // High Contrast suppresses CRT and aligns badge to CRT OFF
+            // High Contrast pauses enabled CRT and aligns badge and subtitle to CRT PAUSED
             highContrastOverride = true
             composeRule.waitForIdle()
             composeRule.onNodeWithText(crtOn).assertDoesNotExist()
-            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtPaused", substring = true).assertIsDisplayed()
 
-            // Power policy pause preserves CRT PAUSED priority over High Contrast
+            // Disabled CRT under High Contrast without power pause remains CRT OFF
+            crtEffectsEnabled = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtPaused).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtOff", substring = true).assertIsDisplayed()
+
+            // Power policy pause preserves CRT PAUSED priority over High Contrast even when CRT is disabled
             crtPausedByPowerPolicy = true
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtPaused", substring = true).assertIsDisplayed()
 
-            // Clearing power policy and High Contrast restores CRT ON
+            // Clearing power policy and High Contrast with CRT enabled restores CRT ON
             crtPausedByPowerPolicy = false
             highContrastOverride = false
+            crtEffectsEnabled = true
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
 
-            // OS reduced motion (ANIMATOR_DURATION_SCALE == 0f) suppresses CRT and aligns badge to CRT OFF
+            // OS reduced motion (ANIMATOR_DURATION_SCALE == 0f) pauses enabled CRT and aligns badge and subtitle to CRT PAUSED
             val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
             resolver.notifyChange(scaleUri, null)
             ShadowLooper.idleMainLooper()
             composeRule.waitForIdle()
             composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtPaused", substring = true).assertIsDisplayed()
+
+            // Disabled CRT under OS reduced motion without power pause remains CRT OFF
+            crtEffectsEnabled = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtPaused).assertDoesNotExist()
             val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtOff", substring = true).assertIsDisplayed()
 
             // Power policy pause preserves CRT PAUSED priority over OS reduced motion
             crtPausedByPowerPolicy = true
             composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("· $crtPaused", substring = true).assertIsDisplayed()
+        } finally {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
+    fun liveDesignPreviewCardShowsCrtPausedForHighContrastReducedMotionAndPowerPolicy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val resolver = app.contentResolver
+        val scaleUri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val previousScale = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        var highContrastOverride by mutableStateOf(false)
+        var crtEffectsEnabled by mutableStateOf(true)
+        var crtPausedByPowerPolicy by mutableStateOf(false)
+
+        try {
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            val pipBoyPalette = Palettes.byKey("pipboy_green")
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = pipBoyPalette,
+                    layout = LayoutPacks.PIP_BOY,
+                    highContrastOverride = highContrastOverride,
+                ) {
+                    LiveDesignPreviewCard(
+                        activeLayout = LayoutPacks.PIP_BOY,
+                        activePalette = pipBoyPalette,
+                        crtEffectsEnabled = crtEffectsEnabled,
+                        glassEffectsEnabled = false,
+                        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val crtOn = app.getString(R.string.settings_appearance_badge_crt_on)
+            val crtOff = app.getString(R.string.settings_appearance_badge_crt_off)
+            val crtPaused = app.getString(R.string.settings_appearance_badge_crt_paused)
+
+            // Enabled CRT with no pauses shows CRT ON
+            val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
+
+            // High Contrast pauses enabled CRT -> CRT PAUSED
+            highContrastOverride = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+
+            // Disabled CRT under High Contrast without power pause -> CRT OFF
+            crtEffectsEnabled = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtPaused).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+
+            // Clearing High Contrast and re-enabling CRT -> CRT ON
+            highContrastOverride = false
+            crtEffectsEnabled = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(crtOn).assertIsDisplayed()
+
+            // OS reduced motion pauses enabled CRT -> CRT PAUSED
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+
+            // Disabled CRT under OS reduced motion without power pause -> CRT OFF
+            crtEffectsEnabled = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtPaused).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+
+            // Restoring normal animator scale with CRT disabled -> CRT OFF
+            val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            resolver.notifyChange(scaleUri, null)
+            ShadowLooper.idleMainLooper()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText(crtOff).assertIsDisplayed()
+
+            // Power policy pause -> CRT PAUSED even when CRT is disabled
+            crtPausedByPowerPolicy = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
             val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
         } finally {
             val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)

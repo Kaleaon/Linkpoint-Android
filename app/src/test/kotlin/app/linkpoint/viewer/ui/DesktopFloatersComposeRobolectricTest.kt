@@ -2280,6 +2280,7 @@ class DesktopFloatersComposeRobolectricTest {
     @Test
     fun rejectedNonPrimaryMousePressOnResizeHandleDoesNotLeakToViewport() {
         var leakedDownCount = 0
+        var focusCount = 0
         var rectChanges = 0
         val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 320, heightDp = 220)
 
@@ -2311,11 +2312,11 @@ class DesktopFloatersComposeRobolectricTest {
                         rect = startRect,
                         viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
                         stackIndex = 1,
-                        isFocused = true,
+                        isFocused = false,
                         shaded = false,
                         canMinimise = true,
                         canClose = true,
-                        onFocus = {},
+                        onFocus = { focusCount += 1 },
                         onRectChange = { rectChanges += 1 },
                         onToggleShade = {},
                         onMinimise = {},
@@ -2340,7 +2341,94 @@ class DesktopFloatersComposeRobolectricTest {
         }
 
         assertEquals("Non-primary press on outer resize rim must not leak unconsumed to viewport", 0, leakedDownCount)
+        assertEquals("Non-primary press on outer resize rim must not focus floater", 0, focusCount)
         assertEquals("Non-primary drag on outer resize rim must not change floater rect", 0, rectChanges)
+    }
+
+    @Test
+    fun shortPrimaryClickOnOuterResizeRimFocusesAndConsumesWithoutLeakingOrResizing() {
+        var leakedDownCount = 0
+        var leakedUpCount = 0
+        var focusCount = 0
+        var rectChanges = 0
+        var transientRectChanges = 0
+        var rectCommits = 0
+        val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 320, heightDp = 220)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    if (!down.isConsumed) {
+                                        leakedDownCount += 1
+                                    }
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        if (event.changes.none { it.pressed }) {
+                                            if (event.changes.any { !it.isConsumed }) {
+                                                leakedUpCount += 1
+                                            }
+                                            break
+                                        }
+                                    }
+                                }
+                            },
+                    )
+                    FloaterWindowFrame(
+                        panelId = "rim_click",
+                        title = "Rim Click",
+                        rect = startRect,
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = false,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = { focusCount += 1 },
+                        onRectChange = { rectChanges += 1 },
+                        onTransientRectChange = { transientRectChanges += 1 },
+                        onRectCommit = { rectCommits += 1 },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("floater_resize_right_rim_click").performMouseInput {
+            moveTo(centerRight - Offset(1f, 0f))
+            press(MouseButton.Primary)
+            release(MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+
+        val focusAfterMouseClick = focusCount
+        assertTrue("Short primary mouse click on outer resize rim must invoke onFocus", focusAfterMouseClick >= 1)
+
+        composeRule.onNodeWithTag("floater_resize_bottom_rim_click").performTouchInput {
+            down(bottomCenter - Offset(0f, 1f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Short touch tap on outer resize rim must invoke onFocus", focusCount > focusAfterMouseClick)
+        assertEquals("Short primary click on outer resize rim must not leak down to viewport", 0, leakedDownCount)
+        assertEquals("Short primary click on outer resize rim must not leak release to viewport", 0, leakedUpCount)
+        assertEquals("Short primary click on outer resize rim must not invoke onRectChange", 0, rectChanges)
+        assertEquals("Short primary click on outer resize rim must not invoke onTransientRectChange", 0, transientRectChanges)
+        assertEquals("Short primary click on outer resize rim must not invoke onRectCommit", 0, rectCommits)
     }
 
     @Test

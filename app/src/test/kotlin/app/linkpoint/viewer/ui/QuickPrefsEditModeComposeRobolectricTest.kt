@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.PrefsKeyRegistry
@@ -54,6 +56,8 @@ import app.linkpoint.viewer.ui.components.resolvePanelHeaderContainerContrastCol
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedContainerPrimaryButtonColors
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -925,6 +929,211 @@ class QuickPrefsEditModeComposeRobolectricTest {
         } finally {
             host.setBatterySaverEnabled(false)
             host.renderBackendStatus.value = initialBackend
+            host.resetQuickPrefsLayoutSettings()
+        }
+    }
+
+    @Test
+    fun catalogRegistersAllElevenPromotedGraphicsAndGovernorControlsUnderGraphicsCategory() {
+        val newlyRegisteredKeys = listOf(
+            "terrain_triplanar_enabled",
+            "volumetric_clouds_enabled",
+            "soft_shadow_pcss_enabled",
+            "anisotropy_level",
+            "effects_budget_tier",
+            "bounce_light_level",
+            "avatar_lod_factor",
+            "avatar_pbr_materials_mode",
+            "avatar_draw_distance_meters",
+            "max_attachments_per_avatar",
+            "governor_degradation_priority",
+        )
+        for (key in newlyRegisteredKeys) {
+            val entry = QuickPrefsCatalog.findByPrefKey(key)
+            assertNotNull("Expected QuickPrefsCatalog to register '$key'", entry)
+            assertEquals(
+                "Expected '$key' to resolve under GRAPHICS_PHOTOTOOLS",
+                SettingsCategory.GRAPHICS_PHOTOTOOLS,
+                entry!!.category,
+            )
+        }
+
+        val avatarLod = QuickPrefsCatalog.findByPrefKey("avatar_lod_factor")?.control
+            as? QuickPrefsControlSpec.Slider
+        assertNotNull(avatarLod)
+        assertEquals("Match World", avatarLod!!.valueFormatter(AVATAR_LOD_SLIDER_MIN, Locale.US))
+        assertEquals("1.50x", avatarLod.valueFormatter(1.5f, Locale.US))
+
+        val avatarDraw = QuickPrefsCatalog.findByPrefKey("avatar_draw_distance_meters")?.control
+            as? QuickPrefsControlSpec.Slider
+        assertNotNull(avatarDraw)
+        assertEquals("Match World", avatarDraw!!.valueFormatter(AVATAR_DRAW_DISTANCE_SLIDER_MIN, Locale.US))
+        assertEquals("128 m", avatarDraw.valueFormatter(128f, Locale.US))
+
+        val maxAttach = QuickPrefsCatalog.findByPrefKey("max_attachments_per_avatar")?.control
+            as? QuickPrefsControlSpec.Slider
+        assertNotNull(maxAttach)
+        assertEquals("Auto", maxAttach!!.valueFormatter(MAX_ATTACHMENTS_SLIDER_MIN, Locale.US))
+        assertEquals("Unlimited", maxAttach.valueFormatter(MAX_ATTACHMENTS_SLIDER_MAX, Locale.US))
+        assertEquals("24", maxAttach.valueFormatter(24f, Locale.US))
+    }
+
+    @Test
+    fun pinnedPromotedControlsRespectOpenGlEsGatingAndUpdateHostStateOnFilament() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialBackend = host.renderBackendStatus.value
+        val initialDeviceTier = host._deviceTier.value
+        try {
+            host._deviceTier.value = DeviceTier.HIGH_END
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                activeFilamentApi = FilamentBackendApi.VULKAN,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+                vulkanCapability = VulkanCapabilityInfo(
+                    supported = true,
+                    major = 1,
+                    minor = 2,
+                    patch = 0,
+                    hardwareLevel = 1,
+                    sdkInt = 33,
+                ),
+            )
+            host.setBatterySaverEnabled(false)
+            host.setShadowDetail(2)
+            host.setTerrainTriplanarEnabled(false)
+            host.setVolumetricCloudsEnabled(false)
+            host.setSoftShadowPcssEnabled(false)
+            host.setAnisotropyLevel(4f)
+            host.setEffectsBudgetTier(EffectsBudgetTier.MEDIUM)
+            host.setBounceLightLevel(0)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.MATCH_WORLD)
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.BALANCED)
+            host.updateQuickPrefsLayoutSettings {
+                QuickPrefsLayoutSettings.DEFAULT.copy(
+                    pinnedControls = listOf(
+                        QuickPrefsPinnedControl(id = "pin_triplanar", prefKey = "terrain_triplanar_enabled"),
+                        QuickPrefsPinnedControl(id = "pin_clouds", prefKey = "volumetric_clouds_enabled"),
+                        QuickPrefsPinnedControl(id = "pin_pcss", prefKey = "soft_shadow_pcss_enabled"),
+                        QuickPrefsPinnedControl(id = "pin_aniso", prefKey = "anisotropy_level"),
+                        QuickPrefsPinnedControl(id = "pin_effects", prefKey = "effects_budget_tier"),
+                        QuickPrefsPinnedControl(id = "pin_bounce", prefKey = "bounce_light_level"),
+                        QuickPrefsPinnedControl(id = "pin_avatar_pbr", prefKey = "avatar_pbr_materials_mode"),
+                        QuickPrefsPinnedControl(id = "pin_gov", prefKey = "governor_degradation_priority"),
+                    ),
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    QuickPrefsDrawer(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Toggle and select controls on Filament -> updates ViewerHost live.
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_terrain_triplanar_enabled")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_volumetric_clouds_enabled")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_soft_shadow_pcss_enabled")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_anisotropy_level").performScrollTo()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_anisotropy_level_8x")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_effects_budget_tier").performScrollTo()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_effects_budget_tier_ultra")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_bounce_light_level").performScrollTo()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_bounce_light_level_2")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode").performScrollTo()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_avatar_pbr_materials_mode_base_color_only")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_governor_degradation_priority").performScrollTo()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_governor_degradation_priority_protect_avatars")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(host.terrainTriplanarEnabled.value)
+            assertTrue(host.volumetricCloudsEnabled.value)
+            assertTrue(host.softShadowPcssEnabled.value)
+            assertEquals(8f, host.anisotropyLevel.value, 0.01f)
+            assertEquals(EffectsBudgetTier.ULTRA, host.effectsBudgetTier.value)
+            assertEquals(2, host.bounceLightLevel.value)
+            assertEquals(AvatarPbrMaterialsMode.BASE_COLOR_ONLY, host.avatarPbrMaterialsMode.value)
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
+
+            // Switch to OpenGL ES 3.0 -> Filament-only controls lock off/disabled without mutating prefs.
+            composeRule.runOnUiThread {
+                host.renderBackendStatus.value = RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_volumetric_clouds_enabled")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("Filament only", substring = true)
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_soft_shadow_pcss_enabled")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertIsOff()
+                .assertTextContains("Filament only", substring = true)
+
+            // Under Battery Saver, segmented anisotropy choice also locks disabled without mutating prefs.
+            composeRule.runOnUiThread {
+                host.setBatterySaverEnabled(true)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_anisotropy_level").performScrollTo()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_anisotropy_level_8x")
+                .performScrollTo()
+                .assertIsNotEnabled()
+
+            assertTrue(host.volumetricCloudsEnabled.value)
+            assertTrue(host.softShadowPcssEnabled.value)
+            assertEquals(8f, host.anisotropyLevel.value, 0.01f)
+        } finally {
+            host._deviceTier.value = initialDeviceTier
+            host.renderBackendStatus.value = initialBackend
+            host.setBatterySaverEnabled(false)
+            host.setShadowDetail(1)
+            host.setTerrainTriplanarEnabled(false)
+            host.setVolumetricCloudsEnabled(false)
+            host.setSoftShadowPcssEnabled(false)
+            host.setAnisotropyLevel(RenderSettingBounds.DEFAULT_ANISOTROPY_LEVEL)
+            host.setEffectsBudgetTier(EffectsBudgetTier.DEFAULT)
+            host.setBounceLightLevel(0)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.DEFAULT)
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.BALANCED)
             host.resetQuickPrefsLayoutSettings()
         }
     }

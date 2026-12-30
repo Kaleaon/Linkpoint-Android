@@ -39,6 +39,9 @@ import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.addHudToolbarButton
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudToolbarActionIds
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.HudToolbarDockEdge
@@ -684,6 +687,72 @@ class WorldHudPaneAwareFramingComposeRobolectricTest {
                 }
             }
         } finally {
+            host.resetHudToolbarLayoutSettings()
+        }
+    }
+
+    @Test
+    fun customPlacedTopEssentialsDoesNotOverlapActiveSideToolbarRailsOrClipViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val viewportWidthDp = 412.dp
+        val viewportHeightDp = 915.dp
+
+        try {
+            host.resetHudToolbarLayoutSettings()
+            host.resetHud2dClusterPositions(Hud2dLayoutOrientation.PORTRAIT)
+            host.resetHud2dClusterPositions(Hud2dLayoutOrientation.LANDSCAPE)
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.LEFT, HudToolbarDisplayMode.ICONS_AND_LABELS)
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.RIGHT, HudToolbarDisplayMode.ICONS_ONLY)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_INVENTORY)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_WORLD_MAP)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_FRIENDS)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_MINI_MAP)
+            host.setHud2dClusterPosition(
+                Hud2dClusterId.TOP_ESSENTIALS,
+                Hud2dClusterPosition(0f, 0f),
+                Hud2dLayoutOrientation.PORTRAIT,
+            )
+
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                        WorldScreenHudTestHost(host = host, selection = selection)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val leftRail = composeRule.onNodeWithTag("world_toolbar_rail_left").getUnclippedBoundsInRoot()
+            val rightRail = composeRule.onNodeWithTag("world_toolbar_rail_right").getUnclippedBoundsInRoot()
+            val topEssentials = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            fun DpRect.overlapsRect(other: DpRect): Boolean = left < other.right - 1.dp &&
+                right > other.left + 1.dp &&
+                top < other.bottom - 1.dp &&
+                bottom > other.top + 1.dp
+
+            assertTrue("LEFT rail must not overlap RIGHT rail", !leftRail.overlapsRect(rightRail))
+            assertTrue(
+                "Custom-placed TOP_ESSENTIALS ($topEssentials) must not overlap LEFT rail ($leftRail)",
+                !topEssentials.overlapsRect(leftRail),
+            )
+            assertTrue(
+                "Custom-placed TOP_ESSENTIALS ($topEssentials) must not overlap RIGHT rail ($rightRail)",
+                !topEssentials.overlapsRect(rightRail),
+            )
+            assertInsideBounds(
+                label = "Custom-placed TOP_ESSENTIALS",
+                child = topEssentials,
+                container = DpRect(left = 0.dp, top = 0.dp, right = viewportWidthDp, bottom = viewportHeightDp),
+            )
+        } finally {
+            host.resetHud2dClusterPositions(Hud2dLayoutOrientation.PORTRAIT)
+            host.resetHud2dClusterPositions(Hud2dLayoutOrientation.LANDSCAPE)
             host.resetHudToolbarLayoutSettings()
         }
     }

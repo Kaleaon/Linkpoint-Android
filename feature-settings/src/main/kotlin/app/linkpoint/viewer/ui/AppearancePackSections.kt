@@ -39,6 +39,7 @@ import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -186,7 +187,7 @@ fun FeaturedDesignCombosStrip(
                                 Box(
                                     modifier = Modifier
                                         .size(10.dp)
-                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .clip(LocalLinkpointLook.current.badgeShape)
                                         .background(swatch)
                                         .themedBorder(color = cs.outlineVariant, width = 0.5.dp, shape = MaterialTheme.shapes.extraSmall),
                                 )
@@ -461,7 +462,7 @@ fun AppearanceColourPackSection(
                         Box(
                             modifier = Modifier
                                 .size(14.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
+                                .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
                                 .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = MaterialTheme.shapes.extraSmall),
                         )

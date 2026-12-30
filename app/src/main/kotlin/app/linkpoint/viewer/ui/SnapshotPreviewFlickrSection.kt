@@ -52,13 +52,13 @@ import app.linkpoint.core.net.FlickrSnapshotClient
 import app.linkpoint.core.net.FlickrUnauthorizedException
 import app.linkpoint.core.net.FlickrUploadRequest
 import app.linkpoint.core.net.FlickrUploadResult
+import app.linkpoint.core.net.Http
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.FlickrOAuthCallbackBus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.FlickrAccountStore
 import app.linkpoint.viewer.data.SavedFlickrAccount
-import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -122,18 +122,15 @@ internal interface SnapshotFlickrBridge {
 
 internal val LocalSnapshotFlickrBridge = staticCompositionLocalOf<SnapshotFlickrBridge?> { null }
 
-internal object ProductionFlickrHttpHolder {
-    val http: OkHttpViewerHttp by lazy {
-        OkHttpViewerHttp(endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
-    }
-}
-
-private fun defaultFlickrBridge(context: android.content.Context): SnapshotFlickrBridge = object : SnapshotFlickrBridge {
+private fun defaultFlickrBridge(
+    context: android.content.Context,
+    http: Http,
+): SnapshotFlickrBridge = object : SnapshotFlickrBridge {
     override suspend fun requestToken(
         consumer: FlickrConsumerCredentials,
         callbackUri: String,
     ): FlickrRequestToken = FlickrSnapshotClient.requestToken(
-        http = ProductionFlickrHttpHolder.http,
+        http = http,
         consumer = consumer,
         callbackUri = callbackUri,
         endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
@@ -145,7 +142,7 @@ private fun defaultFlickrBridge(context: android.content.Context): SnapshotFlick
         requestTokenSecret: String,
         verifier: String,
     ): FlickrOAuthToken = FlickrSnapshotClient.exchangeAccessToken(
-        http = ProductionFlickrHttpHolder.http,
+        http = http,
         consumer = consumer,
         requestToken = requestToken,
         requestTokenSecret = requestTokenSecret,
@@ -159,7 +156,7 @@ private fun defaultFlickrBridge(context: android.content.Context): SnapshotFlick
         photoBytes: ByteArray,
         request: FlickrUploadRequest,
     ): FlickrUploadResult = FlickrSnapshotClient.uploadPhoto(
-        http = ProductionFlickrHttpHolder.http,
+        http = http,
         consumer = consumer,
         token = token,
         photoBytes = photoBytes,
@@ -226,7 +223,7 @@ internal fun SnapshotPreviewFlickrSection(
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val bridgeOverride = LocalSnapshotFlickrBridge.current
-    val bridge = remember(bridgeOverride, ctx) { bridgeOverride ?: defaultFlickrBridge(ctx) }
+    val bridge = remember(bridgeOverride, ctx, host) { bridgeOverride ?: defaultFlickrBridge(ctx, host.publicHttp) }
 
     var linkedAccount by remember(host.prefs) {
         mutableStateOf<SavedFlickrAccount?>(FlickrAccountStore.loadAccount(host.prefs))

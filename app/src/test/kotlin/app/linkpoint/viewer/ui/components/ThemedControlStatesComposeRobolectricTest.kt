@@ -3421,6 +3421,181 @@ class ThemedControlStatesComposeRobolectricTest {
     }
 
     @Test
+    fun themedAudioModifiersEmitAudioHoverPressOverlaysAndSuppressWhenDisabled() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var clickCount = 0
+        var selected by mutableStateOf(false)
+        var toggled by mutableStateOf(false)
+        var disabledClickCount = 0
+        var disabledSelectCount = 0
+        var disabledToggleCount = 0
+
+        val clickInteraction = MutableInteractionSource()
+        val selectInteraction = MutableInteractionSource()
+        val toggleInteraction = MutableInteractionSource()
+        val disabledClickInteraction = MutableInteractionSource()
+        val disabledSelectInteraction = MutableInteractionSource()
+        val disabledToggleInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sound -> capturedSounds += sound }) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioClickable(
+                                    interactionSource = clickInteraction,
+                                    role = Role.Button,
+                                    onClick = { clickCount++ },
+                                )
+                                .testTag("themed_audio_click_enabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioClickable(
+                                    enabled = false,
+                                    interactionSource = disabledClickInteraction,
+                                    role = Role.Button,
+                                    onClick = { disabledClickCount++ },
+                                )
+                                .testTag("themed_audio_click_disabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioSelectable(
+                                    selected = selected,
+                                    interactionSource = selectInteraction,
+                                    role = Role.Tab,
+                                    onClick = { selected = !selected },
+                                )
+                                .testTag("themed_audio_select_enabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioSelectable(
+                                    selected = false,
+                                    enabled = false,
+                                    interactionSource = disabledSelectInteraction,
+                                    role = Role.Tab,
+                                    onClick = { disabledSelectCount++ },
+                                )
+                                .testTag("themed_audio_select_disabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioToggleable(
+                                    value = toggled,
+                                    interactionSource = toggleInteraction,
+                                    role = Role.Switch,
+                                    onValueChange = { toggled = it },
+                                )
+                                .testTag("themed_audio_toggle_enabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioToggleable(
+                                    value = false,
+                                    enabled = false,
+                                    interactionSource = disabledToggleInteraction,
+                                    role = Role.Switch,
+                                    onValueChange = { disabledToggleCount++ },
+                                )
+                                .testTag("themed_audio_toggle_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val enabledCases = listOf(
+            "themed_audio_click_enabled" to clickInteraction,
+            "themed_audio_select_enabled" to selectInteraction,
+            "themed_audio_toggle_enabled" to toggleInteraction,
+        )
+        val disabledCases = listOf(
+            "themed_audio_click_disabled" to disabledClickInteraction,
+            "themed_audio_select_disabled" to disabledSelectInteraction,
+            "themed_audio_toggle_disabled" to disabledToggleInteraction,
+        )
+
+        for ((tag, interaction) in enabledCases) {
+            assertTrue("$tag must attach HoverableElement", hasHoverableElement(tag))
+            assertEquals("$tag must attach PointerIcon.Hand", listOf(PointerIcon.Hand), collectPointerHoverIcons(tag))
+            assertTrue("$tag must have no resting overlay", collectInteractiveOverlayDraws(tag).isEmpty())
+
+            val hover = HoverInteraction.Enter()
+            scope.launch { interaction.emit(hover) }
+            composeRule.waitForIdle()
+            assertEquals("$tag must draw interactive overlay on hover", 1, collectInteractiveOverlayDraws(tag).size)
+
+            val press = PressInteraction.Press(Offset.Zero)
+            scope.launch { interaction.emit(press) }
+            composeRule.waitForIdle()
+            assertEquals("$tag must draw interactive overlay on press", 1, collectInteractiveOverlayDraws(tag).size)
+
+            scope.launch {
+                interaction.emit(PressInteraction.Release(press))
+                interaction.emit(HoverInteraction.Exit(hover))
+            }
+            composeRule.waitForIdle()
+            assertTrue("$tag must clear overlay on release/exit", collectInteractiveOverlayDraws(tag).isEmpty())
+        }
+
+        for ((tag, interaction) in disabledCases) {
+            assertFalse("$tag must not attach HoverableElement", hasHoverableElement(tag))
+            assertTrue("$tag must not attach PointerIcon.Hand", collectPointerHoverIcons(tag).isEmpty())
+            val hover = HoverInteraction.Enter()
+            scope.launch { interaction.emit(hover) }
+            composeRule.waitForIdle()
+            assertTrue("$tag must remain inert on hover", collectInteractiveOverlayDraws(tag).isEmpty())
+            scope.launch { interaction.emit(HoverInteraction.Exit(hover)) }
+            composeRule.waitForIdle()
+        }
+
+        // Enabled clicks emit expected UI audio cues.
+        val _ = composeRule.onNodeWithTag("themed_audio_click_enabled").performClick()
+        val _ = composeRule.onNodeWithTag("themed_audio_select_enabled").performClick()
+        val _ = composeRule.onNodeWithTag("themed_audio_toggle_enabled").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, clickCount)
+        assertTrue(selected)
+        assertTrue(toggled)
+        assertEquals(
+            listOf(
+                UiInteractionSound.BUTTON_TAP,
+                UiInteractionSound.SELECTION_TICK,
+                UiInteractionSound.TOGGLE_ON,
+            ),
+            capturedSounds,
+        )
+
+        // Disabled nodes must not emit audio or invoke callbacks.
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("themed_audio_click_disabled").assertIsNotEnabled().performClick()
+        val _ = composeRule.onNodeWithTag("themed_audio_select_disabled").assertIsNotEnabled().performClick()
+        val _ = composeRule.onNodeWithTag("themed_audio_toggle_disabled").assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, disabledClickCount)
+        assertEquals(0, disabledSelectCount)
+        assertEquals(0, disabledToggleCount)
+        assertTrue("Disabled themedAudio* controls must not emit audio cues", capturedSounds.isEmpty())
+    }
+
+    @Test
     fun activeAssistChipResolvesActiveColorsAndBordersAcrossSurfaceTreatments() {
         val cases = listOf(
             "winamp_classic" to "winamp",

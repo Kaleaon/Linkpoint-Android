@@ -15,6 +15,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_VIRTUAL_SCENE_NODE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
@@ -1068,12 +1069,28 @@ internal class WorldRendererAvatarEffectsDelegate(
                     obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
                         ?.let { meshes.peek(it.assetId)?.faces }
                 },
+                deviceTier = deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+                budgetTier = currentBudget.tier,
             )
             syncParcelOverlay()
         }
     }
 
-    fun clearParcelOverlayRenderables() {
+    fun resetParcelOverlaySyncState() {
+        with(host) {
+            lastParcelOverlayVersion = -1
+            lastParcelTerrainVersion = -1
+            lastParcelShowPropertyLines = false
+            lastParcelShowLandOwners = false
+            lastParcelBanLineMode = BanLineMode.HIDE
+            lastParcelAvatarCellX = -1
+            lastParcelAvatarCellY = -1
+        }
+    }
+
+    fun clearParcelOverlayRenderables(resetSyncState: Boolean = false) {
         with(host) {
             for (ent in parcelOverlayEntities) {
                 scene.remove(ent)
@@ -1086,6 +1103,9 @@ internal class WorldRendererAvatarEffectsDelegate(
             }
             parcelOverlayFaces.clear()
             parcelOverlayGeometryBytes = 0L
+            if (resetSyncState) {
+                resetParcelOverlaySyncState()
+            }
         }
     }
 
@@ -1103,14 +1123,7 @@ internal class WorldRendererAvatarEffectsDelegate(
 
             if (!effectivePropertyLines && !effectiveLandOwners && effectiveBanMode == BanLineMode.HIDE) {
                 if (parcelOverlayEntities.isNotEmpty() || lastParcelOverlayVersion != -1) {
-                    clearParcelOverlayRenderables()
-                    lastParcelOverlayVersion = -1
-                    lastParcelTerrainVersion = -1
-                    lastParcelShowPropertyLines = false
-                    lastParcelShowLandOwners = false
-                    lastParcelBanLineMode = BanLineMode.HIDE
-                    lastParcelAvatarCellX = -1
-                    lastParcelAvatarCellY = -1
+                    clearParcelOverlayRenderables(resetSyncState = true)
                 }
                 return
             }
@@ -1377,6 +1390,8 @@ internal class WorldRendererAvatarEffectsDelegate(
         shouldSyncNow: Boolean,
         regionHandle: Long = host.session.region.value?.handle ?: 0L,
         nowNanos: Long = host.session.scene.currentTimeNanos(),
+        effectsBudget: ResolvedEffectsBudget = host.resolveEffectsBudget(),
+        maxWorldLocalLights: Int = effectsBudget.maxFilamentLocalLights,
     ) {
         with(host) {
             if (regionHandle != lastLightRegionHandle) {
@@ -1403,7 +1418,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 }
                 return
             }
-            val effectsBudget = resolveEffectsBudget()
+            val effectiveMaxWorldLocalLights = maxWorldLocalLights.coerceIn(0, effectsBudget.maxFilamentLocalLights)
             val gpuOverloaded = framePacing.isGpuOverloaded
             val powerLoadPolicy = currentPowerLoadPolicy()
             val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || gpuOverloaded || effectiveBatterySaver) {
@@ -1480,7 +1495,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     targetX = lookX,
                     targetY = lookY,
                     targetZ = lookZ,
-                    maxLocalLights = effectsBudget.maxFilamentLocalLights,
+                    maxLocalLights = effectiveMaxWorldLocalLights,
                     maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
                     allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
                     effectiveSpotShadowDetail = effectiveSpotShadowDetail,
@@ -1527,7 +1542,7 @@ internal class WorldRendererAvatarEffectsDelegate(
             LocalLightBudgeter.selectTopLightsInto(
                 candidates = candidates,
                 cameraPos = cam,
-                maxLights = effectsBudget.maxFilamentLocalLights,
+                maxLights = effectiveMaxWorldLocalLights,
                 maxRangeMeters = effectsBudget.maxLightRangeMeters,
                 out = budgetedCandidates,
                 scratch = lightBudgetScratch,
@@ -1820,7 +1835,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 targetX = lookX,
                 targetY = lookY,
                 targetZ = lookZ,
-                maxLocalLights = effectsBudget.maxFilamentLocalLights,
+                maxLocalLights = effectiveMaxWorldLocalLights,
                 maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
                 allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
                 effectiveSpotShadowDetail = effectiveSpotShadowDetail,

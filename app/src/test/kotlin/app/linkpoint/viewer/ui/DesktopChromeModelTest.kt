@@ -1142,6 +1142,90 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun resolveNextDesktopFloaterToFocusMatchesCanonicalFocusOnDefaultStateStackIndexTie() {
+        val defaultState = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+
+        // Default-open floaters (radar, chat, friends) all start at stackIndex = 0;
+        // canonical focus resolves to the last tied floater ("friends").
+        assertEquals("friends", resolveFocusedDesktopFloaterId(defaultState))
+
+        // Forward cycling wraps from friends -> radar; reverse cycling steps friends -> chat.
+        assertEquals(
+            "radar",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = null, reverse = false),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = null, reverse = true),
+        )
+
+        // Closed or unknown focusedFloaterId falls back to the same canonical focus ("friends").
+        assertEquals(
+            "radar",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "inventory", reverse = false),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "unknown", reverse = true),
+        )
+
+        // Explicit open non-minimized focusedFloaterId still cycles relative to that ID.
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "radar", reverse = false),
+        )
+        assertEquals(
+            "friends",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "radar", reverse = true),
+        )
+    }
+
+    @Test
+    fun resolveNextDesktopFloaterToFocusBreaksSecondaryInventoryStackIndexTiesForLastVisibleFloater() {
+        val base = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+        val closed = base.panels.mapValues { (id, panel) ->
+            if (id == "world_3d") panel else panel.copy(open = false, minimised = false, stackIndex = 0)
+        }
+        val baseInv = closed.getValue("inventory")
+        // Secondary inventory floaters share the highest stackIndex = 4; inventory#4 is last in
+        // resolveDesktopFloaterDefinitions order (chat, inventory, inventory#2, inventory#4),
+        // while minimized inventory#3 at stackIndex = 4 is ignored.
+        val state = base.copy(
+            panels = closed +
+                ("chat" to closed.getValue("chat").copy(open = true, minimised = false, stackIndex = 1)) +
+                ("inventory" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#4" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#2" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#3" to baseInv.copy(open = true, minimised = true, stackIndex = 4)),
+        )
+
+        assertEquals("inventory#4", resolveFocusedDesktopFloaterId(state))
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = false),
+        )
+        assertEquals(
+            "inventory#2",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = true),
+        )
+        // Minimized focusedFloaterId also falls back to inventory#4.
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#3", reverse = false),
+        )
+        assertEquals(
+            "inventory#2",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#3", reverse = true),
+        )
+    }
+
+    @Test
     fun persistentSidePaneModePreviousReversesNextOrder() {
         assertEquals(PersistentSidePaneMode.MAP, PersistentSidePaneMode.BOTH.previous())
         assertEquals(PersistentSidePaneMode.BOTH, PersistentSidePaneMode.RADAR.previous())

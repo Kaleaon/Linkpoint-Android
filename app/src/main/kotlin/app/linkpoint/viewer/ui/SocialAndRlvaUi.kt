@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
+import java.util.Locale
 import java.util.UUID
 
 /** Tab destinations inside the unified RLVa Safety Hub. */
@@ -101,63 +103,102 @@ private fun rlvaCategorySummary(category: RlvaCommandCategory): String = when (c
     RlvaCommandCategory.WORLD_AND_ENVIRONMENT -> stringResource(R.string.social_rlva_cat_world_environment_desc)
 }
 
-@Composable
-private fun rlvaRestrictionDescription(behaviour: String): String = when (behaviour.lowercase()) {
-    "unsit" -> stringResource(R.string.social_rlva_desc_unsit)
-    "sit" -> stringResource(R.string.social_rlva_desc_sit)
-    "sitground" -> stringResource(R.string.social_rlva_desc_sitground)
-    "fly" -> stringResource(R.string.social_rlva_desc_fly)
-    "alwaysrun" -> stringResource(R.string.social_rlva_desc_alwaysrun)
-    "temprun" -> stringResource(R.string.social_rlva_desc_temprun)
-    "standtp" -> stringResource(R.string.social_rlva_desc_standtp)
-    "sittp" -> stringResource(R.string.social_rlva_desc_sittp)
-    "tplure" -> stringResource(R.string.social_rlva_desc_tplure)
-    "tplm" -> stringResource(R.string.social_rlva_desc_tplm)
-    "tploc" -> stringResource(R.string.social_rlva_desc_tploc)
-    "showworldmap" -> stringResource(R.string.social_rlva_desc_showworldmap)
-    "showminimap" -> stringResource(R.string.social_rlva_desc_showminimap)
-    "showloc" -> stringResource(R.string.social_rlva_desc_showloc)
-    "showinv" -> stringResource(R.string.social_rlva_desc_showinv)
-    "viewtexture" -> stringResource(R.string.social_rlva_desc_viewtexture)
-    "detach" -> stringResource(R.string.social_rlva_desc_detach)
-    "remattach" -> stringResource(R.string.social_rlva_desc_remattach)
-    "addattach" -> stringResource(R.string.social_rlva_desc_addattach)
-    "remoutfit" -> stringResource(R.string.social_rlva_desc_remoutfit)
-    "addoutfit" -> stringResource(R.string.social_rlva_desc_addoutfit)
-    "share" -> stringResource(R.string.social_rlva_desc_share)
-    "viewnote" -> stringResource(R.string.social_rlva_desc_viewnote)
-    "viewscript" -> stringResource(R.string.social_rlva_desc_viewscript)
-    "sendchat" -> stringResource(R.string.social_rlva_desc_sendchat)
-    "recvchat" -> stringResource(R.string.social_rlva_desc_recvchat)
-    "emote" -> stringResource(R.string.social_rlva_desc_emote)
-    "recvemote" -> stringResource(R.string.social_rlva_desc_recvemote)
-    "chatshout" -> stringResource(R.string.social_rlva_desc_chatshout)
-    "chatnormal" -> stringResource(R.string.social_rlva_desc_chatnormal)
-    "chatwhisper" -> stringResource(R.string.social_rlva_desc_chatwhisper)
-    "redirchat" -> stringResource(R.string.social_rlva_desc_redirchat)
-    "rediremote" -> stringResource(R.string.social_rlva_desc_rediremote)
-    "sendchannel", "sendchannel_except" -> stringResource(R.string.social_rlva_desc_sendchannel)
-    "sendgesture" -> stringResource(R.string.social_rlva_desc_sendgesture)
-    "sendim" -> stringResource(R.string.social_rlva_desc_sendim)
-    "recvim" -> stringResource(R.string.social_rlva_desc_recvim)
-    "shownames" -> stringResource(R.string.social_rlva_desc_shownames)
-    "shownametags" -> stringResource(R.string.social_rlva_desc_shownametags)
-    "shownearby" -> stringResource(R.string.social_rlva_desc_shownearby)
-    "showhovertext" -> stringResource(R.string.social_rlva_desc_showhovertext)
-    "showhovertextall" -> stringResource(R.string.social_rlva_desc_showhovertextall)
-    "showhovertextworld" -> stringResource(R.string.social_rlva_desc_showhovertextworld)
-    "showhovertexthud" -> stringResource(R.string.social_rlva_desc_showhovertexthud)
-    "camunlock" -> stringResource(R.string.social_rlva_desc_camunlock)
-    "camdistmin", "camdistmax", "camzoommin", "camzoommax" -> stringResource(R.string.social_rlva_desc_camdist)
-    "setsphere" -> stringResource(R.string.social_rlva_desc_setsphere)
-    "setenv" -> stringResource(R.string.social_rlva_desc_setenv)
-    "setgroup" -> stringResource(R.string.social_rlva_desc_setgroup)
-    "rez" -> stringResource(R.string.social_rlva_desc_rez)
-    "fartouch" -> stringResource(R.string.social_rlva_desc_fartouch)
-    "showhud" -> stringResource(R.string.social_rlva_desc_showhud)
-    "touchhud", "touchall" -> stringResource(R.string.social_rlva_desc_touchhud)
-    else -> stringResource(R.string.social_rlva_desc_generic)
+@StringRes
+internal fun rlvaRestrictionDescriptionRes(behaviour: String): Int = when (
+    behaviour.trim().lowercase(Locale.ROOT).removeSuffix("_sec")
+) {
+    "unsit" -> R.string.social_rlva_desc_unsit
+    "sit" -> R.string.social_rlva_desc_sit
+    "sitground" -> R.string.social_rlva_desc_sitground
+    "fly" -> R.string.social_rlva_desc_fly
+    "alwaysrun" -> R.string.social_rlva_desc_alwaysrun
+    "temprun" -> R.string.social_rlva_desc_temprun
+    "standtp" -> R.string.social_rlva_desc_standtp
+    "sittp" -> R.string.social_rlva_desc_sittp
+    "tplure" -> R.string.social_rlva_desc_tplure
+    "accepttp" -> R.string.social_rlva_desc_accepttp
+    "tprequest" -> R.string.social_rlva_desc_tprequest
+    "accepttprequest" -> R.string.social_rlva_desc_accepttprequest
+    "tplm" -> R.string.social_rlva_desc_tplm
+    "tploc" -> R.string.social_rlva_desc_tploc
+    "showworldmap" -> R.string.social_rlva_desc_showworldmap
+    "showminimap" -> R.string.social_rlva_desc_showminimap
+    "showloc" -> R.string.social_rlva_desc_showloc
+    "showinv" -> R.string.social_rlva_desc_showinv
+    "viewtexture" -> R.string.social_rlva_desc_viewtexture
+    "detach" -> R.string.social_rlva_desc_detach
+    "remattach" -> R.string.social_rlva_desc_remattach
+    "addattach" -> R.string.social_rlva_desc_addattach
+    "remoutfit" -> R.string.social_rlva_desc_remoutfit
+    "addoutfit" -> R.string.social_rlva_desc_addoutfit
+    "defaultwear" -> R.string.social_rlva_desc_defaultwear
+    "sharedwear" -> R.string.social_rlva_desc_sharedwear
+    "sharedunwear" -> R.string.social_rlva_desc_sharedunwear
+    "unsharedwear" -> R.string.social_rlva_desc_unsharedwear
+    "unsharedunwear" -> R.string.social_rlva_desc_unsharedunwear
+    "share" -> R.string.social_rlva_desc_share
+    "viewnote" -> R.string.social_rlva_desc_viewnote
+    "viewscript" -> R.string.social_rlva_desc_viewscript
+    "sendchat" -> R.string.social_rlva_desc_sendchat
+    "recvchat" -> R.string.social_rlva_desc_recvchat
+    "recvchatfrom" -> R.string.social_rlva_desc_recvchatfrom
+    "emote" -> R.string.social_rlva_desc_emote
+    "recvemote" -> R.string.social_rlva_desc_recvemote
+    "recvemotefrom" -> R.string.social_rlva_desc_recvemotefrom
+    "chatshout" -> R.string.social_rlva_desc_chatshout
+    "chatnormal" -> R.string.social_rlva_desc_chatnormal
+    "chatwhisper" -> R.string.social_rlva_desc_chatwhisper
+    "redirchat" -> R.string.social_rlva_desc_redirchat
+    "rediremote" -> R.string.social_rlva_desc_rediremote
+    "sendchannel", "sendchannel_except" -> R.string.social_rlva_desc_sendchannel
+    "sendgesture" -> R.string.social_rlva_desc_sendgesture
+    "sendim" -> R.string.social_rlva_desc_sendim
+    "sendimto" -> R.string.social_rlva_desc_sendimto
+    "recvim" -> R.string.social_rlva_desc_recvim
+    "recvimfrom" -> R.string.social_rlva_desc_recvimfrom
+    "startim" -> R.string.social_rlva_desc_startim
+    "startimto" -> R.string.social_rlva_desc_startimto
+    "shownames" -> R.string.social_rlva_desc_shownames
+    "shownametags" -> R.string.social_rlva_desc_shownametags
+    "shownearby" -> R.string.social_rlva_desc_shownearby
+    "showhovertext" -> R.string.social_rlva_desc_showhovertext
+    "showhovertextall" -> R.string.social_rlva_desc_showhovertextall
+    "showhovertextworld" -> R.string.social_rlva_desc_showhovertextworld
+    "showhovertexthud" -> R.string.social_rlva_desc_showhovertexthud
+    "camunlock" -> R.string.social_rlva_desc_camunlock
+    "camdistmin", "camdistmax", "camzoommin", "camzoommax" -> R.string.social_rlva_desc_camdist
+    "camavdist" -> R.string.social_rlva_desc_camavdist
+    "camtextures" -> R.string.social_rlva_desc_camtextures
+    "setcam" -> R.string.social_rlva_desc_setcam
+    "setcam_distmin", "setcam_distmax" -> R.string.social_rlva_desc_setcam_dist
+    "setcam_fovmin", "setcam_fovmax" -> R.string.social_rlva_desc_setcam_fov
+    "setcam_unlock" -> R.string.social_rlva_desc_setcam_unlock
+    "setsphere" -> R.string.social_rlva_desc_setsphere
+    "setenv" -> R.string.social_rlva_desc_setenv
+    "setgroup" -> R.string.social_rlva_desc_setgroup
+    "permissive" -> R.string.social_rlva_desc_permissive
+    "rez" -> R.string.social_rlva_desc_rez
+    "interact" -> R.string.social_rlva_desc_interact
+    "pay" -> R.string.social_rlva_desc_pay
+    "buy" -> R.string.social_rlva_desc_buy
+    "edit" -> R.string.social_rlva_desc_edit
+    "editobj" -> R.string.social_rlva_desc_editobj
+    "editworld" -> R.string.social_rlva_desc_editworld
+    "editattach" -> R.string.social_rlva_desc_editattach
+    "fartouch" -> R.string.social_rlva_desc_fartouch
+    "showhud" -> R.string.social_rlva_desc_showhud
+    "touchhud", "touchall" -> R.string.social_rlva_desc_touchhud
+    "touchworld" -> R.string.social_rlva_desc_touchworld
+    "touchattach" -> R.string.social_rlva_desc_touchattach
+    "touchattachself" -> R.string.social_rlva_desc_touchattachself
+    "touchattachother" -> R.string.social_rlva_desc_touchattachother
+    "touchthis" -> R.string.social_rlva_desc_touchthis
+    "touchme" -> R.string.social_rlva_desc_touchme
+    else -> R.string.social_rlva_desc_generic
 }
+
+@Composable
+private fun rlvaRestrictionDescription(behaviour: String): String = stringResource(rlvaRestrictionDescriptionRes(behaviour))
 
 /**
  * Unified three-tab **RLVa Safety Hub** (`Active Locks`, `Trust Policies`, `Command Log`)
@@ -373,6 +414,17 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                     add(stringResource(R.string.social_rlva_guard_sit_max, LocaleFormatters.formatMeters(dist)))
                 }
                 if (!rlva.canOpenInventory()) add(stringResource(R.string.social_rlva_flag_inventory_locked))
+                if (!rlva.canViewTexture()) add(stringResource(R.string.social_rlva_flag_viewtexture_locked))
+                if (!rlva.canShare()) add(stringResource(R.string.social_rlva_flag_share_locked))
+                if (!rlva.canDefaultWear()) add(stringResource(R.string.social_rlva_flag_defaultwear_locked))
+                if (!rlva.canAttachUnshared()) add(stringResource(R.string.social_rlva_flag_unsharedwear_locked))
+                if (!rlva.canDetachUnshared()) add(stringResource(R.string.social_rlva_flag_unsharedunwear_locked))
+                if (restrictions.any { !it.isException && it.behaviour.equals("sharedwear", ignoreCase = true) }) {
+                    add(stringResource(R.string.social_rlva_flag_sharedwear_locked))
+                }
+                if (restrictions.any { !it.isException && it.behaviour.equals("sharedunwear", ignoreCase = true) }) {
+                    add(stringResource(R.string.social_rlva_flag_sharedunwear_locked))
+                }
                 if (!rlva.canViewNote()) add(stringResource(R.string.social_rlva_flag_viewnote_locked))
                 if (!rlva.canViewScript()) add(stringResource(R.string.social_rlva_flag_viewscript_locked))
                 if (!rlva.canOpenWorldMap()) add(stringResource(R.string.social_rlva_flag_world_map_locked))
@@ -382,6 +434,11 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 if (!rlva.canShowLocation()) add(stringResource(R.string.social_rlva_flag_location_hidden))
                 if (!rlva.canShowHud()) add(stringResource(R.string.social_rlva_flag_huds_hidden))
                 if (!rlva.canTouchHud()) add(stringResource(R.string.social_rlva_flag_hud_touch_locked))
+                if (!rlva.canInteract()) add(stringResource(R.string.social_rlva_flag_interact_locked))
+                if (!rlva.canRez()) add(stringResource(R.string.social_rlva_flag_rez_locked))
+                if (!rlva.canEdit()) add(stringResource(R.string.social_rlva_flag_edit_locked))
+                if (!rlva.canPay()) add(stringResource(R.string.social_rlva_flag_pay_locked))
+                if (!rlva.canBuy()) add(stringResource(R.string.social_rlva_flag_buy_locked))
                 val worldHoverBlocked = !rlva.canShowHoverTextWorld()
                 val hudHoverBlocked = !rlva.canShowHoverTextHud()
                 val objectHoverBlocked = restrictions.any {

@@ -786,7 +786,7 @@ class LocalUiSoundsCustomToneRobolectricTest {
     }
 
     @Test
-    fun reclaimCachedWavsDuringActiveCustomToneStopsPlayerAndReleasesFocusImmediately() = withTempDir { dir ->
+    fun reclaimCachedWavsDuringActiveCustomTonePreservesPlayerUntilTimeout() = withTempDir { dir ->
         val dispatcher = StandardTestDispatcher()
         val testScope = TestScope(dispatcher)
         val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
@@ -822,9 +822,9 @@ class LocalUiSoundsCustomToneRobolectricTest {
 
         val _ = sounds.reclaimCachedWavs(Long.MAX_VALUE)
         testScope.runCurrent()
-        assertEquals(1, player.stopCount)
-        assertEquals(1, player.releaseCount)
-        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, player.stopCount)
+        assertEquals(0, player.releaseCount)
+        assertTrue(coordinator.isFocusHeld)
 
         testScope.advanceTimeBy(LocalUiSounds.MAX_CUSTOM_TONE_DURATION_MS)
         testScope.runCurrent()

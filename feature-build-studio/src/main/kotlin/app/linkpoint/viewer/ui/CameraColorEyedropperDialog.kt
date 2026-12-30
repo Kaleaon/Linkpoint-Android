@@ -350,8 +350,7 @@ fun CameraColorEyedropperDialog(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.scrim,
-                    shape = MaterialTheme.shapes.medium,
-                    borderColor = cs.outlineVariant,
+                    shape = LocalLinkpointLook.current.cardShape,
                     allowRuleBorderRouting = false,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 4f / 3f, compactHeightFraction = 0.50f, minHeight = 140.dp)
@@ -395,8 +394,7 @@ fun CameraColorEyedropperDialog(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.medium,
-                    borderColor = cs.outlineVariant,
+                    shape = LocalLinkpointLook.current.cardShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("camera_eyedropper_readout"),
@@ -530,7 +528,7 @@ fun CameraColorEyedropperDialog(
                                     swatch.toHexString(),
                                 )
                                 val swatchInteractionSource = remember { MutableInteractionSource() }
-                                val swatchShape = MaterialTheme.shapes.small
+                                val swatchShape = LocalLinkpointLook.current.tileShape
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
@@ -592,8 +590,7 @@ private fun CameraEyedropperFallbackContent(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
+        shape = LocalLinkpointLook.current.cardShape,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("camera_eyedropper_fallback_card"),

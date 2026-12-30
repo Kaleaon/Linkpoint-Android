@@ -93,6 +93,8 @@ import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.chromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.modalChromeTokens
@@ -1231,6 +1233,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.runOnIdle { palette = targetPalette }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent").assertIsDisplayed()
             val tactical = requireNotNull(expectedTactical)
             val bitmap = captureRootBitmap(requireNotNull(rootView))
             assertStargateTacticalFramePixels(
@@ -1242,6 +1245,75 @@ class StargateTacticalFramingComposeRobolectricTest {
                 chamferSize = LayoutPacks.STARGATE.cornerMedium.coerceAtLeast(6.dp),
                 label = "appearance_live_preview_card (${targetPalette.key})",
             )
+        }
+    }
+
+    @Test
+    fun appearanceLivePreviewCardShowsStargateChevronTelemetryOnlyForStargatePack() {
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var palette by mutableStateOf(stargatePalettes.first())
+        var highContrast by mutableStateOf(false)
+        var fontScale by mutableFloatStateOf(1f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                LocalHighContrastEnabled provides highContrast,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = layout,
+                    highContrastOverride = highContrast,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        LiveDesignPreviewCard(
+                            activeLayout = layout,
+                            activePalette = palette,
+                            crtEffectsEnabled = false,
+                            glassEffectsEnabled = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in stargatePalettes) {
+            composeRule.runOnIdle {
+                layout = LayoutPacks.STARGATE
+                palette = targetPalette
+                highContrast = false
+                fontScale = 1f
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(6.dp)
+                .assertWidthIsAtLeast(1.dp)
+        }
+
+        // Verify Stargate chevron telemetry remains displayed in high contrast and at 2.0x font scale.
+        composeRule.runOnIdle {
+            layout = LayoutPacks.STARGATE
+            palette = stargatePalettes.first()
+            highContrast = true
+            fontScale = 2.0f
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(6.dp)
+
+        // Non-Stargate layout packs must not render the Stargate chevron telemetry accent.
+        for (nonStargatePack in listOf(LayoutPacks.DEFAULT, LayoutPacks.CYBERPUNK, LayoutPacks.WINAMP)) {
+            composeRule.runOnIdle {
+                layout = nonStargatePack
+                palette = Palettes.ALL.first()
+                highContrast = false
+                fontScale = 1f
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_live_preview_stargate_chevron_accent").assertDoesNotExist()
         }
     }
 
@@ -2763,5 +2835,172 @@ class StargateTacticalFramingComposeRobolectricTest {
             "ThemedDialog chevron must meet WCAG AA (>= 3.0:1) against composited header",
             ColorContrast.contrastRatio(sampledChevron, headerBg) >= ColorContrast.WCAG_AA_CHROME,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun themedSegmentedSelectorRendersStargateTacticalFrameAndChevronLockBars() {
+        var palette by mutableStateOf(stargatePalettes.first())
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var selected by mutableStateOf("alpha")
+        var compact by mutableStateOf(false)
+        var showSubtitles by mutableStateOf(false)
+        var fontScale by mutableFloatStateOf(1f)
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedBorderColor: Color? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale),
+            ) {
+                LinkpointTheme(palette = palette, layout = layout) {
+                    rootView = LocalView.current
+                    density = LocalDensity.current
+                    val cs = MaterialTheme.colorScheme
+                    val look = LocalLinkpointLook.current
+                    expectedBorderColor = resolveStargateTacticalFrameColors(
+                        accentColor = cs.primary,
+                        containerColor = look.segInactiveContainer.copy(alpha = 1f),
+                        colorScheme = cs,
+                    ).bottomBorderColor
+                    Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        ThemedSegmentedSelector(
+                            options = listOf(
+                                ThemedSegmentedOption(
+                                    value = "alpha",
+                                    label = "Alpha",
+                                    subtitle = if (showSubtitles) "Gate 1" else null,
+                                    testTag = "seg_alpha",
+                                ),
+                                ThemedSegmentedOption(
+                                    value = "beta",
+                                    label = "Beta",
+                                    subtitle = if (showSubtitles) "Gate 2" else null,
+                                    testTag = "seg_beta",
+                                ),
+                                ThemedSegmentedOption(
+                                    value = "gamma",
+                                    label = "Gamma",
+                                    enabled = false,
+                                    testTag = "seg_gamma",
+                                ),
+                            ),
+                            selectedValue = selected,
+                            onSelect = { selected = it },
+                            compact = compact,
+                            containerTestTag = "stargate_seg_container",
+                        )
+                    }
+                }
+            }
+        }
+
+        for (targetPalette in stargatePalettes) {
+            composeRule.runOnIdle {
+                palette = targetPalette
+                layout = LayoutPacks.STARGATE
+                selected = "alpha"
+                compact = false
+                showSubtitles = false
+                fontScale = 1f
+            }
+            composeRule.waitForIdle()
+
+            // Active lock bar is 18dp x 2.5dp; inactive and disabled lock bars are 8dp x 2.5dp
+            val alphaLockBounds = composeRule.onNodeWithTag("seg_alpha_stargate_chevron_lock", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val betaLockBounds = composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val gammaLockBounds = composeRule.onNodeWithTag("seg_gamma_stargate_chevron_lock", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "Active Stargate lock bar width must be 18dp (${targetPalette.key})",
+                18f,
+                alphaLockBounds.width.value,
+                1f,
+            )
+            assertEquals(
+                "Inactive Stargate lock bar width must be 8dp (${targetPalette.key})",
+                8f,
+                betaLockBounds.width.value,
+                1f,
+            )
+            assertEquals(
+                "Disabled inactive Stargate lock bar width must be 8dp (${targetPalette.key})",
+                8f,
+                gammaLockBounds.width.value,
+                1f,
+            )
+            assertEquals(
+                "Stargate lock bar height must be 2.5dp (${targetPalette.key})",
+                2.5f,
+                alphaLockBounds.height.value,
+                0.75f,
+            )
+
+            // 48dp minimum touch targets preserved
+            val _ = composeRule.onNodeWithTag("seg_alpha").assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("seg_beta").assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("seg_gamma").assertHeightIsAtLeast(48.dp)
+
+            // Tactical frame corner brackets rendered on container perimeter
+            val bitmap = captureRootBitmap(requireNotNull(rootView))
+            assertStargateTacticalFramePixels(
+                bitmap = bitmap,
+                nodeTag = "stargate_seg_container",
+                density = requireNotNull(density),
+                expectedBorderColor = requireNotNull(expectedBorderColor),
+                expectedChevronColor = null,
+                chamferSize = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp),
+                label = "stargate_seg_container (${targetPalette.key})",
+            )
+
+            // Switching selection swaps 18dp active bar to beta and 8dp inactive bar to alpha
+            val _ = composeRule.onNodeWithTag("seg_beta").performClick()
+            composeRule.waitForIdle()
+            assertEquals("beta", selected)
+            val alphaAfterBounds = composeRule.onNodeWithTag("seg_alpha_stargate_chevron_lock", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            val betaAfterBounds = composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertEquals(8f, alphaAfterBounds.width.value, 1f)
+            assertEquals(18f, betaAfterBounds.width.value, 1f)
+
+            // Disabled segment ignores clicks and keeps selection unchanged
+            val _ = composeRule.onNodeWithTag("seg_gamma").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Disabled segment must not change selection", "beta", selected)
+        }
+
+        // Compact + subtitle + 2.0x font scale preserve 48dp minimum touch targets and visible lock bars
+        composeRule.runOnIdle {
+            palette = stargatePalettes.first()
+            layout = LayoutPacks.STARGATE
+            compact = true
+            showSubtitles = true
+            fontScale = 2.0f
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("seg_alpha").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("seg_beta").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true).assertIsDisplayed()
+
+        // Pack isolation: non-Stargate layout pack omits StargateChevronLockBar
+        composeRule.runOnIdle {
+            layout = LayoutPacks.DEFAULT
+            compact = false
+            showSubtitles = false
+            fontScale = 1f
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("seg_alpha_stargate_chevron_lock", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("seg_beta_stargate_chevron_lock", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("seg_alpha").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 }

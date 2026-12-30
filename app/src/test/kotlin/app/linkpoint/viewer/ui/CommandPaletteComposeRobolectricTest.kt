@@ -1614,4 +1614,66 @@ class CommandPaletteComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("command_palette_category_navigation").assertIsSelected()
         val _ = composeRule.onNodeWithTag("command_palette_category_all").assertIsNotSelected()
     }
+
+    @Test
+    fun clearVoiceSlotAndDisabledActionRowExposeInteractiveAndDisabledStates() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        val recognizer = FakeSpeechRecognizerClient()
+        val controller = ChatVoiceDictationController(
+            clientFactory = { recognizer },
+            voiceMicCoordinator = FakeVoiceMicCoordinator(sessionActive = false),
+        )
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sound -> capturedSounds += sound }) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    CommandPaletteSheetContent(
+                        routines = BuiltInRoutines.ALL,
+                        toolPermissions = perms,
+                        killSwitchEngaged = killed,
+                        pendingApprovals = pending,
+                        recentIds = emptyList(),
+                        canUndo = false,
+                        dictationController = controller,
+                        onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                        onStartRoutine = { QuickRoutineStartResult.Started },
+                        onDispatchShortcut = {},
+                        onRecordRecent = {},
+                        onResolveApproval = { _, _ -> },
+                        onUndo = {},
+                        onDismissSheet = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Search for set_weather -> slot chips & clear button are enabled and emit audio via themedAudio*.
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("set weather rain")
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_misty_fog")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("command_palette_clear_button")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+
+        // Default rez_prim permission is OFF -> top match shows Off badge and run button is disabled.
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("rez prim")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_badge_off_tool:rez_prim").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("command_palette_run_tool:rez_prim").assertIsNotEnabled()
+    }
 }

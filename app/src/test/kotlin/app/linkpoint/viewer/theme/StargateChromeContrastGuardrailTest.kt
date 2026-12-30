@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.ui.components.resolveSegmentedSelectorVisualTokens
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.resolveStargateChevronStripColors
 import app.linkpoint.viewer.ui.resolveStargateTabChromeColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -207,6 +211,86 @@ class StargateChromeContrastGuardrailTest {
         }
 
         assertEquals("Expected all 57 already-passing palettes to stay unmodified", 57, unchangedCount)
+    }
+
+    @Test
+    fun stargateSegmentedSelectorTokensSuppressContainerBorderAndMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.STARGATE
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val resolved = LookResolver.resolve(layout, cs, extra)
+
+            for (useHudScrim in listOf(false, true)) {
+                val mode = if (useHudScrim) "hudScrim" else "standard"
+                val tokens = resolveSegmentedSelectorVisualTokens(
+                    look = resolved,
+                    colorScheme = cs,
+                    isLight = extra.isLight,
+                    trackOutline = extra.trackOutline,
+                    glassEnabled = false,
+                    useHudScrim = useHudScrim,
+                )
+                assertTrue("${palette.key} ($mode) must enable isStargateCommand", tokens.isStargateCommand)
+                assertNull("${palette.key} ($mode) must suppress flat containerBorder", tokens.containerBorder)
+
+                val opaqueContainer = tokens.containerColor.copy(alpha = 1f)
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) segmented active lock bar",
+                    fg = tokens.stargateActiveLockBarColor,
+                    bg = tokens.activeContainer,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) segmented inactive lock bar",
+                    fg = tokens.stargateInactiveLockBarColor,
+                    bg = opaqueContainer,
+                )
+                val frameColors = resolveStargateTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = opaqueContainer,
+                    colorScheme = cs,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) segmented tactical frame bottomBorder",
+                    fg = frameColors.bottomBorderColor,
+                    bg = opaqueContainer,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) segmented tactical frame topBorder",
+                    fg = frameColors.topBorderColor,
+                    bg = opaqueContainer,
+                )
+            }
+        }
+
+        val defaultPalette = Palettes.byKey("stargate_atlantis")
+        for (pack in LayoutPacks.ALL) {
+            if (pack.navChrome == NavChrome.STARGATE_COMMAND) continue
+            val cs = buildLinkpointColorScheme(defaultPalette, pack)
+            val extra = buildLinkpointExtraColors(defaultPalette, pack)
+            val resolved = LookResolver.resolve(pack, cs, extra)
+            val tokens = resolveSegmentedSelectorVisualTokens(
+                look = resolved,
+                colorScheme = cs,
+                isLight = extra.isLight,
+                trackOutline = extra.trackOutline,
+                glassEnabled = false,
+            )
+            assertFalse("${pack.key} must not enable isStargateCommand", tokens.isStargateCommand)
+        }
+
+        assertTrue(
+            "Stargate segmented selector chrome failed WCAG 2.2 AA contrast across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 
     private fun checkContrast(

@@ -1236,4 +1236,108 @@ class SoundRadarOverlayComposeRobolectricTest {
         composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
     }
+
+    @Test
+    fun radarOverlayShrinksRingAboveLiftedBottomCenterObstacleAndPreservesOneHandedClearance() {
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:left",
+                    kind = SoundRadarBlipKind.VOICE,
+                    sourceId = UUID.randomUUID(),
+                    azimuthRad = -(PI / 2.0).toFloat(),
+                    elevationRad = 0f,
+                    distanceMeters = 6f,
+                    intensity = 0.85f,
+                    label = "Left Speaker",
+                    captionText = "One-handed left voice caption",
+                    captionIsLive = true,
+                    captionTimestampMs = 1_000L,
+                ),
+                SoundRadarBlip(
+                    id = "voice:right",
+                    kind = SoundRadarBlipKind.VOICE,
+                    sourceId = UUID.randomUUID(),
+                    azimuthRad = (PI / 2.0).toFloat(),
+                    elevationRad = 0f,
+                    distanceMeters = 6f,
+                    intensity = 0.85f,
+                    label = "Right Speaker",
+                    captionText = "One-handed right voice caption",
+                    captionIsLive = true,
+                    captionTimestampMs = 1_000L,
+                ),
+            ),
+        )
+        var activeObstacles by mutableStateOf<List<HudRect>>(emptyList())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(411.dp, 891.dp)) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 66.dp,
+                        hudBottomClearance = 78.dp,
+                        showRadarRing = true,
+                        showEdgeVoiceCaptionPills = true,
+                        allowVoiceSpeakerNames = true,
+                        allowVoiceCaptions = true,
+                        obstacleRects = activeObstacles,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val unobstructedCanvasBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        // Apply a lifted bottom-center WorldInlineSubViewOverlay obstacle well above overlay bottom - 8dp.
+        val liftedInlineStrip = HudRect(left = 24f, top = 560f, right = 387f, bottom = 616f)
+        val inlineObstacles = collectSoundRadarHudObstacles(
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            inlineSubViewBounds = liftedInlineStrip,
+        )
+        composeRule.runOnUiThread { activeObstacles = inlineObstacles }
+        composeRule.waitForIdle()
+
+        val clearedCanvasBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Radar ring bottom (${clearedCanvasBounds.bottom}) must stay above lifted inline strip top (560.dp)",
+            clearedCanvasBounds.bottom <= 560.dp,
+        )
+        assertTrue(
+            "Radar ring must shift upward from unobstructed bottom (${unobstructedCanvasBounds.bottom}) to clear lifted strip",
+            clearedCanvasBounds.bottom < unobstructedCanvasBounds.bottom,
+        )
+
+        // Switch to one-handed mode obstacles including MINIMAP and PERF_LAG and verify overlay stays displayed.
+        val oneHanded = WorldHudSlotLayout.solveOneHandedSlots(
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            layoutSettings = app.linkpoint.viewer.data.HudOverlayLayoutSettings(
+                oneHandedMode = app.linkpoint.viewer.data.OneHandedHudMode.RIGHT_THUMB,
+            ),
+        )
+        val oneHandedObstacles = collectSoundRadarHudObstacles(
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            effectiveOneHandedMode = app.linkpoint.viewer.data.OneHandedHudMode.RIGHT_THUMB,
+            minimapBounds = HudRect(left = 261f, top = 74f, right = 401f, bottom = 214f),
+            perfLagVisible = true,
+            perfLagSizeDp = 156f to 64f,
+            perfLagTopOffsetDp = 8f,
+            oneHandedGeometry = oneHanded,
+        )
+        composeRule.runOnUiThread { activeObstacles = oneHandedObstacles }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG).assertIsDisplayed()
+    }
 }

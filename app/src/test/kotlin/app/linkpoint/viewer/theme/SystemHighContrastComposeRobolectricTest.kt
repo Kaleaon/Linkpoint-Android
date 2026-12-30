@@ -414,7 +414,8 @@ class SystemHighContrastComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
         composeRule.onNodeWithText("CRT ON").assertDoesNotExist()
-        val _ = composeRule.onNodeWithText("CRT OFF").assertExists()
+        composeRule.onNodeWithText("CRT OFF").assertDoesNotExist()
+        val _ = composeRule.onNodeWithText("CRT PAUSED").assertExists()
 
         highContrastOverride = false
         composeRule.waitForIdle()
@@ -505,7 +506,8 @@ class SystemHighContrastComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
             composeRule.onNodeWithText("CRT ON").assertDoesNotExist()
-            val _ = composeRule.onNodeWithText("CRT OFF").assertExists()
+            composeRule.onNodeWithText("CRT OFF").assertDoesNotExist()
+            val _ = composeRule.onNodeWithText("CRT PAUSED").assertExists()
 
             val _ = Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
             resolver.notifyChange(scaleUri, null)

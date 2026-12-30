@@ -435,6 +435,37 @@ class SnapshotPreviewFlowTest {
     }
 
     @Test
+    fun shouldCaptureSnapshotBeforeFrameSkipsVignetteOnlyLookWithoutReference() {
+        val vignetteOnlyGrade = app.linkpoint.core.scene.CinematicLook.resolve(
+            app.linkpoint.core.scene.CinematicLookSettings(vignetteEnabled = true),
+        )
+        assertTrue(vignetteOnlyGrade.active)
+        assertTrue(vignetteOnlyGrade.vignetteEnabled)
+        assertFalse(vignetteOnlyGrade.colorGradingActive)
+        assertFalse(
+            "Vignette-only looks must not trigger before-frame capture because bypass only swaps ColorGrading",
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = vignetteOnlyGrade.colorGradingActive,
+                hasReferenceLook = false,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+        assertTrue(
+            shouldCaptureSnapshotBeforeFrame(
+                colorGradingActive = vignetteOnlyGrade.colorGradingActive,
+                hasReferenceLook = true,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaver = false,
+                thermalProtectionActive = false,
+            ),
+        )
+    }
+
+    @Test
     fun resolveSnapshotPreviewTargetDimensionsCapsConstrainedWithoutCappingStandardOrHighEnd() {
         val (constrainedHdW, constrainedHdH) = resolveSnapshotPreviewTargetDimensions(
             srcWidth = 1920,

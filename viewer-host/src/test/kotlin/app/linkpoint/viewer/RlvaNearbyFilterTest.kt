@@ -5,24 +5,42 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineIcon
+import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.wear.WearCompanionDataMapCodec
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
+import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
+import app.linkpoint.viewer.wear.WearPresencePublisher
+import app.linkpoint.viewer.wear.WearableAvailabilityChecker
+import app.linkpoint.viewer.wear.WearableDataGateway
+import app.linkpoint.viewer.wear.executeRemoteWearOutfit
+import app.linkpoint.viewer.wear.handleWearRunQuickRoutine
+import app.linkpoint.viewer.wear.handleWearSavedOutfit
+import com.google.android.gms.wearable.DataMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -264,5 +282,195 @@ class RlvaNearbyFilterTest {
         assertTrue(restoredSnap.connected)
         assertEquals(2, restoredSnap.totalCount)
         assertEquals(2, restoredSnap.avatars.size)
+    }
+
+    @Test
+    fun wearOutfitAndInventoryRoutinesFailClosedUnderShowInvAndAllowNonInventoryRoutines() = runTest {
+        val host = newHost("wear_showinv")
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val collarId = UUID.randomUUID()
+        val outfitId = UUID.fromString("12345678-1234-1234-1234-1234567890ab")
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+
+        val wearRoutine = QuickRoutine(
+            id = "custom_wear_routine",
+            name = "Swap Jacket",
+            summary = "Equip jacket from inventory",
+            icon = QuickRoutineIcon.CHECKROOM,
+            steps = listOf(
+                QuickRoutineStep(
+                    label = "Wear Jacket",
+                    toolName = "wear_or_detach_inventory",
+                    arguments = buildJsonObject {
+                        put("action", "wear_item")
+                        put("query", "Jacket")
+                    },
+                ),
+            ),
+            isBuiltIn = false,
+        )
+        val summaryRoutine = QuickRoutine(
+            id = "custom_inv_summary_routine",
+            name = "Check Inventory",
+            summary = "Search inventory summary",
+            icon = QuickRoutineIcon.CHECKROOM,
+            steps = listOf(
+                QuickRoutineStep(
+                    label = "Inventory Summary",
+                    toolName = "get_inventory_summary",
+                    arguments = buildJsonObject { put("query", "Jacket") },
+                ),
+            ),
+            isBuiltIn = false,
+        )
+        host.saveCustomRoutine(wearRoutine)
+        host.saveCustomRoutine(summaryRoutine)
+
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        try {
+            WearPresencePublisher.resetForTesting()
+            WearCompanionPublisher.resetForTesting()
+            WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+            WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+                dispatched += path to dataMap
+            }
+            WearPresencePublisher.markWatchConnected()
+
+            applyRlvaCommand(host, collarId, "@showinv=n")
+            assertTrue(host.currentWearCompanionPrivacyPolicy().hideInventory)
+
+            // 1. handleWearSavedOutfit must reject and republish empty outfits.
+            var outfitCallbackCalled = false
+            val outfitHandled = handleWearSavedOutfit(
+                context = app,
+                host = host,
+                folderId = outfitId.toString(),
+                replace = true,
+                onTriggerWearOutfit = { _, _ -> outfitCallbackCalled = true },
+            )
+            assertFalse(outfitHandled)
+            assertFalse(outfitCallbackCalled)
+            val publishedFromHandler = dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+            assertEquals(1, publishedFromHandler.size)
+            val emptySnapFromHandler = WearCompanionDataMapCodec.outfitsFromDataMap(publishedFromHandler.single().second)
+            assertTrue(emptySnapFromHandler.connected)
+            assertNull(emptySnapFromHandler.activeOutfitId)
+            assertNull(emptySnapFromHandler.activeOutfitTitle)
+            assertTrue(emptySnapFromHandler.outfits.isEmpty())
+
+            // 2. executeRemoteWearOutfit (triggerRemoteWearOutfit path) must reject and republish empty outfits.
+            dispatched.clear()
+            var remoteWearCalled = false
+            val remoteExecuted = executeRemoteWearOutfit(
+                context = app,
+                host = host,
+                folderId = outfitId,
+                replace = true,
+                wearOutfit = { _, _ ->
+                    remoteWearCalled = true
+                    OutfitActionResult.Success()
+                },
+            )
+            assertFalse(remoteExecuted)
+            assertFalse(remoteWearCalled)
+            val publishedFromRemote = dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+            assertEquals(1, publishedFromRemote.size)
+            val emptySnapFromRemote = WearCompanionDataMapCodec.outfitsFromDataMap(publishedFromRemote.single().second)
+            assertTrue(emptySnapFromRemote.connected)
+            assertTrue(emptySnapFromRemote.outfits.isEmpty())
+
+            // 3. handleWearRunQuickRoutine must block inventory-touching routines but allow non-inventory routines.
+            val startedRoutineIds = mutableListOf<String>()
+            assertFalse(
+                handleWearRunQuickRoutine(
+                    context = app,
+                    host = host,
+                    routineId = wearRoutine.id,
+                    startRoutine = {
+                        val _ = startedRoutineIds.add(it.id)
+                        true
+                    },
+                ),
+            )
+            assertFalse(
+                handleWearRunQuickRoutine(
+                    context = app,
+                    host = host,
+                    routineId = summaryRoutine.id,
+                    startRoutine = {
+                        val _ = startedRoutineIds.add(it.id)
+                        true
+                    },
+                ),
+            )
+            assertTrue(
+                handleWearRunQuickRoutine(
+                    context = app,
+                    host = host,
+                    routineId = BuiltInRoutines.PRIVACY_SHIELD.id,
+                    startRoutine = {
+                        val _ = startedRoutineIds.add(it.id)
+                        true
+                    },
+                ),
+            )
+            assertEquals(listOf(BuiltInRoutines.PRIVACY_SHIELD.id), startedRoutineIds)
+
+            // 4. MCP wearOrDetachInventory bridge rejects under @showinv=n.
+            val mcpBlocked = host.mcpBridge.wearOrDetachInventory(
+                buildJsonObject {
+                    put("action", "wear_outfit")
+                    put("folderUuid", outfitId.toString())
+                },
+            )
+            assertTrue(mcpBlocked.isError)
+            assertEquals("Inventory access is blocked by active RLVa @showinv restriction.", mcpBlocked.text)
+
+            // 5. Disabling RLVa treats inventory access as allowed even with @showinv=n still recorded.
+            host.setRlvaEnabled(false)
+            assertFalse(host.currentWearCompanionPrivacyPolicy().hideInventory)
+            assertTrue(
+                handleWearSavedOutfit(
+                    context = app,
+                    host = host,
+                    folderId = outfitId.toString(),
+                    replace = true,
+                    onTriggerWearOutfit = { _, _ -> outfitCallbackCalled = true },
+                ),
+            )
+            assertTrue(outfitCallbackCalled)
+            assertTrue(
+                handleWearRunQuickRoutine(
+                    context = app,
+                    host = host,
+                    routineId = wearRoutine.id,
+                    startRoutine = {
+                        val _ = startedRoutineIds.add(it.id)
+                        true
+                    },
+                ),
+            )
+            assertTrue(wearRoutine.id in startedRoutineIds)
+
+            // 6. Re-enabling RLVa and lifting @showinv=y restores access cleanly.
+            applyRlvaCommand(host, collarId, "@showinv=y")
+            assertFalse(host.currentWearCompanionPrivacyPolicy().hideInventory)
+            assertTrue(
+                executeRemoteWearOutfit(
+                    context = app,
+                    host = host,
+                    folderId = outfitId,
+                    replace = false,
+                    wearOutfit = { _, _ ->
+                        remoteWearCalled = true
+                        OutfitActionResult.Success()
+                    },
+                ),
+            )
+            assertTrue(remoteWearCalled)
+        } finally {
+            WearCompanionPublisher.resetForTesting()
+            WearPresencePublisher.resetForTesting()
+        }
     }
 }

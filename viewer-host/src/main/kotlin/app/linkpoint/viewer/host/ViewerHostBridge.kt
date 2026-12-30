@@ -76,6 +76,12 @@ object ViewerHostBridge {
     private var processDueScheduledGroupNoticesImpl: (Context) -> Unit = { _ -> }
 
     @Volatile
+    private var registerScheduledGroupNoticeHostImpl: (ViewerHost) -> Unit = { _ -> }
+
+    @Volatile
+    private var unregisterScheduledGroupNoticeHostImpl: (ViewerHost) -> Unit = { _ -> }
+
+    @Volatile
     private var clearScheduledGroupNoticeSessionImpl: () -> Unit = {}
 
     @Volatile
@@ -165,6 +171,8 @@ object ViewerHostBridge {
         updateRuntimeDeviceTier: (Context, DeviceHardwareProfile, DeviceTier) -> Unit = { _, _, _ -> },
         pushPresenceWidgetUpdate: (Context) -> Unit = { _ -> },
         processDueScheduledGroupNotices: (Context) -> Unit = { _ -> },
+        registerScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
+        unregisterScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
         clearScheduledGroupNoticeSession: () -> Unit = {},
         resolvePaletteKey: (String) -> String = { it },
         isKnownPaletteKey: (String) -> Boolean = { true },
@@ -211,6 +219,8 @@ object ViewerHostBridge {
         updateRuntimeDeviceTierImpl = updateRuntimeDeviceTier
         pushPresenceWidgetUpdateImpl = pushPresenceWidgetUpdate
         processDueScheduledGroupNoticesImpl = processDueScheduledGroupNotices
+        registerScheduledGroupNoticeHostImpl = registerScheduledGroupNoticeHost
+        unregisterScheduledGroupNoticeHostImpl = unregisterScheduledGroupNoticeHost
         clearScheduledGroupNoticeSessionImpl = clearScheduledGroupNoticeSession
         resolvePaletteKeyImpl = resolvePaletteKey
         resolveLayoutPackKeyImpl = resolveLayoutPackKey
@@ -365,6 +375,16 @@ object ViewerHostBridge {
     fun processDueScheduledGroupNotices(context: Context) {
         ensureDiscovered()
         val _ = runCatching { processDueScheduledGroupNoticesImpl(context) }
+    }
+
+    fun registerScheduledGroupNoticeHost(host: ViewerHost) {
+        ensureDiscovered()
+        val _ = runCatching { registerScheduledGroupNoticeHostImpl(host) }
+    }
+
+    fun unregisterScheduledGroupNoticeHost(host: ViewerHost) {
+        ensureDiscovered()
+        val _ = runCatching { unregisterScheduledGroupNoticeHostImpl(host) }
     }
 
     fun clearScheduledGroupNoticeSession() {

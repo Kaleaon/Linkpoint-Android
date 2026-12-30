@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -704,6 +706,102 @@ class DesktopFloaterFocusComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
 
         floaterFocusRequestNonce++
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
+    }
+
+    @Test
+    fun shortClickOnOuterResizeBorderFocusesFloaterWithoutClearingFocusOrResizing() {
+        val chatStartRect = LpRect(xDp = 24, yDp = 420, widthDp = 420, heightDp = 320)
+        val radarStartRect = LpRect(xDp = 960, yDp = 40, widthDp = 340, heightDp = 320)
+        host.floatLayoutPanel("chat", chatStartRect)
+        host.floatLayoutPanel("radar", radarStartRect)
+
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+        var textValue by mutableStateOf("")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Column(Modifier.fillMaxSize()) {
+                            BasicTextField(
+                                value = textValue,
+                                onValueChange = { textValue = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("floater_input_$panelId"),
+                            )
+                        }
+                    },
+                    onDesktopFloaterFocusChanged = { focused ->
+                        desktopFloaterFocused = focused
+                    },
+                    onReturnFocusToViewport = {
+                        returnFocusCount++
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Initially no floater should hold Compose focus", desktopFloaterFocused)
+
+        // Short primary mouse click on the outer 4dp resize rim of Chat focuses Chat without resizing or clearing focus.
+        composeRule.onNodeWithTag("floater_resize_right_chat").performMouseInput {
+            moveTo(centerRight - Offset(1f, 0f))
+            press(MouseButton.Primary)
+            release(MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Primary click on outer resize border must focus floater", desktopFloaterFocused)
+        assertEquals("Outer resize border click must not return focus to viewport", 0, returnFocusCount)
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsFocused()
+        assertEquals(chatStartRect, host.layoutState.value.panels["chat"]?.floatRectDp)
+
+        // Short touch tap on the outer 4dp resize rim of Radar transfers focus to Radar without resizing.
+        composeRule.onNodeWithTag("floater_resize_right_radar").performTouchInput {
+            click(centerRight - Offset(1f, 0f))
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Touch tap on outer resize border must keep desktopFloaterFocused true", desktopFloaterFocused)
+        assertEquals("Touch tap on outer resize border must not return focus to viewport", 0, returnFocusCount)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsFocused()
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsNotFocused()
+        assertEquals(radarStartRect, host.layoutState.value.panels["radar"]?.floatRectDp)
+
+        // Secondary mouse click on Chat's outer 4dp resize rim must not steal focus or return focus to viewport.
+        composeRule.onNodeWithTag("floater_resize_right_chat").performMouseInput {
+            moveTo(centerRight - Offset(1f, 0f))
+            press(MouseButton.Secondary)
+            release(MouseButton.Secondary)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Secondary click on outer resize border must not clear floater focus", desktopFloaterFocused)
+        assertEquals("Secondary click on outer resize border must not return focus to viewport", 0, returnFocusCount)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsFocused()
+        assertEquals(chatStartRect, host.layoutState.value.panels["chat"]?.floatRectDp)
+
+        // Focusing a child BasicTextField inside Chat and clicking it again keeps child text-field focus intact.
+        composeRule.onNodeWithTag("floater_input_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
+
+        composeRule.onNodeWithTag("floater_input_chat").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
     }

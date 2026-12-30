@@ -72,7 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +131,7 @@ internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.INVENTORY_UNPACKED -> R.string.sound_ui_event_inventory_unpacked
     UiSoundEffect.TELEPORT -> R.string.sound_ui_event_teleport
     UiSoundEffect.SNAPSHOT_SHUTTER -> R.string.sound_ui_event_snapshot_shutter
+    UiSoundEffect.RADAR_ALERT -> R.string.sound_ui_event_radar_alert
     UiSoundEffect.ALERT -> R.string.sound_ui_event_alert
     UiSoundEffect.KEYWORD_ALERT -> R.string.sound_ui_event_keyword_alert
     UiSoundEffect.HEALTH_REDUCTION -> R.string.world_combat_damage_alert_sound_label
@@ -447,7 +448,7 @@ private fun UiSoundEventCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .audioClickable(onClick = onToggleExpand)
+                    .themedAudioClickable(onClick = onToggleExpand)
                     .testTag("sound_ui_event_header_$tagSuffix"),
                 horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,

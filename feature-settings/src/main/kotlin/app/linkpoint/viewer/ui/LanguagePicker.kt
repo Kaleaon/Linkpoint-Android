@@ -248,7 +248,7 @@ private fun LanguagePickerRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(LocalLinkpointLook.current.tileShape)
             .background(rowBg)
             .audioSelectable(
                 selected = selected,
