@@ -151,6 +151,7 @@ class UiSemanticTokenGuardrailTest {
         val trackedLiveRegressionBudgets: Map<String, Int>,
         val nonSpacingInlineExemptionAllowlists: Map<String, Set<String>>,
         val win95ChromeBevelGuardedFiles: List<String>,
+        val legacyUnthemedAudioInteractiveFiles: Set<String>,
     )
 
     private fun Map<String, Any>.requireStringList(key: String): List<String> {
@@ -212,6 +213,7 @@ class UiSemanticTokenGuardrailTest {
             trackedLiveRegressionBudgets = root.requireIntMap("tracked_live_regression_budgets"),
             nonSpacingInlineExemptionAllowlists = root.requireStringSetMap("non_spacing_inline_exemption_allowlists"),
             win95ChromeBevelGuardedFiles = root.requireStringList("win95_chrome_bevel_guarded_files"),
+            legacyUnthemedAudioInteractiveFiles = root.requireStringSet("legacy_unthemed_audio_interactive_files"),
         )
     }
 
@@ -225,8 +227,6 @@ class UiSemanticTokenGuardrailTest {
         val legacyFixedHeightContainerAllowlist: Map<String, Int>,
         val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>,
         val inlineSpacingOverrideAllowlist: Map<String, Int>,
-        val legacyThemedSurfaceMaterialShapesAllowlist: Map<String, Int>,
-        val legacyThemedSurfaceOutlineVariantBorderAllowlist: Map<String, Int>,
     )
 
     private val sharedRatchetedAllowlists: SharedUiRatchetedTokenAllowlists by lazy {
@@ -243,8 +243,6 @@ class UiSemanticTokenGuardrailTest {
             legacyFixedHeightContainerAllowlist = root.requireIntMap("legacy_fixed_height_container_allowlist"),
             legacyUngatedMultiButtonRowAllowlist = root.requireIntMap("legacy_ungated_multi_button_row_allowlist"),
             inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
-            legacyThemedSurfaceMaterialShapesAllowlist = root.requireIntMap("legacy_themed_surface_material_shapes_allowlist"),
-            legacyThemedSurfaceOutlineVariantBorderAllowlist = root.requireIntMap("legacy_themed_surface_outline_variant_border_allowlist"),
         )
     }
 
@@ -283,6 +281,7 @@ class UiSemanticTokenGuardrailTest {
             "verified_container_alpha_exemption_files",
             "window_container_size_breakpoint_exempt_files",
             "circle_shape_exempt_files",
+            "legacy_unthemed_audio_interactive_files",
         )
         for (key in requiredUiFileListKeys) {
             val entries = manifest.rawMap.requireStringSet(key)
@@ -5563,19 +5562,16 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun themedSurfacesRespectRatchetedMaterialShapesOverrideAllowlist() {
-        val uiDir = resolveUiDir()
-        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
-            relPath to readSourceLines(file)
+        val violations = mutableListOf<String>()
+        for (uiDir in resolveUiDirs()) {
+            for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+                for ((lineNo, trimmed) in countThemedSurfaceMaterialShapesOverrides(readSourceLines(file))) {
+                    violations += "$relPath:$lineNo: $trimmed"
+                }
+            }
         }
-        val violations = evaluateCountRatchetGuardrail(
-            files = files,
-            allowlist = sharedRatchetedAllowlists.legacyThemedSurfaceMaterialShapesAllowlist,
-            allowlistName = "legacy_themed_surface_material_shapes_allowlist",
-            itemLabel = "ThemedSurface/ThemedClickableSurface MaterialTheme.shapes override",
-            hitCounter = { _, lines -> countThemedSurfaceMaterialShapesOverrides(lines) },
-        )
         assertTrue(
-            "Found unlisted explicit MaterialTheme.shapes overrides on ThemedSurface/ThemedClickableSurface " +
+            "Found explicit MaterialTheme.shapes overrides on ThemedSurface/ThemedClickableSurface " +
                 "(omit shape to inherit ThemedSurfaceRole defaults or use look.*Shape):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -5603,20 +5599,53 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun themedSurfacesRespectRatchetedOutlineVariantBorderAllowlist() {
-        val uiDir = resolveUiDir()
-        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
-            relPath to readSourceLines(file)
+        val violations = mutableListOf<String>()
+        for (uiDir in resolveUiDirs()) {
+            for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+                for ((lineNo, trimmed) in countThemedSurfaceOutlineVariantBorderOverrides(readSourceLines(file))) {
+                    violations += "$relPath:$lineNo: $trimmed"
+                }
+            }
         }
-        val violations = evaluateCountRatchetGuardrail(
-            files = files,
-            allowlist = sharedRatchetedAllowlists.legacyThemedSurfaceOutlineVariantBorderAllowlist,
-            allowlistName = "legacy_themed_surface_outline_variant_border_allowlist",
-            itemLabel = "ThemedSurface/ThemedClickableSurface/ThemedCard outlineVariant border override",
-            hitCounter = { _, lines -> countThemedSurfaceOutlineVariantBorderOverrides(lines) },
-        )
         assertTrue(
-            "Found unlisted cs.outlineVariant border overrides on ThemedSurface/ThemedClickableSurface/ThemedCard " +
+            "Found cs.outlineVariant border overrides on ThemedSurface/ThemedClickableSurface/ThemedCard " +
                 "(omit border/borderColor or pass null to inherit look.cardBorder):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    private val clipCallRegex = Regex("""\.\s*clip\s*\(""")
+
+    private fun countClipMaterialShapesOverrides(lines: List<String>): List<Pair<Int, String>> {
+        val masked = stripCommentsPreservingNewlines(lines.joinToString("\n"))
+        val hits = mutableListOf<Pair<Int, String>>()
+        for (match in clipCallRegex.findAll(masked)) {
+            val openIdx = match.range.last
+            val closeIdx = findMatchingParenIndex(masked, openIdx)
+            if (closeIdx == -1) continue
+            val inner = masked.substring(openIdx + 1, closeIdx)
+            if (materialThemeShapesReferenceRegex.containsMatchIn(inner)) {
+                val lineNo = masked.substring(0, match.range.first).count { it == '\n' } + 1
+                hits += lineNo to lines[lineNo - 1].trim()
+            }
+        }
+        return hits
+    }
+
+    @Test
+    fun uiFilesDoNotClipWithMaterialThemeShapes() {
+        val violations = mutableListOf<String>()
+        for (uiDir in resolveUiDirs()) {
+            for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+                for ((lineNo, trimmed) in countClipMaterialShapesOverrides(readSourceLines(file))) {
+                    violations += "$relPath:$lineNo: $trimmed"
+                }
+            }
+        }
+        assertTrue(
+            "Found .clip(MaterialTheme.shapes.*) calls bypassing layout-pack geometry " +
+                "(use look.tileShape, look.cardShape, or look.badgeShape):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -5668,5 +5697,124 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(violations.any { it.contains("(ThemedSurface CircleShape)") })
         assertTrue(violations.any { it.contains("(ThemedClickableSurface CircleShape)") })
         assertTrue(violations.any { it.contains("(Box CircleShape)") })
+    }
+
+    private val unthemedAudioInteractiveCallRegex = Regex(
+        """\.\s*(?:audioClickable|audioSelectable|audioToggleable)\s*(?:\(|\{)""",
+    )
+    private val themedInteractiveStateReferenceRegex = Regex(
+        """\b(?:themedInteractiveState|themedAudioClickable|themedAudioSelectable|themedAudioToggleable)\b""",
+    )
+
+    private fun hasUnthemedAudioInteractiveWithoutThemedState(source: String): Boolean {
+        val masked = stripCommentsAndStringsPreservingLines(source)
+        return unthemedAudioInteractiveCallRegex.containsMatchIn(masked) &&
+            !themedInteractiveStateReferenceRegex.containsMatchIn(masked)
+    }
+
+    @Test
+    fun audioInteractiveModifierFilesMustUseThemedInteractiveState() {
+        val uiDir = resolveUiDir()
+        val allowlistedFiles = sharedManifest.legacyUnthemedAudioInteractiveFiles
+        val observedUnthemedFiles = mutableSetOf<String>()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val source = readSourceLines(file).joinToString("\n")
+            if (hasUnthemedAudioInteractiveWithoutThemedState(source)) {
+                observedUnthemedFiles += relPath
+                if (relPath !in allowlistedFiles) {
+                    violations += "$relPath: calls .audioClickable/.audioSelectable/.audioToggleable without " +
+                        "themedInteractiveState or themedAudio* modifiers (use .themedAudioClickable / " +
+                        ".themedAudioSelectable / .themedAudioToggleable or attach .themedInteractiveState)"
+                }
+            }
+        }
+
+        val staleEntries = (allowlistedFiles - observedUnthemedFiles).sorted()
+        assertTrue(
+            "Found stale entries in legacy_unthemed_audio_interactive_files " +
+                "(remove migrated files from tools/ci/ui_token_exemption_manifest.json):\n" +
+                staleEntries.joinToString("\n"),
+            staleEntries.isEmpty(),
+        )
+        assertTrue(
+            "Found UI files using unthemed .audioClickable/.audioSelectable/.audioToggleable without " +
+                "themedInteractiveState:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun unthemedAudioInteractiveGuardrailRejectsSyntheticUnthemedCalls() {
+        assertTrue(
+            "Unthemed .audioClickable without themedInteractiveState should be flagged",
+            hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.audioClickable(onClick = onClick)) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            "Unthemed .audioSelectable without themedInteractiveState should be flagged",
+            hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.audioSelectable(selected = true, onClick = onClick)) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            "Unthemed .audioToggleable without themedInteractiveState should be flagged",
+            hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.audioToggleable(value = true, onValueChange = {})) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            ".themedAudioClickable should pass",
+            !hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.themedAudioClickable(onClick = onClick)) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            ".themedAudioSelectable should pass",
+            !hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.themedAudioSelectable(selected = true, onClick = onClick)) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            ".themedAudioToggleable should pass",
+            !hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.themedAudioToggleable(value = true, onValueChange = {})) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            ".audioClickable paired with .themedInteractiveState should pass",
+            !hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(
+                    modifier = Modifier
+                        .themedInteractiveState(interactionSource = interactionSource)
+                        .audioClickable(interactionSource = interactionSource, onClick = onClick),
+                ) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            "Commented-out .audioClickable should be ignored",
+            !hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                // Row(modifier = Modifier.audioClickable(onClick = onClick)) {}
+                val label = ".audioClickable(onClick = onClick)"
+                """.trimIndent(),
+            ),
+        )
     }
 }

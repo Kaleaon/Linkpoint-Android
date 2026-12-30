@@ -55,6 +55,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffectiveSource
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.net.CellularDataSaverMode
@@ -121,6 +123,36 @@ fun resolveKeywordAlertStyle(
 fun resolveKeywordHighlightColor(style: KeywordHighlightStyle): Color = resolveKeywordAlertStyle(style).chipAccent
 
 @Composable
+internal fun uiSoundSuppressionSummary(
+    effectiveState: UiSoundRowEffectiveState,
+): String? = when (effectiveState.source) {
+    UiSoundEffectiveSource.PARENT_MUTED ->
+        viewerStringResource("sound_ui_source_parent_muted", "Muted by category")
+
+    UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE ->
+        viewerStringResource("sound_ui_source_silent_notification_tone", "Silent notification tone")
+
+    else -> null
+}
+
+@Composable
+internal fun friendPresenceSoundSuppressionSummary(
+    onlineState: UiSoundRowEffectiveState,
+    offlineState: UiSoundRowEffectiveState,
+): String? = when {
+    !onlineState.parentEnabled && !offlineState.parentEnabled ->
+        viewerStringResource("sound_ui_source_parent_muted", "Muted by category")
+
+    (onlineState.perEventEnabled || offlineState.perEventEnabled) &&
+        !onlineState.canPlayForeground &&
+        !offlineState.canPlayForeground &&
+        (onlineState.isSuppressedBySilentChannelTone || offlineState.isSuppressedBySilentChannelTone) ->
+        viewerStringResource("sound_ui_source_silent_notification_tone", "Silent notification tone")
+
+    else -> null
+}
+
+@Composable
 fun FriendPresenceAlertsSubsection(
     toastEnabled: Boolean,
     localChatEnabled: Boolean,
@@ -130,6 +162,7 @@ fun FriendPresenceAlertsSubsection(
     onSoundChange: (Boolean) -> Unit,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
+    soundSummary: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
@@ -164,7 +197,7 @@ fun FriendPresenceAlertsSubsection(
         )
         ThemedSwitchRow(
             title = viewerStringResource("friend_presence_sound_title", "Foreground chime"),
-            summary = viewerStringResource("friend_presence_sound_desc", "Play a chime when a friend comes online"),
+            summary = soundSummary ?: viewerStringResource("friend_presence_sound_desc", "Play a chime when a friend comes online"),
             checked = soundEnabled,
             onCheckedChange = onSoundChange,
             modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
@@ -172,7 +205,6 @@ fun FriendPresenceAlertsSubsection(
         ThemedSurface(
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
-            shape = MaterialTheme.shapes.medium,
             useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
@@ -387,7 +419,7 @@ fun ConnectionSettingsPanel(
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val proxySummary = proxyRoutingStatusSummary(proxyConfig)
         val proxyInteractionSource = remember { MutableInteractionSource() }
-        val rowShape = MaterialTheme.shapes.small
+        val rowShape = LocalLinkpointLook.current.tileShape
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -428,7 +460,7 @@ fun ConnectionSettingsPanel(
             }
             ThemedSurface(
                 containerColor = proxyBadgeBg,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.testTag("settings_proxy_status_badge"),
             ) {
                 Text(
@@ -522,7 +554,7 @@ fun ConnectionSettingsPanel(
             }
             ThemedSurface(
                 containerColor = badgeContainerColor,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.testTag("settings_battery_optimization_badge"),
             ) {
                 Text(
@@ -596,7 +628,7 @@ fun ConnectionSettingsPanel(
                 }
                 ThemedSurface(
                     containerColor = alarmBadgeContainerColor,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_exact_alarm_badge"),
                 ) {
                     Text(
@@ -680,7 +712,7 @@ fun ConnectionSettingsPanel(
                 )
                 ThemedSurface(
                     containerColor = if (dataSaverActive) cs.primaryContainer else cs.surfaceVariant,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
                 ) {
                     Text(

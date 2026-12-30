@@ -2239,8 +2239,8 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         routines = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
         ).read_text(encoding="utf-8")
-        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
-        self.assertIn("LocalAdaptiveSheetSpec.current", routines)
+        self.assertIn("archetype = AdaptiveSheetArchetype.CONTENT_READER", routines)
+        self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
@@ -2259,8 +2259,12 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         area_search = (
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
         ).read_text(encoding="utf-8")
-        self.assertIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
-        self.assertIn("LocalAdaptiveSheetSpec.current", area_search)
+        self.assertIn(
+            "AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER",
+            area_search,
+        )
+        self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search)
+        self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
@@ -2283,7 +2287,7 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", pose_dialog)
 
         backup_dialog = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
+            repo_root / "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", backup_dialog)
 
@@ -4367,7 +4371,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                     return candidate.read_text(encoding="utf-8")
             self.fail(f"Missing UI file in manifest ui_kotlin_source_roots: {rel_ui}")
 
-        settings_src = _read_manifest_ui_file("SettingsThemeStyle.kt")
+        settings_src = _read_manifest_ui_file("SettingsThemeStyleCards.kt")
         settings_lines = {
             line_no for line_no, _, _ in collect_lcars_branch_lines(settings_src, _LCARS_CONTEXT_HEADER_RE)
         }
@@ -4378,13 +4382,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "LcarsPillCap(",
                 "shape = lcars.pillShape",
             ),
-            "SettingsThemeStyle.kt",
+            "SettingsThemeStyleCards.kt",
         )
         self.assertTrue(
             settings_lines.issuperset(expected_settings_lines),
             msg=(
                 f"Expected LCARS_PILL_CAP/LcarsPillCap lines {sorted(expected_settings_lines)} "
-                f"in SettingsThemeStyle.kt, got: {sorted(settings_lines)}"
+                f"in SettingsThemeStyleCards.kt, got: {sorted(settings_lines)}"
             ),
         )
 
@@ -5549,6 +5553,93 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         }
         missing = expected - set(TEST_KOTLIN_REL_PATHS)
         self.assertEqual(missing, set(), msg=f"Missing extracted test roots: {missing}")
+
+    def test_themed_surface_material_shapes_scanner(self) -> None:
+        from ui_semantic_token_invariants import find_themed_surface_material_shapes_violations
+
+        src = "\n".join(
+            [
+                "ThemedSurface(role = ThemedSurfaceRole.CARD, shape = MaterialTheme.shapes.medium) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.TILE, shape = MaterialTheme.shapes.small) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = MaterialTheme.shapes.extraSmall) {}",
+                "ThemedClickableSurface(onClick = {}, shape = MaterialTheme.shapes.small) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.CARD) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = look.tileShape) {}",
+                "// ThemedSurface(shape = MaterialTheme.shapes.medium) {}",
+            ]
+        )
+        hits = find_themed_surface_material_shapes_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 4, msg=f"Unexpected hits: {hits}")
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:4:", hits[3])
+
+    def test_themed_surface_outline_variant_border_scanner(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_themed_surface_outline_variant_border_violations,
+        )
+
+        src = "\n".join(
+            [
+                "ThemedSurface(role = ThemedSurfaceRole.CARD, borderColor = cs.outlineVariant) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.TILE, borderColor = if (selected) cs.primary else cs.outlineVariant) {}",
+                "ThemedClickableSurface(onClick = {}, border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant)) {}",
+                "ThemedCard(borderColor = cs.outlineVariant) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.CARD) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.TILE, borderColor = if (selected) cs.primary else null) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.BADGE, borderColor = cs.primary) {}",
+                "// ThemedSurface(borderColor = cs.outlineVariant) {}",
+            ]
+        )
+        hits = find_themed_surface_outline_variant_border_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 4, msg=f"Unexpected hits: {hits}")
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:4:", hits[3])
+
+    def test_clip_material_shapes_scanner(self) -> None:
+        from ui_semantic_token_invariants import find_clip_material_shapes_violations
+
+        src = "\n".join(
+            [
+                "Box(Modifier.clip(MaterialTheme.shapes.small))",
+                "Box(Modifier.clip(MaterialTheme.shapes.medium))",
+                "Box(Modifier.clip(if (compact) MaterialTheme.shapes.extraSmall else look.tileShape))",
+                "Box(Modifier.clip(look.tileShape))",
+                "Box(Modifier.clip(LocalLinkpointLook.current.cardShape))",
+                "// Box(Modifier.clip(MaterialTheme.shapes.small))",
+            ]
+        )
+        hits = find_clip_material_shapes_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 3, msg=f"Unexpected hits: {hits}")
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:3:", hits[2])
+
+    def test_evaluate_ratcheted_count_map_binary_rejection_and_stale_pruning_without_ceiling(self) -> None:
+        from ui_semantic_token_invariants import _evaluate_ratcheted_count_map
+
+        allowlist = {
+            "ListedGrowing.kt": 1,
+            "StaleClean.kt": 2,
+        }
+        observed = {
+            "ListedGrowing.kt": ["ListedGrowing.kt:1: hit1", "ListedGrowing.kt:2: hit2", "ListedGrowing.kt:3: hit3"],
+            "UnlistedNew.kt": ["UnlistedNew.kt:10: unlisted hit"],
+        }
+        violations = _evaluate_ratcheted_count_map(
+            observed,
+            allowlist,
+            allowlist_name="test_allowlist",
+            label="test bypass",
+            display_prefix_for_key=lambda k: k,
+            strict_manifest_checks=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
+        )
+        # ListedGrowing.kt has 3 hits > budget 1, must NOT fail (no numeric count ceiling).
+        self.assertFalse(any("ListedGrowing.kt" in v for v in violations), msg=f"Unexpected ceiling failure: {violations}")
+        # UnlistedNew.kt must fail.
+        self.assertTrue(any("UnlistedNew.kt:10:" in v for v in violations), msg=f"Missing unlisted failure: {violations}")
+        # StaleClean.kt has 0 hits, must fail with stale entry message.
+        self.assertTrue(any("StaleClean.kt:1: stale test_allowlist entry" in v for v in violations), msg=f"Missing stale failure: {violations}")
 
 
 if __name__ == "__main__":

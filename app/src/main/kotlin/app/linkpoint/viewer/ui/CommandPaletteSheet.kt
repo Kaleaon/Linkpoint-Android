@@ -113,14 +113,14 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -843,7 +843,6 @@ internal fun CommandPaletteSheetContent(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainer,
             shape = look.cardShape,
-            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             CommandActionRow(
@@ -1085,7 +1084,11 @@ private fun CommandPaletteSearchBar(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .audioClickable(role = Role.Button, onClick = onClear)
+                        .themedAudioClickable(
+                            role = Role.Button,
+                            shape = look.buttonShape,
+                            onClick = onClear,
+                        )
                         .semantics { contentDescription = clearCd }
                         .testTag("command_palette_clear_button"),
                 ) {
@@ -1103,8 +1106,9 @@ private fun CommandPaletteSearchBar(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .audioClickable(
+                        .themedAudioClickable(
                             role = Role.Button,
+                            shape = look.buttonShape,
                             sound = if (isListening) UiInteractionSound.TOGGLE_OFF else null,
                             onClick = onVoiceClick,
                         )
@@ -1189,7 +1193,6 @@ private fun BestMatchCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("command_palette_best_match"),
@@ -1326,9 +1329,10 @@ private fun SlotEditorRow(
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
                             .linkpointBringIntoViewOnFocus()
-                            .audioSelectable(
+                            .themedAudioSelectable(
                                 selected = isSelected,
                                 role = Role.RadioButton,
+                                shape = look.chipShape,
                                 onClick = { onValueChange(opt.value) },
                             )
                             .semantics {
@@ -1340,9 +1344,7 @@ private fun SlotEditorRow(
                             role = ThemedSurfaceRole.CARD,
                             shape = look.chipShape,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-                            border = look.borderStroke(
-                                color = if (isSelected) cs.primary else cs.outlineVariant,
-                            ),
+                            borderColor = if (isSelected) cs.primary else null,
                         ) {
                             Text(
                                 text = chipText,
@@ -1394,13 +1396,20 @@ private fun CommandRoutineRow(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val stateTokens = rememberThemedControlStateTokens()
     val entry = match.entry
     val runCd = stringResource(R.string.world_command_palette_run_cd, entry.title)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .audioClickable(enabled = !disabled, role = Role.Button, onClick = onRun)
+            .themedAudioClickable(
+                enabled = !disabled,
+                role = Role.Button,
+                shape = look.tileShape,
+                stateTokens = stateTokens,
+                onClick = onRun,
+            )
             .semantics(mergeDescendants = false) { contentDescription = runCd }
             .padding(
                 start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
@@ -1422,12 +1431,11 @@ private fun CommandRoutineRow(
             Icon(
                 imageVector = iconForEntry(entry),
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = if (disabled) stateTokens.listRowDisabledIconColor else cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
         Column(modifier = Modifier.weight(1f)) {
-            val stateTokens = rememberThemedControlStateTokens()
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
@@ -1436,7 +1444,7 @@ private fun CommandRoutineRow(
             Text(
                 text = entry.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = if (disabled) stateTokens.listRowDisabledIconColor else cs.onSurfaceVariant,
             )
         }
         Box(
@@ -1447,7 +1455,6 @@ private fun CommandRoutineRow(
                 .semantics { if (disabled) disabled() }
                 .testTag("command_palette_run_${entry.id}"),
         ) {
-            val stateTokens = rememberThemedControlStateTokens()
             Icon(
                 imageVector = LinkpointIcons.Media.Play,
                 contentDescription = null,
@@ -1469,19 +1476,25 @@ private fun CommandActionRow(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val stateTokens = rememberThemedControlStateTokens()
     val entry = match.entry
     val isOff = permission == McpToolPermission.OFF
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .audioClickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
+            .themedAudioClickable(
+                enabled = !disabled,
+                role = Role.Button,
+                shape = look.tileShape,
+                stateTokens = stateTokens,
+                onClick = onSelectOrRun,
+            )
             .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
     ) {
-        val stateTokens = rememberThemedControlStateTokens()
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -1505,7 +1518,7 @@ private fun CommandActionRow(
             Text(
                 text = entry.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = if (disabled) stateTokens.listRowDisabledIconColor else cs.onSurfaceVariant,
             )
         }
         val shortcutLabel = entry.shortcutLabel
@@ -1523,7 +1536,6 @@ private fun CommandActionRow(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = cs.surfaceContainerHigh,
-                    border = look.borderStroke(cs.outlineVariant),
                 ) {
                     Text(
                         text = shortcutLabel,
@@ -1559,7 +1571,6 @@ private fun GuardBadge(
             role = ThemedSurfaceRole.BADGE,
             shape = look.badgeShape,
             containerColor = cs.surfaceContainerHighest,
-            border = look.borderStroke(cs.outlineVariant),
             modifier = Modifier.testTag("command_palette_badge_off_$entryId"),
         ) {
             Row(
@@ -1715,7 +1726,6 @@ private fun GroupedCommandContainer(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

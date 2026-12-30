@@ -91,10 +91,14 @@ internal fun TransportCircleButton(
         shape = LocalLinkpointLook.current.buttonShape,
         color = if (enabled) cs.surfaceContainerHigh else stateTokens.filledTonalIconButtonDisabledContainerColor,
         contentColor = if (enabled) cs.onSurface else stateTokens.filledTonalIconButtonDisabledContentColor,
-        border = LocalLinkpointLook.current.borderStroke(
-            color = if (enabled) cs.outlineVariant else stateTokens.buttonOutlinedDisabledBorderColor,
-            enforceContrast = enabled,
-        ),
+        border = if (enabled) {
+            null
+        } else {
+            LocalLinkpointLook.current.borderStroke(
+                color = stateTokens.buttonOutlinedDisabledBorderColor,
+                enforceContrast = false,
+            )
+        },
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .then(

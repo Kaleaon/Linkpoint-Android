@@ -44,6 +44,7 @@ import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import org.junit.Assert.assertEquals
@@ -89,6 +90,42 @@ class WorldInlineSubViewOverlayTest {
 
         assertEquals(GraphicsPreset.LOW_MID, nextInlineGraphicsPreset(GraphicsPreset.LOW.toSnapshot()))
         assertEquals(GraphicsPreset.LOW, nextInlineGraphicsPreset(GraphicsPreset.ULTRA.toSnapshot()))
+
+        // Promoted world controls affect displayInlineGraphicsPreset and nextInlineGraphicsPreset.
+        val boundaryWithHighPromotedWorld = GraphicsPreset.MID.toSnapshot().copy(
+            drawDistanceMeters = 150f,
+            maxDrawnObjects = 1150,
+            lodFactor = 1.375f,
+            bounceLightLevel = 0,
+            adaptiveExposure = true,
+            vramBudgetMb = 288,
+            anisotropyLevel = 8f,
+            terrainTriplanarEnabled = true,
+            volumetricCloudsEnabled = true,
+            softShadowPcssEnabled = true,
+            effectsBudgetTier = EffectsBudgetTier.ULTRA,
+        )
+        val boundaryWithLowPromotedWorld = boundaryWithHighPromotedWorld.copy(
+            anisotropyLevel = 0f,
+            terrainTriplanarEnabled = false,
+            volumetricCloudsEnabled = false,
+            softShadowPcssEnabled = false,
+            effectsBudgetTier = EffectsBudgetTier.LOW,
+        )
+        val highPromotedTier = displayInlineGraphicsPreset(boundaryWithHighPromotedWorld)
+        val lowPromotedTier = displayInlineGraphicsPreset(boundaryWithLowPromotedWorld)
+        assertTrue(
+            "Enabling promoted world features should score higher than disabling them ($highPromotedTier vs $lowPromotedTier)",
+            highPromotedTier.level > lowPromotedTier.level,
+        )
+        assertEquals(
+            GraphicsPreset.entries[(highPromotedTier.ordinal + 1) % GraphicsPreset.entries.size],
+            nextInlineGraphicsPreset(boundaryWithHighPromotedWorld),
+        )
+        assertEquals(
+            GraphicsPreset.entries[(lowPromotedTier.ordinal + 1) % GraphicsPreset.entries.size],
+            nextInlineGraphicsPreset(boundaryWithLowPromotedWorld),
+        )
 
         assertEquals(FrameRateCap.FPS_24, nextInlineFrameRateCap(FrameRateCap.AUTO))
         assertEquals(FrameRateCap.AUTO, nextInlineFrameRateCap(FrameRateCap.FPS_60))

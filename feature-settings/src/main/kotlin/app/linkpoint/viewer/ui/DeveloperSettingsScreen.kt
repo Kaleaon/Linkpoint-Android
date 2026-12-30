@@ -557,8 +557,7 @@ fun DeveloperSettingsScreen(
                     )
                     ThemedSurface(
                         containerColor = cs.surfaceContainerLow,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.tileShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("dev_settings_perf_live_summary"),
@@ -764,8 +763,7 @@ fun DeveloperSettingsScreen(
             item(key = "dev_settings_perf_hint_footer") {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = 0.75.dp, enforceMinWidth = false),
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     androidx.compose.foundation.layout.Row(

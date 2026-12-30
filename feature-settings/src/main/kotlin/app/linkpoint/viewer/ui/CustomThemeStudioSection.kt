@@ -392,7 +392,6 @@ private fun TokenSwatchTile(
         role = ThemedSurfaceRole.TILE,
         shape = shape,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
@@ -694,7 +693,6 @@ private fun StudioSecondaryFooterButton(
         role = ThemedSurfaceRole.TILE,
         shape = shape,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)

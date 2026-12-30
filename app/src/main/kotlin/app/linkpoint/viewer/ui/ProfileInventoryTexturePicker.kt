@@ -450,9 +450,8 @@ internal fun InventoryTexturePickerDialog(
                     items(currentFilteredTextures, key = { it.item.id }) { entry ->
                         ThemedSurface(
                             onClick = { onSelectTexture(entry.assetId) },
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.surfaceContainerLow,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 56.dp)

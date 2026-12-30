@@ -47,8 +47,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.InventoryItemTagEntry
+import app.linkpoint.viewer.data.InventoryItemTagSnapshot
 import app.linkpoint.viewer.data.InventorySmartCollection
-import app.linkpoint.viewer.data.InventorySmartCollectionQuery
+import app.linkpoint.viewer.data.InventorySmartCollectionSnapshot
 import app.linkpoint.viewer.data.inventoryLayoutMode
 import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.data.setLastLogoffEpochSec
@@ -1513,23 +1514,24 @@ class InventoryHeaderAndFilterSheetUiTest {
         val agniScope = host.activeAccountKey()
         host.inventorySmartCollectionStore.save(
             agniScope,
-            listOf(
-                InventorySmartCollection(
-                    id = "agni_favs",
-                    name = "Agni Favorites",
-                    query = InventorySmartCollectionQuery(searchQuery = "Jacket"),
-                    createdAtEpochMs = 100L,
-                    updatedAtEpochMs = 100L,
+            InventorySmartCollectionSnapshot(
+                userPresets = listOf(
+                    InventorySmartCollection(
+                        id = "agni_favs",
+                        name = "Agni Favorites",
+                        createdAtMs = 100L,
+                        updatedAtMs = 100L,
+                    ),
                 ),
             ),
         )
         host.inventoryItemTagStore.save(
             agniScope,
-            mapOf(
-                clothingItem.id to InventoryItemTagEntry(
-                    itemId = clothingItem.id,
-                    tags = listOf("agni-wear"),
-                    updatedAtEpochMs = 100L,
+            InventoryItemTagSnapshot(
+                entries = mapOf(
+                    clothingItem.id to InventoryItemTagEntry(
+                        tags = listOf("agni-wear"),
+                    ),
                 ),
             ),
         )
@@ -1538,23 +1540,24 @@ class InventoryHeaderAndFilterSheetUiTest {
         val aditiScope = host.activeAccountKey()
         host.inventorySmartCollectionStore.save(
             aditiScope,
-            listOf(
-                InventorySmartCollection(
-                    id = "aditi_builds",
-                    name = "Aditi Builds",
-                    query = InventorySmartCollectionQuery(searchQuery = "Script"),
-                    createdAtEpochMs = 200L,
-                    updatedAtEpochMs = 200L,
+            InventorySmartCollectionSnapshot(
+                userPresets = listOf(
+                    InventorySmartCollection(
+                        id = "aditi_builds",
+                        name = "Aditi Builds",
+                        createdAtMs = 200L,
+                        updatedAtMs = 200L,
+                    ),
                 ),
             ),
         )
         host.inventoryItemTagStore.save(
             aditiScope,
-            mapOf(
-                clothingItem.id to InventoryItemTagEntry(
-                    itemId = clothingItem.id,
-                    tags = listOf("aditi-beta"),
-                    updatedAtEpochMs = 200L,
+            InventoryItemTagSnapshot(
+                entries = mapOf(
+                    clothingItem.id to InventoryItemTagEntry(
+                        tags = listOf("aditi-beta"),
+                    ),
                 ),
             ),
         )

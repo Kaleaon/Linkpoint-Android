@@ -189,6 +189,14 @@ internal fun resolveSoundRadarContrastColors(
     val artDecoCardinalTickBase = resolveArtDecoOnHalo(artDecoHighlightBase)
     val artDecoDiagonalTickBase = resolveArtDecoOnHalo(colorScheme.secondary)
 
+    val pipBoyMinorTick = resolveTranslucentTickOnHalo(
+        base = stargateSecondaryBase,
+        halo = guideHalo,
+        preferredAlpha = SOUND_RADAR_SIDE_TICK_ALPHA,
+        minRatio = chromeFloor,
+        highContrast = highContrast,
+    )
+
     return SoundRadarContrastColors(
         guideRingIdle = guideBase.copy(alpha = SOUND_RADAR_GUIDE_IDLE_ALPHA),
         guideRingActive = guideBase.copy(alpha = SOUND_RADAR_GUIDE_ACTIVE_ALPHA),
@@ -220,7 +228,7 @@ internal fun resolveSoundRadarContrastColors(
         stargateSecondaryTick = stargateSecondaryBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
         stargateSecondaryTickHalo = guideHalo,
         pipBoyCardinalTick = stargatePrimaryBase.copy(alpha = SOUND_RADAR_FRONT_TICK_ALPHA),
-        pipBoyMinorTick = stargateSecondaryBase.copy(alpha = SOUND_RADAR_SIDE_TICK_ALPHA),
+        pipBoyMinorTick = pipBoyMinorTick,
         pipBoyTickHalo = guideHalo,
         cyberpunkPerimeter = cyberpunkPerimeterBase,
         cyberpunkPerimeterHalo = guideHalo,
@@ -238,6 +246,79 @@ internal fun resolveSoundRadarContrastColors(
         artDecoDiagonalTick = artDecoDiagonalTickBase,
         artDecoTickHalo = guideHalo,
     )
+}
+
+/**
+ * Resolves a translucent tick color over [halo] so its Porter-Duff SrcOver composite meets
+ * [minRatio] against [halo] composited over both `#000000` and `#FFFFFF`.
+ *
+ * Uses opaque `1.0f` alpha in High Contrast mode. In standard mode, preserves [preferredAlpha]
+ * whenever the candidate or an RGB lightness adjustment toward black/white meets [minRatio],
+ * raising alpha up to `1.0f` only if RGB clamping alone cannot reach [minRatio].
+ */
+private fun resolveTranslucentTickOnHalo(
+    base: Color,
+    halo: Color,
+    preferredAlpha: Float,
+    minRatio: Double,
+    highContrast: Boolean,
+): Color {
+    val opaqueBase = base.copy(alpha = 1f)
+    val requestedAlpha = preferredAlpha.coerceIn(0f, 1f)
+    if (highContrast || requestedAlpha >= 1f) {
+        return opaqueBase
+    }
+
+    val haloOverBlack = ColorContrast.compositeOver(halo, ColorContrast.BLACK)
+    val haloOverWhite = ColorContrast.compositeOver(halo, ColorContrast.WHITE)
+    fun passes(candidate: Color): Boolean = ColorContrast.contrastRatio(ColorContrast.compositeOver(candidate, haloOverBlack), haloOverBlack) >= minRatio &&
+        ColorContrast.contrastRatio(ColorContrast.compositeOver(candidate, haloOverWhite), haloOverWhite) >= minRatio
+
+    val initial = opaqueBase.copy(alpha = requestedAlpha)
+    if (passes(initial)) {
+        return initial
+    }
+
+    fun searchTowardAtAlpha(target: Color, alpha: Float): Color? {
+        if (!passes(target.copy(alpha = alpha))) return null
+        var lo = 0f
+        var hi = 1f
+        repeat(16) {
+            val mid = (lo + hi) * 0.5f
+            val candidate = ColorContrast.blend(opaqueBase, target, mid).copy(alpha = alpha)
+            if (passes(candidate)) hi = mid else lo = mid
+        }
+        return ColorContrast.blend(opaqueBase, target, hi).copy(alpha = alpha)
+    }
+
+    val avgLum = (ColorContrast.relativeLuminance(haloOverBlack) + ColorContrast.relativeLuminance(haloOverWhite)) / 2.0
+    val preferLight = avgLum < 0.35
+    val primaryTarget = if (preferLight) ColorContrast.WHITE else ColorContrast.BLACK
+    val fallbackTarget = if (preferLight) ColorContrast.BLACK else ColorContrast.WHITE
+
+    searchTowardAtAlpha(primaryTarget, requestedAlpha)?.let { return it }
+    searchTowardAtAlpha(fallbackTarget, requestedAlpha)?.let { return it }
+
+    val whiteMin = minOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, haloOverBlack),
+        ColorContrast.contrastRatio(ColorContrast.WHITE, haloOverWhite),
+    )
+    val blackMin = minOf(
+        ColorContrast.contrastRatio(ColorContrast.BLACK, haloOverBlack),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, haloOverWhite),
+    )
+    val anchor = if (whiteMin >= blackMin) ColorContrast.WHITE else ColorContrast.BLACK
+    if (passes(anchor)) {
+        var lo = requestedAlpha
+        var hi = 1f
+        repeat(18) {
+            val mid = (lo + hi) * 0.5f
+            if (passes(anchor.copy(alpha = mid))) hi = mid else lo = mid
+        }
+        return anchor.copy(alpha = hi)
+    }
+
+    return opaqueBase
 }
 
 /**
