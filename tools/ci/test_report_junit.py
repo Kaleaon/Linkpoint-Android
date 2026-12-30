@@ -128,12 +128,13 @@ class SharedReportJunitTest(unittest.TestCase):
                     '</testsuite>\n'
                 )
             summary_path = os.path.join(tmp, "summary.md")
-            rc = report_junit.main([
-                "--title", "Timed Suite",
-                "--results-dir", tmp,
-                "--step-outcome", "success",
-                "--summary-file", summary_path,
-            ])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = report_junit.main([
+                    "--title", "Timed Suite",
+                    "--results-dir", tmp,
+                    "--step-outcome", "success",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
             with open(summary_path, encoding="utf-8") as f:
                 summary = f.read()
@@ -144,13 +145,14 @@ class SharedReportJunitTest(unittest.TestCase):
 
             # --slowest-tests 0 disables the section without touching counts.
             summary_off = os.path.join(tmp, "summary-off.md")
-            rc_off = report_junit.main([
-                "--title", "Timed Suite",
-                "--results-dir", tmp,
-                "--slowest-tests", "0",
-                "--step-outcome", "success",
-                "--summary-file", summary_off,
-            ])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_off = report_junit.main([
+                    "--title", "Timed Suite",
+                    "--results-dir", tmp,
+                    "--slowest-tests", "0",
+                    "--step-outcome", "success",
+                    "--summary-file", summary_off,
+                ])
             self.assertEqual(rc_off, 0)
             with open(summary_off, encoding="utf-8") as f:
                 content_off = f.read()
@@ -289,15 +291,16 @@ class SharedReportJunitTest(unittest.TestCase):
 
             missing_log = os.path.join(tmp, "missing.log")
             summary_ok = os.path.join(tmp, "summary-ok.md")
-            rc_ok = report_junit.main([
-                "--title", "Passing Suite",
-                "--results-dir", tmp,
-                "--step-outcome", "success",
-                "--log-file", missing_log,
-                "--log-title", "Service Log (tail)",
-                "--log-on-failure-only",
-                "--summary-file", summary_ok,
-            ])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_ok = report_junit.main([
+                    "--title", "Passing Suite",
+                    "--results-dir", tmp,
+                    "--step-outcome", "success",
+                    "--log-file", missing_log,
+                    "--log-title", "Service Log (tail)",
+                    "--log-on-failure-only",
+                    "--summary-file", summary_ok,
+                ])
             self.assertEqual(rc_ok, 0)
             with open(summary_ok, encoding="utf-8") as f:
                 content_ok = f.read()
@@ -305,15 +308,16 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertNotIn("Service Log (tail)", content_ok)
 
             summary_fail = os.path.join(tmp, "summary-fail.md")
-            rc_fail = report_junit.main([
-                "--title", "Failing Suite",
-                "--results-dir", tmp,
-                "--step-outcome", "failure",
-                "--log-file", missing_log,
-                "--log-title", "Service Log (tail)",
-                "--log-on-failure-only",
-                "--summary-file", summary_fail,
-            ])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_fail = report_junit.main([
+                    "--title", "Failing Suite",
+                    "--results-dir", tmp,
+                    "--step-outcome", "failure",
+                    "--log-file", missing_log,
+                    "--log-title", "Service Log (tail)",
+                    "--log-on-failure-only",
+                    "--summary-file", summary_fail,
+                ])
             self.assertEqual(rc_fail, 0)
             with open(summary_fail, encoding="utf-8") as f:
                 content_fail = f.read()
@@ -377,13 +381,14 @@ class SharedReportJunitTest(unittest.TestCase):
                 f.write("{not valid json")
 
             summary_path = os.path.join(tmp, "summary.md")
-            rc = report_junit.main([
-                "--title", "OpenSim Live Protocol Tests",
-                "--results-dir", results_dir,
-                "--latency-dir", latency_dir,
-                "--step-outcome", "success",
-                "--summary-file", summary_path,
-            ])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = report_junit.main([
+                    "--title", "OpenSim Live Protocol Tests",
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--step-outcome", "success",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
             with open(summary_path, encoding="utf-8") as f:
                 summary = f.read()
@@ -1300,17 +1305,18 @@ class SharedReportJunitTest(unittest.TestCase):
                 )
             candidate_path = os.path.join(tmp, "out", "candidate.json")
             summary_path = os.path.join(tmp, "summary.md")
-            rc = report_junit.main([
-                "--latency-dir", latency_dir,
-                "--write-latency-baseline", candidate_path,
-                "--soft-threshold-pct", "50",
-                "--hard-threshold-pct", "150",
-                "--min-delta-ms", "250",
-                "--min-delta-rel-cap", "0.15",
-                "--commit-sha", "a" * 40,
-                "--commit-branch", "main",
-                "--summary-file", summary_path,
-            ])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = report_junit.main([
+                    "--latency-dir", latency_dir,
+                    "--write-latency-baseline", candidate_path,
+                    "--soft-threshold-pct", "50",
+                    "--hard-threshold-pct", "150",
+                    "--min-delta-ms", "250",
+                    "--min-delta-rel-cap", "0.15",
+                    "--commit-sha", "a" * 40,
+                    "--commit-branch", "main",
+                    "--summary-file", summary_path,
+                ])
             self.assertEqual(rc, 0)
             self.assertTrue(os.path.isfile(candidate_path))
 
@@ -2000,16 +2006,17 @@ class SharedReportJunitTest(unittest.TestCase):
                     )
 
             candidate_path = os.path.join(tmp, "candidate.json")
-            rc = report_junit.main([
-                "--latency-dir", samples_root,
-                "--require-latency-samples", "3",
-                "--write-latency-baseline", candidate_path,
-                "--commit-sha", "d" * 40,
-                "--commit-branch", "main",
-                "--provenance-workflow", "OpenSim Live Latency Baseline Refresh",
-                "--provenance-run-id", "987654321",
-                "--summary-file", os.path.join(tmp, "summary.md"),
-            ])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = report_junit.main([
+                    "--latency-dir", samples_root,
+                    "--require-latency-samples", "3",
+                    "--write-latency-baseline", candidate_path,
+                    "--commit-sha", "d" * 40,
+                    "--commit-branch", "main",
+                    "--provenance-workflow", "OpenSim Live Latency Baseline Refresh",
+                    "--provenance-run-id", "987654321",
+                    "--summary-file", os.path.join(tmp, "summary.md"),
+                ])
             self.assertEqual(rc, 0)
             invalid_sample = os.path.join(samples_root, "sample-2", "OpenSimLiveTest-logsIn.json")
             with open(invalid_sample, encoding="utf-8") as f:
