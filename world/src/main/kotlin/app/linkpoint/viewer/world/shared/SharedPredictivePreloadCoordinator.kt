@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.PredictivePreloadPolicy
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.PredictiveTextureUsage
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
@@ -63,6 +64,7 @@ class SharedPredictivePreloadCoordinator(
         batterySaver: Boolean,
         isResidentFull: (UUID) -> Boolean = { false },
         isResidentFullForColorSpace: ((UUID, TextureColorSpace) -> Boolean)? = null,
+        policy: PredictivePreloadPolicy = PredictivePreloadPolicy(),
     ) {
         if (!allowed || !enabled) return
         lastScheduleNanos = nowNanos
@@ -93,6 +95,7 @@ class SharedPredictivePreloadCoordinator(
                 )
             },
             batterySaver = batterySaver,
+            policy = policy,
         )
     }
 
@@ -116,6 +119,7 @@ class SharedPredictivePreloadCoordinator(
         isResidentForColorSpace: ((UUID, TextureColorSpace) -> Boolean)? = null,
         recordPrefetchUsageHint: ((UUID, PredictiveTextureUsageHint) -> Unit)? = null,
         warmPreviewMipWithUsageHint: ((UUID, PredictiveTextureUsageHint) -> Boolean)? = null,
+        policy: PredictivePreloadPolicy = PredictivePreloadPolicy(),
     ): Int {
         if (!allowed || !enabled) {
             clearAll()
@@ -132,6 +136,7 @@ class SharedPredictivePreloadCoordinator(
             batterySaver = batterySaver,
             isResidentFull = isResidentFull,
             isResidentFullForColorSpace = isResidentFullForColorSpace,
+            policy = policy,
         )
         val drained = ArrayList<BackgroundFramePrepWorker.QueuedPreload>()
         val _ = bgPrepWorker.drainQueuedPreloadIds(drained)
