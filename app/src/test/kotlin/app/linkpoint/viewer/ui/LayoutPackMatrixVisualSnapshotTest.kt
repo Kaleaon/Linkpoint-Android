@@ -1,12 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPack
@@ -51,6 +57,10 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_TABLET_1024DP_CHAT = "tablet_1024dp_chat"
     const val BUCKET_TABLET_1024DP_INVENTORY = "tablet_1024dp_inventory"
     const val BUCKET_TABLET_PORTRAIT_800DP_CHAT = "tablet_portrait_800dp_chat"
+    const val BUCKET_PHONE_360DP_IME_OPEN_CHAT = "phone_360dp_ime_open_chat"
+    const val BUCKET_PHONE_360DP_IME_OPEN_LOGIN = "phone_360dp_ime_open_login"
+    const val BUCKET_FOLDABLE_TABLETOP_600DP_LIGHT = "foldable_tabletop_600dp_light"
+    const val BUCKET_DESKTOP_1280DP_CHAT = "desktop_1280dp_chat"
 
     /**
      * Canonical screen rendered inside each layout pack's navigation shell chrome.
@@ -110,6 +120,10 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_TABLET_1024DP_CHAT,
         BUCKET_TABLET_1024DP_INVENTORY,
         BUCKET_TABLET_PORTRAIT_800DP_CHAT,
+        BUCKET_PHONE_360DP_IME_OPEN_CHAT,
+        BUCKET_PHONE_360DP_IME_OPEN_LOGIN,
+        BUCKET_FOLDABLE_TABLETOP_600DP_LIGHT,
+        BUCKET_DESKTOP_1280DP_CHAT,
     ) + PHONE_360DP_CORE_SCREEN_BUCKETS +
         FOLDABLE_BOOK_600DP_CORE_SCREEN_BUCKETS +
         TABLET_1024DP_EXTRA_CORE_SCREEN_BUCKETS
@@ -332,6 +346,9 @@ class LayoutPackMatrixVisualSnapshotTest {
         fontScale: Float = 1.0f,
         palette: PaletteDef = Palettes.ALL.first(),
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        imeBottomDp: Float = 0f,
+        statusBarTopDp: Float = 0f,
+        navigationBarBottomDp: Float = 0f,
     ) {
         val packs = LayoutPacks.ALL
         assertEquals("Expected 21 canonical layout packs in LayoutPacks.ALL", 21, packs.size)
@@ -364,49 +381,102 @@ class LayoutPackMatrixVisualSnapshotTest {
             layoutPack = pack,
             palette = palette,
             layoutDirection = layoutDirection,
+            imeBottomDp = imeBottomDp,
+            statusBarTopDp = statusBarTopDp,
+            navigationBarBottomDp = navigationBarBottomDp,
         )
 
+        var hostView: android.view.View? = null
         composeRule.setContent {
-            key("${activeEntry.id}:${activePack.key}") {
-                CatalogScreenRegistry.MatrixScreenHost(
-                    host = app.host,
-                    entry = activeEntry,
-                    config = configFor(activeBucket, activePack),
-                )
+            hostView = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.foundation.layout.Box(
+                modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+            ) {
+                key("${activeEntry.id}:${activePack.key}") {
+                    CatalogScreenRegistry.MatrixScreenHost(
+                        host = app.host,
+                        entry = activeEntry,
+                        config = configFor(activeBucket, activePack),
+                    )
+                }
+                if (imeBottomDp > 0f) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = androidx.compose.ui.Modifier
+                            .align(androidx.compose.ui.Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(imeBottomDp.dp)
+                            .background(
+                                androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                            )
+                            .testTag("ime_keyboard_scrim"),
+                    )
+                }
             }
         }
+        val initialConfig = configFor(firstPair.second, packs.first())
 
         val baselineEntries = LayoutInvariantBaseline.loadEntries()
         val failureReports = mutableListOf<String>()
         var step = 0
-        for ((screenEntry, bucket) in resolvedEntries) {
-            for (pack in packs) {
-                if (step > 0) {
-                    composeRule.runOnUiThread {
-                        screenEntry.setup(app)
-                        activeEntry = screenEntry
-                        activeBucket = bucket
-                        activePack = pack
+        try {
+            for ((screenEntry, bucket) in resolvedEntries) {
+                for (pack in packs) {
+                    if (step > 0) {
+                        composeRule.runOnUiThread {
+                            screenEntry.setup(app)
+                            activeEntry = screenEntry
+                            activeBucket = bucket
+                            activePack = pack
+                        }
+                    }
+                    step++
+                    advanceDeterministicFrames()
+                    val config = configFor(bucket, pack)
+                    if (config.hasDispatchedWindowInsets) {
+                        hostView?.let { view ->
+                            val insets = CatalogScreenRegistry.buildWindowInsetsCompat(
+                                density = view.resources.displayMetrics.density,
+                                imeBottomDp = config.imeBottomDp,
+                                statusBarTopDp = config.statusBarTopDp,
+                                navigationBarBottomDp = config.navigationBarBottomDp,
+                                displayCutoutTopDp = config.displayCutoutTopDp,
+                                displayCutoutStartDp = config.displayCutoutStartDp,
+                                displayCutoutEndDp = config.displayCutoutEndDp,
+                                layoutDirection = config.layoutDirection,
+                            )
+                            composeRule.runOnUiThread {
+                                val _ = androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view, insets)
+                            }
+                            advanceDeterministicFrames(frameCount = 4)
+                        }
+                    }
+                    val violations = VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
+                        composeRule = composeRule,
+                        entry = screenEntry,
+                        config = config,
+                        filePath = snapshotOutputPath(packKey = pack.key, bucket = bucket),
+                        captureSnapshot = true,
+                        collectFailures = failureReports,
+                    )
+                    val evaluation = LayoutInvariantBaseline.evaluate(
+                        configName = config.name,
+                        observedViolations = violations,
+                        baselineEntries = baselineEntries,
+                    )
+                    if (!evaluation.isClean) {
+                        failureReports += evaluation.formatFailureReport()
                     }
                 }
-                step++
-                advanceDeterministicFrames()
-                val config = configFor(bucket, pack)
-                val violations = VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
-                    composeRule = composeRule,
-                    entry = screenEntry,
-                    config = config,
-                    filePath = snapshotOutputPath(packKey = pack.key, bucket = bucket),
-                    captureSnapshot = true,
-                    collectFailures = failureReports,
-                )
-                val evaluation = LayoutInvariantBaseline.evaluate(
-                    configName = config.name,
-                    observedViolations = violations,
-                    baselineEntries = baselineEntries,
-                )
-                if (!evaluation.isClean) {
-                    failureReports += evaluation.formatFailureReport()
+            }
+        } finally {
+            if (initialConfig.hasDispatchedWindowInsets) {
+                hostView?.let { view ->
+                    composeRule.runOnUiThread {
+                        val _ = androidx.core.view.ViewCompat.dispatchApplyWindowInsets(
+                            view,
+                            CatalogScreenRegistry.clearedWindowInsetsCompat(),
+                        )
+                    }
                 }
             }
         }
@@ -510,6 +580,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportWidthDp = 640f,
             viewportHeightDp = 360f,
             useSplitHost = false,
+            screenId = "login",
             captureSnapshots = true,
         )
     }
@@ -536,6 +607,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             useSplitHost = false,
+            screenId = "chat",
             layoutDirection = LayoutDirection.Rtl,
             captureSnapshots = true,
         )
@@ -549,6 +621,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
             useSplitHost = false,
+            screenId = "login",
             fontScale = 2.0f,
             captureSnapshots = true,
         )
@@ -562,6 +635,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportWidthDp = 600f,
             viewportHeightDp = 800f,
             useSplitHost = true,
+            screenId = "chat",
             postureKind = DevicePostureKind.TABLETOP,
             captureSnapshots = true,
         )
@@ -658,6 +732,48 @@ class LayoutPackMatrixVisualSnapshotTest {
             viewportWidthDp = 1024f,
             viewportHeightDp = 768f,
             useSplitHost = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun all21LayoutPacksPhone360dpImeOpenChatAndLoginSnapshots() {
+        runAll21LayoutPacksAcrossScreens(
+            screenBuckets = listOf(
+                "chat" to LayoutPackVisualSnapshotSpec.BUCKET_PHONE_360DP_IME_OPEN_CHAT,
+                "login" to LayoutPackVisualSnapshotSpec.BUCKET_PHONE_360DP_IME_OPEN_LOGIN,
+            ),
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            useSplitHost = false,
+            imeBottomDp = 280f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun all21LayoutPacksFoldableTabletop600dpLightSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_600DP_LIGHT,
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            useSplitHost = true,
+            postureKind = DevicePostureKind.TABLETOP,
+            palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
+            captureSnapshots = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun all21LayoutPacksDesktop1280dpChatSnapshotsAndInvariants() {
+        runAll21LayoutPacks(
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_DESKTOP_1280DP_CHAT,
+            viewportWidthDp = 1280f,
+            viewportHeightDp = 800f,
+            useSplitHost = true,
+            screenId = "chat",
+            captureSnapshots = true,
         )
     }
 }

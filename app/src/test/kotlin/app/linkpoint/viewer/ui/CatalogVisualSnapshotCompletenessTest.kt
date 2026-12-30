@@ -302,8 +302,8 @@ class CatalogVisualSnapshotCompletenessTest {
             packKeys.size,
         )
         assertEquals(
-            "Expected 672 layout-pack golden PNGs (21 packs x 32 buckets)",
-            672,
+            "Expected 756 layout-pack golden PNGs (21 packs x 36 buckets)",
+            756,
             LayoutPackVisualSnapshotSpec.expectedSnapshotFileNames.size,
         )
 
@@ -1097,10 +1097,6 @@ class CatalogVisualSnapshotCompletenessTest {
                 "layout_pack_m3_expressive_phone_360dp_light.png",
             ),
             setOf(
-                "catalog_settings_compact_phone_360dp_rtl.png",
-                "layout_pack_m3_expressive_phone_360dp_rtl.png",
-            ),
-            setOf(
                 "catalog_settings_tablet_1024dp_light.png",
                 "layout_pack_m3_expressive_tablet_1024dp_light.png",
             ),
@@ -1109,8 +1105,8 @@ class CatalogVisualSnapshotCompletenessTest {
                 "catalog_login_flip_phone_320dp.png",
             ),
             setOf(
-                "catalog_settings_font_scale_2.0x.png",
-                "layout_pack_m3_expressive_font_scale_2.0x.png",
+                "catalog_login_landscape_640x360dp.png",
+                "layout_pack_m3_expressive_landscape_640dp.png",
             ),
         )
 

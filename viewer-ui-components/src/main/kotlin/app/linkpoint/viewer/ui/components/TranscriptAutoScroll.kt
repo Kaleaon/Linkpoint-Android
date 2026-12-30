@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -353,6 +354,7 @@ fun rememberTranscriptAutoScrollState(
                 val targetIndex = transcriptLayoutItemCount(items.size, extraLayoutItems) - 1
                 autoScrollState.isProgrammaticScrollInProgress = true
                 try {
+                    withFrameNanos { }
                     if (useAnimation) {
                         listState.animateScrollToItem(targetIndex)
                     } else {
@@ -418,7 +420,10 @@ fun TranscriptJumpToBottomPill(
     val reducedMotion = rememberReducedMotionEnabled()
 
     val pillContentDescription = if (unreadBelowCount > 0) {
-        viewerPluralStringResource("chat_jump_to_bottom_unread_cd", "%1\$d new message below. Jump to latest.", "%1\$d new messages below. Jump to latest.",
+        viewerPluralStringResource(
+            "chat_jump_to_bottom_unread_cd",
+            "%1\$d new message below. Jump to latest.",
+            "%1\$d new messages below. Jump to latest.",
             unreadBelowCount,
             unreadBelowCount,
         )
@@ -472,7 +477,10 @@ fun TranscriptJumpToBottomPill(
                     )
                 } else {
                     Text(
-                        text = viewerPluralStringResource("chat_jump_to_bottom_new_messages", "%1\$d new message", "%1\$d new messages",
+                        text = viewerPluralStringResource(
+                            "chat_jump_to_bottom_new_messages",
+                            "%1\$d new message",
+                            "%1\$d new messages",
                             unreadBelowCount,
                             unreadBelowCount,
                         ),
