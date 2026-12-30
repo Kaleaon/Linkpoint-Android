@@ -1070,6 +1070,8 @@ class LocalizedContextAndStringsTest {
 
         private val AUDITED_UI_SCREEN_FILES = listOf(
             "ui/Root.kt",
+            "ui/RootActiveContentHost.kt",
+            "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootModalAndOverlayHosts.kt",
             "ui/RootDestinationRouting.kt",

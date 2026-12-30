@@ -1555,6 +1555,8 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicPspXmbShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ClassicMacAquaShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootActiveContentHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainShellHost.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",

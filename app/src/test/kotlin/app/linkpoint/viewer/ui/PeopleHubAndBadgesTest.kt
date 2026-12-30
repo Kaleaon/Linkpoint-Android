@@ -135,6 +135,8 @@ class PeopleHubAndBadgesTest {
     fun allShellFilesWireDestinationBadgesAndBadgeComponents() {
         val rootSrc = listOf(
             "ui/Root.kt",
+            "ui/RootActiveContentHost.kt",
+            "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootModalAndOverlayHosts.kt",
             "ui/RootDestinationRouting.kt",
@@ -183,6 +185,8 @@ class PeopleHubAndBadgesTest {
         val mainActivitySrc = File(uiDir(), "MainActivity.kt").readText()
         val rootSrc = listOf(
             "ui/Root.kt",
+            "ui/RootActiveContentHost.kt",
+            "ui/RootMainShellHost.kt",
             "ui/RootNavigationEffects.kt",
             "ui/RootDestinationRouting.kt",
         ).joinToString("\n") { File(uiDir(), it).readText() }

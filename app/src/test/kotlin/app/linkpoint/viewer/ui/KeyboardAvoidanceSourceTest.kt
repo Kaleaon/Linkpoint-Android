@@ -26,6 +26,8 @@ class KeyboardAvoidanceSourceTest {
     fun allRootShellsAndZenModeApplyImeSafeInsets() {
         val root = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootActiveContentHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootMainShellHost.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
         ).joinToString("\n", transform = ::readAppSource)
 
