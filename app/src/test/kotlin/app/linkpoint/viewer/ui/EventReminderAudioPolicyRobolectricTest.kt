@@ -24,6 +24,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.notifyEventReminders
+import app.linkpoint.viewer.setNotifyLindenSales
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -87,12 +88,13 @@ class EventReminderAudioPolicyRobolectricTest {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val nm = app.getSystemService(android.app.NotificationManager::class.java)
         org.robolectric.Shadows.shadowOf(nm).setNotificationsEnabled(true)
-        // Enable all 13 notification categories (10 BackgroundNotificationChannel + voice/update)
+        // Enable all 14 notification categories (11 BackgroundNotificationChannel + voice/update)
         app.host.setNotifyPrivateIm(true)
         app.host.setNotifyVipFriendIm(true)
         app.host.setNotifyGroupChat(true)
         app.host.setNotifyLocalChat(true)
         app.host.setNotifyInventoryOffers(true)
+        app.host.setNotifyLindenSales(true)
         app.host.setNotifyWorldAlerts(true)
         app.host.setNotifyRadarAlerts(true)
         app.host.setKeywordAlertsEnabled(true)
@@ -114,16 +116,16 @@ class EventReminderAudioPolicyRobolectricTest {
         }
 
         val total = BackgroundNotificationChannel.entries.size + 3
-        assertEquals(13, total)
-        val _ = composeRule.onNodeWithText("13 of 13 channels active", substring = true).assertIsDisplayed()
+        assertEquals(14, total)
+        val _ = composeRule.onNodeWithText("14 of 14 channels active", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Event Reminders", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("MCP Approvals", substring = true).assertIsDisplayed()
 
-        // Disabling Event Reminders and MCP Approvals drops active count from 13 to 11 of 13.
+        // Disabling Event Reminders and MCP Approvals drops active count from 14 to 12 of 14.
         app.host.setNotifyEventReminders(false)
         app.host.setNotifyMcpApprovals(false)
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("11 of 13 channels active", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("12 of 14 channels active", substring = true).assertIsDisplayed()
     }
 
     @Test
