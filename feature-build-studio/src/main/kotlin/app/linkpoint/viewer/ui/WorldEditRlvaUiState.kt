@@ -6,11 +6,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.tools.RlvaRestriction
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import java.util.UUID
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import java.util.UUID
 
 /**
  * Reactive Compose helper evaluating whether RLVa currently permits editing the target object

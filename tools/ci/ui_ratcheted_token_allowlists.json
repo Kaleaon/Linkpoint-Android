@@ -147,11 +147,11 @@
   },
   "legacy_literal_content_padding_allowlist": {
     "AutoReplaceSettingsScreen.kt": 2,
+    "AvatarMarkColorPickerStrip.kt": 1,
     "ChatAutoReplaceUi.kt": 1,
     "ChatComposer.kt": 1,
     "ChatTranslationComponents.kt": 2,
     "ContactSetFilterBar.kt": 1,
-    "ContactSetsUi.kt": 1,
     "ErrorRecoveryComponents.kt": 1,
     "EstateTerrainTab.kt": 1,
     "FavoritesBar.kt": 1,

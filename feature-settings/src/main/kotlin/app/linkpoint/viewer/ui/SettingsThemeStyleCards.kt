@@ -52,9 +52,9 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.ui.logo.LinkpointLogo
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.ui.logo.LinkpointLogo
 
 /**
  * Themed hero banner at the top of [SettingsScreen], reflecting the active Layout Pack chrome,

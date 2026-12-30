@@ -5,8 +5,8 @@ import androidx.compose.runtime.Composable
 import app.linkpoint.core.scene.StudioPlanParseException
 import app.linkpoint.core.scene.StudioPlanParseFailure
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 fun StudioPlanParseFailure.formatLocalized(context: Context): String = when (this) {
     StudioPlanParseFailure.EmptyFile ->
         context.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_parse_empty_file", "Studio plan file is empty."))
