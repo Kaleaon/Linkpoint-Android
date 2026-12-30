@@ -491,6 +491,8 @@
     <string name="notif_channel_event_reminders_name">Напоминания о событиях</string>
     <string name="notif_channel_mcp_approvals_desc">Приоритетные уведомления для одобрения, отклонения или продления запросов инструментов MCP-агента в фоновом режиме или режиме «картинка в картинке»</string>
     <string name="notif_channel_mcp_approvals_name">Одобрения MCP</string>
+    <string name="notif_channel_scheduled_group_notices_desc">Автономные напоминания о запланированных объявлениях групп, готовых к отправке после переподключения</string>
+    <string name="notif_channel_scheduled_group_notices_name">Запланированные объявления групп</string>
     <string name="offline_build_advisory_li_note">Ориентировочная оценка — при подключении официальным значением является GetObjectCost симулятора.</string>
     <string name="offline_build_advisory_li_summary">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Оценка Land Impact (справочно): ~%1$d / %2$d LI</string>

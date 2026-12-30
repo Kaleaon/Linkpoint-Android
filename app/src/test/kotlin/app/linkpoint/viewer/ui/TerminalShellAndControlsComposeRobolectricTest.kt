@@ -59,6 +59,7 @@ import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
@@ -875,5 +876,104 @@ class TerminalShellAndControlsComposeRobolectricTest {
             hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("terminal_hc_string_field")),
             useUnmergedTree = true,
         ).assertDoesNotExist()
+    }
+
+    @Test
+    fun terminalProjectedWorldLabelAndHoverTooltipUsePrimaryWireframeBorderTokens() {
+        var verifiedDistinctFromTrackOutline = 0
+        var verifiedDistinctFromOutlineVariant = 0
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = highContrast)
+                val expectedWidth = if (highContrast) 2.dp else 1.dp
+                val expectedRawBorder = (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+
+                assertEquals("${palette.key} (hc=$highContrast) hudOverlayBorderAlpha", 1.0f, look.hudOverlayBorderAlpha, 0.0001f)
+                assertEquals("${palette.key} (hc=$highContrast) controlBorderWidth", expectedWidth, look.controlBorderWidth)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val labelStyle = resolveProjectedWorldLabelFrameStyle(
+                        layout = LayoutPacks.TERMINAL,
+                        look = look,
+                        colorScheme = cs,
+                        extraColors = extra,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertEquals("${palette.key} label cornerStyle", HudOverlayCornerStyle.ROUNDED, labelStyle.cornerStyle)
+                    assertEquals("${palette.key} label bubbleCornerDp", 4.dp, labelStyle.bubbleCornerDp)
+                    assertEquals("${palette.key} label nameplateCornerDp", 4.dp, labelStyle.nameplateCornerDp)
+                    assertEquals("${palette.key} label hoverCornerDp", 4.dp, labelStyle.hoverCornerDp)
+                    assertEquals("${palette.key} label borderWidthDp (hc=$highContrast)", expectedWidth, labelStyle.borderWidthDp)
+                    assertEquals("${palette.key} label border alpha (hc=$highContrast, glass=$glassEnabled)", 1.0f, labelStyle.borderColor.alpha, 0.0001f)
+
+                    val labelBackdrops = resolveProjectedOverlayBackdropEnvelope(labelStyle.nameplateFill) +
+                        resolveProjectedOverlayBackdropEnvelope(labelStyle.hoverFill)
+                    val expectedLabelBorder = resolveProjectedOverlayBorderColor(
+                        rawBorder = expectedRawBorder,
+                        backgrounds = labelBackdrops,
+                        minRatio = look.chromeFloor,
+                    ).copy(alpha = 1.0f)
+                    assertEquals("${palette.key} label borderColor uses primary wireframe token", expectedLabelBorder, labelStyle.borderColor)
+                    for (bg in labelBackdrops) {
+                        assertTrue(
+                            "${palette.key} label border contrast (< ${look.chromeFloor})",
+                            ColorContrast.compositedContrastRatio(labelStyle.borderColor, bg) >= look.chromeFloor,
+                        )
+                    }
+                    if (!highContrast && glassEnabled && labelStyle.borderColor != extra.trackOutline.copy(alpha = 0.90f)) {
+                        verifiedDistinctFromTrackOutline++
+                    }
+
+                    val tooltipStyle = resolveViewportHoverTooltipFrameStyle(
+                        layout = LayoutPacks.TERMINAL,
+                        look = look,
+                        colorScheme = cs,
+                        extraColors = extra,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertEquals("${palette.key} tooltip cornerStyle", HudOverlayCornerStyle.ROUNDED, tooltipStyle.cornerStyle)
+                    assertEquals("${palette.key} tooltip cornerSizeDp", 4.dp, tooltipStyle.cornerSizeDp)
+                    assertEquals("${palette.key} tooltip borderWidthDp (hc=$highContrast)", expectedWidth, tooltipStyle.borderWidthDp)
+                    assertEquals("${palette.key} tooltip border alpha (hc=$highContrast, glass=$glassEnabled)", 1.0f, tooltipStyle.borderColor.alpha, 0.0001f)
+
+                    val expectedTooltipBorder = cs.hudOverlayBorderColor(
+                        look = look,
+                        baseColor = expectedRawBorder,
+                        minAlpha = look.hudOverlayBorderAlpha,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertEquals("${palette.key} tooltip borderColor uses primary wireframe token", expectedTooltipBorder, tooltipStyle.borderColor)
+
+                    val tooltipBackdrops = if (tooltipStyle.fillColor.alpha >= 1f) {
+                        listOf(tooltipStyle.fillColor.copy(alpha = 1f))
+                    } else {
+                        listOf(
+                            ColorContrast.compositeOver(tooltipStyle.fillColor, Color.Black),
+                            ColorContrast.compositeOver(tooltipStyle.fillColor, Color.White),
+                        )
+                    }
+                    for (bg in tooltipBackdrops) {
+                        assertTrue(
+                            "${palette.key} tooltip border contrast (< ${look.chromeFloor})",
+                            ColorContrast.compositedContrastRatio(tooltipStyle.borderColor, bg) >= look.chromeFloor,
+                        )
+                    }
+                    val fallbackTooltipBorder = cs.hudOverlayBorderColor(
+                        look = look,
+                        minAlpha = 0.65f,
+                        glassEnabled = glassEnabled,
+                    )
+                    if (!highContrast && glassEnabled && tooltipStyle.borderColor != fallbackTooltipBorder) {
+                        verifiedDistinctFromOutlineVariant++
+                    }
+                }
+            }
+        }
+
+        assertTrue("Expected Terminal label borders to differ from trackOutline", verifiedDistinctFromTrackOutline > 0)
+        assertTrue("Expected Terminal tooltip borders to differ from outlineVariant fallback", verifiedDistinctFromOutlineVariant > 0)
     }
 }

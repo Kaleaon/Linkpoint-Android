@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
-import app.linkpoint.core.net.truncateUtf8Bytes
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
@@ -980,113 +979,6 @@ internal fun contactSetSwatchCheckTint(
     alternate = alternate,
     minRatio = ColorContrast.WCAG_AA_TEXT,
 )
-
-@StringRes
-internal fun MiniMapMarkColor.labelRes(): Int = when (this) {
-    MiniMapMarkColor.RED -> R.string.world_minimap_mark_color_red
-    MiniMapMarkColor.GREEN -> R.string.world_minimap_mark_color_green
-    MiniMapMarkColor.BLUE -> R.string.world_minimap_mark_color_blue
-    MiniMapMarkColor.PURPLE -> R.string.world_minimap_mark_color_purple
-    MiniMapMarkColor.YELLOW -> R.string.world_minimap_mark_color_yellow
-}
-
-private fun MiniMapMarkColor.testTagSuffix(): String = when (this) {
-    MiniMapMarkColor.RED -> "red"
-    MiniMapMarkColor.GREEN -> "green"
-    MiniMapMarkColor.BLUE -> "blue"
-    MiniMapMarkColor.PURPLE -> "purple"
-    MiniMapMarkColor.YELLOW -> "yellow"
-}
-
-/**
- * Inline reflowing Mark color swatch strip (five 48dp circular swatches with contrast-safe
- * checkmark state plus a Clear chip) shared by Mini-Map callout and Radar action bar.
- */
-@Composable
-internal fun AvatarMarkColorPickerStrip(
-    selectedColor: MiniMapMarkColor?,
-    onSelectColor: (MiniMapMarkColor) -> Unit,
-    onClearColor: () -> Unit,
-    testTagPrefix: String,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val stripSurface = cs.surfaceContainerLowest
-    ThemedSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("${testTagPrefix}_picker_strip"),
-        role = ThemedSurfaceRole.TILE,
-        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-    ) {
-        ThemedFlowActionRow(
-            horizontalSpacing = 2.dp,
-            verticalSpacing = 2.dp,
-        ) {
-            val swatchShape = LocalLinkpointLook.current.swatchShape
-            for (preset in MiniMapMarkColor.entries) {
-                val isSelected = selectedColor == preset
-                val swatchLabel = stringResource(preset.labelRes())
-                val swatchColor = rememberContrastSafeContactColor(
-                    colorArgb = preset.argb,
-                    surface = stripSurface,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-                val checkTint = remember(swatchColor, cs.onPrimary, cs.onSurface) {
-                    contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(swatchShape)
-                        .audioClickable(
-                            role = Role.Button,
-                            sound = UiInteractionSound.SELECTION_TICK,
-                        ) { onSelectColor(preset) }
-                        .semantics {
-                            this.selected = isSelected
-                            contentDescription = swatchLabel
-                        }
-                        .testTag("${testTagPrefix}_swatch_${preset.testTagSuffix()}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(swatchShape)
-                            .background(swatchColor)
-                            .themedBorder(
-                                color = if (isSelected) cs.onSurface else cs.outlineVariant,
-                                width = if (isSelected) 2.dp else 1.dp,
-                                shape = swatchShape,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isSelected) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.Confirm,
-                                contentDescription = null,
-                                tint = checkTint,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            val clearLabel = stringResource(R.string.world_minimap_mark_clear)
-            ThemedChip(
-                label = clearLabel,
-                onClick = onClearColor,
-                enabled = selectedColor != null,
-                accent = cs.secondary,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("${testTagPrefix}_clear_button"),
-            )
-        }
-    }
-}
 
 internal data class PendingBatchTeleport(
     val title: String,

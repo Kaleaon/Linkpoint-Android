@@ -444,53 +444,17 @@ fun LocalTexturePickerSheet(
                             .linkpointPoliteStatus()
                             .testTag("local_texture_picker_empty"),
                     )
-                } else if (useUnifiedScroll || hostUnifiedScroll) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        visibleEntries.reversed().forEach { entry ->
-                            LocalTextureEntryRow(
-                                entry = entry,
-                                textureStore = textureStore,
-                                onApply = {
-                                    applyAndMaybeDismiss(entry)
-                                },
-                                onEditSketch = if (dependencies.sketchpadSupport != null) {
-                                    {
-                                        statusError = null
-                                        statusNotice = null
-                                        sketchpadInitialEntryId = entry.id
-                                        showSketchpadDialog = true
-                                    }
-                                } else {
-                                    null
-                                },
-                                onUpload = if (onPromoteToUpload != null) {
-                                    {
-                                        flushPendingRemoval()
-                                        onDismiss()
-                                        onPromoteToUpload(entry.id)
-                                    }
-                                } else {
-                                    null
-                                },
-                                onRemove = {
-                                    scheduleRemoval(entry)
-                                    statusError = null
-                                    statusNotice = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_local_texture_removed_status", "Removed Local Texture \"%1\$s\"."),
-                                        entry.displayName,
-                                    )
-                                },
-                            )
-                        }
-                    }
                 } else {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
+                            .then(
+                                if (useUnifiedScroll || hostUnifiedScroll) {
+                                    Modifier
+                                } else {
+                                    Modifier.weight(1f, fill = false)
+                                },
+                            )
                             .viewportBoundedHeightIn(
                                 availableMaxHeight = availableMaxHeight,
                                 maxHeight = 380.dp,

@@ -408,6 +408,23 @@ internal fun resolveViewportHoverTooltipFrameStyle(
         )
     }
 
+    look.isCommandPromptChrome -> {
+        val rawBorder = (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+        ViewportHoverTooltipFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.ROUNDED,
+            fillColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
+            borderColor = colorScheme.hudOverlayBorderColor(
+                look = look,
+                baseColor = rawBorder,
+                minAlpha = look.hudOverlayBorderAlpha,
+                glassEnabled = glassEnabled,
+            ),
+            borderWidthDp = look.viewportOverlayBorder?.width ?: look.controlBorderWidth,
+            cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
+            textColor = colorScheme.onSurface,
+        )
+    }
+
     else -> ViewportHoverTooltipFrameStyle(
         cornerStyle = HudOverlayCornerStyle.ROUNDED,
         fillColor = colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),

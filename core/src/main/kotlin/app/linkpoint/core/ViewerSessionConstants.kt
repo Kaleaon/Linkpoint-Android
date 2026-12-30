@@ -243,8 +243,10 @@ internal data class SessionIdentity(val agentId: UUID, val sessionId: UUID)
 
 internal class RegionNameSearchWait(
     val query: String,
+    val includeOffline: Boolean = false,
     val results: LinkedHashMap<Pair<Int, Int>, MapBlockInfo> = LinkedHashMap(),
     val done: CompletableDeferred<List<MapBlockInfo>> = CompletableDeferred(),
+    @Volatile var preempted: Boolean = false,
 )
 
 /**
