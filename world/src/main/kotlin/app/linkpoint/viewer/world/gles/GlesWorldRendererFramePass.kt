@@ -297,6 +297,19 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             categoryBeaconCollector.clear()
             emptyList()
         }
+    session.scene.captureObjectUpdateBlips = effectiveFilter.showObjectUpdates
+    val frameObjectUpdateBlips: List<app.linkpoint.core.scene.ObjectUpdateBlip> =
+        if (!effectiveFilter.showObjectUpdates) {
+            session.scene.clearObjectUpdateBlips()
+            objectUpdateBlipScratch.clear()
+            emptyList()
+        } else if (cubemap != null) {
+            objectUpdateBlipScratch.clear()
+            emptyList()
+        } else {
+            val _ = session.scene.collectActiveObjectUpdateBlips(lastFrameNanos, objectUpdateBlipScratch)
+            objectUpdateBlipScratch
+        }
     if (cubemap != null) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glClearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1f)
@@ -643,6 +656,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             directToneMap = sceneColorSpace.directToneMap,
             categoryBeacons = frameCategoryBeacons,
             allowScreenSpaceOverlays = true,
+            objectUpdateBlips = frameObjectUpdateBlips,
         )
         if (usePostComposite) {
             val liveDofTargetDistance = if (wantDofDepth) {
@@ -777,6 +791,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     directToneMap: Boolean,
     categoryBeacons: List<CategoryBeacon>,
     allowScreenSpaceOverlays: Boolean = true,
+    objectUpdateBlips: List<app.linkpoint.core.scene.ObjectUpdateBlip> = emptyList(),
 ) {
     GLES20.glViewport(vx, vy, vw, vh)
     viewCamPos[0] = pose.eye.x
@@ -1615,7 +1630,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     // 6. Particles & 3D sky beacons
     val effectsBudget = resolveEffectsBudget()
     val activeBeaconCuller = if (cubemapPoseOverride != null) null else frustumCuller
-    if (particleBatches.isNotEmpty || activeBeacon != null || categoryBeacons.isNotEmpty()) {
+    val activeObjectUpdateBlips = if (cubemapPoseOverride != null) emptyList() else objectUpdateBlips
+    if (particleBatches.isNotEmpty || activeBeacon != null || categoryBeacons.isNotEmpty() || activeObjectUpdateBlips.isNotEmpty()) {
         val allowParticleSoftDepth =
             shouldUseGlesParticleSoftDepthFade(
                 isEs3 = es3Pipeline,
@@ -1688,6 +1704,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             cameraFar = CAMERA_FAR,
             sceneDepthTexId = particleDepthTexId,
             softFadeDistance = app.linkpoint.viewer.world.ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS,
+            objectUpdateBlips = activeObjectUpdateBlips,
+            nowNanos = lastFrameNanos,
         )
     }
 

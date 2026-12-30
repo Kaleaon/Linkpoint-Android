@@ -904,15 +904,32 @@ internal class WorldRendererEnvironmentDelegate(
      * mixing and thermal intensity capping. Entities are local render state only — never
      * sent to the grid — and inactive slots are destroyed cleanly.
      */
-    fun syncStudioLight(state: StudioLightState, pose: CameraPose) {
+    fun syncStudioLight(
+        state: StudioLightState,
+        pose: CameraPose,
+        maxFilamentLocalLights: Int,
+        powerPolicy: FilamentPowerLoadPolicy,
+    ) {
         with(host) {
-            val resolved = StudioLight.resolveAll(
-                state = state,
-                eye = pose.eye,
-                target = pose.center,
-                up = pose.up,
-                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            val maxAllowedLights = allowedFilamentStudioLightCount(
+                maxFilamentLocalLights = maxFilamentLocalLights,
+                powerPolicy = powerPolicy,
+                deviceTier = deviceTier,
             )
+            val resolved = if (maxAllowedLights > 0) {
+                prioritizeFilamentStudioLights(
+                    studioLights = StudioLight.resolveAll(
+                        state = state,
+                        eye = pose.eye,
+                        target = pose.center,
+                        up = pose.up,
+                        thermalThrottling = powerPolicy.thermalThrottling,
+                    ),
+                    maxAllowedLights = maxAllowedLights,
+                )
+            } else {
+                emptyList()
+            }
             _studioLightThermalCapActive.value = syncStudioLightPool(
                 pool = studioLightEntities,
                 resolvedLights = resolved,

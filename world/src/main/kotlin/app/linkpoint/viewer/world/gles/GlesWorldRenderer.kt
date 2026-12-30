@@ -50,6 +50,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.scene.MeshSkinner
+import app.linkpoint.core.scene.ObjectUpdateBlip
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictiveTexturePreloader
@@ -204,6 +205,7 @@ class GlesWorldRenderer(
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = GlesArrayGhostOverlayRenderer()
     internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
+    internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
 
     @Volatile
     internal var pendingWireframeBufferEvict: Boolean = false
@@ -846,12 +848,14 @@ class GlesWorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
-    internal fun resolveAvatarSkinDistances(): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+    internal fun resolveAvatarSkinDistances(
+        maxAvatarDistanceMeters: Float? = null,
+    ): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
         batterySaverEnabled = effectiveBatterySaver,
         drawDistanceMeters = effectiveDrawDistanceMeters(),
-    )
+    ).clampedToMaxDistance(maxAvatarDistanceMeters)
 
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects = maxDrawnObjects,
@@ -1428,6 +1432,8 @@ class GlesWorldRenderer(
             cpuSkinScratch: MeshSkinner.CpuSkinScratch? = null,
             posedBoundsScratch: FloatArray? = null,
             updateRiggedVertices: ((GlesMeshBuffer, MeshFace, Int) -> Unit)? = null,
+            maxAvatarDistanceMeters: Float? = null,
+            isolatedLocalId: Long? = null,
         ): Boolean = GlesAvatarSyncCoordinator.stepDynamicGeometry(
             drawn = drawn,
             animatedDrawnIds = animatedDrawnIds,
@@ -1457,6 +1463,8 @@ class GlesWorldRenderer(
             cpuSkinScratch = cpuSkinScratch,
             posedBoundsScratch = posedBoundsScratch,
             updateRiggedVertices = updateRiggedVertices,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
         )
     }
 

@@ -508,6 +508,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
     }
 
+    val frameAvatarQuality = resolveAvatarQualityPolicy()
+    val frameIsolatedLocalId = renderDebugFilter.isolatedLocalId
     val frameSkinDistances = if (!frozen) resolveAvatarSkinDistances() else null
     if (frameSkinDistances != null) {
         val avatarPoseStartNs = System.nanoTime()
@@ -556,6 +558,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
             animeshCullRadiusLookup = if (animeshCullRadii.isEmpty()) null else animeshCullRadiusLookup,
             deviceTier = deviceTier,
+            maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
+            isolatedLocalId = frameIsolatedLocalId,
         )
         frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
     }
@@ -657,7 +661,15 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
 
     if (frameSkinDistances != null) {
         val dynGeoStartNs = System.nanoTime()
-        app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.AvatarSkin") { stepDynamicGeometry(simDt, nowNanos, frameSkinDistances) }
+        app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.AvatarSkin") {
+            stepDynamicGeometry(
+                dt = simDt,
+                nowNanos = nowNanos,
+                skinDistances = frameSkinDistances,
+                maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
+                isolatedLocalId = frameIsolatedLocalId,
+            )
+        }
         frameAvatarSkinPhaseNs += (System.nanoTime() - dynGeoStartNs).coerceAtLeast(0L)
         stepParticles(simDt)
     }
@@ -697,7 +709,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             maxAvatarComplexity = effectiveMaxAvatarComplexity(),
             isRiggedProvider = pickingSupport::isRiggedMeshObject,
             riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
-            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
+            isolatedLocalId = frameIsolatedLocalId,
         )
         gizmoController.updateFrame(
             pose = pose,

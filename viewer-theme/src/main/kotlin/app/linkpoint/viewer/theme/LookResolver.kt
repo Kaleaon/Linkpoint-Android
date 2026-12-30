@@ -617,8 +617,11 @@ object LookResolver {
     /** Resolves semantic avatar clip shape for [layout]. */
     fun avatarClipShapeFor(layout: LayoutPack): Shape = resolveAvatarClipShape(layout)
 
-    /** Resolves semantic skin control profile for [layout]. */
-    fun controlProfileFor(layout: LayoutPack): SkinControlProfile = resolveControlProfile(layout)
+    /** Resolves semantic skin control profile for [layout], downgrading frosted styles when [highContrast] is active. */
+    fun controlProfileFor(
+        layout: LayoutPack,
+        highContrast: Boolean = false,
+    ): SkinControlProfile = resolveControlProfile(layout, highContrast = highContrast)
 
     /** Resolves semantic login header style for [layout]. */
     fun loginHeaderStyleFor(layout: LayoutPack): LoginHeaderStyle = resolveLoginHeaderStyle(layout)
@@ -1497,7 +1500,7 @@ object LookResolver {
             checkboxShape = checkboxShapeFor(layout),
             radioShape = radioShapeFor(layout),
             sliderTrackStyle = sliderTrackStyleFor(layout),
-            controlProfile = controlProfileFor(layout),
+            controlProfile = controlProfileFor(layout, highContrast = highContrast),
             retroControlBevel = retroControlBevelFor(layout),
             focusRingColor = focusRingColor,
             focusRingHaloColor = focusRingHaloColor,
