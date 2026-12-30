@@ -896,7 +896,7 @@ class GlesWorldRenderer(
             { session.selfId },
             sharedPool,
             textureFetcher,
-            peekMaterial = { id -> if (pbrMaterialsEnabled) materialFetcher?.peek(id) else null },
+            peekMaterial = { id -> materialFetcher?.peek(id) },
             maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         )
     internal val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
