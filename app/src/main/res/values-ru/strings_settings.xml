@@ -2868,6 +2868,7 @@
     <string name="settings_parcel_admin_brush_radius">Радиус кисти</string>
     <string name="settings_parcel_admin_brush_size">Размер кисти: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Малая</string>
+    <string name="settings_parcel_admin_clear_highlight">Снять подсветку</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Возвращает все объекты, принадлежащие или привязанные к группе на этом участке, в инвентари владельцев. Это действие нельзя отменить.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Вернуть объекты группы?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Возвращает все объекты других жителей на этом участке в их инвентари. Это действие нельзя отменить.</string>
@@ -2885,6 +2886,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Введите корректный UUID резидента (напр., 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Сначала найдите и выберите резидента.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Скрыть расширенный ввод UUID</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Снять 3D-подсветку для %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Группа</string>
+    <string name="settings_parcel_admin_highlight_others_label">Прочие</string>
+    <string name="settings_parcel_admin_highlight_selected">Подсветить выбранных (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">Владельцев: %1$d</string>
     <string name="settings_parcel_admin_keep_editing">Продолжить редактирование</string>
     <string name="settings_parcel_admin_keep_local_edits">Сохранить локальные правки</string>
     <string name="settings_parcel_admin_land_and_parcel">Земля и участок</string>
@@ -2965,6 +2971,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Аватары на других участках могут видеть и общаться с аватарами на этом участке</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Этот регион не поддерживает приватность аватаров на участке.</string>
     <string name="settings_parcel_admin_selected_resident">Выбран: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Показать группу</string>
+    <string name="settings_parcel_admin_show_others">Показать прочих</string>
+    <string name="settings_parcel_admin_show_owner">Показать</string>
+    <string name="settings_parcel_admin_show_owner_cd">Подсветить объекты %1$s в 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Ограничивает звуки жестов и объектов границами участка</string>
     <string name="settings_parcel_admin_sound_local_title">Ограничить звук этим участком</string>
     <string name="settings_parcel_admin_subtitle">Регион: %1$s · %2$d м² · Примы %3$s/%4$s</string>

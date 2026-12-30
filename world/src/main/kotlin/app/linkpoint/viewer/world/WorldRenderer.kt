@@ -764,6 +764,15 @@ class WorldRenderer(
             }
         }
 
+    /** Currently highlighted parcel object local IDs from `ParcelSelectObjects` / `ForceObjectSelect`. */
+    @Volatile override var parcelHighlightedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                forceSync = true
+            }
+        }
+
     internal val lastVisibleCandidateIds = HashSet<Long>()
 
     override fun residentBytesForTexture(id: UUID): Long? = gpuTextures.residentBytesForTexture(id)
@@ -772,6 +781,7 @@ class WorldRenderer(
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+    internal val parcelHighlightOverlayRenderer = FilamentParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal var lastAppliedWireframeMode: Boolean = false
 

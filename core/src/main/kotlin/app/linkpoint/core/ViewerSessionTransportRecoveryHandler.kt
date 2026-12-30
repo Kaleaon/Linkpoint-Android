@@ -131,6 +131,7 @@ internal suspend fun ViewerSession.enterSimulator(
             _waterPrims.value = emptyMap()
             waterPrimTracker.clear()
             _parcel.value = null
+            clearParcelObjectHighlightImpl()
             parcelPropertiesState.clearOnRegionChangeOrDisconnect()
             _parcelOverlay.value = ParcelOverlayGrid.EMPTY
             _parcelMedia.value = null

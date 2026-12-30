@@ -143,6 +143,12 @@ interface ViewerSessionWorldApi {
     val parcelBannedList: StateFlow<List<ParcelAccessEntry>>
     val parcelObjectOwners: StateFlow<List<ParcelObjectOwner>>
 
+    /** Local IDs of objects currently highlighted via `ParcelSelectObjects` / `ForceObjectSelect`. */
+    val parcelHighlightedLocalIds: StateFlow<Set<Long>>
+
+    /** Active About Land parcel object highlight metadata, or `null` when no highlight is active. */
+    val parcelObjectHighlight: StateFlow<ParcelObjectHighlightState?>
+
     /** Reactive My Land overview state (personal parcels, tier allowance, and active group contributions). */
     val landHoldings: StateFlow<LandHoldingsState>
 
@@ -377,6 +383,13 @@ interface ViewerSessionWorldApi {
     fun requestParcelExperienceLists()
     fun updateParcelExperienceList(blocked: Boolean, experienceIds: List<UUID>): Boolean
     fun returnParcelObjects(returnType: Long, ownerIds: List<UUID> = emptyList()): Boolean
+    fun selectParcelObjects(
+        returnType: Long,
+        ownerIds: List<UUID> = emptyList(),
+        label: String = "",
+        primCount: Int? = null,
+    ): Boolean
+    fun clearParcelObjectHighlight()
     fun requestParcelObjectOwners()
     fun requestParcelDwell()
     fun setParcelAutoReturn(minutes: Int): Boolean

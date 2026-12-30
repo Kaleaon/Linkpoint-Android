@@ -2794,6 +2794,7 @@
     <string name="settings_parcel_admin_brush_radius">Radio del pincel</string>
     <string name="settings_parcel_admin_brush_size">Tamaño del cepillo: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Pequeño</string>
+    <string name="settings_parcel_admin_clear_highlight">Borrar resaltado</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Devuelve todos los objetos propiedad del grupo o asignados al grupo en esta parcela a los inventarios de sus propietarios. Esta acción no se puede deshacer.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">¿Objetos del grupo de retorno?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Devuelve todos los objetos de esta parcela propiedad de otros residentes de vuelta a los inventarios de sus propietarios. Esto no puede ser deshecho.</string>
@@ -2811,6 +2812,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Introduce un UUID de residente válido (p. ej. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Busca y selecciona primero un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Ocultar entrada UUID avanzada</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Quitar resaltado 3D de %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
+    <string name="settings_parcel_admin_highlight_others_label">Otros</string>
+    <string name="settings_parcel_admin_highlight_selected">Resaltar seleccionados (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d propietarios</string>
     <string name="settings_parcel_admin_keep_editing">Seguir editando</string>
     <string name="settings_parcel_admin_keep_local_edits">Mantener cambios locales</string>
     <string name="settings_parcel_admin_land_and_parcel">Terreno y parcela</string>
@@ -2891,6 +2897,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Los avatares en otras parcelas pueden ver y chatear con los avatares en esta parcela</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Esta región no admite la privacidad de avatares en parcelas.</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Mostrar grupo</string>
+    <string name="settings_parcel_admin_show_others">Mostrar otros</string>
+    <string name="settings_parcel_admin_show_owner">Mostrar</string>
+    <string name="settings_parcel_admin_show_owner_cd">Resaltar objetos de %1$s en 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene los sonidos de gestos y objetos dentro de los límites de la parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir el sonido a esta parcela</string>
     <string name="settings_parcel_admin_subtitle">Región: %1$s · %2$d m² · Prims %3$s/%4$s</string>

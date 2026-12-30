@@ -4709,6 +4709,15 @@
     <string name="world_parcel_flag_restrict_pushobject">Restrict Push</string>
     <string name="world_parcel_flag_use_access_list">Restrict Access to Allowed List</string>
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
+    <string name="world_parcel_highlight_banner_clear">Clear</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
+    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
+    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
+    <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="one">Highlighting %1$s · %2$d prim</item>
+        <item quantity="other">Highlighting %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>

@@ -1142,6 +1142,15 @@ object Messages {
         taskIds: List<UUID> = emptyList(),
     ): Outgoing = parcelReturnObjectsImpl(agentId, sessionId, localId, returnType, ownerIds, taskIds)
 
+    /** Select/highlight objects on parcel (`ParcelSelectObjects`, Low 202): returnType 2 = Owner, 4 = Group, 8 = Other, 16 = Selected list. */
+    fun parcelSelectObjects(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Int,
+        returnType: Long,
+        ownerIds: List<UUID> = emptyList(),
+    ): Outgoing = parcelSelectObjectsImpl(agentId, sessionId, localId, returnType, ownerIds)
+
     /**
      * Return objects owned by [targetId] across the current region (`SimWideDeletes`, Low 129,
      * NotTrusted, Unencoded in `message_template.msg`).

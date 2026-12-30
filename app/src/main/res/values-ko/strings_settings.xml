@@ -2646,6 +2646,7 @@
     <string name="settings_parcel_admin_brush_radius">브러시 반경</string>
     <string name="settings_parcel_admin_brush_size">솔 크기: %1$s</string>
     <string name="settings_parcel_admin_brush_small">작게</string>
+    <string name="settings_parcel_admin_clear_highlight">강조 표시 해제</string>
     <string name="settings_parcel_admin_confirm_return_group_message">이 구획에 있는 그룹 소유 또는 그룹 설정 오브젝트를 모두 소유자의 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">그룹 개체를 반환?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">이 구획에 있는 다른 주민 소유의 오브젝트를 모두 소유자의 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
@@ -2663,6 +2664,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">올바른 주민 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">먼저 주민을 검색하여 선택해 주세요.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">UUID 항목 숨기기</string>
+    <string name="settings_parcel_admin_hide_owner_cd">%1$s의 3D 강조 표시 해제</string>
+    <string name="settings_parcel_admin_highlight_group_label">그룹</string>
+    <string name="settings_parcel_admin_highlight_others_label">기타</string>
+    <string name="settings_parcel_admin_highlight_selected">선택 항목 강조 (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">소유자 %1$d명</string>
     <string name="settings_parcel_admin_keep_editing">계속 편집</string>
     <string name="settings_parcel_admin_keep_local_edits">로컬 편집 유지</string>
     <string name="settings_parcel_admin_land_and_parcel">토지 및 구획</string>
@@ -2743,6 +2749,10 @@
     <string name="settings_parcel_admin_see_avatars_title">다른 구획의 아바타가 이 구획의 아바타를 보고 채팅할 수 있음</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">이 리전은 구획 아바타 개인정보 보호를 지원하지 않습니다.</string>
     <string name="settings_parcel_admin_selected_resident">선택: %1$s</string>
+    <string name="settings_parcel_admin_show_group">그룹 표시</string>
+    <string name="settings_parcel_admin_show_others">기타 표시</string>
+    <string name="settings_parcel_admin_show_owner">표시</string>
+    <string name="settings_parcel_admin_show_owner_cd">%1$s의 오브젝트를 3D로 강조 표시</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
     <string name="settings_parcel_admin_subtitle">지역: %1$s · %2$d m² · 프림 %3$s/%4$s</string>

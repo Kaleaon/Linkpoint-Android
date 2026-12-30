@@ -97,6 +97,8 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
+    val parcelObjectHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
+    val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
     val windowClass = currentLinkpointWindowClass()
     val bannerStartPadding = if (
         shouldUseCompactTopBannerStartPadding(
@@ -289,6 +291,14 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                     TopCenterBannerKind.FRIENDS_ONLY -> {
                         ShowFriendsOnlyHudBanner(
                             onShowAll = { host.setRenderFriendsOnly(false) },
+                        )
+                    }
+
+                    TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT -> {
+                        ParcelObjectHighlightHudBanner(
+                            highlight = parcelObjectHighlight,
+                            highlightedCount = parcelHighlightedLocalIds.size,
+                            onClear = host.session::clearParcelObjectHighlight,
                         )
                     }
 

@@ -5485,6 +5485,19 @@
     <string name="world_parcel_flag_restrict_pushobject">تقييد الدفع</string>
     <string name="world_parcel_flag_use_access_list">تقييد الوصول إلى قائمة المسموح لهم</string>
     <string name="world_parcel_flag_use_ban_list">فرض قائمة الحظر</string>
+    <string name="world_parcel_highlight_banner_clear">مسح</string>
+    <string name="world_parcel_highlight_banner_clear_cd">مسح تمييز كائنات القطعة ثلاثي الأبعاد</string>
+    <string name="world_parcel_highlight_banner_default">تمييز %1$d من كائنات القطعة</string>
+    <string name="world_parcel_highlight_banner_label_objects">تمييز %1$s · %2$d كائنات</string>
+    <string name="world_parcel_highlight_banner_label_only">تمييز %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="zero">تمييز %1$s · %2$d عنصر</item>
+        <item quantity="one">تمييز %1$s · عنصر واحد (%2$d)</item>
+        <item quantity="two">تمييز %1$s · عنصران (%2$d)</item>
+        <item quantity="few">تمييز %1$s · %2$d عناصر</item>
+        <item quantity="many">تمييز %1$s · %2$d عنصرًا</item>
+        <item quantity="other">تمييز %1$s · %2$d عنصر</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">المقيمون المسموح لهم والمحظورون</string>
     <string name="world_parcel_section_rights_flags">حقوق القطعة وخياراتها</string>
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>

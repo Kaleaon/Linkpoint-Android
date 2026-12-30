@@ -422,6 +422,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     parcelOverlayRenderer.resetAfterContextLoss()
     physicsOverlayRenderer.resetAfterContextLoss()
     arrayGhostOverlayRenderer.resetAfterContextLoss()
+    parcelHighlightOverlayRenderer.resetAfterContextLoss()
     renderMetadataOverlayRenderer.resetAfterContextLoss()
     textures?.collectActiveTextureIds = null
     textures?.onBeforeDestroyTexture = null
@@ -1064,6 +1065,9 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             if (aggressive || arrayGhostPreview == null) {
                 arrayGhostOverlayRenderer.clearGpuResources()
             }
+            if (aggressive || parcelHighlightedLocalIds.isEmpty()) {
+                parcelHighlightOverlayRenderer.clearGpuResources()
+            }
             if (aggressive || !renderDebugFilter.hasActiveRenderMetadataGeometry) {
                 renderMetadataOverlayRenderer.clearGpuResources()
             }
@@ -1680,6 +1684,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         parcelOverlayRenderer.destroy()
         physicsOverlayRenderer.destroy()
         arrayGhostOverlayRenderer.destroy()
+        parcelHighlightOverlayRenderer.destroy()
         renderMetadataOverlayRenderer.destroy()
         hudPass?.destroy()
         hudPass = null

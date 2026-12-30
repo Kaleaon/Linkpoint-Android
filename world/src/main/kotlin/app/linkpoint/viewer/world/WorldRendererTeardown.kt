@@ -73,6 +73,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             objectUpdateBlipFace = null
             physicsOverlayRenderer.destroy(engine, scene)
             arrayGhostOverlayRenderer.destroy(engine, scene)
+            parcelHighlightOverlayRenderer.destroy(engine, scene)
             renderMetadataOverlayRenderer.destroy(engine, scene)
             beaconFace?.destroy(engine)
             beaconFace = null

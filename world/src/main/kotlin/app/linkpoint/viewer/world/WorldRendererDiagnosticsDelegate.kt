@@ -92,6 +92,7 @@ internal class WorldRendererDiagnosticsDelegate(
             destroyObjectUpdateBlipResources()
             physicsOverlayRenderer.clearGpuResources(engine, scene)
             arrayGhostOverlayRenderer.clearGpuResources(engine, scene)
+            parcelHighlightOverlayRenderer.clearGpuResources(engine, scene)
             renderMetadataOverlayRenderer.clearGpuResources(engine, scene)
             val parcelOverlayActive = isParcelOverlayActive(
                 showPropertyLines = showPropertyLines,
@@ -819,6 +820,7 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             physicsOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+            parcelHighlightOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             materials.reclaimUnusedRetired(activeNativeObjects)
         }
     }

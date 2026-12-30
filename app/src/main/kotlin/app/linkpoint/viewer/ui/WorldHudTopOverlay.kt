@@ -840,6 +840,8 @@ internal fun WorldScreenState.resolveActiveTopBanner(
     val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
     val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
+    val parcelObjectHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
+    val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
     return WorldHudBannerQueue.selectHighestPriority(
         hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
         hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -850,6 +852,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         safeArrivalActive = !zenMode && safeArrivalOverride.active,
         crowdDietActive = !zenMode && crowdDietState.active,
         friendsOnlyActive = !zenMode && renderFriendsOnly,
+        parcelObjectHighlightActive = !zenMode && (parcelObjectHighlight != null || parcelHighlightedLocalIds.isNotEmpty()),
         renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
         landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
