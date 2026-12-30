@@ -338,11 +338,128 @@ class FilamentRendererSafetyTest {
         assertTrue("WorldRenderer collects Long native handles", reclaimBody.contains("HashSet<Long>"))
         assertTrue("WorldRenderer queries rm.getPrimitiveCount(ri)", reclaimBody.contains("rm.getPrimitiveCount(ri)"))
         assertTrue("WorldRenderer extracts native handles via safeMaterialNativeObject", reclaimBody.contains("safeMaterialNativeObject"))
+        assertTrue(
+            "WorldRenderer collects active handles from physicsOverlayRenderer",
+            reclaimBody.contains("physicsOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)"),
+        )
+        assertTrue(
+            "WorldRenderer collects active handles from arrayGhostOverlayRenderer",
+            reclaimBody.contains("arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)"),
+        )
         assertFalse("WorldRenderer must not use IdentityHashMap<MaterialInstance, Boolean> for active wrappers", reclaimBody.contains("IdentityHashMap<MaterialInstance"))
+
+        val studioSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineBuildStudioRenderer.reclaimUnusedRetiredMaterials")
+        val studioStart = studioSrc.indexOf("internal fun OfflineBuildStudioRenderer.reclaimUnusedRetiredMaterials() {")
+        val studioEnd = studioSrc.indexOf("internal fun OfflineBuildStudioRenderer.syncPrimTransformsInPlace()")
+        assertTrue("OfflineBuildStudioRenderer.reclaimUnusedRetiredMaterials located", studioStart in 0 until studioEnd)
+        val studioBody = studioSrc.substring(studioStart, studioEnd)
+        assertTrue(
+            "OfflineBuildStudioRenderer collects active handles from arrayGhostOverlayRenderer",
+            studioBody.contains("arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)"),
+        )
 
         assertTrue("HudRenderer collects MutableSet<Long>", hudSrc.contains("fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager)"))
         assertTrue("HudRenderer queries rm.getPrimitiveCount(ri)", hudSrc.contains("rm.getPrimitiveCount(ri)"))
         assertTrue("Materials.reclaimUnusedRetired accepts Set<Long>", materialsSrc.contains("fun reclaimUnusedRetired(activeNativeObjects: Set<Long>): Int"))
+    }
+
+    @Test
+    fun `collectRetainedAndRenderableMaterialHandles protects live physics and array ghost overlays until cleared`() {
+        val physicsFill = FakeMaterialInstance("physics_fill", nativeHandle = 0x5101L)
+        val physicsWire = FakeMaterialInstance("physics_wire", nativeHandle = 0x5102L)
+        val ghostFill = FakeMaterialInstance("ghost_fill", nativeHandle = 0x5201L)
+        val ghostWire = FakeMaterialInstance("ghost_wire", nativeHandle = 0x5202L)
+        val zeroHandle = FakeMaterialInstance("destroyed_zero", nativeHandle = 0L)
+        val unusedRetired = FakeMaterialInstance("unused_retired", nativeHandle = 0x5999L)
+
+        val physicsMaterials = mutableListOf(physicsFill, physicsWire, zeroHandle)
+        val physicsEntities = mutableListOf(11, 12, 13)
+        val ghostMaterials = mutableListOf(ghostFill, ghostWire)
+        val ghostEntities = mutableListOf(21, 22)
+
+        val instanceByEntity = mapOf(
+            11 to 110,
+            12 to 0, // missing renderable component must be skipped
+            13 to 130,
+            21 to 210,
+            22 to 220,
+        )
+        val primitivesByInstance = mapOf(
+            110 to longArrayOf(physicsFill.nativeHandle, 0L),
+            130 to longArrayOf(physicsWire.nativeHandle),
+            210 to longArrayOf(ghostFill.nativeHandle),
+            220 to longArrayOf(ghostWire.nativeHandle),
+        )
+
+        fun collectAllOverlayHandles(): Set<Long> {
+            val out = HashSet<Long>()
+            collectRetainedAndRenderableMaterialHandles(
+                retainedMaterials = physicsMaterials,
+                entities = physicsEntities,
+                out = out,
+                materialNativeObjectOf = { it.nativeHandle },
+                instanceOf = { ent -> instanceByEntity[ent] ?: 0 },
+                primitiveCountOf = { ri -> primitivesByInstance[ri]?.size ?: 0 },
+                materialHandleAt = { ri, idx -> primitivesByInstance[ri]?.get(idx) ?: 0L },
+            )
+            collectRetainedAndRenderableMaterialHandles(
+                retainedMaterials = ghostMaterials,
+                entities = ghostEntities,
+                out = out,
+                materialNativeObjectOf = { it.nativeHandle },
+                instanceOf = { ent -> instanceByEntity[ent] ?: 0 },
+                primitiveCountOf = { ri -> primitivesByInstance[ri]?.size ?: 0 },
+                materialHandleAt = { ri, idx -> primitivesByInstance[ri]?.get(idx) ?: 0L },
+            )
+            return out
+        }
+
+        val retired = mutableListOf(physicsFill, physicsWire, ghostFill, ghostWire, unusedRetired)
+        val destroyed = mutableListOf<FakeMaterialInstance>()
+
+        val firstPass = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = collectAllOverlayHandles(),
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                destroyed += it
+                true
+            },
+        )
+        assertEquals(1, firstPass)
+        assertEquals(listOf(unusedRetired), destroyed)
+        assertEquals(listOf(physicsFill, physicsWire, ghostFill, ghostWire), retired)
+
+        // Clearing array ghost overlay releases ghost fill/wire handles while physics overlay stays protected.
+        ghostEntities.clear()
+        ghostMaterials.clear()
+        val secondPass = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = collectAllOverlayHandles(),
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                destroyed += it
+                true
+            },
+        )
+        assertEquals(2, secondPass)
+        assertEquals(listOf(physicsFill, physicsWire), retired)
+
+        // Clearing physics overlay releases remaining physics fill/wire handles.
+        physicsEntities.clear()
+        physicsMaterials.clear()
+        val thirdPass = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = collectAllOverlayHandles(),
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                destroyed += it
+                true
+            },
+        )
+        assertEquals(2, thirdPass)
+        assertTrue(retired.isEmpty())
+        assertEquals(listOf(unusedRetired, ghostFill, ghostWire, physicsFill, physicsWire), destroyed)
     }
 
     @Test
@@ -658,6 +775,139 @@ class FilamentRendererSafetyTest {
         assertFalse(postEvictSelection.usingPackedOrm)
         assertNull(postEvictSelection.mrTexture)
         assertSame(liveOccTex, postEvictSelection.occlusionTexture)
+    }
+
+    @Test
+    fun `peekOrmRepackSelection and evictBySourceTextureId support standalone and transformed occlusion maps`() {
+        val mrId = UUID.randomUUID()
+        val occId = UUID.randomUUID()
+        val occXform = TextureTransform(offsetU = 0.25f, scaleU = 2f, scaleV = 2f)
+        val mrXform = TextureTransform(offsetV = 0.5f, scaleU = 1f, scaleV = 1f)
+
+        val standalonePbr = ResolvedPbr.resolve(null, null).copy(
+            textures = mapOf(TextureSlot.OCCLUSION to occId),
+            transforms = mapOf(TextureSlot.OCCLUSION to occXform),
+            occlusionStrength = 0.9f,
+        )
+        assertTrue(isOrmRepackEligible(standalonePbr, wantsExtendedPbr = true, mrId = null, occlusionId = occId))
+        assertFalse(isOrmRepackEligible(standalonePbr, wantsExtendedPbr = false, mrId = null, occlusionId = occId))
+
+        val mismatchedPbr = ResolvedPbr.resolve(null, null).copy(
+            textures = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to mrId,
+                TextureSlot.OCCLUSION to occId,
+            ),
+            transforms = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to mrXform,
+                TextureSlot.OCCLUSION to occXform,
+            ),
+            occlusionStrength = 0.9f,
+        )
+        assertTrue(isOrmRepackEligible(mismatchedPbr, wantsExtendedPbr = true, mrId = mrId, occlusionId = occId))
+
+        val sameUuidMismatchedPbr = mismatchedPbr.copy(
+            textures = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to occId,
+                TextureSlot.OCCLUSION to occId,
+            ),
+        )
+        assertTrue(isOrmRepackEligible(sameUuidMismatchedPbr, wantsExtendedPbr = true, mrId = occId, occlusionId = occId))
+
+        val sameUuidMatchedPbr = sameUuidMismatchedPbr.copy(
+            transforms = mapOf(
+                TextureSlot.METALLIC_ROUGHNESS to occXform,
+                TextureSlot.OCCLUSION to occXform,
+            ),
+        )
+        assertFalse(isOrmRepackEligible(sameUuidMatchedPbr, wantsExtendedPbr = true, mrId = occId, occlusionId = occId))
+
+        val standalonePackedTex = FakeTexture("orm_standalone", nativeHandle = 0x3001L)
+        val mismatchedPackedTex = FakeTexture("orm_mismatched", nativeHandle = 0x3002L)
+        val destroyed = mutableListOf<FakeTexture>()
+        var uploadIdx = 0
+        val ormCache = FilamentOrmRepackCacheBase<FakeTexture>(
+            maxEntries = 4,
+            maxBytes = 1024L * 1024L,
+            uploadTexture = { packed ->
+                val tex = if (uploadIdx++ == 0) standalonePackedTex else mismatchedPackedTex
+                FilamentOrmRepackCacheBase.Entry(
+                    texture = tex,
+                    outputTransform = packed.outputTransform,
+                    gpuBytes = packed.estimatedBytes,
+                    width = packed.data.width,
+                    height = packed.data.height,
+                )
+            },
+            destroyTextureFn = { tex, _ ->
+                tex.nativeHandle = 0L
+                destroyed += tex
+            },
+        )
+
+        val standaloneKey = OrmRepackKey(
+            mrTextureId = null,
+            occlusionTextureId = occId,
+            targetMaxDimension = 256,
+            mrTransform = TextureTransform(),
+            occlusionTransform = occXform,
+        )
+        val mismatchedKey = OrmRepackKey(
+            mrTextureId = mrId,
+            occlusionTextureId = occId,
+            targetMaxDimension = 256,
+            mrTransform = mrXform,
+            occlusionTransform = occXform,
+        )
+        val dummyData = TextureData(width = 2, height = 2, hasAlpha = false, levels = listOf(ByteArray(16)))
+        assertSame(
+            standalonePackedTex,
+            ormCache.getOrUpload(standaloneKey, OrmRepackResult(dummyData, occXform, 16L))?.texture,
+        )
+        assertSame(
+            mismatchedPackedTex,
+            ormCache.getOrUpload(mismatchedKey, OrmRepackResult(dummyData, TextureTransform(), 16L))?.texture,
+        )
+
+        val liveOccTex = FakeTexture("occ_live", nativeHandle = 0x1002L)
+        val liveMrTex = FakeTexture("mr_live", nativeHandle = 0x1001L)
+
+        // Standalone occlusion resolves to packed ORM preserving occXform
+        val standaloneSel = peekOrmRepackSelection(
+            pbr = standalonePbr,
+            wantsExtendedPbr = true,
+            mrId = null,
+            occlusionId = occId,
+            mrTex = null,
+            occlusionTex = liveOccTex,
+            secondaryTargetDim = 256,
+        ) { k -> ormCache.peek(k)?.let { it.texture to it.outputTransform } }
+        assertTrue(standaloneSel.usingPackedOrm)
+        assertSame(standalonePackedTex, standaloneSel.mrTexture)
+        assertSame(standalonePackedTex, standaloneSel.occlusionTexture)
+        assertEquals(occXform, standaloneSel.occlusionTransform)
+
+        // Mismatched UV transform resolves to distinct packed ORM with identity outputTransform
+        val mismatchedSel = peekOrmRepackSelection(
+            pbr = mismatchedPbr,
+            wantsExtendedPbr = true,
+            mrId = mrId,
+            occlusionId = occId,
+            mrTex = liveMrTex,
+            occlusionTex = liveOccTex,
+            secondaryTargetDim = 256,
+        ) { k -> ormCache.peek(k)?.let { it.texture to it.outputTransform } }
+        assertTrue(mismatchedSel.usingPackedOrm)
+        assertSame(mismatchedPackedTex, mismatchedSel.mrTexture)
+        assertSame(mismatchedPackedTex, mismatchedSel.occlusionTexture)
+        assertEquals(TextureTransform(), mismatchedSel.occlusionTransform)
+
+        // Evicting occlusion source texture destroys both standalone and combined GPU ORM entries
+        assertEquals(2, ormCache.evictBySourceTextureId(occId))
+        assertEquals(listOf(standalonePackedTex, mismatchedPackedTex), destroyed)
+        assertEquals(0L, standalonePackedTex.nativeHandle)
+        assertEquals(0L, mismatchedPackedTex.nativeHandle)
+        assertNull(ormCache.peek(standaloneKey))
+        assertNull(ormCache.peek(mismatchedKey))
     }
 
     // ---- 3. syncSunShadows cascade split array sizing (Issue #49) ------------------------------
