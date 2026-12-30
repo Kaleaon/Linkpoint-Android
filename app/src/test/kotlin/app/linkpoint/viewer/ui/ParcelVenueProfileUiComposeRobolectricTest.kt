@@ -58,11 +58,12 @@ class ParcelVenueProfileUiComposeRobolectricTest {
         parcelName: String = "Neon Pulse Club",
         regionName: String = "Mainstage",
         parcelUuid: UUID = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+        deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
     ): ViewerHost {
         val application = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sp = application.getSharedPreferences("venue_ui_test_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
-        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val prefs = Prefs(sp, deviceTierDefaults)
         val host = ViewerHost(application, prefs)
         host.setDrawDistanceMeters(96f)
         host.setMaxAvatarComplexity(80_000)
@@ -153,6 +154,24 @@ class ParcelVenueProfileUiComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue(closed)
+    }
+
+    @Test
+    fun venueProfileSheetShowsDeviceCapsNoteOnConstrainedTier() {
+        val host = createHostWithActiveParcel(deviceTierDefaults = DeviceTierDefaults.CONSTRAINED)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                ParcelVenueProfileSheet(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("venue_profile_device_caps_note")
+            .assertIsDisplayed()
+            .assertTextContains("hardware tier", substring = true)
     }
 
     @Test

@@ -1330,7 +1330,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d ألف ARC</string>
     <string name="venue_profile_complexity_unlimited">غير محدود</string>
     <string name="venue_profile_delete_cd">حذف ملف المكان</string>
-    <string name="venue_profile_device_caps_note">تبقى حدود البيانات أو البطارية أو الحرارة النشطة للجهاز مفروضة كحدود عليا.</string>
+    <string name="venue_profile_device_caps_note">تبقى حدود فئة العتاد أو البيانات أو البطارية أو الحرارة النشطة للجهاز مفروضة كحدود عليا.</string>
     <string name="venue_profile_graphics_custom">مخصص</string>
     <string name="venue_profile_graphics_value">%1$s · رسم %2$d م</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
