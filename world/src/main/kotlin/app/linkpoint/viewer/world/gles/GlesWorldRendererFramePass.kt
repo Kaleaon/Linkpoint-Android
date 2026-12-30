@@ -1564,6 +1564,12 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         GLES20.glDisable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
     }
+    if (effectiveFilter.showWireframe &&
+        cubemapPoseOverride == null &&
+        GlesGeometryBuilder.wireframeGpuBytesRevision != lastReconciledWireframeBytesRevision
+    ) {
+        reconcileWireframeGpuMemoryAccounting(evictOverflow = true)
+    }
 
     // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
     val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
