@@ -920,7 +920,7 @@ class OverlayMatrixCompletenessTest {
                 "Private list-item card helper that opens an inline detail ThemedDialog on click.",
             "ContactSetsUi.kt#ContactSetsManagerContent" to
                 "Internal sheet body helper rendered inside ContactSetsManagerSheet with a create/edit ThemedDialog.",
-            "ContactSetsUi.kt#HostTeleportMessageDialog" to
+            "HostTeleportPromptDispatcher.kt#HostTeleportMessageDialog" to
                 "Thin ViewerHost state adapter delegating directly to TeleportMessageDialog.",
             "AppearanceEditorTab.kt#AppearanceEditorTab" to
                 "Tab root composable hosting inline confirmation ThemedDialog prompts; covered via OutfitsAppearanceScreen.",
@@ -954,7 +954,7 @@ class OverlayMatrixCompletenessTest {
                 "Screen root composable with inline experience detail ThemedBottomSheet; covered via screen matrix.",
             "GridSearchDetailDialogs.kt#GridSearchGroupDetailDialog" to
                 "Inline group-detail helper dialog scoped to GridSearchScreen requiring GroupJoinController.",
-            "GroupsScreen.kt#PostGroupNoticeDialogContent" to
+            "PostGroupNoticeDialogContent.kt#PostGroupNoticeDialogContent" to
                 "Internal dialog body helper rendered inside PostGroupNoticeDialog.",
             "MapInspectorUi.kt#MapInspectorSheet" to
                 "Inline map inspector sheet helper scoped to MapScreen.",
