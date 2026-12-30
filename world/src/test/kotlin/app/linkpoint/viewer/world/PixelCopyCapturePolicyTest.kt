@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.view.PixelCopy
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -14,6 +15,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,6 +23,8 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PixelCopyCapturePolicyTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun tierAwareViewportCapsConstrainedBatterySaverAndThermalWhileKeepingStandardAndHighEndNative() {

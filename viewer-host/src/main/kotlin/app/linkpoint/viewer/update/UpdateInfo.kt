@@ -1,11 +1,12 @@
 package app.linkpoint.viewer.update
 
 import app.linkpoint.core.net.EndpointPolicy
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /** Trusted HTTPS hosts allowed for GitHub release asset downloads. */
 val ALLOWED_UPDATE_DOWNLOAD_HOSTS: Set<String> = setOf(
@@ -136,28 +137,6 @@ fun isUpdateAvailable(release: ReleaseInfo, installedRun: Int, skippedTag: Strin
     return true
 }
 
-private val releaseJson = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = true
-}
-
-@Serializable
-private data class GitHubReleaseDto(
-    @SerialName("tag_name")
-    val tagName: String = "",
-    val name: String? = null,
-    val assets: List<JsonElement> = emptyList(),
-)
-
-@Serializable
-private data class GitHubReleaseAssetDto(
-    val name: String = "",
-    @SerialName("browser_download_url")
-    val browserDownloadUrl: String = "",
-    val digest: String? = null,
-    val size: Long = -1L,
-)
-
 /**
  * Parse a GitHub `GET /repos/Kaleaon/Linkpoint-Android/releases/latest`
  * payload. Returns null on any malformed input — a bad payload must read as
@@ -167,35 +146,67 @@ fun parseReleaseJson(
     json: String,
     allowedDownloadHosts: Set<String> = ALLOWED_UPDATE_DOWNLOAD_HOSTS,
 ): ReleaseInfo? = runCatching {
-    val root = releaseJson.decodeFromString(GitHubReleaseDto.serializer(), json)
-    val tag = root.tagName.takeIf { it.isNotBlank() } ?: return null
+    val root = Json.parseToJsonElement(json) as? JsonObject ?: return null
+    val tag = root.strictStringOrDefault("tag_name", "").takeIf { it.isNotBlank() } ?: return null
+    val releaseName = root.strictNullableString("name")
+    val assetsArray = when (val rawAssets = root["assets"]) {
+        null -> null
+        is JsonArray -> rawAssets
+        else -> return null
+    }
     val assets = ArrayList<ReleaseAsset>()
-    for (assetElem in root.assets) {
-        if (assetElem !is JsonObject) continue
-        val a = runCatching {
-            releaseJson.decodeFromJsonElement(GitHubReleaseAssetDto.serializer(), assetElem)
-        }.getOrNull() ?: continue
-        val name = a.name
-        val url = a.browserDownloadUrl
-        if (!isSafeAssetName(name) || !isAllowedUpdateDownloadUrl(url, allowedDownloadHosts)) continue
-        val digest = a.digest.orEmpty()
-        val sha = digest
-            .takeIf { it.startsWith("sha256:") }
-            ?.removePrefix("sha256:")
-            ?.lowercase()
-            ?.takeIf { it.isNotBlank() }
-        val rawSize = a.size
-        assets += ReleaseAsset(
-            name = name,
-            downloadUrl = url,
-            sizeBytes = if (rawSize >= 0L) rawSize else -1L,
-            sha256 = sha,
-        )
+    if (assetsArray != null) {
+        for (assetElem in assetsArray) {
+            if (assetElem !is JsonObject) continue
+            val parsedAsset = runCatching {
+                val name = assetElem.strictStringOrDefault("name", "")
+                val url = assetElem.strictStringOrDefault("browser_download_url", "")
+                val digest = assetElem.strictNullableString("digest").orEmpty()
+                val rawSize = assetElem.strictLongOrDefault("size", -1L)
+                if (!isSafeAssetName(name) || !isAllowedUpdateDownloadUrl(url, allowedDownloadHosts)) {
+                    return@runCatching null
+                }
+                val sha = digest
+                    .takeIf { it.startsWith("sha256:") }
+                    ?.removePrefix("sha256:")
+                    ?.lowercase()
+                    ?.takeIf { it.isNotBlank() }
+                ReleaseAsset(
+                    name = name,
+                    downloadUrl = url,
+                    sizeBytes = if (rawSize >= 0L) rawSize else -1L,
+                    sha256 = sha,
+                )
+            }.getOrNull() ?: continue
+            assets += parsedAsset
+        }
     }
     ReleaseInfo(
         tag = tag,
-        name = root.name?.takeIf { it.isNotBlank() },
+        name = releaseName?.takeIf { it.isNotBlank() },
         run = runFromVersion(tag),
         apk = selectApkAsset(assets, allowedDownloadHosts),
     )
 }.getOrNull()
+
+private fun JsonObject.strictStringOrDefault(key: String, default: String): String {
+    val elem = this[key] ?: return default
+    val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected string for $key")
+    if (!prim.isString) throw IllegalArgumentException("Expected string for $key")
+    return prim.content
+}
+
+private fun JsonObject.strictNullableString(key: String): String? {
+    val elem = this[key] ?: return null
+    if (elem is JsonNull) return null
+    val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected nullable string for $key")
+    if (!prim.isString) throw IllegalArgumentException("Expected nullable string for $key")
+    return prim.content
+}
+
+private fun JsonObject.strictLongOrDefault(key: String, default: Long): Long {
+    val elem = this[key] ?: return default
+    val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected long for $key")
+    if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected long for $key")
+    return prim.longOrNull ?: throw IllegalArgumentException("Expected long for $key")
+}

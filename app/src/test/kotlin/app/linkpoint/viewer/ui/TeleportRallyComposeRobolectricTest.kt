@@ -1,13 +1,19 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -17,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.tools.TeleportRallyMember
 import app.linkpoint.core.tools.TeleportRallyMemberStatus
@@ -33,6 +40,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class TeleportRallyComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -241,6 +250,134 @@ class TeleportRallyComposeRobolectricTest {
             }
         }
         val _ = composeRule.onNodeWithTag("teleport_rally_member_list").assertHeightIsAtLeast(72.dp)
+    }
+
+    @Test
+    fun teleportRallyStatusCardExposesHeadingProgressAndPoliteLiveRegionSemantics() {
+        val rally = sampleRally()
+        val expectedFraction = (rally.progressPercent / 100f).coerceIn(0f, 1f)
+
+        composeRule.setContent {
+            MaterialTheme {
+                TeleportRallyStatusCard(
+                    rally = rally,
+                    isConnected = true,
+                    onExpandDetails = {},
+                    onResendPending = {},
+                    onStartConference = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithText("Club Staff")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        val _ = composeRule.onNodeWithTag("teleport_rally_progress_text")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithTag("teleport_rally_progress_bar")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = expectedFraction, range = 0f..1f))
+            .assertContentDescriptionEquals("1 / 3 arrived")
+        val _ = composeRule.onNodeWithTag("teleport_rally_offline_badge")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun teleportRallyStatusCardOmitsProgressBarAndBadgesWhenCountsAreZero() {
+        val emptyRally = sampleRally().copy(members = emptyList())
+
+        composeRule.setContent {
+            MaterialTheme {
+                TeleportRallyStatusCard(
+                    rally = emptyRally,
+                    isConnected = true,
+                    onExpandDetails = {},
+                    onResendPending = {},
+                    onStartConference = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("teleport_rally_progress_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("teleport_rally_progress_text").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("teleport_rally_offline_badge").assertDoesNotExist()
+    }
+
+    @Test
+    fun teleportRallyDetailContentExposesHeadingsAndDistinctCloseVsDismissLabels() {
+        val eveId = UUID.fromString("55555555-5555-5555-5555-555555555555")
+        val frankId = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val allStatusesRally = sampleRally().copy(
+            members = sampleRally().members + listOf(
+                TeleportRallyMember(
+                    agentId = eveId,
+                    displayName = "Eve",
+                    isOnlineTarget = true,
+                    status = TeleportRallyMemberStatus.INVITED,
+                    updatedAtMs = 1_400L,
+                ),
+                TeleportRallyMember(
+                    agentId = frankId,
+                    displayName = "Frank",
+                    isOnlineTarget = true,
+                    status = TeleportRallyMemberStatus.QUEUED,
+                    updatedAtMs = 1_300L,
+                ),
+            ),
+        )
+        var closeClicked = false
+        var dismissClicked = false
+
+        composeRule.setContent {
+            MaterialTheme {
+                TeleportRallyDetailContent(
+                    rally = allStatusesRally,
+                    isConnected = true,
+                    onResendPending = {},
+                    onStartConference = {},
+                    onDismissRally = { dismissClicked = true },
+                    onCloseSheet = { closeClicked = true },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithText("Club Staff")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+
+        val _ = composeRule.onNodeWithTag("teleport_rally_sheet_close_btn")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Close rally details")
+            .performClick()
+        assertTrue(closeClicked)
+        assertFalse(dismissClicked)
+
+        val members = composeRule.onNodeWithTag("teleport_rally_member_list")
+        val _ = members.performScrollToNode(hasTestTag("teleport_rally_sheet_dismiss_btn"))
+        val _ = composeRule.onNodeWithTag("teleport_rally_sheet_dismiss_btn")
+            .assertIsDisplayed()
+            .assert(hasText("Dismiss"))
+            .performClick()
+        assertTrue(dismissClicked)
+
+        val expectedGroupTags = listOf(
+            "teleport_rally_group_arrived",
+            "teleport_rally_group_accepted",
+            "teleport_rally_group_invited",
+            "teleport_rally_group_queued",
+            "teleport_rally_group_declined",
+            "teleport_rally_group_offline_slurl_sent",
+        )
+        expectedGroupTags.forEach { tag ->
+            val _ = members.performScrollToNode(hasTestTag(tag))
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        }
     }
 
     private fun sampleRally(): TeleportRallyState = TeleportRallyState(

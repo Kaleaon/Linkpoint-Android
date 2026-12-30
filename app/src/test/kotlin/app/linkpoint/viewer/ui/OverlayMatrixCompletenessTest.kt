@@ -869,6 +869,7 @@ class OverlayMatrixCompletenessTest {
             "BuildMarqueeOverlay.kt",
             "DofTapFocusReticleOverlay.kt",
             "ProjectedLookAtCrosshairOverlay.kt",
+            "ProjectedPointAtBeamOverlay.kt",
             "ProjectedWorldLabelOverlay.kt",
             "StylusHoverReticleOverlay.kt",
             "ViewportGizmoOverlay.kt",
@@ -1021,7 +1022,7 @@ class OverlayMatrixCompletenessTest {
                 "Inline delete-role confirmation dialog helper scoped to GroupRoleAndBanDialogs.",
             "GroupSettingsDialogs.kt#CreateGroupDialog" to
                 "Inline create-group dialog helper scoped to GroupSettingsDialogs.",
-            "InventoryShoppingToolsUi.kt#InventoryUnpackStatusBanner" to
+            "InventoryUnpackStatusBanner.kt#InventoryUnpackStatusBanner" to
                 "Inline inventory unpack status banner helper with ConfirmDestructiveDialog.",
             "McpControlCenterScreen.kt#McpControlCenterScreen" to
                 "Screen root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
@@ -30,6 +31,8 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class CacheStorageBreakdownComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -850,7 +853,11 @@ class CacheStorageBreakdownComposeRobolectricTest {
         val soundboardBytes = 512L * 1024L
         val shortcutsBytes = 256L * 1024L
         val wishlistsBytes = 128L * 1024L
-        val totalShared = pinsBytes + deckBytes + soundboardBytes + shortcutsBytes + wishlistsBytes
+        val smartCollectionsBytes = 96L * 1024L
+        val itemTagsBytes = 64L * 1024L
+        val passportBytes = 32L * 1024L
+        val totalShared = pinsBytes + deckBytes + soundboardBytes + shortcutsBytes + wishlistsBytes +
+            smartCollectionsBytes + itemTagsBytes + passportBytes
 
         val testOverview = CacheOverview(
             totalBytesUsed = 4L * mib,
@@ -885,6 +892,9 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS to wishlistsBytes,
                 AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE to pinsBytes,
                 AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS to deckBytes,
+                AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS to smartCollectionsBytes,
+                AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS to itemTagsBytes,
+                AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT to passportBytes,
             ),
             sharedReclaimableExternalBytes = pinsBytes,
             sharedPreservedExternalBytes = totalShared + deckBytes,
@@ -943,6 +953,21 @@ class CacheStorageBreakdownComposeRobolectricTest {
                     app.getString(R.string.settings_cache_shared_prefs_user_blobs_label),
                     deckBytes,
                 ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,
+                    app.getString(R.string.settings_cache_shared_inventory_smart_collections_label),
+                    smartCollectionsBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
+                    app.getString(R.string.settings_cache_shared_inventory_item_tags_label),
+                    itemTagsBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
+                    app.getString(R.string.settings_cache_shared_hypergrid_passport_label),
+                    passportBytes,
+                ),
             )
             for ((contributorId, expectedLabel, bytes) in expectedEntries) {
                 val row = composeRule.onNodeWithTag("settings_cache_shared_row_$contributorId")
@@ -952,6 +977,52 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 val _ = composeRule.onNodeWithTag("settings_cache_shared_size_$contributorId")
                     .assertTextContains(AssetCacheManager.formatBytes(bytes))
             }
+        } finally {
+            host.cacheOverview.value = originalOverview
+        }
+    }
+
+    @Test
+    fun sharedStorageBreakdownRendersLocalizedGroupNoticeComposerLabel() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val composerBytes = 64L * 1024L
+        val testOverview = originalOverview.copy(
+            totalBytesUsed = composerBytes,
+            sharedExternalBytesUsed = composerBytes,
+            sharedExternalContributorBytes = mapOf(
+                AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER to composerBytes,
+            ),
+            externalContributorBytes = mapOf(
+                AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER to composerBytes,
+            ),
+            allGridsReclaimableBytes = 0L,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            val expectedLabel = app.getString(R.string.settings_cache_shared_group_notice_composer_label)
+            val row = composeRule.onNodeWithTag("settings_cache_shared_row_${AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER}")
+            val _ = row.performScrollTo()
+            val _ = row.assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(expectedLabel).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("settings_cache_shared_size_${AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER}")
+                .assertTextContains(AssetCacheManager.formatBytes(composerBytes))
         } finally {
             host.cacheOverview.value = originalOverview
         }

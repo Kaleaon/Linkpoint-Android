@@ -24,8 +24,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
-import app.linkpoint.viewer.inventoryItemTagStore
-import app.linkpoint.viewer.inventorySmartCollectionStore
+import app.linkpoint.viewer.inventoryOrganizationController
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.NavChrome
@@ -35,10 +34,8 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -120,6 +117,11 @@ fun InventoryScreen(
     val isOutfitSwapBusy = isOutfitMutationBusy
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val controllerSmartCollections by host.inventoryOrganizationController.smartCollections.collectAsStateWithLifecycle()
+    val controllerItemTags by host.inventoryOrganizationController.itemTags.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -675,15 +677,33 @@ fun InventoryScreen(
             inventoryLocked = inventoryLocked,
         )
 
-        val activeAccountKey = remember(host, isConnected) { host.activeAccountKey() }
+        val selfId = host.session.selfId
+        val selfName = host.session.selfName
+        val activeAccountKey = remember(
+            host,
+            connectionState,
+            activeGrid.key,
+            activeGridCacheKey,
+            selfId,
+            selfName,
+            savedAccounts,
+            host.prefs.gridKey,
+            host.prefs.rememberedName,
+        ) {
+            host.activeAccountKey()
+        }
         LaunchedEffect(host, activeAccountKey) {
-            val (loadedPresets, loadedTags) = withContext(Dispatchers.IO) {
-                host.inventorySmartCollectionStore.load(activeAccountKey).allCollections() to
-                    host.inventoryItemTagStore.load(activeAccountKey).entries
-            }
-            smartCollections = loadedPresets
-            itemTags = loadedTags
-            if (activeSmartCollectionId != null && loadedPresets.none { it.id == activeSmartCollectionId }) {
+            host.inventoryOrganizationController.ensureAccountBound(activeAccountKey)
+            host.inventoryOrganizationController.ensureHydrated()
+        }
+        if (smartCollections != controllerSmartCollections) {
+            smartCollections = controllerSmartCollections
+        }
+        if (itemTags != controllerItemTags) {
+            itemTags = controllerItemTags
+        }
+        LaunchedEffect(controllerSmartCollections, activeSmartCollectionId) {
+            if (activeSmartCollectionId != null && controllerSmartCollections.none { it.id == activeSmartCollectionId }) {
                 activeSmartCollectionId = null
             }
         }
@@ -1133,6 +1153,14 @@ fun InventoryScreen(
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                         showOutfitNotice = ::showOutfitNotice,
                         showOutfitError = ::showOutfitError,
+                        onToggleSmartCollection = ::toggleSmartCollection,
+                        onManageSmartCollection = { preset -> managingSmartCollection = preset },
+                        otherPaneTarget = otherPaneTarget,
+                        isTargetForOtherPane = isTargetForOtherPane,
+                        currentFolderDisplayName = currentFolderDisplayName,
+                        onMoveSelectionToOtherPane = actionRunners::moveSelectionToOtherPane,
+                        onCopySelectionToOtherPane = actionRunners::copySelectionToOtherPane,
+                        onLinkSelectionToOtherPane = actionRunners::linkSelectionToOtherPane,
                     )
                 } else {
                     ClassicInventoryBody(

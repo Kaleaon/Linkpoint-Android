@@ -5,12 +5,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -1205,6 +1208,8 @@ internal fun ClassicInventoryStickyToolbar(
         }
         val cs = MaterialTheme.colorScheme
         val look = LocalLinkpointLook.current
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
         val allFoldersIndexed = !crawlProgress.isCrawling &&
             crawlProgress.totalFolders > 0 &&
             crawlProgress.loadedFolders >= crawlProgress.totalFolders
@@ -1279,7 +1284,7 @@ internal fun ClassicInventoryStickyToolbar(
                             ),
                         shape = look.inputShape,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = if (filterQuery.isNotEmpty()) cs.primary else cs.outlineVariant,
+                        borderColor = if (filterQuery.isNotEmpty()) cs.primary else null,
                         useDefaultBorder = !look.retroControlBevel.enabled,
                         applySurfaceTreatment = false,
                     ) {
@@ -1309,6 +1314,12 @@ internal fun ClassicInventoryStickyToolbar(
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
                                 cursorBrush = SolidColor(cs.primary),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                    },
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)

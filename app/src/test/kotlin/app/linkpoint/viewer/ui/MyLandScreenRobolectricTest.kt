@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.LandHoldingsState
@@ -47,6 +48,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class MyLandScreenRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

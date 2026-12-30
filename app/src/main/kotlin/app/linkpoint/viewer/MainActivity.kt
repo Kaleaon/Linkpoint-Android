@@ -45,6 +45,7 @@ import app.linkpoint.viewer.data.batterySaverEnabled
 import app.linkpoint.viewer.data.hapticFeedbackEnabled
 import app.linkpoint.viewer.data.masterMuted
 import app.linkpoint.viewer.data.voiceHardwarePttBinding
+import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.handoff.HandoffPayloadCodec
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
@@ -671,9 +672,28 @@ class MainActivity :
             host.requestAppNavigation(tab = destination.tabName)
             return
         }
-        NotificationDeepLink.parseFromIntent(intent)?.let { deepLink ->
+        val handledNotificationDeepLink = NotificationDeepLink.parseFromIntent(intent)?.let { deepLink ->
             NotificationDeepLink.clearFromIntent(intent)
             host.handleNotificationDeepLink(deepLink)
+            true
+        } ?: false
+        val scheduledNoticeGroupId = intent.getStringExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (scheduledNoticeGroupId != null || intent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID)) {
+            intent.removeExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID)
+            intent.removeExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID)
+            if (!handledNotificationDeepLink && scheduledNoticeGroupId != null) {
+                runCatching { java.util.UUID.fromString(scheduledNoticeGroupId) }.getOrNull()?.let { groupUuid ->
+                    host.handleNotificationDeepLink(
+                        NotificationDeepLink(
+                            destination = NotificationDestination.GROUP_CHAT,
+                            targetId = groupUuid,
+                            showNotices = true,
+                        ),
+                    )
+                }
+            }
         }
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val mimeType = intent.type
@@ -893,6 +913,7 @@ class MainActivity :
             val result = FlickrOAuthColdStartCompleter.complete(
                 prefs = host.prefs,
                 callback = callback,
+                http = host.publicHttp,
             )
             val toastMessage = when (result) {
                 is FlickrOAuthColdStartResult.Connected -> {

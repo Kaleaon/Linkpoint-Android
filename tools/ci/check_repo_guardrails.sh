@@ -2478,7 +2478,7 @@ else
         match.start_with?('"') ? match : (match.include?("\n") ? "\n" * match.count("\n") : " ")
       end
     end
-    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-library|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
+    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
     discovered_android_library_modules = []
     settings_path = File.join(repo_root, "settings.gradle.kts")
     if File.file?(settings_path)
@@ -2680,7 +2680,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug].each do |lib_task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |lib_task|
         if lint_run.match?(/(?:^|\s)#{Regexp.escape(lib_task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): library task #{lib_task} must run in lib-lint-debug, not app-lint-debug"
         end
@@ -2724,7 +2724,7 @@ else
       errors << "reusable-verify.yml (job lib-lint-debug): must run library :lintDebug tasks"
     else
       lib_lint_run = lib_lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |task|
         unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
         end
@@ -2750,6 +2750,9 @@ else
         upload_path.include?("viewer-host/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-theme/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-ui-state/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-ui-components/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-build-studio/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-settings/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
     unless has_lib_lint_report_upload
@@ -2879,6 +2882,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host:testDebugUnitTest
   :viewer-theme:testDebugUnitTest
   :viewer-ui-state:testDebugUnitTest
+  :viewer-ui-components:testDebugUnitTest
+  :feature-build-studio:testDebugUnitTest
+  :feature-settings:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
   :app:checkDebugAarMetadata
@@ -2889,6 +2895,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host:lintDebug
   :viewer-theme:lintDebug
   :viewer-ui-state:lintDebug
+  :viewer-ui-components:lintDebug
+  :feature-build-studio:lintDebug
+  :feature-settings:lintDebug
   :app:lintDebug
   :viewer-contracts:lintRelease
   :world:lintRelease
@@ -2897,6 +2906,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host:lintRelease
   :viewer-theme:lintRelease
   :viewer-ui-state:lintRelease
+  :viewer-ui-components:lintRelease
+  :feature-build-studio:lintRelease
+  :feature-settings:lintRelease
   :app:lintRelease
 ]
 required_ci_baseline_tasks.each do |task|
@@ -3183,7 +3195,13 @@ required_common_verification_tasks = %w[
   :viewer-theme:compileDebugUnitTestKotlin
   :viewer-theme:compileReleaseKotlin
   :viewer-ui-state:compileDebugUnitTestKotlin
+  :viewer-ui-components:compileDebugUnitTestKotlin
+  :feature-build-studio:compileDebugUnitTestKotlin
+  :feature-settings:compileDebugUnitTestKotlin
   :viewer-ui-state:compileReleaseKotlin
+  :viewer-ui-components:compileReleaseKotlin
+  :feature-build-studio:compileReleaseKotlin
+  :feature-settings:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
@@ -4060,7 +4078,7 @@ workflow_paths.each do |file_path|
         has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
         scope = with_cfg["scope"].to_s.strip
         key_version = with_cfg["key-version"].to_s.strip
-        key_version = "v4" if key_version.empty?
+        key_version = "v5" if key_version.empty?
         if scope.empty?
           errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
         else
@@ -4073,6 +4091,12 @@ workflow_paths.each do |file_path|
         raw_restore_path = with_cfg["path"].to_s.strip
         unless raw_restore_path.empty?
           restore_paths = raw_restore_path.lines.map(&:strip).reject(&:empty?)
+          has_build_logic_gradle_path = restore_paths.any? do |p|
+            p == "build-logic/.gradle" || p.end_with?("/build-logic/.gradle")
+          end
+          unless has_build_logic_gradle_path
+            errors << "#{loc}: ./.github/actions/setup-gradle-config-cache path must include build-logic/.gradle"
+          end
           has_build_logic_path = restore_paths.any? do |p|
             p == "build-logic/build" || p.end_with?("/build-logic/build")
           end
@@ -4091,6 +4115,12 @@ workflow_paths.each do |file_path|
       end
       next unless targets_config_cache
 
+      has_build_logic_gradle_save_path = cache_paths.any? do |p|
+        p == "build-logic/.gradle" || p.end_with?("/build-logic/.gradle")
+      end
+      unless has_build_logic_gradle_save_path
+        errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must also include build-logic/.gradle"
+      end
       has_build_logic_save_path = cache_paths.any? do |p|
         p == "build-logic/build" || p.end_with?("/build-logic/build")
       end
@@ -4884,6 +4914,116 @@ unless ruleset_only
               end
             end
           end
+        end
+      end
+    end
+  end
+
+  # Verify external debug signing workflow coverage and release isolation:
+  # 1. Every caller of ./.github/workflows/reusable-verify.yml must explicitly forward all four DEBUG_KEYSTORE_* secrets.
+  # 2. Every workflow job executing debug or benchmark APK tasks (excluding --dry-run) must invoke ./.github/actions/setup-debug-keystore
+  #    with all four secrets before the Gradle step.
+  # 3. publish.yml release jobs (build, build-wear) must never reference DEBUG_KEYSTORE_* / DEBUG_KEY_* secrets or invoke setup-debug-keystore.
+  required_debug_signing_secrets = {
+    "keystore_base64" => "DEBUG_KEYSTORE_BASE64",
+    "store_password" => "DEBUG_KEYSTORE_PASSWORD",
+    "key_alias" => "DEBUG_KEY_ALIAS",
+    "key_password" => "DEBUG_KEY_PASSWORD"
+  }
+  debug_apk_task_re = /(?:^|[\s"':])(?:assemble(?:Debug|DebugAndroidTest|Benchmark)|package(?:Debug|DebugAndroidTest|Benchmark)|install(?:Debug|Benchmark)|[A-Za-z0-9_]+(?:Debug|Benchmark)AndroidTest)(?=$|[\s"'\\])/
+  dry_run_flag_re = /(?:^|\s)(?:--dry-run|-m)(?=$|\s)/
+  debug_secret_ref_re = /\b(?:DEBUG_KEYSTORE_[A-Z0-9_]*|DEBUG_KEY_(?:ALIAS|PASSWORD))\b/
+
+  step_runs_debug_or_benchmark_apk = lambda do |run_script|
+    next false unless run_script.is_a?(String) && run_script.include?("gradlew")
+    uncommented = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+    joined = uncommented.gsub(/\\\r?\n/, " ")
+    logical_lines = joined.lines.map(&:strip).reject(&:empty?)
+    gradlew_lines = logical_lines.select { |line| line.match?(/(?:^|[\s;&|])(?:\.\/)?gradlew\b/) && !line.match?(/gradlew\s+--stop\b/) }
+    next false if gradlew_lines.empty?
+    real_gradlew_lines = gradlew_lines.reject { |line| line.match?(dry_run_flag_re) }
+    next false if real_gradlew_lines.empty?
+    next true if real_gradlew_lines.any? { |line| line.match?(debug_apk_task_re) }
+    dry_run_gradlew_lines = gradlew_lines.select { |line| line.match?(dry_run_flag_re) }
+    non_dry_run_lines = logical_lines - dry_run_gradlew_lines
+    non_dry_run_lines.any? { |line| line.match?(debug_apk_task_re) }
+  end
+
+  find_release_debug_leak = lambda do |node, path_label, leaks|
+    case node
+    when Hash
+      node.each do |k, v|
+        if k.to_s.match?(debug_secret_ref_re) || k.to_s.include?("setup-debug-keystore")
+          leaks << "#{path_label}.#{k}"
+        end
+        find_release_debug_leak.call(v, "#{path_label}.#{k}", leaks)
+      end
+    when Array
+      node.each_with_index { |item, idx| find_release_debug_leak.call(item, "#{path_label}[#{idx}]", leaks) }
+    when String
+      if node.match?(debug_secret_ref_re) || node.include?("setup-debug-keystore")
+        leaks << path_label
+      end
+    end
+  end
+
+  Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort.each do |wf_path|
+    wf_name = File.basename(wf_path)
+    wf_data = YAML.safe_load(File.read(wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+    next unless wf_data.is_a?(Hash) && wf_data["jobs"].is_a?(Hash)
+
+    wf_data["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash)
+      job_id_s = job_id.to_s
+
+      if job["uses"].to_s.strip == "./.github/workflows/reusable-verify.yml"
+        job_secrets = job["secrets"]
+        if !job_secrets.is_a?(Hash)
+          errors << "#{wf_name} (job #{job_id_s}): caller of ./.github/workflows/reusable-verify.yml must define an explicit secrets mapping forwarding #{required_debug_signing_secrets.values.join(', ')} (got #{job_secrets.inspect})"
+        else
+          required_debug_signing_secrets.each_value do |secret_name|
+            expected_expr = "${{ secrets.#{secret_name} }}"
+            actual_expr = job_secrets[secret_name].to_s.strip
+            unless actual_expr == expected_expr
+              errors << "#{wf_name} (job #{job_id_s}): caller of ./.github/workflows/reusable-verify.yml must forward #{secret_name}: #{expected_expr} (got #{job_secrets[secret_name].inspect})"
+            end
+          end
+        end
+      end
+
+      job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
+      first_apk_gradle_idx = job_steps.index do |step|
+        step.is_a?(Hash) && step_runs_debug_or_benchmark_apk.call(step["run"])
+      end
+      if first_apk_gradle_idx
+        setup_indices = job_steps.each_index.select do |idx|
+          step = job_steps[idx]
+          step.is_a?(Hash) && step["uses"].to_s.strip == "./.github/actions/setup-debug-keystore"
+        end
+        valid_setup_idx = setup_indices.find { |idx| idx < first_apk_gradle_idx }
+        if valid_setup_idx.nil?
+          errors << "#{wf_name} (job #{job_id_s}): job runs debug or benchmark APK Gradle tasks without invoking ./.github/actions/setup-debug-keystore before the Gradle step"
+        else
+          setup_with = job_steps[valid_setup_idx]["with"]
+          if !setup_with.is_a?(Hash)
+            errors << "#{wf_name} (job #{job_id_s}): ./.github/actions/setup-debug-keystore step must pass all four DEBUG_KEYSTORE_* inputs via with:"
+          else
+            required_debug_signing_secrets.each do |input_name, secret_name|
+              expected_expr = "${{ secrets.#{secret_name} }}"
+              actual_expr = setup_with[input_name].to_s.strip
+              unless actual_expr == expected_expr
+                errors << "#{wf_name} (job #{job_id_s}): ./.github/actions/setup-debug-keystore step must pass #{input_name}: #{expected_expr} (got #{setup_with[input_name].inspect})"
+              end
+            end
+          end
+        end
+      end
+
+      if wf_name == "publish.yml" && %w[build build-wear].include?(job_id_s)
+        leaks = []
+        find_release_debug_leak.call(job, "jobs.#{job_id_s}", leaks)
+        unless leaks.empty?
+          errors << "publish.yml (job #{job_id_s}): release build job must not reference DEBUG_KEYSTORE_* secrets or invoke setup-debug-keystore (found at #{leaks.uniq.join(', ')})"
         end
       end
     end
@@ -5695,7 +5835,7 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
 
 
 android_library_plugin_re = re.compile(
-    r"\b(?:id\s*\(\s*\"(?:linkpoint\.android-library|com\.android\.library)\"\s*\)"
+    r"\b(?:id\s*\(\s*\"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)\"\s*\)"
     r"|alias\s*\(\s*libs\.plugins\.android\.library\s*\))"
 )
 non_android_library_modules = {
@@ -5726,12 +5866,21 @@ if settings_file.is_file():
                 module_specs.append(build_module_spec(dir_name))
 
 convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+robolectric_convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt"
+compose_convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt"
 convention_plugin_checked = False
+robolectric_convention_plugin_checked = False
+compose_convention_plugin_checked = False
 convention_plugin_required_tokens = (
     ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
-    ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
+    ("DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE / 512m)"),
     ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
     ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
+    ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
+)
+robolectric_convention_plugin_required_tokens = (
+    ("configureTestWorkerIsolation(", "shared worker isolation helper (configureTestWorkerIsolation)"),
+    ("DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE", "metaspace cap (DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE / 1024m)"),
     ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
     ("linkpoint.robolectric-test-limiter", "shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)"),
 )
@@ -5768,8 +5917,19 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
             )
 
-    uses_android_library_convention = bool(
+    uses_base_library_convention = bool(
         re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped)
+    )
+    uses_robolectric_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-library-robolectric\"\s*\)", stripped)
+    )
+    uses_compose_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-compose-library\"\s*\)", stripped)
+    )
+    uses_android_library_convention = (
+        uses_base_library_convention
+        or uses_robolectric_library_convention
+        or uses_compose_library_convention
     )
     if uses_android_library_convention:
         if not convention_plugin_checked:
@@ -5784,7 +5944,7 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", plugin_stripped):
                     line_no = plugin_stripped.count("\n", 0, hardcoded_2g.start()) + 1
                     errors.append(
-                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 1536m default."
+                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 512m default."
                     )
                 plugin_do_first_spans = find_do_first_spans(plugin_stripped)
                 for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", plugin_stripped):
@@ -5800,6 +5960,51 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                         errors.append(
                             f"check_repo_guardrails error: {convention_plugin_rel}: missing required {label}."
                         )
+                if "\"linkpoint.robolectric-test-limiter\"" in plugin_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {convention_plugin_rel}: pure-JVM Android library base plugin must not apply linkpoint.robolectric-test-limiter."
+                    )
+        if uses_compose_library_convention and not compose_convention_plugin_checked:
+            compose_convention_plugin_checked = True
+            compose_plugin_file = repo_root / compose_convention_plugin_rel
+            if not compose_plugin_file.is_file():
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-compose-library but {compose_convention_plugin_rel} is missing."
+                )
+            else:
+                compose_stripped = strip_gradle_comments(compose_plugin_file.read_text(encoding="utf-8"))
+                if "\"linkpoint.android-library-robolectric\"" not in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library-robolectric plugin."
+                    )
+        if (uses_robolectric_library_convention or uses_compose_library_convention) and not robolectric_convention_plugin_checked:
+            robolectric_convention_plugin_checked = True
+            robo_plugin_file = repo_root / robolectric_convention_plugin_rel
+            if not robo_plugin_file.is_file():
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-library-robolectric but {robolectric_convention_plugin_rel} is missing."
+                )
+            else:
+                robo_stripped = strip_gradle_comments(robo_plugin_file.read_text(encoding="utf-8"))
+                for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", robo_stripped):
+                    line_no = robo_stripped.count("\n", 0, hardcoded_2g.start()) + 1
+                    errors.append(
+                        f"check_repo_guardrails error: {robolectric_convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.${{camelModuleName}}TestMaxHeapSize with 1536m default."
+                    )
+                robo_do_first_spans = find_do_first_spans(robo_stripped)
+                for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", robo_stripped):
+                    pos = match.start()
+                    if not any(start <= pos < end for start, end in robo_do_first_spans):
+                        line_no = robo_stripped.count("\n", 0, pos) + 1
+                        errors.append(
+                            f"check_repo_guardrails error: {robolectric_convention_plugin_rel}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+                        )
+                for token, label in robolectric_convention_plugin_required_tokens:
+                    needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
+                    if needle not in robo_stripped:
+                        errors.append(
+                            f"check_repo_guardrails error: {robolectric_convention_plugin_rel}: missing required {label}."
+                        )
     else:
         for token, label in required_tokens:
             needle = token if token.startswith("configureTestWorkerIsolation") or token.startswith("DEFAULT_") else f"\"{token}\""
@@ -5811,12 +6016,15 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
     verified_modules.append((module_name, rel_path))
 
 android_plugin_re = re.compile(
-    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library|test)|linkpoint\.android-library)\"\s*\)"
+    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library|test)|linkpoint\.android-(?:compose-)?library(?:-robolectric)?)\"\s*\)"
     r"|alias\s*\(\s*libs\.plugins\.android\.(?:application|library|test)\s*\))"
 )
 robolectric_limiter_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.robolectric-test-limiter\"\s*\)")
-android_library_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)")
+android_library_base_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)")
+android_library_robolectric_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-library-robolectric\"\s*\)")
+android_compose_library_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-compose-library\"\s*\)")
 verified_test_limiter_modules: list[str] = []
+verified_pure_jvm_modules: list[str] = []
 
 for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
     module_dir = build_file.parent
@@ -5829,22 +6037,31 @@ for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
         continue
     rel_build = build_file.relative_to(repo_root).as_posix()
     has_direct_limiter = bool(robolectric_limiter_re.search(stripped_module))
-    has_convention_plugin = bool(android_library_convention_re.search(stripped_module))
-    if has_convention_plugin:
-        plugin_file = repo_root / convention_plugin_rel
-        if not plugin_file.is_file():
+    has_base_convention = bool(android_library_base_convention_re.search(stripped_module))
+    has_robolectric_convention = bool(android_library_robolectric_convention_re.search(stripped_module))
+    has_compose_convention = bool(android_compose_library_convention_re.search(stripped_module))
+    if has_base_convention and not has_robolectric_convention and not has_compose_convention:
+        if has_direct_limiter:
             errors.append(
-                f"check_repo_guardrails error: {rel_build}: applies linkpoint.android-library but {convention_plugin_rel} is missing."
+                f"check_repo_guardrails error: {rel_build}: pure-JVM Android library should not apply id(\"linkpoint.robolectric-test-limiter\") directly; opt into id(\"linkpoint.android-library-robolectric\") if Robolectric is required."
+            )
+        verified_pure_jvm_modules.append(f":{module_dir.name}")
+        continue
+    if has_robolectric_convention or has_compose_convention:
+        robo_plugin_file = repo_root / robolectric_convention_plugin_rel
+        if not robo_plugin_file.is_file():
+            errors.append(
+                f"check_repo_guardrails error: {rel_build}: applies linkpoint.android-library-robolectric but {robolectric_convention_plugin_rel} is missing."
             )
         else:
-            plugin_stripped = strip_gradle_comments(plugin_file.read_text(encoding="utf-8"))
-            if "\"linkpoint.robolectric-test-limiter\"" not in plugin_stripped:
+            robo_plugin_stripped = strip_gradle_comments(robo_plugin_file.read_text(encoding="utf-8"))
+            if "\"linkpoint.robolectric-test-limiter\"" not in robo_plugin_stripped:
                 errors.append(
-                    f"check_repo_guardrails error: {convention_plugin_rel}: missing required shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)."
+                    f"check_repo_guardrails error: {robolectric_convention_plugin_rel}: missing required shared Robolectric test limiter plugin (linkpoint.robolectric-test-limiter)."
                 )
     elif not has_direct_limiter:
         errors.append(
-            f"check_repo_guardrails error: {rel_build}: Android module with src/test must apply id(\"linkpoint.robolectric-test-limiter\") (directly or via id(\"linkpoint.android-library\"))."
+            f"check_repo_guardrails error: {rel_build}: Android module with src/test must apply id(\"linkpoint.robolectric-test-limiter\") (directly or via id(\"linkpoint.android-library-robolectric\"))."
         )
     verified_test_limiter_modules.append(f":{module_dir.name}")
 
@@ -5862,6 +6079,11 @@ for module_name, rel_path in verified_modules:
 if verified_test_limiter_modules:
     joined_limiter_modules = ", ".join(verified_test_limiter_modules)
     print(
-        f"[check_repo_guardrails] OK: Android modules with src/test apply linkpoint.robolectric-test-limiter ({joined_limiter_modules})."
+        f"[check_repo_guardrails] OK: Robolectric Android modules with src/test apply linkpoint.robolectric-test-limiter ({joined_limiter_modules})."
+    )
+if verified_pure_jvm_modules:
+    joined_pure_jvm_modules = ", ".join(verified_pure_jvm_modules)
+    print(
+        f"[check_repo_guardrails] OK: Pure-JVM Android library modules omit linkpoint.robolectric-test-limiter ({joined_pure_jvm_modules})."
     )
 ' "$REPO_ROOT"

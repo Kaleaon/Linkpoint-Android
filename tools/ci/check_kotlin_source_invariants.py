@@ -200,6 +200,16 @@ TEST_KOTLIN_REL_PATHS = (
     TEST_KOTLIN_REL_PATH,
     ANDROID_TEST_KOTLIN_REL_PATH,
     WEAR_TEST_KOTLIN_REL_PATH,
+    Path("world/src/test/kotlin"),
+    Path("viewer-contracts/src/test/kotlin"),
+    Path("viewer-data/src/test/kotlin"),
+    Path("media-audio/src/test/kotlin"),
+    Path("viewer-host/src/test/kotlin"),
+    Path("viewer-theme/src/test/kotlin"),
+    Path("viewer-ui-state/src/test/kotlin"),
+    Path("viewer-ui-components/src/test/kotlin"),
+    Path("feature-build-studio/src/test/kotlin"),
+    Path("feature-settings/src/test/kotlin"),
 )
 APP_TEST_KOTLIN_REL_PATHS = TEST_KOTLIN_REL_PATHS
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
@@ -209,6 +219,14 @@ MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH = Path("media-audio/src/main/kotlin")
 VIEWER_HOST_MAIN_KOTLIN_REL_PATH = Path("viewer-host/src/main/kotlin")
 VIEWER_THEME_MAIN_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin")
 VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin")
+VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/kotlin")
+FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH = Path("feature-build-studio/src/main/kotlin")
+FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-settings/src/main/kotlin")
+COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
+    VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH,
+    FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH,
+    FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH,
+)
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
@@ -222,6 +240,7 @@ MAIN_KOTLIN_REL_PATHS = (
     MAIN_KOTLIN_REL_PATH,
     WEAR_MAIN_KOTLIN_REL_PATH,
     *NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
+    *COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
 )
 STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
     (":world", WORLD_MAIN_KOTLIN_REL_PATH),
@@ -463,9 +482,11 @@ _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\
 WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
     {
         "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
+        "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt",
@@ -1950,7 +1971,17 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
     """Migrate the legacy LinkpointLoadingStateTest repository checks without changing policy."""
     app_prefix = MAIN_KOTLIN_REL_PATH.as_posix() + "/"
     ui_prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
-    wrapper = ui_prefix + "components/ThemedControls.kt"
+    wrapper_candidates = (
+        ui_prefix + "components/ThemedControls.kt",
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt",
+    )
+    wrapper = next((candidate for candidate in wrapper_candidates if candidate in main_sources), wrapper_candidates[0])
+    checked_prefixes = (
+        app_prefix,
+        "viewer-ui-components/src/main/kotlin/",
+        "feature-build-studio/src/main/kotlin/",
+        "feature-settings/src/main/kotlin/",
+    )
     permitted_import = (
         "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"
     )
@@ -1959,7 +1990,7 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
     alias_call = re.compile(r"\bMaterialCircularProgressIndicator\s*\(")
     errors: list[str] = []
     for path, source in main_sources.items():
-        if not path.startswith(app_prefix):
+        if not path.startswith(checked_prefixes):
             continue
         is_wrapper = path == wrapper
         if raw_call.search(source):
@@ -2071,7 +2102,10 @@ def find_duplicate_app_and_library_kotlin_path_violations(repo_root: Path) -> li
         if kt_file.is_file()
     }
     violations: list[str] = []
-    for lib_rel_root in NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS:
+    for lib_rel_root in (
+        *NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
+        *COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
+    ):
         lib_dir = repo_root / lib_rel_root
         if not lib_dir.is_dir():
             continue

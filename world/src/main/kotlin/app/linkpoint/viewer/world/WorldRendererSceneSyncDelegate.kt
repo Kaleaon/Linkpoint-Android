@@ -159,6 +159,7 @@ internal class WorldRendererSceneSyncDelegate(
         allowSecondaryMaps: Boolean = true,
         resolvedBase: ResolvedAvatarTexture? = null,
         canonicalUntinted: Boolean = false,
+        allowExtendedPbrPasses: Boolean = host.resolveExtendedPbrPassesAllowed(o, hud),
     ): Pair<MaterialInstance, String> = instanceForWithLabelImpl(
         o,
         f,
@@ -187,6 +188,7 @@ internal class WorldRendererSceneSyncDelegate(
         allowSecondaryMaps,
         resolvedBase,
         canonicalUntinted,
+        allowExtendedPbrPasses,
     )
 
     fun resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? = resolveLegacyMaterialImpl(o, faceIndex, app)

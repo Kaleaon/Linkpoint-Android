@@ -260,6 +260,7 @@
     <string name="event_ready_kit_picker_done">Fatto</string>
     <string name="event_reminder_action_edit_kit">Modifica kit</string>
     <string name="event_reminder_action_launch_ready_kit">Avvia kit pronto</string>
+    <string name="event_reminder_action_send_im">Invia IM</string>
     <string name="event_reminder_action_snooze_10_min">Posticipa 10 min</string>
     <string name="event_reminder_action_teleport_now">Teletrasportati ora</string>
     <string name="event_reminder_cancel_action">Annulla promemoria</string>
@@ -284,6 +285,7 @@
     <string name="event_reminder_notification_body">Inizia alle %1$s · %2$s</string>
     <string name="event_reminder_permission_denied_notice">Le notifiche sono disattivate nelle impostazioni Android. Promemoria salvato, ma gli avvisi non appariranno finché non le abiliti.</string>
     <string name="event_reminder_picker_title">Programma promemoria di teletrasporto</string>
+    <string name="event_reminder_rez_day_body">Promemoria anniversario rez · %1$s</string>
     <string name="event_reminder_save_action">Salva promemoria</string>
     <string name="event_reminder_scheduled_approximate_feedback">Promemoria di teletrasporto salvato con orario approssimativo. Consenti Sveglie e promemoria nelle impostazioni Android per avvisi puntuali.</string>
     <string name="event_reminder_scheduled_feedback">Promemoria di teletrasporto programmato.</string>

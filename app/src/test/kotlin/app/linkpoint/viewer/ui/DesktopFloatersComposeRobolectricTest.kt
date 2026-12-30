@@ -39,6 +39,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -54,11 +55,13 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
@@ -72,6 +75,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -93,6 +97,8 @@ import android.view.PointerIcon as AndroidPointerIcon
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1440dp-h900dp-land")
 class DesktopFloatersComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -2274,6 +2280,7 @@ class DesktopFloatersComposeRobolectricTest {
     @Test
     fun rejectedNonPrimaryMousePressOnResizeHandleDoesNotLeakToViewport() {
         var leakedDownCount = 0
+        var focusCount = 0
         var rectChanges = 0
         val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 320, heightDp = 220)
 
@@ -2305,11 +2312,11 @@ class DesktopFloatersComposeRobolectricTest {
                         rect = startRect,
                         viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
                         stackIndex = 1,
-                        isFocused = true,
+                        isFocused = false,
                         shaded = false,
                         canMinimise = true,
                         canClose = true,
-                        onFocus = {},
+                        onFocus = { focusCount += 1 },
                         onRectChange = { rectChanges += 1 },
                         onToggleShade = {},
                         onMinimise = {},
@@ -2334,7 +2341,94 @@ class DesktopFloatersComposeRobolectricTest {
         }
 
         assertEquals("Non-primary press on outer resize rim must not leak unconsumed to viewport", 0, leakedDownCount)
+        assertEquals("Non-primary press on outer resize rim must not focus floater", 0, focusCount)
         assertEquals("Non-primary drag on outer resize rim must not change floater rect", 0, rectChanges)
+    }
+
+    @Test
+    fun shortPrimaryClickOnOuterResizeRimFocusesAndConsumesWithoutLeakingOrResizing() {
+        var leakedDownCount = 0
+        var leakedUpCount = 0
+        var focusCount = 0
+        var rectChanges = 0
+        var transientRectChanges = 0
+        var rectCommits = 0
+        val startRect = LpRect(xDp = 240, yDp = 200, widthDp = 320, heightDp = 220)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    if (!down.isConsumed) {
+                                        leakedDownCount += 1
+                                    }
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        if (event.changes.none { it.pressed }) {
+                                            if (event.changes.any { !it.isConsumed }) {
+                                                leakedUpCount += 1
+                                            }
+                                            break
+                                        }
+                                    }
+                                }
+                            },
+                    )
+                    FloaterWindowFrame(
+                        panelId = "rim_click",
+                        title = "Rim Click",
+                        rect = startRect,
+                        viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP),
+                        stackIndex = 1,
+                        isFocused = false,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = { focusCount += 1 },
+                        onRectChange = { rectChanges += 1 },
+                        onTransientRectChange = { transientRectChanges += 1 },
+                        onRectCommit = { rectCommits += 1 },
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("floater_resize_right_rim_click").performMouseInput {
+            moveTo(centerRight - Offset(1f, 0f))
+            press(MouseButton.Primary)
+            release(MouseButton.Primary)
+        }
+        composeRule.waitForIdle()
+
+        val focusAfterMouseClick = focusCount
+        assertTrue("Short primary mouse click on outer resize rim must invoke onFocus", focusAfterMouseClick >= 1)
+
+        composeRule.onNodeWithTag("floater_resize_bottom_rim_click").performTouchInput {
+            down(bottomCenter - Offset(0f, 1f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Short touch tap on outer resize rim must invoke onFocus", focusCount > focusAfterMouseClick)
+        assertEquals("Short primary click on outer resize rim must not leak down to viewport", 0, leakedDownCount)
+        assertEquals("Short primary click on outer resize rim must not leak release to viewport", 0, leakedUpCount)
+        assertEquals("Short primary click on outer resize rim must not invoke onRectChange", 0, rectChanges)
+        assertEquals("Short primary click on outer resize rim must not invoke onTransientRectChange", 0, transientRectChanges)
+        assertEquals("Short primary click on outer resize rim must not invoke onRectCommit", 0, rectCommits)
     }
 
     @Test
@@ -2986,6 +3080,83 @@ class DesktopFloatersComposeRobolectricTest {
             panelsBeforeEdit,
             host.layoutState.value.panels,
         )
+    }
+
+    @Test
+    fun defaultOpenChatFriendsAndRadarShadeAndUnshadeOnFirstClickAndTitlebarDoubleTap() {
+        // Fresh default state: chat (BOTTOM), friends (LEFT), radar (RIGHT) are open in docked slots
+        // without any prior drag, resize, or floatLayoutPanel call.
+        assertEquals(LpDockSlot.BOTTOM, host.layoutState.value.panels["chat"]?.slot)
+        assertEquals(LpDockSlot.LEFT, host.layoutState.value.panels["friends"]?.slot)
+        assertEquals(LpDockSlot.RIGHT, host.layoutState.value.panels["radar"]?.slot)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // First-attempt Shade button click collapses and expands each default-open floater while keeping floatRectDp == null.
+        for (panelId in listOf("chat", "friends", "radar")) {
+            val _ = composeRule.onNodeWithTag("floater_body_$panelId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_shade_$panelId").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("floater_body_$panelId").assertDoesNotExist()
+            val shadedPanel = requireNotNull(host.layoutState.value.panels[panelId])
+            assertEquals("$panelId should promote to FLOATING on shade", LpDockSlot.FLOATING, shadedPanel.slot)
+            assertTrue("$panelId should be marked shaded", shadedPanel.shaded)
+            assertNull("$panelId must keep floatRectDp == null when shaded unmoved", shadedPanel.floatRectDp)
+
+            val _ = composeRule.onNodeWithTag("floater_shade_$panelId").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("floater_body_$panelId").assertIsDisplayed()
+            val unshadedPanel = requireNotNull(host.layoutState.value.panels[panelId])
+            assertFalse("$panelId should be unshaded", unshadedPanel.shaded)
+            assertNull("$panelId must keep floatRectDp == null after unshading", unshadedPanel.floatRectDp)
+        }
+
+        // Reset back to docked slots and verify first-attempt titlebar double-tap collapses and expands each panel.
+        composeRule.runOnIdle {
+            val _ = host.layoutPackController.dockPanel("chat", LpDockSlot.BOTTOM)
+            val _ = host.layoutPackController.dockPanel("friends", LpDockSlot.LEFT)
+            val _ = host.layoutPackController.dockPanel("radar", LpDockSlot.RIGHT)
+        }
+        composeRule.waitForIdle()
+
+        for (panelId in listOf("chat", "friends", "radar")) {
+            val _ = composeRule.onNodeWithTag("floater_body_$panelId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_titlebar_$panelId").performTouchInput {
+                doubleClick(position = Offset(24f, centerY))
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("floater_body_$panelId").assertDoesNotExist()
+            assertEquals(LpDockSlot.FLOATING, host.layoutState.value.panels[panelId]?.slot)
+            assertNull(host.layoutState.value.panels[panelId]?.floatRectDp)
+
+            val _ = composeRule.onNodeWithTag("floater_titlebar_$panelId").performTouchInput {
+                doubleClick(position = Offset(24f, centerY))
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("floater_body_$panelId").assertIsDisplayed()
+            assertFalse(host.layoutState.value.panels[panelId]?.shaded == true)
+            assertNull(host.layoutState.value.panels[panelId]?.floatRectDp)
+        }
     }
 
     private companion object {

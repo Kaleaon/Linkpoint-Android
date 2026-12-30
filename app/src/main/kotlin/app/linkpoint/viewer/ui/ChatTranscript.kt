@@ -29,6 +29,39 @@ internal enum class TranscriptChatChannel {
     GROUP,
 }
 
+internal sealed interface MirroredReplyTarget {
+    val channelLabel: String
+    val accessibleTargetLabel: String
+    val keyTag: String
+
+    data class DirectIm(
+        val peerId: UUID,
+        val peerName: String,
+        override val channelLabel: String,
+        override val accessibleTargetLabel: String,
+    ) : MirroredReplyTarget {
+        override val keyTag: String get() = "im"
+    }
+
+    data class Group(
+        val groupId: UUID,
+        val groupName: String,
+    ) : MirroredReplyTarget {
+        override val channelLabel: String get() = groupName
+        override val accessibleTargetLabel: String get() = groupName
+        override val keyTag: String get() = "group"
+    }
+
+    data class Conference(
+        val sessionId: UUID,
+        val sessionTitle: String,
+        override val channelLabel: String,
+        override val accessibleTargetLabel: String,
+    ) : MirroredReplyTarget {
+        override val keyTag: String get() = "conf"
+    }
+}
+
 internal data class TranscriptMessage(
     val id: Long,
     val timestampMs: Long,
@@ -43,6 +76,48 @@ internal data class TranscriptMessage(
     val namesHidden: Boolean = false,
     val chatType: Int = 1,
     val channel: TranscriptChatChannel = TranscriptChatChannel.LOCAL,
+    val mirroredReplyTarget: MirroredReplyTarget? = null,
+)
+
+private const val TRANSCRIPT_CHAT_TYPE_OWNER_SAY: Int = 8
+
+internal fun classifyChatColorSource(
+    outgoing: Boolean,
+    isSystem: Boolean,
+    isObject: Boolean,
+    chatType: Int,
+    channel: TranscriptChatChannel,
+    senderId: UUID?,
+    friendIds: Set<UUID>,
+): app.linkpoint.viewer.data.ChatColorSource = when {
+    isSystem -> app.linkpoint.viewer.data.ChatColorSource.SYSTEM
+    chatType == TRANSCRIPT_CHAT_TYPE_OWNER_SAY -> app.linkpoint.viewer.data.ChatColorSource.OWNER_SAY
+    isObject -> app.linkpoint.viewer.data.ChatColorSource.OBJECTS
+    outgoing -> app.linkpoint.viewer.data.ChatColorSource.OWN
+    channel == TranscriptChatChannel.GROUP -> app.linkpoint.viewer.data.ChatColorSource.GROUP
+    channel == TranscriptChatChannel.IM -> app.linkpoint.viewer.data.ChatColorSource.IM
+    senderId != null && senderId in friendIds -> app.linkpoint.viewer.data.ChatColorSource.FRIENDS
+    else -> app.linkpoint.viewer.data.ChatColorSource.OTHERS
+}
+
+internal fun TranscriptMessage.chatColorSource(friendIds: Set<UUID>): app.linkpoint.viewer.data.ChatColorSource = classifyChatColorSource(
+    outgoing = outgoing,
+    isSystem = isSystem,
+    isObject = isObject,
+    chatType = chatType,
+    channel = channel,
+    senderId = senderId,
+    friendIds = friendIds,
+)
+
+internal fun ChatEntry.chatColorSource(friendIds: Set<UUID>): app.linkpoint.viewer.data.ChatColorSource = classifyChatColorSource(
+    outgoing = outgoing,
+    isSystem = kind == ChatKind.SYSTEM,
+    isObject = kind == ChatKind.OBJECT_IM,
+    chatType = chatType,
+    channel = if (kind == ChatKind.IM) TranscriptChatChannel.IM else TranscriptChatChannel.LOCAL,
+    senderId = fromId,
+    friendIds = friendIds,
 )
 
 internal fun ChatEntry.toTranscriptMessage(
@@ -248,29 +323,167 @@ internal fun openDirectImThread(
     host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
 }
 
-internal object ChatDraftRecompositionHooks {
-    @Volatile
-    var onTranscriptListComposed: (() -> Unit)? = null
+internal fun openMirroredReplyTarget(
+    host: ViewerHost,
+    target: MirroredReplyTarget,
+    residentFallback: String = "Resident",
+) {
+    when (target) {
+        is MirroredReplyTarget.DirectIm -> {
+            openDirectImThread(
+                host = host,
+                id = target.peerId,
+                name = target.peerName,
+                residentFallback = residentFallback,
+            )
+        }
 
-    @Volatile
-    var onTranscriptSearchMatchesEvaluated: (() -> Unit)? = null
+        is MirroredReplyTarget.Group -> {
+            host.groupTarget.value = target.groupId to target.groupName
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+        }
 
-    @Volatile
-    var onConferencePaneComposed: (() -> Unit)? = null
-
-    @Volatile
-    var onOutgoingTranslationEffectLaunched: (() -> Unit)? = null
-
-    @Volatile
-    var onQuickReplyToastHostComposed: (() -> Unit)? = null
-
-    fun reset() {
-        onTranscriptListComposed = null
-        onTranscriptSearchMatchesEvaluated = null
-        onConferencePaneComposed = null
-        onOutgoingTranslationEffectLaunched = null
-        onQuickReplyToastHostComposed = null
+        is MirroredReplyTarget.Conference -> {
+            host.conferenceTarget.value = target.sessionId to target.sessionTitle
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+        }
     }
+}
+
+internal fun filterLiveMirroredImEntries(chat: List<ChatEntry>): List<ChatEntry> = chat.filter {
+    it.kind == ChatKind.IM && !it.isHistorical
+}
+
+internal fun mergeLocalAndMirroredMessages(
+    localLines: List<ChatEntry>,
+    showImsInLocalChat: Boolean,
+    showGroupChatInLocalChat: Boolean,
+    imLines: List<ChatEntry> = emptyList(),
+    conferenceChat: Map<UUID, List<ConferenceChatEntry>> = emptyMap(),
+    conferenceTitles: Map<UUID, String> = emptyMap(),
+    groupChat: Map<UUID, List<GroupChatEntry>> = emptyMap(),
+    groupNames: Map<UUID, String> = emptyMap(),
+    mutedIds: Set<UUID> = emptySet(),
+    hideLocalNames: Boolean = false,
+    hideMirroredNames: Boolean = hideLocalNames,
+    selfId: UUID? = null,
+    residentFallback: String = "Resident",
+    labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    imChannelLabel: String = "IM",
+    groupFallbackLabel: String = "Group",
+    conferenceFallbackLabel: String = "Conference",
+): List<TranscriptMessage> {
+    val localMessages = localLines.map {
+        it.toTranscriptMessage(
+            hideNames = hideLocalNames,
+            localizedFallback = residentFallback,
+            selfId = selfId,
+            labels = labels,
+        )
+    }
+    if (!showImsInLocalChat && !showGroupChatInLocalChat) {
+        return localMessages
+    }
+    val mirrored = mutableListOf<TranscriptMessage>()
+    if (showImsInLocalChat) {
+        for (entry in imLines) {
+            if (entry.kind != ChatKind.IM || entry.isHistorical) continue
+            val sanitizedFrom = entry.fromId?.takeUnless { it == Messages.NULL_UUID }
+            if (!entry.outgoing && sanitizedFrom != null && sanitizedFrom in mutedIds) continue
+            val base = entry.toTranscriptMessage(
+                hideNames = hideMirroredNames,
+                localizedFallback = residentFallback,
+                selfId = selfId,
+                labels = labels,
+            )
+            val rawPeerName = if (entry.outgoing) {
+                entry.peerName?.trim().orEmpty().ifBlank { residentFallback }
+            } else {
+                entry.fromName.trim().ifBlank { entry.peerName?.trim().orEmpty() }.ifBlank { residentFallback }
+            }
+            val accessiblePeer = if (hideMirroredNames) residentFallback else rawPeerName
+            val replyTarget = sanitizedFrom?.let { peerId ->
+                MirroredReplyTarget.DirectIm(
+                    peerId = peerId,
+                    peerName = rawPeerName,
+                    channelLabel = imChannelLabel,
+                    accessibleTargetLabel = accessiblePeer,
+                )
+            }
+            val senderLabel = base.actionSenderName.ifBlank { base.senderHeader }
+            mirrored.add(
+                base.copy(
+                    senderHeader = "$imChannelLabel · $senderLabel",
+                    channel = TranscriptChatChannel.IM,
+                    mirroredReplyTarget = replyTarget,
+                ),
+            )
+        }
+        for ((sessionId, entries) in conferenceChat) {
+            if (entries.isEmpty()) continue
+            val rawTitle = conferenceTitles[sessionId]?.trim().orEmpty().ifBlank { conferenceFallbackLabel }
+            val displayTitle = if (hideMirroredNames) conferenceFallbackLabel else rawTitle
+            val replyTarget = MirroredReplyTarget.Conference(
+                sessionId = sessionId,
+                sessionTitle = rawTitle,
+                channelLabel = displayTitle,
+                accessibleTargetLabel = displayTitle,
+            )
+            for (entry in entries) {
+                val sanitizedFrom = entry.fromId?.takeUnless { it == Messages.NULL_UUID }
+                if (!entry.outgoing && sanitizedFrom != null && sanitizedFrom in mutedIds) continue
+                val base = entry.toTranscriptMessage(
+                    labels = labels,
+                    residentFallback = residentFallback,
+                    hideNames = hideMirroredNames,
+                    selfId = selfId,
+                )
+                val senderLabel = base.actionSenderName.ifBlank { base.senderHeader }
+                mirrored.add(
+                    base.copy(
+                        senderHeader = "$imChannelLabel · $displayTitle · $senderLabel",
+                        channel = TranscriptChatChannel.IM,
+                        mirroredReplyTarget = replyTarget,
+                    ),
+                )
+            }
+        }
+    }
+    if (showGroupChatInLocalChat) {
+        for ((groupId, entries) in groupChat) {
+            if (entries.isEmpty()) continue
+            val groupName = groupNames[groupId]?.trim().orEmpty().ifBlank { groupFallbackLabel }
+            val replyTarget = MirroredReplyTarget.Group(
+                groupId = groupId,
+                groupName = groupName,
+            )
+            for (entry in entries) {
+                if (entry.isHistorical) continue
+                val sanitizedFrom = entry.fromId?.takeUnless { it == Messages.NULL_UUID }
+                if (!entry.outgoing && sanitizedFrom != null && sanitizedFrom in mutedIds) continue
+                val base = entry.toTranscriptMessage(
+                    labels = labels,
+                    residentFallback = residentFallback,
+                    hideNames = hideMirroredNames,
+                    selfId = selfId,
+                )
+                val senderLabel = base.actionSenderName.ifBlank { base.senderHeader }
+                mirrored.add(
+                    base.copy(
+                        senderHeader = "$groupName · $senderLabel",
+                        channel = TranscriptChatChannel.GROUP,
+                        mirroredReplyTarget = replyTarget,
+                    ),
+                )
+            }
+        }
+    }
+    if (mirrored.isEmpty()) {
+        return localMessages
+    }
+    return (localMessages + mirrored).sortedWith(
+        compareBy<TranscriptMessage> { it.timestampMs }.thenBy { it.id },
+    )
 }
 
 @Composable

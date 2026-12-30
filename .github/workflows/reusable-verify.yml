@@ -152,11 +152,15 @@ jobs:
           ./tools/ci/check_repo_guardrails.sh
 
   ci-helper-tests:
-    name: CI & OpenSim Helper Unit Tests
+    name: CI & OpenSim Helper Unit Tests (Shard ${{ matrix.shard_index }}/4)
     needs: [detect-changes]
     if: needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard_index: [0, 1, 2, 3]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,7 +168,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Run CI and OpenSim helper unit tests
+      - name: Run CI and OpenSim helper unit tests (Shard ${{ matrix.shard_index }}/4)
+        env:
+          SHARD_INDEX: ${{ matrix.shard_index }}
+          SHARD_COUNT: "4"
         run: |
           set -euo pipefail
           stop_token="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
@@ -177,9 +184,14 @@ jobs:
           printf '::stop-commands::%s\n' "${stop_token}"
 
           status=0
-          # Guardrail fixtures can take slightly over ten minutes on four-core runners.
-          # Keep both the subprocess and enclosing job bounded, with time to report failures.
-          python3 tools/ci/run_helper_tests.py --verbose --timeout 900 >"${log_file}" 2>&1 || status=$?
+          # Partition helper suites and large guardrail/audit modules across parallel matrix shards
+          # while keeping both the subprocess and enclosing job bounded.
+          python3 tools/ci/run_helper_tests.py \
+            --verbose \
+            --timeout 900 \
+            --shard-index "${SHARD_INDEX}" \
+            --shard-count "${SHARD_COUNT}" \
+            >"${log_file}" 2>&1 || status=$?
           cat "${log_file}"
           if [ "${status}" -ne 0 ]; then
             exit "${status}"
@@ -289,12 +301,13 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: core-and-mockgrid-spotless-${{ needs.detect-changes.outputs.spotless }}-core-${{ needs.detect-changes.outputs.core }}-mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           task-signature: "spotlessCheck :build-logic:test :wear-contract:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :mockgrid:runOar -Plinkpoint.jvmOnly=true -Plinkpoint.coreTestMaxParallelForks=2"
-          extra-restore-keys: gradle-config-cache-v4-${{ runner.os }}-core-and-mockgrid-
+          extra-restore-keys: gradle-config-cache-v5-${{ runner.os }}-core-and-mockgrid-
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
@@ -447,6 +460,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -486,11 +500,25 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-android-spotless-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-
-            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-android-spotless-
             gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (android-spotless)
+        id: restore-config-cache
+        if: github.event_name != 'pull_request' || needs.detect-changes.outputs.spotless_full == 'true'
+        uses: ./.github/actions/setup-gradle-config-cache
+        with:
+          scope: android-spotless
+          key-version: v5
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":viewer-contracts:spotlessCheck :world:spotlessCheck :viewer-data:spotlessCheck :media-audio:spotlessCheck :viewer-host:spotlessCheck :viewer-theme:spotlessCheck :viewer-ui-state:spotlessCheck :viewer-ui-components:spotlessCheck :feature-build-studio:spotlessCheck :feature-settings:spotlessCheck :app:spotlessCheck :wear:spotlessCheck :macrobenchmark:spotlessCheck -PspotlessRatchetFrom=none -Plinkpoint.skipNativeBuild=true -Dorg.gradle.unsafe.isolated-projects=true"
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
 
       - name: Run Android Spotless checks
         id: android-spotless
@@ -541,11 +569,15 @@ jobs:
           else
             echo "Running Android Spotless (ratcheted from ${RATCHET_FROM})"
           fi
-          ISOLATED_CACHE_DIR="${RUNNER_TEMP}/gradle-isolated-projects-spotless-cache"
-          rm -rf "${ISOLATED_CACHE_DIR}"
+          snapshot_config_cache() {
+            if [ -d .gradle/configuration-cache ]; then
+              find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+            fi
+          }
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-            --project-cache-dir "${ISOLATED_CACHE_DIR}" \
             :viewer-contracts:spotlessCheck \
             :world:spotlessCheck \
             :viewer-data:spotlessCheck \
@@ -553,6 +585,9 @@ jobs:
             :viewer-host:spotlessCheck \
             :viewer-theme:spotlessCheck \
             :viewer-ui-state:spotlessCheck \
+            :viewer-ui-components:spotlessCheck \
+            :feature-build-studio:spotlessCheck \
+            :feature-settings:spotlessCheck \
             :app:spotlessCheck \
             :wear:spotlessCheck \
             :macrobenchmark:spotlessCheck \
@@ -562,8 +597,36 @@ jobs:
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
-            --stacktrace
-          rm -rf "${ISOLATED_CACHE_DIR}"
+            --stacktrace || GRADLE_RC=$?
+          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
+          if [ "${RATCHET_FROM}" = "none" ] && [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
+            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
+
+      - name: Prune local Gradle build cache (android-spotless)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 256
+
+      - name: Save shared Gradle build cache (android-spotless)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-android-spotless-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (android-spotless)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.android-spotless.outputs.save_config_cache == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
   app-compile-debug:
     name: Android App Debug Compile Warm-Up
@@ -618,13 +681,21 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-compile-debug
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost :app:compileNativeOpenJpegHostBenchmark :app:compileNativeVorbisHostBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost :app:compileNativeOpenJpegHostBenchmark :app:compileNativeVorbisHostBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
+
+      - name: Set up and restore ccache (app-compile-debug)
+        id: restore-ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          profile: host-x86_64
+          native_hash: ${{ hashFiles('app/src/main/cpp/**', 'app/src/test/cpp/**') }}
 
       - name: Compile shared Android debug Kotlin module graph
         id: app-compile-debug
@@ -651,6 +722,9 @@ jobs:
             :viewer-host:compileDebugKotlin \
             :viewer-theme:compileDebugKotlin \
             :viewer-ui-state:compileDebugKotlin \
+            :viewer-ui-components:compileDebugKotlin \
+            :feature-build-studio:compileDebugKotlin \
+            :feature-settings:compileDebugKotlin \
             :app:compileFilamentMaterials \
             :app:compileDebugKotlin \
             :app:compileDebugUnitTestKotlin \
@@ -672,6 +746,10 @@ jobs:
             echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
           fi
           exit "$GRADLE_RC"
+
+      - name: Print ccache statistics
+        if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
+        run: ccache -s
 
       - name: Package PR Gradle build-cache delta
         id: package-build-cache-delta
@@ -727,9 +805,30 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
+
+      - name: Check local ccache (app-compile-debug)
+        id: check-ccache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.app-compile-debug.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save ccache (app-compile-debug)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   app-checks:
     name: Android App Checks & Library Unit Tests
@@ -802,13 +901,22 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-checks
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
+          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
+
+      - name: Set up and restore ccache (app-checks)
+        id: restore-ccache
+        if: needs.detect-changes.outputs.app == 'true'
+        uses: ./.github/actions/setup-ccache
+        with:
+          profile: host-x86_64
+          native_hash: ${{ hashFiles('app/src/main/cpp/**', 'app/src/test/cpp/**') }}
 
       - name: Checkout upstream linkpoint-design repository
         if: needs.detect-changes.outputs.app == 'true'
@@ -847,6 +955,9 @@ jobs:
             :viewer-host:testDebugUnitTest \
             :viewer-theme:testDebugUnitTest \
             :viewer-ui-state:testDebugUnitTest \
+            :viewer-ui-components:testDebugUnitTest \
+            :feature-build-studio:testDebugUnitTest \
+            :feature-settings:testDebugUnitTest \
             :app:compileDebugKotlin \
             :core:compileKotlin \
             :app:compileDebugAndroidTestKotlin \
@@ -854,6 +965,7 @@ jobs:
             :app:mergeDexBenchmark \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             -Plinkpoint.maxConcurrentTestModules=2 \
             -Dorg.gradle.unsafe.isolated-projects=true \
             --dependency-verification=strict \
@@ -883,6 +995,9 @@ jobs:
             --results-dir viewer-host/build/test-results/testDebugUnitTest \
             --results-dir viewer-theme/build/test-results/testDebugUnitTest \
             --results-dir viewer-ui-state/build/test-results/testDebugUnitTest \
+            --results-dir viewer-ui-components/build/test-results/testDebugUnitTest \
+            --results-dir feature-build-studio/build/test-results/testDebugUnitTest \
+            --results-dir feature-settings/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload library JUnit XML reports
@@ -904,7 +1019,13 @@ jobs:
             viewer-theme/build/test-results/testDebugUnitTest/**/*.xml
             viewer-theme/build/reports/tests/testDebugUnitTest/**
             viewer-ui-state/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-ui-components/build/test-results/testDebugUnitTest/**/*.xml
+            feature-build-studio/build/test-results/testDebugUnitTest/**/*.xml
+            feature-settings/build/test-results/testDebugUnitTest/**/*.xml
             viewer-ui-state/build/reports/tests/testDebugUnitTest/**
+            viewer-ui-components/build/reports/tests/testDebugUnitTest/**
+            feature-build-studio/build/reports/tests/testDebugUnitTest/**
+            feature-settings/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-checks)
@@ -913,6 +1034,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -927,11 +1049,36 @@ jobs:
             :app:resolveVerificationDependencies \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --dependency-verification=strict \
             --no-daemon \
             --stacktrace
+
+      - name: Print ccache statistics
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && steps.restore-ccache.outcome != 'skipped'
+        run: ccache -s
+
+      - name: Check local ccache (app-checks)
+        id: check-ccache
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.app-checks.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save ccache (app-checks)
+        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   app-unit-tests:
     name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)
@@ -1002,11 +1149,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-unit-tests-shard-${{ matrix.shard_index }}-of-4
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           task-signature: ":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
@@ -1049,11 +1197,36 @@ jobs:
         env:
           STEP_OUTCOME: ${{ steps.app-unit-tests.outcome }}
           SHARD_INDEX: ${{ matrix.shard_index }}
+          RUN_REF: ${{ github.ref }}
+          RUN_SHA: ${{ github.sha }}
+          RUN_WORKFLOW: ${{ github.workflow }}
+          RUN_ID: ${{ github.run_id }}
         run: |
+          SHARD_TIMINGS_ARGS=()
+          if [ "${RUN_REF}" = "refs/heads/main" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+            SHARD_TIMINGS_ARGS=(
+              --write-shard-timings "build/reports/app-test-shard-timings-shard-${SHARD_INDEX}.json"
+              --commit-sha "${RUN_SHA}"
+              --provenance-workflow "${RUN_WORKFLOW}"
+              --provenance-run-id "${RUN_ID}"
+              --shard-index "${SHARD_INDEX}"
+              --shard-count 4
+            )
+          fi
           python3 tools/ci/report_junit.py \
             --title "Android App Unit Tests (Shard ${SHARD_INDEX}/4)" \
             --results-dir app/build/test-results/testDebugUnitTest \
-            --step-outcome "$STEP_OUTCOME"
+            --step-outcome "$STEP_OUTCOME" \
+            "${SHARD_TIMINGS_ARGS[@]}"
+
+      - name: Upload main per-shard app test timings
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.app-unit-tests.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-unit-tests-shard-timings-${{ matrix.shard_index }}-of-4-${{ github.run_attempt }}
+          path: build/reports/app-test-shard-timings-shard-${{ matrix.shard_index }}.json
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload app JUnit XML reports
         if: failure() || cancelled()
@@ -1071,6 +1244,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -1140,11 +1314,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-roborazzi
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
@@ -1207,6 +1382,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -1297,11 +1473,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-lint-debug
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:lintDebug -Plinkpoint.skipNativeBuild=true -Plinkpoint.enableSpotless=false"
+          task-signature: ":app:lintDebug -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.enableSpotless=false"
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
       - name: Run Android Debug Lint
@@ -1319,6 +1496,7 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:lintDebug \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
@@ -1389,6 +1567,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -1479,11 +1658,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: lib-lint-debug
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2 -Plinkpoint.enableSpotless=false"
+          task-signature: ":viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2 -Plinkpoint.enableSpotless=false"
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
@@ -1507,6 +1687,9 @@ jobs:
             :viewer-host:lintDebug \
             :viewer-theme:lintDebug \
             :viewer-ui-state:lintDebug \
+            :viewer-ui-components:lintDebug \
+            :feature-build-studio:lintDebug \
+            :feature-settings:lintDebug \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.maxConcurrentLibraryLintModules=2 \
             -Plinkpoint.enableSpotless=false \
@@ -1536,6 +1719,9 @@ jobs:
             viewer-host/build/reports/lint-results-*.*
             viewer-theme/build/reports/lint-results-*.*
             viewer-ui-state/build/reports/lint-results-*.*
+            viewer-ui-components/build/reports/lint-results-*.*
+            feature-build-studio/build/reports/lint-results-*.*
+            feature-settings/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Package dedicated Gradle lint build-cache delta (lib-lint-debug)
@@ -1585,6 +1771,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -1658,11 +1845,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-lint-release
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
+          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :viewer-ui-components:lintRelease :feature-build-studio:lintRelease :feature-settings:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
@@ -1686,9 +1874,13 @@ jobs:
             :viewer-host:lintRelease \
             :viewer-theme:lintRelease \
             :viewer-ui-state:lintRelease \
+            :viewer-ui-components:lintRelease \
+            :feature-build-studio:lintRelease \
+            :feature-settings:lintRelease \
             :app:lintRelease \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             -Plinkpoint.maxConcurrentLibraryLintModules=2 \
             --dependency-verification=strict \
             --continue \
@@ -1717,6 +1909,9 @@ jobs:
             viewer-host/build/reports/lint-results-*.*
             viewer-theme/build/reports/lint-results-*.*
             viewer-ui-state/build/reports/lint-results-*.*
+            viewer-ui-components/build/reports/lint-results-*.*
+            feature-build-studio/build/reports/lint-results-*.*
+            feature-settings/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Package dedicated Gradle lint build-cache delta (app-lint-release)
@@ -1766,6 +1961,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -1820,11 +2016,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-build
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           task-signature: ":app:checkReleaseAarMetadata :app:assembleRelease -x lintVitalRelease -Plinkpoint.ccachePath -Plinkpoint.enableSpotless=false"
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
@@ -1930,6 +2127,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -2030,7 +2228,6 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           profile: debug-x86_64
-          fallback_profiles: benchmark-x86_64
 
       - name: Set up external debug signing keystore (optional)
         uses: ./.github/actions/setup-debug-keystore
@@ -2278,7 +2475,6 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           profile: benchmark-x86_64
-          fallback_profiles: debug-x86_64
 
       - name: Set up external debug signing keystore (optional)
         uses: ./.github/actions/setup-debug-keystore
@@ -2526,12 +2722,14 @@ jobs:
         id: restore-config-cache
         uses: ./.github/actions/setup-gradle-config-cache
         with:
-          scope: wear-test-and-lint
-          key-version: v4
+          scope: wear-test-and-lint-${{ inputs.assemble_apks && 'debug-release' || 'debug' }}
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug :wear:checkReleaseAarMetadata :wear:lintRelease :wear:assembleRelease -x lintVitalRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
+          task-signature: "${{ inputs.assemble_apks && ':wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug :wear:checkReleaseAarMetadata :wear:lintRelease :wear:assembleRelease -x lintVitalRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --daemon' || ':wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --no-daemon' }}"
+          extra-restore-keys: gradle-config-cache-v5-${{ runner.os }}-wear-test-and-lint-
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
@@ -2642,6 +2840,7 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -2726,12 +2925,13 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: import-build-compile
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           include-import-build-scripts: 'true'
           task-signature: ":app:assembleDebug -Plinkpoint.debugAbis=x86_64 -Plinkpoint.ccachePath"
           path: |
             ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/import-build-verify/import-build/build-logic/.gradle
             ${{ runner.temp }}/import-build-verify/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
@@ -2741,7 +2941,6 @@ jobs:
         with:
           base_dir: ${{ runner.temp }}/import-build-verify/import-build
           profile: debug-x86_64
-          fallback_profiles: benchmark-x86_64
 
       - name: Set up external debug signing keystore (optional)
         uses: ./.github/actions/setup-debug-keystore
@@ -2821,6 +3020,7 @@ jobs:
         with:
           path: |
             ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
+            ${{ runner.temp }}/import-build-verify/import-build/build-logic/.gradle
             ${{ runner.temp }}/import-build-verify/import-build/build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
@@ -2910,13 +3110,21 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: benchmarks
-          key-version: v4
+          key-version: v5
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeOcclusion :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
+
+      - name: Set up and restore ccache (benchmarks)
+        id: restore-ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          profile: host-x86_64
+          native_hash: ${{ hashFiles('app/src/main/cpp/**', 'app/src/test/cpp/**') }}
 
       - name: Run core, world, viewer-data, media-audio, app JVM, and host native benchmark suites
         id: run-benchmarks
@@ -3157,9 +3365,34 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/.gradle
             build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
+
+      - name: Print ccache statistics
+        if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
+        run: ccache -s
+
+      - name: Check local ccache (benchmarks)
+        id: check-ccache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.run-benchmarks.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save ccache (benchmarks)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   verify-gate:
     name: Verify Gate

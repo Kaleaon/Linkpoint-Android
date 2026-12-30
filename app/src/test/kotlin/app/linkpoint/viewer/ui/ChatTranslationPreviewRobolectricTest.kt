@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.TestLinkpointApp
@@ -22,6 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class ChatTranslationPreviewRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

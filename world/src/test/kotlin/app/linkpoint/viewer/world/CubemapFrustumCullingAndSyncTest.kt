@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.scene.CameraPose
@@ -35,11 +36,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import kotlin.math.abs
 
 class CubemapFrustumCullingAndSyncTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val origin = Vec3(128f, 128f, 25f)
     private val monoPose = CameraPose(
         eye = origin,
@@ -712,6 +717,9 @@ class CubemapFrustumCullingAndSyncTest {
                 midPoint = grade.vignetteMidPoint,
                 roundness = grade.vignetteRoundness,
                 feather = grade.vignetteFeather,
+                deviceTier = DeviceTier.HIGH_END,
+                capOptionalPostFx = cubemapCaptureActive,
+                powerPolicy = powerPolicy,
             )
             val dithering = WorldRenderOptimization.resolveViewDithering(
                 viewQualityDithering = FilamentDithering.TEMPORAL,
@@ -726,6 +734,7 @@ class CubemapFrustumCullingAndSyncTest {
                 filamentViewRequiresPostProcessing = dithering == FilamentDithering.TEMPORAL,
                 linearOutputRequiresSrgbEncode = true,
                 postProcessingSupported = true,
+                vignetteEnabled = vignettePlan.enabled,
             )
             qualityPostDirty = false
             return SyncedPostState(

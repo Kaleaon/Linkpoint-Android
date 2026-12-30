@@ -190,6 +190,8 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
                 defaultModeModifier = defaultModeModifierProvider(overlayMetrics),
                 trailingDrawerClearanceDp = effectiveTrailingClearance,
                 imeBottomInsetDp = metrics.imeBottomInsetDp,
+                sideToolbarStartClearanceDp = if (isConstrained) 0.dp else metrics.sideToolbarStartClearance,
+                sideToolbarEndClearanceDp = if (isConstrained) 0.dp else metrics.sideToolbarEndClearance,
                 resolvedBoundsOverride = if (isConstrained) null else resolvedPlacement?.bounds,
                 resolvedSnappedPositionOverride = if (isConstrained) null else resolvedPlacement?.snappedPosition,
                 dragPreviewContext = if (isConstrained) null else metrics.hud2dDragPreviewContext,

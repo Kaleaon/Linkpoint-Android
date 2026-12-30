@@ -364,6 +364,101 @@ object AccountGridStorageHelper {
     }
 
     /**
+     * Reclaims at least [bytesToFree] bytes across account directories under [rootDir] by evicting
+     * oldest-modified stray root-level files (when [includeRootLevelFiles] is true) and inactive
+     * account directories first, and only evicting [protectedDir] when [allowProtectedFallback] is
+     * true and all inactive scopes have been exhausted.
+     */
+    fun reclaimAccountDirsPrioritizingInactive(
+        rootDir: File,
+        bytesToFree: Long,
+        protectedDir: File? = null,
+        allowProtectedFallback: Boolean = true,
+        includeRootLevelFiles: Boolean = false,
+        onBeforeDeleteAccountDir: ((AccountDirStats) -> Unit)? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L || !rootDir.isDirectory) return PurgeResult()
+        var freedBytes = 0L
+        var deletedFiles = 0
+
+        if (includeRootLevelFiles) {
+            val rootFiles = rootDir.listFiles()
+                .orEmpty()
+                .filter { it.isFile && !it.name.endsWith(TMP_SUFFIX) }
+                .sortedWith(compareBy<File> { it.lastModified() }.thenBy { it.name })
+            for (file in rootFiles) {
+                if (freedBytes >= bytesToFree) break
+                val size = file.length().coerceAtLeast(0L)
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    freedBytes += size
+                    deletedFiles += 1
+                }
+            }
+        }
+
+        val remainingAfterRoot = (bytesToFree - freedBytes).coerceAtLeast(0L)
+        if (remainingAfterRoot > 0L) {
+            val inactiveResult = reclaimAccountDirs(
+                rootDir = rootDir,
+                bytesToFree = remainingAfterRoot,
+                protectedDir = protectedDir,
+                onBeforeDeleteAccountDir = onBeforeDeleteAccountDir,
+            )
+            freedBytes += inactiveResult.bytesFreed
+            deletedFiles += inactiveResult.filesRemoved
+        }
+
+        val remainingAfterInactive = (bytesToFree - freedBytes).coerceAtLeast(0L)
+        if (allowProtectedFallback && remainingAfterInactive > 0L && protectedDir != null && protectedDir.exists()) {
+            val protectedStats = statsForAccountDir(protectedDir)
+            if (protectedStats != null) {
+                onBeforeDeleteAccountDir?.invoke(protectedStats)
+                if (runCatching { protectedDir.deleteRecursively() }.getOrDefault(false)) {
+                    freedBytes += protectedStats.bytes
+                    deletedFiles += protectedStats.fileCount
+                    pruneEmptyParents(rootDir, protectedDir.parentFile)
+                }
+            }
+        }
+
+        return PurgeResult(filesRemoved = deletedFiles, bytesFreed = freedBytes)
+    }
+
+    /**
+     * Enforces a cross-account [maxTotalBytes] cap under [rootDir] by evicting oldest-modified
+     * inactive account directories (and optional stray root files) until total bytes fit within
+     * [maxTotalBytes].
+     *
+     * Never evicts [protectedDir] during normal writes unless [allowProtectedEviction] is true.
+     * Passing `maxTotalBytes <= 0L` disables enforcement.
+     */
+    fun enforceGlobalByteCap(
+        rootDir: File,
+        maxTotalBytes: Long,
+        protectedDir: File? = null,
+        allowProtectedEviction: Boolean = false,
+        includeRootLevelFiles: Boolean = false,
+        onBeforeDeleteAccountDir: ((AccountDirStats) -> Unit)? = null,
+    ): PurgeResult {
+        if (maxTotalBytes <= 0L || !rootDir.isDirectory) return PurgeResult()
+        val currentBytes = if (includeRootLevelFiles) {
+            directoryBytes(rootDir)
+        } else {
+            collectAccountDirs(rootDir).sumOf { it.bytes }
+        }
+        val overflow = (currentBytes - maxTotalBytes).coerceAtLeast(0L)
+        if (overflow <= 0L) return PurgeResult()
+        return reclaimAccountDirsPrioritizingInactive(
+            rootDir = rootDir,
+            bytesToFree = overflow,
+            protectedDir = protectedDir,
+            allowProtectedFallback = allowProtectedEviction,
+            includeRootLevelFiles = includeRootLevelFiles,
+            onBeforeDeleteAccountDir = onBeforeDeleteAccountDir,
+        )
+    }
+
+    /**
      * Walks upward from [dir] deleting empty directories until reaching [rootDir] (which is never
      * deleted) or a non-empty directory.
      */

@@ -24,11 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -397,27 +392,6 @@ internal fun PipBoyConsoleShell(
                         shadowElevation = chromeElevation,
                         modifier = Modifier
                             .semantics { isTraversalGroup = true }
-                            .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) {
-                                    false
-                                } else {
-                                    val step = when (event.key) {
-                                        Key.DirectionRight -> if (isRtl) -1 else 1
-                                        Key.DirectionLeft -> if (isRtl) 1 else -1
-                                        else -> 0
-                                    }
-                                    if (step != 0) {
-                                        val compact = currentNavLayout.compactSelectionFor(currentDestination)
-                                        val target = stepCompactDestination(compact, step, currentNavLayout.compactItems)
-                                        if (target != compact) {
-                                            currentOnSelect(target)
-                                        }
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-                            }
                             .testTag("shell_pipboy_bottom_dock"),
                     ) {
                         val resolvedAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
@@ -799,8 +773,10 @@ private fun PipBoyTelemetryStrip(
     val presenceStatus = presence.status
     val presenceStatusLabel = presenceStatus.localizedShortLabel().uppercase(Locale.getDefault())
     val scale = currentEffectiveFontScale()
+    val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
     val posLabel = stringResource(R.string.shell_pipboy_telemetry_pos)
     val posValue = collectPipBoyCoordinates(session)
+    val balanceLabel = formatPipBoyBalanceLabel(isRtlLayout = isRtlLayout)
     val balanceValue = formatPipBoyBalanceValue(balance)
     val crtLabel = stringResource(R.string.shell_pipboy_telemetry_crt)
     val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
@@ -808,6 +784,7 @@ private fun PipBoyTelemetryStrip(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val telemetryGap = (LocalLinkpointLook.current.densityTokens.listSpacing * 0.625f).coerceIn(4.dp, 6.dp)
         if (shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = maxWidth, effectiveFontScale = scale)) {
+            val stacked = shouldStackPipBoyTelemetryCells(maxWidth = maxWidth, effectiveFontScale = scale)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -824,6 +801,7 @@ private fun PipBoyTelemetryStrip(
                         value = posValue,
                         borderWidth = borderWidth,
                         modifier = Modifier.weight(1f),
+                        stacked = stacked,
                     )
                     PipBoyLinkGaugeCell(
                         status = presenceStatus,
@@ -831,6 +809,7 @@ private fun PipBoyTelemetryStrip(
                         simTelemetry = simTelemetry,
                         borderWidth = borderWidth,
                         modifier = Modifier.weight(1f),
+                        stacked = stacked,
                     )
                 }
                 Row(
@@ -839,16 +818,18 @@ private fun PipBoyTelemetryStrip(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PipBoyTelemetryCell(
-                        label = "L$",
+                        label = balanceLabel,
                         value = balanceValue,
                         borderWidth = borderWidth,
                         modifier = Modifier.weight(1f),
+                        stacked = stacked,
                     )
                     PipBoyTelemetryCell(
                         label = crtLabel,
                         value = crtValue,
                         borderWidth = borderWidth,
                         modifier = Modifier.weight(1f),
+                        stacked = stacked,
                     )
                 }
             }
@@ -874,7 +855,7 @@ private fun PipBoyTelemetryStrip(
                     modifier = Modifier.weight(1.15f),
                 )
                 PipBoyTelemetryCell(
-                    label = "L$",
+                    label = balanceLabel,
                     value = balanceValue,
                     borderWidth = borderWidth,
                     modifier = Modifier.weight(0.9f),
@@ -903,6 +884,8 @@ private fun PipBoyRailTelemetryBlock(
     val positionValue = collectPipBoyCoordinates(session)
     val status = presence.status
     val statusLabel = status.localizedShortLabel().uppercase(Locale.getDefault())
+    val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val balanceLabel = formatPipBoyBalanceLabel(isRtlLayout = isRtlLayout)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -923,7 +906,7 @@ private fun PipBoyRailTelemetryBlock(
             stacked = true,
         )
         PipBoyTelemetryCell(
-            label = "L$",
+            label = balanceLabel,
             value = balanceValue,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),

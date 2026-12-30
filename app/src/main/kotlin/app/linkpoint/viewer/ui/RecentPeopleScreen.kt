@@ -197,7 +197,7 @@ internal object RecentPeopleFilterSortLogic {
 }
 
 @Composable
-private fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
+internal fun formatRecentRelativeTime(lastSeenAtMs: Long, nowMs: Long): String {
     if (lastSeenAtMs <= 0L) return "—"
     val deltaSec = ((nowMs - lastSeenAtMs).coerceAtLeast(0L)) / 1_000L
     return when {

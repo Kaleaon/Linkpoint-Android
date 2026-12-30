@@ -1169,7 +1169,7 @@ private fun GestureEditorPreviewControls(
     if (localPreviewLines.isNotEmpty()) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            shape = MaterialTheme.shapes.small,
+            shape = LocalLinkpointLook.current.tileShape,
             containerColor = cs.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1225,7 +1225,7 @@ private fun GestureStepRow(
         locale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale(),
     )
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("gesture_editor_step_$index"),

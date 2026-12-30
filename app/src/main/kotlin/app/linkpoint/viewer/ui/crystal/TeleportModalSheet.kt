@@ -381,7 +381,7 @@ fun TeleportModalSheetContent(
                 .semantics { paneTitle = if (isFailed) failedPaneTitle else progressPaneTitle }
                 .testTag("teleport_status_banner"),
             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-            shape = MaterialTheme.shapes.medium,
+            shape = LocalLinkpointLook.current.cardShape,
             containerColor = bannerContainerColor,
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
             border = look.borderStroke(
@@ -419,7 +419,7 @@ fun TeleportModalSheetContent(
                         }
                         ThemedSurface(
                             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = heroBadgeContainerColor,
                             border = look.borderStroke(
                                 color = cs.hudOverlayBorderColor(
@@ -639,9 +639,12 @@ fun TeleportModalSheetContent(
                     val errorMessage = teleport.error
                     if (!errorMessage.isNullOrBlank() && errorMessage != teleport.statusText) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                        ThemedInlineStatusBanner(
+                            message = errorMessage,
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
+                            modifier = Modifier.testTag("teleport_error_message"),
                         )
                     }
                     val currentRating = accountMaturity.current
@@ -651,8 +654,8 @@ fun TeleportModalSheetContent(
                             stringResource(teleportMaturityLabelResId(it))
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = if (maxLabel != null) {
+                        ThemedInlineStatusBanner(
+                            message = if (maxLabel != null) {
                                 stringResource(
                                     R.string.teleport_maturity_account_summary,
                                     currentLabel,
@@ -664,38 +667,39 @@ fun TeleportModalSheetContent(
                                     currentLabel,
                                 )
                             },
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = cs.onErrorContainer,
-                            ),
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
                             modifier = Modifier.testTag("teleport_maturity_account_summary"),
                         )
                     }
                     val maturityErrorReason = accountMaturity.lastErrorReason
                     if (isMaturityRestricted && maturityErrorReason != null) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = maturityErrorReason.formatLocalized(),
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                        ThemedInlineStatusBanner(
+                            message = maturityErrorReason.formatLocalized(),
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
                             modifier = Modifier.testTag("teleport_maturity_update_error"),
                         )
                     }
                     val autoRetry = teleport.autoRetry
                     if (autoRetry != null) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(
+                        ThemedInlineStatusBanner(
+                            message = stringResource(
                                 R.string.teleport_auto_retry_countdown,
                                 autoRetry.remainingSeconds,
                                 autoRetry.attempt,
                                 autoRetry.maxAttempts,
                             ),
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onErrorContainer,
                             ),
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("teleport_auto_retry_countdown"),
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("teleport_auto_retry_countdown"),
                         )
                     }
                     if (!disconnectedNotice.isNullOrBlank()) {

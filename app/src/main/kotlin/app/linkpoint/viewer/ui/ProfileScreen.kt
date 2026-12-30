@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -57,9 +58,12 @@ import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.calendar.RezDayReminderSupport
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -90,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
@@ -133,6 +138,51 @@ internal fun formatResidentHandle(displayName: String): String {
         .replace(Regex("[^a-z0-9._-]"), "")
         .trim('.')
     return if (normalized.isEmpty()) "—" else "@$normalized"
+}
+
+internal data class ProfileDisplayIdentity(
+    val displayName: String,
+    val handle: String,
+)
+
+internal fun resolveProfileDisplayIdentity(
+    rawDisplayName: String,
+    rawHandleSource: String,
+    isOwnProfile: Boolean,
+    hideNames: Boolean,
+    anonymousLabel: String = PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME,
+): ProfileDisplayIdentity {
+    if (!isOwnProfile && hideNames) {
+        return ProfileDisplayIdentity(
+            displayName = anonymousLabel,
+            handle = "",
+        )
+    }
+    return ProfileDisplayIdentity(
+        displayName = rawDisplayName,
+        handle = formatResidentHandle(rawHandleSource),
+    )
+}
+
+internal fun resolveProfileRegionName(
+    activeRegionName: String?,
+    isOwnProfile: Boolean,
+    isTargetNearby: Boolean,
+    hideLocation: Boolean,
+    hiddenLocationLabel: String = PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION,
+): String? {
+    val cleanRegion = activeRegionName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when {
+        isOwnProfile -> PrivacyShieldPolicy.redactRegionOrParcelLabel(
+            rawLabel = cleanRegion,
+            hideLocation = hideLocation,
+            hiddenFallback = hiddenLocationLabel,
+        )
+
+        isTargetNearby -> if (hideLocation) null else cleanRegion
+
+        else -> null
+    }
 }
 
 internal fun buildProfileStatusLine(
@@ -216,6 +266,11 @@ internal fun ProfileScreen(
     val outgoingFriendRequests by host.session.outgoingFriendRequests.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    val activeGridScope by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val scheduledReminders by remember(context, activeGridScope) {
+        EventReminderStore.observe(context, gridScope = activeGridScope)
+    }.collectAsStateWithLifecycle()
     val shareFeedbackEvent by host.inventoryShareFeedback.collectAsStateWithLifecycle()
 
     val resolvedSelfId = selfIdOverride
@@ -231,9 +286,12 @@ internal fun ProfileScreen(
     val isBlocked = remember(mutedIds, activeTargetId) {
         activeTargetId != null && activeTargetId in mutedIds
     }
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
     val avatarNameEntry = activeTargetId?.let { avatarNames[it] }
     val residentFallback = stringResource(R.string.social_profile_resident_profile)
-    val displayName = if (isOwnProfile || activeTargetId == null) {
+    val rawDisplayName = if (isOwnProfile || activeTargetId == null) {
         targetName?.takeIf { it.isNotBlank() } ?: host.activeAccountLabel()
     } else {
         avatarNameEntry?.displayName?.takeIf { it.isNotBlank() }
@@ -242,11 +300,19 @@ internal fun ProfileScreen(
             ?: host.session.knownName(activeTargetId)?.takeIf { it.isNotBlank() }
             ?: residentFallback
     }
-    val handleSource = if (!isOwnProfile && !avatarNameEntry?.canonicalUsername.isNullOrBlank()) {
+    val rawHandleSource = if (!isOwnProfile && !avatarNameEntry?.canonicalUsername.isNullOrBlank()) {
         avatarNameEntry.canonicalUsername
     } else {
-        displayName
+        rawDisplayName
     }
+    val resolvedIdentity = resolveProfileDisplayIdentity(
+        rawDisplayName = rawDisplayName,
+        rawHandleSource = rawHandleSource,
+        isOwnProfile = isOwnProfile || activeTargetId == null,
+        hideNames = privacyPolicy.hideNames,
+        anonymousLabel = anonymousResidentLabel,
+    )
+    val displayName = resolvedIdentity.displayName
 
     val loadingProfileLabel = stringResource(R.string.loading_profile)
     val profileLoadFailedMsg = stringResource(R.string.profile_load_failed)
@@ -385,26 +451,35 @@ internal fun ProfileScreen(
     val onlineLabel = stringResource(
         if (isOnline) R.string.presence_status_online else R.string.presence_status_offline,
     )
-    val resolvedRegionName = if (isOwnProfile) {
-        activeRegion?.name
-    } else if (activeTargetId != null && nearby.any { it.id == activeTargetId }) {
-        activeRegion?.name
-    } else {
-        null
-    }
+    val resolvedRegionName = resolveProfileRegionName(
+        activeRegionName = activeRegion?.name,
+        isOwnProfile = isOwnProfile,
+        isTargetNearby = activeTargetId != null && nearby.any { it.id == activeTargetId },
+        hideLocation = privacyPolicy.hideLocation,
+        hiddenLocationLabel = hiddenLocationLabel,
+    )
     val statusLine = buildProfileStatusLine(
-        handle = formatResidentHandle(handleSource),
+        handle = resolvedIdentity.handle,
         onlineLabel = onlineLabel,
         regionName = resolvedRegionName,
     )
-    val publicGroupNames = remember(isOwnProfile, sessionGroups, avatarGroupsMap, activeTargetId) {
-        if (isOwnProfile) {
-            sessionGroups.filter { it.listInProfile && it.name.isNotBlank() }.map { it.name }
-        } else if (activeTargetId != null) {
-            avatarGroupsMap[activeTargetId].orEmpty().map { it.groupName }.filter { it.isNotBlank() }
+    val profileGroups = remember(isOwnProfile, sessionGroups, avatarGroupsMap, activeTargetId) {
+        buildProfileGroupItems(
+            isOwnProfile = isOwnProfile,
+            sessionGroups = sessionGroups,
+            residentGroups = if (activeTargetId != null) avatarGroupsMap[activeTargetId].orEmpty() else emptyList(),
+        )
+    }
+    val sharedGroupCount = remember(profileGroups) { profileGroups.count { it.isShared } }
+    val recentEncounter = remember(isOwnProfile, recentPeople, activeTargetId) {
+        if (!isOwnProfile && activeTargetId != null) {
+            recentPeople.firstOrNull { it.id == activeTargetId }
         } else {
-            emptyList()
+            null
         }
+    }
+    val isRezDayReminderScheduled = remember(scheduledReminders, activeTargetId, activeGridScope) {
+        activeTargetId != null && hasScheduledRezDayReminder(scheduledReminders, activeTargetId, activeGridScope)
     }
 
     val look = LocalLinkpointLook.current
@@ -441,6 +516,47 @@ internal fun ProfileScreen(
                         statusLine = statusLine,
                         portraitId = loadedProfile?.imageId,
                     )
+                }
+            }
+
+            if (!isOwnProfile && (recentEncounter != null || sharedGroupCount > 0)) {
+                item(key = "profile_social_context") {
+                    val nowMs = remember(recentEncounter?.lastSeenAtMs) { System.currentTimeMillis() }
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_social_context_row"),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        if (sharedGroupCount > 0) {
+                            val sharedLabel = pluralStringResource(
+                                R.plurals.social_profile_shared_groups_count,
+                                sharedGroupCount,
+                                sharedGroupCount,
+                            )
+                            ThemedStatusBadge(
+                                label = sharedLabel,
+                                icon = LinkpointIcons.Avatar.NearbyGroup,
+                                tone = StatusBadgeTone.POSITIVE,
+                                stateDescriptionText = sharedLabel,
+                                modifier = Modifier.testTag("profile_shared_groups_badge"),
+                            )
+                        }
+                        recentEncounter?.let { encounter ->
+                            val encounterLabel = formatProfileEncounterChipText(
+                                person = encounter,
+                                nowMs = nowMs,
+                            )
+                            ThemedStatusBadge(
+                                label = encounterLabel,
+                                icon = LinkpointIcons.Avatar.People,
+                                tone = StatusBadgeTone.NEUTRAL,
+                                stateDescriptionText = encounterLabel,
+                                modifier = Modifier.testTag("profile_encounter_badge"),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -711,18 +827,41 @@ internal fun ProfileScreen(
                             )
                         }
                         item(key = "profile_card_groups") {
-                            ProfileGroupsCard(groupNames = publicGroupNames)
+                            ProfileGroupsCard(groups = profileGroups)
                         }
                         item(key = "profile_card_rezzed") {
                             val validPartnerId = p.partnerId?.takeUnless { it == Messages.NULL_UUID }
                             val partnerName = validPartnerId?.let { pid ->
-                                knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
+                                val rawPartnerName = knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
+                                if (privacyPolicy.hideNames && pid != resolvedSelfId) {
+                                    anonymousResidentLabel
+                                } else {
+                                    rawPartnerName
+                                }
                             }
+                            val parsedRezDay = remember(p.bornOn) { RezDayReminderSupport.parseBornOn(p.bornOn) }
                             ProfileRezzedCard(
                                 profile = p,
                                 partnerId = validPartnerId,
                                 partnerName = partnerName,
                                 onOpenPartnerProfile = onOpenPartnerProfile,
+                                parsedRezDay = parsedRezDay,
+                                isRezDayReminderScheduled = isRezDayReminderScheduled,
+                                onToggleRezDayReminder = if (activeTargetId != null && parsedRezDay != null) {
+                                    {
+                                        val msg = toggleRezDayReminder(
+                                            context = context,
+                                            residentId = activeTargetId,
+                                            residentName = displayName,
+                                            rezDay = parsedRezDay,
+                                            gridScope = activeGridScope,
+                                            currentlyScheduled = isRezDayReminderScheduled,
+                                        )
+                                        emitFeedback(msg)
+                                    }
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }
@@ -1457,9 +1596,10 @@ private fun ProfileSecondLifeCard(
 
 @Composable
 private fun ProfileGroupsCard(
-    groupNames: List<String>,
+    groups: List<ProfileGroupDisplayItem>,
 ) {
     val cs = MaterialTheme.colorScheme
+    val sharedBadgeLabel = stringResource(R.string.social_profile_group_shared_badge)
 
     ThemedCard(
         modifier = Modifier
@@ -1473,7 +1613,7 @@ private fun ProfileGroupsCard(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.social_profile_card_groups))
-            if (groupNames.isEmpty()) {
+            if (groups.isEmpty()) {
                 Text(
                     text = stringResource(R.string.social_profile_groups_empty),
                     style = MaterialTheme.typography.bodySmall,
@@ -1485,33 +1625,58 @@ private fun ProfileGroupsCard(
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    groupNames.forEachIndexed { index, groupName ->
+                    groups.forEachIndexed { index, group ->
                         if (look.chipsEnabled) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                containerColor = cs.surfaceContainerHigh,
+                                containerColor = if (group.isShared) cs.secondaryContainer else cs.surfaceContainerHigh,
                                 modifier = Modifier.testTag("profile_group_badge_$index"),
                             ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = group.groupName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (group.isShared) cs.onSecondaryContainer else cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (group.isShared) {
+                                        ThemedStatusBadge(
+                                            label = sharedBadgeLabel,
+                                            tone = StatusBadgeTone.POSITIVE,
+                                            stateDescriptionText = sharedBadgeLabel,
+                                            modifier = Modifier.testTag("profile_group_shared_badge_$index"),
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 2.dp),
+                            ) {
                                 Text(
-                                    text = groupName,
+                                    text = group.groupName,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = cs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                                    modifier = Modifier.testTag("profile_group_label_$index"),
                                 )
+                                if (group.isShared) {
+                                    ThemedStatusBadge(
+                                        label = sharedBadgeLabel,
+                                        tone = StatusBadgeTone.POSITIVE,
+                                        stateDescriptionText = sharedBadgeLabel,
+                                        modifier = Modifier.testTag("profile_group_shared_badge_$index"),
+                                    )
+                                }
                             }
-                        } else {
-                            Text(
-                                text = groupName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .padding(vertical = 2.dp)
-                                    .testTag("profile_group_label_$index"),
-                            )
                         }
                     }
                 }
@@ -1526,6 +1691,9 @@ private fun ProfileRezzedCard(
     partnerId: UUID?,
     partnerName: String?,
     onOpenPartnerProfile: (UUID, String) -> Unit,
+    parsedRezDay: app.linkpoint.viewer.calendar.RezDayDate? = null,
+    isRezDayReminderScheduled: Boolean = false,
+    onToggleRezDayReminder: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val published = (profile.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
@@ -1551,6 +1719,15 @@ private fun ProfileRezzedCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.primary,
             )
+            if (parsedRezDay != null && onToggleRezDayReminder != null) {
+                RezDayReminderControls(
+                    rezDay = parsedRezDay,
+                    isReminderScheduled = isRezDayReminderScheduled,
+                    onToggleReminder = onToggleRezDayReminder,
+                    countdownTestTag = "profile_rez_day_countdown",
+                    toggleTestTag = "profile_rez_day_remind_toggle",
+                )
+            }
             if (partnerId != null) {
                 val resolvedPartner = partnerName?.takeIf { it.isNotBlank() } ?: partnerId.toString()
                 ThemedButton(

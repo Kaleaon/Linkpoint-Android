@@ -856,8 +856,12 @@
     <string name="settings_cache_shared_exports_label">共有エクスポート</string>
     <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
     <string name="settings_cache_shared_gesture_soundboard_label">ジェスチャーサウンドボード</string>
+    <string name="settings_cache_shared_group_notice_composer_label">グループ通知の下書きと予約</string>
     <string name="settings_cache_shared_hop_itineraries_label">ホップ旅程</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid パスポート</string>
     <string name="settings_cache_shared_inbound_shares_label">受信した共有画像</string>
+    <string name="settings_cache_shared_inventory_item_tags_label">インベントリアイテムタグ</string>
+    <string name="settings_cache_shared_inventory_smart_collections_label">インベントリのスマートコレクション</string>
     <string name="settings_cache_shared_linden_ledger_label">L$取引台帳</string>
     <string name="settings_cache_shared_mute_list_cache_label">ミュートリストキャッシュ</string>
     <string name="settings_cache_shared_notecard_drafts_label">ノートカードの下書き</string>
@@ -961,6 +965,9 @@
     <string name="settings_chat_behavior_subtitle_default">入力表示・吹き出しオフ</string>
     <string name="settings_chat_behavior_subtitle_dictation">音声入力の自動送信</string>
     <string name="settings_chat_behavior_subtitle_font_size">文字サイズ: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">グループミラーリング</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IMミラーリング</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IMとグループのミラーリング</string>
     <string name="settings_chat_behavior_subtitle_timestamps">タイムスタンプ</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">タイムスタンプ（秒あり）</string>
     <string name="settings_chat_behavior_subtitle_typing">入力インジケーター</string>
@@ -1673,6 +1680,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">アバター PBR マテリアル</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">ワールドのプリムや地形とは独立してアバター装着品の glTF 2.0 PBR マテリアルを制御します。ベースカラーでは法線・ORM・発光マップを省略します。</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">現在、デバイス性能帯、温度保護、またはバッテリーセーバーによってアバターの補助 PBR マップが無効になっています。</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Vulkan 1.2 未満のドライバーでは自動的に無効化され、アバターのアタッチメントには従来の Blinn-Phong マテリアルが使用されます。</string>
     <string name="settings_graphics_avatar_physics_label">アバター物理</string>
     <string name="settings_graphics_avatar_physics_summary">アバター物理ウェアラブル（胸・腹部・臀部）のリアルタイムな揺れをシミュレートします。</string>
     <string name="settings_graphics_avatar_physics_summary_off">無効 (0%) — 静的なコリジョンボリューム。</string>
@@ -1685,9 +1693,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">シンプルシルエット</string>
     <string name="settings_graphics_avatar_silhouette_title">アバター読み込みシルエット</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">動的解像度スケーリングには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には Filament PBR エンジンが必要です</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、ポストエフェクトには ES 3.0+ が必要です。Sky IBL とアンチエイリアスには Filament PBR が必要です</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · Sky IBL とアンチエイリアスには Filament PBR が必要です</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、Sky IBL、ポストエフェクトには ES 3.0+ が必要です。アンチエイリアスには Filament PBR が必要です</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · アンチエイリアスには Filament PBR が必要です</string>
     <string name="settings_graphics_backend_projectors_summary_filament">指向性 CSM + コンタクトシャドウ + スポットプロジェクター</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 でのシングルマップ PCF 指向性およびスポットプロジェクターシャドウ</string>
     <string name="settings_graphics_backend_status_line">検出 GPU: %1$s · 有効: %2$s · %3$s</string>
@@ -1701,11 +1709,14 @@
     <string name="settings_graphics_badge_filament_only">Filament のみ</string>
     <string name="settings_graphics_badge_governor_balanced">ガバナー: バランス</string>
     <string name="settings_graphics_badge_governor_conserve">ガバナー: 省電力</string>
+    <string name="settings_graphics_badge_hardware_limit">ハードウェア制限</string>
     <string name="settings_graphics_badge_thermal_limit">熱制限</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 省電力 (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">オン — 3D解像度を縮小 (50%–72%) し、30 FPS上限でモバイルバッテリーを節約します</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Android ゲームモード（バッテリー）によって管理されています</string>
     <string name="settings_graphics_battery_saver_summary_off">オフ — 3D描画解像度を下げ、30 FPSに制限して消費電力を抑えます</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">システムの省電力モードによって管理されています</string>
     <string name="settings_graphics_bloom_strength_label">ブルーム発光の強さ</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">制約端末でブルームが制限されているため無効です</string>
@@ -1728,6 +1739,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">熱保護により管理中 — 端末温度を安全に保つため 3D 描画スケールを縮小しています</string>
     <string name="settings_graphics_fog_density_label">大気フォグ密度</string>
     <string name="settings_graphics_fog_density_summary">高度に応じた大気のもやと太陽光の散乱を調整します</string>
+    <string name="settings_graphics_fps_value">%1$d フレーム/秒</string>
     <string name="settings_graphics_game_mode_badge">ゲームモード: %1$s</string>
     <string name="settings_graphics_game_mode_battery">バッテリー</string>
     <string name="settings_graphics_game_mode_custom">カスタム</string>
@@ -1788,6 +1800,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">無制限</string>
     <string name="settings_graphics_max_objects_label">最大描画オブジェクト数</string>
     <string name="settings_graphics_max_objects_summary">カメラに近い同時表示オブジェクト数を制限し、CPU/GPUの引っかかりを防ぎます</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">制約デバイスではテクスチャメモリ保護のため %1$dpx に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">GPU ハードウェア制限により %1$dpx に制限されます。保存済みの設定は保持されます。</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / ステレオ両眼モード</string>
     <string name="settings_graphics_openxr_stereo_summary_active">ランタイム: %1$s · 有効 (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">両眼描画による GPU 負荷を抑えるため、バッテリーセーバー有効中は一時停止しています</string>
@@ -1919,6 +1933,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">発熱</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz（%3$s）</string>
     <string name="settings_graphics_vsync_badge_thermal">発熱</string>
+    <string name="settings_graphics_vsync_live_target_compact">現在の目標: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR ランタイム</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / ステレオ IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR ランタイム</string>
@@ -2940,8 +2955,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">タイムスタンプに秒を表示</string>
     <string name="settings_show_chat_timestamps_summary">周辺チャット、IM、グループ、会議チャットにメッセージ時刻を表示します</string>
     <string name="settings_show_chat_timestamps_title">チャットタイムスタンプを表示</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">アクティブなグループチャットをローカルチャットに表示します</string>
+    <string name="settings_show_group_chat_in_local_chat_title">グループチャットをローカルチャットに表示</string>
     <string name="settings_show_huds_in_mouselook_summary">RLVaで制限されていない限り、マウスルック中も装着中のHUDを表示・操作可能にします。</string>
     <string name="settings_show_huds_in_mouselook_title">マウスルック時にHUDを表示</string>
+    <string name="settings_show_ims_in_local_chat_summary">受信した1対1および会議IMをローカルチャットに表示します</string>
+    <string name="settings_show_ims_in_local_chat_title">IMをローカルチャットに表示</string>
     <string name="settings_sound_3d_ambient">3D オブジェクトと環境音</string>
     <string name="settings_sound_music_stream_summary">Media3 エンジン · SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS、.pls/.m3u 対応</string>
     <string name="settings_sound_music_stream_title">音楽ストリーム</string>
@@ -3262,6 +3281,7 @@
     <string name="sound_ui_event_money_increase">入金</string>
     <string name="sound_ui_event_offer_received">持ち物の受け渡し</string>
     <string name="sound_ui_event_preview_cd">%1$sをプレビュー</string>
+    <string name="sound_ui_event_radar_alert">レーダーアラート</string>
     <string name="sound_ui_event_snapshot_shutter">スナップショットシャッター</string>
     <string name="sound_ui_event_teleport">テレポート</string>
     <string name="sound_ui_event_vip_friend_im">VIPフレンドIM</string>

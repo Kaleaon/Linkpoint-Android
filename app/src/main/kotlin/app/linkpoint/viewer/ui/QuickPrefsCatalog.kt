@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -38,9 +39,12 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Live state snapshot for a pinned toggle control, including runtime policy overrides. */
@@ -51,10 +55,26 @@ data class QuickPrefsToggleState(
     val badgeLabel: String? = null,
 )
 
+/** Optional live runtime policy annotations for a pinned slider control. */
+data class QuickPrefsControlPolicyState(
+    val effectiveValueLabel: String? = null,
+    val summary: String? = null,
+    val badgeLabel: String? = null,
+)
+
+/** Live state snapshot for a pinned segmented-choice control, including runtime policy overrides. */
+data class QuickPrefsChoiceState(
+    val selectedId: String,
+    val enabled: Boolean = true,
+    val summary: String? = null,
+    val badgeLabel: String? = null,
+)
+
 /** Option metadata for a pinned segmented-choice control. */
 data class QuickPrefsChoiceOption(
     val id: String,
-    @param:StringRes val labelRes: Int,
+    @param:StringRes val labelRes: Int = 0,
+    val label: String? = null,
 )
 
 /** Control type and live [ViewerHost] binding for a [QuickPrefsCatalogEntry]. */
@@ -73,12 +93,14 @@ sealed interface QuickPrefsControlSpec {
         val writeValue: (ViewerHost, Float) -> Unit,
         val valueFormatter: (Float, Locale) -> String,
         val rangeFormatter: (Float, Float, Locale) -> String,
+        val readPolicyState: (@Composable (ViewerHost, Float, Locale) -> QuickPrefsControlPolicyState)? = null,
     ) : QuickPrefsControlSpec
 
     data class SegmentedChoice(
         val options: List<QuickPrefsChoiceOption>,
-        val readSelectedId: @Composable (ViewerHost) -> String,
+        val readSelectedId: @Composable (ViewerHost) -> String = { "" },
         val writeSelectedId: (ViewerHost, String) -> Unit,
+        val readState: (@Composable (ViewerHost) -> QuickPrefsChoiceState)? = null,
     ) : QuickPrefsControlSpec
 }
 
@@ -166,21 +188,74 @@ object QuickPrefsCatalog {
             prefKey = "max_avatar_complexity",
             titleRes = R.string.world_quick_prefs_max_avatar_complexity_label,
             control = QuickPrefsControlSpec.Slider(
-                defaultMin = 20_000f,
-                defaultMax = 350_000f,
-                defaultStep = 5_000f,
+                defaultMin = MAX_AVATAR_COMPLEXITY_SLIDER_MIN,
+                defaultMax = MAX_AVATAR_COMPLEXITY_SLIDER_MAX,
+                defaultStep = MAX_AVATAR_COMPLEXITY_SLIDER_STEP,
                 unit = SliderValueUnit.INTEGER,
                 readValue = { host ->
                     val v by host.maxAvatarComplexity.collectAsStateWithLifecycle()
-                    v.toFloat()
+                    maxAvatarComplexityToSliderValue(v)
                 },
-                writeValue = { host, value -> host.setMaxAvatarComplexity(value.roundToInt()) },
+                writeValue = { host, value ->
+                    host.setMaxAvatarComplexity(sliderValueToMaxAvatarComplexity(value))
+                },
                 valueFormatter = { value, locale ->
-                    "${LocaleFormatters.formatInteger((value / 1_000f).roundToInt(), locale)}k ARC"
+                    formatMaxAvatarComplexityCompactLabel(
+                        limit = sliderValueToMaxAvatarComplexity(value),
+                        unlimitedLabel = "Unlimited",
+                        locale = locale,
+                    )
                 },
                 rangeFormatter = { min, max, locale ->
-                    "${LocaleFormatters.formatInteger((min / 1_000f).roundToInt(), locale)}k–" +
-                        "${LocaleFormatters.formatInteger((max / 1_000f).roundToInt(), locale)}k ARC"
+                    val minMapped = sliderValueToMaxAvatarComplexity(min)
+                    val maxMapped = sliderValueToMaxAvatarComplexity(max)
+                    val minLabel = if (minMapped == RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED) {
+                        "Unlimited"
+                    } else {
+                        "${LocaleFormatters.formatInteger((minMapped / 1_000f).roundToInt(), locale)}k"
+                    }
+                    if (maxMapped == RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED) {
+                        "$minLabel ARC–Unlimited"
+                    } else {
+                        val maxLabel = "${LocaleFormatters.formatInteger((maxMapped / 1_000f).roundToInt(), locale)}k"
+                        "$minLabel–$maxLabel ARC"
+                    }
+                },
+                readPolicyState = { host, rawValue, locale ->
+                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+                    val controlCap = runtimePolicy.capabilities
+                    val rawArc = sliderValueToMaxAvatarComplexity(rawValue)
+                    val effectiveArc = controlCap.effectiveMaxAvatarComplexity(
+                        rawMaxAvatarComplexity = rawArc,
+                        avatarComplexityScale = runtimePolicy.governorBudget.avatarComplexityScale,
+                    )
+                    val capped = controlCap.isMaxAvatarComplexityCapped(rawArc, effectiveArc)
+                    val badgeLabel = controlCap.sliderGovernorBadgeKey(capped)?.localizedLabel()
+                    val effectiveLabel = if (capped) {
+                        val unlimitedLabel = stringResource(
+                            R.string.settings_graphics_max_non_impostor_avatars_unlimited,
+                        )
+                        val rawCompactLabel = if (rawArc == RenderSettingBounds.MAX_AVATAR_COMPLEXITY_UNLIMITED) {
+                            unlimitedLabel
+                        } else {
+                            "${LocaleFormatters.formatInteger((rawArc / 1_000f).roundToInt(), locale)}k"
+                        }
+                        stringResource(
+                            R.string.settings_graphics_slider_effective_value,
+                            rawCompactLabel,
+                            formatMaxAvatarComplexityCompactLabel(
+                                limit = effectiveArc,
+                                unlimitedLabel = unlimitedLabel,
+                                locale = locale,
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    QuickPrefsControlPolicyState(
+                        effectiveValueLabel = effectiveLabel,
+                        badgeLabel = badgeLabel,
+                    )
                 },
             ),
         ),
@@ -201,8 +276,106 @@ object QuickPrefsCatalog {
                 },
                 valueFormatter = { value, locale ->
                     when (val mapped = sliderValueToMaxNonImpostorAvatars(value)) {
-                        app.linkpoint.viewer.world.RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> "Auto"
-                        app.linkpoint.viewer.world.RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> "Unlimited"
+                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> "Auto"
+                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> "Unlimited"
+                        else -> LocaleFormatters.formatInteger(mapped, locale)
+                    }
+                },
+                rangeFormatter = { _, _, _ -> "Auto–Unlimited" },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "avatar_lod_factor",
+            titleRes = R.string.settings_graphics_avatar_lod_label,
+            control = QuickPrefsControlSpec.Slider(
+                defaultMin = AVATAR_LOD_SLIDER_MIN,
+                defaultMax = AVATAR_LOD_SLIDER_MAX,
+                defaultStep = 0.25f,
+                unit = SliderValueUnit.MULTIPLIER,
+                readValue = { host ->
+                    val v by host.avatarLodFactor.collectAsStateWithLifecycle()
+                    avatarLodFactorToSliderValue(v)
+                },
+                writeValue = { host, value ->
+                    host.setAvatarLodFactor(sliderValueToAvatarLodFactor(value))
+                },
+                valueFormatter = { value, locale ->
+                    val mapped = sliderValueToAvatarLodFactor(value)
+                    if (mapped <= RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) {
+                        "Match World"
+                    } else {
+                        LocaleFormatters.formatMultiplier(mapped, locale = locale)
+                    }
+                },
+                rangeFormatter = { _, max, locale ->
+                    "Match World–${LocaleFormatters.formatDecimal(max, decimals = 1, template = "%sx", locale = locale)}"
+                },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "avatar_pbr_materials_mode",
+            titleRes = R.string.settings_graphics_avatar_pbr_mode_label,
+            control = QuickPrefsControlSpec.SegmentedChoice(
+                options = AvatarPbrMaterialsMode.entries.map { mode ->
+                    QuickPrefsChoiceOption(id = mode.key, labelRes = mode.shortLabelRes)
+                },
+                readSelectedId = { host ->
+                    val mode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+                    mode.key
+                },
+                writeSelectedId = { host, key ->
+                    AvatarPbrMaterialsMode.entries.firstOrNull { it.key == key }
+                        ?.let(host::setAvatarPbrMaterialsMode)
+                },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "avatar_draw_distance_meters",
+            titleRes = R.string.settings_graphics_avatar_draw_distance_label,
+            control = QuickPrefsControlSpec.Slider(
+                defaultMin = AVATAR_DRAW_DISTANCE_SLIDER_MIN,
+                defaultMax = AVATAR_DRAW_DISTANCE_SLIDER_MAX,
+                defaultStep = 16f,
+                unit = SliderValueUnit.METERS,
+                readValue = { host ->
+                    val v by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+                    avatarDrawDistanceToSliderValue(v)
+                },
+                writeValue = { host, value ->
+                    host.setAvatarDrawDistanceMeters(sliderValueToAvatarDrawDistance(value))
+                },
+                valueFormatter = { value, locale ->
+                    val mapped = sliderValueToAvatarDrawDistance(value)
+                    if (mapped <= RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
+                        "Match World"
+                    } else {
+                        "${LocaleFormatters.formatInteger(mapped.roundToInt(), locale)} m"
+                    }
+                },
+                rangeFormatter = { _, max, locale ->
+                    "Match World–${LocaleFormatters.formatInteger(max.roundToInt(), locale)} m"
+                },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "max_attachments_per_avatar",
+            titleRes = R.string.settings_graphics_max_attachments_per_avatar_label,
+            control = QuickPrefsControlSpec.Slider(
+                defaultMin = MAX_ATTACHMENTS_SLIDER_MIN,
+                defaultMax = MAX_ATTACHMENTS_SLIDER_MAX,
+                defaultStep = 1f,
+                unit = SliderValueUnit.INTEGER,
+                readValue = { host ->
+                    val v by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
+                    maxAttachmentsPerAvatarToSliderValue(v)
+                },
+                writeValue = { host, value ->
+                    host.setMaxAttachmentsPerAvatar(sliderValueToMaxAttachmentsPerAvatar(value))
+                },
+                valueFormatter = { value, locale ->
+                    when (val mapped = sliderValueToMaxAttachmentsPerAvatar(value)) {
+                        RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO -> "Auto"
+                        RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED -> "Unlimited"
                         else -> LocaleFormatters.formatInteger(mapped, locale)
                     }
                 },
@@ -350,8 +523,19 @@ object QuickPrefsCatalog {
         catalogEntry(
             prefKey = "battery_saver_enabled",
             titleRes = R.string.world_quick_prefs_battery_saver_30fps,
-            control = simpleToggle(
-                read = { host -> host.batterySaverEnabled.collectAsStateWithLifecycle().value },
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveBatterySaverChecked(batterySaver),
+                        enabled = controlCap.isBatterySaverControlEnabled,
+                        summary = batterySaverQuickPrefsSummaryText(
+                            controlCap.batterySaverSummaryKey(batterySaver),
+                        ),
+                        badgeLabel = controlCap.batterySaverBadgeKey?.localizedLabel(),
+                    )
+                },
                 write = { host, v -> host.setBatterySaverEnabled(v) },
             ),
         ),
@@ -362,13 +546,189 @@ object QuickPrefsCatalog {
                 options = FrameRateCap.entries.map { cap ->
                     QuickPrefsChoiceOption(id = cap.key, labelRes = cap.labelRes())
                 },
-                readSelectedId = { host ->
+                readState = { host ->
                     val cap by host.frameRateCap.collectAsStateWithLifecycle()
-                    cap.key
+                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+                    QuickPrefsChoiceState(
+                        selectedId = cap.key,
+                        summary = formatVSyncLiveTargetCompactText(
+                            decision = runtimePolicy.vsyncDecision,
+                            displayTelemetry = runtimePolicy.displayTelemetry,
+                            thermalProtectionActive = runtimePolicy.capabilities.thermalProtectionActive,
+                        ),
+                        badgeLabel = runtimePolicy.frameRateCapBadgeKey?.localizedLabel(),
+                    )
                 },
                 writeSelectedId = { host, key ->
                     FrameRateCap.entries.firstOrNull { it.key == key }?.let(host::setFrameRateCap)
                 },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "governor_degradation_priority",
+            titleRes = R.string.settings_graphics_governor_priority_title,
+            control = QuickPrefsControlSpec.SegmentedChoice(
+                options = GovernorDegradationPriority.entries.map { priority ->
+                    QuickPrefsChoiceOption(id = priority.key, labelRes = priority.labelRes())
+                },
+                readState = { host ->
+                    val priority by host.governorDegradationPriority.collectAsStateWithLifecycle()
+                    QuickPrefsChoiceState(
+                        selectedId = priority.key,
+                        summary = stringResource(priority.summaryRes()),
+                    )
+                },
+                writeSelectedId = { host, key ->
+                    GovernorDegradationPriority.entries.firstOrNull { it.key == key }
+                        ?.let(host::setGovernorDegradationPriority)
+                },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "anisotropy_level",
+            titleRes = R.string.settings_graphics_anisotropy_title,
+            control = QuickPrefsControlSpec.SegmentedChoice(
+                options = RenderSettingBounds.ANISOTROPY_LEVEL_TIERS.map { tier ->
+                    if (tier <= 1f) {
+                        QuickPrefsChoiceOption(
+                            id = "${tier.toInt()}x",
+                            labelRes = R.string.settings_graphics_anisotropy_off,
+                        )
+                    } else {
+                        QuickPrefsChoiceOption(
+                            id = "${tier.toInt()}x",
+                            label = "${tier.toInt()}x",
+                        )
+                    }
+                },
+                readState = { host ->
+                    val anisotropyLevel by host.anisotropyLevel.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    val clamped = RenderSettingBounds.clampAnisotropyLevel(anisotropyLevel)
+                    val effective = if (controlCap.anisotropyEnabled) {
+                        RenderSettingBounds.ANISOTROPY_LEVEL_TIERS.minBy { abs(it - clamped) }
+                    } else {
+                        RenderSettingBounds.MIN_ANISOTROPY_LEVEL
+                    }
+                    QuickPrefsChoiceState(
+                        selectedId = "${effective.toInt()}x",
+                        enabled = controlCap.anisotropyEnabled,
+                        summary = stringResource(R.string.settings_graphics_anisotropy_summary),
+                        badgeLabel = controlCap.anisotropyBadgeKey?.localizedLabel(),
+                    )
+                },
+                writeSelectedId = { host, id ->
+                    RenderSettingBounds.ANISOTROPY_LEVEL_TIERS
+                        .firstOrNull { "${it.toInt()}x" == id }
+                        ?.let(host::setAnisotropyLevel)
+                },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "effects_budget_tier",
+            titleRes = R.string.settings_graphics_effects_budget_title,
+            control = QuickPrefsControlSpec.SegmentedChoice(
+                options = listOf(
+                    QuickPrefsChoiceOption(EffectsBudgetTier.LOW.key, R.string.settings_graphics_effects_budget_low),
+                    QuickPrefsChoiceOption(EffectsBudgetTier.MEDIUM.key, R.string.settings_graphics_effects_budget_medium),
+                    QuickPrefsChoiceOption(EffectsBudgetTier.HIGH.key, R.string.settings_graphics_effects_budget_high),
+                    QuickPrefsChoiceOption(EffectsBudgetTier.ULTRA.key, R.string.settings_graphics_effects_budget_ultra),
+                ),
+                readState = { host ->
+                    val tier by host.effectsBudgetTier.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsChoiceState(
+                        selectedId = tier.key,
+                        summary = stringResource(R.string.settings_graphics_effects_budget_summary),
+                        badgeLabel = controlCap.effectsBudgetBadgeKey?.localizedLabel(),
+                    )
+                },
+                writeSelectedId = { host, key ->
+                    EffectsBudgetTier.entries.firstOrNull { it.key == key }
+                        ?.let(host::setEffectsBudgetTier)
+                },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "bounce_light_level",
+            titleRes = R.string.settings_graphics_bounce_light_title,
+            control = QuickPrefsControlSpec.SegmentedChoice(
+                options = listOf(
+                    QuickPrefsChoiceOption("0", R.string.settings_graphics_bounce_light_off),
+                    QuickPrefsChoiceOption("1", R.string.settings_graphics_bounce_light_tint),
+                    QuickPrefsChoiceOption("2", R.string.settings_graphics_bounce_light_strong),
+                ),
+                readState = { host ->
+                    val level by host.bounceLightLevel.collectAsStateWithLifecycle()
+                    QuickPrefsChoiceState(
+                        selectedId = level.coerceIn(0, 2).toString(),
+                        summary = stringResource(R.string.settings_graphics_bounce_light_summary),
+                    )
+                },
+                writeSelectedId = { host, id ->
+                    id.toIntOrNull()?.let(host::setBounceLightLevel)
+                },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "terrain_triplanar_enabled",
+            titleRes = R.string.settings_graphics_terrain_triplanar_title,
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val enabled by host.terrainTriplanarEnabled.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveTerrainTriplanarChecked(enabled),
+                        enabled = controlCap.terrainTriplanarEnabled,
+                        summary = stringResource(R.string.settings_graphics_terrain_triplanar_summary),
+                        badgeLabel = controlCap.terrainTriplanarBadgeKey?.localizedLabel(),
+                    )
+                },
+                write = { host, v -> host.setTerrainTriplanarEnabled(v) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "volumetric_clouds_enabled",
+            titleRes = R.string.settings_graphics_volumetric_clouds_title,
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val enabled by host.volumetricCloudsEnabled.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveVolumetricCloudsChecked(enabled),
+                        enabled = controlCap.volumetricCloudsEnabled,
+                        summary = if (!controlCap.filamentQualityEnabled) {
+                            stringResource(R.string.settings_graphics_volumetric_clouds_summary_gles)
+                        } else {
+                            stringResource(R.string.settings_graphics_volumetric_clouds_summary)
+                        },
+                        badgeLabel = controlCap.volumetricCloudsBadgeKey?.localizedLabel(),
+                    )
+                },
+                write = { host, v -> host.setVolumetricCloudsEnabled(v) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "soft_shadow_pcss_enabled",
+            titleRes = R.string.settings_graphics_soft_shadow_pcss_title,
+            control = QuickPrefsControlSpec.Toggle(
+                readState = { host ->
+                    val enabled by host.softShadowPcssEnabled.collectAsStateWithLifecycle()
+                    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
+                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    val effectiveShadowDetail = controlCap.effectiveShadowDetail(shadowDetail)
+                    QuickPrefsToggleState(
+                        checked = controlCap.effectiveSoftShadowPcssChecked(enabled, effectiveShadowDetail),
+                        enabled = controlCap.isSoftShadowPcssEnabled(effectiveShadowDetail),
+                        summary = if (!controlCap.filamentQualityEnabled) {
+                            stringResource(R.string.settings_graphics_soft_shadow_pcss_summary_gles)
+                        } else {
+                            stringResource(R.string.settings_graphics_soft_shadow_pcss_summary)
+                        },
+                        badgeLabel = controlCap.softShadowPcssBadgeKey?.localizedLabel(),
+                    )
+                },
+                write = { host, v -> host.setSoftShadowPcssEnabled(v) },
             ),
         ),
         catalogEntry(
@@ -566,6 +926,22 @@ object QuickPrefsCatalog {
             control = simpleToggle(
                 read = { host -> host.dontSendAnyLookAt.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setDontSendAnyLookAt(v) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = Prefs.KEY_SHOW_SELECTION_BEAM,
+            titleRes = R.string.world_quick_prefs_pointat_show_beam_title,
+            control = simpleToggle(
+                read = { host -> host.showSelectionBeam.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setShowSelectionBeam(v) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = Prefs.KEY_POINTAT_PRIVATE_TARGET,
+            titleRes = R.string.world_quick_prefs_pointat_private_title,
+            control = simpleToggle(
+                read = { host -> host.privatePointAtTarget.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setPrivatePointAtTarget(v) },
             ),
         ),
         catalogEntry(
@@ -898,8 +1274,10 @@ internal fun PinnedQuickPrefsSection(
                     val rawValue = spec.readValue(host).coerceIn(bounds.min, bounds.max)
                     val activeLocale = LocalConfiguration.current.locales.get(0)
                         ?: LocaleFormatters.defaultLocale()
+                    val policyState = spec.readPolicyState?.invoke(host, rawValue, activeLocale)
                     ThemedLabeledSlider(
                         label = label,
+                        summary = policyState?.summary,
                         value = rawValue,
                         onValueChange = { incoming ->
                             val snapped = snapToStep(
@@ -913,38 +1291,62 @@ internal fun PinnedQuickPrefsSection(
                         valueRange = bounds.min..bounds.max,
                         unit = spec.unit,
                         precisionStep = bounds.step,
-                        valueFormatter = { value -> spec.valueFormatter(value, activeLocale) },
+                        valueFormatter = { value ->
+                            policyState?.effectiveValueLabel ?: spec.valueFormatter(value, activeLocale)
+                        },
+                        titleAccessory = policyState?.badgeLabel?.let { badgeLabel ->
+                            { BackendCapabilityBadge(badgeLabel) }
+                        },
                         sliderModifier = Modifier.testTag("quick_prefs_pinned_${pinned.prefKey}"),
                     )
                 }
 
                 is QuickPrefsControlSpec.SegmentedChoice -> {
-                    val selectedId = spec.readSelectedId(host)
+                    val state = spec.readState?.invoke(host)
+                        ?: QuickPrefsChoiceState(selectedId = spec.readSelectedId(host))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("quick_prefs_pinned_${pinned.prefKey}"),
                         verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurface,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurface,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            state.badgeLabel?.let { badgeLabel ->
+                                BackendCapabilityBadge(badgeLabel)
+                            }
+                        }
                         val entries = spec.options.map { option ->
                             SubViewEntry(
                                 id = option.id,
-                                label = stringResource(option.labelRes),
+                                label = option.label ?: stringResource(option.labelRes),
                             )
                         }
                         ThemedSegmentedSubViewBar(
                             entries = entries,
-                            selectedId = selectedId,
+                            selectedId = state.selectedId,
                             onSelect = { id -> spec.writeSelectedId(host, id) },
                             compact = true,
                             hideOnLcars = false,
+                            enabledProvider = { state.enabled },
                             testTagProvider = { entry -> "quick_prefs_pinned_${pinned.prefKey}_${entry.id}" },
                         )
+                        state.summary?.let { summaryText ->
+                            Text(
+                                text = summaryText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

@@ -45,6 +45,17 @@ internal suspend fun ViewerSession.enterSimulator(
             expandIds = ::expandAttachmentItemIds,
         )
         var attachmentTransitionScheduled = false
+        val previousRegionSnapshot = _region.value
+        val previousHandle = previousRegionSnapshot?.handle?.takeIf { it != 0L } ?: 0L
+        val candidateChild = children["$ip:$port"]
+        val candidateHandle = candidateChild?.handle?.takeIf { it != 0L }
+            ?: worldRegions.findByEndpoint(ip, port)?.handle
+        val promotedWorldEntry = if (isRegionCrossing && candidateHandle != null) {
+            worldRegions.get(candidateHandle)
+        } else {
+            null
+        }
+        var demotedPreviousEntry: RegionWorldEntry? = null
         try {
             val (survivingFollowCamIds, survivingPromptObjectIds, departedRlvaObjectIds) = synchronized(sitStateLock) {
                 val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
@@ -54,7 +65,28 @@ internal suspend fun ViewerSession.enterSimulator(
                 val departedRlvaIds = rlva.trackedObjectIds().filterNotTo(LinkedHashSet()) { it in survivingObjectIds }
                 val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
                 val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
-                scene.clear()
+                if (isRegionCrossing && previousHandle != 0L && previousHandle != candidateHandle) {
+                    val prevRemote = previous?.remote
+                    val demoted = worldRegions.getOrCreate(
+                        handle = previousHandle,
+                        regionSizeX = activeRegionSizeX,
+                        regionSizeY = activeRegionSizeY,
+                        simIp = prevRemote?.address?.hostAddress,
+                        simPort = prevRemote?.port ?: 0,
+                    )
+                    demoted.regionName = previousRegionSnapshot?.name
+                    demoted.terrainInfo = previousRegionSnapshot?.terrain
+                    demoted.waterHeight = previousRegionSnapshot?.waterHeight
+                    demoted.coarseLocations = coarse
+                    demoted.heightmap.copyFrom(heightmap)
+                    scene.copyNonSelfWorldObjectsTo(demoted.scene, selfId)
+                    demotedPreviousEntry = demoted
+                }
+                if (promotedWorldEntry != null) {
+                    scene.replaceWorldObjectsFrom(promotedWorldEntry.scene)
+                } else {
+                    scene.clear()
+                }
                 _selfAnimationSources.value = emptyList()
                 _selfActiveAnimations.value = emptySet()
                 localAnimationTracker.clear()
@@ -67,13 +99,31 @@ internal suspend fun ViewerSession.enterSimulator(
             resetObjectMetadataState(clearKnownNames = false)
             requestedObjectProps.clear()
             clearTaskInventoryCaches()
-            heightmap.clear()
+            if (promotedWorldEntry != null) {
+                if (promotedWorldEntry.heightmap.patchCount > 0) {
+                    heightmap.copyFrom(promotedWorldEntry.heightmap)
+                } else {
+                    heightmap.clear()
+                }
+                worldRegions.activeRootHandle = promotedWorldEntry.handle
+                val _ = worldRegions.remove(promotedWorldEntry.handle)
+            } else {
+                heightmap.clear()
+                if (!isRegionCrossing) {
+                    worldRegions.clearAll()
+                }
+            }
             _terrainVersion.value = heightmap.version
             clearParcelOverlayState()
-            _nearby.value = emptyList()
             clearLocalTypingPeers()
-            coarse = null
-            radarPresenceTracker.reset()
+            if (promotedWorldEntry != null) {
+                coarse = promotedWorldEntry.coarseLocations
+                rebuildAggregatedNearby(detectTransitions = false)
+            } else {
+                _nearby.value = emptyList()
+                coarse = null
+                radarPresenceTracker.reset()
+            }
             lastFetchedMediaVersion.clear()
             mediaFetchJobs.values.forEach { it.cancel() }
             mediaFetchJobs.clear()
@@ -112,6 +162,7 @@ internal suspend fun ViewerSession.enterSimulator(
             AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let(::applySessionBodyYaw)
             agentUpdateCoordinator.clearCameraPose()
             clearLookAtTargets()
+            clearPointAtTargets()
 
             // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
             val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)
@@ -261,6 +312,15 @@ internal suspend fun ViewerSession.enterSimulator(
                 // Go back to listening to the old simulator, if there was one.
                 activeRegionSizeX = previousRegionSizeX
                 activeRegionSizeY = previousRegionSizeY
+                demotedPreviousEntry?.let { prevEntry ->
+                    heightmap.copyFrom(prevEntry.heightmap)
+                    _terrainVersion.value = heightmap.version
+                    scene.replaceWorldObjectsFrom(prevEntry.scene)
+                    coarse = prevEntry.coarseLocations
+                    worldRegions.activeRootHandle = prevEntry.handle
+                    val _ = worldRegions.remove(prevEntry.handle)
+                    rebuildAggregatedNearby(detectTransitions = false)
+                }
                 val _ = attachmentStateReconciler.abortRegionTransition(attachmentTransitionEpoch)
                 restorePreviousCircuit(
                     previous = previous,
@@ -283,6 +343,15 @@ internal suspend fun ViewerSession.enterSimulator(
                     if (shouldRestorePrevious) {
                         activeRegionSizeX = previousRegionSizeX
                         activeRegionSizeY = previousRegionSizeY
+                        demotedPreviousEntry?.let { prevEntry ->
+                            heightmap.copyFrom(prevEntry.heightmap)
+                            _terrainVersion.value = heightmap.version
+                            scene.replaceWorldObjectsFrom(prevEntry.scene)
+                            coarse = prevEntry.coarseLocations
+                            worldRegions.activeRootHandle = prevEntry.handle
+                            val _ = worldRegions.remove(prevEntry.handle)
+                            rebuildAggregatedNearby(detectTransitions = false)
+                        }
                         restorePreviousCircuit(
                             previous = previous,
                             previousLastSentAlwaysRun = previousLastSentAlwaysRun,
@@ -319,7 +388,12 @@ internal suspend fun ViewerSession.enterSimulator(
                     }
                 }
                 // The grid announces the new neighbours (including the region we just left) once we are in.
-                closeChildren(skipCloseCircuitFor = stalledChildren)
+                // On region crossing, preserve demoted/neighbor world entries until DisableSimulator arrives;
+                // on teleport, clear all prior neighbor world entries.
+                closeChildren(skipCloseCircuitFor = stalledChildren, clearWorldRegions = !isRegionCrossing)
+                if (isRegionCrossing && demotedPreviousEntry != null) {
+                    worldRegions.notifyTerrainUpdated()
+                }
                 processPendingChildren()
                 if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
                     requestMuteListFromServer()

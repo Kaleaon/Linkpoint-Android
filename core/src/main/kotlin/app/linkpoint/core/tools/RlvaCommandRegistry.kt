@@ -8,12 +8,12 @@ import kotlin.math.PI
  * Explicit allowlist of restriction-only RLVa behaviours enforced by [RlvaEngine].
  *
  * Commands handled by dedicated branches in [RlvaEngine.processCommand] (such as `@clear`,
- * `@version*`, `@getstatus*`, `@sit`, `@attach*`, `@detach*`, `@setsphere*`, `@camdraw*`,
+ * `@notify`, `@version*`, `@getstatus*`, `@sit`, `@attach*`, `@detach*`, `@setsphere*`, `@camdraw*`,
  * `@findfolder*`, `@getpath*`, `@*this`) are dispatched directly; any other behaviour must
  * appear here to be written to [RlvaRestrictionStore], otherwise it is recorded as
  * [RlvaAuditOutcome.UNSUPPORTED].
  */
-internal val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
+val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     // Movement & sit
     "sittp",
     "standtp",
@@ -141,11 +141,35 @@ internal fun parseGetStatusOption(option: String): Pair<String, String> {
     return filter to sep
 }
 
+/**
+ * Parse `@notify:<channel>[;<filter>]` option into `(channel, lowercaseFilter)`.
+ * Returns `null` when `<channel>` is missing, non-numeric, or not strictly positive (`<= 0`).
+ */
+internal fun parseRlvaNotifyOption(option: String): Pair<Int, String>? {
+    val sepIdx = option.indexOf(';')
+    val channelToken = (if (sepIdx < 0) option else option.substring(0, sepIdx)).trim()
+    val channel = channelToken.toIntOrNull()?.takeIf { it > 0 } ?: return null
+    val filter = if (sepIdx < 0) "" else option.substring(sepIdx + 1).trim().lowercase()
+    return channel to filter
+}
+
 /** Format `@getstatus` / `@getstatusall` reply keys using [separator]. */
 internal fun formatGetStatusReply(keys: List<String>, separator: String): String = if (keys.isEmpty()) {
     separator
 } else {
     separator + keys.joinToString(separator)
+}
+
+/**
+ * Parse `@setgroup:<group>[;<role>]=force` option into `(groupSpecifier, optionalRoleTitle)`.
+ * Returns `null` when the group specifier is blank.
+ */
+internal fun parseSetGroupOption(option: String): Pair<String, String?>? {
+    val sepIdx = option.indexOf(';')
+    val groupSpec = (if (sepIdx < 0) option else option.substring(0, sepIdx)).trim()
+    if (groupSpec.isEmpty()) return null
+    val roleTitle = if (sepIdx < 0) null else option.substring(sepIdx + 1).trim().ifEmpty { null }
+    return groupSpec to roleTitle
 }
 
 /**
@@ -167,6 +191,7 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "sit",
     "sitground",
     "unsit",
+    "getsitid",
     "sittp",
     "standtp",
     "fly",
@@ -287,7 +312,9 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "setsphere_origin",
     -> RlvaCommandCategory.CAMERA_AND_VISION
 
+    "notify",
     "permissive",
+    "getgroup",
     "setgroup",
     "shownearby",
     "showhovertext",

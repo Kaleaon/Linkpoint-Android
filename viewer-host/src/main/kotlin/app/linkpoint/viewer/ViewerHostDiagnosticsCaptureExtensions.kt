@@ -402,10 +402,13 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     performanceDeckController.trimMemory(tier)
     hopItineraryController.trimMemory(tier)
     shoppingWishlistControllerIfCreated()?.trimMemory(tier)
+    inventoryOrganizationController.trimMemory(tier)
     landWatchdog.trimMemory(tier)
     trimRecentPeopleMemory(tier)
     appearanceBomPreview.trimMemory(tier)
     uiSounds.trimMemory(aggressive = aggressive)
+    spokenReadout.trimMemory(tier)
+    documentAudioReader.trimMemory(tier)
     meshes.clearPhysicsGeometryCache()
     val _ = scope.launch(Dispatchers.IO) {
         val activeUpload = pendingInboundUpload.value
@@ -438,6 +441,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     }
     if (aggressive) {
         terrainTilePipeline.clear()
+        clearGridHealthProbeCache()
         cancelAppSearchFriendsSync(resetCache = false)
         scope.launch(Dispatchers.IO) {
             appSearchIndexManager.close()

@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.net.Messages
@@ -36,9 +37,11 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -173,7 +176,6 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_portraits_card"),
@@ -484,6 +486,15 @@ internal fun ProfileExtrasDialogState.GroupsTabContent(
     loadingLabel: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val sessionGroups by host.session.groups.collectAsStateWithLifecycle()
+    val orderedGroups = remember(isOwnProfile, sessionGroups, publicGroups) {
+        sortAvatarGroupsWithSharedFirst(
+            isOwnProfile = isOwnProfile,
+            sessionGroups = sessionGroups,
+            publicGroups = publicGroups,
+        )
+    }
+    val sharedBadgeLabel = stringResource(R.string.social_profile_group_shared_badge)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -535,12 +546,11 @@ internal fun ProfileExtrasDialogState.GroupsTabContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
-                for (group in publicGroups) {
+                for ((group, isShared) in orderedGroups) {
                     ThemedSurface(
                         onClick = { inspectedGroup = group },
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 56.dp)
@@ -566,13 +576,27 @@ internal fun ProfileExtrasDialogState.GroupsTabContent(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
-                                Text(
-                                    text = group.groupName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = group.groupName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (isShared) {
+                                        ThemedStatusBadge(
+                                            label = sharedBadgeLabel,
+                                            tone = StatusBadgeTone.POSITIVE,
+                                            stateDescriptionText = sharedBadgeLabel,
+                                            modifier = Modifier.testTag("profile_group_shared_badge_${group.groupId}"),
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = stringResource(R.string.social_profile_groups_tap_to_inspect),
                                     style = MaterialTheme.typography.labelSmall,

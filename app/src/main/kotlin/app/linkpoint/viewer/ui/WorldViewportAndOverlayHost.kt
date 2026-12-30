@@ -3,16 +3,9 @@ package app.linkpoint.viewer.ui
 import android.view.ViewGroup
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,10 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
@@ -41,45 +32,23 @@ internal fun shouldCancelActiveTouchGestures(
     hudLoupeActive: Boolean,
 ): Boolean = (!isActive || isInPip) || (anyOverlayOpen && !hudLoupeActive)
 
-internal fun resolveWorldHudSafeDrawingSides(
-    shellOverlayInsets: PaddingValues,
-    layoutDirection: LayoutDirection,
-): WindowInsetsSides? {
-    var sides: WindowInsetsSides? = null
-    fun add(side: WindowInsetsSides) {
-        sides = sides?.plus(side) ?: side
-    }
-    if (shellOverlayInsets.calculateStartPadding(layoutDirection) <= 0.dp) {
-        add(WindowInsetsSides.Start)
-    }
-    if (shellOverlayInsets.calculateTopPadding() <= 0.dp) {
-        add(WindowInsetsSides.Top)
-    }
-    if (shellOverlayInsets.calculateEndPadding(layoutDirection) <= 0.dp) {
-        add(WindowInsetsSides.End)
-    }
-    if (shellOverlayInsets.calculateBottomPadding() <= 0.dp) {
-        add(WindowInsetsSides.Bottom)
-    }
-    return sides
-}
-
-@Composable
-internal fun Modifier.worldHudOverlayInsetPadding(shellOverlayInsets: PaddingValues): Modifier {
-    val safeDrawingSides = resolveWorldHudSafeDrawingSides(
-        shellOverlayInsets = shellOverlayInsets,
-        layoutDirection = LocalLayoutDirection.current,
-    )
-    return this
-        .then(
-            if (safeDrawingSides != null) {
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(safeDrawingSides))
-            } else {
-                Modifier
-            },
-        )
-        .padding(shellOverlayInsets)
-}
+internal fun shouldShowDofTapFocusReticleOverlay(
+    activeTool: ActiveWorldTool,
+    dofEnabled: Boolean,
+    zenMode: Boolean,
+    capturingPhoto: Boolean,
+    capturing360: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    showSnapshotPreview: Boolean,
+): Boolean = activeTool == ActiveWorldTool.PHOTOTOOLS &&
+    dofEnabled &&
+    !zenMode &&
+    !capturingPhoto &&
+    !capturing360 &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !hud2dEditLayoutMode &&
+    !showSnapshotPreview
 
 @Composable
 internal fun WorldScreenState.WorldViewportAndOverlayHost(
@@ -234,7 +203,17 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
             WorldViewportLabelsAndReticle(boxScope = this)
-            if (activeTool == ActiveWorldTool.PHOTOTOOLS && cinematicLook.dofEnabled) {
+            if (shouldShowDofTapFocusReticleOverlay(
+                    activeTool = activeTool,
+                    dofEnabled = cinematicLook.dofEnabled,
+                    zenMode = zenMode,
+                    capturingPhoto = capturingPhoto,
+                    capturing360 = capturing360,
+                    isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    showSnapshotPreview = showSnapshotPreview,
+                )
+            ) {
                 val liveDofDist by renderer.liveDofFocusDistanceMeters.collectAsStateWithLifecycle()
                 DofTapFocusReticleOverlay(
                     cinematicLook = cinematicLook,
@@ -268,6 +247,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             ),
                         )
                     },
+                    safeAreaInsets = WindowInsets.safeDrawing,
+                    shellOverlayInsets = shellOverlayInsets,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -289,7 +270,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 keypadActive = keypadActive,
             )
             WorldRadialAndCaptureOverlays(boxScope = this)
-            if (hudLoupeActive) {
+            if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode) {
                 HudPrecisionLoupeOverlay(
                     snapshotBitmap = hudLoupeSnapshotBitmap,
                     reticleX = hudLoupeX,

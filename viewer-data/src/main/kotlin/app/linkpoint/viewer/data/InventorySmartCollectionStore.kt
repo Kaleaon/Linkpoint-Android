@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -115,8 +116,14 @@ sealed interface AddSmartCollectionResult {
  */
 open class InventorySmartCollectionStore(
     private val storageDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val lock = Any()
 
@@ -145,11 +152,19 @@ open class InventorySmartCollectionStore(
                 return
             }
             val encoded = encode(sanitized).toByteArray(Charsets.UTF_8)
-            val _ = AccountGridStorageHelper.writeAtomically(
+            val wrote = AccountGridStorageHelper.writeAtomically(
                 target = target,
                 bytes = encoded,
                 fallbackToDirectWrite = true,
             )
+            if (wrote) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = storageDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = target.parentFile,
+                    allowProtectedEviction = false,
+                )
+            }
         }
     }
 
@@ -295,13 +310,56 @@ open class InventorySmartCollectionStore(
         }
     }
 
+    /** Per-grid bytes across canonical `<storageDir>/<gridCacheKey>/<accountHash>/smart_collections.json` files. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        perGridBytesOnDiskLocked()
+    }
+
+    /** Total bytes occupied by non-canonical fallback directories and stray files under `<storageDir>`. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        sharedLegacyBytesOnDiskLocked()
+    }
+
+    /** Total bytes occupied by all persisted smart collection files across canonical and fallback locations. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account smart-collection files first and protecting [activeAccountScope] until
+     * inactive scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = storageDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let { fileForAccount(it)?.parentFile },
+                allowProtectedFallback = true,
+            )
+        }
+    }
+
     internal fun fileForAccount(accountScope: String): File? = AccountGridStorageHelper.resolveAccountKey(storageDir, accountScope)?.let {
         File(it.dir, PRESETS_FILENAME)
     }
 
+    private fun perGridBytesOnDiskLocked(): Map<String, Long> = AccountGridStorageHelper.perCanonicalGridBytesOnDisk(
+        rootDir = storageDir,
+        targetFileName = PRESETS_FILENAME,
+    )
+
+    private fun sharedLegacyBytesOnDiskLocked(): Long = AccountGridStorageHelper.sharedLegacyBytesOnDisk(storageDir)
+
     companion object {
         const val DIRECTORY_NAME = "inventory_smart_collections"
         const val PRESETS_FILENAME = "smart_collections.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 1L * 1024L * 1024L
         const val MAX_USER_PRESETS = 25
         const val MAX_PRESET_NAME_LENGTH = 48
 
@@ -361,6 +419,19 @@ open class InventorySmartCollectionStore(
                 .digest(cleanAccount.toByteArray(Charsets.UTF_8))
                 .toHexString()
             return "${safeGrid}_$hash"
+        }
+
+        /** Returns true if [accountScope] belongs to [gridCacheKey]. */
+        fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
+            if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
+            val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+            val canonical = ChatLogStore.parseCanonicalAccountScope(accountScope)
+            if (canonical != null) {
+                return canonical.first == safeGrid
+            }
+            val trimmed = accountScope.trim()
+            return trimmed.startsWith("${safeGrid}_", ignoreCase = true) ||
+                trimmed.startsWith("$safeGrid:", ignoreCase = true)
         }
 
         /** Normalizes a preset display name (strips newlines, collapses whitespace, caps length). */

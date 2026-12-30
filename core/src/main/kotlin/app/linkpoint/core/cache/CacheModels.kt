@@ -161,6 +161,31 @@ data class ExternalStorageSnapshot(
 )
 
 /**
+ * Explicit reclamation contract for an [ExternalStorageContributor].
+ *
+ * Every registered contributor must pass either a real [Reclaimable] callback or a documented
+ * [Exempt] reason so silent no-op registrations are rejected at compile time.
+ */
+sealed interface ExternalStorageReclaimPolicy {
+    /** Contributor frees bytes during tiered sweeps via [reclaimer]. */
+    data class Reclaimable(
+        val reclaimer: (bytesToFree: Long) -> PurgeResult,
+    ) : ExternalStorageReclaimPolicy
+
+    /**
+     * Contributor is explicitly exempt from automatic byte reclamation (for example, a small
+     * structural metadata index whose blob payload is reclaimed separately).
+     */
+    data class Exempt(
+        val reason: String,
+    ) : ExternalStorageReclaimPolicy {
+        init {
+            require(reason.isNotBlank()) { "Exemption reason must not be blank" }
+        }
+    }
+}
+
+/**
  * Pure-JVM hook for app-private storage outside [CacheBucket] directories (such as AndroidX
  * WebKit per-grid profiles and ML Kit offline translation packs) so [AssetCacheManager] can
  * include them in [CacheOverview] and reclaim unused storage during low-disk or high-water sweeps
@@ -172,7 +197,8 @@ data class ExternalStorageContributor(
     val purgePriority: Int = 0,
     /** App-wide / shared storage bytes that cannot be attributed to a single grid. */
     val bytesUsedProvider: () -> Long = { 0L },
-    val reclaimer: (bytesToFree: Long) -> PurgeResult = { PurgeResult() },
+    /** Explicit reclamation policy ([ExternalStorageReclaimPolicy.Reclaimable] or [ExternalStorageReclaimPolicy.Exempt]). */
+    val reclaimPolicy: ExternalStorageReclaimPolicy,
     /** Optional per-grid storage bytes keyed by [GridCacheKey]; merged into [CacheOverview.gridEntries]. */
     val perGridBytesProvider: () -> Map<String, Long> = { emptyMap() },
     /**
@@ -184,6 +210,35 @@ data class ExternalStorageContributor(
     /** Classifies whether manual single-grid or all-grid cache clears delete this contributor. */
     val clearLifecycle: ExternalStorageClearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
 ) {
+    /**
+     * Convenience constructor for reclaimable contributors that supply an explicit [reclaimer]
+     * callback without a silent no-op default.
+     */
+    constructor(
+        id: String,
+        purgePriority: Int = 0,
+        bytesUsedProvider: () -> Long = { 0L },
+        reclaimer: (bytesToFree: Long) -> PurgeResult,
+        perGridBytesProvider: () -> Map<String, Long> = { emptyMap() },
+        snapshotProvider: (() -> ExternalStorageSnapshot)? = null,
+        clearLifecycle: ExternalStorageClearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+    ) : this(
+        id = id,
+        purgePriority = purgePriority,
+        bytesUsedProvider = bytesUsedProvider,
+        reclaimPolicy = ExternalStorageReclaimPolicy.Reclaimable(reclaimer),
+        perGridBytesProvider = perGridBytesProvider,
+        snapshotProvider = snapshotProvider,
+        clearLifecycle = clearLifecycle,
+    )
+
+    /** Invokes [ExternalStorageReclaimPolicy.Reclaimable.reclaimer] or returns an empty [PurgeResult] when explicitly [ExternalStorageReclaimPolicy.Exempt]. */
+    val reclaimer: (bytesToFree: Long) -> PurgeResult
+        get() = when (val policy = reclaimPolicy) {
+            is ExternalStorageReclaimPolicy.Reclaimable -> policy.reclaimer
+            is ExternalStorageReclaimPolicy.Exempt -> { _ -> PurgeResult() }
+        }
+
     /**
      * Reads shared and per-grid bytes from [snapshotProvider] when present, falling back to
      * [bytesUsedProvider] and [perGridBytesProvider] for legacy single- or split-callback

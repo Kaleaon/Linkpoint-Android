@@ -1,11 +1,17 @@
 package app.linkpoint.viewer.world
 
 import androidx.annotation.StringRes
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 import kotlin.math.abs
 
 /**
@@ -296,6 +302,42 @@ object RenderSettingBounds {
 
     fun defaultSoftShadowPcssForPresetLevel(level: Int): Boolean = clampBasePresetLevel(level) >= 5
 
+    // Legacy saved-preset reconstruction defaults, mirroring the GraphicsPreset ladder
+    // in :world (levels 2+ use the enum defaults for the avatar/PBR fields below).
+    fun defaultPbrMaterialsForPresetLevel(level: Int): Boolean = clampBasePresetLevel(level) >= 1
+
+    fun defaultAvatarPhysicsDetailForPresetLevel(level: Int): Float = when (clampBasePresetLevel(level)) {
+        0 -> 0.0f
+        1 -> 0.25f
+        2 -> 0.50f
+        3 -> 0.75f
+        else -> 1.0f
+    }
+
+    fun defaultAvatarLodFactorForPresetLevel(level: Int): Float = when (clampBasePresetLevel(level)) {
+        0 -> 0.75f
+        1 -> 1.0f
+        else -> DEFAULT_AVATAR_LOD_FACTOR
+    }
+
+    fun defaultAvatarPbrMaterialsModeForPresetLevel(level: Int): AvatarPbrMaterialsMode = when (clampBasePresetLevel(level)) {
+        0 -> AvatarPbrMaterialsMode.OFF
+        1 -> AvatarPbrMaterialsMode.BASE_COLOR_ONLY
+        else -> AvatarPbrMaterialsMode.DEFAULT
+    }
+
+    fun defaultAvatarDrawDistanceForPresetLevel(level: Int): Float = when (clampBasePresetLevel(level)) {
+        0 -> 48f
+        1 -> 64f
+        else -> DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+    }
+
+    fun defaultMaxAttachmentsPerAvatarForPresetLevel(level: Int): Int = when (clampBasePresetLevel(level)) {
+        0 -> 12
+        1 -> 20
+        else -> MAX_ATTACHMENTS_PER_AVATAR_AUTO
+    }
+
     fun presetLevelForKey(key: String?): Int = when (key?.lowercase()) {
         "low" -> 0
         "low_mid" -> 1
@@ -364,11 +406,12 @@ fun clampMaxTextureDimension(dimension: Int): Int = RenderSettingBounds.clampMax
  * Domain scope controlling which fields of a [GraphicsQualitySnapshot] are applied or compared
  * during preset switching and preset matching.
  *
- * - [ALL]: Applies or compares all 24 world and avatar fields.
- * - [WORLD_ONLY]: Applies or compares the 20 world/rendering fields while preserving the 4 avatar
+ * - [ALL]: Applies or compares all 34 world and avatar fields.
+ * - [WORLD_ONLY]: Applies or compares the 26 world/rendering fields while preserving the 8 avatar
  *   fields (`gpuSkinningEnabled`, `maxAvatarComplexity`, `maxNonImpostorAvatars`,
- *   `avatarPhysicsDetail`).
- * - [AVATAR_ONLY]: Applies or compares only the 4 avatar fields.
+ *   `avatarPhysicsDetail`, `avatarLodFactor`, `avatarPbrMaterialsMode`,
+ *   `avatarDrawDistanceMeters`, `maxAttachmentsPerAvatar`).
+ * - [AVATAR_ONLY]: Applies or compares only the 8 avatar fields.
  */
 enum class GraphicsPresetApplyScope {
     ALL,
@@ -575,89 +618,54 @@ object SavedGraphicsPresetCodec {
         return bestLevel
     }
 
-    @Serializable
-    private data class SavedGraphicsPresetDto(
-        val name: String = "",
-        val draw: Double = RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS.toDouble(),
-        val objs: Int = RenderSettingBounds.DEFAULT_DRAWN_OBJECTS,
-        val lod: Double = RenderSettingBounds.DEFAULT_LOD_FACTOR.toDouble(),
-        val dynRes: Boolean = true,
-        val shadows: Int = 1,
-        val shadowScale: Double = 1.0,
-        val glow: Boolean = true,
-        val bounce: Int = 0,
-        val adaptExp: Boolean = false,
-        val skyIbl: Boolean = true,
-        val gpuSkin: Boolean = true,
-        val vram: Int = 256,
-        val arc: Int = 120_000,
-        val aa: String = AntiAliasingMode.DEFAULT.key,
-        val ssao: String = SsaoQuality.DEFAULT.key,
-        val ssr: Boolean = false,
-        val maxTexDim: Int = RenderSettingBounds.DEFAULT_MAX_TEXTURE_DIMENSION,
-        val bgScene: Boolean = true,
-        val preloadTex: Boolean = true,
-        val auroraGodRays: Boolean = true,
-        val auroraSky: Boolean = true,
-        val pbrMaterials: Boolean = true,
-        val avatarPhysics: Double = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL.toDouble(),
-        val maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
-        val basePreset: Int? = null,
-        val aniso: Double? = null,
-        val triplanar: Boolean? = null,
-        val volClouds: Boolean? = null,
-        val pcss: Boolean? = null,
-        val fxBudget: String? = null,
-        val avatarLod: Double = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR.toDouble(),
-        val avatarPbr: String = AvatarPbrMaterialsMode.DEFAULT.key,
-        val avatarDraw: Double = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS.toDouble(),
-        val maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO,
-    )
-
     fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
 
     fun encode(presets: List<SavedGraphicsPreset>): String {
-        val dtos = presets.take(MAX_SAVED_PRESETS).map { preset ->
-            val s = preset.snapshot.clamped()
-            SavedGraphicsPresetDto(
-                name = sanitizeName(preset.name),
-                draw = s.drawDistanceMeters.toDouble(),
-                objs = s.maxDrawnObjects,
-                lod = s.lodFactor.toDouble(),
-                dynRes = s.dynamicResolutionEnabled,
-                shadows = s.shadowDetail,
-                shadowScale = s.shadowResolutionScale.toDouble(),
-                glow = s.glowOn,
-                bounce = s.bounceLightLevel,
-                adaptExp = s.adaptiveExposure,
-                skyIbl = s.dynamicSkyIbl,
-                gpuSkin = s.gpuSkinningEnabled,
-                vram = s.vramBudgetMb,
-                arc = s.maxAvatarComplexity,
-                aa = s.antiAliasingMode.key,
-                ssao = s.ssaoQuality.key,
-                ssr = s.ssrEnabled,
-                maxTexDim = s.maxTextureDimension,
-                bgScene = s.keepWorldSceneInBackground,
-                preloadTex = s.predictiveTexturePreloading,
-                auroraGodRays = s.auroraGodRaysEnabled,
-                auroraSky = s.auroraSkyEnabled,
-                pbrMaterials = s.pbrMaterialsEnabled,
-                avatarPhysics = s.avatarPhysicsDetail.toDouble(),
-                maxNonImpostorAvatars = s.maxNonImpostorAvatars,
-                basePreset = s.basePresetLevel,
-                aniso = s.anisotropyLevel.toDouble(),
-                triplanar = s.terrainTriplanarEnabled,
-                volClouds = s.volumetricCloudsEnabled,
-                pcss = s.softShadowPcssEnabled,
-                fxBudget = s.effectsBudgetTier.key,
-                avatarLod = s.avatarLodFactor.toDouble(),
-                avatarPbr = s.avatarPbrMaterialsMode.key,
-                avatarDraw = s.avatarDrawDistanceMeters.toDouble(),
-                maxAttachmentsPerAvatar = s.maxAttachmentsPerAvatar,
-            )
+        val array = buildJsonArray {
+            for (preset in presets.take(MAX_SAVED_PRESETS)) {
+                val s = preset.snapshot.clamped()
+                add(
+                    buildJsonObject {
+                        put("name", sanitizeName(preset.name))
+                        put("draw", s.drawDistanceMeters.toDouble())
+                        put("objs", s.maxDrawnObjects)
+                        put("lod", s.lodFactor.toDouble())
+                        put("dynRes", s.dynamicResolutionEnabled)
+                        put("shadows", s.shadowDetail)
+                        put("shadowScale", s.shadowResolutionScale.toDouble())
+                        put("glow", s.glowOn)
+                        put("bounce", s.bounceLightLevel)
+                        put("adaptExp", s.adaptiveExposure)
+                        put("skyIbl", s.dynamicSkyIbl)
+                        put("gpuSkin", s.gpuSkinningEnabled)
+                        put("vram", s.vramBudgetMb)
+                        put("arc", s.maxAvatarComplexity)
+                        put("aa", s.antiAliasingMode.key)
+                        put("ssao", s.ssaoQuality.key)
+                        put("ssr", s.ssrEnabled)
+                        put("maxTexDim", s.maxTextureDimension)
+                        put("bgScene", s.keepWorldSceneInBackground)
+                        put("preloadTex", s.predictiveTexturePreloading)
+                        put("auroraGodRays", s.auroraGodRaysEnabled)
+                        put("auroraSky", s.auroraSkyEnabled)
+                        put("pbrMaterials", s.pbrMaterialsEnabled)
+                        put("avatarPhysics", s.avatarPhysicsDetail.toDouble())
+                        put("maxNonImpostorAvatars", s.maxNonImpostorAvatars)
+                        put("basePreset", s.basePresetLevel)
+                        put("aniso", s.anisotropyLevel.toDouble())
+                        put("triplanar", s.terrainTriplanarEnabled)
+                        put("volClouds", s.volumetricCloudsEnabled)
+                        put("pcss", s.softShadowPcssEnabled)
+                        put("fxBudget", s.effectsBudgetTier.key)
+                        put("avatarLod", s.avatarLodFactor.toDouble())
+                        put("avatarPbr", s.avatarPbrMaterialsMode.key)
+                        put("avatarDraw", s.avatarDrawDistanceMeters.toDouble())
+                        put("maxAttachmentsPerAvatar", s.maxAttachmentsPerAvatar)
+                    },
+                )
+            }
         }
-        return presetCodecJson.encodeToString(ListSerializer(SavedGraphicsPresetDto.serializer()), dtos)
+        return presetCodecJson.encodeToString(JsonArray.serializer(), array)
     }
 
     fun decode(raw: String?): List<SavedGraphicsPreset> {
@@ -667,77 +675,190 @@ object SavedGraphicsPresetCodec {
             val out = ArrayList<SavedGraphicsPreset>(arr.size)
             for (elem in arr) {
                 if (elem !is JsonObject) continue
-                val dto = runCatching {
-                    presetCodecJson.decodeFromJsonElement(SavedGraphicsPresetDto.serializer(), elem)
-                }.getOrNull() ?: continue
-                val name = sanitizeName(dto.name)
-                if (name.isEmpty()) continue
-                val aaMode = AntiAliasingMode.byKey(dto.aa)
-                val ssaoQual = SsaoQuality.byKey(dto.ssao)
-                val clampedTexDim = RenderSettingBounds.clampMaxTextureDimension(dto.maxTexDim)
-                val resolvedBasePreset = dto.basePreset?.let { RenderSettingBounds.clampBasePresetLevel(it) }
-                    ?: inferLegacyBasePresetLevel(
-                        draw = RenderSettingBounds.clampDrawDistance(dto.draw.toFloat()),
-                        objs = RenderSettingBounds.clampMaxObjects(dto.objs),
-                        lod = RenderSettingBounds.clampLodFactor(dto.lod.toFloat()),
-                        dynRes = dto.dynRes,
-                        shadows = dto.shadows.coerceIn(0, 2),
-                        glow = dto.glow,
-                        skyIbl = dto.skyIbl,
-                        aa = aaMode,
-                        ssao = ssaoQual,
-                        ssr = dto.ssr,
-                        maxTexDim = clampedTexDim,
-                    )
-                val resolvedAnisotropy = dto.aniso?.toFloat()
-                    ?: RenderSettingBounds.defaultAnisotropyForPresetLevel(resolvedBasePreset)
-                val resolvedTriplanar = dto.triplanar
-                    ?: RenderSettingBounds.defaultTerrainTriplanarForPresetLevel(resolvedBasePreset)
-                val resolvedVolClouds = dto.volClouds
-                    ?: RenderSettingBounds.defaultVolumetricCloudsForPresetLevel(resolvedBasePreset)
-                val resolvedPcss = dto.pcss
-                    ?: RenderSettingBounds.defaultSoftShadowPcssForPresetLevel(resolvedBasePreset)
-                val resolvedEffectsBudget = dto.fxBudget?.let { EffectsBudgetTier.byKey(it) }
-                    ?: EffectsBudgetTier.forPresetLevel(resolvedBasePreset)
-                val snap = GraphicsQualitySnapshot(
-                    drawDistanceMeters = dto.draw.toFloat(),
-                    maxDrawnObjects = dto.objs,
-                    lodFactor = dto.lod.toFloat(),
-                    dynamicResolutionEnabled = dto.dynRes,
-                    shadowDetail = dto.shadows,
-                    shadowResolutionScale = dto.shadowScale.toFloat(),
-                    glowOn = dto.glow,
-                    bounceLightLevel = dto.bounce,
-                    adaptiveExposure = dto.adaptExp,
-                    dynamicSkyIbl = dto.skyIbl,
-                    gpuSkinningEnabled = dto.gpuSkin,
-                    vramBudgetMb = dto.vram,
-                    maxAvatarComplexity = dto.arc,
-                    antiAliasingMode = aaMode,
-                    ssaoQuality = ssaoQual,
-                    ssrEnabled = dto.ssr,
-                    maxTextureDimension = clampedTexDim,
-                    keepWorldSceneInBackground = dto.bgScene,
-                    predictiveTexturePreloading = dto.preloadTex,
-                    auroraGodRaysEnabled = dto.auroraGodRays,
-                    auroraSkyEnabled = dto.auroraSky,
-                    pbrMaterialsEnabled = dto.pbrMaterials,
-                    avatarPhysicsDetail = dto.avatarPhysics.toFloat(),
-                    maxNonImpostorAvatars = dto.maxNonImpostorAvatars,
-                    basePresetLevel = resolvedBasePreset,
-                    anisotropyLevel = resolvedAnisotropy,
-                    terrainTriplanarEnabled = resolvedTriplanar,
-                    volumetricCloudsEnabled = resolvedVolClouds,
-                    softShadowPcssEnabled = resolvedPcss,
-                    effectsBudgetTier = resolvedEffectsBudget,
-                    avatarLodFactor = dto.avatarLod.toFloat(),
-                    avatarPbrMaterialsMode = AvatarPbrMaterialsMode.byKey(dto.avatarPbr),
-                    avatarDrawDistanceMeters = dto.avatarDraw.toFloat(),
-                    maxAttachmentsPerAvatar = dto.maxAttachmentsPerAvatar,
-                ).clamped()
-                out += SavedGraphicsPreset(name = name, snapshot = snap)
+                val preset = runCatching { decodePresetObject(elem) }.getOrNull() ?: continue
+                out += preset
             }
             out.take(MAX_SAVED_PRESETS)
         }.getOrDefault(emptyList())
+    }
+
+    private fun decodePresetObject(obj: JsonObject): SavedGraphicsPreset? {
+        val rawName = obj.strictString("name", "")
+        val name = sanitizeName(rawName)
+        if (name.isEmpty()) return null
+        val draw = obj.strictDouble("draw", RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS.toDouble())
+        val objs = obj.strictInt("objs", RenderSettingBounds.DEFAULT_DRAWN_OBJECTS)
+        val lod = obj.strictDouble("lod", RenderSettingBounds.DEFAULT_LOD_FACTOR.toDouble())
+        val dynRes = obj.strictBoolean("dynRes", true)
+        val shadows = obj.strictInt("shadows", 1)
+        val shadowScale = obj.strictDouble("shadowScale", 1.0)
+        val glow = obj.strictBoolean("glow", true)
+        val bounce = obj.strictInt("bounce", 0)
+        val adaptExp = obj.strictBoolean("adaptExp", false)
+        val skyIbl = obj.strictBoolean("skyIbl", true)
+        val gpuSkin = obj.strictBoolean("gpuSkin", true)
+        val vram = obj.strictInt("vram", 256)
+        val arc = obj.strictInt("arc", 120_000)
+        val aa = obj.strictString("aa", AntiAliasingMode.DEFAULT.key)
+        val ssao = obj.strictString("ssao", SsaoQuality.DEFAULT.key)
+        val ssr = obj.strictBoolean("ssr", false)
+        val maxTexDim = obj.strictInt("maxTexDim", RenderSettingBounds.DEFAULT_MAX_TEXTURE_DIMENSION)
+        val bgScene = obj.strictBoolean("bgScene", true)
+        val preloadTex = obj.strictBoolean("preloadTex", true)
+        val auroraGodRays = obj.strictBoolean("auroraGodRays", true)
+        val auroraSky = obj.strictBoolean("auroraSky", true)
+        val pbrMaterials = obj.strictNullableBoolean("pbrMaterials")
+        val avatarPhysics = obj.strictNullableDouble("avatarPhysics")
+        val maxNonImpostorAvatars = obj.strictInt("maxNonImpostorAvatars", RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO)
+        val basePreset = obj.strictNullableInt("basePreset")
+        val aniso = obj.strictNullableDouble("aniso")
+        val triplanar = obj.strictNullableBoolean("triplanar")
+        val volClouds = obj.strictNullableBoolean("volClouds")
+        val pcss = obj.strictNullableBoolean("pcss")
+        val fxBudget = obj.strictNullableString("fxBudget")
+        val avatarLod = obj.strictNullableDouble("avatarLod")
+        val avatarPbr = obj.strictNullableString("avatarPbr")
+        val avatarDraw = obj.strictNullableDouble("avatarDraw")
+        val maxAttachmentsPerAvatar = obj.strictNullableInt("maxAttachmentsPerAvatar")
+
+        val aaMode = AntiAliasingMode.byKey(aa)
+        val ssaoQual = SsaoQuality.byKey(ssao)
+        val clampedTexDim = RenderSettingBounds.clampMaxTextureDimension(maxTexDim)
+        val resolvedBasePreset = basePreset?.let { RenderSettingBounds.clampBasePresetLevel(it) }
+            ?: inferLegacyBasePresetLevel(
+                draw = RenderSettingBounds.clampDrawDistance(draw.toFloat()),
+                objs = RenderSettingBounds.clampMaxObjects(objs),
+                lod = RenderSettingBounds.clampLodFactor(lod.toFloat()),
+                dynRes = dynRes,
+                shadows = shadows.coerceIn(0, 2),
+                glow = glow,
+                skyIbl = skyIbl,
+                aa = aaMode,
+                ssao = ssaoQual,
+                ssr = ssr,
+                maxTexDim = clampedTexDim,
+            )
+        val resolvedAnisotropy = aniso?.toFloat()
+            ?: RenderSettingBounds.defaultAnisotropyForPresetLevel(resolvedBasePreset)
+        val resolvedTriplanar = triplanar
+            ?: RenderSettingBounds.defaultTerrainTriplanarForPresetLevel(resolvedBasePreset)
+        val resolvedVolClouds = volClouds
+            ?: RenderSettingBounds.defaultVolumetricCloudsForPresetLevel(resolvedBasePreset)
+        val resolvedPcss = pcss
+            ?: RenderSettingBounds.defaultSoftShadowPcssForPresetLevel(resolvedBasePreset)
+        val resolvedEffectsBudget = fxBudget?.let { EffectsBudgetTier.byKey(it) }
+            ?: EffectsBudgetTier.forPresetLevel(resolvedBasePreset)
+        // Fields added after the legacy format: when absent, reconstruct the inferred
+        // tier's values (same pattern as anisotropy/triplanar/clouds/PCSS above) so a
+        // legacy Low preset still matches GraphicsPreset.LOW exactly.
+        val resolvedPbrMaterials = pbrMaterials
+            ?: RenderSettingBounds.defaultPbrMaterialsForPresetLevel(resolvedBasePreset)
+        val resolvedAvatarPhysics = avatarPhysics?.toFloat()
+            ?: RenderSettingBounds.defaultAvatarPhysicsDetailForPresetLevel(resolvedBasePreset)
+        val resolvedAvatarLod = avatarLod?.toFloat()
+            ?: RenderSettingBounds.defaultAvatarLodFactorForPresetLevel(resolvedBasePreset)
+        val resolvedAvatarPbr = avatarPbr?.let { AvatarPbrMaterialsMode.byKey(it) }
+            ?: RenderSettingBounds.defaultAvatarPbrMaterialsModeForPresetLevel(resolvedBasePreset)
+        val resolvedAvatarDraw = avatarDraw?.toFloat()
+            ?: RenderSettingBounds.defaultAvatarDrawDistanceForPresetLevel(resolvedBasePreset)
+        val resolvedMaxAttachments = maxAttachmentsPerAvatar
+            ?: RenderSettingBounds.defaultMaxAttachmentsPerAvatarForPresetLevel(resolvedBasePreset)
+        val snap = GraphicsQualitySnapshot(
+            drawDistanceMeters = draw.toFloat(),
+            maxDrawnObjects = objs,
+            lodFactor = lod.toFloat(),
+            dynamicResolutionEnabled = dynRes,
+            shadowDetail = shadows,
+            shadowResolutionScale = shadowScale.toFloat(),
+            glowOn = glow,
+            bounceLightLevel = bounce,
+            adaptiveExposure = adaptExp,
+            dynamicSkyIbl = skyIbl,
+            gpuSkinningEnabled = gpuSkin,
+            vramBudgetMb = vram,
+            maxAvatarComplexity = arc,
+            antiAliasingMode = aaMode,
+            ssaoQuality = ssaoQual,
+            ssrEnabled = ssr,
+            maxTextureDimension = clampedTexDim,
+            keepWorldSceneInBackground = bgScene,
+            predictiveTexturePreloading = preloadTex,
+            auroraGodRaysEnabled = auroraGodRays,
+            auroraSkyEnabled = auroraSky,
+            pbrMaterialsEnabled = resolvedPbrMaterials,
+            avatarPhysicsDetail = resolvedAvatarPhysics,
+            maxNonImpostorAvatars = maxNonImpostorAvatars,
+            basePresetLevel = resolvedBasePreset,
+            anisotropyLevel = resolvedAnisotropy,
+            terrainTriplanarEnabled = resolvedTriplanar,
+            volumetricCloudsEnabled = resolvedVolClouds,
+            softShadowPcssEnabled = resolvedPcss,
+            effectsBudgetTier = resolvedEffectsBudget,
+            avatarLodFactor = resolvedAvatarLod,
+            avatarPbrMaterialsMode = resolvedAvatarPbr,
+            avatarDrawDistanceMeters = resolvedAvatarDraw,
+            maxAttachmentsPerAvatar = resolvedMaxAttachments,
+        ).clamped()
+        return SavedGraphicsPreset(name = name, snapshot = snap)
+    }
+
+    private fun JsonObject.strictString(key: String, default: String): String {
+        val elem = this[key] ?: return default
+        val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected string for $key")
+        if (!prim.isString) throw IllegalArgumentException("Expected string for $key")
+        return prim.content
+    }
+
+    private fun JsonObject.strictNullableString(key: String): String? {
+        val elem = this[key] ?: return null
+        if (elem is JsonNull) return null
+        val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected nullable string for $key")
+        if (!prim.isString) throw IllegalArgumentException("Expected nullable string for $key")
+        return prim.content
+    }
+
+    private fun JsonObject.strictInt(key: String, default: Int): Int {
+        val elem = this[key] ?: return default
+        val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected int for $key")
+        if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected int for $key")
+        return prim.intOrNull ?: throw IllegalArgumentException("Expected int for $key")
+    }
+
+    private fun JsonObject.strictNullableInt(key: String): Int? {
+        val elem = this[key] ?: return null
+        if (elem is JsonNull) return null
+        val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected nullable int for $key")
+        if (prim.isString) throw IllegalArgumentException("Expected nullable int for $key")
+        return prim.intOrNull ?: throw IllegalArgumentException("Expected nullable int for $key")
+    }
+
+    private fun JsonObject.strictDouble(key: String, default: Double): Double {
+        val elem = this[key] ?: return default
+        val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected double for $key")
+        if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected double for $key")
+        return prim.doubleOrNull ?: throw IllegalArgumentException("Expected double for $key")
+    }
+
+    private fun JsonObject.strictNullableDouble(key: String): Double? {
+        val elem = this[key] ?: return null
+        if (elem is JsonNull) return null
+        val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected nullable double for $key")
+        if (prim.isString) throw IllegalArgumentException("Expected nullable double for $key")
+        return prim.doubleOrNull ?: throw IllegalArgumentException("Expected nullable double for $key")
+    }
+
+    private fun JsonObject.strictBoolean(key: String, default: Boolean): Boolean {
+        val elem = this[key] ?: return default
+        val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected boolean for $key")
+        if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected boolean for $key")
+        return prim.booleanOrNull ?: throw IllegalArgumentException("Expected boolean for $key")
+    }
+
+    private fun JsonObject.strictNullableBoolean(key: String): Boolean? {
+        val elem = this[key] ?: return null
+        if (elem is JsonNull) return null
+        val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected nullable boolean for $key")
+        if (prim.isString) throw IllegalArgumentException("Expected nullable boolean for $key")
+        return prim.booleanOrNull ?: throw IllegalArgumentException("Expected nullable boolean for $key")
     }
 }

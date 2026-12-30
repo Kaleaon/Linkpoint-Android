@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,11 +65,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.viewer.R
@@ -99,8 +101,11 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
+import app.linkpoint.viewer.ui.components.themedAudioSelectable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -117,6 +122,8 @@ private const val ALPHA_SILHOUETTE_COMPACT_HEIGHT_FRACTION = 0.52f
 
 private data class CachedAlphaChannelUpload(
     val fingerprint: AlphaChannelMaskFingerprint,
+    val baseTextureId: UUID?,
+    val overwriteTargetItemId: UUID? = null,
     val assetId: UUID,
 )
 
@@ -167,6 +174,12 @@ internal fun AlphaBodyMapSheet(
         host.session.fetchWornWearable(
             wearableType = WearableType.ALPHA,
             itemId = itemId,
+        )
+    },
+    fetchTextureAction: suspend (UUID, Int) -> TextureData? = { textureId, targetMaxDimension ->
+        host.textures.awaitTexture(
+            id = textureId,
+            targetMaxDimension = targetMaxDimension,
         )
     },
     canOverwriteWornAlpha: (UUID) -> Boolean = { itemId ->
@@ -224,17 +237,23 @@ internal fun AlphaBodyMapSheet(
     val modifiedChannels = remember(state.hiddenZones, state.hiddenFullChannels) {
         state.modifiedChannels()
     }
+    val activeOverwriteTargetItemId = if (overwriteWornAlpha) modifiableWornAlpha?.itemId else null
     val validCachedUploads = remember(
         uploadedChannelCache,
         modifiedChannels,
         state.hiddenZones,
         state.hiddenFullChannels,
         state.featherPx,
+        activeOverwriteTargetItemId,
     ) {
         val result = LinkedHashMap<AlphaMaskChannel, UUID>()
         for (channel in modifiedChannels) {
             val cached = uploadedChannelCache[channel]
-            if (cached != null && cached.fingerprint == state.channelMaskFingerprint(channel)) {
+            if (cached != null &&
+                cached.fingerprint == state.channelMaskFingerprint(channel) &&
+                cached.overwriteTargetItemId == activeOverwriteTargetItemId &&
+                (activeOverwriteTargetItemId != null || cached.baseTextureId == null)
+            ) {
                 result[channel] = cached.assetId
             }
         }
@@ -425,6 +444,7 @@ internal fun AlphaBodyMapSheet(
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 // Canvas controls: Front/Back segmented toggle + Mirror L/R switch
+                val stateTokens = rememberThemedControlStateTokens()
                 ThemedFlowActionRow(
                     horizontalSpacing = look.densityTokens.listSpacing,
                     verticalSpacing = look.densityTokens.listSpacing,
@@ -443,15 +463,29 @@ internal fun AlphaBodyMapSheet(
                         ) {
                             AlphaBodyView.entries.forEach { view ->
                                 val selected = state.activeView == view
+                                val tabBg = when {
+                                    saving && selected -> stateTokens.chipDisabledSelectedContainerColor
+                                    saving -> stateTokens.chipDisabledContainerColor
+                                    selected -> cs.surfaceContainerHigh
+                                    else -> cs.surfaceContainerLow
+                                }
+                                val tabTextColor = when {
+                                    saving && selected -> stateTokens.chipDisabledSelectedContentColor
+                                    saving -> stateTokens.chipDisabledContentColor
+                                    selected -> cs.primary
+                                    else -> cs.onSurfaceVariant
+                                }
                                 Box(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                                        .clip(MaterialTheme.shapes.small)
-                                        .background(if (selected) cs.surfaceContainerHigh else cs.surfaceContainerLow)
-                                        .selectable(
+                                        .clip(look.tileShape)
+                                        .background(tabBg)
+                                        .themedAudioSelectable(
                                             selected = selected,
                                             enabled = !saving,
                                             role = Role.Tab,
+                                            shape = look.tileShape,
+                                            stateTokens = stateTokens,
                                             onClick = {
                                                 state = state.withView(view)
                                                 focusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(view, focusedZone)
@@ -464,7 +498,7 @@ internal fun AlphaBodyMapSheet(
                                     Text(
                                         text = stringResource(view.labelRes()),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) cs.primary else cs.onSurfaceVariant,
+                                        color = tabTextColor,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -473,14 +507,20 @@ internal fun AlphaBodyMapSheet(
                         }
                     }
 
+                    val mirrorInteractionSource = remember { MutableInteractionSource() }
+                    val mirrorHovered by mirrorInteractionSource.collectIsHoveredAsState()
+                    val mirrorPressed by mirrorInteractionSource.collectIsPressedAsState()
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .toggleable(
+                            .clip(look.tileShape)
+                            .themedAudioToggleable(
                                 value = state.mirrorLR,
                                 enabled = !saving,
                                 role = Role.Switch,
+                                shape = look.tileShape,
+                                stateTokens = stateTokens,
+                                interactionSource = mirrorInteractionSource,
                                 onValueChange = { enabled -> state = state.withMirrorLR(enabled) },
                             )
                             .padding(horizontal = density.controlHorizontalPadding)
@@ -491,13 +531,15 @@ internal fun AlphaBodyMapSheet(
                         Text(
                             text = stringResource(R.string.alpha_body_map_mirror_lr),
                             style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
+                            color = if (saving) stateTokens.listRowDisabledTitleColor else cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         SkinSwitchIndicator(
                             checked = state.mirrorLR,
                             enabled = !saving,
+                            hovered = mirrorHovered,
+                            pressed = mirrorPressed,
                         )
                     }
                 }
@@ -1033,30 +1075,79 @@ internal fun AlphaBodyMapSheet(
                                 } else {
                                     null
                                 }
+                                val preservedInvisibleByChannel = LinkedHashMap<AlphaMaskChannel, UUID>()
+                                val baseTextureIdByChannel = LinkedHashMap<AlphaMaskChannel, UUID?>()
+                                for (channel in channelsForSave) {
+                                    val existingTexId = existingWearable?.textures?.get(channel.teIndex)
+                                    if (existingTexId != null && AvatarTextureSlots.isInvisibleTexture(existingTexId)) {
+                                        preservedInvisibleByChannel[channel] = existingTexId
+                                    } else if (existingTexId != null &&
+                                        !AvatarTextureSlots.isUnsetTexture(existingTexId) &&
+                                        !AvatarTextureSlots.isBomSentinel(existingTexId)
+                                    ) {
+                                        baseTextureIdByChannel[channel] = existingTexId
+                                    } else {
+                                        baseTextureIdByChannel[channel] = null
+                                    }
+                                }
                                 val fingerprintsByChannel = channelsForSave.associateWith { channel ->
                                     saveState.channelMaskFingerprint(channel)
                                 }
                                 val currentCache = uploadedChannelCache
                                 val channelsToUpload = channelsForSave.filterTo(LinkedHashSet()) { channel ->
+                                    if (channel in preservedInvisibleByChannel) return@filterTo false
                                     val cached = currentCache[channel]
-                                    cached == null || cached.fingerprint != fingerprintsByChannel[channel]
+                                    val expectedBaseId = baseTextureIdByChannel[channel]
+                                    cached == null ||
+                                        cached.fingerprint != fingerprintsByChannel[channel] ||
+                                        cached.baseTextureId != expectedBaseId
                                 }
                                 val encodedByChannel = if (channelsToUpload.isEmpty()) {
                                     emptyMap()
                                 } else {
-                                    withContext(previewDispatcher) {
+                                    val encoded = withContext(previewDispatcher) {
+                                        val existingRgbaByChannel = LinkedHashMap<AlphaMaskChannel, ByteArray>()
+                                        for (channel in channelsToUpload) {
+                                            val baseTextureId = baseTextureIdByChannel[channel] ?: continue
+                                            val encodeDim = AlphaMaskRasterizer.encodeDimensionForChannel(
+                                                channel = channel,
+                                                size = AlphaMaskRasterizer.DEFAULT_UPLOAD_SIZE,
+                                            )
+                                            val decoded = fetchTextureAction(baseTextureId, encodeDim)
+                                                ?: return@withContext null
+                                            val normalized = AlphaMaskRasterizer.normalizeTextureDataToRgbaTopDown(
+                                                data = decoded,
+                                                targetSize = encodeDim,
+                                            ) ?: return@withContext null
+                                            existingRgbaByChannel[channel] = normalized
+                                        }
                                         AlphaMaskRasterizer.encodeModifiedMasksToJ2k(
                                             state = saveState,
                                             size = AlphaMaskRasterizer.DEFAULT_UPLOAD_SIZE,
                                             channels = channelsToUpload,
+                                            existingChannelRgbaByChannel = existingRgbaByChannel,
                                         )
                                     }
+                                    if (encoded == null) {
+                                        saveError = context.getString(R.string.alpha_body_map_overwrite_fetch_failed)
+                                        return@launch
+                                    }
+                                    encoded
                                 }
                                 val uploadedByTeIndex = LinkedHashMap<Int, UUID>(channelsForSave.size)
                                 for (channel in channelsForSave) {
+                                    val preservedInvisible = preservedInvisibleByChannel[channel]
+                                    if (preservedInvisible != null) {
+                                        uploadedByTeIndex[channel.teIndex] = preservedInvisible
+                                        continue
+                                    }
                                     val fingerprint = fingerprintsByChannel.getValue(channel)
+                                    val expectedBaseId = baseTextureIdByChannel[channel]
                                     val cached = uploadedChannelCache[channel]
-                                    if (cached != null && cached.fingerprint == fingerprint) {
+                                    if (cached != null &&
+                                        cached.fingerprint == fingerprint &&
+                                        cached.baseTextureId == expectedBaseId
+                                    ) {
                                         uploadedByTeIndex[channel.teIndex] = cached.assetId
                                     } else {
                                         val j2kBytes = encodedByChannel.getValue(channel)
@@ -1065,6 +1156,8 @@ internal fun AlphaBodyMapSheet(
                                         uploadedChannelCache = uploadedChannelCache + (
                                             channel to CachedAlphaChannelUpload(
                                                 fingerprint = fingerprint,
+                                                baseTextureId = expectedBaseId,
+                                                overwriteTargetItemId = targetOverwrite?.itemId,
                                                 assetId = uploaded.assetId,
                                             )
                                             )
@@ -1209,7 +1302,20 @@ internal fun AlphaBodyMapSheet(
                             selected = overwriteWornAlpha,
                             role = Role.RadioButton,
                             labelMaxLines = 2,
-                            onClick = { overwriteWornAlpha = true },
+                            onClick = {
+                                overwriteWornAlpha = true
+                                if (quotedUnitFee == null && !checkingQuote) {
+                                    scope.launch {
+                                        checkingQuote = true
+                                        try {
+                                            val quote = requestUploadQuoteAction("alpha_mask_quote")
+                                            quotedUnitFee = quote?.uploadPrice
+                                        } finally {
+                                            checkingQuote = false
+                                        }
+                                    }
+                                }
+                            },
                             label = stringResource(
                                 R.string.alpha_body_map_save_mode_overwrite,
                                 modifiableWornAlpha.name,

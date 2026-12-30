@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -65,17 +64,23 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -125,55 +130,59 @@ internal fun AttachmentBudgetMeter(
             .fillMaxWidth()
             .testTag("outfits_attachment_budget_meter"),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = densityTokens.listSpacing, vertical = densityTokens.microSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
         ) {
-            if (isWarning || isFull) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.Warning,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Text(
-                text = countLabel,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold,
-                color = accentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("outfits_attachment_budget_count"),
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(6.dp)
-                    .clip(look.progressTrackShape)
-                    .background(cs.surfaceContainerHigh)
-                    .testTag("outfits_attachment_budget_bar"),
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalSpacing = densityTokens.compactSpacing,
+                verticalSpacing = densityTokens.microSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (fraction > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fraction)
-                            .height(6.dp)
-                            .clip(look.progressTrackShape)
-                            .background(accentColor),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                ) {
+                    if (isWarning || isFull) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Warning,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Text(
+                        text = countLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                        modifier = Modifier.testTag("outfits_attachment_budget_count"),
                     )
                 }
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = if (isFull) cs.error else cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .then(
+                            if (isWarning || isFull) {
+                                Modifier.linkpointPoliteStatus(announcement = "$countLabel, $statusLabel")
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .testTag("outfits_attachment_budget_status"),
+                )
             }
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = if (isFull) cs.error else cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("outfits_attachment_budget_status"),
+            ThemedLinearTrack(
+                progress = fraction,
+                fillColor = accentColor,
+                contentDescription = countLabel,
+                stateDescription = statusLabel,
+                modifier = Modifier.testTag("outfits_attachment_budget_bar"),
             )
         }
     }
@@ -399,6 +408,8 @@ private fun HudAnchorsGridCard(
         )
     }
     val scaledMinCellWidth = adaptiveGridMinCellSize(92.dp)
+    val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
+    val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
@@ -437,7 +448,9 @@ private fun HudAnchorsGridCard(
                         color = cs.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointHeading(),
                     )
                 },
                 actions = {
@@ -518,6 +531,17 @@ private fun HudAnchorsGridCard(
                                                 role = Role.Button
                                                 onClick(label = shortLabel, action = null)
                                             }
+                                            .then(
+                                                if (isOccupied) {
+                                                    Modifier.linkpointExpandableState(
+                                                        expanded = isSelected,
+                                                        expandedStateLabel = expandedStateLabel,
+                                                        collapsedStateLabel = collapsedStateLabel,
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
                                             .testTag("hud_anchor_cell_$pointId"),
                                     ) {
                                         Box(
@@ -575,6 +599,7 @@ private fun HudAnchorsGridCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = densityTokens.microSpacing)
+                        .linkpointPoliteStatus()
                         .testTag("hud_anchor_expanded_${selectedSlot.pointId}"),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                 ) {
@@ -624,9 +649,10 @@ private fun BodyRegionOccupancyCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(
+                    .themedAudioClickable(
                         role = Role.Button,
                         onClickLabel = regionLabel,
+                        shape = LocalLinkpointLook.current.tileShape,
                         onClick = onToggleExpanded,
                     )
                     .linkpointExpandableState(
@@ -651,6 +677,7 @@ private fun BodyRegionOccupancyCard(
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Text(
                         text = stringResource(R.string.outfits_slot_occupied_count, occupiedSlotCount, slots.size),
@@ -735,6 +762,7 @@ private fun UnknownPointOccupancyCard(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
+                modifier = Modifier.linkpointHeading(),
             )
             items.forEach { entry ->
                 SlotItemActionRow(
@@ -808,7 +836,11 @@ private fun SlotItemActionRow(
             .defaultMinSize(minHeight = 48.dp)
             .let { mod ->
                 if (onInspect != null) {
-                    mod.audioClickable(role = Role.Button, onClick = onInspect)
+                    mod.themedAudioClickable(
+                        role = Role.Button,
+                        shape = LocalLinkpointLook.current.tileShape,
+                        onClick = onInspect,
+                    )
                 } else {
                     mod
                 }
@@ -1000,10 +1032,10 @@ internal fun AttachmentConflictResolverSheet(
                         )
                     }
                     if (addStackBlockReason != null) {
-                        Text(
-                            text = addStackBlockReason,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
+                        ThemedInlineStatusBanner(
+                            message = addStackBlockReason,
+                            tone = StatusBadgeTone.ERROR,
+                            modifier = Modifier.testTag("conflict_action_add_stack_block_reason"),
                         )
                     }
 
@@ -1054,10 +1086,10 @@ internal fun AttachmentConflictResolverSheet(
                         )
                     }
                     if (replaceBlockReason != null) {
-                        Text(
-                            text = replaceBlockReason,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
+                        ThemedInlineStatusBanner(
+                            message = replaceBlockReason,
+                            tone = StatusBadgeTone.ERROR,
+                            modifier = Modifier.testTag("conflict_action_replace_block_reason"),
                         )
                     }
                 }

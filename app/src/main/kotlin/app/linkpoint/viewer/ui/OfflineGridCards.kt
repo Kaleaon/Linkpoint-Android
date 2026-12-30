@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -94,6 +93,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
@@ -218,26 +218,6 @@ internal fun shouldShowOfflineGridRecoveryCard(
     autoReconnectState is AutoReconnectState.Exhausted ||
     localStatus is LocalGridStatus.Stopped ||
     localStatus is LocalGridStatus.Failed
-
-/** Resolves a human-readable display filename for a SAF [Uri] off the main thread. */
-internal fun resolveDocumentDisplayName(
-    context: Context,
-    uri: Uri,
-): String? {
-    val queried = try {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() } else null
-            } else {
-                null
-            }
-        }
-    } catch (_: Exception) {
-        null
-    }
-    return queried ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-}
 
 internal fun applyLocalGridServiceToggle(
     context: Context,
@@ -603,11 +583,12 @@ internal fun OfflineGridServerHeroCard(
         }
 
         clipboardNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier.linkpointPoliteStatus(),
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = StatusBadgeTone.PRIMARY,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("offline_grid_clipboard_notice"),
             )
         }
     }
@@ -758,11 +739,12 @@ internal fun OfflineGridRecoveryCard(
             verticalSpacing = density.listSpacing,
         )
         recoveryNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier.linkpointPoliteStatus(),
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = StatusBadgeTone.PRIMARY,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("offline_grid_recovery_notice"),
             )
         }
     }
@@ -995,13 +977,13 @@ internal fun OfflineGridAssetUploadCard(
         }
 
         uploadNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (uploadNoticeIsError) cs.error else cs.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("offline_grid_asset_upload_notice"),
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = if (uploadNoticeIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+                icon = if (uploadNoticeIsError) LinkpointIcons.Status.Warning else null,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("offline_grid_asset_upload_notice"),
             )
         }
 
