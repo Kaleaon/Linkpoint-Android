@@ -4256,6 +4256,10 @@
     <string name="world_object_trait_particles">パーティクル</string>
     <string name="world_object_trait_root">ルート</string>
     <string name="world_object_trait_shared_media">共有メディア</string>
+    <string name="world_object_updates_legend_full">完全</string>
+    <string name="world_object_updates_legend_kill">削除</string>
+    <string name="world_object_updates_legend_material">マテリアル</string>
+    <string name="world_object_updates_legend_terse">簡易</string>
     <string name="world_object_weights_download">ダウンロード</string>
     <string name="world_object_weights_error">オブジェクトウェイトを読み込めませんでした (%1$s)。</string>
     <string name="world_object_weights_land_impact">ランドインパクト</string>
@@ -5207,6 +5211,8 @@
     <string name="world_shared_media_url_placeholder">メディアURLを入力</string>
     <string name="world_shared_media_video_cd">共有メディア動画プレーヤー</string>
     <string name="world_shared_media_webview_cd">共有メディアWebページ</string>
+    <string name="world_show_object_updates_summary">簡易・完全・削除・マテリアル更新時に上昇する3Dブリップを表示します</string>
+    <string name="world_show_object_updates_title">オブジェクト更新を表示</string>
     <string name="world_slider_milestone_cd">目盛り %1$s</string>
     <string name="world_snapshot_360_capturing">キューブマップの6面を撮影中…</string>
     <string name="world_snapshot_360_interrupted">360°撮影が中断されました</string>

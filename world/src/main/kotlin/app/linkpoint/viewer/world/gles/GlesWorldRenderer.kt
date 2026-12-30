@@ -50,6 +50,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.scene.MeshSkinner
+import app.linkpoint.core.scene.ObjectUpdateBlip
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictiveTexturePreloader
@@ -204,6 +205,7 @@ class GlesWorldRenderer(
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = GlesArrayGhostOverlayRenderer()
     internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
+    internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
 
     @Volatile
     internal var pendingWireframeBufferEvict: Boolean = false

@@ -4462,6 +4462,10 @@
     <string name="world_object_trait_particles">Particles</string>
     <string name="world_object_trait_root">Root</string>
     <string name="world_object_trait_shared_media">Shared Media</string>
+    <string name="world_object_updates_legend_full">Full</string>
+    <string name="world_object_updates_legend_kill">Kill</string>
+    <string name="world_object_updates_legend_material">Material</string>
+    <string name="world_object_updates_legend_terse">Terse</string>
     <string name="world_object_weights_download">Download</string>
     <string name="world_object_weights_error">Could not load object weights (%1$s).</string>
     <string name="world_object_weights_land_impact">Land Impact</string>
@@ -5448,6 +5452,8 @@
     <string name="world_shared_media_url_placeholder">Enter media URL</string>
     <string name="world_shared_media_video_cd">Shared media video player</string>
     <string name="world_shared_media_webview_cd">Shared media web page</string>
+    <string name="world_show_object_updates_summary">Flash rising 3D blips for terse, full, kill, and material updates</string>
+    <string name="world_show_object_updates_title">Show Object Updates</string>
     <string name="world_slider_milestone_cd">Milestone %1$s</string>
     <string name="world_snapshot_360_capturing">Capturing 6 cubemap faces…</string>
     <string name="world_snapshot_360_interrupted">360° capture interrupted</string>
