@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
@@ -41,6 +42,9 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class MaxAvatarComplexityComposeRobolectricTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

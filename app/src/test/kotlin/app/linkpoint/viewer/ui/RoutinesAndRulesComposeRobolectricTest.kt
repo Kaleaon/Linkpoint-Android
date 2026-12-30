@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.AutomationCondition
 import app.linkpoint.core.mcp.AutomationConditionMatchMode
 import app.linkpoint.core.mcp.AutomationConditionType
@@ -69,6 +70,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class RoutinesAndRulesComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

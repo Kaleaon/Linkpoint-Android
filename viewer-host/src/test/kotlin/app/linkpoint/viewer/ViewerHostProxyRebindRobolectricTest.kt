@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -18,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -41,6 +43,8 @@ import kotlin.concurrent.thread
  */
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostProxyRebindRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun applyProxyConfigRebindsLiveSessionAcrossSocks5TransitionsAndPreservesSocketOnFailure() = runBlocking {

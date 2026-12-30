@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -207,12 +208,18 @@ class GestureSoundboardStore(
     maxGesturesPerPack: Int = DEFAULT_MAX_GESTURES_PER_PACK,
     maxRecentEntries: Int = DEFAULT_MAX_RECENT_ENTRIES,
     maxTileStyles: Int = DEFAULT_MAX_TILE_STYLES,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     private val lock = Any()
     private val _revision = MutableStateFlow(0L)
 
     /** Monotonically incremented whenever soundboard preferences change on disk. */
     val revision: StateFlow<Long> = _revision.asStateFlow()
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val effectiveMaxFavorites = maxFavorites.coerceAtLeast(1)
     private val effectiveMaxPacks = maxPacks.coerceAtLeast(1)
@@ -393,6 +400,35 @@ class GestureSoundboardStore(
         AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = FILE_NAME)
     }
 
+    /** Total bytes currently occupied by all persisted gesture soundboard files. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        AccountGridStorageHelper.collectAccountDirs(rootDir).sumOf { it.bytes }
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account soundboard files first and protecting [activeAccountScope] until inactive
+     * scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val result = synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDir),
+                allowProtectedFallback = true,
+            )
+        }
+        if (result.filesRemoved > 0) {
+            _revision.value += 1L
+        }
+        return result
+    }
+
     private fun mutate(
         accountScope: String,
         transform: (GestureSoundboardState) -> GestureSoundboardState,
@@ -465,6 +501,12 @@ class GestureSoundboardStore(
             if (legacyDir != dir && legacyDir.exists()) {
                 val _ = legacyDir.deleteRecursively()
             }
+            val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                rootDir = rootDir,
+                maxTotalBytes = effectiveMaxTotalBytes,
+                protectedDir = dir,
+                allowProtectedEviction = false,
+            )
         }
         _revision.value += 1L
     }
@@ -479,6 +521,7 @@ class GestureSoundboardStore(
 
     companion object {
         const val FILE_NAME: String = "gesture_soundboard.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 1L * 1024L * 1024L
         const val DEFAULT_MAX_FAVORITES: Int = 64
         const val DEFAULT_MAX_PACKS: Int = 16
         const val DEFAULT_MAX_GESTURES_PER_PACK: Int = 64

@@ -113,6 +113,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/provision_physical_device_lab.sh"
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/merge_strings_xml.py"
     "tools/ci/merge_verification_metadata_xml.py"
@@ -2025,6 +2026,7 @@ sensitive_policy_path = File.join(repo_root, ".github", "sensitive-paths.json")
 codeowners_path = File.join(repo_root, ".github", "CODEOWNERS")
 owner_re = /\A@[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?\z/
 expected_codeowners = {}
+expected_unowned_codeowners = {}
 
 if !File.exist?(sensitive_policy_path)
   errors << "sensitive-paths.json: required file .github/sensitive-paths.json is missing"
@@ -2093,6 +2095,27 @@ else
             end
           end
         end
+        if cfg.key?("exclude_paths")
+          exclude_paths = cfg["exclude_paths"]
+          if !exclude_paths.is_a?(Array)
+            errors << "sensitive-paths.json: category #{cat_name.inspect} exclude_paths must be an array of path strings"
+          else
+            seen_excludes_in_cat = {}
+            exclude_paths.each do |ep|
+              if !ep.is_a?(String) || ep.strip.empty? || ep != ep.strip || ep.start_with?("/") || ep.match?(/\s/)
+                errors << "sensitive-paths.json: category #{cat_name.inspect} has invalid exclude_paths pattern #{ep.inspect}"
+                next
+              end
+              if seen_excludes_in_cat[ep]
+                errors << "sensitive-paths.json: category #{cat_name.inspect} has duplicate exclude_paths pattern #{ep.inspect}"
+                next
+              end
+              seen_excludes_in_cat[ep] = true
+              co_pattern = ep.start_with?("**/") ? ep : "/#{ep}"
+              expected_unowned_codeowners[co_pattern] = true
+            end
+          end
+        end
       end
 
       sec_paths = categories.dig("security", "paths")
@@ -2140,23 +2163,33 @@ if !File.exist?(codeowners_path)
   errors << "CODEOWNERS: required file .github/CODEOWNERS is missing"
 else
   actual_codeowners = {}
+  actual_unowned_codeowners = {}
+  seen_unowned_codeowner = false
   File.readlines(codeowners_path, chomp: true, encoding: "UTF-8").each_with_index do |raw_line, idx|
     line_no = idx + 1
     stripped = raw_line.strip
     next if stripped.empty? || stripped.start_with?("#")
 
     tokens = stripped.split(/\s+/)
-    if tokens.length < 2
-      errors << "CODEOWNERS:#{line_no}: entry must specify a path pattern and at least one @owner (got #{stripped.inspect})"
+    pattern = tokens[0]
+    if tokens.length == 1
+      seen_unowned_codeowner = true
+      if actual_codeowners.key?(pattern) || actual_unowned_codeowners.key?(pattern)
+        errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
+      else
+        actual_unowned_codeowners[pattern] = true
+      end
       next
     end
-    pattern = tokens[0]
+    if seen_unowned_codeowner
+      errors << "CODEOWNERS:#{line_no}: owned pattern #{pattern.inspect} must not appear after ownerless exclusion override(s)"
+    end
     owners = tokens[1..]
     invalid_owners = owners.reject { |o| o.match?(owner_re) }
     unless invalid_owners.empty?
       errors << "CODEOWNERS:#{line_no}: invalid owner handle(s) #{invalid_owners.inspect} for pattern #{pattern.inspect}"
     end
-    if actual_codeowners.key?(pattern)
+    if actual_codeowners.key?(pattern) || actual_unowned_codeowners.key?(pattern)
       errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
     else
       actual_codeowners[pattern] = owners
@@ -2174,6 +2207,16 @@ else
     actual_codeowners.each_key do |pattern|
       unless expected_codeowners.key?(pattern)
         errors << "CODEOWNERS: unexpected pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
+      end
+    end
+    expected_unowned_codeowners.each_key do |pattern|
+      unless actual_unowned_codeowners.key?(pattern)
+        errors << "CODEOWNERS: missing ownerless exclusion pattern #{pattern.inspect} required by .github/sensitive-paths.json"
+      end
+    end
+    actual_unowned_codeowners.each_key do |pattern|
+      unless expected_unowned_codeowners.key?(pattern)
+        errors << "CODEOWNERS: unexpected ownerless pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
       end
     end
   end
@@ -4864,6 +4907,29 @@ unless ruleset_only
             check_pdl_no_secrets.call(job, "job #{job_id_s}", expected_build_jobs.key?(job_id_s))
 
             if expected_build_jobs.key?(job_id_s)
+              raw_build_needs = job["needs"]
+              build_needs_list = case raw_build_needs
+                                 when Array then raw_build_needs.map(&:to_s)
+                                 when String then [raw_build_needs]
+                                 else []
+                                 end
+              unless build_needs_list.include?(expected_preflight_job)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must declare needs including #{expected_preflight_job} (got #{raw_build_needs.inspect})"
+              end
+
+              build_if = job["if"].to_s.strip
+              unless build_if.include?("needs.ftl-preflight.outputs.ftl_configured == 'true'")
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must gate scheduled runs on needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+              end
+              if build_if.match?(/needs\.ftl-preflight\.outputs\.ftl_configured\s*==\s*'true'[^&]*\|\|[^&]*(?:github\.event_name\s*==\s*'schedule'|github\.event_name\s*!=\s*'workflow_dispatch')/) ||
+                 build_if.match?(/(?:github\.event_name\s*==\s*'schedule'|github\.event_name\s*!=\s*'workflow_dispatch')[^&]*\|\|[^&]*needs\.ftl-preflight\.outputs\.ftl_configured\s*==\s*'true'/)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must not allow schedule runs to bypass needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+              end
+              if build_if.include?("inputs.build_only_if_unconfigured") &&
+                 !build_if.match?(/github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*inputs\.build_only_if_unconfigured\s*==\s*true/)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build_only_if_unconfigured bypass must be strictly scoped to github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true (got #{job["if"].inspect})"
+              end
+
               expected_abi_flag = expected_build_jobs[job_id_s]
               build_scripts = job_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
               unless build_scripts.include?(expected_abi_flag) && build_scripts.include?("--dependency-verification=strict")
@@ -5485,6 +5551,30 @@ for category, patterns in policy.items():
                 f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark {sample!r} sensitive for pattern {pattern!r} ({category})."
             )
 
+exclude_pattern_count = 0
+for category, exclude_patterns in policy.exclude_paths.items():
+    for pattern in exclude_patterns:
+        exclude_pattern_count += 1
+        sample = sample_path_for_pattern(pattern)
+        if not sensitive_paths.path_matches_pattern(sample, pattern):
+            errors.append(
+                f"check_repo_guardrails error: sensitive_paths.path_matches_pattern failed for exclude sample {sample!r} (pattern {pattern!r} in {category!r})."
+            )
+            continue
+        if audit_open_prs.is_protected_path(sample, repo_root=repo_root, policy_path=policy_file):
+            errors.append(
+                f"check_repo_guardrails error: audit_open_prs.is_protected_path unexpectedly protected excluded sample {sample!r} (pattern {pattern!r} in {category!r})."
+            )
+        classification = detect_ci_changes.classify_sensitive_paths(
+            [sample],
+            repo_root=str(repo_root),
+            policy_path=policy_file,
+        )
+        if classification["sensitive"]:
+            errors.append(
+                f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths unexpectedly marked excluded sample {sample!r} sensitive (pattern {pattern!r} in {category!r})."
+            )
+
 security_patterns = policy.get("security", [])
 skip_dirs = {".git", ".gradle", "build", ".idea"}
 gradle_scripts: list[str] = []
@@ -5527,6 +5617,20 @@ for script_path in gradle_scripts:
         errors.append(
             f"check_repo_guardrails error: .github/sensitive-paths.json: security category must protect Gradle script {script_path!r} (add it to categories.security.paths and .github/CODEOWNERS)."
         )
+        continue
+    if not audit_open_prs.is_protected_path(script_path, repo_root=repo_root, policy_path=policy_file):
+        errors.append(
+            f"check_repo_guardrails error: audit_open_prs.is_protected_path did not protect Gradle script {script_path!r}."
+        )
+    classification = detect_ci_changes.classify_sensitive_paths(
+        [script_path],
+        repo_root=str(repo_root),
+        policy_path=policy_file,
+    )
+    if not classification["sensitive"] or "security" not in classification["sensitive_categories"]:
+        errors.append(
+            f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark Gradle script {script_path!r} sensitive under security."
+        )
 
 if errors:
     for err in errors:
@@ -5534,7 +5638,7 @@ if errors:
     sys.exit(1)
 
 print(
-    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
+    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) and {exclude_pattern_count} exclusion pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
 )
 ' "$REPO_ROOT"
 

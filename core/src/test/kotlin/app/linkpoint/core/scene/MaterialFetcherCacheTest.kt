@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.liveIoTestScope
@@ -19,11 +20,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.file.Files
 import java.util.UUID
 
 class MaterialFetcherCacheTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeMaterialHttp(private val payloadForId: (UUID) -> ByteArray) : Http {
         var requestCount = 0
