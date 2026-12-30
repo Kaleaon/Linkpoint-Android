@@ -41,6 +41,7 @@ import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -2706,6 +2707,75 @@ class SceneDiagnosticsTest {
         assertEquals(0.5f, pipeline.ramHitRate!!, 1e-4f)
         assertEquals(0.5f, pipeline.diskHitRate!!, 1e-4f)
         assertEquals(0.75f, pipeline.overallCacheHitRate!!, 1e-4f)
+    }
+
+    @Test(timeout = 10_000L)
+    fun `pipeline telemetry exports GLES PBO counters in JSON and Markdown and clamps negatives`() {
+        fun snapshotWith(pipeline: RenderPipelineTelemetry): SceneDiagnosticsSnapshot = SceneDiagnosticsSnapshot(
+            regionName = "PboRegion",
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(128f, 130f, 25f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128f,
+            waterHeight = 20f,
+            drawnCount = 4,
+            inSightTotalCount = 4,
+            regionObjectCount = 4,
+            avatarsCount = 1,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            pipelineTelemetry = pipeline,
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val activeSnap = snapshotWith(
+            RenderPipelineTelemetry(
+                backendLabel = "OpenGL ES 3.0",
+                pboStagingBytes = 1_572_864L,
+                pboUploadCount = 48L,
+                pboCpuFallbackCount = 2L,
+            ),
+        )
+        val activeRoot = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(activeSnap, prettyPrint = false)).jsonObject
+        val activePipeline = activeRoot["pipeline"]!!.jsonObject
+        assertEquals(1_572_864L, activePipeline["pboStagingBytes"]!!.jsonPrimitive.long)
+        assertEquals(48L, activePipeline["pboUploadCount"]!!.jsonPrimitive.long)
+        assertEquals(2L, activePipeline["pboCpuFallbackCount"]!!.jsonPrimitive.long)
+
+        val activeMarkdown = SceneDiagnosticsFormatter.toMarkdown(activeSnap)
+        assertTrue(
+            "Expected Markdown to include GLES PBO Staging line, got:\n$activeMarkdown",
+            activeMarkdown.contains("- **GLES PBO Staging:** stagingBytes=`1572864`, uploads=`48`, cpuFallbacks=`2`"),
+        )
+
+        val negativeSnap = snapshotWith(
+            RenderPipelineTelemetry(
+                backendLabel = "OpenGL ES 3.0",
+                pboStagingBytes = -1024L,
+                pboUploadCount = -5L,
+                pboCpuFallbackCount = -1L,
+            ),
+        )
+        val clampedRoot = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(negativeSnap, prettyPrint = false)).jsonObject
+        val clampedPipeline = clampedRoot["pipeline"]!!.jsonObject
+        assertEquals(0L, clampedPipeline["pboStagingBytes"]!!.jsonPrimitive.long)
+        assertEquals(0L, clampedPipeline["pboUploadCount"]!!.jsonPrimitive.long)
+        assertEquals(0L, clampedPipeline["pboCpuFallbackCount"]!!.jsonPrimitive.long)
+
+        val clampedMarkdown = SceneDiagnosticsFormatter.toMarkdown(negativeSnap)
+        assertTrue(
+            "Expected negative PBO counters to clamp to 0 in Markdown, got:\n$clampedMarkdown",
+            clampedMarkdown.contains("- **GLES PBO Staging:** stagingBytes=`0`, uploads=`0`, cpuFallbacks=`0`"),
+        )
     }
 
     @Test

@@ -304,6 +304,9 @@ internal class GlesPostPassTelemetrySnapshot {
         skipFrameSpuriousCount: Long = 0L,
         skipFrameDisplayStuffedCount: Long = 0L,
         skipFrameReclaimMemoryCount: Long = 0L,
+        pboStagingBytes: Long = 0L,
+        pboUploadCount: Long = 0L,
+        pboCpuFallbackCount: Long = 0L,
     ): RenderPipelineTelemetry = RenderPipelineTelemetry(
         backendLabel = if (isEs3) "OpenGL ES 3.0" else "OpenGL ES 2.0",
         postProcessingEnabled = postProcessingEnabled,
@@ -326,6 +329,9 @@ internal class GlesPostPassTelemetrySnapshot {
         skipFrameSpuriousCount = skipFrameSpuriousCount.coerceAtLeast(0L),
         skipFrameDisplayStuffedCount = skipFrameDisplayStuffedCount.coerceAtLeast(0L),
         skipFrameReclaimMemoryCount = skipFrameReclaimMemoryCount.coerceAtLeast(0L),
+        pboStagingBytes = pboStagingBytes.coerceAtLeast(0L),
+        pboUploadCount = pboUploadCount.coerceAtLeast(0L),
+        pboCpuFallbackCount = pboCpuFallbackCount.coerceAtLeast(0L),
     )
 
     companion object {

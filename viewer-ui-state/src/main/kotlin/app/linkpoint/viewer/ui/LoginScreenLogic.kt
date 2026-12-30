@@ -276,21 +276,34 @@ object LoginStartSelectorLogic {
     ): String {
         if (customStartMode) {
             return selectedDest?.toDisplayLabel()
-                ?: context?.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_START_CUSTOM_PLACEHOLDER))
-                ?: "Custom region or SLurl"
+                ?: resolveHostString(context, ViewerHostStringKey.SHELL_LOGIN_START_CUSTOM_PLACEHOLDER)
         }
-        if (start == "home") return context?.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_HOME)) ?: "Home"
+        if (start == "home") return resolveHostString(context, ViewerHostStringKey.SHELL_LOGIN_HOME)
         if (start.startsWith("uri:", ignoreCase = true)) {
             if (!selectedFavoriteName.isNullOrBlank()) return selectedFavoriteName
             matchFavorite(start, favorites)?.let { return it.title }
             matchRecent(start, recents)?.let { return it.subtitle }
             selectedDest?.let { return it.toDisplayLabel() }
-            return "Region: " + start.removePrefix("uri:").replace("&", " ")
+            val regionLabel = start.removePrefix("uri:").replace("&", " ")
+            return if (context != null) {
+                ViewerResourceBridge.getStringByName(
+                    context = context,
+                    name = "shell_login_start_region_prefix",
+                    fallbackText = "Region: %1\$s",
+                    regionLabel,
+                )
+            } else {
+                "Region: $regionLabel"
+            }
         }
         return selectedDest?.toDisplayLabel()
-            ?: context?.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_LOGIN_LAST_LOCATION))
-            ?: "Last location"
+            ?: resolveHostString(context, ViewerHostStringKey.SHELL_LOGIN_LAST_LOCATION)
     }
+
+    private fun resolveHostString(
+        context: android.content.Context?,
+        key: ViewerHostStringKey,
+    ): String = context?.let { ViewerResourceBridge.getString(it, key) } ?: key.fallbackText
 }
 
 data class LoginSavedAccountFormState(

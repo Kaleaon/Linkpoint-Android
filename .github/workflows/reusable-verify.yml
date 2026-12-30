@@ -45,27 +45,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      code: ${{ steps.changes.outputs.code }}
-      ci_helpers: ${{ steps.changes.outputs.ci_helpers }}
-      firestore_rules: ${{ steps.changes.outputs.firestore_rules }}
-      spotless: ${{ steps.changes.outputs.spotless }}
-      spotless_full: ${{ steps.changes.outputs.spotless_full }}
-      android_spotless: ${{ steps.changes.outputs.android_spotless }}
-      core: ${{ steps.changes.outputs.core }}
-      mockgrid: ${{ steps.changes.outputs.mockgrid }}
-      jvm_gradle: ${{ steps.changes.outputs.jvm_gradle }}
-      jvm_tests: ${{ steps.changes.outputs.jvm_tests }}
-      app: ${{ steps.changes.outputs.app }}
-      wear: ${{ steps.changes.outputs.wear }}
-      filament_matc: ${{ steps.changes.outputs.filament_matc }}
-      app_build: ${{ steps.changes.outputs.app_build }}
-      app_instrumentation: ${{ steps.changes.outputs.app_instrumentation }}
-      import_build: ${{ steps.changes.outputs.import_build }}
-      benchmarks: ${{ steps.changes.outputs.benchmarks }}
-      sensitive: ${{ steps.changes.outputs.sensitive }}
-      sensitive_categories: ${{ steps.changes.outputs.sensitive_categories }}
-      automerge_eligible: ${{ steps.changes.outputs.automerge_eligible }}
+      duplicate_pr: ${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}
+      code: ${{ steps.changes.outputs.code || 'false' }}
+      ci_helpers: ${{ steps.changes.outputs.ci_helpers || 'false' }}
+      firestore_rules: ${{ steps.changes.outputs.firestore_rules || 'false' }}
+      spotless: ${{ steps.changes.outputs.spotless || 'false' }}
+      spotless_full: ${{ steps.changes.outputs.spotless_full || 'false' }}
+      android_spotless: ${{ steps.changes.outputs.android_spotless || 'false' }}
+      core: ${{ steps.changes.outputs.core || 'false' }}
+      mockgrid: ${{ steps.changes.outputs.mockgrid || 'false' }}
+      jvm_gradle: ${{ steps.changes.outputs.jvm_gradle || 'false' }}
+      jvm_tests: ${{ steps.changes.outputs.jvm_tests || 'false' }}
+      app: ${{ steps.changes.outputs.app || 'false' }}
+      wear: ${{ steps.changes.outputs.wear || 'false' }}
+      filament_matc: ${{ steps.changes.outputs.filament_matc || 'false' }}
+      app_build: ${{ steps.changes.outputs.app_build || 'false' }}
+      app_instrumentation: ${{ steps.changes.outputs.app_instrumentation || 'false' }}
+      import_build: ${{ steps.changes.outputs.import_build || 'false' }}
+      benchmarks: ${{ steps.changes.outputs.benchmarks || 'false' }}
+      sensitive: ${{ steps.changes.outputs.sensitive || 'false' }}
+      sensitive_categories: ${{ steps.changes.outputs.sensitive_categories || '' }}
+      automerge_eligible: ${{ steps.changes.outputs.automerge_eligible || 'false' }}
     steps:
+      - name: Fail closed on duplicate-pr label
+        id: duplicate-guard
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')
+        run: |
+          if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            echo "duplicate_pr=true" >> "${GITHUB_OUTPUT}"
+          fi
+          echo "::error::Verify Gate failed closed because this pull request carries the 'duplicate-pr' label. Remove 'duplicate-pr' after closing the canonical PR to re-run verification."
+          exit 1
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -3547,6 +3558,7 @@ jobs:
     steps:
       - name: Verify reusable-verify workflow outcome
         env:
+          DUPLICATE_PR: ${{ needs.detect-changes.outputs.duplicate_pr }}
           DETECT_CHANGES_RESULT: ${{ needs.detect-changes.result }}
           REPO_GUARDRAILS_RESULT: ${{ needs.repo-guardrails.result }}
           RUN_CI_HELPER_TESTS: ${{ needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
@@ -3605,6 +3617,11 @@ jobs:
           echo "wear-test-and-lint: expected=${RUN_WEAR_TEST_LINT} result=${WEAR_TEST_LINT_RESULT}"
           echo "import-build-compile: expected=${RUN_IMPORT_BUILD} result=${IMPORT_BUILD_RESULT}"
           echo "benchmarks: expected=${RUN_BENCHMARKS} result=${BENCHMARKS_RESULT}"
+
+          if [ "${DUPLICATE_PR:-false}" = "true" ]; then
+            echo "::error::Verify Gate failed closed because this pull request carries the 'duplicate-pr' label. Remove 'duplicate-pr' after closing the canonical PR to re-run verification." >&2
+            exit 1
+          fi
 
           if [ "${DETECT_CHANGES_RESULT}" != "success" ]; then
             echo "Detect Changes job did not succeed (${DETECT_CHANGES_RESULT})." >&2
