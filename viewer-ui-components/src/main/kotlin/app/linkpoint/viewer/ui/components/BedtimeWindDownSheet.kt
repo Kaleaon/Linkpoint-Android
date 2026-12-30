@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +46,7 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.SleepTimerFadeCurve
 import app.linkpoint.viewer.audio.SleepTimerPostFadeAction
 import app.linkpoint.viewer.audio.SleepTimerState
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -57,7 +57,6 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerHostStringKey
 
 /** Standard duration preset pills shown in [BedtimeWindDownSheet]. */
 val BEDTIME_TIMER_PRESET_MINUTES: List<Int> = listOf(15, 30, 45, 60)
@@ -74,6 +73,7 @@ fun SleepTimerChip(
     minTouchTarget: Dp = LocalLinkpointLook.current.densityTokens.minTouchTarget,
     borderWidth: Dp = resolveShellRuleWidth(LocalLinkpointLayout.current.borderWidth),
     compactInactive: Boolean = true,
+    playInteractionSound: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -113,7 +113,7 @@ fun SleepTimerChip(
         border = resolvedBorder,
         useDefaultBorder = resolvedBorder != null,
         interactionSource = interactionSource,
-        playInteractionSound = true,
+        playInteractionSound = playInteractionSound,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Row(
@@ -212,7 +212,6 @@ fun BedtimeWindDownSheetContent(
     val ruleWidth = resolveShellRuleWidth(layout.borderWidth)
     val minTouchTarget = look.densityTokens.minTouchTarget.coerceAtLeast(48.dp)
     val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
 
     val selectedFadeSeconds = audioSettings.effectiveSleepTimerFadeSeconds
     val selectedAction = if (sleepTimerState.isActive) {
@@ -241,7 +240,9 @@ fun BedtimeWindDownSheetContent(
 
         sleepTimerState.isFading -> viewerStringResource("bedtime_wind_down_fading_now", "remaining · Fading out…")
 
-        sleepTimerState.minutesUntilFade > 0 -> viewerStringResource("bedtime_wind_down_fading_in_minutes", "remaining · Fading in %1\$dm",
+        sleepTimerState.minutesUntilFade > 0 -> viewerStringResource(
+            "bedtime_wind_down_fading_in_minutes",
+            "remaining · Fading in %1\$dm",
             sleepTimerState.minutesUntilFade,
         )
 
@@ -451,8 +452,6 @@ fun BedtimeWindDownSheetContent(
                         isSelected = selectedAction == SleepTimerPostFadeAction.PAUSE_STREAM,
                         minTouchTarget = minTouchTarget,
                         onSelect = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onPostFadeActionChange(SleepTimerPostFadeAction.PAUSE_STREAM)
                         },
                         modifier = Modifier.testTag("bedtime_action_pause"),
@@ -463,8 +462,6 @@ fun BedtimeWindDownSheetContent(
                         isSelected = selectedAction == SleepTimerPostFadeAction.PAUSE_AND_AWAY,
                         minTouchTarget = minTouchTarget,
                         onSelect = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onPostFadeActionChange(SleepTimerPostFadeAction.PAUSE_AND_AWAY)
                         },
                         modifier = Modifier.testTag("bedtime_action_away"),
@@ -475,8 +472,6 @@ fun BedtimeWindDownSheetContent(
                         isSelected = selectedAction == SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT,
                         minTouchTarget = minTouchTarget,
                         onSelect = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                             onPostFadeActionChange(SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT)
                         },
                         modifier = Modifier.testTag("bedtime_action_disconnect"),
@@ -513,7 +508,9 @@ fun BedtimeWindDownSheetContent(
                     )
                     Text(
                         text = if (sleepTimerState.isActive) {
-                            viewerStringResource("bedtime_wind_down_notification_preview_active", "Sleep timer · %1\$s",
+                            viewerStringResource(
+                                "bedtime_wind_down_notification_preview_active",
+                                "Sleep timer · %1\$s",
                                 sleepTimerState.formattedRemaining,
                             )
                         } else {
@@ -648,16 +645,18 @@ private fun BedtimeActionRadioRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = minTouchTarget.coerceAtLeast(52.dp))
             .background(rowBg)
-            .audioClickable(
+            .audioSelectable(
+                selected = isSelected,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 enabled = true,
                 role = Role.RadioButton,
-                sound = null,
+                sound = UiInteractionSound.SELECTION_TICK,
+                suppressWhenSelected = true,
+                hapticEffect = HapticEffect.CHIP_TAP,
                 onClick = onSelect,
             )
             .semantics(mergeDescendants = true) {
-                selected = isSelected
                 stateDescription = label
             }
             .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding),
