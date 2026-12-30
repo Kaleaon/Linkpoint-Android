@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -318,7 +319,12 @@ internal fun LslExperienceBindingStrip(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     var dropdownExpanded by remember { mutableStateOf(false) }
 
-    AnimatedVisibility(visible = state.capabilitiesAvailable && state.stripExpanded) {
+    val motion = rememberEffectiveLinkpointMotion()
+    AnimatedVisibility(
+        visible = state.capabilitiesAvailable && state.stripExpanded,
+        enter = motion.expandEnterTransition(),
+        exit = motion.shrinkExitTransition(),
+    ) {
         Column(
             modifier = modifier
                 .fillMaxWidth()

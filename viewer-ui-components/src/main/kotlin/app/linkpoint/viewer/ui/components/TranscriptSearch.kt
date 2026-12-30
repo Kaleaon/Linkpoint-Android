@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -520,10 +516,11 @@ fun InlineTranscriptSearchBar(
         }
     }
 
+    val motion = rememberEffectiveLinkpointMotion()
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
+        enter = motion.expandEnterTransition(),
+        exit = motion.shrinkExitTransition(),
         modifier = modifier,
     ) {
         val currentQuery = rememberUpdatedState(query)

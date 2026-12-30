@@ -109,9 +109,9 @@ import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.retroInputWell
@@ -156,7 +156,7 @@ fun WorldChatBar(
     val context = LocalContext.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
-    val reducedMotion = rememberReducedMotionEnabled()
+    val motion = rememberEffectiveLinkpointMotion()
     val highContrast = rememberHighContrastEnabled()
 
     val allChat by host.session.chat.collectAsStateWithLifecycle()
@@ -592,8 +592,8 @@ fun WorldChatBar(
         }
         // Auto-fading nearby local chat overlay strip above the collapsed 3D chat bar.
         // Never attaches a live region; TalkBack relies exclusively on world_chat_live_region.
-        val overlayEnter = resolveNearbyChatOverlayEnterTransition(reducedMotion)
-        val overlayExit = resolveNearbyChatOverlayExitTransition(reducedMotion)
+        val overlayEnter = resolveNearbyChatOverlayEnterTransition(motion)
+        val overlayExit = resolveNearbyChatOverlayExitTransition(motion)
         AnimatedVisibility(
             visible = shouldShowNearbyChatOverlay(
                 showFeed = showFeed,
@@ -695,7 +695,11 @@ fun WorldChatBar(
                 )
             }
 
-            AnimatedVisibility(visible = roleplayStripExpanded) {
+            AnimatedVisibility(
+                visible = roleplayStripExpanded,
+                enter = motion.expandEnterTransition(),
+                exit = motion.shrinkExitTransition(),
+            ) {
                 RoleplayChatStrip(
                     host = host,
                     onOpenPersonaStudio = {

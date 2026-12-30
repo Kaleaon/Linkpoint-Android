@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolvePipBoyRadarRingColors
@@ -172,8 +173,8 @@ internal fun RadarPlotPanel(
         } else {
             stringResource(R.string.radar_nearest_none)
         }
-        val reducedMotion = rememberReducedMotionEnabled()
-        val pulseMotionActive = decorativeMotionAllowed && !reducedMotion
+        val motion = rememberEffectiveLinkpointMotion()
+        val pulseMotionActive = decorativeMotionAllowed && !motion.isMotionCollapsed
         val pulseScaleState: State<Float>?
         val pulseAlphaState: State<Float>?
         if (pulseMotionActive) {
@@ -629,8 +630,8 @@ internal fun RadarScope(
     } else {
         stringResource(R.string.radar_nearest_none)
     }
-    val reducedMotion = rememberReducedMotionEnabled()
-    val pulseMotionActive = decorativeMotionAllowed && !reducedMotion
+    val motion = rememberEffectiveLinkpointMotion()
+    val pulseMotionActive = decorativeMotionAllowed && !motion.isMotionCollapsed
     val pulseScaleState: State<Float>?
     val pulseAlphaState: State<Float>?
     if (pulseMotionActive) {

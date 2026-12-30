@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
@@ -827,7 +828,12 @@ internal fun TransactionsInsightsSection(
                 )
             }
 
-            AnimatedVisibility(visible = expanded) {
+            val motion = rememberEffectiveLinkpointMotion()
+            AnimatedVisibility(
+                visible = expanded,
+                enter = motion.expandEnterTransition(),
+                exit = motion.shrinkExitTransition(),
+            ) {
                 val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 Column(
                     modifier = Modifier

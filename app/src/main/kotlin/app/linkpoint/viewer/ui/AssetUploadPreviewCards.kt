@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.UUID
 
@@ -390,7 +391,12 @@ internal fun ColladaToGltfPipelineCard(
                             },
                         )
                     }
-                    AnimatedVisibility(visible = showGltfJson) {
+                    val motion = rememberEffectiveLinkpointMotion()
+                    AnimatedVisibility(
+                        visible = showGltfJson,
+                        enter = motion.expandEnterTransition(),
+                        exit = motion.shrinkExitTransition(),
+                    ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = cs.surfaceContainerLowest,

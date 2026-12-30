@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -57,6 +53,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -241,6 +238,7 @@ fun AppearanceLayoutPackSection(
         else -> null
     }
 
+    val motion = rememberEffectiveLinkpointMotion()
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(viewerStringResource("settings_appearance_layout_pack_title", "Layout Pack (%1\$d)", LayoutPacks.ALL.size))
         Text(
@@ -250,8 +248,8 @@ fun AppearanceLayoutPackSection(
         )
         AnimatedVisibility(
             visible = isPipBoy && onToggleCrtEffects != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandEnterTransition(),
+            exit = motion.shrinkExitTransition(),
         ) {
             if (onToggleCrtEffects != null) {
                 ThemedSurface(
@@ -289,8 +287,8 @@ fun AppearanceLayoutPackSection(
         }
         AnimatedVisibility(
             visible = supportsGlass && onToggleGlassEffects != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandEnterTransition(),
+            exit = motion.shrinkExitTransition(),
         ) {
             if (onToggleGlassEffects != null) {
                 ThemedSurface(
@@ -616,10 +614,11 @@ fun AppearanceColourPackSection(
                             )
                         }
 
+                        val groupMotion = rememberEffectiveLinkpointMotion()
                         AnimatedVisibility(
                             visible = isExpanded,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically(),
+                            enter = groupMotion.expandEnterTransition(),
+                            exit = groupMotion.shrinkExitTransition(),
                         ) {
                             Column(
                                 modifier = Modifier

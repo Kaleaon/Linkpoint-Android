@@ -3,9 +3,7 @@ package app.linkpoint.viewer.ui
 import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -88,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -728,7 +727,13 @@ private fun ShoulderButtonHotspot(
         isBound -> cs.surfaceContainerHighest
         else -> cs.surfaceContainer
     }
-    val container by animateColorAsState(targetContainer, spring(stiffness = Spring.StiffnessMediumLow), label = "shoulder_bg")
+    val motion = rememberEffectiveLinkpointMotion()
+    val animatedContainer by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = motion.pressSpec(),
+        label = "shoulder_bg",
+    )
+    val container = if (motion.isMotionCollapsed) targetContainer else animatedContainer
     val contentColor = when {
         pressed -> cs.onPrimary
         selected -> cs.onSecondaryContainer
@@ -996,16 +1001,19 @@ private fun PadNodeButton(
     val isBound = boundAction != null
     val shortAction = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
 
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            pressed -> cs.primary
-            selected -> cs.secondaryContainer
-            isBound -> cs.surfaceContainerHighest
-            else -> cs.surface
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+    val motion = rememberEffectiveLinkpointMotion()
+    val targetBgColor = when {
+        pressed -> cs.primary
+        selected -> cs.secondaryContainer
+        isBound -> cs.surfaceContainerHighest
+        else -> cs.surface
+    }
+    val animatedBgColor by animateColorAsState(
+        targetValue = targetBgColor,
+        animationSpec = motion.pressSpec(),
         label = "pad_node_bg_${spec.keyCode}",
     )
+    val bgColor = if (motion.isMotionCollapsed) targetBgColor else animatedBgColor
     val glyphColor = when {
         pressed -> cs.onPrimary
         selected -> cs.onSecondaryContainer
@@ -1120,8 +1128,21 @@ private fun AnalogStickCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val animX by animateFloatAsState(axisX.coerceIn(-1f, 1f), spring(stiffness = Spring.StiffnessMedium), label = "sx")
-    val animY by animateFloatAsState(axisY.coerceIn(-1f, 1f), spring(stiffness = Spring.StiffnessMedium), label = "sy")
+    val motion = rememberEffectiveLinkpointMotion()
+    val clampedX = axisX.coerceIn(-1f, 1f)
+    val clampedY = axisY.coerceIn(-1f, 1f)
+    val animatedX by animateFloatAsState(
+        targetValue = clampedX,
+        animationSpec = motion.pressSpec(),
+        label = "sx",
+    )
+    val animatedY by animateFloatAsState(
+        targetValue = clampedY,
+        animationSpec = motion.pressSpec(),
+        label = "sy",
+    )
+    val animX = if (motion.isMotionCollapsed) clampedX else animatedX
+    val animY = if (motion.isMotionCollapsed) clampedY else animatedY
     val stickActive = abs(axisX) > 0.04f || abs(axisY) > 0.04f
 
     ThemedSurface(

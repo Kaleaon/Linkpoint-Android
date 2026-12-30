@@ -43,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
@@ -423,7 +424,12 @@ fun OfflineLslScriptEditorModal(
                 }
             }
 
-            AnimatedVisibility(visible = showSearchBar) {
+            val motion = rememberEffectiveLinkpointMotion()
+            AnimatedVisibility(
+                visible = showSearchBar,
+                enter = motion.expandEnterTransition(),
+                exit = motion.shrinkExitTransition(),
+            ) {
                 OfflineScriptSearchBar(
                     readOnly = readOnly,
                     searchQuery = searchQuery,

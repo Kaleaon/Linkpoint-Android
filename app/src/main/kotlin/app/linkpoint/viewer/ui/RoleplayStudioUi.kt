@@ -95,6 +95,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -295,7 +296,12 @@ internal fun RoleplayChatStrip(
             }
         }
 
-        AnimatedVisibility(visible = diceTrayExpanded) {
+        val motion = rememberEffectiveLinkpointMotion()
+        AnimatedVisibility(
+            visible = diceTrayExpanded,
+            enter = motion.expandEnterTransition(),
+            exit = motion.shrinkExitTransition(),
+        ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
                 shape = LocalLinkpointLook.current.cardShape,
