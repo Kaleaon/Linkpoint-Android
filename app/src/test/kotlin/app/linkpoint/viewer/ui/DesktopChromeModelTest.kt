@@ -25,6 +25,7 @@ import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.DesktopAccentBand
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -4214,5 +4215,62 @@ class DesktopChromeModelTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun shouldShowDesktopMenuUnreadTrigger_excludesStartButtonPacksAndNonPositiveCounts() {
+        val startButtonPacks = setOf(NavChrome.WIN95_CLASSIC, NavChrome.FRUTIGER_AERO)
+        val enabledPacks = NavChrome.entries.filter {
+            shouldShowDesktopMenuUnreadTrigger(navChrome = it, moreBadgeCount = 3)
+        }
+        assertEquals(NavChrome.entries.size - startButtonPacks.size, enabledPacks.size)
+        for (pack in startButtonPacks) {
+            assertFalse("$pack must not duplicate start button badge", shouldShowDesktopMenuUnreadTrigger(pack, 3))
+        }
+        for (pack in NavChrome.entries) {
+            assertFalse("$pack must hide trigger at 0", shouldShowDesktopMenuUnreadTrigger(pack, 0))
+            assertFalse("$pack must hide trigger at negative count", shouldShowDesktopMenuUnreadTrigger(pack, -1))
+        }
+    }
+
+    @Test
+    fun resolveDesktopMenuTelemetryLayout_preservesUnreadTriggerByCompactingTelemetryFirst() {
+        val wide = resolveDesktopMenuTelemetryLayout(
+            menuBarWidth = 1024.dp,
+            fontScale = 1.0f,
+            hasUnreadTrigger = true,
+        )
+        assertTrue(wide.showUnreadTrigger)
+        assertTrue("Region should narrow when unread trigger reserves width", wide.regionMaxWidth < 180.dp)
+        assertFalse("Stargate readout should collapse first when unread trigger is present", wide.stargate.showReadout)
+
+        val compact = resolveDesktopMenuTelemetryLayout(
+            menuBarWidth = 640.dp,
+            fontScale = 1.0f,
+            hasUnreadTrigger = true,
+        )
+        assertTrue(compact.showUnreadTrigger)
+        assertFalse("FPS should collapse at 640dp when unread trigger is active", compact.showFps)
+        assertFalse("Clock should collapse at 640dp when unread trigger is active", compact.showClock)
+
+        val narrow = resolveDesktopMenuTelemetryLayout(
+            menuBarWidth = 600.dp,
+            fontScale = 1.0f,
+            hasUnreadTrigger = true,
+        )
+        assertTrue(narrow.showUnreadTrigger)
+        assertFalse("Region should collapse at 600dp when unread trigger is active", narrow.showRegion)
+        assertFalse(narrow.showFps)
+        assertFalse(narrow.showClock)
+        assertFalse(narrow.stargate.showChevronStrip)
+
+        val largeType = resolveDesktopMenuTelemetryLayout(
+            menuBarWidth = 1024.dp,
+            fontScale = 1.5f,
+            hasUnreadTrigger = true,
+        )
+        assertTrue(largeType.showUnreadTrigger)
+        assertFalse("FPS should collapse at 1024dp 1.5x when unread trigger is active", largeType.showFps)
+        assertFalse("Clock should collapse at 1024dp 1.5x when unread trigger is active", largeType.showClock)
     }
 }

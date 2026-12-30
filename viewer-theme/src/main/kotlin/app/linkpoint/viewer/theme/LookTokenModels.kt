@@ -422,6 +422,7 @@ enum class DialogFooterDividerKind {
     BRUTALIST,
     SWISS_HAIRLINE,
     ART_DECO_RULE,
+    CYBERPUNK_RULE,
 }
 
 /**

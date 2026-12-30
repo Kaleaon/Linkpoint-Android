@@ -2171,6 +2171,59 @@ class CyberpunkChromeContrastGuardrailTest {
         )
     }
 
+    @Test
+    fun cyberpunkDesktopBarAndDialogFooterRulesMeetWcagAaAcrossAll64PalettesAndHighContrast() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.CYBERPUNK
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val resolved = LookResolver.resolve(layout, cs, extra, highContrast = highContrast)
+                val modal = modalChromeTokens(
+                    pack = layout,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                )
+                val tag = "${palette.key}${if (highContrast) " [HC]" else ""}"
+
+                // DesktopMenuBar and DesktopTaskbar barContainerColor in Cyberpunk mode is cs.surfaceContainer.
+                val desktopBarColors = cyberpunkTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = cs.surfaceContainer,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag desktop bar telemetryActive vs surfaceContainer", desktopBarColors.telemetryActive, cs.surfaceContainer, chromeFloor)
+                checkContrast(failures, "$tag desktop bar telemetryIdle vs surfaceContainer", desktopBarColors.telemetryIdle, cs.surfaceContainer, chromeFloor)
+                checkContrast(failures, "$tag desktop bar tick vs surfaceContainer", desktopBarColors.tick, cs.surfaceContainer, chromeFloor)
+
+                // ThemedDialog footer rule contrasts against tokens.opaqueSurfaceRef.
+                val dialogRuleColors = cyberpunkTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = modal.opaqueSurfaceRef,
+                    highContrast = highContrast,
+                )
+                checkContrast(failures, "$tag dialog footer telemetryActive vs opaqueSurfaceRef", dialogRuleColors.telemetryActive, modal.opaqueSurfaceRef, chromeFloor)
+                checkContrast(failures, "$tag dialog footer telemetryIdle vs opaqueSurfaceRef", dialogRuleColors.telemetryIdle, modal.opaqueSurfaceRef, chromeFloor)
+                checkContrast(failures, "$tag dialog footer tick vs opaqueSurfaceRef", dialogRuleColors.tick, modal.opaqueSurfaceRef, chromeFloor)
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk desktop bar / dialog footer rule contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
     private fun checkContrast(
         failures: MutableList<String>,
         label: String,
