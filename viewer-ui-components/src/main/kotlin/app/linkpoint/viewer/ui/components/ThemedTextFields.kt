@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -287,6 +289,22 @@ const val MAC_AQUA_TEXT_FIELD_WELL_TAG = "mac_aqua_text_field_well"
 private const val MAC_AQUA_FIELD_LABEL_LAYOUT_ID = "mac_aqua_field_label"
 private const val MAC_AQUA_FIELD_WELL_LAYOUT_ID = "mac_aqua_field_well"
 private const val MAC_AQUA_FIELD_SUPPORTING_LAYOUT_ID = "mac_aqua_field_supporting"
+
+const val THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG = "themed_text_field_custom_outline"
+private val OUTLINED_TEXT_FIELD_LABEL_TOP_PADDING = 8.dp
+
+@Immutable
+data class ThemedTextFieldOutlineBorderThickness(
+    val unfocused: Dp,
+    val focused: Dp,
+)
+
+fun resolveThemedTextFieldOutlineBorderThickness(
+    look: ResolvedLook,
+): ThemedTextFieldOutlineBorderThickness = ThemedTextFieldOutlineBorderThickness(
+    unfocused = look.controlBorderWidth.coerceAtLeast(OutlinedTextFieldDefaults.UnfocusedBorderThickness),
+    focused = look.controlBorderWidth.coerceAtLeast(OutlinedTextFieldDefaults.FocusedBorderThickness),
+)
 
 @Immutable
 data class MacAquaTextFieldColors(
@@ -624,11 +642,15 @@ private fun ThemedTextFieldShell(
     val useMacAquaDecoration = !useRetroBevel &&
         !useFrostedDecoration &&
         look.usesMacAquaControls
+    val useCustomOutlineThickness = !useRetroBevel &&
+        !useFrostedDecoration &&
+        !useMacAquaDecoration &&
+        look.controlBorderWidth > OutlinedTextFieldDefaults.UnfocusedBorderThickness
     val resolvedShape = shape ?: look.inputShape
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
     val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused = if (useFrostedDecoration || useRetroBevel || useMacAquaDecoration) {
+    val isFocused = if (useFrostedDecoration || useRetroBevel || useMacAquaDecoration || useCustomOutlineThickness) {
         interactionSource.collectIsFocusedAsState().value
     } else {
         false
@@ -694,7 +716,7 @@ private fun ThemedTextFieldShell(
             useNestedFrostedInset = useNestedFrostedInset,
         )
     }
-    if (useRetroBevel || useFrostedDecoration || useMacAquaDecoration) {
+    if (useRetroBevel || useFrostedDecoration || useMacAquaDecoration || useCustomOutlineThickness) {
         val resolvedTextColor = textStyle.color.takeOrElse {
             when {
                 !enabled -> colors.disabledTextColor
@@ -705,11 +727,35 @@ private fun ThemedTextFieldShell(
         }
         val mergedTextStyle = textStyle.merge(TextStyle(color = resolvedTextColor))
         val cursorColor = if (effectiveIsError) colors.errorCursorColor else colors.cursorColor
+        val outlineThickness = if (useCustomOutlineThickness) {
+            resolveThemedTextFieldOutlineBorderThickness(look)
+        } else {
+            null
+        }
         val decoratedModifier = modifier
             .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
+            .then(
+                if (useCustomOutlineThickness) {
+                    Modifier.themedTextFieldChromeModifier(
+                        look = look,
+                        colorScheme = cs,
+                        resolvedShape = resolvedShape,
+                        enabled = enabled,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .semantics(mergeDescendants = true) {}
+            .then(
+                if (useCustomOutlineThickness && label != null) {
+                    Modifier.padding(top = OUTLINED_TEXT_FIELD_LABEL_TOP_PADDING)
+                } else {
+                    Modifier
+                },
+            )
             .defaultMinSize(
                 minWidth = OutlinedTextFieldDefaults.MinWidth,
                 minHeight = OutlinedTextFieldDefaults.MinHeight,
@@ -767,6 +813,26 @@ private fun ThemedTextFieldShell(
                         )
                     }
 
+                    useCustomOutlineThickness && outlineThickness != null -> {
+                        ThickOutlineTextFieldDecoration(
+                            value = valueText,
+                            innerTextField = innerTextField,
+                            enabled = enabled,
+                            singleLine = singleLine,
+                            visualTransformation = visualTransformation,
+                            interactionSource = interactionSource,
+                            isError = effectiveIsError,
+                            label = label,
+                            placeholder = placeholder,
+                            leadingIcon = leadingIcon,
+                            trailingIcon = trailingIcon,
+                            supportingText = resolvedSupportingText,
+                            shape = resolvedShape,
+                            colors = fieldColors,
+                            outlineThickness = outlineThickness,
+                        )
+                    }
+
                     else -> {
                         FrostedTextFieldDecoration(
                             value = valueText,
@@ -812,6 +878,54 @@ private fun ThemedTextFieldShell(
             colors,
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThickOutlineTextFieldDecoration(
+    value: String,
+    innerTextField: @Composable () -> Unit,
+    enabled: Boolean,
+    singleLine: Boolean,
+    visualTransformation: VisualTransformation,
+    interactionSource: MutableInteractionSource,
+    isError: Boolean,
+    label: (@Composable () -> Unit)?,
+    placeholder: (@Composable () -> Unit)?,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    supportingText: (@Composable () -> Unit)?,
+    shape: Shape,
+    colors: TextFieldColors,
+    outlineThickness: ThemedTextFieldOutlineBorderThickness,
+) {
+    OutlinedTextFieldDefaults.DecorationBox(
+        value = value,
+        visualTransformation = visualTransformation,
+        innerTextField = innerTextField,
+        placeholder = placeholder,
+        label = label,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        singleLine = singleLine,
+        enabled = enabled,
+        isError = isError,
+        interactionSource = interactionSource,
+        colors = colors,
+        container = {
+            OutlinedTextFieldDefaults.Container(
+                enabled = enabled,
+                isError = isError,
+                interactionSource = interactionSource,
+                modifier = Modifier.testTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG),
+                colors = colors,
+                shape = shape,
+                focusedBorderThickness = outlineThickness.focused,
+                unfocusedBorderThickness = outlineThickness.unfocused,
+            )
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -1324,6 +1324,7 @@ object LookResolver {
         val controlTokens = resolveControlAndSegmentTokens(
             layout = layout,
             look = look,
+            chromeProfile = chromeProfile,
             colorScheme = colorScheme,
             extra = extra,
             cardContrastSurface = cardContrastSurface,

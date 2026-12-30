@@ -38,6 +38,7 @@ data class ResolvedControlAndSegmentTokens(
 fun resolveControlAndSegmentTokens(
     layout: LayoutPack,
     look: LayoutLook,
+    chromeProfile: ChromeProfile,
     colorScheme: ColorScheme,
     extra: LinkpointColors,
     cardContrastSurface: Color,
@@ -126,7 +127,11 @@ fun resolveControlAndSegmentTokens(
             textFloor,
         )
     }
-    val rawChipBorder = if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) {
+    val rawChipBorder = if (
+        look.card == CardStyle.CAP ||
+        look.card == CardStyle.CHAMFER ||
+        chromeProfile == ChromeProfile.TERMINAL_CRT
+    ) {
         colorScheme.primary
     } else {
         colorScheme.outlineVariant
@@ -271,7 +276,14 @@ fun resolveControlAndSegmentTokens(
     } else {
         emptyList()
     }
-    val rawInputUnfocusedBorder = if (look.card == CardStyle.CAP) colorScheme.primary else colorScheme.outlineVariant
+    val rawInputUnfocusedBorder = if (
+        look.card == CardStyle.CAP ||
+        chromeProfile == ChromeProfile.TERMINAL_CRT
+    ) {
+        colorScheme.primary
+    } else {
+        colorScheme.outlineVariant
+    }
     val inputFocusedBorder = if (isFrosted) {
         ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.primary,
