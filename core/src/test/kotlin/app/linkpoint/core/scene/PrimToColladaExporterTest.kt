@@ -832,6 +832,103 @@ class PrimToColladaExporterTest {
     }
 
     @Test
+    fun exportLodPackageToDirectoryDecimatesNonIndexedPrimMeshAndPreservesNormals() {
+        val cylinderMesh = PrimVolume.build(PrimParams(pathCurve = 0x10, profileCurve = 0), detail = 24)
+        val nonIndexedFaces = cylinderMesh.faces.map { face ->
+            val triVerts = (face.indices.size / 3) * 3
+            val pos = FloatArray(triVerts * 3)
+            val norm = FloatArray(triVerts * 3)
+            val uv = FloatArray(triVerts * 2)
+            for (k in 0 until triVerts) {
+                val vi = face.indices[k]
+                face.positions.copyInto(pos, destinationOffset = k * 3, startIndex = vi * 3, endIndex = vi * 3 + 3)
+                face.normals.copyInto(norm, destinationOffset = k * 3, startIndex = vi * 3, endIndex = vi * 3 + 3)
+                face.uvs.copyInto(uv, destinationOffset = k * 2, startIndex = vi * 2, endIndex = vi * 2 + 2)
+            }
+            MeshFace(face.faceIndex, pos, norm, uv, IntArray(0))
+        } + MeshFace(
+            faceIndex = cylinderMesh.faces.size,
+            positions = floatArrayOf(
+                0.5f, -0.5f, -0.5f, 0.5f, 0.5f, -0.5f, 0.5f, 0.5f, 0.5f,
+                0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f, 0.5f, -0.5f, 0.5f,
+            ),
+            normals = FloatArray(18) { i -> if (i % 3 == 0) 1f else 0f },
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 0f, 1f, 1f, 0f, 1f),
+            indices = IntArray(0),
+        )
+        val node = PrimToColladaExporter.PrimExportNode.fromPrimMesh(
+            mesh = PrimMesh(nonIndexedFaces),
+            name = "NonIndexedCylinder",
+            scale = Vec3(1f, 1f, 2f),
+        )
+        val outDir = Files.createTempDirectory("linkpoint_nonindexed_lod_").toFile()
+        try {
+            val pkg = PrimToColladaExporter.exportLodPackageToDirectory(
+                nodes = listOf(node),
+                outputDirectory = outDir,
+                options = PrimToColladaExporter.ColladaExportOptions(assetName = "NonIndexedCyl"),
+            )
+            val highTris = pkg.highLod.summary.triangleCount
+            val medTris = pkg.mediumLod.summary.triangleCount
+            val lowTris = pkg.lowLod.summary.triangleCount
+            val lowestTris = pkg.lowestLod.summary.triangleCount
+            assertTrue(
+                "Expected decreasing LOD triangles for non-indexed mesh, got $highTris > $medTris > $lowTris > $lowestTris",
+                highTris > medTris && medTris > lowTris && lowTris > lowestTris && lowestTris >= 4,
+            )
+            for ((lodName, entry) in pkg.entriesByName()) {
+                val bytes = entry.file.readBytes()
+                val domValidation = PrimToColladaExporter.validateCollada(bytes, assetName = "NonIndexedCyl", lod = lodName)
+                assertTrue("$lodName DOM diagnostics healthy: ${domValidation.diagnostics.anomalies}", domValidation.diagnostics.isHealthy)
+                val parsed = MeshUploadEncoder.parseCollada(bytes, "$lodName.dae")
+                val hasNonZNormal = parsed.submeshes.any { sm ->
+                    (0 until sm.normals.size / 3).any { v ->
+                        abs(sm.normals[v * 3]) > 0.1f || abs(sm.normals[v * 3 + 1]) > 0.1f
+                    }
+                }
+                assertTrue("$lodName must preserve non-(0,0,1) geometric normals", hasNonZNormal)
+                if (lodName != "physics_convex") {
+                    val twoTriSubmesh = parsed.submeshes.last()
+                    assertEquals("$lodName 2-triangle face should keep 2 triangles", 2, twoTriSubmesh.indices.size / 3)
+                    assertTrue(
+                        "$lodName 2-triangle X-facing face must preserve +X normal instead of (0,0,1)",
+                        (0 until twoTriSubmesh.normals.size / 3).all { v -> twoTriSubmesh.normals[v * 3] > 0.9f },
+                    )
+                }
+            }
+            val edgeCaseMesh = PrimMesh(
+                listOf(
+                    MeshFace(
+                        faceIndex = 0,
+                        positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f),
+                        normals = floatArrayOf(0f, 1f, 0f, 0f, 1f, 0f),
+                        uvs = floatArrayOf(0f, 0f, 1f, 0f),
+                        indices = IntArray(0),
+                    ),
+                    MeshFace(
+                        faceIndex = 1,
+                        positions = floatArrayOf(
+                            0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f,
+                            2f, 0f, 0f, 2f, 1f, 0f,
+                        ),
+                        normals = FloatArray(15) { i -> if (i % 3 == 1) 1f else 0f },
+                        uvs = FloatArray(10),
+                        indices = IntArray(0),
+                    ),
+                ),
+            )
+            val decEdge = decimatePrimMesh(edgeCaseMesh, targetRatio = 0.5f, gridCells = 8)
+            assertEquals(0, decEdge.faces[0].indices.size)
+            assertTrue(decEdge.faces[0].normals[1] > 0.9f && decEdge.faces[0].normals[4] > 0.9f)
+            assertEquals(3, decEdge.faces[1].indices.size)
+            assertTrue(decEdge.faces[1].normals[0] > 0.9f)
+            assertTrue(decEdge.faces[1].normals[10] > 0.9f && decEdge.faces[1].normals[13] > 0.9f)
+        } finally {
+            val _ = outDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun faceAppearanceUvTransformsAndPlanarProjectionAreAppliedOnExport() {
         val rawMesh = PrimVolume.build(PrimParams(), detail = 24)
         val scale = Vec3(4f, 2f, 6f)
