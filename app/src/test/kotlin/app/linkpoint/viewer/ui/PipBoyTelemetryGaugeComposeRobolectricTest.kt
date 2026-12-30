@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -23,8 +24,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.Vec3
@@ -50,6 +53,8 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class PipBoyTelemetryGaugeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -236,19 +241,34 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             val _ = posLabelNode.assertIsDisplayed()
             val _ = composeRule.onNode(inTelemetryBar and hasText("—"), useUnmergedTree = true).assertIsDisplayed()
 
-            // Live avatar coordinates update the POS cell and keep label/value non-overlapping.
+            // Live avatar coordinates update the POS cell and render without visual overflow in the 2x2 grid.
             setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(128.4f, 127.6f, 24.2f))
             composeRule.waitForIdle()
             val posValueNode = composeRule.onNode(inTelemetryBar and hasText("128,128,24"), useUnmergedTree = true)
             val _ = posValueNode.assertIsDisplayed()
+            posValueNode.assertNoTextVisualOverflow("POS coordinate 128,128,24 at 1.0x font scale on 360dp")
 
             val posLabelBounds = posLabelNode.getUnclippedBoundsInRoot()
             val posValueBounds = posValueNode.getUnclippedBoundsInRoot()
+            val balanceLabelBounds = composeRule.onNode(inTelemetryBar and hasText("L$"), useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
             assertTrue(
-                "POS label and coordinate value must maintain horizontal separation on 360dp phones",
+                "POS label and coordinate value must maintain horizontal separation on 360dp phones at 1.0x",
                 posLabelBounds.right < posValueBounds.left,
             )
+            assertTrue(
+                "360dp phone at 1.0x must use the 2x2 telemetry grid so L$ wraps onto row 2 below POS",
+                balanceLabelBounds.top > posLabelBounds.bottom,
+            )
             assertTrue("Coordinate value must remain within telemetry bar bounds", posValueBounds.right <= barBounds.right)
+
+            // 4-digit altitude coordinates also fit without clipping on 360dp at 1.0x.
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(255f, 255f, 4096f))
+            composeRule.waitForIdle()
+            val posHighNode = composeRule.onNode(inTelemetryBar and hasText("255,255,4096"), useUnmergedTree = true)
+            val _ = posHighNode.assertIsDisplayed()
+            posHighNode.assertNoTextVisualOverflow("POS coordinate 255,255,4096 at 1.0x font scale on 360dp")
 
             // ONLINE without degraded sample lights all 8 gauge bars.
             for (i in 0 until 8) {
@@ -401,18 +421,24 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
                 val balanceValueBounds = balanceValue.getUnclippedBoundsInRoot()
                 val crtLabelBounds = crtLabel.getUnclippedBoundsInRoot()
 
-                // Row 1: POS on left, LINK on right.
-                assertTrue("At ${scale}x POS label and value must not overlap", posLabelBounds.right < posValueBounds.left)
+                // Row 1: POS on left, LINK on right; cells stack vertically at 1.5x and 2.0x on 360dp.
+                assertTrue("At ${scale}x POS label must stack above value", posLabelBounds.bottom <= posValueBounds.top)
                 assertTrue("At ${scale}x LINK must sit to the right of POS on row 1", linkLabelBounds.left > posValueBounds.right)
-                // Row 2: L$ on left, CRT on right, positioned below row 1.
-                assertTrue("At ${scale}x L$ must wrap onto row 2 below POS", balanceLabelBounds.top > posLabelBounds.bottom)
-                assertTrue("At ${scale}x L$ label and value must not overlap", balanceLabelBounds.right < balanceValueBounds.left)
+                // Row 2: L$ on left, CRT on right, positioned below row 1 and stacked vertically.
+                assertTrue("At ${scale}x L$ must wrap onto row 2 below POS", balanceLabelBounds.top > posValueBounds.bottom)
+                assertTrue("At ${scale}x L$ label must stack above balance value", balanceLabelBounds.bottom <= balanceValueBounds.top)
                 assertTrue("At ${scale}x CRT must sit to the right of L$ on row 2", crtLabelBounds.left > balanceValueBounds.right)
                 assertTrue("At ${scale}x CRT must wrap onto row 2 below LINK", crtLabelBounds.top > linkLabelBounds.bottom)
 
                 posValue.assertNoTextVisualOverflow("POS coordinate 128,128,24 at ${scale}x font scale")
                 balanceValue.assertNoTextVisualOverflow("L$ balance 42,500 at ${scale}x font scale")
             }
+
+            // 4-digit altitude also fits without visual overflow when stacked at 2.0x on 360dp.
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(255f, 255f, 4096f))
+            composeRule.waitForIdle()
+            val posHighValue = composeRule.onNode(inTelemetryBar and hasText("255,255,4096"), useUnmergedTree = true).assertIsDisplayed()
+            posHighValue.assertNoTextVisualOverflow("POS coordinate 255,255,4096 at 2.0x font scale")
         } finally {
             app.host.setPresenceStatus(PresenceStatus.ONLINE)
             setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
@@ -566,6 +592,94 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(expectedPosHighCd)).assertIsDisplayed()
             val posHighNode = composeRule.onNode(inRailTelemetry and hasText("255,255,4096"), useUnmergedTree = true).assertIsDisplayed()
             posHighNode.assertNoTextVisualOverflow("Pip-Boy rail POS coordinate 255,255,4096")
+        } finally {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun forceRtlTelemetryStripIsolatesLindenPrefixAndAvoidsPosClipping() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        try {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(128.4f, 127.6f, 24.2f))
+
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "World",
+                    subtitle = "Connected",
+                    balance = "L$ 1,250",
+                    isWide = false,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.INVENTORY,
+                    onSelectDestination = {},
+                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                        PipBoyConsoleShell(state) { Text("PipBoy body") }
+                    }
+                }
+            }
+
+            val inTelemetryBar = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+            val _ = composeRule.onNode(inTelemetryBar and hasText("\u2066L$\u2069"), useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onAllNodes(inTelemetryBar and hasText("L$"), useUnmergedTree = true).assertCountEquals(0)
+            val posValueNode = composeRule.onNode(inTelemetryBar and hasText("128,128,24"), useUnmergedTree = true).assertIsDisplayed()
+            posValueNode.assertNoTextVisualOverflow("POS coordinate 128,128,24 in RTL on 360dp")
+        } finally {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+        }
+    }
+
+    @Test
+    fun forceRtlRailTelemetryBlockIsolatesLindenPrefix() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        try {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "World",
+                    subtitle = "Connected",
+                    balance = "L$ 1,250",
+                    isWide = true,
+                    isCompactHeight = true,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                        PipBoyConsoleShell(state) { Text("PipBoy body") }
+                    }
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").performScrollTo()
+            composeRule.waitForIdle()
+            val inRailTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_rail_telemetry"))
+            val _ = composeRule.onNode(inRailTelemetry and hasText("\u2066L$\u2069"), useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onAllNodes(inRailTelemetry and hasText("L$"), useUnmergedTree = true).assertCountEquals(0)
         } finally {
             app.host.setPresenceStatus(PresenceStatus.ONLINE)
             setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())

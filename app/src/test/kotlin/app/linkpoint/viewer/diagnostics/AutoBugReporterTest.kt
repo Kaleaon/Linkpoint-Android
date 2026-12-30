@@ -2,6 +2,7 @@ package app.linkpoint.viewer.diagnostics
 
 import android.app.ApplicationExitInfo
 import android.content.SharedPreferences
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.BugBreadcrumb
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -22,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.net.InetAddress
@@ -42,6 +44,8 @@ import kotlin.coroutines.CoroutineContext
  * never POST to the production endpoint even when a key is present.
  */
 class AutoBugReporterTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun debugBuildConfigEndpointIsConfigured() {

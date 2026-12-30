@@ -702,7 +702,14 @@ internal object GlesLitShaders {
             if (constrained) {
                 ""
             } else {
-                "\n                    outRoughness = roughness;\n                    outMetallic = metallic;"
+                "\n                    outRoughness = roughness;" +
+                    "\n                    outMetallic = metallic;" +
+                    "\n                    if (clearcoat > 0.001) {" +
+                    "\n                        outRoughness = mix(roughness, min(roughness, clearcoatRoughness), clearcoat);" +
+                    "\n                        if (clearcoatRoughness < roughness) {" +
+                    "\n                            outMetallic *= (1.0 - clearcoat);" +
+                    "\n                        }" +
+                    "\n                    }"
             }
         val sunClearcoatSheenBlock =
             if (constrained) {
@@ -767,21 +774,40 @@ internal object GlesLitShaders {
             } else {
                 ",\n                        geomN,\n                        clearcoat,\n                        clearcoatRoughness,\n                        sheenColor,\n                        sheenRoughness,\n                        sheenMax"
             }
+        val probeAndMirrorHelpers =
+            if (constrained) {
+                ""
+            } else {
+                "\n\n" +
+                    GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("            ") +
+                    "\n\n" +
+                    GlesSkyIblShaderSnippets.planarMirrorRadianceHelperSnippet("            ")
+            }
         val probeMirrorAndLayeredEnvBlock =
             if (constrained) {
                 "vec3 envCombined = envDiff + envSpec;"
             } else {
                 indentBlock(
                     """
-                    ${GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("                    ")}
+                    float baseProbeBlend;
+                    vec3 baseProbeRad = sampleLocalProbeRadiance(reflDir, roughness, baseProbeBlend);
+                    if (baseProbeBlend > 0.001) {
+                        envSpec = mix(envSpec, baseProbeRad * (F0 * brdf.x + brdf.y) * ao, baseProbeBlend);
+                    }
                     ${GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("                    ")}
                     vec3 envCombined = envDiff + envSpec;
                     if (sheenMax > 0.001) {
                         float sheenEnvE = sheenDirectionalAlbedo(ndv, sheenRoughness);
                         float sheenEnvScale = clamp(1.0 - sheenMax * sheenEnvE, 0.0, 1.0);
+                        float sheenSampleRoughness = mix(0.5, 1.0, sheenRoughness);
                         vec3 sheenIrr = (uIblParams.x > 0.5)
-                            ? (textureLod(uIblEnvMap, reflDir, mix(0.5, 1.0, sheenRoughness) * uIblMaxMip).rgb * iblScale * ao)
+                            ? (textureLod(uIblEnvMap, reflDir, sheenSampleRoughness * uIblMaxMip).rgb * iblScale * ao)
                             : ambEnv;
+                        float sheenProbeBlend;
+                        vec3 sheenProbeRad = sampleLocalProbeRadiance(reflDir, sheenSampleRoughness, sheenProbeBlend);
+                        if (sheenProbeBlend > 0.001) {
+                            sheenIrr = mix(sheenIrr, sheenProbeRad * ao, sheenProbeBlend);
+                        }
                         envCombined = envCombined * sheenEnvScale + sheenColor * sheenEnvE * sheenIrr;
                     }
                     if (clearcoat > 0.001) {
@@ -790,9 +816,17 @@ internal object GlesLitShaders {
                         vec3 ccReflDir = reflect(-viewDir, geomN);
                         vec2 ccBrdf = texture(uBrdfLut, vec2(clamp(ccNdv, 0.0, 1.0), clearcoatRoughness)).rg;
                         vec3 ccPrefiltered = textureLod(uIblEnvMap, ccReflDir, clearcoatRoughness * uIblMaxMip).rgb;
-                        vec3 ccEnvSpec = (uIblParams.x > 0.5)
-                            ? (ccPrefiltered * (0.04 * ccBrdf.x + ccBrdf.y) * clearcoat * iblScale * ao)
-                            : vec3(0.0);
+                        vec3 ccEnvRad = (uIblParams.x > 0.5) ? (ccPrefiltered * iblScale) : vec3(0.0);
+                        float ccProbeBlend;
+                        vec3 ccProbeRad = sampleLocalProbeRadiance(ccReflDir, clearcoatRoughness, ccProbeBlend);
+                        if (ccProbeBlend > 0.001) {
+                            ccEnvRad = mix(ccEnvRad, ccProbeRad, ccProbeBlend);
+                        }
+                        if (envMirrorBlend > 0.001) {
+                            vec3 ccMirrorRad = samplePlanarMirrorRadiance(envMirrorBaseUv, clearcoatRoughness, envMirrorStrength);
+                            ccEnvRad = mix(ccEnvRad, ccMirrorRad, envMirrorBlend);
+                        }
+                        vec3 ccEnvSpec = ccEnvRad * (0.04 * ccBrdf.x + ccBrdf.y) * clearcoat * ao;
                         envCombined = envCombined * (1.0 - ccFenv) + ccEnvSpec;
                     }
                     """,
@@ -1008,7 +1042,7 @@ internal object GlesLitShaders {
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
-            }$clearcoatSheenHelpers$subsurfaceHelpers
+            }$clearcoatSheenHelpers$subsurfaceHelpers$probeAndMirrorHelpers
 
             ${spotProjectorCommonHelpersSnippet("            ")}
 

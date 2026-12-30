@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.UiSourceRootManifest
 import java.io.File
 
 /**
@@ -46,23 +47,34 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
         """\.\s*(?:heightIn|height|size|requiredHeight|requiredHeightIn|viewportBoundedAspectRatio|viewportBoundedHeightIn)\s*\(""",
     )
 
-    private val EXCLUDED_INFRA_FILES = setOf(
-        "components/ThemedDialog.kt",
-        "components/ThemedDialogsAndMenus.kt",
+    val EXCLUDED_INFRA_FILES: Set<String> = setOf(
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialog.kt",
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialogsAndMenus.kt",
     )
 
-    fun scanRepository(allowlist: Set<String> = LEGACY_ALLOWLIST): ScanReport {
-        val repoRoot = CompactChromeLazyScrollGuardrailScanner.resolveRepoRoot()
-        val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
-        require(uiDir.isDirectory) { "UI directory not found at ${uiDir.absolutePath}" }
-
-        val fileSources = uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .associate { file ->
-                file.relativeTo(uiDir).invariantSeparatorsPath to file.readText()
+    fun scanRepository(
+        repoRoot: File = CompactChromeLazyScrollGuardrailScanner.resolveRepoRoot(),
+        allowlist: Set<String> = LEGACY_ALLOWLIST,
+        excludedInfraFiles: Set<String> = EXCLUDED_INFRA_FILES,
+    ): ScanReport {
+        val missingInfraViolations = excludedInfraFiles.sorted().mapNotNull { relPath ->
+            if (!File(repoRoot, relPath).isFile) {
+                "$relPath: stale EXCLUDED_INFRA_FILES entry (file does not exist on disk)"
+            } else {
+                null
             }
-        return scanSources(fileSources, allowlist)
+        }
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        val fileSources = LinkedHashMap<String, String>()
+        for ((relPath, file) in UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)) {
+            fileSources[relPath] = file.readText()
+        }
+        val scanReport = scanSources(
+            fileSources = fileSources,
+            allowlist = allowlist,
+            excludedInfraFiles = excludedInfraFiles,
+        )
+        return ScanReport(missingInfraViolations + scanReport.violations)
     }
 
     fun scanUiSource(
@@ -74,12 +86,13 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
     fun scanSources(
         fileSources: Map<String, String>,
         allowlist: Set<String> = LEGACY_ALLOWLIST,
+        excludedInfraFiles: Set<String> = EXCLUDED_INFRA_FILES,
     ): ScanReport {
         val violations = mutableListOf<String>()
         val matchedAllowlist = mutableSetOf<String>()
 
         for ((relPath, source) in fileSources.entries.sortedBy { it.key }) {
-            if (relPath in EXCLUDED_INFRA_FILES) continue
+            if (relPath in excludedInfraFiles) continue
             val masked = CompactChromeLazyScrollGuardrailScanner.maskCommentsAndStrings(source)
             val fileViolations = findUnboundedAspectRatioViolations(relPath, masked)
             if (fileViolations.isNotEmpty()) {

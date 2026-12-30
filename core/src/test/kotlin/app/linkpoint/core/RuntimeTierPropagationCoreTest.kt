@@ -27,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -38,6 +39,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.Deflater
 
 class RuntimeTierPropagationCoreTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun fixture(name: String): ByteArray = File(javaClass.getResource("/j2k/$name")!!.toURI()).readBytes()
 

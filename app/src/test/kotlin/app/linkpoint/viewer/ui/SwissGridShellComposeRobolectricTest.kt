@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -71,6 +72,8 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 class SwissGridShellComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -99,6 +102,9 @@ class SwissGridShellComposeRobolectricTest {
                     onLogout = {},
                     selectedDestination = selected,
                     onSelectDestination = { dest -> selected = dest },
+                    // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                    // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                    navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                     layout = LocalLinkpointLayout.current,
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -171,6 +177,9 @@ class SwissGridShellComposeRobolectricTest {
                         selected = dest
                         lastSelected = dest
                     },
+                    // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                    // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                    navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                     layout = LocalLinkpointLayout.current,
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -316,6 +325,9 @@ class SwissGridShellComposeRobolectricTest {
                     onLogout = {},
                     selectedDestination = selected,
                     onSelectDestination = { dest -> selected = dest },
+                    // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                    // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                    navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                     layout = LocalLinkpointLayout.current,
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -399,6 +411,9 @@ class SwissGridShellComposeRobolectricTest {
                     onLogout = {},
                     selectedDestination = selected,
                     onSelectDestination = { dest -> selected = dest },
+                    // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                    // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                    navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                     layout = LocalLinkpointLayout.current,
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -465,6 +480,9 @@ class SwissGridShellComposeRobolectricTest {
                         onLogout = {},
                         selectedDestination = NavDestination.CHAT,
                         onSelectDestination = {},
+                        // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                        // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                        navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         layout = LocalLinkpointLayout.current,
                         look = LocalLinkpointLook.current,
                         packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -521,6 +539,9 @@ class SwissGridShellComposeRobolectricTest {
                         onLogout = {},
                         selectedDestination = NavDestination.CHAT,
                         onSelectDestination = {},
+                        // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                        // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                        navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         layout = LocalLinkpointLayout.current,
                         look = LocalLinkpointLook.current,
                         packGeometry = LpLayoutModel.geometryFor("swiss"),

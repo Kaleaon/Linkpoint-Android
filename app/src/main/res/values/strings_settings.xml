@@ -1096,6 +1096,10 @@
         <item quantity="one">%1$,d message</item>
         <item quantity="other">%1$,d messages</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Could not clear history: %1$s</string>
+    <string name="settings_clear_history_error_load">Could not load history counts: %1$s</string>
+    <string name="settings_clear_history_error_partial">Could not clear %1$s; please try again.</string>
+    <string name="settings_clear_history_retry">Retry</string>
     <string name="settings_clear_history_scope_active">Active Grid (%1$s)</string>
     <string name="settings_clear_history_scope_all">All Grids</string>
     <string name="settings_clear_history_sheet_subtitle">3D texture and mesh caches stay intact.</string>
@@ -1755,11 +1759,14 @@
     <string name="settings_graphics_badge_filament_only">Filament only</string>
     <string name="settings_graphics_badge_governor_balanced">Governor: Balanced</string>
     <string name="settings_graphics_badge_governor_conserve">Governor: Conserve</string>
+    <string name="settings_graphics_badge_hardware_limit">Hardware limit</string>
     <string name="settings_graphics_badge_thermal_limit">Thermal limit</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Battery Saver (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend mobile battery life</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Managed by Android Game Mode (Battery)</string>
     <string name="settings_graphics_battery_saver_summary_off">Off — reduces 3D render resolution and caps framerate to 30 FPS for mobile power efficiency</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">Managed by system power saver</string>
     <string name="settings_graphics_bloom_strength_label">Bloom Glow Strength</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Paused while Battery Saver is active</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Disabled on constrained devices while bloom is capped off</string>
@@ -1782,6 +1789,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Managed by thermal protection — 3D render scale reduced to keep device temperatures safe</string>
     <string name="settings_graphics_fog_density_label">Atmospheric Fog Density</string>
     <string name="settings_graphics_fog_density_summary">Scales height-aware atmospheric haze and directional sun inscatter</string>
+    <string name="settings_graphics_fps_value">%1$d FPS</string>
     <string name="settings_graphics_game_mode_badge">Game Mode: %1$s</string>
     <string name="settings_graphics_game_mode_battery">Battery</string>
     <string name="settings_graphics_game_mode_custom">Custom</string>
@@ -1844,6 +1852,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Unlimited</string>
     <string name="settings_graphics_max_objects_label">Max Rendered Objects</string>
     <string name="settings_graphics_max_objects_summary">Caps simultaneous visible objects closest to the camera to prevent CPU/GPU stalls</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">Capped at %1$dpx on constrained devices to keep texture memory safe. Saved preference is preserved.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">Capped at %1$dpx by GPU hardware limits. Saved preference is preserved.</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo Dual-Eye Mode</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Runtime: %1$s · Active (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Paused while Battery Saver is active to avoid dual-eye GPU load</string>
@@ -1977,6 +1987,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">thermal</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Thermal</string>
+    <string name="settings_graphics_vsync_live_target_compact">Live target: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR Runtime</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / Stereo IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR Runtime</string>

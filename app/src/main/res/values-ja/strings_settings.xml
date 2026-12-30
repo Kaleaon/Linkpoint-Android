@@ -1057,6 +1057,10 @@
     <plurals name="settings_clear_history_count_messages">
         <item quantity="other">%1$,d 件のメッセージ</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">履歴を消去できませんでした: %1$s</string>
+    <string name="settings_clear_history_error_load">履歴件数を読み込めませんでした: %1$s</string>
+    <string name="settings_clear_history_error_partial">%1$sを消去できなかったため、もう一度お試しください。</string>
+    <string name="settings_clear_history_retry">再試行</string>
     <string name="settings_clear_history_scope_active">アクティブグリッド (%1$s)</string>
     <string name="settings_clear_history_scope_all">すべてのグリッド</string>
     <string name="settings_clear_history_sheet_subtitle">3D テクスチャとメッシュキャッシュは保持されます。</string>
@@ -1709,11 +1713,14 @@
     <string name="settings_graphics_badge_filament_only">Filament のみ</string>
     <string name="settings_graphics_badge_governor_balanced">ガバナー: バランス</string>
     <string name="settings_graphics_badge_governor_conserve">ガバナー: 省電力</string>
+    <string name="settings_graphics_badge_hardware_limit">ハードウェア制限</string>
     <string name="settings_graphics_badge_thermal_limit">熱制限</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 省電力 (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">オン — 3D解像度を縮小 (50%–72%) し、30 FPS上限でモバイルバッテリーを節約します</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Android ゲームモード（バッテリー）によって管理されています</string>
     <string name="settings_graphics_battery_saver_summary_off">オフ — 3D描画解像度を下げ、30 FPSに制限して消費電力を抑えます</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">システムの省電力モードによって管理されています</string>
     <string name="settings_graphics_bloom_strength_label">ブルーム発光の強さ</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">制約端末でブルームが制限されているため無効です</string>
@@ -1736,6 +1743,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">熱保護により管理中 — 端末温度を安全に保つため 3D 描画スケールを縮小しています</string>
     <string name="settings_graphics_fog_density_label">大気フォグ密度</string>
     <string name="settings_graphics_fog_density_summary">高度に応じた大気のもやと太陽光の散乱を調整します</string>
+    <string name="settings_graphics_fps_value">%1$d フレーム/秒</string>
     <string name="settings_graphics_game_mode_badge">ゲームモード: %1$s</string>
     <string name="settings_graphics_game_mode_battery">バッテリー</string>
     <string name="settings_graphics_game_mode_custom">カスタム</string>
@@ -1796,6 +1804,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">無制限</string>
     <string name="settings_graphics_max_objects_label">最大描画オブジェクト数</string>
     <string name="settings_graphics_max_objects_summary">カメラに近い同時表示オブジェクト数を制限し、CPU/GPUの引っかかりを防ぎます</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">制約デバイスではテクスチャメモリ保護のため %1$dpx に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">GPU ハードウェア制限により %1$dpx に制限されます。保存済みの設定は保持されます。</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / ステレオ両眼モード</string>
     <string name="settings_graphics_openxr_stereo_summary_active">ランタイム: %1$s · 有効 (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">両眼描画による GPU 負荷を抑えるため、バッテリーセーバー有効中は一時停止しています</string>
@@ -1927,6 +1937,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">発熱</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz（%3$s）</string>
     <string name="settings_graphics_vsync_badge_thermal">発熱</string>
+    <string name="settings_graphics_vsync_live_target_compact">現在の目標: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR ランタイム</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / ステレオ IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR ランタイム</string>

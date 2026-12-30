@@ -34,7 +34,6 @@ fun SimulatorReconnectingBanner(
     ThemedStatusCard(
         tone = StatusBadgeTone.WARNING,
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
         blendFraction = 0.14f,
         modifier = modifier
             .fillMaxWidth()

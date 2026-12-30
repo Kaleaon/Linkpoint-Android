@@ -1,5 +1,6 @@
 package app.linkpoint.core.inventory
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -14,12 +15,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryLinkManagerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000005")
@@ -2184,5 +2188,254 @@ class InventoryLinkManagerTest {
         assertEquals(replacementBody.description, summerRequest.description)
 
         assertEquals(setOf(movedMutableId.toString(), plainLink.id.toString()), fakeAis.deletedIds.toSet())
+    }
+
+    @Test
+    fun resolveReplacementDescriptionPreservesLayerTokenOnlyForMatchingStackableClothingSlot() {
+        val shirtLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000701"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Shirt Link",
+            description = "  @401  ",
+        )
+        val tattooLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000702"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Tattoo Link",
+            description = "@1402",
+        )
+        val replacementTattoo = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000703"),
+            parentId = clothingId,
+            name = "Sleeve Tattoo v2",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "Fresh tattoo",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000703"),
+            flags = 14, // Tattoo (stackable)
+        )
+        val replacementPants = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000704"),
+            parentId = clothingId,
+            name = "Denim Pants",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "Blue denim",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000704"),
+            flags = 5, // Pants (different stackable slot)
+        )
+        val replacementBodyPart = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000705"),
+            parentId = clothingId,
+            name = "Custom Skin",
+            assetType = InventoryLinkScanner.ASSET_BODY_PART,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "Skin tone",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000705"),
+            flags = 1, // Skin (body part)
+        )
+        val replacementPhysics = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000706"),
+            parentId = clothingId,
+            name = "Bounce Physics",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "Physics desc",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000706"),
+            flags = 15, // Physics (non-stackable)
+        )
+        val replacementZeroFlagClothing = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000707"),
+            parentId = clothingId,
+            name = "Ambiguous Clothing",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "Zero flag desc",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000707"),
+            flags = 0, // Corrupted/zero flags -> WearableType.SHAPE (body part)
+        )
+        val replacementAttachment = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000708"),
+            parentId = clothingId,
+            name = "Mesh Jacket Attachment",
+            assetType = 6, // AT_OBJECT
+            invType = 6,
+            description = "Mesh attachment desc",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000708"),
+            flags = 4, // Even if lower byte happens to equal Shirt code, assetType != ASSET_CLOTHING
+        )
+
+        // Same-slot stackable clothing preserves trimmed token.
+        assertEquals("@401", InventoryLinkScanner.resolveReplacementDescription(shirtLink, replacementBody))
+        assertEquals("@1402", InventoryLinkScanner.resolveReplacementDescription(tattooLink, replacementTattoo))
+
+        // Cross-slot clothing falls back to replacement target description.
+        assertEquals(
+            replacementPants.description,
+            InventoryLinkScanner.resolveReplacementDescription(shirtLink, replacementPants),
+        )
+
+        // Clothing-to-bodypart falls back to replacement target description.
+        assertEquals(
+            replacementBodyPart.description,
+            InventoryLinkScanner.resolveReplacementDescription(shirtLink, replacementBodyPart),
+        )
+
+        // Clothing-to-physics and zero-flag clothing fall back to replacement target description.
+        assertEquals(
+            replacementPhysics.description,
+            InventoryLinkScanner.resolveReplacementDescription(shirtLink, replacementPhysics),
+        )
+        assertEquals(
+            replacementZeroFlagClothing.description,
+            InventoryLinkScanner.resolveReplacementDescription(shirtLink, replacementZeroFlagClothing),
+        )
+
+        // Clothing-to-attachment falls back to replacement target description.
+        assertEquals(
+            replacementAttachment.description,
+            InventoryLinkScanner.resolveReplacementDescription(shirtLink, replacementAttachment),
+        )
+        val attachmentRequest = InventoryLinkScanner.buildReplacementLinkRequest(shirtLink, replacementAttachment)
+        assertEquals(replacementAttachment.description, attachmentRequest.description)
+        assertEquals(replacementAttachment.invType, attachmentRequest.invType)
+    }
+
+    @Test
+    fun findAllLinksAndHasStackableWearableLayerOrderValidateTargetAndUnloadedLinkMetadata() {
+        val attachmentTarget = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000720"),
+            parentId = clothingId,
+            name = "Mesh Hair Attachment",
+            assetType = 6,
+            invType = 6,
+            description = "Mesh hair",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000720"),
+            flags = 4,
+        )
+        val pantsTarget = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000721"),
+            parentId = clothingId,
+            name = "Pants Target",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "Pants",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000721"),
+            flags = 5,
+        )
+        val staleAttachmentLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000720"),
+            parentId = outfitSummerId,
+            targetId = attachmentTarget.id,
+            name = attachmentTarget.name,
+            description = "@401",
+        )
+        val mismatchedClothingLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000721"),
+            parentId = outfitSummerId,
+            targetId = pantsTarget.id,
+            name = pantsTarget.name,
+            description = "@401",
+        )
+        val folderLinkWithStaleToken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000722"),
+            parentId = outfitClubId,
+            targetId = clothingId,
+            name = "Clothing Folder",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+            description = "@401",
+        )
+        val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000000729")
+        val unloadedAttachmentLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000723"),
+            parentId = outfitSummerId,
+            name = "Unloaded Attachment",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = 6,
+            description = "@401",
+            assetId = unloadedTargetId,
+            flags = 0,
+        )
+        val unloadedMatchingSlotLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000724"),
+            parentId = outfitSummerId,
+            name = "Unloaded Shirt",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "@401",
+            assetId = unloadedTargetId,
+            flags = 4,
+        )
+        val unloadedMismatchedSlotLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000725"),
+            parentId = outfitSummerId,
+            name = "Unloaded Pants",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "@401",
+            assetId = unloadedTargetId,
+            flags = 5,
+        )
+        val unloadedZeroFlagStackableLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000726"),
+            parentId = outfitSummerId,
+            name = "Unloaded Zero Flag Shirt",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "@401",
+            assetId = unloadedTargetId,
+            flags = 0,
+        )
+        val unloadedZeroFlagPhysicsLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000727"),
+            parentId = outfitSummerId,
+            name = "Unloaded Zero Flag Physics",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "@1500",
+            assetId = unloadedTargetId,
+            flags = 0,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(
+                clothingId to listOf(attachmentTarget, pantsTarget),
+                outfitSummerId to listOf(
+                    staleAttachmentLink,
+                    mismatchedClothingLink,
+                    unloadedAttachmentLink,
+                    unloadedMatchingSlotLink,
+                    unloadedMismatchedSlotLink,
+                    unloadedZeroFlagStackableLink,
+                    unloadedZeroFlagPhysicsLink,
+                ),
+                outfitClubId to listOf(folderLinkWithStaleToken),
+            ),
+            loaded = baseFolders().keys,
+        )
+
+        val attachmentMatches = InventoryLinkScanner.findAllLinks(state, attachmentTarget.id)
+        assertEquals(1, attachmentMatches.size)
+        assertFalse(attachmentMatches[0].preservesWearableLayerOrder)
+
+        val pantsMatches = InventoryLinkScanner.findAllLinks(state, pantsTarget.id)
+        assertEquals(1, pantsMatches.size)
+        assertFalse(pantsMatches[0].preservesWearableLayerOrder)
+
+        val folderMatches = InventoryLinkScanner.findAllLinks(state, clothingId)
+        assertEquals(1, folderMatches.size)
+        assertFalse(folderMatches[0].preservesWearableLayerOrder)
+
+        val unloadedMatchesById = InventoryLinkScanner.findAllLinks(state, unloadedTargetId)
+            .associateBy { it.linkItem.id }
+        assertFalse(unloadedMatchesById.getValue(unloadedAttachmentLink.id).preservesWearableLayerOrder)
+        assertTrue(unloadedMatchesById.getValue(unloadedMatchingSlotLink.id).preservesWearableLayerOrder)
+        assertFalse(unloadedMatchesById.getValue(unloadedMismatchedSlotLink.id).preservesWearableLayerOrder)
+        assertTrue(unloadedMatchesById.getValue(unloadedZeroFlagStackableLink.id).preservesWearableLayerOrder)
+        assertFalse(unloadedMatchesById.getValue(unloadedZeroFlagPhysicsLink.id).preservesWearableLayerOrder)
     }
 }
