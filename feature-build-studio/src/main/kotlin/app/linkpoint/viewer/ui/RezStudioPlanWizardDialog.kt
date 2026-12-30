@@ -1373,7 +1373,7 @@ private fun RezStudioPlanPreflightSection(
 }
 
 @Composable
-private fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
+internal fun preflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = when (blocker) {
     StudioPlanPreflightBlocker.NotConnected ->
         viewerStringResource("world_build_rez_studio_plan_blocker_disconnected", "Reconnect to a region before rezzing a studio plan.")
 

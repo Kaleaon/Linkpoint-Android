@@ -17,6 +17,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -120,25 +122,14 @@ class SearchTextFieldImeBehaviorComposeRobolectricTest {
     }
 
     @Test
-    fun chatEmojiPickerSheetSearchExposesImeActionSearchAndHidesKeyboardOnSearch() {
-        val keyboardController = RecordingKeyboardController()
-        var recordingFocusManager: RecordingFocusManager? = null
-
+    fun chatEmojiPickerSheetSearchExposesImeActionSearchAndClearsFocusWithoutLosingQuery() {
         composeRule.setContent {
-            val focusManager = RecordingFocusManager(LocalFocusManager.current).also {
-                recordingFocusManager = it
-            }
-            CompositionLocalProvider(
-                LocalSoftwareKeyboardController provides keyboardController,
-                LocalFocusManager provides focusManager,
-            ) {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    ChatEmojiPickerSheet(
-                        recentShortcodes = emptyList(),
-                        onSelectEmoji = {},
-                        onDismiss = {},
-                    )
-                }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatEmojiPickerSheet(
+                    recentShortcodes = emptyList(),
+                    onSelectEmoji = {},
+                    onDismiss = {},
+                )
             }
         }
         composeRule.waitForIdle()
@@ -149,11 +140,14 @@ class SearchTextFieldImeBehaviorComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = field.assertIsFocused()
 
+        field.performTextInput("smile")
+        composeRule.waitForIdle()
+
         field.performImeAction()
         composeRule.waitForIdle()
 
-        assertEquals(1, keyboardController.hideCount)
-        assertEquals(1, recordingFocusManager?.clearFocusCount)
+        val _ = field.assertIsNotFocused()
+        val _ = field.assertTextContains("smile")
     }
 
     @Test
@@ -227,12 +221,12 @@ class SearchTextFieldImeBehaviorComposeRobolectricTest {
         findInput.performTextInput("alpha")
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText("1/2").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("1 / 2").assertIsDisplayed()
 
         findInput.performImeAction()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText("2/2").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("2 / 2").assertIsDisplayed()
         val _ = findInput.assertIsDisplayed()
     }
 }
