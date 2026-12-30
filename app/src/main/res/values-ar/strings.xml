@@ -678,8 +678,8 @@
     <string name="autopilot_walking_status">المشي إلى %1$s · %2$s</string>
     <string name="avatar_render_settings_add_resident">+ إضافة مقيم</string>
     <string name="avatar_render_settings_add_resident_dialog_title">إضافة استثناء عرض أفاتار</string>
-    <string name="avatar_render_settings_always_show_friends_summary">عرض الأصدقاء بكامل التفاصيل حتى فوق حد ARC البالغ %1$s</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">عرض الأصدقاء بكامل التفاصيل حتى عند تفعيل حد ARC العام</string>
+    <string name="avatar_render_settings_always_show_friends_summary">إعطاء الأولوية للأصدقاء بكامل التفاصيل فوق حد ARC البالغ %1$s، ضمن حدود الازدحام والأمان النشطة للجهاز</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">إعطاء الأولوية للأصدقاء بكامل التفاصيل عند تفعيل حد ARC العام، ضمن حدود الازدحام والأمان النشطة للجهاز</string>
     <string name="avatar_render_settings_always_show_friends_title">إظهار الأصدقاء دائماً بشكل طبيعي</string>
     <string name="avatar_render_settings_clear_all">مسح الكل</string>
     <string name="avatar_render_settings_clear_all_confirm">مسح الكل</string>
@@ -2207,14 +2207,14 @@
     <string name="contact_sheet_action_saving_frames">جارٍ حفظ الإطارات…</string>
     <string name="contact_sheet_action_saving_sheet">جارٍ الحفظ…</string>
     <string name="contact_sheet_action_upload_sl">رفع إلى SL</string>
-    <string name="contact_sheet_close_cd">إغلاق لوحة الاتصال</string>
+    <string name="contact_sheet_close_cd">إغلاق لوحة الصور المصغّرة</string>
     <string name="contact_sheet_empty_slot">فارغ</string>
     <string name="contact_sheet_grid_2x2">شبكة 2×2</string>
     <string name="contact_sheet_grid_3x2">عرض 3×2</string>
     <string name="contact_sheet_grid_4x2">دوران 360° (4×2)</string>
     <string name="contact_sheet_retake_angle">إعادة التقاط الزاوية</string>
     <string name="contact_sheet_retaking_angle">جارٍ إعادة الالتقاط…</string>
-    <string name="contact_sheet_status_save_failed">تعذّر حفظ لوحة الاتصال.</string>
+    <string name="contact_sheet_status_save_failed">تعذّر حفظ لوحة الصور المصغّرة.</string>
     <plurals name="contact_sheet_status_saved_frames">
         <item quantity="zero">تم حفظ %1$d إطار في Pictures/Linkpoint</item>
         <item quantity="one">تم حفظ إطار واحد (%1$d) في Pictures/Linkpoint</item>
@@ -2223,9 +2223,9 @@
         <item quantity="many">تم حفظ %1$d إطارًا في Pictures/Linkpoint</item>
         <item quantity="other">تم حفظ %1$d إطار في Pictures/Linkpoint</item>
     </plurals>
-    <string name="contact_sheet_status_saved_sheet">تم حفظ لوحة الاتصال: %1$s</string>
+    <string name="contact_sheet_status_saved_sheet">تم حفظ لوحة الصور المصغّرة: %1$s</string>
     <string name="contact_sheet_status_upload_unavailable">اتصل بشبكة تدعم الرفع لإرسال اللوحة إلى ألبوم صور SL.</string>
-    <string name="contact_sheet_status_uploaded_sl">تم رفع لوحة الاتصال إلى ألبوم صور SL.</string>
+    <string name="contact_sheet_status_uploaded_sl">تم رفع لوحة الصور المصغّرة إلى ألبوم صور SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">تبديل</string>
     <string name="contact_sheet_swap_pick_prompt">اضغط على إطار آخر للتبديل مع %1$s</string>
@@ -2234,7 +2234,7 @@
     <string name="contact_sheet_switch_postcard_footer">تذييل البطاقة</string>
     <string name="contact_sheet_switch_transparent_cutout">قص بخلفية شفافة</string>
     <string name="contact_sheet_switch_transparent_cutout_hint">يتطلب خلفية كروما خضراء</string>
-    <string name="contact_sheet_title">لوحة الاتصال</string>
+    <string name="contact_sheet_title">لوحة الصور المصغّرة</string>
     <string name="contacts_open_link_failed">لا يتوفر تطبيق لفتح هذا الرابط.</string>
     <string name="core_appearance_bake_in_progress">جارٍ معالجة المظهر…</string>
     <string name="core_appearance_bake_requesting">جارٍ طلب معالجة مظهر الشبكة…</string>
@@ -7673,15 +7673,15 @@
     <string name="phototools_turnaround_retake_step">جارٍ إعادة التقاط %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">تم حظر الدوران حول الشخصية بسبب قفل كاميرا RLVa (@camunlock=n أو وضع المنظور الأول الإجباري).</string>
     <string name="phototools_turnaround_status_cancelled">تم إلغاء الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>
-    <string name="phototools_turnaround_status_composing">جارٍ تركيب لوحة الاتصال…</string>
+    <string name="phototools_turnaround_status_composing">جارٍ تركيب لوحة الصور المصغّرة…</string>
     <string name="phototools_turnaround_status_failed">فشل الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>
     <plurals name="phototools_turnaround_status_ready">
-        <item quantity="zero">لوحة الاتصال جاهزة (%1$d زاوية)</item>
-        <item quantity="one">لوحة الاتصال جاهزة (زاوية واحدة %1$d)</item>
-        <item quantity="two">لوحة الاتصال جاهزة (زاويتان %1$d)</item>
-        <item quantity="few">لوحة الاتصال جاهزة (%1$d زوايا)</item>
-        <item quantity="many">لوحة الاتصال جاهزة (%1$d زاوية)</item>
-        <item quantity="other">لوحة الاتصال جاهزة (%1$d زاوية)</item>
+        <item quantity="zero">لوحة الصور المصغّرة جاهزة (%1$d زاوية)</item>
+        <item quantity="one">لوحة الصور المصغّرة جاهزة (زاوية واحدة %1$d)</item>
+        <item quantity="two">لوحة الصور المصغّرة جاهزة (زاويتان %1$d)</item>
+        <item quantity="few">لوحة الصور المصغّرة جاهزة (%1$d زوايا)</item>
+        <item quantity="many">لوحة الصور المصغّرة جاهزة (%1$d زاوية)</item>
+        <item quantity="other">لوحة الصور المصغّرة جاهزة (%1$d زاوية)</item>
     </plurals>
     <string name="phototools_turnaround_status_step">جارٍ التقاط %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">انتهت مهلة الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>
@@ -10237,7 +10237,7 @@
     <string name="settings_lovense_intensity_cap_label">حد الشدة</string>
     <string name="settings_lovense_intensity_cap_summary">كل المصابيح مصممة على مستويات الحركه و الباترن إلى هذا السقف</string>
     <string name="settings_lovense_last_status">الحالة الأخيرة: %1$s</string>
-    <string name="settings_lovense_no_toys_yet">لم تكتشف أيّ ألعاب بعد، استخدموا \"ستينينغز\" ألعاباً سرية.</string>
+    <string name="settings_lovense_no_toys_yet">لم يتم اكتشاف أي ألعاب بعد. استخدم الإعدادات ← أجهزة Lovense اللمسية ← اكتشاف الألعاب (GetToys).</string>
     <string name="settings_lovense_open_control_sheet">فتح لوحة التحكم والإيقاف الطارئ</string>
     <string name="settings_lovense_paired_toy_item">%1$s · %2$s · البطارية: %3$s</string>
     <string name="settings_lovense_paired_toys_header">الأجهزة المقترنة (%1$d)</string>

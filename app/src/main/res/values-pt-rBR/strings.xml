@@ -657,8 +657,8 @@
     <string name="autopilot_walking_status">Caminhando até %1$s · %2$s</string>
     <string name="avatar_render_settings_add_resident">+ Adicionar residente</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Adicionar exceção de renderização de avatar</string>
-    <string name="avatar_render_settings_always_show_friends_summary">Renderizar amigos em detalhes completos mesmo acima do limite de ARC de %1$s</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Renderizar amigos em detalhes completos mesmo quando o limite global de ARC estiver ativo</string>
+    <string name="avatar_render_settings_always_show_friends_summary">Priorizar amigos em detalhes completos acima do limite de ARC de %1$s, dentro dos limites ativos de multidão e segurança do dispositivo</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Priorizar amigos em detalhes completos quando o limite global de ARC estiver ativo, dentro dos limites ativos de multidão e segurança do dispositivo</string>
     <string name="avatar_render_settings_always_show_friends_title">Sempre mostrar amigos normalmente</string>
     <string name="avatar_render_settings_clear_all">Limpar tudo</string>
     <string name="avatar_render_settings_clear_all_confirm">Limpar tudo</string>
