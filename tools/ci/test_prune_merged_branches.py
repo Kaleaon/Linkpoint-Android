@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -2594,16 +2595,19 @@ class PruneMergedBranchesTest(unittest.TestCase):
             )
             self.assertIn("Processed 2/2 clean post-merge branch(es) (failed=0) (1 deferred by --max-recoveries=2).", out_buf.getvalue())
 
-    def test_branch_hygiene_workflow_uses_twelve_hour_schedule_and_bounded_defaults(self) -> None:
+    def test_branch_hygiene_workflow_uses_three_hour_schedule_and_bounded_defaults(self) -> None:
         self.assertEqual(prune_merged_branches.DEFAULT_MIN_COMMITS_BEHIND, 250)
         self.assertEqual(prune_merged_branches.DEFAULT_MAX_POST_MERGE_RECOVERIES, 25)
         self.assertEqual(prune_merged_branches.DEFAULT_STALE_PRLESS_MAX_AGE_DAYS, 7)
         self.assertEqual(prune_merged_branches.DEFAULT_CONFLICT_POST_MERGE_MAX_AGE_DAYS, 14)
         self.assertEqual(prune_merged_branches.DEFAULT_CLEAN_POST_MERGE_GRACE_DAYS, 2)
         self.assertEqual(prune_merged_branches.DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS, 1000)
+        self.assertEqual(prune_merged_branches.DEFAULT_ORPHAN_SEVERE_DRIFT_COMMITS, 1000)
+        self.assertEqual(prune_merged_branches.DEFAULT_ORPHAN_MIN_AGE_DAYS, 1.0)
 
         hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
-        self.assertIn("cron: '0 */12 * * *'", hygiene_wf)
+        self.assertIn("cron: '0 */3 * * *'", hygiene_wf)
+        self.assertNotIn("cron: '0 */12 * * *'", hygiene_wf)
         self.assertNotIn("cron: '0 */4 * * *'", hygiene_wf)
         self.assertNotIn("cron: '0 3 * * *'", hygiene_wf)
         self.assertIn("MAX_POST_MERGE_RECOVERIES: '25'", hygiene_wf)
@@ -2611,9 +2615,21 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("default: 250", hygiene_wf)
         self.assertIn("default: 2", hygiene_wf)
         self.assertIn("default: 'archive/post-merge/'", hygiene_wf)
+        self.assertIn("orphan_severe_drift_commits:", hygiene_wf)
+        self.assertIn("orphan_min_age_days:", hygiene_wf)
+        self.assertIn("INPUT_ORPHAN_SEVERE_DRIFT_COMMITS: ${{ inputs.orphan_severe_drift_commits }}", hygiene_wf)
+        self.assertIn("INPUT_ORPHAN_MIN_AGE_DAYS: ${{ inputs.orphan_min_age_days }}", hygiene_wf)
         self.assertIn('MIN_COMMITS_BEHIND="${INPUT_MIN_COMMITS_BEHIND:-250}"', hygiene_wf)
         self.assertIn('CLEAN_GRACE_DAYS="${INPUT_CLEAN_GRACE_DAYS:-2}"', hygiene_wf)
+        self.assertIn('ORPHAN_SEVERE_DRIFT_COMMITS="${INPUT_ORPHAN_SEVERE_DRIFT_COMMITS:-1000}"', hygiene_wf)
+        self.assertIn('ORPHAN_MIN_AGE_DAYS="${INPUT_ORPHAN_MIN_AGE_DAYS:-1}"', hygiene_wf)
         self.assertIn('ARCHIVE_REF_PREFIX="${INPUT_ARCHIVE_REF_PREFIX:-archive/post-merge/}"', hygiene_wf)
+        self.assertEqual(hygiene_wf.count('--orphan-severe-drift-commits "${ORPHAN_SEVERE_DRIFT_COMMITS}"'), 2)
+        self.assertEqual(hygiene_wf.count('--orphan-min-age-days "${ORPHAN_MIN_AGE_DAYS}"'), 2)
+        self.assertIn("orphan_severe_drift_commits={orphan_severe_drift_commits}", hygiene_wf)
+        self.assertIn("orphan_min_age_days={orphan_min_age_days}", hygiene_wf)
+        self.assertIn("group: branch-hygiene-${{ github.workflow }}", hygiene_wf)
+        self.assertIn("cancel-in-progress: false", hygiene_wf)
         self.assertIn("environment: pr-automation", hygiene_wf)
         self.assertIn("uses: ./.github/actions/mint-pr-automation-token", hygiene_wf)
         self.assertIn("PR_CREATE_TOKEN: ${{ steps.pr-token.outputs.token }}", hygiene_wf)
@@ -3444,7 +3460,35 @@ class PruneMergedBranchesTest(unittest.TestCase):
         )
         self.assertEqual(d_keep.action, "skip_sha_mismatch")
 
-        # Exceeds drift threshold but no integration proof -> preserve
+        # Moderate clean drift below severe-drift threshold -> preserve until 14d TTL
+        d_moderate_clean = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2435",
+            current_sha=moved_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=500,
+            min_commits_behind=250,
+            age_days=2.0,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_moderate_clean.action, "skip_sha_mismatch")
+
+        # Severe drift (>= 1000) below minimum safety age floor -> preserve
+        d_severe_too_young = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/pr2435",
+            current_sha=moved_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=3764,
+            min_commits_behind=250,
+            age_days=0.5,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_severe_too_young.action, "skip_sha_mismatch")
+
+        # Severe drift (>= 1000) at or above minimum safety age floor -> archive-backed expiry
         d_behind = prune_merged_branches.classify_reconciliation_branch(
             branch="stitch/pr2435",
             current_sha=moved_sha,
@@ -3456,7 +3500,7 @@ class PruneMergedBranchesTest(unittest.TestCase):
             age_days=2.0,
             tree_eval=clean_eval,
         )
-        self.assertEqual(d_behind.action, "skip_sha_mismatch")
+        self.assertEqual(d_behind.action, "delete_closed_sha_mismatch_expired")
 
         # Exceeds custom age threshold -> delete_closed_sha_mismatch_expired (and defers in stale_mode)
         d_aged = prune_merged_branches.classify_reconciliation_branch(
@@ -5622,6 +5666,321 @@ class PruneMergedBranchesTest(unittest.TestCase):
                 self._git(work, "ls-remote", "origin", "refs/tags/archive/orphan-prless/stitch/orphan-aged").split()[0],
                 orphan_aged_sha,
             )
+        finally:
+            os.chdir(orig_cwd)
+
+    def test_drift_aware_orphan_expiry_boundaries_and_dry_run_reporting(self) -> None:
+        conflict_eval = prune_merged_branches.TreeMergeEvaluation(status="conflict")
+        clean_eval = prune_merged_branches.TreeMergeEvaluation(status="clean", merged_tree_oid="c" * 40)
+        error_eval = prune_merged_branches.TreeMergeEvaluation(status="error", detail="merge-tree failed")
+
+        # 1. PR-less orphan severe-drift fast-track (>= 1000 commits behind and >= 1d old)
+        d_prless_severe = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/orphan-severe",
+            current_sha="a" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=1000,
+            age_days=1.0,
+        )
+        self.assertEqual(d_prless_severe.action, "delete_stale_prless")
+        self.assertIn("severely drifted", d_prless_severe.reason)
+        self.assertIn(d_prless_severe.action, prune_merged_branches.ARCHIVE_BACKED_EXPIRY_REASONS)
+
+        # PR-less orphan younger than minimum safety floor stays preserved even at severe drift
+        d_prless_young = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/orphan-fresh",
+            current_sha="a" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=2500,
+            age_days=0.99,
+        )
+        self.assertEqual(d_prless_young.action, "skip_unmerged_no_pr")
+
+        # PR-less orphan below severe-drift threshold (999 behind, 3d old) still waits for 7d gate
+        d_prless_moderate = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/orphan-moderate",
+            current_sha="a" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=999,
+            age_days=3.0,
+        )
+        self.assertEqual(d_prless_moderate.action, "skip_unmerged_no_pr")
+
+        # PR-less follow-up/pr-* severe-drift fast-track (handled in default mode, deferred in stale_mode)
+        d_followup_severe = prune_merged_branches.classify_reconciliation_branch(
+            branch="follow-up/pr-4200",
+            current_sha="b" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=False,
+            commits_behind=1200,
+            age_days=1.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_followup_severe.action, "delete_orphan_follow_up_stale")
+        self.assertIn(d_followup_severe.action, prune_merged_branches.ARCHIVE_BACKED_EXPIRY_REASONS)
+
+        d_followup_severe_stale = prune_merged_branches.classify_reconciliation_branch(
+            branch="follow-up/pr-4200",
+            current_sha="b" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=True,
+            commits_behind=1200,
+            age_days=1.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_followup_severe_stale.action, "skip_handled_by_pr_reconciliation")
+
+        d_followup_young = prune_merged_branches.classify_reconciliation_branch(
+            branch="follow-up/pr-4201",
+            current_sha="b" * 40,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            stale_mode=False,
+            commits_behind=1200,
+            age_days=0.5,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_followup_young.action, "skip_unmerged_no_pr")
+
+        # 2. Closed-unmerged & closed SHA-mismatch drift-aware expiry
+        closed_sha = "1" * 40
+        moved_sha = "2" * 40
+        closed_pr = prune_merged_branches.PullRequestInfo(
+            number=4300,
+            state="closed",
+            head_ref="stitch/closed-drift",
+            head_sha=closed_sha,
+            merged=False,
+            closed_at="2026-12-20T00:00:00Z",
+        )
+
+        # Conflicting + >= 250 behind + >= 1d old -> delete_closed_unmerged_expired / delete_closed_sha_mismatch_expired
+        d_closed_conflict_exact = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/closed-drift",
+            current_sha=closed_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=250,
+            age_days=1.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_closed_conflict_exact.action, "delete_closed_unmerged_expired")
+        self.assertIn("conflicts with 'main'", d_closed_conflict_exact.reason)
+
+        d_closed_conflict_mismatch = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/closed-drift",
+            current_sha=moved_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=250,
+            age_days=1.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_closed_conflict_mismatch.action, "delete_closed_sha_mismatch_expired")
+
+        # Conflicting + >= 250 behind + < 1d old -> preserved
+        d_closed_conflict_young = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/closed-drift",
+            current_sha=closed_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=300,
+            age_days=0.8,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_closed_conflict_young.action, "skip_closed_unmerged")
+
+        # Conflicting + < 250 behind + 3d old -> preserved (waits for 14d TTL)
+        d_closed_conflict_low_drift = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/closed-drift",
+            current_sha=closed_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=249,
+            age_days=3.0,
+            tree_eval=conflict_eval,
+        )
+        self.assertEqual(d_closed_conflict_low_drift.action, "skip_closed_unmerged")
+
+        # Non-conflicting (clean) + >= 1000 behind + >= 1d old -> delete_closed_unmerged_expired
+        d_closed_clean_severe = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/closed-drift",
+            current_sha=closed_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=1000,
+            age_days=1.0,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_closed_clean_severe.action, "delete_closed_unmerged_expired")
+        self.assertIn("severely drifted", d_closed_clean_severe.reason)
+
+        # Non-conflicting (clean) + 999 behind + 5d old -> preserved until 14d TTL
+        d_closed_clean_low_drift = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/closed-drift",
+            current_sha=closed_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=999,
+            age_days=5.0,
+            tree_eval=clean_eval,
+        )
+        self.assertEqual(d_closed_clean_low_drift.action, "skip_closed_unmerged")
+
+        # Fail closed on merge-tree evaluation error even at severe drift and high age
+        d_closed_tree_err = prune_merged_branches.classify_reconciliation_branch(
+            branch="stitch/closed-drift",
+            current_sha=closed_sha,
+            is_git_merged=False,
+            open_pr_branches=frozenset(),
+            closed_prs=[closed_pr],
+            commits_behind=2000,
+            age_days=20.0,
+            tree_eval=error_eval,
+        )
+        self.assertEqual(d_closed_tree_err.action, "skip_closed_unmerged")
+
+        # 3. CLI validation rejects negative/non-finite orphan drift and min-age thresholds
+        for bad_args, expected_err in (
+            (["--orphan-severe-drift-commits", "-1"], "--orphan-severe-drift-commits must be a non-negative integer"),
+            (["--orphan-min-age-days", "-0.5"], "--orphan-min-age-days must be finite and non-negative"),
+            (["--orphan-min-age-days", "nan"], "--orphan-min-age-days must be finite and non-negative"),
+            (["--orphan-min-age-days", "inf"], "--orphan-min-age-days must be finite and non-negative"),
+        ):
+            with self.subTest(bad_args=bad_args):
+                res = subprocess.run(
+                    [sys.executable, str(PRUNE_PY_SCRIPT), *bad_args],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 2)
+                self.assertIn(expected_err, res.stderr)
+
+        # 4. End-to-end dry-run reporting with custom --orphan-severe-drift-commits and --orphan-min-age-days
+        _, work = self._setup_repo_with_remote()
+        self._git(work, "push", "origin", "--delete", "stitch/merged-feature")
+        self._git(work, "fetch", "--prune", "origin")
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        two_days_ago = int(time.time()) - 2 * 86400
+        old_env = dict(os.environ)
+        old_env["GIT_AUTHOR_DATE"] = f"{two_days_ago} +0000"
+        old_env["GIT_COMMITTER_DATE"] = f"{two_days_ago} +0000"
+
+        # PR-less severely drifted orphan (2d old, 3 commits behind -> below 7d gate, meets severe-drift=3 & min-age=1)
+        self._git(work, "checkout", "-b", "stitch/prless-fasttrack", base_sha)
+        (work / "prless_fast.txt").write_text("orphan\n", encoding="utf-8")
+        self._git(work, "add", "prless_fast.txt")
+        subprocess.run(["git", "commit", "-m", "prless fasttrack"], cwd=work, env=old_env, check=True, capture_output=True)
+        self._git(work, "push", "-u", "origin", "stitch/prless-fasttrack")
+
+        # Fresh PR-less branch (0d old, 3 commits behind -> preserved by min-age floor)
+        self._git(work, "checkout", "-b", "stitch/prless-fresh", base_sha)
+        self._commit_file(work, "prless_fresh.txt", "fresh\n", "prless fresh")
+        self._git(work, "push", "-u", "origin", "stitch/prless-fresh")
+
+        # Closed-unmerged conflicting branch (2d old, 3 commits behind -> expires on conflict+drift)
+        self._git(work, "checkout", "-b", "stitch/closed-conflict", base_sha)
+        (work / "shared.txt").write_text("branch side\n", encoding="utf-8")
+        self._git(work, "add", "shared.txt")
+        subprocess.run(["git", "commit", "-m", "closed conflict"], cwd=work, env=old_env, check=True, capture_output=True)
+        closed_conflict_sha = self._git(work, "rev-parse", "HEAD")
+        self._git(work, "push", "-u", "origin", "stitch/closed-conflict")
+
+        # Advance main by 3 commits including conflicting shared.txt
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "shared.txt", "main side\n", "main conflict")
+        self._commit_file(work, "adv2.txt", "2\n", "advance 2")
+        self._commit_file(work, "adv3.txt", "3\n", "advance 3")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        open_prs_file = work / "open_prs.json"
+        open_prs_file.write_text(json.dumps(["stitch/open-feature"]), encoding="utf-8")
+        closed_prs_file = work / "closed_prs.json"
+        closed_prs_file.write_text(
+            json.dumps(
+                [
+                    {
+                        "number": 4301,
+                        "state": "closed",
+                        "merged_at": None,
+                        "closed_at": "2026-12-27T00:00:00Z",
+                        "head": {"ref": "stitch/closed-conflict", "sha": closed_conflict_sha},
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        merged_report_path = work / "merged_report.json"
+        stale_report_path = work / "stale_report.json"
+
+        orig_cwd = Path.cwd()
+        os.chdir(work)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out_merged:
+                rc_merged = prune_merged_branches.main(
+                    [
+                        "--prefix", "",
+                        "--min-commits-behind", "2",
+                        "--orphan-severe-drift-commits", "3",
+                        "--orphan-min-age-days", "1",
+                        "--open-pr-branches-file", str(open_prs_file),
+                        "--closed-prs-file", str(closed_prs_file),
+                        "--archive-ref-prefix", "archive/post-merge/",
+                        "--report-json", str(merged_report_path),
+                        "--dry-run",
+                    ]
+                )
+            self.assertEqual(rc_merged, 0)
+            merged_stdout = out_merged.getvalue()
+            self.assertIn("origin/stitch/closed-conflict", merged_stdout)
+            self.assertIn("archive_ref=refs/tags/archive/closed-unmerged/stitch/closed-conflict", merged_stdout)
+            merged_payload = json.loads(merged_report_path.read_text(encoding="utf-8"))
+            self.assertEqual(merged_payload["eligible_by_reason"].get("delete_closed_unmerged_expired"), 1)
+
+            with contextlib.redirect_stdout(io.StringIO()) as out_stale:
+                rc_stale = prune_merged_branches.main(
+                    [
+                        "--prune-stale-without-pr",
+                        "--prefix", "",
+                        "--min-commits-behind", "2",
+                        "--max-age-days", "7",
+                        "--orphan-severe-drift-commits", "3",
+                        "--orphan-min-age-days", "1",
+                        "--open-pr-branches-file", str(open_prs_file),
+                        "--closed-prs-file", str(closed_prs_file),
+                        "--archive-ref-prefix", "archive/post-merge/",
+                        "--report-json", str(stale_report_path),
+                        "--dry-run",
+                    ]
+                )
+            self.assertEqual(rc_stale, 0)
+            stale_stdout = out_stale.getvalue()
+            self.assertIn("orphan_severe_drift_commits=3", stale_stdout)
+            self.assertIn("orphan_min_age_days=1", stale_stdout)
+            self.assertIn("origin/stitch/prless-fasttrack", stale_stdout)
+            self.assertIn("archive_ref=refs/tags/archive/orphan-prless/stitch/prless-fasttrack", stale_stdout)
+            self.assertNotIn("archive_ref=refs/tags/archive/orphan-prless/stitch/prless-fresh", stale_stdout)
+            stale_payload = json.loads(stale_report_path.read_text(encoding="utf-8"))
+            self.assertEqual(stale_payload["eligible_by_reason"].get("delete_stale_prless"), 1)
+            preserved_names = {item["branch"] for item in stale_payload["preserved_prless"]}
+            self.assertIn("stitch/prless-fresh", preserved_names)
         finally:
             os.chdir(orig_cwd)
 
