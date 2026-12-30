@@ -1,5 +1,6 @@
 package app.linkpoint.core.benchmark
 
+import app.linkpoint.core.DEFAULT_TEST_LOGOUT_TIMEOUT_MS
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.TestTimeoutRule
@@ -113,6 +114,7 @@ class CanonicalLoopbackEventQueueTest {
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     eventQueueMinHeldPollMs = 0L,
                     arrivalGraceMs = 0L,
+                    logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
                 )
                 try {
                     val login = LoginResult(
@@ -152,12 +154,7 @@ class CanonicalLoopbackEventQueueTest {
                         ),
                     )
 
-                    val prewarmDeadline = System.currentTimeMillis() + 5_000L
-                    while (System.currentTimeMillis() < prewarmDeadline &&
-                        simB.received.none { it == Msg.UseCircuitCode }
-                    ) {
-                        kotlinx.coroutines.delay(25L)
-                    }
+                    val _ = simB.awaitPacket(Msg.UseCircuitCode, timeoutMs = 5_000L)
                     assertEquals(
                         "Expected EnableSimulator to pre-warm child circuit on Region B with exactly 1 UseCircuitCode",
                         1,
