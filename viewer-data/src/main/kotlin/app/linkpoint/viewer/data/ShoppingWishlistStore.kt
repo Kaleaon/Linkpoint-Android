@@ -387,6 +387,17 @@ object ShoppingWishlistReducer {
         items = snapshot.items.filterNot { it.id == itemId },
     )
 
+    fun restoreItem(
+        snapshot: ShoppingWishlistSnapshot,
+        item: ShoppingWishlistItem,
+        index: Int,
+    ): ShoppingWishlistSnapshot {
+        val withoutDuplicate = snapshot.items.filterNot { it.id == item.id }.toMutableList()
+        val targetIndex = index.coerceIn(0, withoutDuplicate.size)
+        withoutDuplicate.add(targetIndex, item)
+        return snapshot.copy(items = withoutDuplicate.take(MAX_ITEMS))
+    }
+
     /**
      * Finds the best non-purchased wishlist entry matching a completed vendor purchase by
      * [vendorObjectId] or by [objectName] + optional [salePrice].
