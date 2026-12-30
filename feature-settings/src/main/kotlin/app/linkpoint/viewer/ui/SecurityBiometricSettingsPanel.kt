@@ -81,7 +81,9 @@ fun SecurityBiometricSettingsPanel(
                         add(viewerStringResource("settings_security_subtitle_payments_all", "Payments (all L\$)"))
                     } else {
                         add(
-                            viewerStringResource("settings_security_subtitle_payments_threshold", "Payments (≥ L\$ %1\$d)",
+                            viewerStringResource(
+                                "settings_security_subtitle_payments_threshold",
+                                "Payments (≥ L\$ %1\$d)",
                                 paymentThreshold,
                             ),
                         )
@@ -124,7 +126,9 @@ fun SecurityBiometricSettingsPanel(
 
                 paymentThreshold == 0 -> viewerStringResource("settings_security_biometric_payment_summary_on_all", "Active — every L\$ transfer requires fingerprint, face, or device credential confirmation")
 
-                else -> viewerStringResource("settings_security_biometric_payment_summary_on_threshold", "Active — L\$ transfers of L\$ %1\$d or more require fingerprint, face, or device credential confirmation",
+                else -> viewerStringResource(
+                    "settings_security_biometric_payment_summary_on_threshold",
+                    "Active — L\$ transfers of L\$ %1\$d or more require fingerprint, face, or device credential confirmation",
                     paymentThreshold,
                 )
             },

@@ -125,6 +125,8 @@
     <string name="app_functions_error_cancelled">Die AppFunction-Ausführung wurde abgebrochen.</string>
     <string name="app_functions_error_disabled">Geräteinterne AppFunctions sind im Agenten-Kontrollzentrum von Linkpoint deaktiviert.</string>
     <string name="app_functions_error_disallowed_routine_tool">Blockiert: Die Schnellroutine ‚%1$s‘ enthält das Werkzeug ‚%2$s‘, das über AppFunctions nicht zulässig ist.</string>
+    <string name="app_functions_error_external_routine_timeout">Die Ausführung der Routine hat das Broadcast-Zeitlimit überschritten und wird im Hintergrund fortgesetzt.</string>
+    <string name="app_functions_error_external_routine_unexpected">Unerwarteter Fehler beim Verarbeiten des externen Routine-Broadcasts.</string>
     <string name="app_functions_error_kill_switch_engaged">Blockiert: Der Linkpoint-Notfall-Kill-Switch ist aktiviert.</string>
     <string name="app_functions_error_missing_routine_selector">Bitte \'routineId\' oder \'routineName\' angeben. Verfügbare Routinen: %1$s</string>
     <string name="app_functions_error_routine_already_running">Eine andere Schnellroutine (‚%1$s‘) läuft bereits.</string>
@@ -14199,7 +14201,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_quote_fetch_failed">Upload-Gebührenangebot konnte nicht vom Grid abgerufen werden</string>
     <string name="upload_quote_fetch_failed_detail">Upload-Gebührenangebot konnte nicht abgerufen werden: %1$s</string>
     <string name="upload_quote_insufficient_balance">Nicht genügend L$-Guthaben (Fehlbetrag: %1$s)</string>
-    <string name="upload_quoting_label">Zitat %1$s Upload-Gebühr…</string>
+    <string name="upload_quoting_label">Upload-Gebühr für %1$s wird ermittelt…</string>
     <string name="upload_record_mic">Mikrofon aufnehmen</string>
     <string name="upload_section_details">3. Inventardetails und Genehmigungen</string>
     <string name="upload_selected_file">Ausgewählt: %1$s</string>

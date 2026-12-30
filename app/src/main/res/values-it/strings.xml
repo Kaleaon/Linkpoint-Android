@@ -128,6 +128,8 @@
     <string name="app_functions_error_cancelled">L\'esecuzione di AppFunction è stata annullata.</string>
     <string name="app_functions_error_disabled">Le AppFunctions sul dispositivo sono disattivate nel Centro di controllo agenti di Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">Bloccato: la routine rapida «%1$s» contiene lo strumento «%2$s», non consentito tramite AppFunctions.</string>
+    <string name="app_functions_error_external_routine_timeout">L\'esecuzione della routine ha superato il limite di attesa della trasmissione e continua in background.</string>
+    <string name="app_functions_error_external_routine_unexpected">Errore imprevisto durante la gestione della trasmissione della routine esterna.</string>
     <string name="app_functions_error_kill_switch_engaged">Bloccato: l\'interruttore di emergenza di Linkpoint è attivo.</string>
     <string name="app_functions_error_missing_routine_selector">Fornisci \'routineId\' o \'routineName\'. Routine disponibili: %1$s</string>
     <string name="app_functions_error_routine_already_running">Un\'altra routine rapida («%1$s») è già in esecuzione.</string>

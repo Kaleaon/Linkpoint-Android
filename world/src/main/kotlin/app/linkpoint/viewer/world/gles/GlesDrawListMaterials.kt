@@ -15,7 +15,10 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.LitMaterial
+import app.linkpoint.viewer.world.SubsurfaceUniforms
 import app.linkpoint.viewer.world.resolveDiffuseAlphaEmissiveMask
+import app.linkpoint.viewer.world.resolveDiffuseTransmissionColorChannel
+import app.linkpoint.viewer.world.resolveDiffuseTransmissionFactor
 import app.linkpoint.viewer.world.resolveLegacyNormalUv
 import app.linkpoint.viewer.world.resolveLegacySpecularMode
 import app.linkpoint.viewer.world.resolveSubsurfaceUniforms
@@ -208,7 +211,7 @@ internal fun resolveGlesFaceMaterial(
             explicitLitPbr.diffuseTransmissionFactor > 0f
     val resolvedSss =
         if (hasDiffuseTransmissionSubsurface) {
-            resolveSubsurfaceUniforms(explicitLitPbr)
+            resolveGlesDiffuseTransmissionSubsurfaceUniforms(explicitLitPbr)
         } else {
             null
         }
@@ -328,3 +331,48 @@ internal fun <T> drainAndUploadGlesMediaFrames(
     }
     return mediaTextureCreatedOrReplaced
 }
+
+/**
+ * Derives GLES subsurface fallback uniforms from a resolved PBR material authoring
+ * `KHR_materials_diffuse_transmission` (`diffuseTransmissionFactor > 0`).
+ *
+ * Unlike Filament 1.82.0 lit shaders (which support native `material.diffuseTransmission`), the
+ * GLES fallback renderer maps `diffuseTransmissionFactor`, `diffuseTransmissionColorFactor`, and
+ * `thicknessFactor` onto its subsurface approximation uniforms.
+ */
+internal fun resolveGlesDiffuseTransmissionSubsurfaceUniforms(resolved: ResolvedPbr): SubsurfaceUniforms {
+    val dtFactor = resolveDiffuseTransmissionFactor(resolved)
+    if (dtFactor <= 0f) {
+        return resolveSubsurfaceUniforms()
+    }
+    val volumeThickness = resolved.thicknessFactor.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val volumeAttenuation = 1f / (1f + volumeThickness)
+    val effectiveTransmission = (dtFactor * volumeAttenuation).coerceIn(0f, 1f)
+    val subsurfaceThickness = (1f - effectiveTransmission).coerceIn(0f, 1f)
+    val subsurfacePower = (2.0f + volumeThickness.coerceAtMost(4f) * 2.5f).coerceAtLeast(0.001f)
+    return SubsurfaceUniforms(
+        thickness = subsurfaceThickness,
+        power = subsurfacePower,
+        colorR = resolveDiffuseTransmissionColorChannel(resolved, 0),
+        colorG = resolveDiffuseTransmissionColorChannel(resolved, 1),
+        colorB = resolveDiffuseTransmissionColorChannel(resolved, 2),
+    )
+}
+
+/**
+ * Returns `true` for explicit glTF 2.0 PBR faces authoring `KHR_materials_diffuse_transmission`
+ * (`diffuseTransmissionFactor > 0`) that should enable the GLES subsurface approximation when
+ * rendered on opaque or masked lit paths and [allowExtendedPbrPasses] is `true`.
+ */
+internal fun isGlesPbrDiffuseTransmissionSubsurfaceFace(
+    pbr: ResolvedPbr?,
+    hud: Boolean = false,
+    fullbright: Boolean = false,
+    allowExtendedPbrPasses: Boolean = true,
+): Boolean = allowExtendedPbrPasses &&
+    !hud &&
+    !fullbright &&
+    pbr != null &&
+    !pbr.unlit &&
+    pbr.diffuseTransmissionFactor.isFinite() &&
+    pbr.diffuseTransmissionFactor > 0f

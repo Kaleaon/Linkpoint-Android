@@ -122,6 +122,8 @@
     <string name="app_functions_error_cancelled">AppFunction 执行已取消。</string>
     <string name="app_functions_error_disabled">设备端 AppFunctions 已在 Linkpoint 代理控制中心中禁用。</string>
     <string name="app_functions_error_disallowed_routine_tool">已阻止：快捷例程“%1$s”包含工具“%2$s”，不允许通过 AppFunctions 调用。</string>
+    <string name="app_functions_error_external_routine_timeout">例程执行已超过广播等待超时时间，正在后台继续运行。</string>
+    <string name="app_functions_error_external_routine_unexpected">处理外部例程广播时发生意外错误。</string>
     <string name="app_functions_error_kill_switch_engaged">已阻止：Linkpoint 紧急停止开关已启用。</string>
     <string name="app_functions_error_missing_routine_selector">请提供 \'routineId\' 或 \'routineName\'。可用例程：%1$s</string>
     <string name="app_functions_error_routine_already_running">另一个快捷例程（“%1$s”）已在运行中。</string>
@@ -1640,7 +1642,7 @@
     <string name="commerce_linden_payment_modal_payment_note_optional">付款通知书(可选)</string>
     <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">请确认批量上传的合计 L$ 费用</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">请确认确切的付款细节</string>
-    <string name="commerce_linden_payment_modal_please_confirm_upload_fee">请确认引用的 L$ 上传费</string>
+    <string name="commerce_linden_payment_modal_please_confirm_upload_fee">请确认报价的 L$ 上传费用</string>
     <string name="commerce_linden_payment_modal_quick_amounts">快捷金额</string>
     <string name="commerce_linden_payment_modal_recipient">收件人</string>
     <string name="commerce_linden_payment_modal_recipient_uuid">收款人 UUID</string>
@@ -1841,7 +1843,7 @@
     <string name="commerce_upload_ogg_transcoded_output">44.1 kHz 单声道 · %1$s</string>
     <string name="commerce_upload_preflight_healthy">3D 预检通过：法线、绕序和 UV 坐标均正常。</string>
     <string name="commerce_upload_preflight_warning">3D 预检警告：%1$s</string>
-    <string name="commerce_upload_quoted_fee_remaining">引文使用过时参数coauthors (帮助) %1$s – 剩余: %2$s</string>
+    <string name="commerce_upload_quoted_fee_remaining">报价费用：%1$s  →  剩余：%2$s</string>
     <string name="commerce_upload_recalculate_quote">重新计算</string>
     <string name="commerce_upload_receipt_converted_label">%1$s (%2$s · .dae→glTF 转换)</string>
     <string name="commerce_upload_receipt_label">%1$s (%2$s)</string>
@@ -6927,7 +6929,7 @@
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
-        <item quantity="other">%1$d 变相器 ^ %2$d 在聊天范围内</item>
+        <item quantity="other">%1$d 位化身 · %2$d 位在聊天范围内</item>
     </plurals>
     <plurals name="radar_avatar_census_filtered">
         <item quantity="other">%1$d / %2$d 化身 · %3$d 在聊天范围内</item>
@@ -6961,7 +6963,7 @@
     <string name="radar_object_attachment">附录</string>
     <string name="radar_object_beacon">音轨</string>
     <plurals name="radar_object_census">
-        <item quantity="other">%1$d 对象 ^ %2$d 在聊天范围内</item>
+        <item quantity="other">%1$d 个对象 · %2$d 个在聊天范围内</item>
     </plurals>
     <plurals name="radar_object_census_filtered">
         <item quantity="other">%1$d / %2$d 物体 · %3$d 在聊天范围内</item>
@@ -7603,7 +7605,7 @@
     <string name="settings_cache_settings_remove_passwords">删除密码</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">从此设备中删除所有已保存的加密密码。 下次签名时, 您需要重新输入密码 。</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">已保存的登录密码( AES-GCM keystore)</string>
-    <string name="settings_cache_settings_store_caches_in_app_private">在 App-Privated 外部存储中存储 Caches</string>
+    <string name="settings_cache_settings_store_caches_in_app_private">将缓存存储在应用私有外部存储中</string>
     <string name="settings_cache_shared_appsearch_index_label">旧版搜索索引</string>
     <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
     <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
@@ -8637,13 +8639,13 @@
     <string name="settings_graphics_section_vsync">垂直同步与帧率平滑</string>
     <string name="settings_graphics_settings_detected_tier">检测到的设备等级：%1$s · 推荐：%2$s</string>
     <string name="settings_graphics_settings_live_target">%1$s. 活靶:%2$s(%3$s).</string>
-    <string name="settings_graphics_settings_preset_name_e_g_clubbing">预设名称( 如 Clubbbing, Photo)</string>
+    <string name="settings_graphics_settings_preset_name_e_g_clubbing">预设名称（例如：夜店、摄影）</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">重置推荐图形( %1$s)</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">将图形质量重置为推荐的 %1$s 预设</string>
     <string name="settings_graphics_settings_save">保存</string>
-    <string name="settings_graphics_settings_save_custom_graphics_profiles_e">保存自定义图形配置文件( 如 Clubbbing, Sailing, Photology) 以切换到一个自带.</string>
+    <string name="settings_graphics_settings_save_custom_graphics_profiles_e">保存自定义画质配置（例如：夜店、航海、摄影），一键即可切换。</string>
     <string name="settings_graphics_settings_save_graphics_preset">保存图形预设</string>
-    <string name="settings_graphics_settings_store_your_current_draw_distance">存储您的当前 Draw District, LOD, Shadows, Glow, Sky, VRAM, 和 ARC 作为可重复使用的预置.</string>
+    <string name="settings_graphics_settings_store_your_current_draw_distance">将当前的视距、LOD、阴影、辉光、天空、显存和 ARC 保存为可复用的预设。</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">在Filament PBR和Linkpoint的Lumiya-励志OpenGL ES 3.0引擎之间切换(带有自动ES 2.0回落).</string>
     <string name="settings_graphics_shadow_option_none">无</string>
     <string name="settings_graphics_shadow_option_none_summary">无阴影贴图（最快）</string>
@@ -8673,7 +8675,7 @@
     <string name="settings_graphics_ssao_summary_constrained">受限设备已禁用以控制 GPU 帧时间开销</string>
     <string name="settings_graphics_ssao_summary_gles">屏幕空间环境光遮蔽需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_ssao_summary_thermal">温控保护生效期间已暂停以保持设备温度安全</string>
-    <string name="settings_graphics_ssao_title">环境渗透(SASAO)</string>
+    <string name="settings_graphics_ssao_title">环境光遮蔽 (SSAO)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">在电池保护程序激活时暂停保护帧间隔</string>
     <string name="settings_graphics_ssr_summary_constrained">受限设备已禁用以控制 GPU 帧时间开销</string>
     <string name="settings_graphics_ssr_summary_gles">屏幕空间反射需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
@@ -8838,7 +8840,7 @@
     <string name="settings_lovense_discovery_error">搜索错误：%1$s</string>
     <string name="settings_lovense_discovery_failed">搜索失败：%1$s</string>
     <string name="settings_lovense_enable_summary_off">默认关闭——不需要本地网络流量和蓝牙权限</string>
-    <string name="settings_lovense_enable_summary_on">转发已同意的所有者Say hoptic 命令到 Lovense 远程 / 在您的手机或局域网上连接</string>
+    <string name="settings_lovense_enable_summary_on">将已授权的 OwnerSay 触觉指令转发至手机或局域网上的 Lovense Remote / Connect</string>
     <string name="settings_lovense_enable_title">启用 Lovense 标准 API</string>
     <string name="settings_lovense_endpoint_host_invalid">主机必须是 127.0.0.1、localhost 或私有 LAN IP / .lovense.club 主机。</string>
     <string name="settings_lovense_endpoint_saved">已保存端点：%1$s</string>
@@ -8865,7 +8867,7 @@
     <string name="settings_lovense_intensity_cap_label">强度上限</string>
     <string name="settings_lovense_intensity_cap_summary">将所有被脚本化的函数和模式电动机级别粘接到此上限</string>
     <string name="settings_lovense_last_status">最后状况: %1$s</string>
-    <string name="settings_lovense_no_toys_yet">还没有发现玩具。 使用设置 ^ Lovense Haptics → 发现玩具( GetToys) 。</string>
+    <string name="settings_lovense_no_toys_yet">尚未发现玩具。请前往“设置 → Lovense 触觉 → 发现玩具（GetToys）”。</string>
     <string name="settings_lovense_open_control_sheet">打开控制并 Panic 停止工作表</string>
     <string name="settings_lovense_paired_toy_item">%1$s − %2$s 电池: %3$s</string>
     <string name="settings_lovense_paired_toys_header">被宠玩具(%1$d)</string>
@@ -8892,8 +8894,8 @@
     <string name="settings_lovense_status_offline">离线</string>
     <string name="settings_lovense_status_online">在线</string>
     <string name="settings_lovense_subtitle_disabled">已禁用( opt- in)</string>
-    <string name="settings_lovense_subtitle_enabled">已启用 ^ %1$s → Cap %2$d/20</string>
-    <string name="settings_lovense_subtitle_paused">已暂停 ^ 恐慌停止活动</string>
+    <string name="settings_lovense_subtitle_enabled">已启用 · %1$s · 上限 %2$d/20</string>
+    <string name="settings_lovense_subtitle_paused">已暂停 · 紧急停止已激活</string>
     <plurals name="settings_lovense_subtitle_toys">
         <item quantity="other">%1$d 玩具 ● %2$d/20号机头</item>
     </plurals>
@@ -8994,13 +8996,13 @@
     <string name="settings_mcp_control_center_copy_url">复制 URL</string>
     <string name="settings_mcp_control_center_emergency_kill_switch">紧急杀机开关</string>
     <string name="settings_mcp_control_center_encrypted_relay_websocket_url_wss">加密的中继 WebSocket URL (wss://)</string>
-    <string name="settings_mcp_control_center_internet_security_active_tls_https">互联网安全活动:TLS(https://或wss://),Keystore Bearer sorder,Host许可列表,以及限制人均IP畜力率(HTTP 429)。</string>
+    <string name="settings_mcp_control_center_internet_security_active_tls_https">公网安全防护已启用：强制要求 TLS（https:// 或 wss://）、Keystore Bearer 令牌、Host 允许列表以及按 IP 防暴力破解速率限制（HTTP 429）。</string>
     <string name="settings_mcp_control_center_local_loopback">本地回路: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">MCP 服务器和互联网桥</string>
     <string name="settings_mcp_control_center_network_access_scope">网络访问范围</string>
     <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">尚未记录代理工具呼叫。 一旦一个外部的 MCP 客户端通过本地或互联网连接, 每一个读取、 迅速和工具呼叫都会出现在这里 。</string>
     <string name="settings_mcp_control_center_public_https_endpoint_updated_notice">公共 HTTPS 端点已更新</string>
-    <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">公用 HTTPS URL (Tunnel / 反向代理) Name</string>
+    <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">公网 HTTPS URL（隧道 / 反向代理）</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">快速权限配置</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">重新Arm MCP 服务器</string>
     <string name="settings_mcp_control_center_relay_registration_token">中继注册托肯( WSS 握手)</string>
@@ -10074,7 +10076,7 @@
     </plurals>
     <string name="shell_bug_report_face_flagged_prefix">"[已标记] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[正常] "</string>
-    <string name="shell_bug_report_full_3d_scene_report_scene">完整3D场景报告(%1$s scene objs ^ %2$s 已绘制) :</string>
+    <string name="shell_bug_report_full_3d_scene_report_scene">完整 3D 场景报告（%1$s 个场景对象 · 已绘制 %2$s）：</string>
     <string name="shell_bug_report_grid_aditi_label">Aditi（Beta 网格）</string>
     <string name="shell_bug_report_grid_agni_label">Agni（主网格）</string>
     <string name="shell_bug_report_hide_details">隐藏详情</string>
@@ -10739,7 +10741,7 @@
     <string name="shell_login_world_enter">进入我的世界</string>
     <string name="shell_login_world_offline_planet_desc">由种子 %1$d 生成的专属离线星球。您可以徒步环绕整颗星球——跨越两极。无需账号。</string>
     <string name="shell_login_world_seed">世界 · 种子 %1$d</string>
-    <string name="shell_login_xmb_cross_media_grid_access">XMBTM 跨媒体 \ 网格访问</string>
+    <string name="shell_login_xmb_cross_media_grid_access">XMB™ 跨媒体 · 网格访问</string>
     <string name="shell_logo_content_description">Linkpoint 标志</string>
     <string name="shell_logo_full_content_description">Linkpoint，SecondLife 通讯工具</string>
     <string name="shell_logs_cleared">已清除保存的日志。</string>
@@ -11256,7 +11258,7 @@
     <string name="snapshot_preview_profile_posting">正在发布到个人资料动态…</string>
     <string name="snapshot_preview_profile_unavailable_disconnected">请先登录 Second Life 区域以发布到个人资料动态。</string>
     <string name="snapshot_preview_profile_unavailable_grid">当前网格不支持发布到个人资料动态。</string>
-    <string name="snapshot_preview_quoting">引文为…</string>
+    <string name="snapshot_preview_quoting">正在报价…</string>
     <string name="snapshot_preview_retake">重取( E)</string>
     <string name="snapshot_preview_save_device">保存到设备</string>
     <string name="snapshot_preview_share">分享</string>
@@ -11665,7 +11667,7 @@
     <string name="social_info_inside_folder">内部: %1$s</string>
     <string name="social_info_inventory_fallback">物品栏</string>
     <plurals name="social_info_inventory_loaded_only">
-        <item quantity="other">只装入了文件夹 ^ %1$d 文件夹尚未装入</item>
+        <item quantity="other">仅加载了文件夹 · 还有 %1$d 个文件夹未加载</item>
     </plurals>
     <string name="social_info_inventory_sort_alpha">亚 - Z</string>
     <string name="social_info_inventory_sort_newest">最新数据</string>
@@ -12090,7 +12092,7 @@
     <string name="social_profile_groups_empty">没有列出任何公共团体。</string>
     <string name="social_profile_groups_empty_title">暂无公开群组</string>
     <string name="social_profile_groups_header">公共团体(%1$d)</string>
-    <string name="social_profile_groups_tap_to_inspect">磁带检查组</string>
+    <string name="social_profile_groups_tap_to_inspect">点击查看群组</string>
     <string name="social_profile_hidden_from_search">在搜索中隐藏</string>
     <string name="social_profile_hide_ad_form">隐藏广告表单</string>
     <string name="social_profile_hide_pick_form">隐藏精选表单</string>
@@ -12464,7 +12466,7 @@
     <string name="social_social_and_rlva_deny">拒绝</string>
     <string name="social_social_and_rlva_grant">赠款</string>
     <string name="social_social_and_rlva_requests">请求: %1$s</string>
-    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">restractLove API( RLVa) 默认禁用。 如果您使用 RLVa 启用的附件, 请在设置 → 高级和安全 中启用它 。</string>
+    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API（RLVa）默认禁用。如果您使用支持 RLVa 的附件，请在“设置 → 高级与安全”中启用它。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa 已激活。 目前没有对象对您的查看器施加限制 。</string>
     <string name="social_teleport_default_offer_message">来加入我</string>
     <string name="social_teleport_default_request_message">你能给我发一个传送吗？</string>
@@ -12489,7 +12491,7 @@
     <string name="social_voice_action_leave">离开</string>
     <string name="social_voice_action_mute_mic">静音 Mic</string>
     <string name="social_voice_action_resume_audio">恢复音频</string>
-    <string name="social_voice_action_unmute_mic">解密密克语Name</string>
+    <string name="social_voice_action_unmute_mic">取消静音麦克风</string>
     <string name="social_voice_active_speakers_header">主动发言者(%1$d)</string>
     <string name="social_voice_aec_title">回声取消( AEC)</string>
     <string name="social_voice_agc_title">自动增益控制( AGC)</string>
@@ -12623,7 +12625,7 @@
     <string name="social_voice_ptt_mode_toggle">切换</string>
     <string name="social_voice_ptt_state_idle">闲置</string>
     <string name="social_voice_ptt_state_transmitting">传送</string>
-    <string name="social_voice_ptt_tap_to_mute">将 ^ 磁带切入静音</string>
+    <string name="social_voice_ptt_tap_to_mute">正在发射 · 点击静音</string>
     <string name="social_voice_ptt_tap_to_talk">敲打到说话</string>
     <string name="social_voice_ptt_transmitting">传送…</string>
     <string name="social_voice_resume_audio_cd">语音音频已被其他应用暂停。轻点以恢复语音音频。</string>
@@ -12644,17 +12646,17 @@
     <string name="social_voice_state_disconnected">已断开</string>
     <string name="social_voice_state_failed">连接失败</string>
     <plurals name="social_voice_status_call_connected">
-        <item quantity="other">语音呼叫已连接 ^ %1$d 活动</item>
+        <item quantity="other">语音通话已连接 · %1$d 位活跃</item>
     </plurals>
     <string name="social_voice_status_connecting">谈判 WebRTC SDP &amp; ICE…</string>
     <string name="social_voice_status_failed">语音连接失败</string>
     <plurals name="social_voice_status_group_connected">
-        <item quantity="other">分组呼叫已连接 ^ %1$d 活动</item>
+        <item quantity="other">群组通话已连接 · %1$d 位活跃</item>
     </plurals>
     <string name="social_voice_status_ready_spatial">语音已就绪（空间地块频道）</string>
     <string name="social_voice_status_ready_webrtc">区域支持 WebRTC 语音</string>
     <plurals name="social_voice_status_spatial_connected">
-        <item quantity="other">空间语音连接 ^ %1$d 活动</item>
+        <item quantity="other">空间语音已连接 · %1$d 位活跃</item>
     </plurals>
     <string name="social_voice_status_suffix_audio_paused"> · 音频已暂停</string>
     <string name="social_voice_status_suffix_listen_only">· 仅听话</string>
@@ -13761,7 +13763,7 @@
     <string name="upload_quote_fetch_failed">无法从网格获取上传费用报价</string>
     <string name="upload_quote_fetch_failed_detail">无法获取上传费用报价：%1$s</string>
     <string name="upload_quote_insufficient_balance">L$ 余额不足（差额：%1$s）</string>
-    <string name="upload_quoting_label">引用 %1$s 上传费…</string>
+    <string name="upload_quoting_label">正在获取 %1$s 上传费用报价…</string>
     <string name="upload_record_mic">录制麦克风</string>
     <string name="upload_section_details">3. 清单细节和权限</string>
     <string name="upload_selected_file">选中: %1$s</string>
@@ -14030,8 +14032,8 @@
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
     <string name="world_action_buy_linden_price">以 L$%1$d 购买</string>
     <string name="world_action_creator_fallback">创建者</string>
-    <string name="world_action_derender_perm">德伦德( Perm)</string>
-    <string name="world_action_derender_temp">德伦德 (Temp)</string>
+    <string name="world_action_derender_perm">永久隐藏渲染</string>
+    <string name="world_action_derender_temp">临时隐藏渲染</string>
     <string name="world_action_drop_desc">丢弃到世界地面</string>
     <string name="world_action_error_request_failed">请求失败</string>
     <string name="world_action_inspect_attachments">检查穿戴附件</string>
@@ -14096,7 +14098,7 @@
     <string name="world_action_unpack_chip">解包</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
     <string name="world_always_run_off_cd">始终奔跑已禁用。点击以奔跑</string>
-    <string name="world_always_run_on_cd">总是启用运行。 磁带可走</string>
+    <string name="world_always_run_on_cd">始终奔跑已启用。点击切换行走</string>
     <string name="world_always_run_state_locked">已被 RLVa 锁定</string>
     <string name="world_always_run_state_off">关闭</string>
     <string name="world_always_run_state_on">打开</string>
@@ -15243,7 +15245,7 @@
     <string name="world_build_studio_pbr_base_material_uuid">基础材料 UUID</string>
     <string name="world_build_studio_pbr_blank_material">空白材质</string>
     <string name="world_build_studio_pbr_blue">蓝色</string>
-    <string name="world_build_studio_pbr_capability_unavailable">目前区域没有PBR材料编辑(缺少MeterialParams能力)。</string>
+    <string name="world_build_studio_pbr_capability_unavailable">当前区域不支持 PBR 材质编辑（缺少 ModifyMaterialParams 能力）。</string>
     <string name="world_build_studio_pbr_clear">清除</string>
     <string name="world_build_studio_pbr_clear_override">清除覆盖</string>
     <string name="world_build_studio_pbr_double_sided">双边</string>
@@ -15799,7 +15801,7 @@
     <string name="world_confirm_delete_locked_object_message">“%1$s”已锁定以防误操作。确定要将其从区域中删除吗？</string>
     <string name="world_confirm_delete_locked_object_title">删除已锁定的对象？</string>
     <string name="world_confirm_delete_object_message">删除区域中的\"%1$s\", 如果您有权限, 将其发送到回收站。 此动作运行在模拟器上 。</string>
-    <string name="world_confirm_delete_object_title">删除 Inter- World 对象 ?</string>
+    <string name="world_confirm_delete_object_title">删除世界内对象？</string>
     <string name="world_confirm_derender_perm_action">取消渲染（永久）</string>
     <string name="world_confirm_derender_perm_message">从您的 3D 视图中永久隐藏“%1$s”，并将其加入本地资产黑名单，直到您将其移除。</string>
     <string name="world_confirm_derender_perm_title">永久取消渲染？</string>
@@ -16418,7 +16420,7 @@
     <string name="world_inventory_restored_to_last_position">已将 %1$s 恢复到上次位置</string>
     <string name="world_inventory_rez_in_world">世界的雷兹</string>
     <string name="world_inventory_rez_in_world_desc">将对象放置在您的外观前</string>
-    <string name="world_joystick_mode_strafe">斯特拉夫语Name</string>
+    <string name="world_joystick_mode_strafe">平移</string>
     <string name="world_joystick_mode_strafe_cd">Joystick 水平模式: Strafe. 要切换到回合的磁盘</string>
     <string name="world_joystick_mode_turn">转弯</string>
     <string name="world_joystick_mode_turn_cd">Joystick 水平模式: 翻转。 踢入切换到 Strafe</string>
@@ -16742,7 +16744,7 @@
     <string name="world_lsl_script_editor_status_reset_sent">已发送脚本重置</string>
     <string name="world_lsl_script_editor_status_running">· %1$s 运行中</string>
     <string name="world_lsl_script_editor_status_save_failed">保存失败</string>
-    <string name="world_lsl_script_editor_status_stopped">已停止 ^ %1$s</string>
+    <string name="world_lsl_script_editor_status_stopped">已停止 · %1$s</string>
     <string name="world_lsl_script_editor_stopped">已停止</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">插入 %1$s</string>
     <string name="world_lsl_script_editor_target_lsl2">LSL (LSL2)</string>
@@ -16788,7 +16790,7 @@
     <string name="world_map_friend_refresh">刷新( R)</string>
     <string name="world_map_friend_teleport">传送到 %1$s</string>
     <string name="world_map_friend_unavailable">%1$s已下线或没有共享地图位置.</string>
-    <string name="world_map_fwd">福德语Name</string>
+    <string name="world_map_fwd">前进</string>
     <string name="world_map_go">走开</string>
     <string name="world_map_grid_coords_fallback">网格 %1$d, %2$d</string>
     <string name="world_map_grid_description">以当前区域 %1$s 为中心的 5×5 区域地图</string>
@@ -17416,11 +17418,11 @@
     <string name="world_phototools_passthrough_unavailable_permission">使用相机透视需要相机权限。</string>
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
-    <string name="world_phototools_quality_battery_saver_note">SASAO,TAA,SSR在电池自救器活动时被暂停.</string>
+    <string name="world_phototools_quality_battery_saver_note">省电模式开启时，SSAO、TAA 和 SSR 将暂停。</string>
     <string name="world_phototools_quality_es2_note">SSAO 和 SSR 需要 OpenGL ES 3.0+；抗锯齿需要 Filament PBR。</string>
     <string name="world_phototools_quality_gles_note">抗锯齿覆盖需要 Filament PBR；SSAO 和 SSR 在 OpenGL ES 3.0 上保持启用。</string>
     <string name="world_phototools_quality_overrides">快照质量覆盖</string>
-    <string name="world_phototools_quality_ssao_label">环境渗透(SASAO)</string>
+    <string name="world_phototools_quality_ssao_label">环境光遮蔽 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>
     <string name="world_phototools_quality_ssr_title">屏幕-空间反射(SSR)</string>
     <string name="world_phototools_quality_thermal_note">温控保护生效期间，SSAO、TAA 和 SSR 已暂停。</string>
@@ -18599,7 +18601,7 @@
     <string name="world_world_jump">跳下来</string>
     <string name="world_world_loading_meshes_textures">装入: %1$s meshes, %2$s 纹理</string>
     <string name="world_world_menu">菜单</string>
-    <string name="world_world_minimap_tap_walk_hold_tp">磁带:走 · 握住 : TP</string>
+    <string name="world_world_minimap_tap_walk_hold_tp">点击：行走 · 长按：传送</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 物体%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">阿凡达人:%1$s → ATT:%2$s → GPU-皮肤:%3$s → Jelly:%4$s</string>
     <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
@@ -18608,7 +18610,7 @@
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · 卡顿: %4$s</string>
     <string name="world_world_performance_perf_fps">性能 [%1$s] · %2$s/%3$s FPS · %4$s</string>
     <string name="world_world_performance_phases_sync_skin_ui_swap">阶段: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
-    <string name="world_world_performance_queue_m_t_fail_ptcl">队列: %1$sm/%2$st(%3$s故障) ^ Ptcl: %4$s → 预装: %5$s/%6$s → 3D HUD%7$s</string>
+    <string name="world_world_performance_queue_m_t_fail_ptcl">队列：%1$sm/%2$st（%3$s 失败） · 粒子：%4$s · 预加载：%5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">场景:%1$s/%2$s取出(%3$s culled) · %4$s灯 · %5$s取出水</string>
     <string name="world_world_performance_source_render_loop">渲染循环</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">显存: %1$s/%2$sMB · 同步: %3$s · CSM=%4$s · IBL=%5$s</string>

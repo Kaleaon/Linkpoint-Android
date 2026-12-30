@@ -112,7 +112,9 @@ fun CacheCapacityGaugeBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = viewerStringResource("offline_grid_cache_gauge_summary", "Used %1\$s / %2\$s",
+                text = viewerStringResource(
+                    "offline_grid_cache_gauge_summary",
+                    "Used %1\$s / %2\$s",
                     formattedUsed,
                     formattedLimit,
                 ),
@@ -133,7 +135,9 @@ fun CacheCapacityGaugeBar(
             fillColor = fillColor,
             height = 10.dp,
             contentDescription = viewerStringResource("offline_grid_cache_gauge_cd", "Offline cache capacity usage"),
-            stateDescription = viewerStringResource("offline_grid_cache_gauge_state", "%1\$s used of %2\$s (%3\$d%%)",
+            stateDescription = viewerStringResource(
+                "offline_grid_cache_gauge_state",
+                "%1\$s used of %2\$s (%3\$d%%)",
                 formattedUsed,
                 formattedLimit,
                 percent,

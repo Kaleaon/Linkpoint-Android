@@ -137,6 +137,8 @@
     <string name="app_functions_error_cancelled">تم إلغاء تنفيذ AppFunction.</string>
     <string name="app_functions_error_disabled">ميزة AppFunctions على الجهاز معطّلة في مركز تحكم الوكيل في Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">محظور: يحتوي الروتين السريع «%1$s» على الأداة «%2$s» غير المسموح بها عبر AppFunctions.</string>
+    <string name="app_functions_error_external_routine_timeout">تجاوز تنفيذ الروتين مهلة انتظار البث ويستمر في الخلفية.</string>
+    <string name="app_functions_error_external_routine_unexpected">حدث خطأ غير متوقع أثناء معالجة بث الروتين الخارجي.</string>
     <string name="app_functions_error_kill_switch_engaged">محظور: مفتاح الإيقاف الطارئ في Linkpoint مفعّل.</string>
     <string name="app_functions_error_missing_routine_selector">يرجى تقديم \'routineId\' أو \'routineName\'. الروتينات المتاحة: %1$s</string>
     <string name="app_functions_error_routine_already_running">هناك روتين سريع آخر («%1$s») قيد التشغيل بالفعل.</string>

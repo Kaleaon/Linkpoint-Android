@@ -709,7 +709,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             if (rlvaEnabled.value && !session.rlva.canOpenInventory()) {
                 reportInventoryShareFeedback(
                     recipientId = recipientId,
-                    message = app.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
+                    message = LocalizedContextProvider.wrap(app).getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)),
                     isError = true,
                 )
                 return
@@ -717,7 +717,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             if (rlvaEnabled.value && !session.rlva.canShare(recipientId)) {
                 reportInventoryShareFeedback(
                     recipientId = recipientId,
-                    message = app.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED)),
+                    message = LocalizedContextProvider.wrap(app).getString(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED)),
                     isError = true,
                 )
                 return

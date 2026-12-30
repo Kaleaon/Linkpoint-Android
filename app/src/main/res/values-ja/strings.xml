@@ -122,6 +122,8 @@
     <string name="app_functions_error_cancelled">AppFunction の実行がキャンセルされました。</string>
     <string name="app_functions_error_disabled">デバイス上の AppFunctions は Linkpoint のエージェント制御センターで無効になっています。</string>
     <string name="app_functions_error_disallowed_routine_tool">ブロックされました：クイックルーチン「%1$s」には AppFunctions で許可されていないツール「%2$s」が含まれています。</string>
+    <string name="app_functions_error_external_routine_timeout">ルーチンの実行がブロードキャストの待機タイムアウトを超過したため、バックグラウンドで続行されます。</string>
+    <string name="app_functions_error_external_routine_unexpected">外部ルーチンブロードキャストの処理中に予期しないエラーが発生しました。</string>
     <string name="app_functions_error_kill_switch_engaged">ブロックされました：Linkpoint の緊急停止スイッチが作動しています。</string>
     <string name="app_functions_error_missing_routine_selector">\'routineId\' または \'routineName\' を指定してください。利用可能なルーチン：%1$s</string>
     <string name="app_functions_error_routine_already_running">別のクイックルーチン（「%1$s」）がすでに実行中です。</string>
