@@ -131,6 +131,23 @@ enum class SliderThumbStyle {
 }
 
 /**
+ * Semantic linear and circular progress indicator style driven by
+ * [SkinControlProfile.progressStyle].
+ */
+enum class SkinProgressStyle {
+    RETRO_BEVEL,
+    MAC_AQUA_GEL,
+    SKEUOMORPH_GROOVE,
+    SEGMENTED_BLOCKS,
+    SEGMENTED_PILLS,
+    CHAMFERED_HUD,
+    HAIRLINE_RULE,
+    SHARP_BLOCK,
+    GLASS_SPECULAR,
+    SOFT_ROUNDED,
+}
+
+/**
  * Exhaustive, immutable descriptor of skin-native control treatments for a [LayoutPack].
  * Resolved centrally by [LookResolver.controlProfileFor] so native controls never fall through
  * to silent `else` branches.
@@ -142,6 +159,7 @@ data class SkinControlProfile(
     val radioStyle: RadioControlStyle,
     val sliderThumbStyle: SliderThumbStyle,
     val sliderTrackStyle: SliderTrackStyle,
+    val progressStyle: SkinProgressStyle,
 )
 
 /**

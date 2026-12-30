@@ -80,19 +80,39 @@ import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.CHAMFERED_HUD_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
+import app.linkpoint.viewer.ui.components.GLASS_SPECULAR_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.GLASS_SPECULAR_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.HAIRLINE_RULE_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.MAC_AQUA_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.MAC_AQUA_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.MacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.PanelLeadingBadge
 import app.linkpoint.viewer.ui.components.PanelLeadingDecoration
+import app.linkpoint.viewer.ui.components.SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SEGMENTED_BLOCKS_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SEGMENTED_PILLS_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SHARP_BLOCK_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SHARP_BLOCK_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SKEUOMORPH_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SKEUOMORPH_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SOFT_ROUNDED_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.SOFT_ROUNDED_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.SkeuomorphRecessedLighting
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -146,6 +166,8 @@ class SkinControlProfileComposeRobolectricTest {
                         SkinCheckboxIndicator(checked = true, enabled = true)
                         SkinRadioIndicator(selected = true, enabled = true)
                         SkinSlider(value = 0.5f, onValueChange = {})
+                        ThemedLinearProgressIndicator(progress = { 0.5f })
+                        ThemedCircularProgressIndicator(progress = { 0.5f })
                     }
                 }
             }
@@ -198,6 +220,33 @@ class SkinControlProfileComposeRobolectricTest {
         )
         for (tag in frostedGlassTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
+        }
+
+        // All 21 packs must dispatch through SkinProgressStyle to skin-native linear & circular renderers.
+        val expectedProgressTagCounts = listOf(
+            "skin_progress_linear_win95" to 2,
+            "skin_progress_circular_win95" to 2,
+            MAC_AQUA_LINEAR_PROGRESS_TAG to 1,
+            MAC_AQUA_CIRCULAR_PROGRESS_TAG to 1,
+            SKEUOMORPH_LINEAR_PROGRESS_TAG to 1,
+            SKEUOMORPH_CIRCULAR_PROGRESS_TAG to 1,
+            SEGMENTED_BLOCKS_LINEAR_PROGRESS_TAG to 2,
+            SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG to 2,
+            SEGMENTED_PILLS_LINEAR_PROGRESS_TAG to 1,
+            SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG to 1,
+            CHAMFERED_HUD_LINEAR_PROGRESS_TAG to 2,
+            CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG to 2,
+            HAIRLINE_RULE_LINEAR_PROGRESS_TAG to 3,
+            HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG to 3,
+            SHARP_BLOCK_LINEAR_PROGRESS_TAG to 2,
+            SHARP_BLOCK_CIRCULAR_PROGRESS_TAG to 2,
+            GLASS_SPECULAR_LINEAR_PROGRESS_TAG to 4,
+            GLASS_SPECULAR_CIRCULAR_PROGRESS_TAG to 4,
+            SOFT_ROUNDED_LINEAR_PROGRESS_TAG to 3,
+            SOFT_ROUNDED_CIRCULAR_PROGRESS_TAG to 3,
+        )
+        for ((tag, count) in expectedProgressTagCounts) {
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).assertCountEquals(count)
         }
     }
 
