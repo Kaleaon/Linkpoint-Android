@@ -928,19 +928,11 @@ internal fun applyFilamentViewBufferAndDithering(
     view.dithering = dithering.toFilamentViewDithering()
 }
 
-/** Map [EffectsBudgetTier] 1:1 onto core [FilamentQualityLevel] for pure-JVM policy resolvers. */
-internal fun EffectsBudgetTier.toFilamentQualityLevel(): FilamentQualityLevel = when (this) {
-    EffectsBudgetTier.LOW -> FilamentQualityLevel.LOW
-    EffectsBudgetTier.MEDIUM -> FilamentQualityLevel.MEDIUM
-    EffectsBudgetTier.HIGH -> FilamentQualityLevel.HIGH
-    EffectsBudgetTier.ULTRA -> FilamentQualityLevel.ULTRA
-}
-
 /**
  * Resolve Filament `View.RenderQuality.hdrColorBuffer` precision for [WorldRenderer] with
  * tier, software-GL, and power/thermal throttling guards (`LOW` when post-processing is
  * unsupported, `MEDIUM` = 32-bit `R11F_G11F_B10F`, `HIGH` = 64-bit `RGBA16F`), while honoring
- * [profile]'s HDR feature requirement.
+ * lower quality requests from [viewQuality] and [profile].
  */
 internal fun resolveWorldViewHdrColorBufferQuality(
     viewQuality: FilamentViewQualityPlan,
@@ -1114,10 +1106,11 @@ internal fun resolveWorldViewSsaoOptions(
             ssctEnabled = false,
         )
     }
-    val quality = when (profile.ssaoQuality) {
-        SsaoQuality.HIGH -> if (deviceTier == DeviceTier.HIGH_END) FilamentQualityLevel.ULTRA else FilamentQualityLevel.HIGH
-        SsaoQuality.MEDIUM -> FilamentQualityLevel.MEDIUM
-        SsaoQuality.LOW, SsaoQuality.OFF -> FilamentQualityLevel.LOW
+    val quality = when {
+        profile.ssaoQuality == SsaoQuality.HIGH && deviceTier == DeviceTier.HIGH_END -> FilamentQualityLevel.ULTRA
+        profile.ssaoQuality == SsaoQuality.HIGH -> FilamentQualityLevel.HIGH
+        profile.ssaoQuality == SsaoQuality.MEDIUM -> FilamentQualityLevel.MEDIUM
+        else -> FilamentQualityLevel.LOW
     }
     val upsampling = if (profile.ssaoResolution < 1.0f) {
         FilamentQualityLevel.HIGH

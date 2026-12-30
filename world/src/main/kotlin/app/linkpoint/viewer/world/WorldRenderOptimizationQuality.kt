@@ -115,7 +115,6 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
         thermalThrottling ||
         !tierPolicy.allowHeavyPostAndAa ||
         !postProcessingSupported
-    val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
     val effectiveSsao = if (throttled || cubemapCaptureActive) SsaoQuality.OFF else ssaoQuality
     val ssrPlan = FilamentRenderPolicy.resolveSsrQuality(
         ssrRequested = ssrEnabled && postProcessingSupported && !cubemapCaptureActive,
@@ -128,21 +127,21 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     val effectiveSsr = ssrPlan.enabled
 
     val wantTaa = !throttled && !cubemapCaptureActive && antiAliasingMode == AntiAliasingMode.TAA
-    val requiresPost = wantTaa || effectiveSsr
-
-    val hasHdrDependentFeatures = effectiveSsr ||
+    val hdrDependentFeatureActive = effectiveSsr ||
         bloomEnabled ||
         wantTaa ||
         effectiveSsao == SsaoQuality.HIGH
     val hdrColorBufferQuality = if (
         !throttled &&
-        hasHdrDependentFeatures &&
+        hdrDependentFeatureActive &&
         tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
     ) {
         FilamentQualityLevel.HIGH
     } else {
         FilamentQualityLevel.MEDIUM
     }
+
+    val requiresPost = wantTaa || effectiveSsr
 
     val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
     val taaPlan = FilamentRenderPolicy.resolveTaaQuality(
@@ -193,12 +192,12 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
         !directionalContactShadowsActive
     val terrainTriplanarEnabled = !throttled && terrainTriplanarRequested
     val (terrainTriplanarFadeStartMeters, terrainTriplanarFadeEndMeters) =
-        resolveTerrainTriplanarFadeDistances(
+        resolveTerrainTriplanarFadeBounds(
             enabled = terrainTriplanarEnabled,
             deviceTier = deviceTier,
         )
     val cloudShadingTier = resolveCloudShadingTier(
-        presetLevel = clampedPresetLevel,
+        presetLevel = presetLevel,
         deviceTier = deviceTier,
         batterySaverEnabled = batterySaverEnabled,
         thermalThrottling = thermalThrottling,

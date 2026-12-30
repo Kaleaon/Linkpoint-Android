@@ -1129,6 +1129,8 @@ internal class WorldRendererEnvironmentDelegate(
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 cubemapCaptureActive = cubemapCaptureActive,
+                terrainTriplanarRequested = terrainTriplanarEnabled,
+                volumetricCloudsRequested = volumetricCloudsEnabled,
             ).requiresPostProcessing
             val vignettePlan = FilamentRenderPolicy.resolveVignette(
                 enabled = grade.vignetteEnabled && !cubemapCaptureActive,

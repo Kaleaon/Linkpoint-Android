@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
@@ -435,11 +436,12 @@ object FilamentRenderPolicy {
     const val ULTRA_HIGH_END_SSR_STRIDE: Float = 1.0f
 
     /**
-     * Resolve Filament `View.ScreenSpaceReflectionsOptions` ray parameters from [ssrRequested],
-     * [dynamicSkyIbl], [DeviceTier], and active battery/thermal/GPU load throttles.
+     * Resolve Filament `View.ScreenSpaceReflectionsOptions` ray parameters from the 7-step
+     * graphics tier (`0` = Low through `6` = Ultra), [DeviceTier], dynamic sky IBL availability,
+     * and active battery/thermal/GPU load throttles.
      */
     fun resolveSsrQuality(
-        presetLevel: Int = 6,
+        presetLevel: Int = 0,
         ssrRequested: Boolean = presetLevel >= 4,
         dynamicSkyIbl: Boolean = true,
         batterySaver: Boolean = false,
@@ -463,11 +465,11 @@ object FilamentRenderPolicy {
 
     /**
      * Resolve Filament 1.81.1 `View.TemporalAntiAliasingOptions` quality parameters from
-     * [taaRequested], dynamic-resolution / FSR state, motion-vector availability, [DeviceTier],
-     * and power/thermal throttling guards.
+     * explicit TAA enablement, dynamic-resolution / FSR state, motion-vector availability,
+     * device tier, and power/thermal throttling guards.
      */
     fun resolveTaaQuality(
-        presetLevel: Int = 6,
+        presetLevel: Int = 0,
         taaRequested: Boolean = presetLevel >= 4,
         postProcessingActive: Boolean = true,
         dynamicResolutionActive: Boolean = false,
@@ -530,17 +532,20 @@ object FilamentRenderPolicy {
      * selected.
      */
     fun resolveSoftShadowOptions(
-        presetLevel: Int = 6,
+        presetLevel: Int = 0,
         shadowType: FilamentShadowType,
-        deviceTier: DeviceTier = DeviceTier.HIGH_END,
-    ): FilamentSoftShadowPlan? = resolveSoftShadowOptionsImpl(shadowType, deviceTier)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): FilamentSoftShadowPlan? = resolveSoftShadowOptionsImpl(
+        shadowType = shadowType,
+        deviceTier = deviceTier,
+    )
 
     /**
-     * Resolve Filament 1.81 view-level quality options from explicit rendering controls,
-     * [DeviceTier], and active battery/thermal/GPU load throttles.
+     * Resolve Filament 1.81 view-level quality options from explicit feature flags, [deviceTier],
+     * and active battery/thermal/GPU load throttles.
      */
     fun resolveViewQuality(
-        presetLevel: Int = 6,
+        presetLevel: Int = 0,
         dynamicSkyIbl: Boolean = true,
         batterySaver: Boolean = false,
         gpuOverloaded: Boolean = false,
@@ -1034,15 +1039,14 @@ object FilamentRenderPolicy {
 
     /**
      * Resolve the target local reflection probe cubemap resolution and mip count from [deviceTier],
-     * [RenderTierPolicy.maxLocalProbeCubemapSize], [effectsBudgetTier], [powerPolicy], and
-     * [moderateLoad].
+     * [effectsBudgetTier], [powerPolicy], and [moderateLoad].
      */
     fun resolveLocalProbeResolution(
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         presetLevel: Int = 2,
         powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
         moderateLoad: Boolean = false,
-        effectsBudgetTier: FilamentQualityLevel = FilamentQualityLevel.MEDIUM,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
     ): LocalProbeResolutionSpec = resolveLocalProbeResolutionImpl(
         deviceTier = deviceTier,
         effectsBudgetTier = effectsBudgetTier,

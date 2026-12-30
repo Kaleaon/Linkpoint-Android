@@ -2227,4 +2227,6 @@
     <string name="tab_transactions">거래 내역</string>
     <string name="tab_world">월드</string>
     <string name="tab_world_rail">3D 월드</string>
+    <string name="time_picker_switch_to_dial_cd">시계 다이얼로 전환</string>
+    <string name="time_picker_switch_to_input_cd">텍스트 입력으로 전환</string>
 </resources>

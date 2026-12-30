@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -276,7 +277,7 @@ internal fun localProbeDynamicFaceCadenceFramesImpl(moderateLoad: Boolean): Int 
 
 internal fun resolveLocalProbeResolutionImpl(
     deviceTier: DeviceTier,
-    effectsBudgetTier: FilamentQualityLevel,
+    effectsBudgetTier: EffectsQualityTier,
     powerPolicy: FilamentPowerLoadPolicy,
     moderateLoad: Boolean,
 ): FilamentRenderPolicy.LocalProbeResolutionSpec {
@@ -285,7 +286,7 @@ internal fun resolveLocalProbeResolutionImpl(
         !tierPolicy.allowLocalProbeCapture ||
         powerPolicy.isConstrained ||
         moderateLoad ||
-        effectsBudgetTier == FilamentQualityLevel.LOW
+        effectsBudgetTier == EffectsQualityTier.LOW
     ) {
         return FilamentRenderPolicy.LocalProbeResolutionSpec(
             FilamentRenderPolicy.LOCAL_PROBE_SIZE_LOW,
@@ -295,7 +296,7 @@ internal fun resolveLocalProbeResolutionImpl(
     val maxSize = tierPolicy.maxLocalProbeCubemapSize
     if (
         deviceTier == DeviceTier.HIGH_END &&
-        effectsBudgetTier >= FilamentQualityLevel.ULTRA &&
+        effectsBudgetTier >= EffectsQualityTier.HIGH &&
         maxSize >= FilamentRenderPolicy.LOCAL_PROBE_SIZE_HIGH
     ) {
         return FilamentRenderPolicy.LocalProbeResolutionSpec(

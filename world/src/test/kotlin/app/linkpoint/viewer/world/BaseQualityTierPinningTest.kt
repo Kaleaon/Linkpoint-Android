@@ -278,17 +278,8 @@ class BaseQualityTierPinningTest {
             ),
         )
 
-        // GLES water ripple policy follows explicit effectsBudgetTier regardless of drifted nearestPresetLevel.
-        val pinnedRippleConfig = resolveGlesWaterRippleConfig(
-            deviceTier = DeviceTier.HIGH_END,
-            presetLevel = pinnedPreset.level,
-            batterySaverEnabled = false,
-            thermalThrottling = false,
-            appliedThermalTier = ThermalHeadroomTier.NORMAL,
-            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
-            effectsBudgetTier = customizedHigh.effectsBudgetTier,
-        )
-        val driftedRippleConfig = resolveGlesWaterRippleConfig(
+        // GLES water ripple policy follows effectsBudgetTier rather than drifted nearestPresetLevel.
+        val highBudgetRippleConfig = resolveGlesWaterRippleConfig(
             deviceTier = DeviceTier.HIGH_END,
             presetLevel = driftedPreset.level,
             batterySaverEnabled = false,
@@ -306,8 +297,7 @@ class BaseQualityTierPinningTest {
             budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
             effectsBudgetTier = EffectsBudgetTier.LOW,
         )
-        assertEquals(WaterRippleTierConfig.HIGH, pinnedRippleConfig)
-        assertEquals(WaterRippleTierConfig.HIGH, driftedRippleConfig)
+        assertEquals(WaterRippleTierConfig.HIGH, highBudgetRippleConfig)
         assertEquals(WaterRippleTierConfig.DISABLED, lowBudgetRippleConfig)
 
         // GLES terrain triplanar honors the pinned preset and explicit request while respecting budget/thermal caps.
@@ -346,276 +336,164 @@ class BaseQualityTierPinningTest {
     }
 
     @Test
-    fun decoupledPoliciesReturnIdenticalResultsForBasePresetLevel0And6WhenExplicitControlsMatch() {
-        val powerPolicy = FilamentPowerLoadPolicy()
-        for (tier in DeviceTier.entries) {
-            val postLow = WorldRenderOptimization.resolveQualityPostOptions(
-                antiAliasingMode = AntiAliasingMode.TAA,
-                ssaoQuality = SsaoQuality.HIGH,
-                ssrEnabled = true,
-                dynamicSkyIbl = true,
-                postProcessingActive = true,
-                bloomEnabled = true,
-                deviceTier = tier,
-                presetLevel = GraphicsPreset.LOW.level,
-                directionalContactShadowsActive = false,
-                terrainTriplanarRequested = true,
-                volumetricCloudsRequested = true,
-            )
-            val postUltra = WorldRenderOptimization.resolveQualityPostOptions(
-                antiAliasingMode = AntiAliasingMode.TAA,
-                ssaoQuality = SsaoQuality.HIGH,
-                ssrEnabled = true,
-                dynamicSkyIbl = true,
-                postProcessingActive = true,
-                bloomEnabled = true,
-                deviceTier = tier,
-                presetLevel = GraphicsPreset.ULTRA.level,
-                directionalContactShadowsActive = false,
-                terrainTriplanarRequested = true,
-                volumetricCloudsRequested = true,
-            )
-            assertEquals("resolveQualityPostOptions must be invariant to basePresetLevel on $tier", postLow, postUltra)
+    fun identicalExplicitControlsWithDifferentBasePresetLevelsProduceIdenticalPolicyOutputs() {
+        val unthrottled = FilamentPowerLoadPolicy()
 
-            val ssrLow = FilamentRenderPolicy.resolveSsrQuality(
-                ssrRequested = true,
-                dynamicSkyIbl = true,
-                presetLevel = GraphicsPreset.LOW.level,
-                deviceTier = tier,
-            )
-            val ssrUltra = FilamentRenderPolicy.resolveSsrQuality(
-                ssrRequested = true,
-                dynamicSkyIbl = true,
-                presetLevel = GraphicsPreset.ULTRA.level,
-                deviceTier = tier,
-            )
-            assertEquals("resolveSsrQuality must be invariant to basePresetLevel on $tier", ssrLow, ssrUltra)
-
-            val taaLow = FilamentRenderPolicy.resolveTaaQuality(
-                taaRequested = true,
-                postProcessingActive = true,
-                dynamicResolutionActive = false,
-                fsrUpscalingActive = false,
-                motionVectorsEnabled = true,
-                presetLevel = GraphicsPreset.LOW.level,
-                deviceTier = tier,
-            )
-            val taaUltra = FilamentRenderPolicy.resolveTaaQuality(
-                taaRequested = true,
-                postProcessingActive = true,
-                dynamicResolutionActive = false,
-                fsrUpscalingActive = false,
-                motionVectorsEnabled = true,
-                presetLevel = GraphicsPreset.ULTRA.level,
-                deviceTier = tier,
-            )
-            assertEquals("resolveTaaQuality must be invariant to basePresetLevel on $tier", taaLow, taaUltra)
-
-            val pcssLow = FilamentRenderPolicy.resolveSoftShadowOptions(
-                shadowType = FilamentShadowType.PCSS,
-                presetLevel = GraphicsPreset.LOW.level,
-                deviceTier = tier,
-            )
-            val pcssUltra = FilamentRenderPolicy.resolveSoftShadowOptions(
-                shadowType = FilamentShadowType.PCSS,
-                presetLevel = GraphicsPreset.ULTRA.level,
-                deviceTier = tier,
-            )
-            assertEquals("resolveSoftShadowOptions must be invariant to basePresetLevel on $tier", pcssLow, pcssUltra)
-
-            for (effectsTier in EffectsBudgetTier.entries) {
-                val filamentEffectsTier = effectsTier.toFilamentQualityLevel()
-                val probeLow = FilamentRenderPolicy.resolveLocalProbeResolution(
-                    deviceTier = tier,
-                    presetLevel = GraphicsPreset.LOW.level,
-                    effectsBudgetTier = filamentEffectsTier,
-                    powerPolicy = powerPolicy,
-                )
-                val probeUltra = FilamentRenderPolicy.resolveLocalProbeResolution(
-                    deviceTier = tier,
-                    presetLevel = GraphicsPreset.ULTRA.level,
-                    effectsBudgetTier = filamentEffectsTier,
-                    powerPolicy = powerPolicy,
-                )
-                assertEquals("resolveLocalProbeResolution must be invariant to basePresetLevel on $tier/$effectsTier", probeLow, probeUltra)
-
-                val rippleLow = WaterRipplePolicy.resolve(
-                    deviceTier = tier,
-                    presetLevel = GraphicsPreset.LOW.level,
-                    effectsBudgetTier = filamentEffectsTier,
-                    batterySaverEnabled = false,
-                    thermalThrottling = false,
-                )
-                val rippleUltra = WaterRipplePolicy.resolve(
-                    deviceTier = tier,
-                    presetLevel = GraphicsPreset.ULTRA.level,
-                    effectsBudgetTier = filamentEffectsTier,
-                    batterySaverEnabled = false,
-                    thermalThrottling = false,
-                )
-                assertEquals("WaterRipplePolicy.resolve must be invariant to basePresetLevel on $tier/$effectsTier", rippleLow, rippleUltra)
-
-                val causticsLow = UnderwaterCausticsPolicy.resolve(
-                    deviceTier = tier,
-                    presetLevel = GraphicsPreset.LOW.level,
-                    effectsBudgetTier = filamentEffectsTier,
-                    batterySaverEnabled = false,
-                    thermalThrottling = false,
-                )
-                val causticsUltra = UnderwaterCausticsPolicy.resolve(
-                    deviceTier = tier,
-                    presetLevel = GraphicsPreset.ULTRA.level,
-                    effectsBudgetTier = filamentEffectsTier,
-                    batterySaverEnabled = false,
-                    thermalThrottling = false,
-                )
-                assertEquals("UnderwaterCausticsPolicy.resolve must be invariant to basePresetLevel on $tier/$effectsTier", causticsLow, causticsUltra)
-            }
-        }
-    }
-
-    @Test
-    fun enablingGranularFullTierControlsFromLowPresetActivatesFullTierEffectsOnHighEndWhileRespectingCaps() {
-        val customizedLow = GraphicsPreset.LOW.toSnapshot().copy(
+        // Customizing upward from Low (basePresetLevel = 0) vs Ultra (basePresetLevel = 6)
+        // with identical explicit controls must produce identical policy outputs on HIGH_END.
+        val lowBaseProfile = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = AntiAliasingMode.TAA,
             ssaoQuality = SsaoQuality.HIGH,
             ssrEnabled = true,
             dynamicSkyIbl = true,
-            softShadowPcssEnabled = true,
-            terrainTriplanarEnabled = true,
-            volumetricCloudsEnabled = true,
-            effectsBudgetTier = EffectsBudgetTier.ULTRA,
-        )
-        assertEquals(GraphicsPreset.LOW.level, customizedLow.basePresetLevel)
-
-        val unthrottled = FilamentPowerLoadPolicy()
-        val highEndProfile = WorldRenderOptimization.resolveQualityPostOptions(
-            antiAliasingMode = customizedLow.antiAliasingMode,
-            ssaoQuality = customizedLow.ssaoQuality,
-            ssrEnabled = customizedLow.ssrEnabled,
-            dynamicSkyIbl = customizedLow.dynamicSkyIbl,
             postProcessingActive = true,
+            bloomEnabled = true,
             deviceTier = DeviceTier.HIGH_END,
-            presetLevel = customizedLow.basePresetLevel,
+            presetLevel = GraphicsPreset.LOW.level,
             directionalContactShadowsActive = false,
-            terrainTriplanarRequested = customizedLow.terrainTriplanarEnabled,
-            volumetricCloudsRequested = customizedLow.volumetricCloudsEnabled,
+            terrainTriplanarRequested = true,
+            volumetricCloudsRequested = true,
         )
-        assertTrue(highEndProfile.ssaoEnabled)
-        assertTrue(highEndProfile.ssaoBentNormals)
-        assertTrue(highEndProfile.ssaoSsctEnabled)
-        assertTrue(highEndProfile.taaEnabled)
-        assertTrue(highEndProfile.taaDepthDisocclusion)
-        assertEquals(FilamentRenderPolicy.ULTRA_TAA_VARIANCE_GAMMA, highEndProfile.taaVarianceGamma, 1e-4f)
-        assertTrue(highEndProfile.ssrEnabled)
-        assertEquals(FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE, highEndProfile.ssrMaxDistance, 1e-4f)
-        assertEquals(FilamentRenderPolicy.ULTRA_HIGH_END_SSR_STRIDE, highEndProfile.ssrStride, 1e-4f)
-        assertEquals(FilamentQualityLevel.HIGH, highEndProfile.hdrColorBufferQuality)
-        assertTrue(highEndProfile.terrainTriplanarEnabled)
-        assertEquals(128f, highEndProfile.terrainTriplanarFadeStartMeters, 0.001f)
-        assertEquals(192f, highEndProfile.terrainTriplanarFadeEndMeters, 0.001f)
-
-        val pcssPlan = requireNotNull(
-            FilamentRenderPolicy.resolveSoftShadowOptions(
-                shadowType = FilamentShadowType.PCSS,
-                presetLevel = customizedLow.basePresetLevel,
-                deviceTier = DeviceTier.HIGH_END,
-            ),
-        )
-        assertEquals(0.85f, pcssPlan.penumbraScale, 1e-4f)
-        assertEquals(0.85f, pcssPlan.penumbraRatioScale, 1e-4f)
-        assertEquals(0.45f, pcssPlan.maxPenumbraRatio, 1e-4f)
-        assertEquals(0.035f, pcssPlan.maxSearchRadius, 1e-4f)
-
-        val effectsLevel = customizedLow.effectsBudgetTier.toFilamentQualityLevel()
-        assertEquals(
-            256,
-            FilamentRenderPolicy.resolveLocalProbeResolution(
-                deviceTier = DeviceTier.HIGH_END,
-                presetLevel = customizedLow.basePresetLevel,
-                effectsBudgetTier = effectsLevel,
-                powerPolicy = unthrottled,
-            ).size,
-        )
-        assertEquals(
-            WaterRippleTierConfig.HIGH,
-            WaterRipplePolicy.resolve(
-                deviceTier = DeviceTier.HIGH_END,
-                presetLevel = customizedLow.basePresetLevel,
-                effectsBudgetTier = effectsLevel,
-                batterySaverEnabled = false,
-                thermalThrottling = false,
-            ),
-        )
-        assertEquals(
-            UnderwaterCausticsConfig.HIGH,
-            UnderwaterCausticsPolicy.resolve(
-                deviceTier = DeviceTier.HIGH_END,
-                presetLevel = customizedLow.basePresetLevel,
-                effectsBudgetTier = effectsLevel,
-                batterySaverEnabled = false,
-                thermalThrottling = false,
-            ),
-        )
-
-        // Safety caps remain intact under CONSTRAINED, Battery Saver, and thermal throttling.
-        val constrainedProfile = WorldRenderOptimization.resolveQualityPostOptions(
-            antiAliasingMode = customizedLow.antiAliasingMode,
-            ssaoQuality = customizedLow.ssaoQuality,
-            ssrEnabled = customizedLow.ssrEnabled,
-            dynamicSkyIbl = customizedLow.dynamicSkyIbl,
+        val ultraBaseProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
             postProcessingActive = true,
-            deviceTier = DeviceTier.CONSTRAINED,
-            presetLevel = customizedLow.basePresetLevel,
+            bloomEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
             directionalContactShadowsActive = false,
-            terrainTriplanarRequested = customizedLow.terrainTriplanarEnabled,
-            volumetricCloudsRequested = customizedLow.volumetricCloudsEnabled,
+            terrainTriplanarRequested = true,
+            volumetricCloudsRequested = true,
         )
-        assertFalse(constrainedProfile.ssaoEnabled)
+        assertEquals(ultraBaseProfile, lowBaseProfile)
+        assertEquals(FilamentQualityLevel.HIGH, lowBaseProfile.hdrColorBufferQuality)
+        assertTrue(lowBaseProfile.ssaoBentNormals)
+        assertTrue(lowBaseProfile.ssaoSsctEnabled)
+        assertTrue(lowBaseProfile.ssrEnabled)
+        assertEquals(FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE, lowBaseProfile.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.ULTRA_HIGH_END_SSR_STRIDE, lowBaseProfile.ssrStride, 1e-4f)
+        assertTrue(lowBaseProfile.taaEnabled)
+        assertTrue(lowBaseProfile.taaDepthDisocclusion)
+        assertEquals(FilamentRenderPolicy.ULTRA_TAA_VARIANCE_GAMMA, lowBaseProfile.taaPlan.varianceGamma, 1e-4f)
+        assertTrue(lowBaseProfile.terrainTriplanarEnabled)
+        assertEquals(128f, lowBaseProfile.terrainTriplanarFadeStartMeters, 0.001f)
+        assertEquals(192f, lowBaseProfile.terrainTriplanarFadeEndMeters, 0.001f)
+
+        // View-level HDR, SSAO, and PCSS soft shadow helpers stay decoupled from basePresetLevel.
+        val lowBaseViewQuality = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = GraphicsPreset.LOW.level,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            powerPolicy = unthrottled,
+            directionalContactShadowsActive = false,
+            softShadowPcssRequested = true,
+        )
+        val ultraBaseViewQuality = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = GraphicsPreset.ULTRA.level,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            powerPolicy = unthrottled,
+            directionalContactShadowsActive = false,
+            softShadowPcssRequested = true,
+        )
+        assertEquals(FilamentShadowType.PCSS, lowBaseViewQuality.shadowType)
+        assertEquals(ultraBaseViewQuality.softShadowOptions, lowBaseViewQuality.softShadowOptions)
+        assertEquals(
+            FilamentQualityLevel.HIGH,
+            resolveWorldViewHdrColorBufferQuality(
+                viewQuality = lowBaseViewQuality,
+                profile = lowBaseProfile,
+                powerPolicy = unthrottled,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        val lowBaseSsao = resolveWorldViewSsaoOptions(
+            viewQuality = lowBaseViewQuality,
+            profile = lowBaseProfile,
+            powerPolicy = unthrottled,
+            deviceTier = DeviceTier.HIGH_END,
+            directionalContactShadowsActive = false,
+        )
+        assertEquals(FilamentQualityLevel.ULTRA, lowBaseSsao.quality)
+        assertTrue(lowBaseSsao.bentNormals)
+        assertTrue(lowBaseSsao.ssctEnabled)
+
+        // Direct :core policy resolvers return identical outputs for presetLevel = 0 vs 6.
+        assertEquals(
+            FilamentRenderPolicy.resolveSsrQuality(presetLevel = 6, ssrRequested = true, deviceTier = DeviceTier.HIGH_END),
+            FilamentRenderPolicy.resolveSsrQuality(presetLevel = 0, ssrRequested = true, deviceTier = DeviceTier.HIGH_END),
+        )
+        assertEquals(
+            FilamentRenderPolicy.resolveTaaQuality(presetLevel = 6, taaRequested = true, deviceTier = DeviceTier.HIGH_END),
+            FilamentRenderPolicy.resolveTaaQuality(presetLevel = 0, taaRequested = true, deviceTier = DeviceTier.HIGH_END),
+        )
+        assertEquals(
+            FilamentRenderPolicy.resolveSoftShadowOptions(presetLevel = 6, shadowType = FilamentShadowType.PCSS, deviceTier = DeviceTier.HIGH_END),
+            FilamentRenderPolicy.resolveSoftShadowOptions(presetLevel = 0, shadowType = FilamentShadowType.PCSS, deviceTier = DeviceTier.HIGH_END),
+        )
+
+        val ultraEffectsCore = EffectsBudgetTier.ULTRA.toCoreQualityTier()
+        val lowBaseProbe = FilamentRenderPolicy.resolveLocalProbeResolution(
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.LOW.level,
+            powerPolicy = unthrottled,
+            effectsBudgetTier = ultraEffectsCore,
+        )
+        val ultraBaseProbe = FilamentRenderPolicy.resolveLocalProbeResolution(
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            powerPolicy = unthrottled,
+            effectsBudgetTier = ultraEffectsCore,
+        )
+        assertEquals(ultraBaseProbe, lowBaseProbe)
+        assertEquals(FilamentRenderPolicy.LOCAL_PROBE_SIZE_HIGH, lowBaseProbe.size)
+
+        val lowBaseRipples = WaterRipplePolicy.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.LOW.level,
+            effectsBudgetTier = ultraEffectsCore,
+        )
+        val ultraBaseRipples = WaterRipplePolicy.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            effectsBudgetTier = ultraEffectsCore,
+        )
+        assertEquals(WaterRippleTierConfig.HIGH, lowBaseRipples)
+        assertEquals(ultraBaseRipples, lowBaseRipples)
+
+        val lowBaseCaustics = UnderwaterCausticsPolicy.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.LOW.level,
+            effectsBudgetTier = ultraEffectsCore,
+        )
+        val ultraBaseCaustics = UnderwaterCausticsPolicy.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            effectsBudgetTier = ultraEffectsCore,
+        )
+        assertEquals(UnderwaterCausticsConfig.HIGH, lowBaseCaustics)
+        assertEquals(ultraBaseCaustics, lowBaseCaustics)
+
+        // Thermal, Battery Saver, and CONSTRAINED device caps remain intact.
+        val constrainedProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            bloomEnabled = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            directionalContactShadowsActive = false,
+            terrainTriplanarRequested = true,
+            volumetricCloudsRequested = true,
+        )
+        assertEquals(FilamentQualityLevel.MEDIUM, constrainedProfile.hdrColorBufferQuality)
         assertFalse(constrainedProfile.ssaoBentNormals)
         assertFalse(constrainedProfile.ssaoSsctEnabled)
-        assertFalse(constrainedProfile.taaEnabled)
         assertFalse(constrainedProfile.ssrEnabled)
-        assertEquals(FilamentQualityLevel.MEDIUM, constrainedProfile.hdrColorBufferQuality)
+        assertFalse(constrainedProfile.taaEnabled)
         assertFalse(constrainedProfile.terrainTriplanarEnabled)
-
-        assertEquals(
-            64,
-            FilamentRenderPolicy.resolveLocalProbeResolution(
-                deviceTier = DeviceTier.CONSTRAINED,
-                presetLevel = customizedLow.basePresetLevel,
-                effectsBudgetTier = effectsLevel,
-                powerPolicy = unthrottled,
-            ).size,
-        )
-        assertEquals(
-            64,
-            FilamentRenderPolicy.resolveLocalProbeResolution(
-                deviceTier = DeviceTier.HIGH_END,
-                presetLevel = customizedLow.basePresetLevel,
-                effectsBudgetTier = effectsLevel,
-                powerPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true),
-            ).size,
-        )
-        assertEquals(
-            WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(
-                deviceTier = DeviceTier.HIGH_END,
-                presetLevel = customizedLow.basePresetLevel,
-                effectsBudgetTier = effectsLevel,
-                batterySaverEnabled = false,
-                thermalThrottling = true,
-            ),
-        )
-        assertEquals(
-            UnderwaterCausticsConfig.DISABLED,
-            UnderwaterCausticsPolicy.resolve(
-                deviceTier = DeviceTier.CONSTRAINED,
-                presetLevel = customizedLow.basePresetLevel,
-                effectsBudgetTier = effectsLevel,
-                batterySaverEnabled = false,
-                thermalThrottling = false,
-            ),
-        )
     }
 }

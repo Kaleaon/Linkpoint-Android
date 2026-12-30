@@ -10,7 +10,6 @@ import app.linkpoint.core.env.WaterSplashEvent
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.toFilamentQualityLevel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -77,7 +76,7 @@ internal object DefaultGlesWaterRippleGlOps : GlesWaterRippleGlOps {
 
 /**
  * Resolves the active [WaterRippleTierConfig] for the OpenGL ES renderer, matching Filament's
- * tier, effects budget, battery-saver, thermal, conserve-budget, and debug-filter gating.
+ * tier, effects-budget, battery-saver, thermal, conserve-budget, and debug-filter gating.
  */
 internal fun resolveGlesWaterRippleConfig(
     deviceTier: DeviceTier,
@@ -95,11 +94,10 @@ internal fun resolveGlesWaterRippleConfig(
     }
     return WaterRipplePolicy.resolve(
         deviceTier = deviceTier,
-        presetLevel = presetLevel,
+        effectsBudgetTier = effectsBudgetTier.toCoreQualityTier(),
         batterySaverEnabled = batterySaverEnabled,
         thermalThrottling = thermalThrottling || appliedThermalTier != ThermalHeadroomTier.NORMAL,
         conserveMode = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-        effectsBudgetTier = effectsBudgetTier.toFilamentQualityLevel(),
     )
 }
 

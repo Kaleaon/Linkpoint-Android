@@ -4,7 +4,6 @@ import app.linkpoint.core.env.AvatarWaterInteractionTracker
 import app.linkpoint.core.env.WaterRipplePolicy
 import app.linkpoint.core.env.WaterRippleSimulation
 import app.linkpoint.core.env.WaterRippleTierConfig
-import app.linkpoint.core.scene.FilamentQualityLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -19,70 +18,56 @@ class WaterRippleSimulationTest {
     fun tierPolicyDisablesOnConstrainedLowBatteryThermalAndConserve() {
         assertEquals(
             WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(DeviceTier.CONSTRAINED, effectsBudgetTier = FilamentQualityLevel.ULTRA),
+            WaterRipplePolicy.resolve(DeviceTier.CONSTRAINED, presetLevel = 6, effectsBudgetTier = EffectsQualityTier.ULTRA),
         )
         assertEquals(
             WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, effectsBudgetTier = FilamentQualityLevel.LOW),
+            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, effectsBudgetTier = EffectsQualityTier.LOW),
         )
         assertEquals(
             WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 6, effectsBudgetTier = FilamentQualityLevel.LOW),
+            WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 6, effectsBudgetTier = EffectsQualityTier.LOW),
         )
         assertEquals(
             WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(
-                DeviceTier.HIGH_END,
-                batterySaverEnabled = true,
-                effectsBudgetTier = FilamentQualityLevel.ULTRA,
-            ),
+            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, batterySaverEnabled = true, effectsBudgetTier = EffectsQualityTier.ULTRA),
         )
         assertEquals(
             WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(
-                DeviceTier.HIGH_END,
-                thermalThrottling = true,
-                effectsBudgetTier = FilamentQualityLevel.ULTRA,
-            ),
+            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, thermalThrottling = true, effectsBudgetTier = EffectsQualityTier.ULTRA),
         )
         assertEquals(
             WaterRippleTierConfig.DISABLED,
-            WaterRipplePolicy.resolve(
-                DeviceTier.HIGH_END,
-                conserveMode = true,
-                effectsBudgetTier = FilamentQualityLevel.ULTRA,
-            ),
+            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, conserveMode = true, effectsBudgetTier = EffectsQualityTier.ULTRA),
         )
     }
 
     @Test
     fun tierPolicyScalesResolutionAndStepRateByHardwareAndEffectsBudgetIndependentOfPreset() {
-        val standardMid = WaterRipplePolicy.resolve(DeviceTier.STANDARD, effectsBudgetTier = FilamentQualityLevel.MEDIUM)
-        assertTrue(standardMid.enabled)
-        assertEquals(32, standardMid.gridSize)
-        assertEquals(20f, standardMid.stepHz, 1e-4f)
+        val standardMed = WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 0, effectsBudgetTier = EffectsQualityTier.MEDIUM)
+        assertTrue(standardMed.enabled)
+        assertEquals(32, standardMed.gridSize)
+        assertEquals(20f, standardMed.stepHz, 1e-4f)
 
-        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.STANDARD, effectsBudgetTier = FilamentQualityLevel.HIGH))
-        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.STANDARD, effectsBudgetTier = FilamentQualityLevel.ULTRA))
-
-        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.HIGH_END, effectsBudgetTier = FilamentQualityLevel.MEDIUM))
-        assertEquals(WaterRippleTierConfig.STANDARD, WaterRipplePolicy.resolve(DeviceTier.HIGH_END, effectsBudgetTier = FilamentQualityLevel.HIGH))
-
-        val highEndUltraFromLowPreset = WaterRipplePolicy.resolve(
-            DeviceTier.HIGH_END,
-            presetLevel = 0,
-            effectsBudgetTier = FilamentQualityLevel.ULTRA,
+        assertEquals(
+            WaterRippleTierConfig.STANDARD,
+            WaterRipplePolicy.resolve(DeviceTier.STANDARD, presetLevel = 6, effectsBudgetTier = EffectsQualityTier.ULTRA),
         )
-        val highEndUltraFromUltraPreset = WaterRipplePolicy.resolve(
-            DeviceTier.HIGH_END,
-            presetLevel = 6,
-            effectsBudgetTier = FilamentQualityLevel.ULTRA,
+        assertEquals(
+            WaterRippleTierConfig.STANDARD,
+            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, effectsBudgetTier = EffectsQualityTier.MEDIUM),
         )
-        assertEquals(highEndUltraFromUltraPreset, highEndUltraFromLowPreset)
-        assertTrue(highEndUltraFromLowPreset.enabled)
-        assertEquals(64, highEndUltraFromLowPreset.gridSize)
-        assertEquals(30f, highEndUltraFromLowPreset.stepHz, 1e-4f)
-        assertEquals(WaterRippleTierConfig.HIGH, highEndUltraFromLowPreset)
+
+        val highEndFromLowPreset = WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 0, effectsBudgetTier = EffectsQualityTier.ULTRA)
+        val highEndFromUltraPreset = WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, effectsBudgetTier = EffectsQualityTier.ULTRA)
+        assertEquals(WaterRippleTierConfig.HIGH, highEndFromLowPreset)
+        assertEquals(highEndFromUltraPreset, highEndFromLowPreset)
+        assertEquals(64, highEndFromLowPreset.gridSize)
+        assertEquals(30f, highEndFromLowPreset.stepHz, 1e-4f)
+        assertEquals(
+            WaterRippleTierConfig.HIGH,
+            WaterRipplePolicy.resolve(DeviceTier.HIGH_END, presetLevel = 0, effectsBudgetTier = EffectsQualityTier.HIGH),
+        )
     }
 
     @Test

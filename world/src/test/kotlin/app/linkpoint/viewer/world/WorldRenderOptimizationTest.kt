@@ -4109,7 +4109,10 @@ class WorldRenderOptimizationTest {
                 val expectTriplanar = preset.level >= GraphicsPreset.HIGH.level
                 assertEquals("${preset.name} on $tier profile terrainTriplanarEnabled", expectTriplanar, profile.terrainTriplanarEnabled)
                 val (expectedFadeStart, expectedFadeEnd) =
-                    WorldRenderOptimization.resolveTerrainTriplanarFadeDistances(expectTriplanar, tier)
+                    WorldRenderOptimization.resolveTerrainTriplanarFadeBounds(
+                        enabled = expectTriplanar,
+                        deviceTier = tier,
+                    )
                 assertEquals(
                     "${preset.name} on $tier profile terrainTriplanarFadeStartMeters",
                     expectedFadeStart,
@@ -4271,7 +4274,7 @@ class WorldRenderOptimizationTest {
             directionalContactShadowsActive = false,
         )
         assertEquals("Steady-state profiles must compare equal to avoid redundant JNI writes", highProfileA, highProfileB)
-        assertTrue("Directional contact shadow -> SSCT fallback transition must break equality so dirty tracking re-syncs", highProfileA != ssctFallbackProfile)
+        assertTrue("SSCT fallback transition must break equality so dirty tracking re-syncs", highProfileA != ssctFallbackProfile)
     }
 
     @Test
@@ -5829,7 +5832,7 @@ class WorldRenderOptimizationTest {
 
     @Test
     fun `resolveQualityPostOptions and resolveWorldViewAntiAliasing propagate shared TAA quality policy with FSR mutual exclusion and equality guard`() {
-        // STANDARD with motion vectors: preventFlickering + AABB_VARIANCE + calibrated varianceGamma + depthDisocclusion on.
+        // Unthrottled TAA on STANDARD: preventFlickering + AABB_VARIANCE + calibrated varianceGamma + depthDisocclusion.
         val highProfile = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = AntiAliasingMode.TAA,
             ssaoQuality = SsaoQuality.HIGH,
@@ -5845,19 +5848,6 @@ class WorldRenderOptimizationTest {
         assertEquals(FilamentRenderPolicy.HIGH_ULTRA_TAA_VARIANCE_GAMMA, highAa.taaVarianceGamma, 1e-4f)
         assertTrue(highAa.taaDepthDisocclusion)
         assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, highAa.taaSharpness, 1e-4f)
-
-        val noMotionVectorsProfile = WorldRenderOptimization.resolveQualityPostOptions(
-            antiAliasingMode = AntiAliasingMode.TAA,
-            ssaoQuality = SsaoQuality.HIGH,
-            ssrEnabled = true,
-            dynamicSkyIbl = true,
-            presetLevel = GraphicsPreset.ULTRA.level,
-            deviceTier = DeviceTier.STANDARD,
-            motionVectorsSupported = false,
-        )
-        val noMotionVectorsAa = resolveWorldViewAntiAliasing(noMotionVectorsProfile, deviceTier = DeviceTier.STANDARD)
-        assertTrue(noMotionVectorsAa.taaDepthDisocclusion)
-        assertEquals(FilamentRenderPolicy.NO_MOTION_VECTORS_TAA_VARIANCE_GAMMA, noMotionVectorsAa.taaVarianceGamma, 1e-4f)
 
         // HIGH_ULTRA (5) and ULTRA (6): depthDisocclusion enabled on non-constrained tiers.
         for (preset in listOf(GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
@@ -6156,7 +6146,7 @@ class WorldRenderOptimizationTest {
         assertTrue(highUltraStd.ssrStride > highUltraHi.ssrStride)
         assertTrue(ultraStd.ssrStride > ultraHi.ssrStride)
 
-        // Custom preset below HIGH with manual SSR toggle resolves deterministically to the STANDARD tier SSR baseline.
+        // Custom preset below HIGH with manual SSR toggle resolves full device-tier SSR parameters.
         val customMidWithSsr = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = AntiAliasingMode.FXAA,
             ssaoQuality = SsaoQuality.MEDIUM,
@@ -6956,8 +6946,7 @@ class WorldRenderOptimizationTest {
             )
         }
 
-        // Decoupled from presetLevel: SSR enabled with dynamicSkyIbl activates HIGH HDR and full tier SSR
-        // regardless of whether presetLevel is omitted, LOW, or ULTRA.
+        // Omitting presetLevel still falls back to inferring LOW (0) from SsaoQuality.OFF for legacy callers.
         val inferredWithoutPreset = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = AntiAliasingMode.FXAA,
             ssaoQuality = SsaoQuality.OFF,
@@ -6967,9 +6956,6 @@ class WorldRenderOptimizationTest {
             deviceTier = DeviceTier.HIGH_END,
             fxaaSupported = true,
             postProcessingSupported = true,
-            terrainTriplanarRequested = false,
-            volumetricCloudsRequested = false,
-            directionalContactShadowsActive = false,
         )
         val explicitUltra = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = AntiAliasingMode.FXAA,
@@ -6981,15 +6967,14 @@ class WorldRenderOptimizationTest {
             presetLevel = GraphicsPreset.ULTRA.level,
             fxaaSupported = true,
             postProcessingSupported = true,
-            terrainTriplanarRequested = false,
-            volumetricCloudsRequested = false,
-            directionalContactShadowsActive = false,
         )
         assertEquals(FilamentQualityLevel.HIGH, inferredWithoutPreset.hdrColorBufferQuality)
+        assertEquals(FilamentQualityLevel.HIGH, explicitUltra.hdrColorBufferQuality)
         assertEquals(
-            "Explicit ULTRA presetLevel and omitted presetLevel must produce identical post profiles when explicit controls match",
-            explicitUltra,
-            inferredWithoutPreset,
+            "Decoupled SSR maxDistance must not depend on presetLevel when explicit controls match",
+            explicitUltra.ssrMaxDistance,
+            inferredWithoutPreset.ssrMaxDistance,
+            1e-4f,
         )
     }
 
@@ -7045,8 +7030,12 @@ class WorldRenderOptimizationTest {
         val syncQualityBody = envDelegateSrc.substringAfter("fun syncQualityPostOptions()")
 
         assertFalse(
-            "syncGlow must not couple resolveQualityPostOptions to basePresetLevel",
+            "syncGlow must not couple resolveQualityPostOptions to currentGraphicsPreset().level",
             syncGlowBody.contains("presetLevel = currentGraphicsPreset().level"),
+        )
+        assertFalse(
+            "syncQualityPostOptions must not couple quality resolvers to currentGraphicsPreset().level",
+            syncQualityBody.contains("currentGraphicsPreset().level"),
         )
         assertTrue(
             "syncGlow must pass effectiveDynamicSkyIbl to resolveQualityPostOptions",

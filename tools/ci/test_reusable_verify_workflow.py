@@ -128,7 +128,6 @@ EXPECTED_IMPORT_BUILD_SCRIPTS_HASH = (
 )
 EXPECTED_SHARD_TIMINGS_HASH = "hashFiles('tools/ci/app_test_shard_timings.json')"
 EXPECTED_CONFIG_CACHE_SAVE_KEY = "${{ steps.restore-config-cache.outputs.cache-key }}"
-EXPECTED_CONFIG_CACHE_KEY_SUFFIX = "${{ github.run_id }}-${{ github.run_attempt }}"
 
 EXPECTED_DEPENDENCIES_ACCESSORS_PATH = "~/.gradle/caches/*/dependencies-accessors"
 EXPECTED_BUILD_LOGIC_GRADLE_PATH = "build-logic/.gradle"
@@ -622,6 +621,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
                     self.assertIn("github.ref == 'refs/heads/main'", build_save_if)
                     self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                    self.assertRegex(
+                        build_save_if,
+                        r"steps\.[a-z0-9-]+\.outputs\.save_build_cache == 'true'",
+                        f"{job_id}: canonical writer must gate build-cache save on new build-cache-1 entries",
+                    )
+                    gradle_save_build_steps = [
+                        s
+                        for s in steps
+                        if isinstance(s, dict)
+                        and "save_build_cache=true" in str(s.get("run") or "")
+                        and "comm -13" in str(s.get("run") or "")
+                        and "[0-9a-f]{32}" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(gradle_save_build_steps),
+                        1,
+                        f"{job_id}: canonical writer must compare 32-hex-char build-cache-1 entries before/after ./gradlew",
+                    )
 
                     prune_steps = [
                         (idx, s)
@@ -723,6 +740,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.event_name != 'pull_request'", pkg_if)
                     self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", pkg_if)
                     self.assertIn("steps.restore-lint-build-cache.outputs.cache-hit != 'true'", pkg_if)
+                    self.assertRegex(
+                        pkg_if,
+                        r"steps\.[a-z0-9-]+\.outputs\.save_build_cache == 'true'",
+                        f"{job_id}: dedicated lint writer must gate delta packaging on new build-cache-1 entries",
+                    )
+                    gradle_save_build_steps = [
+                        s
+                        for s in steps
+                        if isinstance(s, dict)
+                        and "save_build_cache=true" in str(s.get("run") or "")
+                        and "comm -13" in str(s.get("run") or "")
+                        and "[0-9a-f]{32}" in str(s.get("run") or "")
+                    ]
+                    self.assertEqual(
+                        len(gradle_save_build_steps),
+                        1,
+                        f"{job_id}: dedicated lint writer must compare 32-hex-char build-cache-1 entries before/after ./gradlew",
+                    )
 
                     lint_delta_saves = [
                         (idx, s)
@@ -746,6 +781,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.ref == 'refs/heads/main'", build_save_if)
                     self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", build_save_if)
                     self.assertIn("steps.restore-lint-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                    self.assertRegex(
+                        build_save_if,
+                        r"steps\.[a-z0-9-]+\.outputs\.save_build_cache == 'true'",
+                        f"{job_id}: dedicated lint writer must gate build-cache save on new build-cache-1 entries",
+                    )
                     self.assertIn("steps.package-lint-build-cache-delta.outputs.has_entries == 'true'", build_save_if)
 
                     prune_steps = [
@@ -908,8 +948,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(restore_with.get("key-version"), "v5")
                 self.assertEqual(
                     str(restore_with.get("key-suffix") or "").strip(),
-                    EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
-                    f"{job_id}: v5 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+                    "",
+                    f"{job_id}: v5 config-cache restore must omit key-suffix for content-addressed exact hits",
                 )
                 self.assertTrue(
                     str(restore_with.get("task-signature") or "").strip(),
@@ -1100,6 +1140,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         prune_wf = _load_workflow(PRUNE_ACTIONS_CACHES_YML)
         prune_on = prune_wf.get("on") or prune_wf.get("true") or {}
+        self.assertIn("workflow_run", prune_on, "prune-actions-caches.yml must run after CI completes on main")
+        prune_workflow_run = prune_on.get("workflow_run") or {}
+        self.assertEqual(prune_workflow_run.get("workflows"), ["CI"])
+        self.assertEqual(prune_workflow_run.get("types"), ["completed"])
+        self.assertEqual(prune_workflow_run.get("branches"), ["main"])
         self.assertIn("schedule", prune_on, "prune-actions-caches.yml must run on schedule")
         self.assertIn("workflow_dispatch", prune_on, "prune-actions-caches.yml must allow workflow_dispatch")
         self.assertEqual(prune_wf.get("permissions"), {"contents": "read"})
@@ -1386,8 +1431,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(restore_with.get("key-version"), "v5")
         self.assertEqual(
             str(restore_with.get("key-suffix") or "").strip(),
-            EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
-            f"{job_label}: v5 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+            "",
+            f"{job_label}: v5 config-cache restore must omit key-suffix for content-addressed exact hits",
         )
         self.assertTrue(
             str(restore_with.get("task-signature") or "").strip(),
@@ -4420,7 +4465,8 @@ fi
         self.assertEqual(sync_config_restores[0]["with"]["key-version"], "v5")
         self.assertEqual(
             str(sync_config_restores[0]["with"].get("key-suffix") or "").strip(),
-            EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
+            "",
+            "sync-branches.yml: v5 config-cache restore must omit key-suffix for content-addressed exact hits",
         )
         self.assertTrue(
             str(sync_config_restores[0]["with"].get("task-signature") or "").strip(),
@@ -6034,6 +6080,10 @@ fi
             self.assertIn(gles_method, run_script)
             self.assertIn(slice_dir, run_script)
             self.assertIn("preserve_slice_outputs", run_script)
+            if workflow_path == PSS_SOAK_BASELINE_REFRESH_YML:
+                self.assertIn("tools/ci/capture_gmd_logcat_diagnostics.py", run_script)
+                self.assertIn("--buffers crash,events", run_script)
+                self.assertIn("/diagnostics", run_script)
 
             stub_gradlew = (
                 "#!/usr/bin/env bash\n"

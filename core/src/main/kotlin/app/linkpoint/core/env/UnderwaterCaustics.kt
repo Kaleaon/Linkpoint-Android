@@ -1,7 +1,7 @@
 package app.linkpoint.core.env
 
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.EffectsQualityTier
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sin
@@ -41,8 +41,7 @@ data class UnderwaterCausticsConfig(
 
 /**
  * Pure-JVM tier and power-guardrail policy for procedural underwater caustics, mapping
- * [DeviceTier], [effectsBudgetTier], and runtime power/thermal/governor constraints to an
- * [UnderwaterCausticsConfig].
+ * [DeviceTier] and [EffectsQualityTier] to an [UnderwaterCausticsConfig].
  */
 object UnderwaterCausticsPolicy {
     fun resolve(
@@ -51,18 +50,18 @@ object UnderwaterCausticsPolicy {
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
         conserveMode: Boolean = false,
-        effectsBudgetTier: FilamentQualityLevel = FilamentQualityLevel.MEDIUM,
+        effectsBudgetTier: EffectsQualityTier = EffectsQualityTier.DEFAULT,
     ): UnderwaterCausticsConfig {
         if (
             deviceTier == DeviceTier.CONSTRAINED ||
-            effectsBudgetTier == FilamentQualityLevel.LOW ||
+            effectsBudgetTier == EffectsQualityTier.LOW ||
             batterySaverEnabled ||
             thermalThrottling ||
             conserveMode
         ) {
             return UnderwaterCausticsConfig.DISABLED
         }
-        return if (deviceTier == DeviceTier.HIGH_END && effectsBudgetTier >= FilamentQualityLevel.ULTRA) {
+        return if (deviceTier == DeviceTier.HIGH_END && effectsBudgetTier >= EffectsQualityTier.HIGH) {
             UnderwaterCausticsConfig.HIGH
         } else {
             UnderwaterCausticsConfig.STANDARD

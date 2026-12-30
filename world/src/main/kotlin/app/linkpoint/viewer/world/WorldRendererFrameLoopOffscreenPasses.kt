@@ -250,9 +250,9 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
         if (allowLocalProbe) {
             val probeResolution = FilamentRenderPolicy.resolveLocalProbeResolution(
                 deviceTier = deviceTier,
+                effectsBudgetTier = effectsBudgetTier.toCoreQualityTier(),
                 powerPolicy = powerPolicy,
                 moderateLoad = moderateLoad,
-                effectsBudgetTier = effectsBudgetTier.toFilamentQualityLevel(),
             )
             val _ = localProbeCapturePass.updateResolution(
                 size = probeResolution.size,

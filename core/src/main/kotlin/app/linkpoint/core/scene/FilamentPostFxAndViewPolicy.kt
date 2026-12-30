@@ -388,22 +388,25 @@ internal fun resolveSsrQualityImpl(
     if (throttled || !ssrRequested || !dynamicSkyIbl) {
         return FilamentSsrQualityPlan.DISABLED
     }
-    val highEnd = deviceTier == DeviceTier.HIGH_END
-    return FilamentSsrQualityPlan(
-        enabled = true,
-        thickness = FilamentRenderPolicy.ULTRA_SSR_THICKNESS,
-        bias = FilamentRenderPolicy.ULTRA_SSR_BIAS,
-        maxDistance = if (highEnd) {
-            FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE
-        } else {
-            FilamentRenderPolicy.ULTRA_STANDARD_SSR_MAX_DISTANCE
-        },
-        stride = if (highEnd) {
-            FilamentRenderPolicy.ULTRA_HIGH_END_SSR_STRIDE
-        } else {
-            FilamentRenderPolicy.ULTRA_STANDARD_SSR_STRIDE
-        },
-    )
+    return when (deviceTier) {
+        DeviceTier.HIGH_END -> FilamentSsrQualityPlan(
+            enabled = true,
+            thickness = FilamentRenderPolicy.ULTRA_SSR_THICKNESS,
+            bias = FilamentRenderPolicy.ULTRA_SSR_BIAS,
+            maxDistance = FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE,
+            stride = FilamentRenderPolicy.ULTRA_HIGH_END_SSR_STRIDE,
+        )
+
+        DeviceTier.STANDARD -> FilamentSsrQualityPlan(
+            enabled = true,
+            thickness = FilamentRenderPolicy.ULTRA_SSR_THICKNESS,
+            bias = FilamentRenderPolicy.ULTRA_SSR_BIAS,
+            maxDistance = FilamentRenderPolicy.ULTRA_STANDARD_SSR_MAX_DISTANCE,
+            stride = FilamentRenderPolicy.ULTRA_STANDARD_SSR_STRIDE,
+        )
+
+        DeviceTier.CONSTRAINED -> FilamentSsrQualityPlan.DISABLED
+    }
 }
 
 internal fun resolveTaaQualityImpl(
@@ -475,18 +478,20 @@ internal fun resolveSunContactShadowsEnabledImpl(
 
 internal fun resolveSoftShadowOptionsImpl(
     shadowType: FilamentShadowType,
-    deviceTier: DeviceTier = DeviceTier.HIGH_END,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): FilamentSoftShadowPlan? {
     if (shadowType != FilamentShadowType.PCSS) return null
-    return if (deviceTier == DeviceTier.HIGH_END) {
-        FilamentSoftShadowPlan(
+    return when (deviceTier) {
+        DeviceTier.HIGH_END -> FilamentSoftShadowPlan(
             penumbraScale = 0.85f,
             penumbraRatioScale = 0.85f,
             maxPenumbraRatio = 0.45f,
             maxSearchRadius = 0.035f,
         )
-    } else {
-        FilamentSoftShadowPlan(
+
+        DeviceTier.STANDARD,
+        DeviceTier.CONSTRAINED,
+        -> FilamentSoftShadowPlan(
             penumbraScale = 0.70f,
             penumbraRatioScale = 0.75f,
             maxPenumbraRatio = 0.35f,

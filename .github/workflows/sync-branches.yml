@@ -206,7 +206,6 @@ jobs:
         with:
           scope: import-build-sync
           key-version: v5
-          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           task-signature: ":app:assembleDebug :app:assembleRelease -Plinkpoint.debugAbis=x86_64 -Plinkpoint.ccachePath"
           path: |
             ${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache
