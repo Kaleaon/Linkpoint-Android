@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.GroupChatEntry
@@ -33,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -52,6 +54,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalUiSoundsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private data class PlayCall(
         val sampleId: Int,
@@ -1757,7 +1761,8 @@ class LocalUiSoundsTest {
             UiSoundEffect.TELEPORT to UiSoundCooldownBucket.WORLD_EVENTS,
             UiSoundEffect.SNAPSHOT_SHUTTER to UiSoundCooldownBucket.CAMERA_AND_UI,
             UiSoundEffect.FRIEND_ONLINE to UiSoundCooldownBucket.MCP_APPROVAL,
-            UiSoundEffect.FRIEND_OFFLINE to UiSoundCooldownBucket.RADAR_ALERT,
+            UiSoundEffect.FRIEND_OFFLINE to UiSoundCooldownBucket.WORLD_EVENTS,
+            UiSoundEffect.RADAR_ALERT to UiSoundCooldownBucket.RADAR_ALERT,
             UiSoundEffect.ALERT to UiSoundCooldownBucket.ALERT,
             UiSoundEffect.KEYWORD_ALERT to UiSoundCooldownBucket.KEYWORD_ALERT,
             UiSoundEffect.HEALTH_REDUCTION to UiSoundCooldownBucket.COMBAT_DAMAGE,
@@ -3909,6 +3914,8 @@ class LocalUiSoundsTest {
 
 @RunWith(RobolectricTestRunner::class)
 class LocalUiSoundsViewerHostWiringTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Suppress("UNCHECKED_CAST")
     private fun readNotificationToneProvider(sounds: LocalUiSounds): (BackgroundNotificationChannel) -> String? {

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.diagnostics
 
 import android.content.SharedPreferences
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.viewer.data.Prefs
@@ -11,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -20,6 +22,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class AutoBugReporterThreadingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private class TrackingSharedPreferences : SharedPreferences {
         private val data = LinkedHashMap<String, Any?>()
         val commitCount = AtomicInteger(0)

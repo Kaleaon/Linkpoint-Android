@@ -283,6 +283,8 @@ data class GlesDrawItem<T>(
     val localSortCenterZ: Float = 0f,
     /** Optional mutable 3-float local posed center shared with the owning rigged object. */
     val dynamicLocalSortCenter: FloatArray? = null,
+    /** Whether this draw item is eligible to cast directional sun shadows (false for neighboring regions). */
+    val castShadows: Boolean = true,
 )
 
 /**

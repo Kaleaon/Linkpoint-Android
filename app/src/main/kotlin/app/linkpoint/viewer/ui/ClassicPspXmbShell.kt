@@ -107,7 +107,7 @@ internal fun PspXmbShell(
                         ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.primaryForeground.copy(alpha = 0.16f))
                     }
                     state.navLayout.wideItems.forEach { dest ->
-                        val active = state.isDestinationActive(dest)
+                        val active = state.isWideDestinationActive(dest)
                         val tabLabel = localizedTabLabel(dest, useRailLabel = true)
                         val itemModifier = Modifier
                             .fillMaxWidth()

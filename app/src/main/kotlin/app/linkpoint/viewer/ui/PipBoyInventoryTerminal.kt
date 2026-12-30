@@ -59,6 +59,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.InventorySmartCollection
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -312,6 +313,14 @@ internal fun PipBoyInventoryTerminalBody(
     showOutfitNotice: (String) -> Unit,
     showOutfitError: (String) -> Unit,
     quickRecentItems: List<InventoryItem> = emptyList(),
+    onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
+    onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
+    otherPaneTarget: InventoryOtherPaneTarget? = null,
+    isTargetForOtherPane: Boolean = false,
+    currentFolderDisplayName: String? = null,
+    onMoveSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
 ) {
     with(uiState) {
         val inventoryHostContext = LocalInventoryHostContext.current
@@ -654,6 +663,17 @@ internal fun PipBoyInventoryTerminalBody(
                             onCloseAllWindows = inventoryHostContext.onCloseAllWindows,
                         )
                     }
+                    if (uiState.smartCollections.isNotEmpty() && !isLibraryTab) {
+                        InventorySmartCollectionsStrip(
+                            presets = uiState.smartCollections,
+                            activePresetId = uiState.activeSmartCollectionId,
+                            enabled = !uiState.mutationBusy,
+                            horizontalPadding = LocalLinkpointDensity.current.listSpacing,
+                            onTogglePreset = onToggleSmartCollection,
+                            onManagePreset = onManageSmartCollection,
+                            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.microSpacing),
+                        )
+                    }
                     InventorySearchAndStatusSection(
                         host = host,
                         ctx = ctx,
@@ -770,6 +790,12 @@ internal fun PipBoyInventoryTerminalBody(
                                         focusedEntryId = focusedEntryId,
                                         onFolderFocused = onPipBoyFolderFocus,
                                         leadingHeaderItems = leadingHeaderItems,
+                                        otherPaneTarget = otherPaneTarget,
+                                        isTargetForOtherPane = isTargetForOtherPane,
+                                        currentFolderName = currentFolderDisplayName,
+                                        onMoveSelectionToOtherPane = onMoveSelectionToOtherPane,
+                                        onCopySelectionToOtherPane = onCopySelectionToOtherPane,
+                                        onLinkSelectionToOtherPane = onLinkSelectionToOtherPane,
                                         onBulkActionBarHeightChanged = { bulkBarHeight = it },
                                     )
                                 }
@@ -807,6 +833,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     isOpenSimGrid = isOpenSimGrid,
                                     onEditGesture = { resolved -> editingGestureItem = resolved },
                                     onApplySettingsLocally = onApplySettingsLocallyFromInspector,
+                                    tagEntry = focusedEntryId?.let { itemTags[it] },
                                     modifier = paneModifier,
                                     compactMaxFieldsHeight = inspectorBudget.maxFieldsHeight,
                                 )

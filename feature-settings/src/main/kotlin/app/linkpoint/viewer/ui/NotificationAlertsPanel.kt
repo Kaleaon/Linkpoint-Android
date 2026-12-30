@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
@@ -48,6 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SafReadGrantOwnership
@@ -55,7 +58,6 @@ import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.dndOverrideLostChannelIds
 import app.linkpoint.viewer.data.friendPresenceLocalChat
-import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
@@ -82,6 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -90,10 +93,9 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -381,29 +383,17 @@ fun NotificationUnreadableToneNotice(
     modifier: Modifier = Modifier,
 ) {
     if (!coordinator.unreadableToneErrorVisible) return
-    ThemedSurface(
-        containerColor = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        modifier = modifier
-            .fillMaxWidth()
-            .linkpointAssertiveAlert()
-            .testTag("sound_notif_unreadable_tone_notice"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Text(
-                text = viewerStringResource("sound_notif_tone_unreadable_title", "Unable to use selected tone"),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.linkpointHeading(),
-            )
-            Text(
-                text = viewerStringResource("sound_notif_tone_unreadable_body", "Linkpoint could not read the selected audio file. Your previous notification tone was kept."),
-                style = MaterialTheme.typography.bodySmall,
-            )
+    ThemedInlineStatusBanner(
+        title = viewerStringResource("sound_notif_tone_unreadable_title", "Unable to use selected tone"),
+        message = viewerStringResource(
+            "sound_notif_tone_unreadable_body",
+            "Linkpoint could not read the selected audio file. Your previous notification tone was kept.",
+        ),
+        tone = StatusBadgeTone.ERROR,
+        liveRegionMode = LiveRegionMode.Assertive,
+        markTitleAsHeading = true,
+        modifier = modifier.testTag("sound_notif_unreadable_tone_notice"),
+        bottomAction = {
             ThemedButton(
                 onClick = coordinator::dismissUnreadableToneError,
                 variant = ThemedButtonVariant.TEXT,
@@ -413,8 +403,8 @@ fun NotificationUnreadableToneNotice(
             ) {
                 Text(text = viewerStringResource("sound_notif_dnd_reenable_dismiss", "Dismiss"))
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -645,8 +635,18 @@ fun NotificationAlertsAndTonesPanel(
     val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
     val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
     val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
-    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
+    val friendOnlineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_ONLINE,
+        settings = audioSettings,
+        notificationToneUris = toneUris,
+    )
+    val friendOfflineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_OFFLINE,
+        settings = audioSettings,
+        notificationToneUris = toneUris,
+    )
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
     val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsStateWithLifecycle()
@@ -1038,29 +1038,17 @@ fun NotificationAlertsAndTonesPanel(
                 put(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID, vipMissedVoiceTitle)
                 put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
             }
-            ThemedSurface(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointAssertiveAlert()
-                    .testTag("sound_notif_dnd_reenable_notice"),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(LocalLinkpointDensity.current.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = viewerStringResource("sound_notif_dnd_reenable_title", "Re-enable Do Not Disturb override"),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                    Text(
-                        text = viewerStringResource("sound_notif_dnd_reenable_body", "Restoring notification tones rotated the channels below and reset their Android Do Not Disturb override. Open each channel in Android settings to turn Override Do Not Disturb back on."),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+            ThemedInlineStatusBanner(
+                title = viewerStringResource("sound_notif_dnd_reenable_title", "Re-enable Do Not Disturb override"),
+                message = viewerStringResource(
+                    "sound_notif_dnd_reenable_body",
+                    "Restoring notification tones rotated the channels below and reset their Android Do Not Disturb override. Open each channel in Android settings to turn Override Do Not Disturb back on.",
+                ),
+                tone = StatusBadgeTone.WARNING,
+                liveRegionMode = LiveRegionMode.Assertive,
+                markTitleAsHeading = true,
+                modifier = Modifier.testTag("sound_notif_dnd_reenable_notice"),
+                bottomAction = {
                     ThemedFlowActionRow {
                         for (channelKey in dndOverrideLostChannels) {
                             val label = channelTitleByKey[channelKey] ?: channelKey
@@ -1103,8 +1091,8 @@ fun NotificationAlertsAndTonesPanel(
                             Text(text = viewerStringResource("sound_notif_dnd_reenable_dismiss", "Dismiss"))
                         }
                     }
-                }
-            }
+                },
+            )
             ThemedHorizontalDivider()
         }
         categories.forEachIndexed { index, spec ->
@@ -1269,11 +1257,12 @@ fun NotificationAlertsAndTonesPanel(
         FriendPresenceAlertsSubsection(
             toastEnabled = friendPresenceToast,
             localChatEnabled = friendPresenceLocalChat,
-            soundEnabled = friendPresenceSound,
+            soundEnabled = friendOnlineState.perEventEnabled || friendOfflineState.perEventEnabled,
             onToastChange = host::setFriendPresenceToast,
             onLocalChatChange = host::setFriendPresenceLocalChat,
             onSoundChange = host::setFriendPresenceSound,
             testTagPrefix = "sound_notif_friend_presence",
+            soundSummary = friendPresenceSoundSuppressionSummary(friendOnlineState, friendOfflineState),
         )
     }
 

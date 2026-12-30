@@ -29,7 +29,6 @@ import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.data.updateCustomGrid
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.search.AppSearchNamespaces
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,9 +40,8 @@ import java.util.Locale
 internal suspend fun ViewerHost.fetchGridLiveInfoImpl(grid: Grid): GridLiveInfo {
     gridLiveInfoFetcherOverride?.let { return it(grid) }
     return withContext(Dispatchers.IO) {
-        val gridHttp: Http = OkHttpViewerHttp(
+        val gridHttp: Http = createPolicyScopedHttpClient(
             endpointPolicy = endpointPolicyForGrid(grid),
-            proxyConfigProvider = { _proxyConfig.value },
         )
         GridInfoClient.fetchLiveInfo(gridHttp, grid)
     }
@@ -92,9 +90,8 @@ internal suspend fun ViewerHost.probeAllSavedOnlineGridsImpl(
                 GridInfoClient.probeBatch(
                     grids = onlineGrids,
                     httpForGrid = { targetGrid ->
-                        OkHttpViewerHttp(
+                        createPolicyScopedHttpClient(
                             endpointPolicy = endpointPolicyForGrid(targetGrid),
-                            proxyConfigProvider = { _proxyConfig.value },
                         )
                     },
                     cache = cache,
@@ -173,7 +170,7 @@ internal suspend fun ViewerHost.addCustomGridImpl(
         allowInsecureTls = allowInsecureTls,
         tlsFingerprintSha256 = normalizedTlsFp,
     )
-    val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+    val probeHttp = createPolicyScopedHttpClient(endpointPolicy = probePolicy)
     val grid = LoginClient.resolveCustomGrid(
         probeHttp,
         rawUri,
@@ -222,7 +219,7 @@ internal suspend fun ViewerHost.updateCustomGridImpl(
         allowInsecureTls = allowInsecureTls,
         tlsFingerprintSha256 = preservedTlsFp,
     )
-    val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+    val probeHttp = createPolicyScopedHttpClient(endpointPolicy = probePolicy)
     val resolved = LoginClient.resolveCustomGrid(
         probeHttp,
         rawUri,
@@ -327,7 +324,7 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
         allowInsecureTls = effectiveInsecureTls,
         tlsFingerprintSha256 = preservedTlsFp,
     )
-    val probeHttp = OkHttpViewerHttp(endpointPolicy = probePolicy)
+    val probeHttp = createPolicyScopedHttpClient(endpointPolicy = probePolicy)
     val resolved = LoginClient.resolveCustomGrid(
         probeHttp,
         effectiveUri,

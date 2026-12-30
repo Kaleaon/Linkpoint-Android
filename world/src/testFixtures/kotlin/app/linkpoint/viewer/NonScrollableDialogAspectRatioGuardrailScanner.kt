@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.UiSourceRootManifest
 import java.io.File
 
 /**
@@ -53,15 +54,11 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
 
     fun scanRepository(allowlist: Set<String> = LEGACY_ALLOWLIST): ScanReport {
         val repoRoot = CompactChromeLazyScrollGuardrailScanner.resolveRepoRoot()
-        val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
-        require(uiDir.isDirectory) { "UI directory not found at ${uiDir.absolutePath}" }
-
-        val fileSources = uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .associate { file ->
-                file.relativeTo(uiDir).invariantSeparatorsPath to file.readText()
-            }
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        val fileSources = LinkedHashMap<String, String>()
+        for ((relPath, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+            fileSources[relPath] = file.readText()
+        }
         return scanSources(fileSources, allowlist)
     }
 

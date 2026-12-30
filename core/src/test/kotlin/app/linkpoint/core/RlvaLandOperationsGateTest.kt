@@ -25,10 +25,13 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaLandOperationsGateTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `parcel buy and parcel pass purchase block under buy, pay, and interact locks with zero packets or payment notices, then succeed after clear`() = runBlocking {

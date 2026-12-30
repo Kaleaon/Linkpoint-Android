@@ -358,7 +358,7 @@ internal const val ADAPTIVE_GRID_FONT_SCALE_MAX: Float = 2.0f
  * [effectiveFontScale] clamped to `1.0f..2.0f` so grids preserve their 1.0x column count on
  * standard text sizes and smoothly reduce column count as accessibility font scale grows.
  */
-internal fun resolveAdaptiveGridMinCellSize(
+fun resolveAdaptiveGridMinCellSize(
     baseMinSize: Dp,
     effectiveFontScale: Float,
 ): Dp {

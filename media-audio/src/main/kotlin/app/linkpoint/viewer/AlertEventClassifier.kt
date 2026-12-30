@@ -309,7 +309,7 @@ object AlertEventClassifier {
     )
 
     fun classifyRadarPresence(event: RadarPresenceEvent): AlertClassification = AlertClassification(
-        soundEffect = UiSoundEffect.ALERT,
+        soundEffect = UiSoundEffect.RADAR_ALERT,
         backgroundChannel = AlertBackgroundChannel.RADAR_ALERTS,
         senderId = event.avatarId,
         respectDoNotDisturb = true,

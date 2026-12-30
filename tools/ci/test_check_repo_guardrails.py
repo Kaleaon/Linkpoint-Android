@@ -2284,6 +2284,66 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result2.returncode, 0)
         self.assertIn("CODEOWNERS: unexpected pattern \"/docs/\"", result2.stderr)
 
+    def test_fails_when_codeowners_ownerless_exclusions_drift_or_misorder(self) -> None:
+        fixture_missing = self._create_repo_fixture(writable_dirs=(".github",))
+        co_missing = fixture_missing / ".github/CODEOWNERS"
+        content = co_missing.read_text(encoding="utf-8")
+        self.assertIn("/tools/ci/test_*.py\n", content)
+        co_missing.write_text(content.replace("/tools/ci/test_*.py\n", "", 1), encoding="utf-8")
+
+        res_missing = self._run_guardrails(fixture_missing)
+        self.assertNotEqual(res_missing.returncode, 0)
+        self.assertIn(
+            'CODEOWNERS: missing ownerless exclusion pattern "/tools/ci/test_*.py"',
+            res_missing.stderr,
+        )
+
+        fixture_unexpected = self._create_repo_fixture(writable_dirs=(".github",))
+        co_unexpected = fixture_unexpected / ".github/CODEOWNERS"
+        co_unexpected.write_text(
+            co_unexpected.read_text(encoding="utf-8") + "/docs/**\n",
+            encoding="utf-8",
+        )
+        res_unexpected = self._run_guardrails(fixture_unexpected)
+        self.assertNotEqual(res_unexpected.returncode, 0)
+        self.assertIn(
+            'CODEOWNERS: unexpected ownerless pattern "/docs/**"',
+            res_unexpected.stderr,
+        )
+
+        fixture_order = self._create_repo_fixture(writable_dirs=(".github",))
+        co_order = fixture_order / ".github/CODEOWNERS"
+        co_order_text = co_order.read_text(encoding="utf-8")
+        target_owned = "**/*Rlva*.kt @Kaleaon\n"
+        self.assertIn(target_owned, co_order_text)
+        co_order.write_text(
+            co_order_text.replace(target_owned, "", 1) + target_owned,
+            encoding="utf-8",
+        )
+        res_order = self._run_guardrails(fixture_order)
+        self.assertNotEqual(res_order.returncode, 0)
+        self.assertIn(
+            'owned pattern "**/*Rlva*.kt" must not appear after ownerless exclusion override(s)',
+            res_order.stderr,
+        )
+
+        for bad_excludes, expected_err in (
+            ("tools/ci/test_*.py", 'category "security" exclude_paths must be an array'),
+            (["/tools/ci/test_*.py"], 'category "security" has invalid exclude_paths pattern "/tools/ci/test_*.py"'),
+            (["tools/ci/test *.py"], 'category "security" has invalid exclude_paths pattern "tools/ci/test *.py"'),
+            (["tools/ci/test_*.py", "tools/ci/test_*.py"], 'category "security" has duplicate exclude_paths pattern "tools/ci/test_*.py"'),
+        ):
+            with self.subTest(bad_excludes=bad_excludes):
+                fixture_bad = self._create_repo_fixture(writable_dirs=(".github",))
+                policy_path = fixture_bad / ".github/sensitive-paths.json"
+                policy = json.loads(policy_path.read_text(encoding="utf-8"))
+                policy["categories"]["security"]["exclude_paths"] = bad_excludes
+                policy_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
+
+                res_bad = self._run_guardrails(fixture_bad)
+                self.assertNotEqual(res_bad.returncode, 0)
+                self.assertIn(expected_err, res_bad.stderr)
+
     def test_fails_when_sensitive_paths_policy_is_invalid_or_missing_category(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         policy_path = fixture / ".github/sensitive-paths.json"
@@ -3005,9 +3065,21 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unlisted .kt source-scraping test", result.stderr)
         self.assertIn("NewReadLinesSourceTest.kt", result.stderr)
 
+    def _register_synthetic_app_test_timing(self, fixture: Path, class_rel_path: str) -> None:
+        timings_path = fixture / "tools/ci/app_test_shard_timings.json"
+        payload = json.loads(timings_path.read_text(encoding="utf-8"))
+        timings = payload.setdefault("classTimingsSeconds", {})
+        timings[class_rel_path] = 0.1
+        payload["classCount"] = len(timings)
+        payload["totalSeconds"] = round(sum(timings.values()), 3)
+        timings_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
     def test_passes_when_allowlisted_test_exceeds_former_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
+        self._register_synthetic_app_test_timing(
+            fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
+        )
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3035,6 +3107,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_passes_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
+        self._register_synthetic_app_test_timing(
+            fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
+        )
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3051,7 +3126,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=result.stderr)
 
     def test_passes_when_new_test_reads_non_kotlin_assets_only(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
+        self._register_synthetic_app_test_timing(
+            fixture, "app/linkpoint/viewer/ui/XmlAndShaderAssetTest"
+        )
         new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt"
         new_test.write_text(
             'package app.linkpoint.viewer.ui\n'
@@ -6376,11 +6454,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "            :app:checkDebugAarMetadata \\\n"
                 "            :app:mergeDexBenchmark \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
+                "            -Plinkpoint.maxConcurrentTestModules=2 \\\n"
+                "            -Dorg.gradle.unsafe.isolated-projects=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:checkDebugAarMetadata \\\n"
                 "            :app:mergeDexBenchmark \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
+                "            -Plinkpoint.maxConcurrentTestModules=2 \\\n"
+                "            -Dorg.gradle.unsafe.isolated-projects=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-checks, step app-checks): must pass --continue",
             ),
@@ -6404,11 +6490,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "            -Plinkpoint.roborazziOnly=true \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.roborazziOnly=true \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-roborazzi, step app-roborazzi): must pass --continue",
             ),
@@ -6432,14 +6520,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         cases = (
             (
                 "fail-fast enabled",
-                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
-                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
                 "job app-unit-tests): strategy.fail-fast must be false",
             ),
             (
                 "wrong shard matrix",
-                "        shard_index: [0, 1, 2, 3]\n",
-                "        shard_index: [0, 1, 2]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2]\n",
                 "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2, 3]",
             ),
             (
@@ -7108,6 +7196,52 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("FTL dispatch job must gate on needs.ftl-preflight.outputs.ftl_configured == 'true'", result.stderr)
 
+    def test_physical_device_lab_guardrails_reject_missing_preflight_gate_on_build_jobs(self) -> None:
+        gate_line = (
+            "      (needs.ftl-preflight.outputs.ftl_configured == 'true' || "
+            "(github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true)) &&\n"
+        )
+        for job_id, occurrence in (("build-instrumentation-apks", 0), ("build-benchmark-apks", 1)):
+            with self.subTest(job=job_id, case="removes ftl_configured gate"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/physical-device-lab.yml"
+                original = workflow.read_text(encoding="utf-8")
+                parts = original.split(gate_line)
+                self.assertEqual(len(parts), 3, msg="Expected exact ftl_configured build gate on both APK build jobs")
+                mutated = gate_line.join(parts[: occurrence + 1]) + gate_line.join(parts[occurrence + 1 :])
+                workflow.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"physical-device-lab.yml (job {job_id}): build job must gate scheduled runs on needs.ftl-preflight.outputs.ftl_configured == 'true'",
+                    result.stderr,
+                )
+
+            with self.subTest(job=job_id, case="allows unguarded build_only_if_unconfigured bypass"):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/physical-device-lab.yml"
+                original = workflow.read_text(encoding="utf-8")
+                parts = original.split(gate_line)
+                self.assertEqual(len(parts), 3)
+                bad_gate = (
+                    "      (needs.ftl-preflight.outputs.ftl_configured == 'true' || "
+                    "inputs.build_only_if_unconfigured == true) &&\n"
+                )
+                mutated = (
+                    gate_line.join(parts[: occurrence + 1])
+                    + bad_gate
+                    + gate_line.join(parts[occurrence + 1 :])
+                )
+                workflow.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"physical-device-lab.yml (job {job_id}): build_only_if_unconfigured bypass must be strictly scoped to github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true",
+                    result.stderr,
+                )
+
     def test_physical_device_lab_guardrails_reject_relaxed_main_gate(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/physical-device-lab.yml"
@@ -7394,8 +7528,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/reusable-verify.yml"
         original = workflow.read_text(encoding="utf-8")
-        needle = "            :viewer-host:testDebugUnitTest \\\n"
-        future_task = ":future-feature:testDebugUnitTest"
+        needle = "            :viewer-host:lintDebug \\\n"
+        future_task = ":future-feature:lintDebug"
         self.assertIn(needle, original)
         workflow.write_text(
             original.replace(needle, needle + f"            {future_task} \\\n", 1),
@@ -7817,8 +7951,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             sensitive_path.write_text(json.dumps(sensitive_data, indent=2) + "\n", encoding="utf-8")
             codeowners_path = fixture / ".github/CODEOWNERS"
             codeowners_content = codeowners_path.read_text(encoding="utf-8")
+            co_anchor = "/macrobenchmark/build.gradle.kts @Kaleaon\n"
+            self.assertIn(co_anchor, codeowners_content)
             codeowners_path.write_text(
-                codeowners_content + f"/{build_rel} @Kaleaon\n",
+                codeowners_content.replace(
+                    co_anchor,
+                    co_anchor + f"/{build_rel} @Kaleaon\n",
+                    1,
+                ),
                 encoding="utf-8",
             )
 
@@ -7991,9 +8131,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "pr-branch-cleanup.yml",
                 "post-merge-push-guard",
-                "    if: >-\n"
-                "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||\n"
-                "      (github.event_name == 'push' && !github.event.deleted)\n",
+                "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n"
+                "    environment: pr-automation\n",
                 "    if: github.event_name == 'workflow_dispatch'\n",
             ),
             (
