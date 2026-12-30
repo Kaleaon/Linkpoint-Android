@@ -885,6 +885,10 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK
     const val SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND
     const val SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS
+    const val SHADER_PATH_PRIM_LIT_EXT_FL2 = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2
+    const val SHADER_PATH_PRIM_LIT_EXT_FL2_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK
+    const val SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND
+    const val SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS
     const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
     const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
@@ -954,7 +958,7 @@ object WorldRenderOptimization {
      */
     fun shouldForceSyncOnOptionalMaterialAttach(materialName: String): Boolean = shouldForceSyncOnOptionalMaterialAttachImpl(materialName)
 
-    /** Resolve the effective lit shader label across extended PBR projector/probe/anisotropy variants. */
+    /** Resolve the effective lit shader label across extended PBR FL2/projector/probe/anisotropy variants. */
     fun selectLitExtShaderPath(
         baseShaderPath: String,
         hasExtendedTexture: Boolean,
@@ -966,13 +970,32 @@ object WorldRenderOptimization {
         extTwoPassMaterialReady: Boolean = extMaterialReady,
         extProbeTwoPassMaterialReady: Boolean = extProbeMaterialReady,
         extProjTwoPassMaterialReady: Boolean = extProjMaterialReady,
-    ): String = selectLitExtShaderPathImpl(baseShaderPath = baseShaderPath, hasExtendedTexture = hasExtendedTexture, extMaterialReady = extMaterialReady, hasAnisotropyTexture = hasAnisotropyTexture, extProbeMaterialReady = extProbeMaterialReady, hasActiveProjector = hasActiveProjector, extProjMaterialReady = extProjMaterialReady, extTwoPassMaterialReady = extTwoPassMaterialReady, extProbeTwoPassMaterialReady = extProbeTwoPassMaterialReady, extProjTwoPassMaterialReady = extProjTwoPassMaterialReady)
+        supportsFeatureLevel2: Boolean = false,
+        hasLocalProbe: Boolean = false,
+        extFl2MaterialReady: Boolean = false,
+        extFl2TwoPassMaterialReady: Boolean = extFl2MaterialReady,
+    ): String = selectLitExtShaderPathImpl(
+        baseShaderPath = baseShaderPath,
+        hasExtendedTexture = hasExtendedTexture,
+        extMaterialReady = extMaterialReady,
+        hasAnisotropyTexture = hasAnisotropyTexture,
+        extProbeMaterialReady = extProbeMaterialReady,
+        hasActiveProjector = hasActiveProjector,
+        extProjMaterialReady = extProjMaterialReady,
+        extTwoPassMaterialReady = extTwoPassMaterialReady,
+        extProbeTwoPassMaterialReady = extProbeTwoPassMaterialReady,
+        extProjTwoPassMaterialReady = extProjTwoPassMaterialReady,
+        supportsFeatureLevel2 = supportsFeatureLevel2,
+        hasLocalProbe = hasLocalProbe,
+        extFl2MaterialReady = extFl2MaterialReady,
+        extFl2TwoPassMaterialReady = extFl2TwoPassMaterialReady,
+    )
 
     /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
      * variants (`prim_blend_2pass`, `prim_lit_blend_2pass`), extended lit blend (`prim_lit_ext_blend*`,
-     * `prim_lit_ext_probe_blend*`, `prim_lit_ext_proj_blend*`), and the unlit Highlight Transparent
-     * diagnostic shader (`prim_blend_highlight`).
+     * `prim_lit_ext_probe_blend*`, `prim_lit_ext_proj_blend*`, `prim_lit_ext_fl2_blend*`), and the
+     * unlit Highlight Transparent diagnostic shader (`prim_blend_highlight`).
      */
     fun isBlendShaderPath(path: String): Boolean = isBlendShaderPathImpl(path)
 
@@ -1144,14 +1167,20 @@ object WorldRenderOptimization {
     ): Boolean = shouldRebindForBlendTierChangeImpl(appliedLitBlendAllowed = appliedLitBlendAllowed, allowLitBlend = allowLitBlend, appliedShaderPath = appliedShaderPath, appliedTwoPassBlendAllowed = appliedTwoPassBlendAllowed, allowTwoPassBlend = allowTwoPassBlend)
 
     /**
-     * Returns whether [shaderPath] binds an instance backed by `Materials.primLit` or
-     * `Materials.primLitMask` (`prim_lit`, `prim_lit_mask`, `prim_lit_jelly`, `prim_lit_fallback`,
-     * or `uninitialized`).
+     * Returns whether [shaderPath] binds an opaque or alpha-masked core/extended lit instance
+     * that must rebind when `coreLitMaterialGeneration` advances or tier downgrades retire
+     * extended-PBR variants.
      */
     fun isCoreLitShaderPath(shaderPath: String): Boolean = shaderPath == "prim_lit" ||
         shaderPath == "prim_lit_mask" ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_MASK ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROBE ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROJ ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL2 ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
         shaderPath == "prim_lit_jelly" ||
         shaderPath == "prim_lit_fallback" ||
         shaderPath == "uninitialized"

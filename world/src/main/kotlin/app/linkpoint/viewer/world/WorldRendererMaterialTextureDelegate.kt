@@ -330,28 +330,19 @@ internal class WorldRendererMaterialTextureDelegate(
                         localBomOverride = ownerBomOverride,
                     )
                 }
-                val extPbrReadyForFace = extPlan.hasAnyId && when (pbr?.alphaMode) {
-                    AlphaMode.MASK -> if (extPlan.anisotropyId == null) {
-                        materials.isPrimLitExtProbeMaskReady || materials.isPrimLitExtMaskReady
-                    } else {
-                        materials.isPrimLitExtMaskReady
-                    }
-
-                    AlphaMode.BLEND -> if (extPlan.anisotropyId == null) {
-                        materials.isPrimLitExtProbeBlendReady ||
-                            materials.isPrimLitExtProbeBlend2PassReady ||
-                            materials.isPrimLitExtBlendReady ||
-                            materials.isPrimLitExtBlend2PassReady
-                    } else {
-                        materials.isPrimLitExtBlendReady || materials.isPrimLitExtBlend2PassReady
-                    }
-
-                    else -> if (extPlan.anisotropyId == null) {
-                        materials.isPrimLitExtProbeReady || materials.isPrimLitExtReady
-                    } else {
-                        materials.isPrimLitExtReady
-                    }
-                }
+                val extPbrReadyForFace = materials.isExtPbrReadyForFace(
+                    hasExtendedTexture = extPlan.hasAnyId,
+                    alphaMode = pbr?.alphaMode,
+                    hasAnisotropyTexture = extPlan.anisotropyId != null,
+                    hasLocalProbe = !hud && resolvedLocalProbeId != 0L,
+                )
+                val extPbrRoutingChanged = materials.shouldRebindForExtPbrRoutingChange(
+                    hasExtendedTexture = extPlan.hasAnyId,
+                    appliedShaderPath = d.appliedShaderPath[i],
+                    hasAnisotropyTexture = extPlan.anisotropyId != null,
+                    wantTwoPassBlend = pbr?.doubleSided == true && allowTwoPassBlend,
+                    hasLocalProbe = !hud && resolvedLocalProbeId != 0L,
+                )
                 val extProbeUpgradePending = extPlan.hasAnyId && extPlan.anisotropyId == null && when (pbr?.alphaMode) {
                     AlphaMode.MASK -> materials.isPrimLitExtProbeMaskReady && d.appliedShaderPath[i] == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK
 
@@ -433,6 +424,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         localProbeBucketChanged = localProbeBucketChanged,
                         extProbeUpgradePending = extProbeUpgradePending,
                         blendTierChanged = earlyGuard.blendTierChanged,
+                        extPbrRoutingChanged = extPbrRoutingChanged,
                     ) &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                     d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
@@ -907,6 +899,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         localProbeBucketChanged = localProbeBucketChanged,
                         extProbeUpgradePending = extProbeUpgradePending,
                         blendTierChanged = blendTierChanged,
+                        extPbrRoutingChanged = extPbrRoutingChanged,
                     ) &&
                     d.applied[i] == effectiveId && d.appliedHidden[i] == ((texHidden || isRiggedDisplayGated) && !wantHighlightForFace) &&
                     d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
