@@ -1582,12 +1582,15 @@
     <string name="world_area_search_empty_selection">オブジェクトが選択されていません。近くのリストから選ぶか、最も近いオブジェクトを確認してください。</string>
     <string name="world_area_search_filter_all">すべて</string>
     <string name="world_area_search_filter_click_action_any">すべて</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$sにより%2$sを解除しました。</string>
     <string name="world_area_search_filter_creator_placeholder">作成者名またはUUID…</string>
     <string name="world_area_search_filter_description_placeholder">説明テキストを含む…</string>
     <string name="world_area_search_filter_display_header">表示と範囲</string>
     <string name="world_area_search_filter_distance_header">距離 (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">%1$sを除外</string>
     <string name="world_area_search_filter_exclude_header">除外</string>
     <string name="world_area_search_filter_group_placeholder">グループ名またはUUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">%1$sを含める</string>
     <string name="world_area_search_filter_max_distance">最大 (m)</string>
     <string name="world_area_search_filter_min_distance">最小 (m)</string>
     <string name="world_area_search_filter_mine">自分</string>
@@ -1595,7 +1598,9 @@
     <string name="world_area_search_filter_object_flags_header">オブジェクトフラグ</string>
     <string name="world_area_search_filter_owner_placeholder">所有者名またはUUID…</string>
     <string name="world_area_search_filter_permissions_header">権限</string>
+    <string name="world_area_search_filter_range_header">範囲</string>
     <string name="world_area_search_filter_reset">フィルターをリセット</string>
+    <string name="world_area_search_filter_sort_header">並び順</string>
     <string name="world_area_search_filter_temp">一時</string>
     <string name="world_area_search_filters_subtitle">フラグ、クリック動作、距離、メタデータ、販売で絞り込み</string>
     <string name="world_area_search_filters_title">エリア検索フィルター</string>

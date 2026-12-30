@@ -1680,12 +1680,15 @@
     <string name="world_area_search_empty_selection">Aucun objet sélectionné pour l’instant. Choisissez un objet dans À proximité ou inspectez le plus proche.</string>
     <string name="world_area_search_filter_all">Tous</string>
     <string name="world_area_search_filter_click_action_any">Toutes</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s a désactivé %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">Nom du créateur ou UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contient le texte de description…</string>
     <string name="world_area_search_filter_display_header">Affichage et portée</string>
     <string name="world_area_search_filter_distance_header">Portée (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Exclure %1$s</string>
     <string name="world_area_search_filter_exclude_header">Exclure</string>
     <string name="world_area_search_filter_group_placeholder">Nom du groupe ou UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Inclure %1$s</string>
     <string name="world_area_search_filter_max_distance">Maximum (m)</string>
     <string name="world_area_search_filter_min_distance">Minimum (m)</string>
     <string name="world_area_search_filter_mine">À moi</string>
@@ -1693,7 +1696,9 @@
     <string name="world_area_search_filter_object_flags_header">Indicateurs objet</string>
     <string name="world_area_search_filter_owner_placeholder">Nom du propriétaire ou UUID…</string>
     <string name="world_area_search_filter_permissions_header">Autorisations</string>
+    <string name="world_area_search_filter_range_header">Portée</string>
     <string name="world_area_search_filter_reset">Réinitialiser les filtres</string>
+    <string name="world_area_search_filter_sort_header">Ordre de tri</string>
     <string name="world_area_search_filter_temp">Temporaire</string>
     <string name="world_area_search_filters_subtitle">Filtrer par indicateurs, action au clic, portée, métadonnées et vente</string>
     <string name="world_area_search_filters_title">Filtres de recherche de zone</string>
