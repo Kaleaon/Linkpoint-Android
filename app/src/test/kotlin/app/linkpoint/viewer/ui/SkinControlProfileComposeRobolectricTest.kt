@@ -1859,6 +1859,85 @@ class SkinControlProfileComposeRobolectricTest {
     }
 
     @Test
+    fun stargateControlsMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 palettes", Palettes.ALL.size >= 64)
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, colorScheme, highContrast = true)
+            val resolved = LookResolver.resolve(LayoutPacks.STARGATE, colorScheme, extra, highContrast = true)
+            val stateTokens = ThemedControlStateTokens.resolve(resolved, colorScheme, extra.trackFill)
+            val surface = colorScheme.surface.copy(alpha = 1f)
+
+            for (checked in listOf(true, false)) {
+                val sw = resolveStargateSwitchColors(
+                    colorScheme = colorScheme,
+                    stateTokens = stateTokens,
+                    checked = checked,
+                    chromeFloor = resolved.chromeFloor,
+                )
+                if (ColorContrast.contrastRatio(sw.border, sw.trackFill) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} switch border (checked=$checked)"
+                }
+                if (ColorContrast.contrastRatio(sw.thumb, sw.trackFill) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} switch thumb (checked=$checked)"
+                }
+
+                val cb = resolveStargateCheckboxColors(
+                    colorScheme = colorScheme,
+                    stateTokens = stateTokens,
+                    checked = checked,
+                    textFloor = resolved.textFloor,
+                    chromeFloor = resolved.chromeFloor,
+                )
+                if (checked) {
+                    if (ColorContrast.contrastRatio(cb.boxFill, surface) < resolved.chromeFloor - epsilon) {
+                        failures += "${palette.key} checkbox boxFill"
+                    }
+                    if (ColorContrast.contrastRatio(cb.checkTint, cb.boxFill) < resolved.textFloor - epsilon) {
+                        failures += "${palette.key} checkbox checkTint"
+                    }
+                } else {
+                    if (ColorContrast.contrastRatio(cb.border, cb.boxFill) < resolved.chromeFloor - epsilon) {
+                        failures += "${palette.key} unchecked checkbox border"
+                    }
+                }
+
+                val radio = resolveStargateRadioColors(
+                    colorScheme = colorScheme,
+                    stateTokens = stateTokens,
+                    selected = checked,
+                    chromeFloor = resolved.chromeFloor,
+                )
+                if (ColorContrast.contrastRatio(radio.ringBorder, surface) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} radio ringBorder (selected=$checked)"
+                }
+                if (ColorContrast.contrastRatio(radio.dotFill, surface) < resolved.chromeFloor - epsilon) {
+                    failures += "${palette.key} radio dotFill"
+                }
+            }
+
+            val thumb = resolveStargateSliderThumbColors(
+                colorScheme = colorScheme,
+                chromeFloor = resolved.chromeFloor,
+            )
+            if (ColorContrast.contrastRatio(thumb.fill, surface) < resolved.chromeFloor - epsilon) {
+                failures += "${palette.key} slider thumb fill"
+            }
+            if (ColorContrast.contrastRatio(thumb.border, thumb.fill) < resolved.chromeFloor - epsilon) {
+                failures += "${palette.key} slider thumb border"
+            }
+        }
+
+        assertTrue(
+            "Stargate High-Contrast control failures (${failures.size}):\n${failures.take(40).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun lcarsSegmentedPillSliderRoundsFilledCountsAndClampsNarrowWidths() {
         val expectedCounts = listOf(
             0.0f to 0,
