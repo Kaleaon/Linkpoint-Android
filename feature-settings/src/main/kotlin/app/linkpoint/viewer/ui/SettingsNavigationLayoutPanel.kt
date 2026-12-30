@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.NavigationLayoutPreset
 import app.linkpoint.viewer.data.NavigationLayoutSettings
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -66,11 +67,10 @@ import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 @Composable
 fun SettingsNavigationLayoutPanel(
@@ -95,7 +95,10 @@ fun SettingsNavigationLayoutPanel(
 
     ThemedToolPanel(
         title = viewerStringResource("settings_nav_layout_panel_title", "Navigation Layout"),
-        subtitle = viewerPluralStringResource("settings_nav_layout_panel_subtitle", "%1\$d of %2\$d visible · %3\$s", "%1\$d of %2\$d visible · %3\$s",
+        subtitle = viewerPluralStringResource(
+            "settings_nav_layout_panel_subtitle",
+            "%1\$d of %2\$d visible · %3\$s",
+            "%1\$d of %2\$d visible · %3\$s",
             visibleCount,
             visibleCount,
             totalCount,
@@ -174,6 +177,22 @@ fun NavigationLayoutEditorContent(
     var lastEditedKey by remember { mutableStateOf<String?>(null) }
     var lastEditedFeedback by remember { mutableStateOf("") }
     var liveAnnouncement by remember { mutableStateOf("") }
+    val defaultPresetFocusRequester = remember { FocusRequester() }
+    val firstRowFallbackFocusRequester = remember { FocusRequester() }
+    var resetFocused by remember { mutableStateOf(false) }
+    var pendingResetFocusHandoff by remember { mutableStateOf(false) }
+    val resetEnabled = !normalized.isDefault || compactGroupsSlot.isNotBlank()
+
+    LaunchedEffect(resetEnabled, pendingResetFocusHandoff) {
+        if (!pendingResetFocusHandoff) return@LaunchedEffect
+        if (!resetEnabled) {
+            val handedOff = runCatching { defaultPresetFocusRequester.requestFocus() }.isSuccess
+            if (!handedOff) {
+                val _ = runCatching { firstRowFallbackFocusRequester.requestFocus() }
+            }
+        }
+        pendingResetFocusHandoff = false
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -224,7 +243,10 @@ fun NavigationLayoutEditorContent(
                 val compactSlotRange =
                     NavigationLayoutSettings.MIN_COMPACT_PRIMARY_SLOTS..NavigationLayoutSettings.MAX_COMPACT_PRIMARY_SLOTS
                 for (slots in compactSlotRange) {
-                    val label = viewerPluralStringResource("settings_nav_layout_compact_slots_option", "%1\$d slot", "%1\$d slots",
+                    val label = viewerPluralStringResource(
+                        "settings_nav_layout_compact_slots_option",
+                        "%1\$d slot",
+                        "%1\$d slots",
                         slots,
                         slots,
                     )
@@ -419,6 +441,13 @@ fun NavigationLayoutEditorContent(
                     label = { Text(label) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .then(
+                            if (preset == NavigationLayoutPreset.DEFAULT) {
+                                Modifier.focusRequester(defaultPresetFocusRequester)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("settings_nav_layout_preset_${preset.key}"),
                 )
             }
@@ -559,6 +588,7 @@ fun NavigationLayoutEditorContent(
                             liveAnnouncement = feedback
                         }
                     },
+                    fallbackFocusRequester = if (index == 0) firstRowFallbackFocusRequester else null,
                 )
             }
         }
@@ -567,6 +597,7 @@ fun NavigationLayoutEditorContent(
 
         ThemedButton(
             onClick = {
+                pendingResetFocusHandoff = resetFocused
                 pendingSwapKey = null
                 lastEditedKey = null
                 lastEditedFeedback = ""
@@ -578,11 +609,12 @@ fun NavigationLayoutEditorContent(
                 }
                 liveAnnouncement = ctx.getString(ViewerResourceBridge.stringResByName("settings_nav_layout_reset_undo", "Navigation layout reset to defaults"))
             },
-            enabled = !normalized.isDefault || compactGroupsSlot.isNotBlank(),
+            enabled = resetEnabled,
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .onFocusChanged { resetFocused = it.isFocused }
                 .testTag("settings_nav_layout_reset"),
         ) {
             Icon(
@@ -625,6 +657,7 @@ fun NavigationLayoutDestinationRow(
     onMoveDown: () -> Unit,
     onSwapClick: () -> Unit,
     onToggleHidden: () -> Unit,
+    fallbackFocusRequester: FocusRequester? = null,
 ) {
     val canMoveUp = index > 0
     val canMoveDown = index < totalCount - 1
@@ -664,7 +697,9 @@ fun NavigationLayoutDestinationRow(
     val swapLabel = when {
         isSwapSource -> viewerStringResource("settings_nav_layout_swap_cancel_cd", "Cancel swap for %1\$s", destinationLabel)
 
-        pendingSwapSourceLabel != null -> viewerStringResource("settings_nav_layout_swap_complete_cd", "Swap %1\$s with %2\$s",
+        pendingSwapSourceLabel != null -> viewerStringResource(
+            "settings_nav_layout_swap_complete_cd",
+            "Swap %1\$s with %2\$s",
             pendingSwapSourceLabel,
             destinationLabel,
         )
@@ -780,13 +815,16 @@ fun NavigationLayoutDestinationRow(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = viewerStringResource("settings_nav_layout_row_title", "%1\$d. %2\$s",
+                        text = viewerStringResource(
+                            "settings_nav_layout_row_title",
+                            "%1\$d. %2\$s",
                             index + 1,
                             destinationLabel,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
+                        softWrap = true,
                         overflow = TextOverflow.Ellipsis,
                         color = if (isHidden) {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -802,7 +840,8 @@ fun NavigationLayoutDestinationRow(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1,
+                        maxLines = 2,
+                        softWrap = true,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("settings_nav_layout_status_$key"),
                     )
@@ -868,6 +907,13 @@ fun NavigationLayoutDestinationRow(
                     minSize = 48.dp,
                     modifier = Modifier
                         .focusRequester(moveDownFocusRequester)
+                        .then(
+                            if (fallbackFocusRequester != null && canMoveDown) {
+                                Modifier.focusRequester(fallbackFocusRequester)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .onFocusChanged { moveDownFocused = it.isFocused }
                         .testTag("settings_nav_layout_move_down_$key"),
                 ) {
@@ -880,7 +926,15 @@ fun NavigationLayoutDestinationRow(
                     onClick = onSwapClick,
                     checked = isSwapSource,
                     minSize = 48.dp,
-                    modifier = Modifier.testTag("settings_nav_layout_swap_$key"),
+                    modifier = Modifier
+                        .then(
+                            if (fallbackFocusRequester != null && !canMoveDown) {
+                                Modifier.focusRequester(fallbackFocusRequester)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .testTag("settings_nav_layout_swap_$key"),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.MoveObject,
