@@ -11,9 +11,6 @@ class UiSourceRootManifestTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    @get:Rule
-    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
-
     @Test
     fun loadsCanonicalUiSourceRootsAndDerivesParentMainKotlinRoots() {
         val repoRoot = UiSourceRootManifest.resolveRepoRoot()
