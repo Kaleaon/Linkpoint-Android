@@ -61,6 +61,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -123,6 +124,8 @@ private fun deflateBytes(b: ByteArray): ByteArray {
 }
 
 class OutfitWearablesAndAttachmentTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
