@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,6 +19,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.ObjectUpdatesCompactLegendPill
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,6 +64,7 @@ class WireframeAndPhysicsOverlayComposeRobolectricTest {
             // Legend and Physics Range slider are hidden while Physics Shapes is off.
             composeRule.onNodeWithTag("quick_prefs_physics_legend").assertDoesNotExist()
             composeRule.onNodeWithTag("quick_prefs_physics_range_slider").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_object_updates_legend").assertDoesNotExist()
 
             // Toggle Wireframe Mode on and verify >= 48dp touch target.
             val wireframeNode = composeRule.onNodeWithTag("quick_prefs_wireframe_mode")
@@ -82,7 +86,20 @@ class WireframeAndPhysicsOverlayComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("physics_legend_none").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("quick_prefs_physics_range_slider").performScrollTo().assertIsDisplayed()
 
-            // Clear Overlays resets both Wireframe Mode and Physics Shapes.
+            // Toggle Show Object Updates on and verify inline 4-swatch legend appears.
+            val objectUpdatesNode = composeRule.onNodeWithTag("quick_prefs_show_object_updates")
+            val _ = objectUpdatesNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = objectUpdatesNode.performClick()
+            composeRule.waitForIdle()
+            assertTrue(host.renderDebugFilter.value.showObjectUpdates)
+
+            val _ = composeRule.onNodeWithTag("quick_prefs_object_updates_legend").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("object_updates_legend_terse").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("object_updates_legend_full").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("object_updates_legend_kill").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("object_updates_legend_material").assertIsDisplayed()
+
+            // Clear Overlays resets Wireframe Mode, Physics Shapes, and Show Object Updates.
             val clearNode = composeRule.onNodeWithTag("quick_prefs_clear_overlays")
             val _ = clearNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val _ = clearNode.performClick()
@@ -90,15 +107,18 @@ class WireframeAndPhysicsOverlayComposeRobolectricTest {
 
             assertFalse(host.renderDebugFilter.value.showWireframe)
             assertFalse(host.renderDebugFilter.value.showPhysicsShapes)
+            assertFalse(host.renderDebugFilter.value.showObjectUpdates)
             assertFalse(host.renderDebugFilter.value.hasActiveDiagnosticOverlays)
             composeRule.onNodeWithTag("quick_prefs_physics_legend").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_object_updates_legend").assertDoesNotExist()
 
-            // Turning Developer Mode off hides Wireframe and Physics controls.
+            // Turning Developer Mode off hides Wireframe, Physics, and Object Updates controls.
             host.setDeveloperModeEnabled(false)
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("quick_prefs_accordion_beacons").assertDoesNotExist()
             composeRule.onNodeWithTag("quick_prefs_wireframe_mode").assertDoesNotExist()
             composeRule.onNodeWithTag("quick_prefs_physics_shapes").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_show_object_updates").assertDoesNotExist()
         } finally {
             host.clearDiagnosticOverlays()
             host.setDeveloperModeEnabled(previousDevMode)
@@ -140,6 +160,19 @@ class WireframeAndPhysicsOverlayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("dev_settings_physics_range_slider").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("dev_settings_physics_opacity_slider").assertIsDisplayed()
 
+        // Show Object Updates toggle and inline legend.
+        composeRule.onNodeWithTag("dev_settings_object_updates_legend").assertDoesNotExist()
+        val objectUpdatesNode = composeRule.onNodeWithTag("dev_settings_show_object_updates_toggle")
+        val _ = objectUpdatesNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = objectUpdatesNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.renderDebugFilter.value.showObjectUpdates)
+        val _ = composeRule.onNodeWithTag("dev_settings_object_updates_legend").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("object_updates_legend_terse").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("object_updates_legend_full").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("object_updates_legend_kill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("object_updates_legend_material").assertIsDisplayed()
+
         // Host range & opacity clamping behavior.
         host.setPhysicsOverlayRangeMeters(999f)
         assertEquals(RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS, host.renderDebugFilter.value.physicsOverlayRangeMeters, 0.001f)
@@ -153,6 +186,26 @@ class WireframeAndPhysicsOverlayComposeRobolectricTest {
 
         assertFalse(host.renderDebugFilter.value.showWireframe)
         assertFalse(host.renderDebugFilter.value.showPhysicsShapes)
+        assertFalse(host.renderDebugFilter.value.showObjectUpdates)
         assertFalse(host.renderDebugFilter.value.hasActiveDiagnosticOverlays)
+        composeRule.onNodeWithTag("dev_settings_object_updates_legend").assertDoesNotExist()
+    }
+
+    @Test
+    fun compactHudObjectUpdatesLegendPillDisplaysAllFourSwatches() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ObjectUpdatesCompactLegendPill(
+                    modifier = Modifier.testTag("world_object_updates_legend_pill"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_object_updates_legend_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_object_updates_pill_terse").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_object_updates_pill_full").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_object_updates_pill_kill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_object_updates_pill_material").assertIsDisplayed()
     }
 }

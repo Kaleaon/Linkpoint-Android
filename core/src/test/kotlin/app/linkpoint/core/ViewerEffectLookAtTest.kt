@@ -11,6 +11,7 @@ import app.linkpoint.core.net.LookAtTargetType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
+import app.linkpoint.core.net.PointAtTargetType
 import app.linkpoint.core.net.ViewerEffectType
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
@@ -23,6 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -410,6 +412,224 @@ class ViewerEffectLookAtTest {
                     scope.cancel()
                     val _ = executor.shutdownNow()
                 }
+            }
+        }
+    }
+
+    @Test
+    fun viewerEffectPointAtRoundTripWithZeroCoding() {
+        val agentId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val effectId = UUID.randomUUID()
+        val targetId = UUID.randomUUID()
+        val colorArgb = 0xFF57F1DB.toInt()
+
+        val outgoing = Messages.viewerEffectPointAt(
+            agentId = agentId,
+            sessionId = sessionId,
+            effectId = effectId,
+            sourceId = agentId,
+            targetId = targetId,
+            targetOffsetX = 1.25,
+            targetOffsetY = -0.5,
+            targetOffsetZ = 0.75,
+            pointAtType = PointAtTargetType.SELECT,
+            duration = 0f,
+            colorArgb = colorArgb,
+        )
+        assertEquals(Msg.ViewerEffect, outgoing.id)
+        assertFalse(outgoing.reliable)
+        assertTrue(outgoing.zeroCoded)
+
+        val wireBytes = PacketCodec.encodeZeroCoded(sequence = 99, flags = 0, messageId = outgoing.id, body = outgoing.body)
+        val decodedPacket = PacketCodec.decode(wireBytes)
+        assertEquals(Msg.ViewerEffect, decodedPacket.messageId)
+
+        val incoming = Messages.parse(decodedPacket.messageId, decodedPacket.body) as Incoming.ViewerEffect
+        assertEquals(agentId, incoming.agentId)
+        assertEquals(sessionId, incoming.sessionId)
+        assertEquals(1, incoming.effects.size)
+
+        val effect = incoming.effects.single()
+        assertEquals(effectId, effect.effectId)
+        assertEquals(agentId, effect.agentId)
+        assertEquals(ViewerEffectType.POINT_AT, effect.type)
+        assertEquals(colorArgb, effect.colorArgb)
+        assertNull(effect.lookAt)
+        val pointAt = effect.pointAt
+        assertNotNull(pointAt)
+        assertEquals(agentId, pointAt!!.sourceId)
+        assertEquals(targetId, pointAt.targetId)
+        assertEquals(1.25, pointAt.targetOffsetX, 1e-6)
+        assertEquals(-0.5, pointAt.targetOffsetY, 1e-6)
+        assertEquals(0.75, pointAt.targetOffsetZ, 1e-6)
+        assertEquals(PointAtTargetType.SELECT, pointAt.pointAtType)
+    }
+
+    @Test
+    fun viewerSessionPointAtIncomingTrackingExpiryCapAndClear() {
+        val nowMs = AtomicLong(10_000L)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(http = stubHttp, scope = scope, clock = { nowMs.get() })
+            val sessionId = UUID.randomUUID()
+            val avatarA = UUID.randomUUID()
+            val primId = UUID.randomUUID()
+
+            val incomingA = Messages.viewerEffectPointAt(
+                agentId = avatarA,
+                sessionId = sessionId,
+                effectId = UUID.randomUUID(),
+                sourceId = avatarA,
+                targetId = primId,
+                targetOffsetX = 0.0,
+                targetOffsetY = 0.0,
+                targetOffsetZ = 0.0,
+                pointAtType = PointAtTargetType.SELECT,
+            )
+            session.onViewerEffect(Messages.parse(incomingA.id, incomingA.body) as Incoming.ViewerEffect)
+            assertEquals(1, session.pointAtTargets.value.size)
+            assertEquals(avatarA, session.pointAtTargets.value.single().sourceId)
+            assertEquals(primId, session.pointAtTargets.value.single().targetId)
+
+            // CLEAR removes avatarA
+            val clearA = Messages.viewerEffectPointAt(
+                agentId = avatarA,
+                sessionId = sessionId,
+                effectId = UUID.randomUUID(),
+                sourceId = avatarA,
+                pointAtType = PointAtTargetType.CLEAR,
+            )
+            session.onViewerEffect(Messages.parse(clearA.id, clearA.body) as Incoming.ViewerEffect)
+            assertTrue(session.pointAtTargets.value.isEmpty())
+
+            // Bounded cap (64)
+            for (i in 0 until ViewerSession.MAX_TRACKED_POINTAT_TARGETS + 10) {
+                val av = UUID(0L, i.toLong() + 1L)
+                val pkt = Messages.viewerEffectPointAt(
+                    agentId = av,
+                    sessionId = sessionId,
+                    effectId = UUID.randomUUID(),
+                    sourceId = av,
+                    targetOffsetX = i.toDouble(),
+                    pointAtType = PointAtTargetType.GRAB,
+                )
+                session.onViewerEffect(Messages.parse(pkt.id, pkt.body) as Incoming.ViewerEffect)
+            }
+            assertEquals(ViewerSession.MAX_TRACKED_POINTAT_TARGETS, session.pointAtTargets.value.size)
+
+            // Expiration removes stale entries
+            nowMs.addAndGet(ViewerSession.POINTAT_TARGET_EXPIRY_MS + 1L)
+            session.pruneExpiredPointAtTargets()
+            assertTrue(session.pointAtTargets.value.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun viewerSessionPointAtOutgoingThrottleClearAndPrivacy(): Unit = runBlocking {
+        FakeSim("PointAtPrivacySim").use { sim ->
+            val executor = Executors.newFixedThreadPool(2)
+            val dispatcher = executor.asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            val nowMs = AtomicLong(10_000L)
+            val session = createTestViewerSession(
+                http = stubHttp,
+                scope = scope,
+                circuitFactory = { s, h, p ->
+                    Circuit(
+                        scope = s,
+                        remote = InetSocketAddress(InetAddress.getByName(h), p),
+                        ackIntervalMs = 200L,
+                        pingIntervalMs = 60_000L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                },
+                clock = nowMs::get,
+                monotonicClock = nowMs::get,
+                foregroundIdleUpdateIntervalMs = 60_000L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 88,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = "",
+                        firstName = "Builder",
+                        lastName = "Resident",
+                        regionX = sim.gridX * 256,
+                        regionY = sim.gridY * 256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    ),
+                )
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                fun pointAtPackets(): List<app.linkpoint.core.net.ViewerEffectPointAtData> = sim.packets
+                    .filter { (msgId, _) -> msgId == Msg.ViewerEffect }
+                    .mapNotNull { (msgId, body) -> Messages.parse(msgId, body) as? Incoming.ViewerEffect }
+                    .flatMap { it.effects }
+                    .mapNotNull { it.pointAt }
+
+                val prim1 = UUID.randomUUID()
+                val prim2 = UUID.randomUUID()
+                val prim3 = UUID.randomUUID()
+
+                sim.packets.clear()
+                session.setPointAtTarget(targetId = prim1, pointAtType = PointAtTargetType.SELECT)
+                val firstSent = sim.awaitState(what = "initial PointAt SELECT") {
+                    pointAtPackets().lastOrNull { it.targetId == prim1 && it.pointAtType == PointAtTargetType.SELECT }
+                }
+                assertEquals(prim1, firstSent.targetId)
+                assertEquals(prim1, session.pointAtTargets.value.single().targetId)
+
+                // Within 250ms throttle window: local beam updates immediately, wire send is throttled
+                nowMs.addAndGet(100L)
+                session.setPointAtTarget(targetId = prim2, pointAtType = PointAtTargetType.SELECT)
+                assertEquals(prim2, session.pointAtTargets.value.single().targetId)
+
+                // Past 250ms window: wire send proceeds
+                nowMs.addAndGet(200L)
+                session.setPointAtTarget(targetId = prim2, pointAtType = PointAtTargetType.SELECT)
+                val secondSent = sim.awaitState(what = "post-throttle PointAt SELECT") {
+                    pointAtPackets().lastOrNull { it.targetId == prim2 && it.pointAtType == PointAtTargetType.SELECT }
+                }
+                assertEquals(prim2, secondSent.targetId)
+                assertEquals(2, pointAtPackets().size)
+
+                // Enabling PrivatePointAtTarget immediately sends CLEAR while preserving local preview
+                sim.packets.clear()
+                session.setPrivatePointAtTarget(true)
+                val clearSent = sim.awaitState(what = "PointAt CLEAR on privacy opt-out") {
+                    pointAtPackets().lastOrNull { it.pointAtType == PointAtTargetType.CLEAR }
+                }
+                assertEquals(PointAtTargetType.CLEAR, clearSent.pointAtType)
+                assertEquals(prim2, session.pointAtTargets.value.single().targetId)
+
+                // Subsequent targets while private update local preview only and send zero packets
+                sim.packets.clear()
+                nowMs.addAndGet(500L)
+                session.setPointAtTarget(targetId = prim3, pointAtType = PointAtTargetType.GRAB)
+                assertEquals(prim3, session.pointAtTargets.value.single().targetId)
+                assertEquals(0, pointAtPackets().size)
+
+                // Explicit clear empties local preview
+                session.clearPointAtTarget()
+                assertTrue(session.pointAtTargets.value.isEmpty())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+                val _ = executor.shutdownNow()
             }
         }
     }

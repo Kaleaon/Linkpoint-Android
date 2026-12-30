@@ -9549,6 +9549,8 @@ class DesktopChromeComposeRobolectricTest {
         for (disabledId in listOf("home", "fly", "sit")) {
             val _ = composeRule.onNodeWithTag("desktop_dock_btn_$disabledId").assertIsNotEnabled()
         }
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_input").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").assertIsNotEnabled()
         for (enabledId in listOf("snap", "mini", "inv", "ao", "sun")) {
             val _ = composeRule.onNodeWithTag("desktop_dock_btn_$enabledId").assertIsEnabled()
         }
@@ -9716,6 +9718,110 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = input.assertIsNotFocused()
         assertEquals(1, viewportFocusReturns)
+    }
+
+    @Test
+    fun desktopInlineChatInput_disabledOfflineBlocksTypingSubmitAndAudioWhileShowingOfflinePlaceholder() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        var submissions = 0
+        var valueChanges = 0
+        var viewportFocusReturns = 0
+        var inputFocused = false
+        var enabled by mutableStateOf(false)
+        var draft by mutableStateOf("")
+        val expectedOfflinePlaceholder = ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getString(R.string.quick_reply_error_offline)
+
+        fun rawKeyEvent(
+            action: Int,
+            keyCode: Int,
+        ): KeyEvent = KeyEvent(android.view.KeyEvent(0L, 0L, action, keyCode, 0, 0))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    DesktopInlineChatInput(
+                        value = draft,
+                        onValueChange = {
+                            valueChanges++
+                            draft = it
+                        },
+                        onSubmit = { submissions++ },
+                        minWidth = 180.dp,
+                        maxWidth = 320.dp,
+                        height = 48.dp,
+                        enabled = enabled,
+                        onFocusChanged = { inputFocused = it },
+                        onReturnFocusToViewport = { viewportFocusReturns++ },
+                        submitSound = UiInteractionSound.BUTTON_TAP,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val input = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val sayButton = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+
+        val _ = input.assertIsNotEnabled()
+        val _ = sayButton.assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(expectedOfflinePlaceholder, useUnmergedTree = true).assertIsDisplayed()
+
+        // Clicking disabled SAY button must not submit or play submitSound.
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, submissions)
+        assertTrue("Disabled SAY button must not play submitSound", sounds.isEmpty())
+
+        // Pressing Enter on disabled input must not submit or play submitSound.
+        val _ = input.performKeyPress(
+            rawKeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, submissions)
+        assertTrue("Enter on disabled input must not play submitSound", sounds.isEmpty())
+        assertEquals(0, valueChanges)
+
+        // Enable, type a draft while focused, then disconnect: draft is preserved and Escape still returns focus.
+        composeRule.runOnUiThread { enabled = true }
+        composeRule.waitForIdle()
+        val _ = input.assertIsEnabled()
+        val _ = sayButton.assertIsEnabled()
+        val _ = input.performSemanticsAction(SemanticsActions.RequestFocus)
+        input.performTextInput("Unsent draft")
+        composeRule.waitForIdle()
+        assertEquals("Unsent draft", draft)
+
+        composeRule.runOnUiThread { enabled = false }
+        composeRule.waitForIdle()
+        val _ = input.assertIsNotEnabled()
+        assertFalse("Disabling Quick Chat input must release focus", inputFocused)
+        val _ = sayButton.assertIsNotEnabled()
+        assertEquals("Unsent draft", draft)
+        assertEquals(
+            "Disabling a focused Quick Chat input must return focus to the viewport",
+            1,
+            viewportFocusReturns,
+        )
+        val _ = sayButton.performClick()
+        val _ = input.performKeyPress(
+            rawKeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, submissions)
+        assertTrue("Offline submit attempts must not play submitSound", sounds.isEmpty())
+
+        // Reconnect: preserved draft can now be submitted normally with submitSound.
+        composeRule.runOnUiThread { enabled = true }
+        composeRule.waitForIdle()
+        assertEquals("Unsent draft", draft)
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, submissions)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), sounds)
     }
 
     @Test

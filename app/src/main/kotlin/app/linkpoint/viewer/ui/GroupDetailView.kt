@@ -216,12 +216,8 @@ internal fun GroupDetailView(
     val scheduledNotices = remember(accountScope, current.id, composerRevision) {
         composerStore.loadScheduledNotices(accountScope, current.id)
     }
-    LaunchedEffect(host, accountScope) {
-        ScheduledGroupNoticeCoordinator.registerActiveHost(host, accountScope)
-    }
     LaunchedEffect(isConnected, current.id, accountScope) {
         if (isConnected) {
-            ScheduledGroupNoticeCoordinator.registerActiveHost(host, accountScope)
             val _ = ScheduledGroupNoticeCoordinator.processDueNotices(ctx)
         }
     }
@@ -724,7 +720,7 @@ internal fun GroupDetailView(
                                     val result = ScheduledGroupNoticeCoordinator.sendScheduledNoticeNow(
                                         context = ctx,
                                         notice = notice,
-                                        session = ViewerHostScheduledNoticeAdapter(host, accountScope),
+                                        session = ViewerHostScheduledNoticeAdapter(host),
                                     )
                                     val err = result.exceptionOrNull()?.toUserFacingError(
                                         ctx,

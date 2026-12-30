@@ -97,20 +97,20 @@ class RenderBackendCapabilitiesTest {
         assertTrue(cap.sunMoonEnabled)
         assertTrue(cap.projectorsEnabled)
         assertTrue(cap.dynamicResolutionEnabled)
-        assertFalse(cap.dynamicSkyIblEnabled)
+        assertTrue(cap.dynamicSkyIblEnabled)
         assertTrue(cap.auroraWeatherEnabled)
         assertTrue(cap.cinematicLookEnabled)
 
         assertNull(cap.sunMoonBadge)
         assertNull(cap.projectorsBadge)
         assertNull(cap.dynamicResolutionBadge)
-        assertEquals("Filament only", cap.dynamicSkyIblBadge)
+        assertNull(cap.dynamicSkyIblBadge)
         assertNull(cap.auroraWeatherBadge)
         assertNull(cap.cinematicLookBadge)
         assertNull(cap.dynamicResolutionUnsupportedSummary)
-        assertNotNull(cap.dynamicSkyIblUnsupportedSummary)
+        assertNull(cap.dynamicSkyIblUnsupportedSummary)
         assertEquals(
-            "OpenGL ES active · Sky IBL and anti-aliasing require Filament PBR",
+            "OpenGL ES active · Anti-aliasing requires Filament PBR",
             cap.phototoolsGlesNotice,
         )
         assertEquals(2, cap.effectiveSelectedDetail(2))
@@ -139,11 +139,12 @@ class RenderBackendCapabilitiesTest {
         assertEquals("ES 3.0+", cap.projectorsBadge)
         assertEquals("ES 3.0+", cap.dynamicResolutionBadge)
         assertNotNull(cap.dynamicResolutionUnsupportedSummary)
-        assertEquals("Filament only", cap.dynamicSkyIblBadge)
+        assertEquals("ES 3.0+", cap.dynamicSkyIblBadge)
+        assertNotNull(cap.dynamicSkyIblUnsupportedSummary)
         assertNull(cap.auroraWeatherBadge)
         assertEquals("ES 3.0+", cap.cinematicLookBadge)
         assertEquals(
-            "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, and post-FX require ES 3.0+; Sky IBL and anti-aliasing require Filament PBR",
+            "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, and post-FX require ES 3.0+; anti-aliasing requires Filament PBR",
             cap.phototoolsGlesNotice,
         )
         assertEquals(0, cap.effectiveSelectedDetail(2))

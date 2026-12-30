@@ -6,9 +6,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -418,20 +416,13 @@ class CatalogOverlayVisualSnapshotTest {
                 advanceDeterministicFrames(initialFrames = 1, settleTimeMs = 0L, finalFrames = 2)
             }
 
-            val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
+            val captureTarget = LayoutInvariantChecker.resolveTopmostDialogOrRootInteraction(composeRule)
             val filePath = snapshotOutputPath(surfaceId = entry.surfaceId, bucket = bucket)
             VisualSnapshotTestSupport.captureCollectingSnapshotFailures(snapshotFailures) {
-                if (dialogs.isNotEmpty()) {
-                    composeRule.onAllNodes(isDialog())[dialogs.lastIndex].captureRoboImage(
-                        filePath = filePath,
-                        roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
-                    )
-                } else {
-                    composeRule.onRoot().captureRoboImage(
-                        filePath = filePath,
-                        roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
-                    )
-                }
+                captureTarget.captureRoboImage(
+                    filePath = filePath,
+                    roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+                )
             }
 
             allObservedViolations += LayoutInvariantChecker.collectSurfaceViolations(

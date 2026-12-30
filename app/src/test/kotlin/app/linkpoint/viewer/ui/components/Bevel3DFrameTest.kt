@@ -1721,6 +1721,115 @@ class Bevel3DFrameTest {
         }
     }
 
+    @Test
+    fun activeAssistChipUsesActiveContentAndMeetsWcagContrastInWinampAndWin95() {
+        val cases = listOf(
+            "winamp" to (Palettes.byKey("winamp_classic") to LayoutPacks.WINAMP),
+            "win95" to (Palettes.byKey("win95_classic") to LayoutPacks.WIN95),
+        )
+        var activeCase by mutableStateOf(cases.first())
+        var rootViewRef: View? = null
+        var capturedActiveContainer = Color.Unspecified
+        var capturedActiveContent = Color.Unspecified
+        var capturedInactiveContent = Color.Unspecified
+        var capturedDisabledSelectedContent = Color.Unspecified
+        var capturedActiveAssistColors: ChipColors? = null
+        var capturedInactiveAssistColors: ChipColors? = null
+
+        composeRule.setContent {
+            val (_, pair) = activeCase
+            val (palette, pack) = pair
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = pack,
+                ) {
+                    rootViewRef = LocalView.current
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+                    capturedActiveContainer = look.chipActiveContainer
+                    capturedActiveContent = look.chipActiveContent
+                    capturedInactiveContent = look.chipInactiveContent
+                    capturedDisabledSelectedContent = stateTokens.chipDisabledSelectedContentColor
+                    capturedActiveAssistColors = resolveThemedAssistChipColors(
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                        active = true,
+                        useRetroBevelContainer = true,
+                    )
+                    capturedInactiveAssistColors = resolveThemedAssistChipColors(
+                        look = look,
+                        colorScheme = cs,
+                        stateTokens = stateTokens,
+                        active = false,
+                        useRetroBevelContainer = true,
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .background(Color(0xFF101010))
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("MESSAGE") },
+                            leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                            active = true,
+                            playInteractionSound = false,
+                            modifier = Modifier.testTag("retro_assist_active"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (entry in cases) {
+            activeCase = entry
+            val (label, pair) = entry
+            val pack = pair.second
+            composeRule.waitForIdle()
+
+            val activeColors = requireNotNull(capturedActiveAssistColors)
+            val inactiveColors = requireNotNull(capturedInactiveAssistColors)
+
+            assertEquals("$label active assist containerColor must be transparent for retro bevel", Color.Transparent, activeColors.containerColor)
+            assertEquals("$label active assist disabledContainerColor must be transparent for retro bevel", Color.Transparent, activeColors.disabledContainerColor)
+            assertEquals("$label active assist labelColor", capturedActiveContent, activeColors.labelColor)
+            assertEquals("$label active assist leadingIconContentColor", capturedActiveContent, activeColors.leadingIconContentColor)
+            assertEquals("$label active assist trailingIconContentColor", capturedActiveContent, activeColors.trailingIconContentColor)
+            assertEquals("$label active assist disabledLabelColor", capturedDisabledSelectedContent, activeColors.disabledLabelColor)
+            assertEquals("$label active assist disabledLeadingIconContentColor", capturedDisabledSelectedContent, activeColors.disabledLeadingIconContentColor)
+            assertEquals("$label active assist disabledTrailingIconContentColor", capturedDisabledSelectedContent, activeColors.disabledTrailingIconContentColor)
+            assertEquals("$label inactive assist labelColor remains chipInactiveContent", capturedInactiveContent, inactiveColors.labelColor)
+
+            val contrast = ColorContrast.contrastRatio(activeColors.labelColor, capturedActiveContainer)
+            assertTrue(
+                "$label active assist chip contrast must meet WCAG AA >= 4.5:1 (got $contrast)",
+                contrast >= ColorContrast.WCAG_AA_TEXT,
+            )
+            if (pack == LayoutPacks.WINAMP) {
+                assertEquals("Winamp Classic active container is #42FF68", Color(0xFF42FF68), capturedActiveContainer)
+                assertEquals("Winamp Classic active assist label is #07140A", Color(0xFF07140A), activeColors.labelColor)
+                assertTrue(
+                    "Winamp Classic active assist contrast should be ~14.13:1 (got $contrast)",
+                    contrast >= 14.0,
+                )
+            }
+
+            val _ = composeRule.onNodeWithTag("retro_assist_active").assertIsDisplayed()
+            val chipBitmap = captureNodeBitmap(requireNotNull(rootViewRef), "retro_assist_active")
+            val inset = if (pack == LayoutPacks.WIN95) 5 else 2
+            assertColorClose(
+                "$label rendered active assist chip interior fill matches chipActiveContainer",
+                capturedActiveContainer,
+                chipBitmap.pixelColor(inset, inset),
+            )
+        }
+    }
+
     private fun collectPorcelainModifierStrings(root: SemanticsNode): List<String> {
         val visitedLayoutInfos = LinkedHashSet<androidx.compose.ui.layout.LayoutInfo>()
         val rootLayoutInfo = root.layoutInfo

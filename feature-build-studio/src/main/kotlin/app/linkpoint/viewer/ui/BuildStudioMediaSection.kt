@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,6 +44,7 @@ import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -65,11 +69,11 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun BuildStudioMediaSection(
@@ -526,7 +530,9 @@ private fun BuildStudioMediaSummaryCard(
                 Column(modifier = Modifier.weight(1f)) {
                     val summaryTitle = if (inspectedEntry != null) {
                         if (inspectedEntry.widthPx > 0 && inspectedEntry.heightPx > 0) {
-                            viewerStringResource("world_build_studio_media_active_title", "Active Media · %1\$d × %2\$d px",
+                            viewerStringResource(
+                                "world_build_studio_media_active_title",
+                                "Active Media · %1\$d × %2\$d px",
                                 inspectedEntry.widthPx,
                                 inspectedEntry.heightPx,
                             )
@@ -816,11 +822,22 @@ private fun BuildStudioMediaPermissionsAccordion(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            val headerInteractionSource = remember { MutableInteractionSource() }
+            val headerShape = if (expanded) RectangleShape else MaterialTheme.shapes.medium
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .themedInteractiveState(
+                        interactionSource = headerInteractionSource,
+                        shape = headerShape,
+                    )
+                    .audioClickable(
+                        interactionSource = headerInteractionSource,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = onToggleExpanded,
+                    )
                     .linkpointExpandableState(
                         expanded = expanded,
                         expandedStateLabel = viewerStringResource("a11y_state_expanded", "Expanded"),
@@ -832,7 +849,9 @@ private fun BuildStudioMediaPermissionsAccordion(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("world_build_studio_media_permissions_header", "Permissions & Controls · %1\$s, %2\$s",
+                    text = viewerStringResource(
+                        "world_build_studio_media_permissions_header",
+                        "Permissions & Controls · %1\$s, %2\$s",
                         controlsStyleLabel,
                         interactSummaryLabel,
                     ),
@@ -931,11 +950,22 @@ private fun BuildStudioMediaWhitelistAccordion(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            val headerInteractionSource = remember { MutableInteractionSource() }
+            val headerShape = if (expanded) RectangleShape else MaterialTheme.shapes.medium
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .themedInteractiveState(
+                        interactionSource = headerInteractionSource,
+                        shape = headerShape,
+                    )
+                    .audioClickable(
+                        interactionSource = headerInteractionSource,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = onToggleExpanded,
+                    )
                     .linkpointExpandableState(
                         expanded = expanded,
                         expandedStateLabel = viewerStringResource("a11y_state_expanded", "Expanded"),
@@ -1035,8 +1065,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                                 )
                                 ThemedEntityIconButton(
                                     icon = LinkpointIcons.Action.Trash,
-                                    actionLabel = viewerStringResource("world_build_studio_media_whitelist_delete_cd", "Remove whitelist pattern",
-                                    ),
+                                    actionLabel = viewerStringResource("world_build_studio_media_whitelist_delete_cd", "Remove whitelist pattern"),
                                     entityName = pattern,
                                     onClick = { onRemovePattern(idx) },
                                     enabled = authoringEnabled,

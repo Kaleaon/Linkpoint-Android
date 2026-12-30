@@ -10,12 +10,16 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,11 +36,15 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -49,7 +57,12 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.BuildStudioColorSamplerState
+import app.linkpoint.viewer.ui.BuildStudioPbrColorCards
+import app.linkpoint.viewer.ui.BuildStudioPreciseNumericControlsSection
 import app.linkpoint.viewer.ui.FloaterWindowFrame
+import app.linkpoint.viewer.ui.SampledSrgbColor
+import app.linkpoint.viewer.ui.TerrainSculptTopStatusPill
 import app.linkpoint.viewer.ui.resolveFloaterEffectiveElevation
 import app.linkpoint.viewer.ui.shouldDrawFloaterInteractiveDragBorder
 import kotlinx.coroutines.CoroutineScope
@@ -938,6 +951,214 @@ class InteractiveStateModifiersComposeRobolectricTest {
             "Expected Skeuomorph floater drag feedback to reset after drag release",
             duringMove.diffPixelCount(afterMove) > 0,
         )
+    }
+
+    @Test
+    fun bedtimeActionRadioRowAndUvNumericAccordionShowHoverFeedbackAndDispatchAudio() {
+        lateinit var rootView: View
+        var numericExpanded by mutableStateOf(false)
+        val playedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(
+                LocalUiAudioFeedback provides { sound -> playedSounds += sound },
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                    ) {
+                        BuildStudioPreciseNumericControlsSection(
+                            tagPrefix = "uv_hover_test",
+                            expanded = numericExpanded,
+                            onToggleExpanded = { numericExpanded = !numericExpanded },
+                        ) {
+                            Text("Numeric controls body")
+                        }
+                        BedtimeWindDownSheetContent(
+                            sleepTimerState = SleepTimerState(),
+                            audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f),
+                            onStartPreset = {},
+                            onFadeSecondsChange = {},
+                            onPostFadeActionChange = {},
+                            onExtend15m = {},
+                            onCancelTimer = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        // Verify UV Precise Numeric Controls accordion shows hover feedback and plays UI audio on click.
+        val uvToggleTag = "uv_hover_test_numeric_toggle"
+        val uvNode = composeRule.onNodeWithTag(uvToggleTag)
+        val uvBefore = captureNodeBitmap(rootView, uvToggleTag)
+        val _ = uvNode.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val uvHovered = captureNodeBitmap(rootView, uvToggleTag)
+        assertTrue(
+            "Expected visible hover feedback on BuildStudioPreciseNumericControlsSection header",
+            uvBefore.diffPixelCount(uvHovered) > 0,
+        )
+        val _ = uvNode.performMouseInput { exit() }
+        composeRule.waitForIdle()
+        val uvAfterExit = captureNodeBitmap(rootView, uvToggleTag)
+        assertEquals(
+            "Expected BuildStudioPreciseNumericControlsSection header to reset after pointer exit",
+            0,
+            uvBefore.diffPixelCount(uvAfterExit),
+        )
+        val _ = uvNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected numeric accordion toggle click to expand section", numericExpanded)
+        assertTrue(
+            "Expected audioClickable on numeric accordion to dispatch BUTTON_TAP, got $playedSounds",
+            UiInteractionSound.BUTTON_TAP in playedSounds,
+        )
+
+        // Verify BedtimeActionRadioRow shows hover feedback (activates isHovered + themed overlay).
+        val radioTag = "bedtime_action_away"
+        val radioNode = composeRule.onNodeWithTag(radioTag)
+        val _ = radioNode.performScrollTo()
+        composeRule.waitForIdle()
+        val radioBefore = captureNodeBitmap(rootView, radioTag)
+        val _ = radioNode.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val radioHovered = captureNodeBitmap(rootView, radioTag)
+        assertTrue(
+            "Expected visible hover feedback on BedtimeActionRadioRow",
+            radioBefore.diffPixelCount(radioHovered) > 0,
+        )
+        val _ = radioNode.performMouseInput { exit() }
+        composeRule.waitForIdle()
+        val radioAfterExit = captureNodeBitmap(rootView, radioTag)
+        assertEquals(
+            "Expected BedtimeActionRadioRow to reset cleanly after pointer exit",
+            0,
+            radioBefore.diffPixelCount(radioAfterExit),
+        )
+    }
+
+    @Test
+    fun terrainSculptControlsAndPbrRecentSwatchesRespectHoverAndDisabledTokens() {
+        lateinit var rootView: View
+        var pbrControlsEnabled by mutableStateOf(true)
+        val sampler = BuildStudioColorSamplerState(
+            recentSwatches = listOf(SampledSrgbColor(0.85f, 0.2f, 0.15f)),
+            canSampleViewport = false,
+            onRequestViewportSample = { _, _ -> },
+            onRequestCameraSample = { _, _ -> },
+            onRecordRecentSwatch = {},
+        )
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                ) {
+                    TerrainSculptTopStatusPill(
+                        elevationMeters = 24.5f,
+                        lockedHeightMeters = null,
+                        stylusPressure = null,
+                        strengthFraction = 0.5f,
+                        canTerraform = false,
+                        regionBlocksTerraform = false,
+                        isConnected = true,
+                        undoFeedback = null,
+                        onUndo = {},
+                        onClose = {},
+                    )
+                    BuildStudioPbrColorCards(
+                        baseR = 0.85f,
+                        baseG = 0.2f,
+                        baseB = 0.15f,
+                        emissiveR = 0f,
+                        emissiveG = 0f,
+                        emissiveB = 0f,
+                        controlsEnabled = pbrControlsEnabled,
+                        colorSampler = sampler,
+                        onBaseChange = { _, _, _ -> },
+                        onEmissiveChange = { _, _, _ -> },
+                        onCommitBase = {},
+                        onCommitEmissive = {},
+                    )
+                }
+            }
+        }
+
+        // Disabled Terrain Sculpt Undo button must remain visually inert on hover.
+        val undoTag = "terrain_sculpt_undo_button"
+        val undoNode = composeRule.onNodeWithTag(undoTag)
+        val undoBefore = captureNodeBitmap(rootView, undoTag)
+        val _ = undoNode.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val undoHovered = captureNodeBitmap(rootView, undoTag)
+        assertEquals(
+            "Disabled Terrain Sculpt Undo button must stay visually inert on hover",
+            0,
+            undoBefore.diffPixelCount(undoHovered),
+        )
+        val _ = undoNode.performMouseInput { exit() }
+        composeRule.waitForIdle()
+
+        // Enabled Terrain Sculpt Close button must show hover feedback.
+        val closeTag = "terrain_sculpt_close_button"
+        val closeNode = composeRule.onNodeWithTag(closeTag)
+        val closeBefore = captureNodeBitmap(rootView, closeTag)
+        val _ = closeNode.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val closeHovered = captureNodeBitmap(rootView, closeTag)
+        assertTrue(
+            "Enabled Terrain Sculpt Close button must show hover feedback",
+            closeBefore.diffPixelCount(closeHovered) > 0,
+        )
+        val _ = closeNode.performMouseInput { exit() }
+        composeRule.waitForIdle()
+
+        // Enabled PBR recent swatch shows hover feedback; disabled swatch renders distinct disabled
+        // tokens and stays visually inert on hover.
+        val swatchTag = "build_pbr_base_color_recent_swatch_0"
+        val swatchNode = composeRule.onNodeWithTag(swatchTag)
+        val _ = swatchNode.performScrollTo()
+        composeRule.waitForIdle()
+        val swatchEnabledBefore = captureNodeBitmap(rootView, swatchTag)
+        val _ = swatchNode.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val swatchEnabledHovered = captureNodeBitmap(rootView, swatchTag)
+        assertTrue(
+            "Enabled PBR recent swatch must show hover feedback",
+            swatchEnabledBefore.diffPixelCount(swatchEnabledHovered) > 0,
+        )
+        val _ = swatchNode.performMouseInput { exit() }
+        composeRule.waitForIdle()
+
+        pbrControlsEnabled = false
+        composeRule.waitForIdle()
+        val swatchDisabledBefore = captureNodeBitmap(rootView, swatchTag)
+        assertTrue(
+            "Disabled PBR recent swatch must render distinct disabled token colors",
+            swatchEnabledBefore.diffPixelCount(swatchDisabledBefore) > 0,
+        )
+        val _ = swatchNode.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val swatchDisabledHovered = captureNodeBitmap(rootView, swatchTag)
+        assertEquals(
+            "Disabled PBR recent swatch must suppress hover overlay",
+            0,
+            swatchDisabledBefore.diffPixelCount(swatchDisabledHovered),
+        )
+        val _ = swatchNode.performMouseInput { exit() }
+        composeRule.waitForIdle()
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
