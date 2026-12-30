@@ -68,9 +68,9 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedToggleChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
@@ -898,27 +898,23 @@ fun BuildStudioUvCanvasCard(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (showLivePreviewToggle && onLivePreviewToggle != null) {
-                ThemedChip(
-                    selected = livePreviewEnabled && enabled,
+                ThemedToggleChip(
+                    checked = livePreviewEnabled && enabled,
                     enabled = enabled,
                     onClick = { onLivePreviewToggle(!livePreviewEnabled) },
                     label = { Text(viewerStringResource("world_build_studio_uv_chip_live_preview", "Live Preview")) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_uv_live_preview_chip"),
+                    modifier = Modifier.testTag("${tagPrefix}_uv_live_preview_chip"),
                 )
             }
-            ThemedChip(
-                selected = lockAspect,
+            ThemedToggleChip(
+                checked = lockAspect,
                 enabled = enabled,
                 onClick = { lockAspect = !lockAspect },
                 label = { Text(viewerStringResource("world_build_studio_uv_chip_lock_aspect", "Lock Aspect")) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("${tagPrefix}_uv_lock_aspect_chip"),
+                modifier = Modifier.testTag("${tagPrefix}_uv_lock_aspect_chip"),
             )
-            ThemedChip(
-                selected = snapRotation15,
+            ThemedToggleChip(
+                checked = snapRotation15,
                 enabled = enabled,
                 onClick = {
                     val next = !snapRotation15
@@ -935,12 +931,10 @@ fun BuildStudioUvCanvasCard(
                     }
                 },
                 label = { Text(viewerStringResource("world_build_studio_uv_chip_snap_rotation", "Snap 15°")) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("${tagPrefix}_uv_snap_rotation_chip"),
+                modifier = Modifier.testTag("${tagPrefix}_uv_snap_rotation_chip"),
             )
-            ThemedChip(
-                selected = snapRepeatQuarter,
+            ThemedToggleChip(
+                checked = snapRepeatQuarter,
                 enabled = enabled,
                 onClick = {
                     val next = !snapRepeatQuarter
@@ -957,9 +951,7 @@ fun BuildStudioUvCanvasCard(
                     }
                 },
                 label = { Text(viewerStringResource("world_build_studio_uv_chip_snap_quarter", "Snap 0.25")) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("${tagPrefix}_uv_snap_repeat_chip"),
+                modifier = Modifier.testTag("${tagPrefix}_uv_snap_repeat_chip"),
             )
             ThemedButton(
                 onClick = resetUv,

@@ -229,6 +229,7 @@ class ParcelAudioPlayer(
     private val castCoordinator: CastSessionCoordinator? = null,
     private val sleepTimerVolumeMultiplier: StateFlow<Float> = MutableStateFlow(1f),
     private val onManualPlaybackStopped: () -> Unit = {},
+    private val appInForeground: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
     private val appContext = context.applicationContext
     private val resolvedMediaPlayerFactory: MediaPlayerFactory = mediaPlayerFactory ?: MediaPlayerFactory(
@@ -444,10 +445,11 @@ class ParcelAudioPlayer(
                 domainFilterFlow,
                 castRouteFlow,
                 sleepTimerVolumeMultiplier,
-            ) { _, cast, sleepFade ->
-                cast to sleepFade
+                appInForeground,
+            ) { _, cast, sleepFade, inForeground ->
+                Triple(cast, sleepFade, inForeground)
             }
-            combine(baseInputs, controlInputs, session.region, meteredInputs, filterCastAndFadeInputs) { inp, ctrl, region, policy, (cast, sleepFade) ->
+            combine(baseInputs, controlInputs, session.region, meteredInputs, filterCastAndFadeInputs) { inp, ctrl, region, policy, (cast, sleepFade, inForeground) ->
                 ApplySnapshot(
                     inputs = inp,
                     override = ctrl.override,
@@ -463,6 +465,7 @@ class ParcelAudioPlayer(
                     reconnectContinuityActive = policy.reconnectContinuityActive,
                     castState = cast,
                     sleepFadeMultiplier = sleepFade,
+                    appInForeground = inForeground,
                 )
             }.collect { snap ->
                 apply(
@@ -480,6 +483,7 @@ class ParcelAudioPlayer(
                     reconnectContinuityActive = snap.reconnectContinuityActive,
                     castState = snap.castState,
                     sleepFadeMultiplier = snap.sleepFadeMultiplier,
+                    appInForeground = snap.appInForeground,
                 )
             }
         }
@@ -516,6 +520,7 @@ class ParcelAudioPlayer(
         val reconnectContinuityActive: Boolean,
         val castState: CastRouteState = CastRouteState(),
         val sleepFadeMultiplier: Float = 1f,
+        val appInForeground: Boolean = true,
     )
 
     private class Inputs(
@@ -1220,6 +1225,7 @@ class ParcelAudioPlayer(
         reconnectContinuityActive: Boolean,
         castState: CastRouteState = CastRouteState(),
         sleepFadeMultiplier: Float = 1f,
+        appInForeground: Boolean = true,
     ) {
         if (suspendedForCacheReset) return
         val meteredBlocked = ParcelAudioPlaybackControlLogic.isMeteredGateBlocking(
@@ -1354,6 +1360,7 @@ class ParcelAudioPlayer(
 
         val musicWanted = musicConfigured && !effectivePaused
         val mediaWanted = mediaConfigured && !effectivePaused
+        val mutedForBackground = i.cfg.isMutedForForegroundState(appInForeground)
         val castConnected = castCoordinator != null && castState.isConnected
         val castOwnsVideo = castConnected && (
             castState.activeSource == CastMediaSource.PARCEL_VIDEO ||
@@ -1469,33 +1476,30 @@ class ParcelAudioPlayer(
             if (lastCastDispatchedUrl != null || castDispatchJob != null) {
                 clearCastDispatchState()
             }
-            val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(musicWanted || mediaWanted)
+            val localFocusWanted = (musicWanted || mediaWanted) && !mutedForBackground
+            val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(localFocusWanted)
                 ?: observedFocusState
-            val allowAudioOutput = focusState != MediaFocusState.PAUSED
-            val focusScale = if (focusState == MediaFocusState.DUCKED) {
-                AppAudioFocusCoordinator.DUCK_VOLUME_MULTIPLIER
-            } else {
-                1f
-            }
-            val sleepFadeScale = if (sleepFadeMultiplier.isFinite()) {
-                sleepFadeMultiplier.coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-            val volumeScale = focusScale * sleepFadeScale
+            val localOutput = ParcelAudioPlaybackControlLogic.resolveLocalPlaybackOutput(
+                musicWanted = musicWanted,
+                mediaWanted = mediaWanted,
+                cfg = i.cfg,
+                appInForeground = appInForeground,
+                focusState = focusState,
+                sleepFadeMultiplier = sleepFadeMultiplier,
+            )
 
             music.update(
                 url = if (musicConfigured) effectiveMusicUrl else null,
-                play = musicWanted && allowAudioOutput,
+                play = localOutput.musicWanted && localOutput.allowAudioOutput,
                 loop = true,
-                volume = i.cfg.effectiveMusicVolume * volumeScale,
+                volume = localOutput.musicVolume,
             )
 
             media.update(
                 url = if (mediaConfigured) audio?.url else null,
-                play = mediaWanted && allowAudioOutput,
+                play = localOutput.mediaWanted && localOutput.allowAudioOutput,
                 loop = i.playback.loop || (audio?.loop == true),
-                volume = i.cfg.effectiveMediaVolume * volumeScale,
+                volume = localOutput.mediaVolume,
             )
             if (!mediaConfigured) {
                 lastSeek = Float.NaN
@@ -1558,7 +1562,7 @@ class ParcelAudioPlayer(
             media = i.media,
             mediaMessage = resolvedMediaMessage,
             mediaOverride = reconciledOverride,
-            mediaWanted = mediaWanted,
+            mediaWanted = if (castConnected) mediaWanted else (mediaWanted && !mutedForBackground),
             meteredPaused = meteredPaused,
             meteredOverrideActive = meteredOverride,
             mediaContinuityActive = mediaContinuityActive,
