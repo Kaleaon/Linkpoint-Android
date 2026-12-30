@@ -362,7 +362,7 @@ class CatalogFormFactorVisualSnapshotTest {
                         composeRule.runOnUiThread {
                             val _ = ViewCompat.dispatchApplyWindowInsets(view, dispatchedInsets)
                         }
-                        advanceDeterministicFrames(frameCount = 2)
+                        advanceDeterministicFrames()
                     }
                 }
                 if (entry.id == "cache") {
