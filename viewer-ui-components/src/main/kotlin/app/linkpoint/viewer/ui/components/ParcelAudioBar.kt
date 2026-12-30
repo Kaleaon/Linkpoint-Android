@@ -76,8 +76,8 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
+import app.linkpoint.viewer.ui.resolveHighContrastShellRuleWidth
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
-import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import java.net.URI
 import kotlin.math.roundToInt
 
@@ -454,7 +454,7 @@ fun ParcelAudioBarContent(
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
     val densityTokens = look.densityTokens
-    val ruleWidth = resolveShellRuleWidth(layout.borderWidth)
+    val ruleWidth = resolveHighContrastShellRuleWidth(layout.borderWidth, look.controlBorderWidth)
     val barElevation = resolveShellChromeElevation(
         shadowPolicy = look.shadowPolicy,
         cardElevation = look.cardElevation,
@@ -919,7 +919,6 @@ fun ParcelAudioBarContent(
                     )
                 ) {
                     ThemedHorizontalDivider(
-                        thickness = ruleWidth,
                         modifier = Modifier.testTag("parcel_audio_bar_divider"),
                     )
                 }

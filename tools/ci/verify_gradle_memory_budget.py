@@ -235,15 +235,6 @@ class MeminfoSnapshot:
 
 
 @dataclass(frozen=True)
-class MemorySnapshot:
-    timestamp_s: float
-    aggregate_rss_kib: int
-    cgroup_peak_bytes: int | None
-    cgroup_anon_bytes: int | None
-    processes: tuple[ProcessSample, ...]
-
-
-@dataclass(frozen=True)
 class PhaseResult:
     name: str
     command: tuple[str, ...]

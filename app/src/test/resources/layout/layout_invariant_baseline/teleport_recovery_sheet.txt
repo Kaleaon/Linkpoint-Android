@@ -1,0 +1,1 @@
+teleport_recovery_sheet|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='teleport_recovery_sheet'

@@ -1,0 +1,4 @@
+world_object_details_dialog|overlay_catalog_font_scale_1.5x|text_mid_word_wrap|text='Description'
+world_object_details_dialog|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Description'
+world_object_details_dialog|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Geometry'
+world_object_details_dialog|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Position'

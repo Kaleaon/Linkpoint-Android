@@ -346,6 +346,57 @@ class ProjectorGoboAtlasTest {
                 extProjMaterialReady = true,
             ),
         )
+
+        // On FL2 devices, projector + local probe or anisotropy + projector routes to prim_lit_ext_fl2*.
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = "prim_lit",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = false,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = true,
+            ),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                baseShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = false,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = false,
+            ),
+        )
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS))
     }
 
     @Test fun extendedPbrProjShadersStayWithinNineSamplerFl1Ceiling() {

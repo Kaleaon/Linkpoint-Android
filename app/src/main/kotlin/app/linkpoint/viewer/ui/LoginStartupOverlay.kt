@@ -67,7 +67,8 @@ internal fun LoginStartupOverlay(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(cs.background)
-                    .safeAreaChromePadding(),
+                    .safeAreaChromePadding()
+                    .imePadding(),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),

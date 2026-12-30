@@ -19,21 +19,16 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.PendingOffer
-import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.PendingObjectImInfo
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.audio.AudioSettings
-import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.chat.PendingModelDownloadPrompt
-import app.linkpoint.viewer.data.GroupNotificationRule
 import app.linkpoint.viewer.input.GamepadButtonSpec
 import app.linkpoint.viewer.input.GamepadZone
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.theme.EditableThemeToken
-import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.qr.QrPhotoPickerFallbackDialog
 import kotlinx.coroutines.Dispatchers
@@ -94,12 +89,12 @@ internal object OverlayRegistryEmbeddedEntries {
             },
         ),
         ConcreteOverlayEntry(
-            surfaceId = "body_shape_studio_sheet",
-            displayName = "Body Shape Studio Sheet",
+            surfaceId = "body_shape_studio",
+            displayName = "Body Shape Studio",
             relativeFilePath = "BodyShapeStudio.kt",
             composableSymbol = "BodyShapeStudioSheet",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            rootTag = "body_shape_studio_sheet",
+            rootTag = "body_shape_studio",
             content = { host ->
                 BodyShapeStudioSheet(
                     host = host,
@@ -1459,45 +1454,6 @@ internal object OverlayRegistryEmbeddedEntries {
             },
         ),
         ConcreteOverlayEntry(
-            surfaceId = "group_notification_rules_sheet",
-            displayName = "Group Notification Rules Sheet",
-            relativeFilePath = "GroupNotificationRulesSheet.kt",
-            archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            rootTag = "group_notification_rules_sheet",
-            rendersAsDialog = true,
-            content = { _ ->
-                GroupNotificationRulesSheet(
-                    groupName = "Ahern Builders Guild",
-                    initialRule = GroupNotificationRule(),
-                    activeSilenceRule = null,
-                    onSaveRule = {},
-                    onQuickSnooze = {},
-                    onUnmute = {},
-                    onDismiss = {},
-                )
-            },
-        ),
-        ConcreteOverlayEntry(
-            surfaceId = "bedtime_wind_down_sheet",
-            displayName = "Bedtime Wind-Down Sheet",
-            relativeFilePath = "components/BedtimeWindDownSheet.kt",
-            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
-            rootTag = "bedtime_wind_down_sheet",
-            rendersAsDialog = true,
-            content = { _ ->
-                BedtimeWindDownSheet(
-                    sleepTimerState = SleepTimerState(),
-                    audioSettings = AudioSettings(),
-                    onStartPreset = {},
-                    onFadeSecondsChange = {},
-                    onPostFadeActionChange = {},
-                    onExtend15m = {},
-                    onCancelTimer = {},
-                    onDismiss = {},
-                )
-            },
-        ),
-        ConcreteOverlayEntry(
             surfaceId = "system_dialog_offer_sheet",
             displayName = "System Dialog Offer Sheet",
             relativeFilePath = "SystemDialogOfferAndPermissionSheets.kt",
@@ -1557,41 +1513,6 @@ internal object OverlayRegistryEmbeddedEntries {
                         ),
                         queueSize = 1,
                         onDismiss = {},
-                    )
-                }
-            },
-        ),
-        ConcreteOverlayEntry(
-            surfaceId = "system_dialog_script_sheet",
-            displayName = "System Dialog Script Sheet",
-            relativeFilePath = "SystemDialogScriptSheet.kt",
-            archetype = OverlayArchetype.CONTENT_READER_SHEET,
-            rootTag = "system_dialog_script_sheet",
-            rendersAsDialog = true,
-            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
-            content = { host ->
-                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                ThemedBottomSheet(
-                    onDismissRequest = {},
-                    paneTitleText = "Script Dialog",
-                    sheetState = sheetState,
-                ) {
-                    ScriptDialogSheetContent(
-                        host = host,
-                        dialog = ScriptDialog(
-                            objectId = OverlayFixtureFactory.OBJECT_ID,
-                            ownerName = "Maya Linden",
-                            objectName = "Ahern Plaza Kiosk",
-                            message = "Choose a destination or tour option:",
-                            channel = 42,
-                            imageId = OverlayFixtureFactory.TEXTURE_ITEM_ID,
-                            buttons = listOf("Welcome Hub", "Sandbox", "Close"),
-                        ),
-                        queueSize = 1,
-                        isConnected = true,
-                        disconnectedMsg = "Connect to respond to script dialogs.",
-                        reconnectingNotice = null,
-                        onDisconnected = {},
                     )
                 }
             },
