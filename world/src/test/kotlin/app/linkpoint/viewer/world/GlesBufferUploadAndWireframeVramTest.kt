@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.opengl.GLES20
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.DefaultGlesGeometryGlOps
@@ -26,12 +27,16 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import sun.misc.Unsafe
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class GlesBufferUploadAndWireframeVramTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeGlesGeometryGlOps(
         private var nextBufferHandle: Int = 100,
