@@ -550,4 +550,104 @@ class OrmRepackerAndFl2RoutingTest {
         }
         assertTrue(RenderTierPolicy.isTwoPassBlendMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS))
     }
+
+    @Test
+    fun refractiveFl2RoutingSelectsFl2WhenSupportedAndFallsBackToFl1() {
+        val fl1Mat = "prim_lit_refract"
+        val fl2Mat = "prim_lit_refract_fl2"
+
+        // 1. FL2 supported and FL2 material available -> selects FL2
+        val fl2Selected = resolveRefractiveRouting(
+            supportsFeatureLevel2 = true,
+            resolveFl2Material = { fl2Mat },
+            fallbackMaterial = fl1Mat,
+        )
+        assertTrue(fl2Selected.useRefractFl2)
+        assertSame(fl2Mat, fl2Selected.selectedMaterial)
+
+        // 2. FL2 unsupported -> falls back to FL1 without invoking FL2 loader
+        var fl2LoaderCalled = false
+        val fl1Device = resolveRefractiveRouting(
+            supportsFeatureLevel2 = false,
+            resolveFl2Material = {
+                fl2LoaderCalled = true
+                fl2Mat
+            },
+            fallbackMaterial = fl1Mat,
+        )
+        assertFalse(fl2LoaderCalled)
+        assertFalse(fl1Device.useRefractFl2)
+        assertSame(fl1Mat, fl1Device.selectedMaterial)
+
+        // 3. FL2 supported but FL2 material unavailable -> falls back to FL1
+        val fl2Unavailable = resolveRefractiveRouting(
+            supportsFeatureLevel2 = true,
+            resolveFl2Material = { null },
+            fallbackMaterial = fl1Mat,
+        )
+        assertFalse(fl2Unavailable.useRefractFl2)
+        assertSame(fl1Mat, fl2Unavailable.selectedMaterial)
+
+        // 4. Neither FL2 nor FL1 available -> returns null for faceLitBlend fallback
+        val neitherAvailable = resolveRefractiveRouting<String>(
+            supportsFeatureLevel2 = true,
+            resolveFl2Material = { null },
+            fallbackMaterial = null,
+        )
+        assertFalse(neitherAvailable.useRefractFl2)
+        assertNull(neitherAvailable.selectedMaterial)
+    }
+
+    @Test
+    fun featureLevelTwoRefractiveShadersParseWithFl2AndTenUserSamplers() {
+        val repoRoot = generateSequence(java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile) {
+            it.parentFile
+        }
+            .first { java.io.File(it, "materials/prim_lit_refract_fl2.mat").isFile }
+        val fl2RefractNames = listOf(
+            "prim_lit_refract_fl2.mat" to "solid",
+            "prim_lit_refract_thin_fl2.mat" to "thin",
+        )
+        for ((name, expectedRefractionType) in fl2RefractNames) {
+            val file = java.io.File(repoRoot, "materials/$name")
+            assertTrue("Expected $name to exist", file.isFile)
+            val expanded = app.linkpoint.core.scene.MatFileParser.expandIncludes(file.readText()) { includeName ->
+                val direct = java.io.File(file.parentFile, includeName)
+                val inInclude = java.io.File(file.parentFile, "include/$includeName")
+                when {
+                    direct.isFile -> direct.readText()
+                    inInclude.isFile -> inInclude.readText()
+                    else -> null
+                }
+            }
+            val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)
+            val byName = parsed.parameters.associateBy { it.name }
+            val samplers = parsed.parameters.filter { it.type.startsWith("sampler") }.map { it.name }
+            assertEquals("$name must declare featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals("$name must declare 10 user samplers within FL2 11-sampler budget", 10, samplers.size)
+            assertEquals("$name: uTransmissionThicknessMap must be sampler2d", "sampler2d", byName["uTransmissionThicknessMap"]?.type)
+            assertEquals("$name: uLocalProbeMap must be samplerCubemap", "samplerCubemap", byName["uLocalProbeMap"]?.type)
+            for (shIdx in 0..3) {
+                assertEquals("$name: uIblDiffuseSh$shIdx must be float3", "float3", byName["uIblDiffuseSh$shIdx"]?.type)
+            }
+            assertTrue(
+                "$name must declare refractionType : $expectedRefractionType",
+                Regex("""refractionType\s*:\s*$expectedRefractionType\b""").containsMatchIn(expanded),
+            )
+            if (expectedRefractionType == "thin") {
+                assertFalse("$name must not write material.dispersion", expanded.contains("material.dispersion"))
+            } else {
+                assertTrue("$name must write material.dispersion", expanded.contains("material.dispersion"))
+            }
+            val matName = name.removeSuffix(".mat")
+            assertTrue("$name must be enabled on STANDARD", RenderTierPolicy.STANDARD.isMaterialEnabled(matName))
+            assertTrue("$name must be enabled on HIGH_END", RenderTierPolicy.HIGH_END.isMaterialEnabled(matName))
+            assertFalse("$name must be disabled on CONSTRAINED", RenderTierPolicy.CONSTRAINED.isMaterialEnabled(matName))
+            assertTrue(
+                "$name must use skinned scene warmup mask",
+                (MaterialVariantWarmupCoordinator.variantMaskFor(matName) and MaterialVariantWarmupCoordinator.SKINNED_SCENE_VARIANT_MASK) ==
+                    MaterialVariantWarmupCoordinator.SKINNED_SCENE_VARIANT_MASK,
+            )
+        }
+    }
 }

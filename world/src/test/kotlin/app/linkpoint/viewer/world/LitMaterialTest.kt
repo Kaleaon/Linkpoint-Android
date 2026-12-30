@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.viewer.world.LitMaterial.LitVariant
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
@@ -1291,6 +1292,8 @@ class LitMaterialTest {
         val refractiveLitMaterials = mapOf(
             "prim_lit_refract.mat" to "solid",
             "prim_lit_refract_thin.mat" to "thin",
+            "prim_lit_refract_fl2.mat" to "solid",
+            "prim_lit_refract_thin_fl2.mat" to "thin",
         )
         for ((name, expectedRefractionType) in refractiveLitMaterials) {
             val parsed = MatFileParser.parse(mat(name))
@@ -2046,6 +2049,104 @@ class LitMaterialTest {
 
         assertEquals(0f, TextureRebindLogic.resolveRebindUseFlag(false, true, "uUseTransmissionThicknessMap", false)!!, 1e-6f)
         assertEquals(1f, TextureRebindLogic.resolveRebindUseFlag(true, true, "uUseTransmissionThicknessMap", false)!!, 1e-6f)
+
+        val fl2Refract = LitMaterialKey.ofRefract(
+            face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id,
+            transmissionThicknessNative = 30L,
+            khrTransmission = id,
+            khrThickness = id,
+            transmissionThicknessChannelMask = TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS,
+            useRefractFl2 = true,
+        )
+        assertFalse("FL1 refractive key must have useRefractFl2 = false", baseRefract.useRefractFl2)
+        assertTrue("FL2 refractive key must have useRefractFl2 = true", fl2Refract.useRefractFl2)
+        assertNotEquals("FL1 and FL2 refractive cache keys must be distinct", baseRefract, fl2Refract)
+    }
+
+    @Test
+    fun refractFl2ShadersDeclareTenSamplersWithLocalProbeAndDiffuseSh() {
+        for ((refractName, expectedThin) in listOf("prim_lit_refract_fl2.mat" to false, "prim_lit_refract_thin_fl2.mat" to true)) {
+            val src = mat(refractName)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertEquals("$refractName must declare featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals("$refractName must declare exactly 10 user samplers (9 refractive + uLocalProbeMap)", 10, samplerCount)
+            assertEquals("$refractName: uTransmissionThicknessMap must be sampler2d", "sampler2d", byName["uTransmissionThicknessMap"]?.type)
+            assertEquals("$refractName: uLocalProbeMap must be samplerCubemap", "samplerCubemap", byName["uLocalProbeMap"]?.type)
+            assertEquals("$refractName: uLocalProbeWeight must be float", "float", byName["uLocalProbeWeight"]?.type)
+            assertEquals("$refractName: uLocalProbeParams must be float4", "float4", byName["uLocalProbeParams"]?.type)
+            for (shIdx in 0..3) {
+                assertEquals("$refractName: uIblDiffuseSh$shIdx must be float3", "float3", byName["uIblDiffuseSh$shIdx"]?.type)
+            }
+            assertFalse(
+                "$refractName must not define PBR_LIT_SKIP_LOCAL_BOX_PROBE",
+                src.contains("#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1"),
+            )
+            assertTrue(
+                "$refractName must include evalShDiffuse and refractive IOR F0 local probe evaluation",
+                src.contains("evalShDiffuse(worldNormal)") &&
+                    src.contains("#define PBR_LIT_REFRACTIVE 1") &&
+                    src.contains("float probeIor = max(materialParams.uIor, 1.0);"),
+            )
+            if (expectedThin) {
+                assertFalse("$refractName must omit material.dispersion", src.contains("material.dispersion"))
+            } else {
+                assertTrue("$refractName must write material.dispersion", src.contains("material.dispersion"))
+            }
+        }
+    }
+
+    @Test
+    fun localBoxProbeBindingBindsAndRetiresFl2RefractiveInstances() {
+        val fl2Parsed = MatFileParser.parse(mat("prim_lit_refract_fl2.mat"))
+        val fl2ParamNames = fl2Parsed.parameters.map { it.name }.toSet()
+        val fl2Caps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { it in fl2ParamNames }
+        assertTrue("FL2 refractive shader must report hasBoxProbeParams = true", fl2Caps.hasBoxProbeParams)
+
+        val fl1Parsed = MatFileParser.parse(mat("prim_lit_refract.mat"))
+        val fl1ParamNames = fl1Parsed.parameters.map { it.name }.toSet()
+        val fl1Caps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { it in fl1ParamNames }
+        assertFalse("FL1 refractive shader must report hasBoxProbeParams = false", fl1Caps.hasBoxProbeParams)
+
+        val floats = mutableMapOf<String, Float>()
+        val cubemaps = mutableMapOf<String, String>()
+        val probeUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms(
+            center = Vec3(10f, 20f, 30f),
+            axisX = Vec3(1f, 0f, 0f),
+            axisY = Vec3(0f, 1f, 0f),
+            axisZ = Vec3(0f, 0f, 1f),
+            halfExtents = Vec3(5f, 5f, 3f),
+            maxMipLevel = 4f,
+            iblIntensity = 1.2f,
+            weight = 1f,
+        )
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = "room_probe_cubemap",
+            fallbackCubemap = "white_cubemap",
+            uniforms = probeUniforms,
+            caps = fl2Caps,
+            setFloat = { k, v -> floats[k] = v },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { _, _, _, _, _ -> },
+            setCubemap = { k, v -> cubemaps[k] = v },
+        )
+        assertEquals(1f, floats["uLocalProbeWeight"]!!, 1e-6f)
+        assertEquals("room_probe_cubemap", cubemaps["uLocalProbeMap"])
+
+        // Probe retirement resets weight to 0 and rebinds uLocalProbeMap to whiteCubemap.
+        val unboundCount = LocalBoxProbeBindingLogic.unbindAllInstancesToFallback(
+            activeInstances = listOf("refract_fl2_active"),
+            retiredInstances = listOf("refract_fl2_retired"),
+            fallbackCubemap = "white_cubemap",
+            isInstanceAlive = { true },
+            capsFor = { fl2Caps },
+            setFloat = { _, k, v -> floats[k] = v },
+            setCubemap = { _, k, v -> cubemaps[k] = v },
+        )
+        assertEquals(2, unboundCount)
+        assertEquals(0f, floats["uLocalProbeWeight"]!!, 1e-6f)
+        assertEquals("white_cubemap", cubemaps["uLocalProbeMap"])
     }
 
     @Test

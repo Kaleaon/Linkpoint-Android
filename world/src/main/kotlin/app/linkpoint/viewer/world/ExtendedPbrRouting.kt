@@ -150,3 +150,54 @@ internal fun Materials.resolveExtendedFl2Material(
     }
     return ensureLazyProjectorMaterial(assetName)
 }
+
+/**
+ * Result of routing a refractive PBR face between Feature Level 2 (`prim_lit_refract_fl2` /
+ * `prim_lit_refract_thin_fl2`, which declare `uLocalProbeMap` and `uIblDiffuseSh0..3` at 10 user
+ * samplers within FL2's 11-user-sampler / 16-total-sampler budget) and the Feature Level 1
+ * 9-sampler fallback variants (`prim_lit_refract` / `prim_lit_refract_thin`).
+ */
+internal data class RefractiveRoutingSelection<T>(
+    val useRefractFl2: Boolean,
+    val selectedMaterial: T?,
+)
+
+/**
+ * Pure-Kotlin refractive PBR routing policy.
+ *
+ * Routes to the FL2 refractive variant when [supportsFeatureLevel2] holds and [resolveFl2Material]
+ * returns a loaded material; otherwise falls back cleanly to [fallbackMaterial] (FL1 9-sampler
+ * refractive shader, or null to trigger `faceLitBlend` fallback).
+ */
+internal fun <T> resolveRefractiveRouting(
+    supportsFeatureLevel2: Boolean,
+    resolveFl2Material: () -> T?,
+    fallbackMaterial: T?,
+): RefractiveRoutingSelection<T> {
+    if (supportsFeatureLevel2) {
+        val fl2Material = resolveFl2Material()
+        if (fl2Material != null) {
+            return RefractiveRoutingSelection(
+                useRefractFl2 = true,
+                selectedMaterial = fl2Material,
+            )
+        }
+    }
+    return RefractiveRoutingSelection(
+        useRefractFl2 = false,
+        selectedMaterial = fallbackMaterial,
+    )
+}
+
+internal fun Materials.resolveRefractFl2Material(thin: Boolean): Material? {
+    if (!supportsFeatureLevel2()) return null
+    val assetName = if (thin) {
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2
+    } else {
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2
+    }
+    if (!RenderTierPolicy.forTier(activeDeviceTier).isMaterialEnabled(assetName)) {
+        return null
+    }
+    return ensureLazyProjectorMaterial(assetName)
+}

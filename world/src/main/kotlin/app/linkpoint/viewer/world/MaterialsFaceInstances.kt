@@ -481,7 +481,12 @@ private fun Materials.faceLitRefractInternal(
     transmissionThicknessChannelMask: Float,
 ): MaterialInstance {
     val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
-    val refractMaterial = if (thin) primLitRefractThin else primLitRefract
+    val routing = resolveRefractiveRouting(
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        resolveFl2Material = { resolveRefractFl2Material(thin = thin) },
+        fallbackMaterial = if (thin) primLitRefractThin else primLitRefract,
+    )
+    val refractMaterial = routing.selectedMaterial
     if (refractMaterial == null) {
         return faceLitBlend(
             app = app,
@@ -541,6 +546,7 @@ private fun Materials.faceLitRefractInternal(
         transmissionKhr = transmissionKhr,
         thicknessKhr = thicknessKhr,
         transmissionThicknessChannelMask = transmissionThicknessChannelMask,
+        useRefractFl2 = routing.useRefractFl2,
     )
 }
 
@@ -764,6 +770,7 @@ internal fun Materials.resolveLitFaceInstance(
     useTwoPass: Boolean = false,
     stripTint: Boolean = false,
     localProbeId: Long = 0L,
+    useRefractFl2: Boolean = false,
 ): MaterialInstance {
     val validTex = validBindableTexture(texture)
     val validNormal = validBindableTexture(normalTexture)
@@ -1026,6 +1033,7 @@ internal fun Materials.resolveLitFaceInstance(
             khrTransmission = ktr,
             khrThickness = kth,
             transmissionThicknessChannelMask = effectiveTransmissionThicknessMask,
+            useRefractFl2 = useRefractFl2,
         )
 
         CacheKind.AVATAR_SKIN_SSS -> LitMaterialKey.ofSubsurface(

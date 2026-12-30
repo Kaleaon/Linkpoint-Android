@@ -1,0 +1,30 @@
+// Second Life prim, mesh, and GPU-skinned avatar faces, FEATURE LEVEL 2 LIT REFRACTIVE
+// (Filament metallic-roughness with screen-space refraction for glTF 2.0
+// KHR_materials_transmission + KHR_materials_volume and oriented local box/sphere probe
+// parallax). Declares featureLevel : 2 and omits PBR_LIT_SKIP_LOCAL_BOX_PROBE so
+// uLocalProbeMap and uIblDiffuseSh0..3 remain enabled alongside uTransmissionThicknessMap,
+// spot-light projectors, and standalone uOcclusionMap at 10 user samplers (within FL2's
+// 11-user-sampler / 16-total-sampler budget).
+material {
+    name : prim_lit_refract_fl2,
+    featureLevel : 2,
+    shadingModel : lit,
+    blending : opaque,
+    refractionMode : screenspace,
+    refractionType : solid,
+    doubleSided : false,
+    postLightingBlending : transparent,
+    specularAntiAliasing : true,
+    variantFilter : [ stereo, fog ],
+    parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
+//!include pbr_lit_refract_params.glsl
+//!include pbr_lit_params.glsl
+    ],
+    requires : [ uv0, tangents ]
+}
+
+fragment {
+//!include pbr_lit_refract_fragment.glsl
+}

@@ -1,5 +1,10 @@
+//!ifdef PBR_LIT_SKIP_LOCAL_BOX_PROBE
 #define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1
+//!endif
 //!include pbr_lit_helpers.glsl
+//!ifndef PBR_LIT_SKIP_LOCAL_BOX_PROBE
+//!include pbr_ibl_sh_helpers.glsl
+//!endif
 //!include pbr_water_fog_helpers.glsl
 //!include pbr_projector_helper.glsl
 
