@@ -58,6 +58,7 @@ import app.linkpoint.core.model.RegionDebugConsoleEntryKind
 import app.linkpoint.core.model.RegionDebugConsoleError
 import app.linkpoint.core.model.RegionDebugConsoleState
 import app.linkpoint.core.net.Caps
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -84,6 +86,7 @@ import app.linkpoint.viewer.ui.components.clampHeightBoundsToViewport
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.launch
@@ -113,11 +116,26 @@ internal fun formatRegionDebugConsoleTimestamp(
     locale = locale,
 )
 
+internal fun resolveRegionDebugConsoleRegionName(
+    rawRegionName: String?,
+    hideLocation: Boolean,
+    unknownRegionLabel: String,
+    hiddenLocationLabel: String = PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION,
+): String {
+    val clean = rawRegionName?.trim()?.takeIf { it.isNotEmpty() } ?: return unknownRegionLabel
+    return PrivacyShieldPolicy.redactRegionOrParcelLabel(
+        rawLabel = clean,
+        hideLocation = hideLocation,
+        hiddenFallback = hiddenLocationLabel,
+    )
+}
+
 internal fun formatRegionDebugConsoleCopyPayload(
     context: Context,
     entries: List<RegionDebugConsoleEntry>,
     zoneId: ZoneId = ZoneId.systemDefault(),
     locale: Locale = Locale.getDefault(),
+    hideLocation: Boolean = false,
 ): String = entries.joinToString("\n") { entry ->
     val ts = formatRegionDebugConsoleTimestamp(entry.timestampMs, zoneId, locale)
     when (entry.kind) {
@@ -133,7 +151,11 @@ internal fun formatRegionDebugConsoleCopyPayload(
 
         RegionDebugConsoleEntryKind.REGION_DIVIDER -> context.getString(
             R.string.region_debug_console_copy_region_divider,
-            entry.text,
+            PrivacyShieldPolicy.redactRegionOrParcelLabel(
+                rawLabel = entry.text,
+                hideLocation = hideLocation,
+                hiddenFallback = context.getString(R.string.shell_root_location_hidden),
+            ),
         )
     }
 }
@@ -156,6 +178,7 @@ fun RegionDebugConsoleHostSheet(
     val consoleState by host.session.regionDebugConsoleState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
     val isConnected = connectionState == ConnectionState.CONNECTED
     val canManageEstate = host.session.canManageEstate(region)
     val activeCapability = remember(caps) { resolveActiveSimConsoleCapability(caps) }
@@ -174,6 +197,7 @@ fun RegionDebugConsoleHostSheet(
         onClear = { host.session.clearRegionDebugConsole() },
         onDismiss = onDismiss,
         onCopyText = onCopyText,
+        hideLocation = privacyPolicy.hideLocation,
     )
 }
 
@@ -194,6 +218,7 @@ fun RegionDebugConsoleSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onCopyText: ((String) -> Unit)? = null,
+    hideLocation: Boolean = LocalDisplayPrivacyPolicy.current.hideLocation,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -212,7 +237,13 @@ fun RegionDebugConsoleSheet(
         else -> null
     }
 
-    val regionLabel = regionName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.region_debug_console_unknown_region)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val regionLabel = resolveRegionDebugConsoleRegionName(
+        rawRegionName = regionName,
+        hideLocation = hideLocation,
+        unknownRegionLabel = stringResource(R.string.region_debug_console_unknown_region),
+        hiddenLocationLabel = hiddenLocationLabel,
+    )
     val capabilityLabel = capability.capabilityName ?: stringResource(R.string.region_debug_console_capability_unavailable)
     val subtitleText = stringResource(R.string.region_debug_console_subtitle_format, regionLabel, capabilityLabel)
 
@@ -279,7 +310,15 @@ fun RegionDebugConsoleSheet(
             val stateTokens = rememberThemedControlStateTokens()
             val hasEntries = state.entries.isNotEmpty()
             ThemedIconButton(
-                onClick = { copyToClipboard(formatRegionDebugConsoleCopyPayload(context, state.entries)) },
+                onClick = {
+                    copyToClipboard(
+                        formatRegionDebugConsoleCopyPayload(
+                            context = context,
+                            entries = state.entries,
+                            hideLocation = hideLocation,
+                        ),
+                    )
+                },
                 enabled = hasEntries,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -355,7 +394,8 @@ fun RegionDebugConsoleSheet(
                     )
                 }
             }
-            val commandField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            val commandFocusController = remember { MovableFocusController(null) }
+            val commandField = rememberMovableSlot(focusController = commandFocusController) { fieldModifier ->
                 ThemedTextField(
                     value = commandInput,
                     onValueChange = { commandInput = it },
@@ -409,6 +449,7 @@ fun RegionDebugConsoleSheet(
                     minExpandedWidth = 380.dp,
                     collapseFontScale = 1.3f,
                 )
+                commandFocusController.onTransitionKey(useCompactTwoRowFooter)
                 if (useCompactTwoRowFooter) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -511,8 +552,6 @@ fun RegionDebugConsoleSheet(
             val transcriptContent: @Composable (Modifier) -> Unit = { surfaceModifier ->
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLowest,
-                    borderColor = cs.outlineVariant,
-                    shape = MaterialTheme.shapes.medium,
                     modifier = surfaceModifier.testTag("region_debug_console_transcript"),
                 ) {
                     SelectionContainer {
@@ -621,7 +660,11 @@ fun RegionDebugConsoleSheet(
                                         Text(
                                             text = stringResource(
                                                 R.string.region_debug_console_region_divider,
-                                                entry.text,
+                                                PrivacyShieldPolicy.redactRegionOrParcelLabel(
+                                                    rawLabel = entry.text,
+                                                    hideLocation = hideLocation,
+                                                    hiddenFallback = hiddenLocationLabel,
+                                                ),
                                             ),
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = look.monoFontFamily,

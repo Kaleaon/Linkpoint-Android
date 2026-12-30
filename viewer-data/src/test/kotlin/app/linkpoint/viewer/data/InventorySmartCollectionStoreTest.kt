@@ -200,4 +200,62 @@ class InventorySmartCollectionStoreTest {
         assertTrue(loaded.userPresets.isEmpty())
         assertEquals(3, loaded.allCollections().size)
     }
+
+    @Test
+    fun byteAccounting_reportsCanonicalPerGridAndFallbackLegacyBytes() {
+        val store = newStore()
+        assertTrue(store.perGridBytesOnDisk().isEmpty())
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(0L, store.totalBytesOnDisk())
+
+        val _ = store.addPreset(
+            accountId = "alice.resident",
+            gridScope = "agni",
+            name = "Agni Preset",
+            filterSpec = InventorySmartCollectionFilterSpec(demosOnly = true),
+            id = "preset-agni",
+        )
+        val _ = store.addPreset(
+            accountId = "alice.resident",
+            gridScope = "osgrid_org",
+            name = "OSGrid Preset",
+            filterSpec = InventorySmartCollectionFilterSpec(includeTrash = true),
+            id = "preset-osgrid",
+        )
+        // Non-canonical fallback scope writes into a flat fallback directory under storageDir.
+        val _ = store.addPreset(
+            accountScope = "legacy_non_canonical_scope",
+            name = "Legacy Preset",
+            filterSpec = InventorySmartCollectionFilterSpec(tagFilter = "legacy"),
+            id = "preset-legacy",
+        )
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(setOf("agni", "osgrid_org"), perGrid.keys)
+        assertTrue(perGrid.getValue("agni") > 0L)
+        assertTrue(perGrid.getValue("osgrid_org") > 0L)
+
+        val legacyBytes = store.sharedLegacyBytesOnDisk()
+        assertTrue("Expected positive legacy/fallback bytes", legacyBytes > 0L)
+        assertEquals(perGrid.values.sum() + legacyBytes, store.totalBytesOnDisk())
+
+        store.clearGrid("osgrid_org")
+        assertFalse(store.perGridBytesOnDisk().containsKey("osgrid_org"))
+        assertTrue(store.perGridBytesOnDisk().containsKey("agni"))
+        assertEquals(legacyBytes, store.sharedLegacyBytesOnDisk())
+    }
+
+    @Test
+    fun matchesGrid_handlesCanonicalAndLegacyScopes() {
+        val agniScope = InventorySmartCollectionStore.composeScope("alice.resident", "agni")
+        val aditiScope = InventorySmartCollectionStore.composeScope("alice.resident", "aditi")
+
+        assertTrue(InventorySmartCollectionStore.matchesGrid(agniScope, "agni"))
+        assertFalse(InventorySmartCollectionStore.matchesGrid(aditiScope, "agni"))
+        assertTrue(InventorySmartCollectionStore.matchesGrid("agni_alice.resident", "agni"))
+        assertTrue(InventorySmartCollectionStore.matchesGrid("agni:alice.resident", "agni"))
+        assertFalse(InventorySmartCollectionStore.matchesGrid("aditi_alice.resident", "agni"))
+        assertFalse(InventorySmartCollectionStore.matchesGrid("", "agni"))
+        assertFalse(InventorySmartCollectionStore.matchesGrid(agniScope, ""))
+    }
 }

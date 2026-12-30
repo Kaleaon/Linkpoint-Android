@@ -284,6 +284,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isHighlighted = f.id == highlightedEntryId,
                         isFocused = f.id == focusedEntryId,
                         busy = mutationBusy,
+                        tagEntry = itemTags[f.id],
                         onOpen = {
                             clearActiveSelection()
                             if (filterState.tab == InventoryTab.LIBRARY) {
@@ -335,6 +336,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isFocused = i.id == focusedEntryId,
                         busy = mutationBusy,
                         enableCrossPaneDrag = enableCrossPaneDrag,
+                        tagEntry = InventoryActionLogic.resolveEffectiveTagEntry(inv, i, itemTags),
                         onPrimaryTap = { handlePrimaryItemTap(i) },
                         onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                         onToggleSelect = { selectionState = selectionState.toggle(i.id) },
@@ -419,7 +421,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isHighlighted = i.id == highlightedEntryId,
                         isFocused = i.id == focusedEntryId,
                         busy = mutationBusy,
-                        tagEntry = itemTags[i.id],
+                        tagEntry = InventoryActionLogic.resolveEffectiveTagEntry(inv, i, itemTags),
                         enableCrossPaneDrag = enableCrossPaneDrag,
                         onPrimaryTap = { handlePrimaryItemTap(i) },
                         onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
@@ -437,15 +439,28 @@ internal fun ColumnScope.InventoryContentListSection(
         val density = LocalDensity.current
         val currentOnBulkActionBarHeightChanged by rememberUpdatedState(onBulkActionBarHeightChanged)
         val showBulkActionBar = selectionState.isMultiSelectMode && selectedTargets.isNotEmpty()
-        DisposableEffect(showBulkActionBar) {
-            if (!showBulkActionBar) {
+        val targetFolderBannerName = if (!showBulkActionBar && isTargetForOtherPane) {
+            currentFolderName?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+        val hasReservedBottomBar = showBulkActionBar || targetFolderBannerName != null
+        DisposableEffect(hasReservedBottomBar) {
+            if (!hasReservedBottomBar) {
                 currentOnBulkActionBarHeightChanged?.invoke(0.dp)
             }
             onDispose {
-                if (showBulkActionBar) {
+                if (hasReservedBottomBar) {
                     currentOnBulkActionBarHeightChanged?.invoke(0.dp)
                 }
             }
+        }
+        val bottomBarMeasureModifier = if (onBulkActionBarHeightChanged != null) {
+            Modifier.onSizeChanged { size ->
+                currentOnBulkActionBarHeightChanged?.invoke(with(density) { size.height.toDp() })
+            }
+        } else {
+            Modifier
         }
         if (showBulkActionBar) {
             val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
@@ -539,16 +554,13 @@ internal fun ColumnScope.InventoryContentListSection(
                 onLinkToOtherPane = otherPaneTarget?.let { target ->
                     onLinkSelectionToOtherPane?.let { cb -> { cb(target) } }
                 },
-                modifier = if (onBulkActionBarHeightChanged != null) {
-                    Modifier.onSizeChanged { size ->
-                        currentOnBulkActionBarHeightChanged?.invoke(with(density) { size.height.toDp() })
-                    }
-                } else {
-                    Modifier
-                },
+                modifier = bottomBarMeasureModifier,
             )
-        } else if (isTargetForOtherPane && !currentFolderName.isNullOrBlank()) {
-            InventoryTargetFolderBanner(folderName = currentFolderName)
+        } else if (targetFolderBannerName != null) {
+            InventoryTargetFolderBanner(
+                folderName = targetFolderBannerName,
+                modifier = bottomBarMeasureModifier,
+            )
         }
     }
 }
@@ -564,7 +576,6 @@ internal fun InventoryTargetFolderBanner(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .shellOverlayBottomPadding()

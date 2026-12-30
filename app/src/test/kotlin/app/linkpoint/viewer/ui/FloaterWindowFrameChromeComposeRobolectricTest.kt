@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
@@ -47,6 +49,9 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -67,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -124,6 +130,8 @@ import kotlin.math.roundToInt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1280dp-h800dp-land")
 class FloaterWindowFrameChromeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -294,7 +302,10 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     palette = Palettes.byKey("ink"),
                     layout = LayoutPacks.LCARS,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = AbsoluteAlignment.TopLeft,
+                    ) {
                         FloaterWindowFrame(
                             panelId = "lcars_rtl",
                             title = "Chat",
@@ -1825,6 +1836,175 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun geometryPopoverUsesThemedSectionTitleAndHeaderTrackingAcrossTerminalAndStandardPacks() {
+        var activeLayout by mutableStateOf(LayoutPacks.TERMINAL)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = activeLayout,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    DesktopWindowGeometryPopover(
+                        panelId = "terminal_geo",
+                        windowTitle = "Chat",
+                        rect = LpRect(40, 40, 360, 280),
+                        viewport = LpViewport(1280, 800),
+                        onFocus = {},
+                        onRectChange = {},
+                        onReset = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun requireTextLayout(node: SemanticsNode, label: String): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            val action = node.config[SemanticsActions.GetTextLayoutResult].action
+            assertTrue("Expected GetTextLayoutResult action on $label", action?.invoke(layouts) == true)
+            assertTrue("Expected TextLayoutResult on $label", layouts.isNotEmpty())
+            return layouts.first()
+        }
+
+        // Terminal pack: uppercase title with 1.2.sp tracking + Move/Resize ThemedSectionTitle headings.
+        val terminalPopoverBounds = composeRule.onNodeWithTag("floater_geometry_popover_terminal_geo")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Terminal geometry popover width must stay within 240..320dp, was ${terminalPopoverBounds.width}",
+            terminalPopoverBounds.width in 240.dp..320.dp,
+        )
+        val terminalTitleInteraction = composeRule.onNodeWithTag("floater_geometry_popover_title_terminal_geo")
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .assertTextEquals("CHAT WINDOW CONTROLS")
+        val terminalTitleLayout = requireTextLayout(
+            terminalTitleInteraction.fetchSemanticsNode(),
+            "floater_geometry_popover_title_terminal_geo",
+        )
+        assertEquals(
+            LayoutPacks.TERMINAL.headerLetterSpacing.sp,
+            terminalTitleLayout.layoutInput.style.letterSpacing,
+        )
+        assertEquals(1, terminalTitleLayout.lineCount)
+        assertFalse(
+            "Terminal geometry popover title must not be ellipsized",
+            terminalTitleLayout.isLineEllipsized(0),
+        )
+        assertFalse(
+            "Terminal geometry popover title must not overflow height",
+            terminalTitleLayout.didOverflowHeight,
+        )
+        val terminalTitleBounds = terminalTitleInteraction.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Terminal geometry popover title must fit within popover bounds",
+            terminalTitleBounds.right <= terminalPopoverBounds.right + 1.dp,
+        )
+
+        for (expectedHeading in listOf("MOVE", "RESIZE")) {
+            val headingInteraction = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasText(expectedHeading) and
+                    hasAnyAncestor(hasTestTag("floater_geometry_popover_terminal_geo")),
+            ).assertIsDisplayed()
+            val semanticsNode = headingInteraction.fetchSemanticsNode()
+            val spokenTexts = semanticsNode.config.getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+            assertEquals(listOf(expectedHeading), spokenTexts)
+            assertFalse(
+                "Decorative Terminal prompt must not be spoken in $expectedHeading heading",
+                spokenTexts.any { it.contains(">") },
+            )
+            val headingLayout = requireTextLayout(semanticsNode, expectedHeading)
+            assertEquals(
+                LayoutPacks.TERMINAL.headerLetterSpacing.sp,
+                headingLayout.layoutInput.style.letterSpacing,
+            )
+            assertEquals(1, headingLayout.lineCount)
+            assertFalse(
+                "Terminal $expectedHeading heading must not be ellipsized",
+                headingLayout.isLineEllipsized(0),
+            )
+            assertFalse(
+                "Terminal $expectedHeading heading must not overflow height",
+                headingLayout.didOverflowHeight,
+            )
+            val headingBounds = headingInteraction.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Terminal $expectedHeading heading must fit within popover bounds",
+                headingBounds.right <= terminalPopoverBounds.right + 1.dp,
+            )
+        }
+
+        // Non-Terminal pack: preserves pack-specific casing, tracking, heading semantics, and popover bounds.
+        composeRule.runOnIdle { activeLayout = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+
+        val polishedPopoverBounds = composeRule.onNodeWithTag("floater_geometry_popover_terminal_geo")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Polished geometry popover width must stay within 240..320dp, was ${polishedPopoverBounds.width}",
+            polishedPopoverBounds.width in 240.dp..320.dp,
+        )
+        val polishedTitleInteraction = composeRule.onNodeWithTag("floater_geometry_popover_title_terminal_geo")
+            .assertIsDisplayed()
+            .assertTextEquals("Chat window controls")
+        val polishedTitleLayout = requireTextLayout(
+            polishedTitleInteraction.fetchSemanticsNode(),
+            "floater_geometry_popover_title_terminal_geo",
+        )
+        assertEquals(
+            LayoutPacks.POLISHED.headerLetterSpacing.sp,
+            polishedTitleLayout.layoutInput.style.letterSpacing,
+        )
+        assertEquals(1, polishedTitleLayout.lineCount)
+        assertFalse(
+            "Polished geometry popover title must not be ellipsized",
+            polishedTitleLayout.isLineEllipsized(0),
+        )
+        assertFalse(
+            "Polished geometry popover title must not overflow height",
+            polishedTitleLayout.didOverflowHeight,
+        )
+        val polishedTitleBounds = polishedTitleInteraction.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Polished geometry popover title must fit within popover bounds",
+            polishedTitleBounds.right <= polishedPopoverBounds.right + 1.dp,
+        )
+
+        for (expectedHeading in listOf("Move", "Resize")) {
+            val headingInteraction = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasText(expectedHeading) and
+                    hasAnyAncestor(hasTestTag("floater_geometry_popover_terminal_geo")),
+            ).assertIsDisplayed()
+            val headingLayout = requireTextLayout(headingInteraction.fetchSemanticsNode(), expectedHeading)
+            assertEquals(
+                LayoutPacks.POLISHED.headerLetterSpacing.sp,
+                headingLayout.layoutInput.style.letterSpacing,
+            )
+            assertEquals(1, headingLayout.lineCount)
+            assertFalse(
+                "Polished $expectedHeading heading must not be ellipsized",
+                headingLayout.isLineEllipsized(0),
+            )
+            assertFalse(
+                "Polished $expectedHeading heading must not overflow height",
+                headingLayout.didOverflowHeight,
+            )
+            val headingBounds = headingInteraction.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Polished $expectedHeading heading must fit within popover bounds",
+                headingBounds.right <= polishedPopoverBounds.right + 1.dp,
+            )
+        }
+    }
+
+    @Test
     fun artDecoFloaterRendersSteppedFrameAndRuleDividerAcrossDecoStandardAndGlassPalettes() {
         val palettesToVerify = listOf(
             Palettes.byKey("deco"),
@@ -2962,7 +3142,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     FloaterWindowFrame(
                         panelId = "narrow_aqua",
                         title = "Inventory",
-                        rect = LpRect(40, 40, 260, 280),
+                        rect = LpRect(40, 40, 236, 280),
                         viewport = LpViewport(1280, 800),
                         stackIndex = 1,
                         isFocused = true,
@@ -2994,6 +3174,19 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val chrome = requireNotNull(capturedChrome)
         assertTrue(
             "Expected narrow Mac Aqua floater with extra action to collapse caption actions",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 236.dp,
+                chrome = chrome,
+                minTouchTarget = 48.dp,
+                elbowBadgeHorizontalPadding = 0.dp,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 48.dp,
+            ),
+        )
+        assertFalse(
+            "Expected 260dp Mac Aqua floater with compact 48dp extra action to keep inline controls with compact orb cluster",
             shouldCollapseFloaterCaptionActions(
                 floaterWidthDp = 260.dp,
                 chrome = chrome,
@@ -3107,7 +3300,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             ),
         )
 
-        // Mac Aqua traffic-light floaters stay uncollapsed without extraAction, and collapse at 346dp with extraAction.
+        // Mac Aqua compact traffic-light cluster fits inline at 346dp even with 112dp extraAction,
+        // and collapses at 300dp with 112dp extraAction to preserve >= 64dp title.
         val aquaLayout = LayoutPacks.MAC_AQUA
         val aquaLook = LookResolver.resolve(
             layout = aquaLayout,
@@ -3127,9 +3321,21 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 extraActionWidth = 0.dp,
             ),
         )
-        assertTrue(
+        assertFalse(
             shouldCollapseFloaterCaptionActions(
                 floaterWidthDp = 346.dp,
+                chrome = aquaChrome,
+                minTouchTarget = aquaLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = aquaLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 112.dp,
+            ),
+        )
+        assertTrue(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 300.dp,
                 chrome = aquaChrome,
                 minTouchTarget = aquaLook.densityTokens.minTouchTarget,
                 elbowBadgeHorizontalPadding = aquaLook.lcars.headerHorizontalPadding,
@@ -3204,7 +3410,12 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             )
             val _ = composeRule.onNodeWithTag("floater_inventory_new_window").performClick()
 
-            for (tag in listOf("floater_overflow_inventory", "floater_close_inventory")) {
+            val expectedTags = if (layoutPack == LayoutPacks.MAC_AQUA) {
+                listOf("floater_close_inventory", "floater_minimise_inventory", "floater_shade_inventory", "floater_geometry_inventory")
+            } else {
+                listOf("floater_overflow_inventory", "floater_close_inventory")
+            }
+            for (tag in expectedTags) {
                 val btnBounds = composeRule.onNodeWithTag(tag)
                     .assertIsDisplayed()
                     .getUnclippedBoundsInRoot()
@@ -4883,7 +5094,10 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     largeTypeEnabled = largeTypeEnabled,
                     compactDensityEnabled = compactDensityEnabled,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = AbsoluteAlignment.TopLeft,
+                    ) {
                         FloaterWindowFrame(
                             panelId = "lcars_scale",
                             title = "Subspace Telemetry Console",

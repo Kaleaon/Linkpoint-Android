@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.localizedLabel
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
@@ -81,6 +82,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
@@ -162,10 +164,11 @@ internal fun resolveMetroTileSubtitleColor(
     contentColor: Color,
     backgroundColor: Color,
     alpha: Float = 0.88f,
+    minContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
     val opaqueBg = backgroundColor.copy(alpha = 1f)
     val dimmed = ColorContrast.compositeOver(contentColor.copy(alpha = alpha), opaqueBg)
-    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, ColorContrast.WCAG_AA_TEXT)
+    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, minContrast)
 }
 
 private val MORE_HUB_TILE_ICON_BOX_SIZE: Dp = 36.dp
@@ -1097,7 +1100,7 @@ internal fun MoreHubTile(
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
-                    chamferSize = 5.dp,
+                    chamferSize = resolveChamferCutSize(layout, ChamferSurfaceRole.TILE),
                 )
             }
 
@@ -1106,7 +1109,7 @@ internal fun MoreHubTile(
                     accentColor = cs.primary,
                     containerColor = tileSurfaceColor,
                     colorScheme = cs,
-                    cutSize = 5.dp,
+                    cutSize = resolveChamferCutSize(layout, ChamferSurfaceRole.TILE),
                     highContrast = LocalLinkpointLook.current.highContrast,
                 )
             }
@@ -1115,7 +1118,11 @@ internal fun MoreHubTile(
                 Modifier.artDecoSteppedFrame(
                     metallic = lp.metallic,
                     fallbackAccent = cs.primary,
-                    surfaceBackground = tileSurfaceColor,
+                    surfaceBackground = resolveMoreHubTileArtDecoSurfaceBackground(
+                        tileSurfaceColor = tileSurfaceColor,
+                        sectionSurfaceColor = hubChrome.sectionSurfaceColor,
+                        fallbackBackground = cs.background,
+                    ),
                 )
             }
 
@@ -1471,71 +1478,85 @@ private fun MetroMoreLiveTile(
     modifier: Modifier = Modifier,
 ) {
     // Authentic Windows Phone / Metro 0dp solid-accent Live Tile with telemetry and counter badge.
-    Column(
+    ThemedSurface(
+        onClick = tile.onClick,
+        role = ThemedSurfaceRole.TILE,
+        shape = RectangleShape,
+        containerColor = backgroundColor,
+        contentColor = contentColor,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        allowNeutralCardFillNormalization = false,
         modifier =
         modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 96.dp)
-            .background(backgroundColor, RectangleShape)
-            .audioClickable(role = Role.Button, onClick = tile.onClick)
-            .padding(LocalLinkpointDensity.current.cardPadding)
+            .semantics { role = Role.Button }
             .testTag(tile.testTag),
-        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(LocalLinkpointDensity.current.cardPadding),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Icon(
-                imageVector = tile.icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(26.dp),
-            )
-            val badgeTag = tile.badgeTag
-            if (tile.badgeCount > 0 && badgeTag != null) {
-                val badgeLabel = if (tile.badgeCount > 99) "99+" else tile.badgeCount.toString()
-                ThemedSurface(
-                    shape = RectangleShape,
-                    containerColor = contentColor,
-                    contentColor = backgroundColor,
-                    modifier = Modifier.testTag(badgeTag),
-                ) {
-                    Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = tile.icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(26.dp),
+                )
+                val badgeTag = tile.badgeTag
+                if (tile.badgeCount > 0 && badgeTag != null) {
+                    val badgeLabel = if (tile.badgeCount > 99) "99+" else tile.badgeCount.toString()
+                    ThemedSurface(
+                        shape = RectangleShape,
+                        containerColor = contentColor,
+                        contentColor = backgroundColor,
+                        modifier = Modifier.testTag(badgeTag),
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
-        }
-        Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.listSpacing))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            Text(
-                text = tile.title.lowercase(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = contentColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (tile.subtitle.isNotBlank()) {
+            Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.listSpacing))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
                 Text(
-                    text = tile.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = resolveMetroTileSubtitleColor(
-                        contentColor = contentColor,
-                        backgroundColor = backgroundColor,
-                    ),
-                    maxLines = 3,
+                    text = tile.title.lowercase(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (tile.subtitle.isNotBlank()) {
+                    Text(
+                        text = tile.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = resolveMetroTileSubtitleColor(
+                            contentColor = contentColor,
+                            backgroundColor = backgroundColor,
+                            minContrast = LocalLinkpointLook.current.textFloor,
+                        ),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

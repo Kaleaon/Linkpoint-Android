@@ -1431,6 +1431,15 @@
     <string name="world_a11y_role_resident">مقيم</string>
     <string name="world_a11y_target_label">%1$s، %2$s، %3$s</string>
     <string name="world_accordion_active_badge">نشط</string>
+    <string name="world_accordion_active_count_cd">%1$d نشط</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="zero">%1$d عنصر</item>
+        <item quantity="one">عنصر واحد (%1$d)</item>
+        <item quantity="two">عنصران (%1$d)</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">مطوي</string>
     <string name="world_action_accordion_expanded">موسّع</string>
     <plurals name="world_action_arc_label">
@@ -2676,6 +2685,8 @@
     <string name="world_build_studio_apply_texture_material">تطبيق النسيج والمادة</string>
     <string name="world_build_studio_apply_transform">تطبيق التحولات</string>
     <string name="world_build_studio_base_material_load_failed">فشل تحميل أصل المادة الأساسية.</string>
+    <string name="world_build_studio_beam_off">الشعاع متوقف</string>
+    <string name="world_build_studio_beam_on">الشعاع مفعل</string>
     <string name="world_build_studio_blank">فارغ</string>
     <string name="world_build_studio_blank_texture_name">ملمس فارغ</string>
     <string name="world_build_studio_box_select">تحديد بالإطار</string>
@@ -2804,6 +2815,7 @@
     <string name="world_build_studio_delink">فك الربط</string>
     <string name="world_build_studio_description">الوصف</string>
     <string name="world_build_studio_discard_body">لديك تغييرات غير محفوظة على الكائن. هل تريد تجاهلها وإغلاق الاستوديو؟</string>
+    <string name="world_build_studio_display_overlays_section_title">تراكبات العرض</string>
     <string name="world_build_studio_edit">تحرير</string>
     <string name="world_build_studio_edit_linked">تعديل الأجزاء المرتبطة</string>
     <string name="world_build_studio_edit_permissions">أذون الإصدار</string>
@@ -3442,6 +3454,10 @@
     <string name="world_build_studio_shininess_low">منخفض</string>
     <string name="world_build_studio_shininess_medium">متوسط</string>
     <string name="world_build_studio_shininess_none">بلا</string>
+    <string name="world_build_studio_show_hidden_selection_label">إظهار التحديد المخفي</string>
+    <string name="world_build_studio_show_hidden_selection_summary">رسم حدود الكائنات المحددة عبر الجدران والهندسة</string>
+    <string name="world_build_studio_show_light_radius_label">إظهار نطاق الضوء للتحديد</string>
+    <string name="world_build_studio_show_light_radius_summary">معاينة مدى الضوء النقطي ثلاثي الأبعاد حول الأضواء المحددة</string>
     <string name="world_build_studio_size_copied">تم نسخ الحجم</string>
     <string name="world_build_studio_size_lock_ratio_cd">قفل نسبة أبعاد الحجم</string>
     <string name="world_build_studio_size_lock_ratio_state_off">غير مقفل</string>
@@ -5184,6 +5200,10 @@
     <string name="world_object_trait_particles">الجسيمات</string>
     <string name="world_object_trait_root">الجذر</string>
     <string name="world_object_trait_shared_media">وسائط مشتركة</string>
+    <string name="world_object_updates_legend_full">كامل</string>
+    <string name="world_object_updates_legend_kill">حذف</string>
+    <string name="world_object_updates_legend_material">مادة</string>
+    <string name="world_object_updates_legend_terse">موجز</string>
     <string name="world_object_weights_download">التنزيل</string>
     <string name="world_object_weights_error">تعذر تحميل أوزان الكائن (%1$s).</string>
     <string name="world_object_weights_land_impact">تأثير الأرض</string>
@@ -6040,6 +6060,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">أقصى تعقيد للأفاتار</string>
     <string name="world_quick_prefs_panel_title">تفضيلات سريعة</string>
     <string name="world_quick_prefs_parcel_section">الأراضي والقطع</string>
+    <string name="world_quick_prefs_pointat_private_summary">إخفاء شعاع التحديد الخاص بك عن السكان القريبين</string>
+    <string name="world_quick_prefs_pointat_private_title">عدم إرسال تلميحات هدف التحديد</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">عرض أشعة التحديد عند تعديل الكائنات</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">إظهار شعاع التحديد</string>
     <string name="world_quick_prefs_presence_auto_response">الرد التلقائي</string>
     <string name="world_quick_prefs_privacy_section">الخصوصية</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">نشط تلقائياً أثناء تسجيل الشاشة</string>
@@ -6256,6 +6280,8 @@
     <string name="world_shared_media_url_placeholder">أدخل رابط الوسائط</string>
     <string name="world_shared_media_video_cd">مشغل فيديو الوسائط المشتركة</string>
     <string name="world_shared_media_webview_cd">صفحة ويب للوسائط المشتركة</string>
+    <string name="world_show_object_updates_summary">إظهار ومضات ثلاثية الأبعاد صاعدة لتحديثات العناصر الموجزة والكاملة والحذف والمواد</string>
+    <string name="world_show_object_updates_title">إظهار تحديثات العناصر</string>
     <string name="world_slider_milestone_cd">نقطة مرجعية %1$s</string>
     <string name="world_snapshot_360_capturing">جارٍ التقاط 6 أوجه للخريطة المكعبة…</string>
     <string name="world_snapshot_360_interrupted">توقف التصوير بزاوية 360°</string>
@@ -6533,6 +6559,30 @@
     <string name="world_tool_dock_detent_peek">رأس المعاينة</string>
     <string name="world_tool_dock_drag_handle_cd">تغيير حجم لوحة الأدوات المثبتة</string>
     <string name="world_tool_dock_expand">فريق الأدوات الموسعة</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="zero">%1$d أداة نشطة</item>
+        <item quantity="one">أداة نشطة واحدة (%1$d)</item>
+        <item quantity="two">أداتان نشطتان (%1$d)</item>
+        <item quantity="few">%1$d أدوات نشطة</item>
+        <item quantity="many">%1$d أداة نشطة</item>
+        <item quantity="other">%1$d أداة نشطة</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="zero">%1$d وجهة</item>
+        <item quantity="one">وجهة واحدة (%1$d)</item>
+        <item quantity="two">وجهتان (%1$d)</item>
+        <item quantity="few">%1$d وجهات</item>
+        <item quantity="many">%1$d وجهة</item>
+        <item quantity="other">%1$d وجهة</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="zero">%1$d أداة</item>
+        <item quantity="one">أداة واحدة (%1$d)</item>
+        <item quantity="two">أداتان (%1$d)</item>
+        <item quantity="few">%1$d أدوات</item>
+        <item quantity="many">%1$d أداة</item>
+        <item quantity="other">%1$d أداة</item>
+    </plurals>
     <string name="world_tools_animation_explorer">مستكشف الحركات</string>
     <string name="world_tools_avatar_health">حالة الصورة الرمزية</string>
     <string name="world_tools_cache_assets">الذاكرة المؤقتة والأصول</string>

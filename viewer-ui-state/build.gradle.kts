@@ -30,8 +30,6 @@ dependencies {
     api(project(":viewer-theme"))
     implementation(project(":core"))
     implementation(project(":viewer-data"))
-    implementation(project(":media-audio"))
-    implementation(project(":world"))
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core)
     implementation(libs.androidx.exifinterface)
@@ -46,8 +44,5 @@ dependencies {
         }
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
-        testImplementation(libs.robolectric)
-        testImplementation(libs.androidx.test.core.ktx)
-        testImplementation(libs.androidx.test.ext.junit)
     }
 }

@@ -45,14 +45,15 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
 import java.util.UUID
 
@@ -123,6 +124,7 @@ internal fun PipBoyInventoryInspectorPane(
     onEditGesture: (InventoryItem) -> Unit = {},
     onApplySettingsLocally: (InventoryItem) -> Unit = {},
     onAttachConflict: ((AttachConflictPreview) -> Unit)? = null,
+    tagEntry: InventoryItemTagEntry? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -177,8 +179,9 @@ internal fun PipBoyInventoryInspectorPane(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .background(cs.surfaceContainerLow)
-                    .audioClickable(
+                    .themedAudioClickable(
                         role = Role.Button,
+                        shape = look.tileShape,
                         hapticEffect = HapticEffect.CHIP_TAP,
                         onClick = onToggleExpanded,
                     )
@@ -395,6 +398,22 @@ internal fun PipBoyInventoryInspectorPane(
                         maxLines = if (isWidePane) 3 else 1,
                         tag = "inventory_pipboy_field_desc",
                     )
+                    tagEntry?.colorLabel?.let { colorLabel ->
+                        PipBoyTelemetryFieldRow(
+                            label = stringResource(R.string.inventory_tags_section_color_label).uppercase(Locale.getDefault()),
+                            value = stringResource(colorLabel.labelRes()),
+                            valueColor = cs.primary,
+                            tag = "inventory_pipboy_field_color_label",
+                        )
+                    }
+                    if (tagEntry != null && tagEntry.tags.isNotEmpty()) {
+                        PipBoyTelemetryFieldRow(
+                            label = stringResource(R.string.inventory_tags_section_tags).uppercase(Locale.getDefault()),
+                            value = tagEntry.tags.joinToString(" ") { "#$it" },
+                            maxLines = if (isWidePane) 3 else 2,
+                            tag = "inventory_pipboy_field_tags",
+                        )
+                    }
                 }
 
                 ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)

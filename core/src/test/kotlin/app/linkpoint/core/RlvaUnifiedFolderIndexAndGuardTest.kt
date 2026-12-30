@@ -18,12 +18,15 @@ import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -31,16 +34,20 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaUnifiedFolderIndexAndGuardTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `AT_LINK and AT_LINK_FOLDER worn items enforce shared locks and avoid false unshared blocks`() {
@@ -289,12 +296,12 @@ class RlvaUnifiedFolderIndexAndGuardTest {
 
         // Apply each resolved lock to distinct paths and verify enforcement
         val lockEffects = effects.map { it as RlvaEffect.SharedFolderThisLock }
-        rlva.applyResolvedThisFolderLock(issuerId, lockEffects[0].behaviour, lockEffects[0].option, "attach", listOf("Outfits/F0"), "n")
-        rlva.applyResolvedThisFolderLock(issuerId, lockEffects[1].behaviour, lockEffects[1].option, "attachover", listOf("Outfits/F1"), "n")
-        rlva.applyResolvedThisFolderLock(issuerId, lockEffects[2].behaviour, lockEffects[2].option, "attachall", listOf("Outfits/F2"), "n")
-        rlva.applyResolvedThisFolderLock(issuerId, lockEffects[3].behaviour, lockEffects[3].option, "attachallover", listOf("Outfits/F3"), "n")
-        rlva.applyResolvedThisFolderLock(issuerId, lockEffects[4].behaviour, lockEffects[4].option, "detach", listOf("Outfits/F4"), "n")
-        rlva.applyResolvedThisFolderLock(issuerId, lockEffects[5].behaviour, lockEffects[5].option, "detachall", listOf("Outfits/F5"), "n")
+        assertTrue(rlva.applyResolvedThisFolderLock(issuerId, lockEffects[0].behaviour, lockEffects[0].option, "attach", listOf("Outfits/F0"), "n"))
+        assertTrue(rlva.applyResolvedThisFolderLock(issuerId, lockEffects[1].behaviour, lockEffects[1].option, "attachover", listOf("Outfits/F1"), "n"))
+        assertTrue(rlva.applyResolvedThisFolderLock(issuerId, lockEffects[2].behaviour, lockEffects[2].option, "attachall", listOf("Outfits/F2"), "n"))
+        assertTrue(rlva.applyResolvedThisFolderLock(issuerId, lockEffects[3].behaviour, lockEffects[3].option, "attachallover", listOf("Outfits/F3"), "n"))
+        assertTrue(rlva.applyResolvedThisFolderLock(issuerId, lockEffects[4].behaviour, lockEffects[4].option, "detach", listOf("Outfits/F4"), "n"))
+        assertTrue(rlva.applyResolvedThisFolderLock(issuerId, lockEffects[5].behaviour, lockEffects[5].option, "detachall", listOf("Outfits/F5"), "n"))
 
         assertFalse(rlva.canAttachSharedFolder("Outfits/F0"))
         assertFalse(rlva.canAttachSharedFolder("Outfits/F1"))
@@ -306,7 +313,7 @@ class RlvaUnifiedFolderIndexAndGuardTest {
 
         // Self-exclusion for @detachme=force: issuer bypasses its own resolved lock, but not another object's lock
         assertTrue(rlva.canDetachSharedFolderExcluding("Outfits/F4", setOf(issuerId)))
-        rlva.applyResolvedThisFolderLock(otherObjectId, "detachthis", "", "detach", listOf("Outfits/F4"), "n")
+        assertTrue(rlva.applyResolvedThisFolderLock(otherObjectId, "detachthis", "", "detach", listOf("Outfits/F4"), "n"))
         assertFalse(rlva.canDetachSharedFolderExcluding("Outfits/F4", setOf(issuerId)))
         rlva.releaseObject(otherObjectId)
         assertTrue(rlva.canDetachSharedFolderExcluding("Outfits/F4", setOf(issuerId)))
@@ -315,7 +322,7 @@ class RlvaUnifiedFolderIndexAndGuardTest {
         val releaseEffects = rlva.processCommand(issuerId, "Collar", "@detachthis=y,attachoverthis:chest=rem")
         assertEquals(2, releaseEffects.size)
         for (eff in releaseEffects.map { it as RlvaEffect.SharedFolderThisLock }) {
-            rlva.applyResolvedThisFolderLock(issuerId, eff.behaviour, eff.option, eff.canonicalBehaviour, emptyList(), eff.param)
+            assertTrue(rlva.applyResolvedThisFolderLock(issuerId, eff.behaviour, eff.option, eff.canonicalBehaviour, emptyList(), eff.param))
         }
         assertTrue(rlva.canDetachSharedFolder("Outfits/F4"))
         assertTrue(rlva.canAttachSharedFolder("Outfits/F1"))
@@ -589,6 +596,12 @@ class RlvaUnifiedFolderIndexAndGuardTest {
                 }
                 assertTrue("Expected @detachthis=n to lock #RLV/CollarSet", !session.rlva.canDetachSharedFolder("CollarSet"))
                 assertTrue(session.rlva.isFolderLocked("CollarSet"))
+                assertTrue(
+                    "Expected session.rlvaRestrictions StateFlow to publish resolved detach:collarset lock, saw ${session.rlvaRestrictions.value}",
+                    session.rlvaRestrictions.value.any {
+                        it.objectId == collarSceneFullId && it.behaviour == "detach" && it.option == "collarset" && !it.isException
+                    },
+                )
 
                 // @detachme=force from the collar itself bypasses its own resolved lock
                 val selfDetachDecision = session.attachmentRlvaGate.canForceDetachSelf(
@@ -605,6 +618,10 @@ class RlvaUnifiedFolderIndexAndGuardTest {
                     g.chatMessagesWithChannel.any { it.first == 9102 }
                 }
                 assertTrue("Expected @detachthis=y to unlock #RLV/CollarSet", session.rlva.canDetachSharedFolder("CollarSet"))
+                assertTrue(
+                    "Expected session.rlvaRestrictions StateFlow to clear detach:collarset after @detachthis=y, saw ${session.rlvaRestrictions.value}",
+                    session.rlvaRestrictions.value.none { it.behaviour == "detach" && it.option == "collarset" },
+                )
             } finally {
                 session.logout()
                 scope.cancel()
@@ -1031,6 +1048,215 @@ class RlvaUnifiedFolderIndexAndGuardTest {
             } finally {
                 session.logout()
                 scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `applyResolvedThisFolderLock rejects stale effects across all clear paths and accepts fresh post-clear effects`() {
+        val rlva = RlvaEngine(enabled = true)
+        val objA = UUID.randomUUID()
+        val objB = UUID.randomUUID()
+
+        fun applyEffect(eff: RlvaEffect.SharedFolderThisLock, paths: List<String>): Boolean = rlva.applyResolvedThisFolderLock(
+            objectId = eff.sourceObjectId,
+            sourceBehaviour = eff.behaviour,
+            sourceOption = eff.option,
+            canonicalBehaviour = eff.canonicalBehaviour,
+            resolvedPaths = paths,
+            param = eff.param,
+            globalEpoch = eff.globalEpoch,
+            objectEpoch = eff.objectEpoch,
+            commandSeq = eff.commandSeq,
+        )
+
+        // 1. Unfiltered @clear invalidates prior in-flight lock effect, accepts fresh post-clear effect,
+        //    and also prevents a stale pre-clear =y from clearing the fresh post-clear lock.
+        val staleBeforeClear = rlva.processCommand(objA, "Collar", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        val staleReleaseBeforeClear = rlva.processCommand(objA, "Collar", "@detachthis=y").single() as RlvaEffect.SharedFolderThisLock
+        val _ = rlva.processCommand(objA, "Collar", "@clear")
+        assertFalse(applyEffect(staleBeforeClear, listOf("CollarSet")))
+        assertTrue(rlva.canDetachSharedFolder("CollarSet"))
+
+        val freshAfterClear = rlva.processCommand(objA, "Collar", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        assertTrue(freshAfterClear.objectEpoch > staleBeforeClear.objectEpoch)
+        assertTrue(applyEffect(freshAfterClear, listOf("CollarSet")))
+        assertFalse(rlva.canDetachSharedFolder("CollarSet"))
+        assertFalse("Stale pre-clear =y must not release a fresh post-clear lock", applyEffect(staleReleaseBeforeClear, listOf("CollarSet")))
+        assertFalse(rlva.canDetachSharedFolder("CollarSet"))
+        val _ = rlva.processCommand(objA, "Collar", "@clear")
+
+        // 2. Filtered @clear:<filter> rejects matching source spec or canonical key while accepting non-matching filters.
+        val effSourceMatched = rlva.processCommand(objA, "Collar", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        val effPathMatched = rlva.processCommand(objA, "Collar", "@attachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        val _ = rlva.processCommand(objA, "Collar", "@clear:detachthis")
+        val _ = rlva.processCommand(objA, "Collar", "@clear:collarset")
+        assertFalse(applyEffect(effSourceMatched, listOf("OtherSet")))
+        assertFalse(applyEffect(effPathMatched, listOf("CollarSet")))
+        // Same attachthis effect with a non-matching folder path is still allowed if not cleared.
+        assertTrue(applyEffect(effPathMatched, listOf("FreeSet")))
+        assertFalse(rlva.canAttachSharedFolder("FreeSet"))
+        // Fresh effect emitted after filtered clear is accepted even for CollarSet.
+        val freshAfterFiltered = rlva.processCommand(objA, "Collar", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        assertTrue(applyEffect(freshAfterFiltered, listOf("CollarSet")))
+        assertFalse(rlva.canDetachSharedFolder("CollarSet"))
+        val _ = rlva.processCommand(objA, "Collar", "@clear")
+
+        // 3. Bounded filtered clear history fails closed when overflow evicts records after an older effect.
+        val effBeforeOverflow = rlva.processCommand(objA, "Collar", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        repeat(RlvaEngine.MAX_FILTERED_CLEARS_PER_OBJECT + 5) { idx ->
+            val _ = rlva.processCommand(objA, "Collar", "@clear:unrelated_$idx")
+        }
+        assertFalse(applyEffect(effBeforeOverflow, listOf("CollarSet")))
+        val freshAfterOverflow = rlva.processCommand(objA, "Collar", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        assertTrue(applyEffect(freshAfterOverflow, listOf("CollarSet")))
+        assertFalse(rlva.canDetachSharedFolder("CollarSet"))
+
+        // 4. releaseObject invalidates in-flight effect.
+        val effBeforeRelease = rlva.processCommand(objA, "Collar", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        rlva.releaseObject(objA)
+        assertFalse(applyEffect(effBeforeRelease, listOf("CollarSet")))
+        assertTrue(rlva.canDetachSharedFolder("CollarSet"))
+
+        // 5. releaseObjects invalidates in-flight effect.
+        val effBeforeReleaseMany = rlva.processCommand(objA, "Collar", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        assertTrue(rlva.releaseObjects(listOf(objA)))
+        assertFalse(applyEffect(effBeforeReleaseMany, listOf("CollarSet")))
+        assertTrue(rlva.canDetachSharedFolder("CollarSet"))
+
+        // 6. retainObjects tracks blank-named issuer and invalidates its in-flight effect while preserving kept objects.
+        val blankNameIssuer = UUID.randomUUID()
+        val effBlankName = rlva.processCommand(blankNameIssuer, "", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        val effKept = rlva.processCommand(objB, "Kept", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        assertTrue(blankNameIssuer in rlva.trackedObjectIds())
+        assertTrue(rlva.retainObjects(setOf(objB)))
+        assertFalse("Second retainObjects with same keepIds should remove nothing", rlva.retainObjects(setOf(objB)))
+        assertFalse(applyEffect(effBlankName, listOf("BlankSet")))
+        assertTrue(rlva.canDetachSharedFolder("BlankSet"))
+        assertTrue(applyEffect(effKept, listOf("KeptSet")))
+        assertFalse(rlva.canDetachSharedFolder("KeptSet"))
+
+        // 7. clearAll increments global epoch and invalidates all prior effects; fresh post-clearAll effects succeed.
+        val effBeforeClearAll = rlva.processCommand(objB, "Kept", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        rlva.clearAll()
+        assertFalse(applyEffect(effBeforeClearAll, listOf("KeptSet")))
+        assertTrue(rlva.canDetachSharedFolder("KeptSet"))
+        val freshAfterClearAll = rlva.processCommand(objB, "Kept", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        assertTrue(freshAfterClearAll.globalEpoch > effBeforeClearAll.globalEpoch)
+        assertTrue(applyEffect(freshAfterClearAll, listOf("KeptSet")))
+        assertFalse(rlva.canDetachSharedFolder("KeptSet"))
+
+        // 8. Disabled engine rejects new lock writes.
+        val effWhileEnabled = rlva.processCommand(objA, "Collar", "@detachthis=n").single() as RlvaEffect.SharedFolderThisLock
+        rlva.enabled = false
+        assertFalse(applyEffect(effWhileEnabled, listOf("CollarSet")))
+    }
+
+    @Test
+    fun `session clearRlvaRestrictions and releaseRlvaObject invalidate in-flight detachthis hydration without zombie locks`() = runBlocking {
+        for (useGlobalClear in listOf(true, false)) {
+            val cofId = UUID(0, 812)
+            val rlvRootId = UUID(0, 813)
+            val collarFolderId = UUID(0, 814)
+            val collarItemId = UUID(1, 814)
+            val collarSceneFullId = UUID.randomUUID()
+
+            MockGrid().apply {
+                extraSkeletonFolders += listOf(
+                    MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                    MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                    MockGrid.MockInventoryFolderSpec(collarFolderId, rlvRootId, "CollarSet", typeDefault = -1),
+                )
+                extraFolderItems[collarFolderId] = listOf(
+                    MockGrid.MockInventoryItemSpec(
+                        id = collarItemId,
+                        parentId = collarFolderId,
+                        name = "Gold Collar",
+                        assetType = 6,
+                        invType = 6,
+                        assetId = UUID(2, 814),
+                    ),
+                )
+            }.start().use { grid ->
+                val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+                val hydrationStarted = CompletableDeferred<Unit>()
+                val allowHydrationResume = CompletableDeferred<Unit>()
+                var gateActive = false
+                val gatedHttp = object : Http by baseHttp {
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (gateActive && url.contains("/inv")) {
+                            val _ = hydrationStarted.complete(Unit)
+                            allowHydrationResume.await()
+                        }
+                        return baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+                val session = createTestViewerSession(gatedHttp, scope)
+                try {
+                    val login = LoginClient.login(
+                        baseHttp,
+                        LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-concurrency-test-$useGlobalClear"),
+                    )
+                    session.connect(login)
+                    session.setRlvaEnabled(true)
+
+                    val selfFullId = session.agentId
+                    session.scene.putForTest(SimObject(localId = 100L, fullId = selfFullId, parentId = 0L))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 101L,
+                            fullId = collarSceneFullId,
+                            parentId = 100L,
+                            attachItemId = collarItemId,
+                            attachmentPoint = WornAttachmentTracker.pointIdForName("neck")!!,
+                        ),
+                    )
+
+                    gateActive = true
+                    val lockEffects = session.rlva.processCommand(collarSceneFullId, "Gold Collar", "@detachthis=n")
+                    val barrierChannel = if (useGlobalClear) 9201 else 9202
+                    session.dispatchRlvaEffects(lockEffects + RlvaEffect.QueryOutfit(channel = barrierChannel))
+
+                    // Wait until #RLV / COF HTTP hydration is suspended in flight.
+                    withTimeout(5_000L) {
+                        hydrationStarted.await()
+                    }
+
+                    // Trigger clear or object release while folder resolution is suspended.
+                    if (useGlobalClear) {
+                        session.clearRlvaRestrictionsImpl()
+                    } else {
+                        session.releaseRlvaObjectImpl(collarSceneFullId)
+                    }
+
+                    // Resume hydration and wait for the shared effects channel barrier to finish.
+                    gateActive = false
+                    val _ = allowHydrationResume.complete(Unit)
+                    grid.awaitCondition(timeoutMs = 5_000L, what = "RLVa shared effects barrier after resume (globalClear=$useGlobalClear)") { g ->
+                        g.chatMessagesWithChannel.any { it.first == barrierChannel }
+                    }
+
+                    assertTrue(
+                        "Expected no zombie locks in session.rlvaRestrictions (globalClear=$useGlobalClear), saw ${session.rlvaRestrictions.value}",
+                        session.rlvaRestrictions.value.isEmpty(),
+                    )
+                    assertTrue(
+                        "Expected #RLV/CollarSet to remain unlocked (globalClear=$useGlobalClear)",
+                        session.rlva.canDetachSharedFolder("CollarSet"),
+                    )
+                } finally {
+                    val _ = allowHydrationResume.complete(Unit)
+                    session.logout()
+                    scope.cancel()
+                }
             }
         }
     }

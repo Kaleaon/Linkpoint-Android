@@ -25,16 +25,83 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.bevelThicknessFor
+import kotlin.math.abs
 
 private const val KEYBOARD_STEP_DP = 16
 private const val KEYBOARD_FAST_STEP_DP = 48
 internal const val FLOATER_TITLE_MIN_RESERVATION_DP = 64
 internal const val FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP = 112
+internal val MAC_AQUA_ORB_DIAMETER: Dp = 12.dp
+internal val MAC_AQUA_ORB_GAP: Dp = 8.dp
+
+/**
+ * Typed non-color symbol glyphs rendered inside [MacAquaTrafficLightOrbButton] on hover, press,
+ * keyboard focus, high-contrast mode, or unfocused floater state.
+ */
+internal enum class MacAquaTrafficLightGlyph {
+    CLOSE,
+    MINIMISE,
+    SHADE_COLLAPSE,
+    SHADE_EXPAND,
+}
+
+/**
+ * Computes the visual width of a compact Mac Aqua traffic-light orb cluster with [orbCount]
+ * `12.dp` orbs separated by uniform `8.dp` inter-orb gaps and no leading void.
+ */
+internal fun resolveMacAquaTrafficLightClusterWidth(orbCount: Int): Dp {
+    if (orbCount <= 0) return 0.dp
+    return (MAC_AQUA_ORB_DIAMETER * orbCount) + (MAC_AQUA_ORB_GAP * (orbCount - 1))
+}
+
+/**
+ * Partitions horizontal touch/pointer coordinates across [slotCount] Mac Aqua traffic-light orbs
+ * cleanly at orb midpoints so overlapping `48.dp` touch targets always activate the nearest orb.
+ */
+internal fun resolveMacAquaTrafficLightSlotIndex(
+    xPx: Float,
+    slotCount: Int,
+    orbDiameterPx: Float,
+    orbGapPx: Float,
+    layoutWidthPx: Float,
+    isRtl: Boolean = false,
+): Int {
+    if (slotCount <= 1) return 0
+    val effectiveX = if (isRtl) layoutWidthPx - xPx else xPx
+    val pitchPx = orbDiameterPx + orbGapPx
+    var bestIndex = 0
+    var bestDistance = Float.POSITIVE_INFINITY
+    for (index in 0 until slotCount) {
+        val centerPx = (index * pitchPx) + (orbDiameterPx * 0.5f)
+        val distance = abs(effectiveX - centerPx)
+        if (distance < bestDistance) {
+            bestDistance = distance
+            bestIndex = index
+        }
+    }
+    return bestIndex
+}
+
+/**
+ * Calibrates the Mac Aqua traffic-light glyph stroke color against the effective orb fill
+ * [dotColor] so glyphs meet [MacAquaAccessibilityPolicy.chromeFloor] across standard,
+ * reduced-effects, and high-contrast modes.
+ */
+internal fun resolveMacAquaTrafficLightGlyphColor(
+    dotColor: Color,
+    preferred: Color,
+    policy: MacAquaAccessibilityPolicy,
+): Color = ColorContrast.ensureMinContrast(
+    fg = preferred,
+    bg = dotColor.copy(alpha = 1f),
+    minRatio = policy.chromeFloor,
+)
 
 /**
  * Resolves the uniform frame inset needed so sharp-bevel floater children (titlebar and body)
@@ -88,8 +155,13 @@ internal fun shouldCollapseFloaterCaptionActions(
     extraActionWidth: Dp = 0.dp,
     measuredElbowBadgeWidth: Dp? = null,
 ): Boolean {
-    val inlineButtonCount = 2 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
-    val buttonsWidth = minTouchTarget * inlineButtonCount
+    val buttonsWidth = if (useTrafficLightControls) {
+        val trafficLightCount = 1 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
+        resolveMacAquaTrafficLightClusterWidth(trafficLightCount) + minTouchTarget
+    } else {
+        val inlineButtonCount = 2 + (if (canMinimise) 1 else 0) + (if (canClose) 1 else 0)
+        minTouchTarget * inlineButtonCount
+    }
     val elbowSeparatorWidth = if (
         chrome.elbowBadge.visible &&
         chrome.elbowBadge.separatorColor != Color.Unspecified &&
@@ -172,7 +244,6 @@ internal fun handleFloaterKeyEvent(
     if (!isCaptured) return false
     val step = if (event.isAltPressed) KEYBOARD_FAST_STEP_DP else KEYBOARD_STEP_DP
     val isResize = resizeOnly || event.isShiftPressed
-    val isHeightResize = isResize && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)
     val next = when (event.key) {
         Key.DirectionLeft -> if (isResize) rect.copy(widthDp = rect.widthDp - step) else rect.copy(xDp = rect.xDp - step)
         Key.DirectionRight -> if (isResize) rect.copy(widthDp = rect.widthDp + step) else rect.copy(xDp = rect.xDp + step)
@@ -183,7 +254,7 @@ internal fun handleFloaterKeyEvent(
     val clamped = LayoutPackStateController.enforceFloaterRect(
         rect = next,
         viewport = viewport,
-        shaded = shaded && !isHeightResize,
+        shaded = shaded,
         headerHeightDp = headerHeightDp,
     )
     if (clamped != rect) {

@@ -11,13 +11,20 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.NotificationDeepLink
+import app.linkpoint.viewer.NotificationDestination
+import app.linkpoint.viewer.NotificationPrivacyPolicy
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
@@ -27,6 +34,7 @@ interface ScheduledNoticeSessionAdapter {
     val accountScope: String
     val isConnected: Boolean
     val rlvaBlocksShare: Boolean
+    val inventoryState: InventoryState
     fun findInventoryItem(itemId: UUID): InventoryItem?
     fun sendGroupNotice(
         groupId: UUID,
@@ -39,13 +47,18 @@ interface ScheduledNoticeSessionAdapter {
 /** Adapter backed by a live [ViewerHost] without storing credentials or initiating background logins. */
 class ViewerHostScheduledNoticeAdapter(
     private val host: ViewerHost,
-    override val accountScope: String,
 ) : ScheduledNoticeSessionAdapter {
+    override val accountScope: String
+        get() = ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
+
     override val isConnected: Boolean
         get() = host.session.state.value == ConnectionState.CONNECTED
 
     override val rlvaBlocksShare: Boolean
         get() = host.rlvaEnabled.value && !host.session.rlva.canShare()
+
+    override val inventoryState: InventoryState
+        get() = host.session.inventory.value
 
     override fun findInventoryItem(itemId: UUID): InventoryItem? = host.session.inventory.value.findItem(itemId)
 
@@ -86,12 +99,22 @@ object ScheduledGroupNoticeCoordinator {
     internal const val EXTRA_SCHEDULED_NOTICE_ID = "scheduled_notice_id"
 
     private val storeLock = Any()
+    private val hostLock = Any()
 
     @Volatile
-    private var cachedStore: GroupNoticeComposerStore? = null
+    private var testStoreOverride: GroupNoticeComposerStore? = null
+
+    @Volatile
+    private var cachedFallbackStore: GroupNoticeComposerStore? = null
+
+    @Volatile
+    private var registeredHost: ViewerHost? = null
 
     @Volatile
     internal var activeSessionProvider: (() -> ScheduledNoticeSessionAdapter?)? = null
+
+    @Volatile
+    internal var hostAdapterFactory: (ViewerHost) -> ScheduledNoticeSessionAdapter = ::ViewerHostScheduledNoticeAdapter
 
     @Volatile
     internal var notificationPoster: (Context, ScheduledGroupNotice) -> Boolean = ::postOfflineReminderNotification
@@ -103,30 +126,61 @@ object ScheduledGroupNoticeCoordinator {
     internal var workCanceller: (Context, String) -> Unit = ::cancelWorkManagerJob
 
     fun store(context: Context): GroupNoticeComposerStore {
-        cachedStore?.let { return it }
+        testStoreOverride?.let { return it }
+        registeredHost?.groupNoticeComposerStore?.let { return it }
+        ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return it }
+        cachedFallbackStore?.let { return it }
         return synchronized(storeLock) {
-            cachedStore ?: GroupNoticeComposerStore(
+            testStoreOverride?.let { return@synchronized it }
+            registeredHost?.groupNoticeComposerStore?.let { return@synchronized it }
+            ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return@synchronized it }
+            cachedFallbackStore ?: GroupNoticeComposerStore(
                 rootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
-            ).also { cachedStore = it }
+            ).also { cachedFallbackStore = it }
         }
     }
 
     internal fun resetForTesting(storeOverride: GroupNoticeComposerStore? = null) {
         synchronized(storeLock) {
-            cachedStore = storeOverride
+            testStoreOverride = storeOverride
+            cachedFallbackStore = null
         }
-        activeSessionProvider = null
+        synchronized(hostLock) {
+            registeredHost = null
+            activeSessionProvider = null
+        }
+        hostAdapterFactory = ::ViewerHostScheduledNoticeAdapter
         notificationPoster = ::postOfflineReminderNotification
         workEnqueuer = ::enqueueWorkManagerJob
         workCanceller = ::cancelWorkManagerJob
     }
 
-    fun registerActiveHost(host: ViewerHost, accountScope: String) {
-        activeSessionProvider = { ViewerHostScheduledNoticeAdapter(host, accountScope) }
+    fun registerActiveHost(host: ViewerHost) {
+        synchronized(hostLock) {
+            registeredHost = host
+            activeSessionProvider = { hostAdapterFactory(host) }
+        }
+    }
+
+    fun unregisterActiveHost(host: ViewerHost) {
+        synchronized(hostLock) {
+            if (registeredHost === host) {
+                registeredHost = null
+                activeSessionProvider = null
+            }
+        }
+    }
+
+    fun clearActiveHost() {
+        synchronized(hostLock) {
+            registeredHost = null
+            activeSessionProvider = null
+        }
     }
 
     fun resolveAccountScope(host: ViewerHost): String = host.activeAccountKey()
-        .takeIf { it.isNotBlank() }
+        .trim()
+        .takeIf { it.isNotEmpty() }
         ?: GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE
 
     /**
@@ -196,18 +250,22 @@ object ScheduledGroupNoticeCoordinator {
         }
         if (dueNotices.isEmpty()) return ScheduledNoticeDispatchReport()
 
-        val activeSession = sessionOverride ?: activeSessionProvider?.invoke()
+        val activeSession = sessionOverride ?: when (val provider = activeSessionProvider) {
+            null -> ViewerHostBridge.hostOrNull(context)?.let(hostAdapterFactory)
+            else -> provider()
+        }
         var sentCount = 0
         var queuedOfflineCount = 0
         var failedCount = 0
 
         for (notice in dueNotices) {
+            val activeScope = activeSession?.accountScope?.trim().orEmpty()
+            val activeScopeValid = activeScope.isNotEmpty() &&
+                activeScope != GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE
             val sessionMatches = activeSession != null &&
                 activeSession.isConnected &&
-                (
-                    activeSession.accountScope == notice.accountScope ||
-                        notice.accountScope == GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE
-                    )
+                activeScopeValid &&
+                activeScope == notice.accountScope.trim()
             if (sessionMatches) {
                 val result = dispatchWithSession(noticeStore, notice, activeSession, nowMs)
                 if (result.isSuccess) {
@@ -266,11 +324,12 @@ object ScheduledGroupNoticeCoordinator {
                 ?: return failNotice(noticeStore, notice, "Invalid attachment ID")
             val found = session.findInventoryItem(itemUuid)
                 ?: return failNotice(noticeStore, notice, "Attached inventory item is no longer available")
-            if (found.isLink) {
-                return failNotice(noticeStore, notice, "Inventory links cannot be attached to a group notice")
-            }
-            if (!found.canOwnerCopy || !found.canOwnerTransfer) {
-                return failNotice(noticeStore, notice, "Group notice attachments must have Copy and Transfer permissions")
+            InventoryActionLogic.groupNoticeAttachmentValidationError(
+                state = session.inventoryState,
+                item = found,
+                rlvaAllowsShare = !session.rlvaBlocksShare,
+            )?.let { validationError ->
+                return failNotice(noticeStore, notice, validationError)
             }
             found
         }
@@ -327,6 +386,47 @@ object ScheduledGroupNoticeCoordinator {
 
     internal fun notificationIdFor(noticeId: String): Int = NOTIFICATION_ID_BASE + (noticeId.hashCode() and NOTIFICATION_ID_MASK)
 
+    internal fun resolveOfflineReminderPrivacyPolicy(context: Context): NotificationPrivacyPolicy {
+        ViewerHostBridge.hostOrNull(context)?.let { host ->
+            return host.currentNotificationPrivacyPolicy()
+        }
+        val persistedPrivacyShield = runCatching {
+            context.applicationContext
+                .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(Prefs.KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
+        }.getOrDefault(false)
+        return PrivacyShieldPolicy.resolveNotificationPrivacy(
+            privacyShieldActive = persistedPrivacyShield,
+            canShowNames = true,
+            canShowLocation = true,
+        )
+    }
+
+    internal fun buildOfflineReminderLaunchIntent(
+        context: Context,
+        notice: ScheduledGroupNotice,
+        shouldRedact: Boolean,
+    ): Intent {
+        val groupUuid = runCatching { UUID.fromString(notice.groupId) }.getOrNull()
+        return ViewerHostBridge.mainActivityIntent(context).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
+            if (groupUuid != null) {
+                val _ = NotificationDeepLink(
+                    destination = NotificationDestination.GROUP_CHAT,
+                    targetId = groupUuid,
+                    displayName = if (shouldRedact) null else notice.groupName.trim().takeIf { it.isNotEmpty() },
+                    showNotices = true,
+                ).applyToIntent(this)
+            }
+            putExtra(EXTRA_SCHEDULED_NOTICE_GROUP_ID, notice.groupId)
+            putExtra(EXTRA_SCHEDULED_NOTICE_ID, notice.id)
+        }
+    }
+
     private fun postOfflineReminderNotification(
         context: Context,
         notice: ScheduledGroupNotice,
@@ -340,15 +440,13 @@ object ScheduledGroupNoticeCoordinator {
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
         val channelId = EventReminderNotification.ensureChannel(context)
-        val launchIntent = ViewerHostBridge.mainActivityIntent(context).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
-            )
-            putExtra(EXTRA_SCHEDULED_NOTICE_GROUP_ID, notice.groupId)
-            putExtra(EXTRA_SCHEDULED_NOTICE_ID, notice.id)
-        }
+        val privacyPolicy = resolveOfflineReminderPrivacyPolicy(context)
+        val shouldRedact = privacyPolicy.hideNames
+        val launchIntent = buildOfflineReminderLaunchIntent(
+            context = context,
+            notice = notice,
+            shouldRedact = shouldRedact,
+        )
         val requestCode = REQUEST_CODE_BASE + (notice.id.hashCode() and NOTIFICATION_ID_MASK)
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -356,17 +454,30 @@ object ScheduledGroupNoticeCoordinator {
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val groupLabel = notice.groupName.ifBlank { context.getString(R.string.cmd_palette_shortcut_open_groups_title) }
-        val title = context.getString(R.string.group_scheduled_notice_reminder_title, groupLabel)
-        val body = context.getString(R.string.group_scheduled_notice_reminder_body, notice.subject)
-        val notification = NotificationCompat.Builder(context, channelId)
+        val title = if (shouldRedact) {
+            context.getString(R.string.privacy_shield_redacted_notification_title)
+        } else {
+            val groupLabel = notice.groupName.ifBlank { context.getString(R.string.cmd_palette_shortcut_open_groups_title) }
+            context.getString(R.string.group_scheduled_notice_reminder_title, groupLabel)
+        }
+        val body = if (shouldRedact) {
+            context.getString(R.string.privacy_shield_redacted_notification_body)
+        } else {
+            context.getString(R.string.group_scheduled_notice_reminder_body, notice.subject)
+        }
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
-            .build()
+        PrivacyShieldPolicy.resolveNotificationVisibility(
+            shouldRedact = privacyPolicy.requiresPrivateVisibility,
+        )?.let { visibility ->
+            val _ = builder.setVisibility(visibility)
+        }
+        val notification = builder.build()
         nm.notify(notificationIdFor(notice.id), notification)
         return true
     }

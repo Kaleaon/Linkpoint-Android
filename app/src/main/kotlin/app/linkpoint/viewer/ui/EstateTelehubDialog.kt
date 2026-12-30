@@ -181,7 +181,6 @@ internal fun EstateTelehubDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus(mergeDescendants = false)
@@ -288,7 +287,6 @@ internal fun EstateTelehubDialog(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -415,7 +413,6 @@ internal fun EstateTelehubDialog(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("estate_telehub_spawnpoints_card"),

@@ -122,6 +122,7 @@ internal fun InventoryScreenModalsHost(
     onMoveTargetToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
     onCopyItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
     onPasteLinkItemToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
+    effectiveActiveSmartCollectionId: String? = null,
     onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
     onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
 ) {
@@ -285,6 +286,7 @@ internal fun InventoryScreenModalsHost(
             onMoveTargetToOtherPane = onMoveTargetToOtherPane,
             onCopyItemToOtherPane = onCopyItemToOtherPane,
             onPasteLinkItemToOtherPane = onPasteLinkItemToOtherPane,
+            effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
             onToggleSmartCollection = onToggleSmartCollection,
             onManageSmartCollection = onManageSmartCollection,
         )
@@ -293,7 +295,6 @@ internal fun InventoryScreenModalsHost(
             ctx = ctx,
             uiState = uiState,
             filterState = filterState,
-            uiScope = uiScope,
         )
         linkManagerRequest?.let { req ->
             InventoryLinkManagerSheet(
@@ -947,8 +948,6 @@ private fun InventoryOrganizeDialogsHost(
                                 }
                                 pruneOrphanedInventoryTagsAsync(
                                     host = host,
-                                    uiState = uiState,
-                                    uiScope = uiScope,
                                     removedIds = removedTagIds,
                                 )
                             }
@@ -1026,8 +1025,6 @@ private fun InventoryOrganizeDialogsHost(
                                 )
                                 pruneOrphanedInventoryTagsAsync(
                                     host = host,
-                                    uiState = uiState,
-                                    uiScope = uiScope,
                                     removedIds = removedTagIds,
                                 )
                             }
@@ -1119,8 +1116,6 @@ private fun InventoryOrganizeDialogsHost(
                                 )
                                 pruneOrphanedInventoryTagsAsync(
                                     host = host,
-                                    uiState = uiState,
-                                    uiScope = uiScope,
                                     removedIds = removedTagIds,
                                 )
                             }

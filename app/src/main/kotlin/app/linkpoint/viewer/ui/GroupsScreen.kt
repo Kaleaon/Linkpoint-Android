@@ -42,6 +42,7 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
@@ -71,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -601,9 +603,7 @@ internal fun GroupMemberCard(
         if (isProtected) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 64.dp)
@@ -637,7 +637,7 @@ internal fun GroupMemberCard(
                         Text(
                             text = displayName,
                             style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface.copy(alpha = 0.8f),
+                            color = LocalLinkpoint.current.mutedOnSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -658,11 +658,23 @@ internal fun GroupMemberCard(
             }
             return
         }
+        val selectionInteractionSource = remember { MutableInteractionSource() }
+        val cardShape = LocalLinkpointLook.current.cardShape
         ThemedCard(
-            onClick = { onToggleSelect?.invoke() },
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 64.dp)
+                .themedInteractiveState(
+                    interactionSource = selectionInteractionSource,
+                    shape = cardShape,
+                )
+                .audioToggleable(
+                    value = isSelected,
+                    interactionSource = selectionInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Checkbox,
+                    onValueChange = { onToggleSelect?.invoke() },
+                )
                 .testTag("group_member_card_$agentId"),
         ) {
             Row(
@@ -672,10 +684,8 @@ internal fun GroupMemberCard(
             ) {
                 ThemedCheckbox(
                     checked = isSelected,
-                    onCheckedChange = { onToggleSelect?.invoke() },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("group_member_checkbox_$agentId"),
+                    onCheckedChange = null,
+                    modifier = Modifier.testTag("group_member_checkbox_$agentId"),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -854,8 +864,11 @@ internal fun PostGroupNoticeDialog(
     }
     val isConnected = connectionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val accountScope = remember(host) { ScheduledGroupNoticeCoordinator.resolveAccountScope(host) }
-    val composerStore = remember(ctx) { ScheduledGroupNoticeCoordinator.store(ctx) }
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val accountScope = remember(host, activeGridCacheKey, connectionState) {
+        ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
+    }
+    val composerStore = remember(host) { host.groupNoticeComposerStore }
     val storeRevision by composerStore.revision.collectAsStateWithLifecycle()
     val initialDraft = remember(group.id, accountScope) {
         composerStore.loadDraft(accountScope, group.id)
@@ -1624,9 +1637,9 @@ internal fun InviteGroupMemberDialog(
                         val candidateInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+                            borderColor = if (isSelected) cs.primary else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -31,6 +30,7 @@ import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.linkpointHeading
 
 @Composable
 internal fun TeleportRallyDetailContent(
@@ -81,7 +81,9 @@ internal fun TeleportRallyDetailContent(
                     text = heading,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .linkpointHeading(),
                 )
                 ThemedIconButton(
                     onClick = {
@@ -93,7 +95,7 @@ internal fun TeleportRallyDetailContent(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.social_rally_action_dismiss),
+                        contentDescription = stringResource(R.string.social_rally_action_close_details),
                     )
                 }
             }
@@ -170,6 +172,7 @@ internal fun TeleportRallyDetailContent(
                         color = rallyStatusTint(status),
                         modifier = Modifier
                             .padding(top = density.microSpacing)
+                            .linkpointHeading()
                             .testTag("teleport_rally_group_${status.name.lowercase()}"),
                     )
                 }

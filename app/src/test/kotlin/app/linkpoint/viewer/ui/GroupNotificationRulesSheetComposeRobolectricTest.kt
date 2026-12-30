@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.GroupNotificationDeliveryMode
 import app.linkpoint.viewer.data.GroupNotificationRule
 import app.linkpoint.viewer.data.GroupSilenceDuration
@@ -26,6 +29,8 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class GroupNotificationRulesSheetComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -120,5 +125,47 @@ class GroupNotificationRulesSheetComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(GroupSilenceDuration.FIFTEEN_MINUTES, snoozeDuration)
+    }
+
+    @Test
+    fun quietHoursRangeButtonAndDayChipsRespectDisabledStateWhenQuietHoursOff() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                GroupNotificationRulesSheetContent(
+                    groupName = "SL Builders Guild",
+                    initialRule = GroupNotificationRule(quietHours = null),
+                    activeSilenceRule = null,
+                    onSaveRule = {},
+                    onQuickSnooze = {},
+                    onUnmute = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // When quiet hours are disabled, the range button and all day chips report disabled semantics.
+        val _ = composeRule.onNodeWithTag("group_notif_quiet_hours_range_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        for (day in 1..7) {
+            val _ = composeRule.onNodeWithTag("group_notif_quiet_day_$day")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+        }
+
+        // Enabling quiet hours enables both the range button and the day chips.
+        val _ = composeRule.onNodeWithTag("group_notif_quiet_hours_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("group_notif_quiet_hours_range_button")
+            .performScrollTo()
+            .assertIsEnabled()
+        for (day in 1..7) {
+            val _ = composeRule.onNodeWithTag("group_notif_quiet_day_$day")
+                .performScrollTo()
+                .assertIsEnabled()
+        }
     }
 }

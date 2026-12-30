@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupProfile
@@ -44,6 +45,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ContactsScreenComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

@@ -605,6 +605,7 @@ class BackgroundNotificationManager constructor(
      */
     fun cancelPrimaryBackgroundNotifications(clearPendingReplies: Boolean = true) {
         foregroundCleanup.cancel()
+        clearAllPendingGroupDigests()
         val idsToCancel = store.clearConversationsExcludingPrefix(COMPANION_KEY_PREFIX)
             .filter {
                 it != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID &&
@@ -630,6 +631,7 @@ class BackgroundNotificationManager constructor(
     /** Called on logout, disconnect, or account switch. Never cancels [ViewerService] ID `1`. */
     fun cancelAllBackgroundNotifications(clearPendingReplies: Boolean = true) {
         foregroundCleanup.cancel()
+        clearAllPendingGroupDigests()
         val idsToCancel = store.clearAll()
             .filter { it != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID }
         synchronized(seenWorldAlertKeys) {
@@ -731,10 +733,22 @@ class BackgroundNotificationManager constructor(
     }
 
     internal fun flushPendingGroupDigest(groupId: UUID, nowMs: Long = clock()) {
-        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) {
-            if (appInForeground.value) {
+        when (sessionStateFlow.value) {
+            ConnectionState.DISCONNECTED,
+            ConnectionState.LOGGING_OUT,
+            -> {
                 clearPendingGroupDigest(groupId)
+                return
             }
+
+            ConnectionState.CONNECTING,
+            ConnectionState.RECONNECTING,
+            -> return
+
+            ConnectionState.CONNECTED -> Unit
+        }
+        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) {
+            clearPendingGroupDigest(groupId)
             return
         }
         val rule = groupNotificationRuleProvider(groupId)
@@ -1270,7 +1284,13 @@ class BackgroundNotificationManager constructor(
             offer: PendingOffer,
             strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
             canShowNames: Boolean = true,
-        ): String = formatBackgroundOfferLine(offer = offer, strings = strings, canShowNames = canShowNames)
+            canShowLocation: Boolean = true,
+        ): String = formatBackgroundOfferLine(
+            offer = offer,
+            strings = strings,
+            canShowNames = canShowNames,
+            canShowLocation = canShowLocation,
+        )
 
         fun formatPaymentNoticeLine(
             notice: PaymentNotice,
@@ -1312,16 +1332,17 @@ class BackgroundNotificationManager constructor(
         fun formatNotificationRecordLine(
             record: NotificationRecord,
             strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
-        ): String {
-            val title = record.title.trim()
-            val body = record.body.trim().replace('\n', ' ')
-            return when {
-                title.isNotEmpty() && body.isNotEmpty() -> "$title: $body"
-                title.isNotEmpty() -> title
-                body.isNotEmpty() -> body
-                else -> strings.worldAlertFallback
-            }
-        }
+            canShowNames: Boolean = true,
+            canShowLocation: Boolean = true,
+        ): String = PrivacyShieldPolicy.formatNotificationRecordLine(
+            record = record,
+            hideNames = !canShowNames,
+            hideLocation = !canShowLocation,
+            anonymousResidentLabel = strings.fallbackResident,
+            worldAlertFallback = strings.worldAlertFallback,
+            lureFallback = strings.offerLureFallback,
+            teleportRequestFallback = strings.offerTeleportRequestFallback,
+        )
 
         fun formatScriptTeleportRequestLine(
             request: app.linkpoint.core.model.ScriptTeleportRequestEvent,

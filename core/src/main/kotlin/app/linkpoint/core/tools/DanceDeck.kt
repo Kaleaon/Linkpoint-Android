@@ -204,6 +204,17 @@ class DanceDeckController {
         return DanceTransition(state = state, animationUpdates = updates, switchedDance = updates.isNotEmpty())
     }
 
+    /**
+     * Deterministically resets the Dance Deck to its empty default state, clearing the queue,
+     * playback flags, active animation fields, bar interval, and beat counters.
+     */
+    fun reset(): DanceTransition {
+        val updates = mutableListOf<Pair<UUID, Boolean>>()
+        state.activePlayingAssetId?.let { updates += it to false }
+        state = DanceDeckState()
+        return DanceTransition(state = state, animationUpdates = updates, switchedDance = updates.isNotEmpty())
+    }
+
     fun selectDanceNow(assetId: UUID): DanceTransition {
         val idx = state.queue.indexOfFirst { it.assetId == assetId }
         if (idx < 0) return DanceTransition(state = state)

@@ -14,12 +14,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,11 +64,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.resolveTintedSurfaceText
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -98,9 +94,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
-import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.Locale
@@ -169,122 +163,6 @@ internal fun ContactSetBadge(set: ContactSet, modifier: Modifier = Modifier) {
             Box(Modifier.size(7.dp).clip(look.swatchShape).background(swatch))
         },
     )
-}
-
-/**
- * Horizontal Contact Sets filter bar shown in [FriendsScreen].
- */
-@Composable
-internal fun ContactSetFilterBar(
-    sets: List<ContactSet>,
-    selectedSetId: String?,
-    friends: List<Friend>,
-    onSelectSet: (String?) -> Unit,
-    onOpenManager: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val friendKeys = remember(friends) {
-        friends.mapNotNull { ContactSets.normalizeUuid(it.id) }.toHashSet()
-    }
-    LazyRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("contact_sets_filter_bar"),
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item(key = "all") {
-            ThemedChip(
-                label = stringResource(R.string.social_contact_sets_all),
-                checked = selectedSetId == null,
-                onClick = { onSelectSet(null) },
-                modifier = Modifier.testTag("contact_sets_filter_all"),
-            )
-        }
-        items(sets, key = { it.id }) { set ->
-            val memberCount = remember(set.memberIds, friendKeys) {
-                if (friendKeys.isEmpty()) set.memberIds.size else set.memberIds.count { it in friendKeys }
-            }
-            val selected = selectedSetId == set.id
-            val swatch = Color(set.colorArgb)
-            val chipColors = if (selected) {
-                cs.resolveTintedSurfaceText(
-                    look = look,
-                    tintColor = swatch,
-                    tintAlpha = 0.24f,
-                    preferredContentColor = cs.onSurface,
-                    preferredSecondaryContentColor = cs.onSurfaceVariant,
-                    preferredBorderColor = swatch,
-                    highContrast = highContrast,
-                )
-            } else {
-                null
-            }
-            val performUiAudio = rememberUiAudioPerformer()
-            ThemedSurface(
-                onClick = {
-                    performUiAudio(UiInteractionSound.SELECTION_TICK)
-                    onSelectSet(if (selected) null else set.id)
-                },
-                shape = look.badgeShape,
-                containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
-                border = look.borderStroke(
-                    color = chipColors?.borderColor ?: cs.outlineVariant,
-                    width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
-                ),
-                playInteractionSound = false,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(look.badgeShape)
-                    .semantics {
-                        role = Role.Button
-                        this.selected = selected
-                    }
-                    .testTag("contact_sets_filter_${set.id}"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(look.swatchShape)
-                            .background(swatch),
-                    )
-                    Text(
-                        text = "${set.name} ($memberCount)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = chipColors?.contentColor ?: cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!set.notifyPresence) {
-                        Icon(
-                            imageVector = LinkpointIcons.Comms.NotificationsMuted,
-                            contentDescription = stringResource(R.string.social_contact_sets_alerts_muted),
-                            tint = chipColors?.secondaryContentColor ?: cs.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
-        }
-        item(key = "manage") {
-            ThemedChip(
-                label = stringResource(R.string.social_contact_sets_manage),
-                icon = LinkpointIcons.System.Sliders,
-                onClick = onOpenManager,
-                modifier = Modifier.testTag("contact_sets_manage_button"),
-            )
-        }
-    }
 }
 
 /**
@@ -377,109 +255,6 @@ internal fun ContactSetBatchActionBar(
     }
 }
 
-/**
- * Confirmation prompt before sending rate-limited batch teleport offers to online friends,
- * with an opt-in (default OFF) offline SLURL IM fallback toggle for skipped offline members.
- */
-@Composable
-internal fun BatchTeleportConfirmDialog(
-    setName: String,
-    recipients: List<Friend>,
-    resolveDisplayName: (Friend) -> String,
-    onConfirm: (message: String, sendOfflineSlurl: Boolean) -> Unit,
-    onDismiss: () -> Unit,
-    offlineRecipients: List<Friend> = emptyList(),
-    hostSlurl: String = "",
-) {
-    val defaultMessage = stringResource(R.string.social_teleport_default_offer_message)
-    var message by remember(setName, defaultMessage) { mutableStateOf(defaultMessage) }
-    var sendOfflineSlurl by remember(setName, offlineRecipients) { mutableStateOf(false) }
-    val previewNames = remember(recipients) {
-        val shown = recipients.take(5).map { resolveDisplayName(it) }
-        val extra = recipients.size - shown.size
-        if (extra > 0) "${shown.joinToString(", ")} +$extra" else shown.joinToString(", ")
-    }
-    val canOfferOfflineSlurl = offlineRecipients.isNotEmpty() && hostSlurl.isNotBlank()
-    val canConfirm = recipients.isNotEmpty() || (sendOfflineSlurl && canOfferOfflineSlurl)
-    ThemedDialog(
-        title = stringResource(R.string.social_contact_sets_teleport_confirm_title, setName),
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            ThemedButton(
-                onClick = { onConfirm(message, sendOfflineSlurl && canOfferOfflineSlurl) },
-                enabled = canConfirm,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("contact_set_batch_tp_confirm_btn"),
-            ) {
-                Text(stringResource(R.string.social_contact_sets_teleport_send))
-            }
-        },
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.social_info_cancel))
-            }
-        },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-            if (recipients.isNotEmpty()) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.social_contact_sets_teleport_confirm_body,
-                        recipients.size,
-                        recipients.size,
-                        setName,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            } else if (offlineRecipients.isNotEmpty()) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.social_batch_teleport_offline_only_body,
-                        offlineRecipients.size,
-                        offlineRecipients.size,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            if (previewNames.isNotBlank()) {
-                Text(
-                    text = previewNames,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            ThemedTextField(
-                value = message,
-                onValueChange = { message = truncateUtf8Bytes(it, 254) },
-                label = { Text(stringResource(R.string.social_contact_sets_teleport_message_label)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("contact_set_batch_tp_message_input"),
-            )
-            if (offlineRecipients.isNotEmpty()) {
-                ThemedSwitchRow(
-                    title = pluralStringResource(
-                        R.plurals.social_batch_teleport_offline_skipped_toggle,
-                        offlineRecipients.size,
-                        offlineRecipients.size,
-                    ),
-                    summary = stringResource(R.string.social_batch_teleport_offline_slurl_hint),
-                    checked = sendOfflineSlurl,
-                    enabled = canOfferOfflineSlurl,
-                    onCheckedChange = { sendOfflineSlurl = it },
-                    modifier = Modifier.testTag("contact_set_batch_tp_offline_slurl_toggle"),
-                )
-            }
-        }
-    }
-}
-
 internal enum class TeleportMessageMode(
     val defaultMessage: String,
     @StringRes val defaultMessageRes: Int,
@@ -521,137 +296,6 @@ internal fun truncateTeleportMessageUtf8(
         index += Character.charCount(cp)
     }
     return if (index == text.length) text else text.substring(0, index)
-}
-
-/**
- * Shared prompt dialog for single-target teleport offers and requests, allowing the resident
- * to customize the outgoing message (truncated to 254 UTF-8 bytes) and optionally adjust
- * incoming friend teleport policies inline.
- */
-@Composable
-internal fun TeleportMessageDialog(
-    recipientName: String,
-    mode: TeleportMessageMode,
-    onConfirm: (message: String) -> Unit,
-    onDismiss: () -> Unit,
-    isFriend: Boolean = false,
-    autoAcceptFriendTp: Boolean? = null,
-    onAutoAcceptFriendTpChange: ((Boolean) -> Unit)? = null,
-    busyExemptFriendsFromTpDecline: Boolean? = null,
-    onBusyExemptFriendsFromTpDeclineChange: ((Boolean) -> Unit)? = null,
-) {
-    val defaultMessage = stringResource(mode.defaultMessageRes)
-    var message by remember(recipientName, mode, defaultMessage) { mutableStateOf(defaultMessage) }
-    val cs = MaterialTheme.colorScheme
-    val fallbackRecipient = stringResource(R.string.social_people_resident_fallback)
-    val resolvedRecipient = recipientName.ifBlank { fallbackRecipient }
-    val titleRes = when (mode) {
-        TeleportMessageMode.OFFER -> R.string.social_teleport_offer_dialog_title
-        TeleportMessageMode.REQUEST -> R.string.social_teleport_request_dialog_title
-    }
-    val helperRes = when (mode) {
-        TeleportMessageMode.OFFER -> R.string.social_teleport_dialog_offer_helper
-        TeleportMessageMode.REQUEST -> R.string.social_teleport_dialog_request_helper
-    }
-    val confirmLabelRes = when (mode) {
-        TeleportMessageMode.OFFER -> R.string.social_teleport_dialog_send_offer
-        TeleportMessageMode.REQUEST -> R.string.social_teleport_dialog_send_request
-    }
-    val recipientLine = if (isFriend) {
-        stringResource(R.string.social_teleport_dialog_recipient_friend, resolvedRecipient)
-    } else {
-        stringResource(R.string.social_teleport_dialog_recipient, resolvedRecipient)
-    }
-    val showFriendPolicyCard = autoAcceptFriendTp != null &&
-        onAutoAcceptFriendTpChange != null &&
-        busyExemptFriendsFromTpDecline != null &&
-        onBusyExemptFriendsFromTpDeclineChange != null
-
-    ThemedDialog(
-        title = stringResource(titleRes),
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("teleport_message_dialog"),
-        confirmButton = {
-            ThemedButton(
-                onClick = {
-                    val resolved = truncateTeleportMessageUtf8(message.trim())
-                        .ifBlank { defaultMessage }
-                    onConfirm(resolved)
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("teleport_message_confirm_btn"),
-            ) {
-                Text(stringResource(confirmLabelRes))
-            }
-        },
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("teleport_message_cancel_btn"),
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.social_info_cancel))
-            }
-        },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-            Text(
-                text = recipientLine,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("teleport_message_recipient"),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-                ThemedTextField(
-                    value = message,
-                    onValueChange = { message = truncateTeleportMessageUtf8(it) },
-                    label = { Text(stringResource(R.string.social_contact_sets_teleport_message_label)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("teleport_message_input"),
-                )
-                Text(
-                    text = stringResource(helperRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("teleport_message_helper"),
-                )
-            }
-            if (showFriendPolicyCard) {
-                ThemedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("teleport_message_friend_policy_card"),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                        Text(
-                            text = stringResource(R.string.social_teleport_dialog_friend_policy_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
-                        )
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.social_presence_auto_accept_friend_tp_title),
-                            summary = stringResource(R.string.social_presence_auto_accept_friend_tp_summary),
-                            checked = autoAcceptFriendTp,
-                            onCheckedChange = onAutoAcceptFriendTpChange,
-                            modifier = Modifier.testTag("teleport_dialog_auto_accept_friend_tp_switch"),
-                        )
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.social_presence_busy_exempt_friends_tp_title),
-                            summary = stringResource(R.string.social_presence_busy_exempt_friends_tp_summary),
-                            checked = busyExemptFriendsFromTpDecline,
-                            onCheckedChange = onBusyExemptFriendsFromTpDeclineChange,
-                            modifier = Modifier.testTag("teleport_dialog_busy_exempt_friends_tp_switch"),
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1531,158 +1175,6 @@ internal fun FriendsTeleportRallyOverlays(
                 onCloseSheet = onCloseRallySheet,
             )
         } ?: onCloseRallySheet()
-    }
-}
-
-/**
- * Compact live status card displayed in [FriendsScreen] while a batch teleport rally is active.
- */
-@Composable
-internal fun TeleportRallyStatusCard(
-    rally: TeleportRallyState,
-    isConnected: Boolean,
-    onExpandDetails: () -> Unit,
-    onResendPending: () -> Unit,
-    onStartConference: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val spacing = look.densityTokens.listSpacing
-    val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
-    val pendingIds = rally.pendingOrDeclinedOnlineIds
-    val canConference = isConnected && rally.conferenceEligibleIds.size >= 2
-
-    ThemedCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
-            .testTag("teleport_rally_status_card"),
-        contentPadding = PaddingValues(
-            horizontal = resolveThemedCardHorizontalPadding(
-                look = LocalLinkpointLook.current,
-                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
-            ),
-            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.World.LocationPlace,
-                    contentDescription = null,
-                    tint = cs.primary,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = heading,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (rally.hostRegionName.isNotBlank()) {
-                        Text(
-                            text = rally.hostRegionName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (rally.onlineTotalCount > 0) {
-                    Text(
-                        text = stringResource(
-                            R.string.social_rally_progress_summary,
-                            rally.arrivedCount,
-                            rally.onlineTotalCount,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.primary,
-                        modifier = Modifier.testTag("teleport_rally_progress_text"),
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("teleport_rally_dismiss_btn"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.social_rally_action_dismiss),
-                    )
-                }
-            }
-
-            if (rally.onlineTotalCount > 0) {
-                val fraction = (rally.progressPercent / 100f).coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(look.tileShape)
-                        .background(cs.surfaceVariant),
-                ) {
-                    if (fraction > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(fraction)
-                                .height(6.dp)
-                                .clip(look.tileShape)
-                                .background(cs.primary),
-                        )
-                    }
-                }
-            }
-
-            if (rally.offlineSlurlSentCount > 0) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.social_rally_offline_sent_badge,
-                        rally.offlineSlurlSentCount,
-                        rally.offlineSlurlSentCount,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("teleport_rally_offline_badge"),
-                )
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                verticalArrangement = Arrangement.spacedBy(spacing),
-            ) {
-                ThemedChip(
-                    label = stringResource(R.string.social_rally_action_details),
-                    icon = LinkpointIcons.Nav.ExpandMore,
-                    onClick = onExpandDetails,
-                    modifier = Modifier.testTag("teleport_rally_details_btn"),
-                )
-                ThemedChip(
-                    label = stringResource(R.string.social_rally_action_resend),
-                    icon = LinkpointIcons.Action.Refresh,
-                    enabled = isConnected && pendingIds.isNotEmpty(),
-                    onClick = onResendPending,
-                    modifier = Modifier.testTag("teleport_rally_resend_btn"),
-                )
-                ThemedChip(
-                    label = stringResource(R.string.social_rally_action_conference),
-                    icon = LinkpointIcons.Avatar.NearbyGroup,
-                    enabled = canConference,
-                    onClick = onStartConference,
-                    modifier = Modifier.testTag("teleport_rally_conference_btn"),
-                )
-            }
-        }
     }
 }
 

@@ -524,6 +524,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">全部 (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">已启动包含 %1$d 站的购买路线</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">无法开始购买之旅：没有带有有效商店位置的待购物品。</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">心愿单</string>
     <string name="commerce_wishlist_close_cd">关闭购物心愿单</string>
@@ -542,6 +543,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">取消关联试穿</string>
     <string name="commerce_wishlist_empty_body">在世界或区域搜索中固定售货机，即可对比试穿、跟踪计划预算并启动购买路线。</string>
     <string name="commerce_wishlist_empty_title">暂无固定的售货机</string>
+    <string name="commerce_wishlist_item_removed_undo">已从心愿单移除 %1$s</string>
     <string name="commerce_wishlist_launch_buy_tour">启动购买路线 (%1$d)</string>
     <string name="commerce_wishlist_link_demo">关联试穿</string>
     <string name="commerce_wishlist_mark_purchased_body">您刚购买了“%1$s”。是否在购物心愿单中标记为已购买？</string>
@@ -555,6 +557,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">从心愿单移除 %1$s</string>
     <string name="commerce_wishlist_teleport_cd">传送到 %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">无法传送至 %1$s：没有有效的商店位置。</string>
     <string name="commerce_wishlist_title">购物心愿单</string>
     <string name="commerce_wishlist_today_spent">今日：%1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -562,8 +565,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">没有可移至回收站的未穿戴跳过试穿。</string>
     <string name="commerce_wishlist_trash_skipped">清理跳过 (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">正在移至回收站…</string>
     <string name="commerce_wishlist_wear_demo">试穿演示</string>
     <string name="commerce_wishlist_wear_demo_started">正在试穿：%1$s</string>
+    <string name="commerce_wishlist_wearing_demo">正在穿戴…</string>
     <string name="enum_classified_category_employment">招聘</string>
     <string name="enum_classified_category_land_rental">土地租赁</string>
     <string name="enum_classified_category_new_products">新品</string>

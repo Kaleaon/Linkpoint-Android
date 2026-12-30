@@ -12,11 +12,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -39,8 +36,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.friendPresenceLocalChat
-import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
@@ -61,28 +59,25 @@ import app.linkpoint.viewer.data.radarAlertChatRange
 import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
-import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.radarAlertToast
-import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Compact Notification Alerts summary card in Settings showing how many of the five unified
@@ -128,10 +123,25 @@ fun NotificationsSettingsPanel(
     val radarAlertRegion by host.radarAlertRegion.collectAsStateWithLifecycle()
     val radarAlertLocalChat by host.radarAlertLocalChat.collectAsStateWithLifecycle()
     val radarAlertToast by host.radarAlertToast.collectAsStateWithLifecycle()
-    val radarAlertSound by host.radarAlertSound.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val notificationToneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
     val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
-    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
+    val radarChimeState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.RADAR_ALERT,
+        settings = audioSettings,
+        notificationToneUris = notificationToneUris,
+    )
+    val friendOnlineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_ONLINE,
+        settings = audioSettings,
+        notificationToneUris = notificationToneUris,
+    )
+    val friendOfflineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_OFFLINE,
+        settings = audioSettings,
+        notificationToneUris = notificationToneUris,
+    )
     val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
@@ -259,7 +269,10 @@ fun NotificationsSettingsPanel(
     ThemedToolPanel(
         title = viewerStringResource("settings_notifications_panel_title", "Notification Alerts"),
         subtitle = if (osNotificationsEnabled) {
-            viewerPluralStringResource("settings_notifications_panel_subtitle", "%1\$d of %2\$d channel active", "%1\$d of %2\$d channels active",
+            viewerPluralStringResource(
+                "settings_notifications_panel_subtitle",
+                "%1\$d of %2\$d channel active",
+                "%1\$d of %2\$d channels active",
                 totalNotificationChannels,
                 activeLabels.size,
                 totalNotificationChannels,
@@ -275,41 +288,16 @@ fun NotificationsSettingsPanel(
         modifier = modifier.testTag(SETTINGS_NOTIFICATIONS_PANEL_KEY),
     ) {
         if (!osNotificationsEnabled) {
-            val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-            ThemedSurface(
-                shape = MaterialTheme.shapes.small,
-                containerColor = errorColors.container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_notifications_blocked_banner"),
-            ) {
-                Column(
-                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Comms.NotificationsMuted,
-                            contentDescription = null,
-                            tint = errorColors.content,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = viewerStringResource("settings_notifications_blocked_title", "Android notifications are turned off"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = errorColors.content,
-                        )
-                    }
-                    Text(
-                        text = viewerStringResource("settings_notifications_blocked_body", "Background IMs, world alerts, and incoming voice calls cannot appear until notifications are enabled for Linkpoint."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onErrorContainer,
-                    )
+            ThemedInlineStatusBanner(
+                title = viewerStringResource("settings_notifications_blocked_title", "Android notifications are turned off"),
+                message = viewerStringResource(
+                    "settings_notifications_blocked_body",
+                    "Background IMs, world alerts, and incoming voice calls cannot appear until notifications are enabled for Linkpoint.",
+                ),
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Comms.NotificationsMuted,
+                modifier = Modifier.testTag("settings_notifications_blocked_banner"),
+                bottomAction = {
                     ThemedButton(
                         onClick = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canRequestRuntimePermission) {
@@ -333,8 +321,8 @@ fun NotificationsSettingsPanel(
                             ),
                         )
                     }
-                }
-            }
+                },
+            )
         }
         Text(
             text = if (activeLabels.isNotEmpty()) {
@@ -393,7 +381,9 @@ fun NotificationsSettingsPanel(
                 )
                 Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                 Text(
-                    viewerStringResource("settings_notification_channel_shortcut", "Android channel settings (%1\$s)",
+                    viewerStringResource(
+                        "settings_notification_channel_shortcut",
+                        "Android channel settings (%1\$s)",
                         viewerStringResource("voice_incoming_channel", "Incoming Voice Calls"),
                     ),
                 )
@@ -452,7 +442,8 @@ fun NotificationsSettingsPanel(
         )
         ThemedSwitchRow(
             title = viewerStringResource("radar_alert_sound_title", "Foreground chime"),
-            checked = radarAlertSound,
+            summary = uiSoundSuppressionSummary(radarChimeState),
+            checked = radarChimeState.perEventEnabled,
             onCheckedChange = { host.setRadarAlertSound(it) },
             modifier = Modifier.testTag("settings_radar_alert_sound_toggle"),
         )
@@ -467,11 +458,12 @@ fun NotificationsSettingsPanel(
         FriendPresenceAlertsSubsection(
             toastEnabled = friendPresenceToast,
             localChatEnabled = friendPresenceLocalChat,
-            soundEnabled = friendPresenceSound,
+            soundEnabled = friendOnlineState.perEventEnabled || friendOfflineState.perEventEnabled,
             onToastChange = host::setFriendPresenceToast,
             onLocalChatChange = host::setFriendPresenceLocalChat,
             onSoundChange = host::setFriendPresenceSound,
             testTagPrefix = "settings_friend_presence",
+            soundSummary = friendPresenceSoundSuppressionSummary(friendOnlineState, friendOfflineState),
         )
     }
 }

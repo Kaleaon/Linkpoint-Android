@@ -34,11 +34,12 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
  * UI load state for optional capability-backed metrics (`GetObjectCost`,
@@ -225,9 +226,8 @@ fun ObjectWeightsBreakdownCard(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag(cardTestTag),
@@ -351,9 +351,7 @@ fun ParcelScriptInfoSection(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_script_info_section"),
@@ -428,13 +426,17 @@ fun ParcelScriptInfoSection(
                     val report = state.data
                     val summaryText =
                         if (report.summary.availableMemoryKb != null) {
-                            viewerStringResource("settings_parcel_script_info_summary_with_limit", "Total: %1\$s / %2\$s KB · URLs: %3\$s",
+                            viewerStringResource(
+                                "settings_parcel_script_info_summary_with_limit",
+                                "Total: %1\$s / %2\$s KB · URLs: %3\$s",
                                 report.summary.usedMemoryKb.toString(),
                                 report.summary.availableMemoryKb.toString(),
                                 report.summary.usedUrls.toString(),
                             )
                         } else {
-                            viewerStringResource("settings_parcel_script_info_summary", "Total: %1\$s KB · URLs: %2\$s",
+                            viewerStringResource(
+                                "settings_parcel_script_info_summary",
+                                "Total: %1\$s KB · URLs: %2\$s",
                                 report.summary.usedMemoryKb.toString(),
                                 report.summary.usedUrls.toString(),
                             )
@@ -480,7 +482,9 @@ fun ParcelScriptInfoSection(
                                         .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                 )
                                 Text(
-                                    text = viewerStringResource("settings_parcel_script_info_entry_metrics", "%1\$s KB · URLs: %2\$s",
+                                    text = viewerStringResource(
+                                        "settings_parcel_script_info_entry_metrics",
+                                        "%1\$s KB · URLs: %2\$s",
                                         entry.memoryKb.toString(),
                                         entry.urls.toString(),
                                     ),

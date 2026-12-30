@@ -7,6 +7,8 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -21,10 +23,13 @@ import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -32,6 +37,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.UUID
@@ -42,11 +48,15 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class GestureAuthoringSessionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val gesturesFolderId = UUID.fromString("00000000-0000-4000-8000-000000000021")
     private val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000014")
     private val trashSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000114")
+    private val currentOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+    private val currentOutfitSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000146")
     private val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
     private val libraryGesturesId = UUID.fromString("00000000-0000-4000-8000-000000000098")
 
@@ -70,6 +80,8 @@ class GestureAuthoringSessionTest {
             InventoryFolder(gesturesFolderId, rootId, "Gestures", 21, 1),
             InventoryFolder(trashFolderId, rootId, "Trash", 14, 1),
             InventoryFolder(trashSubfolderId, trashFolderId, "Old Gestures", -1, 1),
+            InventoryFolder(currentOutfitFolderId, rootId, "Current Outfit", 46, 1),
+            InventoryFolder(currentOutfitSubfolderId, currentOutfitFolderId, "Nested Outfit Gestures", -1, 1),
         ),
         libraryRootId = libraryRootId.toString(),
         librarySkeleton = listOf(
@@ -887,6 +899,35 @@ class GestureAuthoringSessionTest {
                 fail("Expected createGestureAsync in Trash subfolder to be blocked")
             } catch (e: GestureAuthoringValidationException) {
                 assertEquals(GestureAuthoringError.TRASH_FOLDER_READ_ONLY, e.error)
+            }
+
+            val cofNotices = mutableListOf<ViewerNotice>()
+            val cofNoticeJob = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                session.notices.collect { cofNotices += it }
+            }
+            try {
+                for (blockedFolder in listOf(currentOutfitFolderId, currentOutfitSubfolderId)) {
+                    try {
+                        val _ = session.createGestureAsync(blockedFolder, "In Current Outfit")
+                        fail("Expected createGestureAsync in $blockedFolder to be blocked")
+                    } catch (e: GestureAuthoringValidationException) {
+                        assertEquals(GestureAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY, e.error)
+                        assertTrue(e.message.orEmpty().contains("Current Outfit", ignoreCase = true))
+                    }
+                }
+                assertEquals(
+                    listOf(
+                        SessionNoticeReason.CannotCreateInCurrentOutfit,
+                        SessionNoticeReason.CannotCreateInCurrentOutfit,
+                    ),
+                    cofNotices.filterIsInstance<ViewerNotice.Error>().map { it.typedReason },
+                )
+                assertTrue(
+                    "Blocked Current Outfit gesture creations must not send CreateInventoryItem",
+                    sim.received.none { it == Msg.CreateInventoryItem },
+                )
+            } finally {
+                cofNoticeJob.cancel()
             }
         } finally {
             session.logout()

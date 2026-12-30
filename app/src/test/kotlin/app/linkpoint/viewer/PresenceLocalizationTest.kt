@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.content.Context
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.PresenceAutoReplyDecision
 import app.linkpoint.core.tools.PresenceAutoReplyMode
 import app.linkpoint.core.tools.PresenceConfig
@@ -17,6 +18,7 @@ import app.linkpoint.viewer.data.busyMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +27,8 @@ import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class PresenceLocalizationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun localizedContext(base: Context, languageTag: String): Context {
         val config = Configuration(base.resources.configuration)

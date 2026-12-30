@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AccountMaturityState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MaturityRating
@@ -36,6 +37,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
+import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.Vec3
@@ -46,6 +48,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.DecodedMapTile
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
@@ -67,6 +70,8 @@ import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -147,6 +152,7 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
 
         assertEquals(TeleportPhase.FAILED, host.session.teleportSession.value?.phase)
         val _ = composeRule.onNodeWithTag("teleport_recovery_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_severity_badge").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("map_portrait_footer").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("map_floating_search_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_recovery_retry").assertIsDisplayed()
@@ -201,6 +207,7 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("teleport_recovery_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_severity_badge").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("teleport_recovery_error_code").assertTextContains("REGION_FULL")
         val _ = composeRule.onNodeWithTag("map_inspector_scroll").assertIsDisplayed()
 
@@ -210,6 +217,119 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
             "Two-pane recovery sheet (${recoveryBounds.bottom}) must mount above inspector (${inspectorBounds.top})",
             recoveryBounds.bottom <= inspectorBounds.top + 1.dp,
         )
+    }
+
+    @Test
+    fun resolveTeleportRecoveryVisualStyleMapsWarningAndErrorCodes() {
+        assertEquals(
+            TeleportRecoveryVisualStyle(
+                severity = TeleportRecoverySeverity.WARNING,
+                icon = LinkpointIcons.Status.OfflineDisconnected,
+            ),
+            resolveTeleportRecoveryVisualStyle(formatTeleportRecoveryCode(TeleportMessages.CODE_NO_RESPONSE)),
+        )
+        assertEquals(
+            TeleportRecoveryVisualStyle(
+                severity = TeleportRecoverySeverity.WARNING,
+                icon = LinkpointIcons.Status.OfflineDisconnected,
+            ),
+            resolveTeleportRecoveryVisualStyle("TRANSFER_TIMEOUT"),
+        )
+        assertEquals(
+            TeleportRecoveryVisualStyle(
+                severity = TeleportRecoverySeverity.WARNING,
+                icon = LinkpointIcons.Avatar.People,
+            ),
+            resolveTeleportRecoveryVisualStyle(formatTeleportRecoveryCode(TeleportMessages.CODE_REGION_FULL)),
+        )
+        assertEquals(
+            TeleportRecoveryVisualStyle(
+                severity = TeleportRecoverySeverity.WARNING,
+                icon = LinkpointIcons.Avatar.People,
+            ),
+            resolveTeleportRecoveryVisualStyle("REGION_FULL"),
+        )
+        assertEquals(
+            TeleportRecoveryVisualStyle(
+                severity = TeleportRecoverySeverity.ERROR,
+                icon = LinkpointIcons.Status.Warning,
+            ),
+            resolveTeleportRecoveryVisualStyle(formatTeleportRecoveryCode(TeleportMessages.CODE_ACCESS_DENIED)),
+        )
+        assertEquals(
+            TeleportRecoveryVisualStyle(
+                severity = TeleportRecoverySeverity.ERROR,
+                icon = LinkpointIcons.Status.Warning,
+            ),
+            resolveTeleportRecoveryVisualStyle(formatTeleportRecoveryCode(null)),
+        )
+        assertEquals(
+            TeleportRecoveryVisualStyle(
+                severity = TeleportRecoverySeverity.ERROR,
+                icon = LinkpointIcons.Status.Warning,
+            ),
+            resolveTeleportRecoveryVisualStyle(formatTeleportRecoveryCode("   ")),
+        )
+        assertEquals(
+            TeleportRecoveryVisualStyle(
+                severity = TeleportRecoverySeverity.ERROR,
+                icon = LinkpointIcons.Status.Warning,
+            ),
+            resolveTeleportRecoveryVisualStyle(null),
+        )
+    }
+
+    @Test
+    fun teleportRecoverySheetDisplaysSeverityBadgeAcrossWarningAndErrorCodes() {
+        var reasonCode by mutableStateOf<String?>(TeleportMessages.CODE_NO_RESPONSE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TeleportRecoverySheet(
+                    teleport = TeleportSessionState(
+                        phase = TeleportPhase.FAILED,
+                        destination = "Ahern (128, 128, 25)",
+                        regionName = "Ahern",
+                        reasonCode = reasonCode,
+                        error = "Unable to complete transfer",
+                        attemptId = 2L,
+                    ),
+                    accountMaturity = AccountMaturityState(),
+                    hideLocation = false,
+                    canSkipAndRetryLater = false,
+                    onRetry = {},
+                    onTeleportHome = {},
+                    onDismiss = {},
+                    onCancelAutoRetry = {},
+                    onRaiseMaturityAndRetry = {},
+                    onOpenMaturitySettings = {},
+                    onSkipAndRetryLater = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_severity_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_error_code").assertTextContains("TRANSFER_TIMEOUT")
+        val _ = composeRule.onNodeWithTag("teleport_recovery_target").assertIsDisplayed()
+
+        composeRule.runOnUiThread { reasonCode = TeleportMessages.CODE_REGION_FULL }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_severity_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_error_code").assertTextContains("REGION_FULL")
+        val _ = composeRule.onNodeWithTag("teleport_recovery_target").assertIsDisplayed()
+
+        composeRule.runOnUiThread { reasonCode = TeleportMessages.CODE_ACCESS_DENIED }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_severity_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_error_code").assertTextContains("ACCESS_DENIED")
+        val _ = composeRule.onNodeWithTag("teleport_recovery_target").assertIsDisplayed()
+
+        composeRule.runOnUiThread { reasonCode = null }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_severity_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_error_code").assertTextContains("TRANSFER_FAILED")
+        val _ = composeRule.onNodeWithTag("teleport_recovery_target").assertIsDisplayed()
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -391,32 +511,28 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
     }
 
     @Test
-    fun miniMapViewShowsNorthUpStatusAndFallbackNoticeOnlyOnUnavailable() {
-        val pngBytes = fakePngBytes()
-        var responseCode by mutableIntStateOf(503)
-        val loader = createTileLoader { _ ->
-            if (responseCode == 200) HttpResponse(200, pngBytes) else HttpResponse(responseCode, ByteArray(0))
-        }
-        var mapServerUrl by mutableStateOf("https://map.secondlife.com/v1")
+    fun worldMapMiniStatusChipShowsNorthUpDrawNearbyAndFallbackNoticeOnlyOnUnavailable() {
+        val drawDist = MutableStateFlow(128f)
+        val nearby = MutableStateFlow(
+            listOf(
+                NearbyAvatar(
+                    id = java.util.UUID.randomUUID(),
+                    name = "Resident One",
+                    x = 120,
+                    y = 130,
+                    z = 25,
+                    distance = 10.0,
+                ),
+            ),
+        )
+        var tileStatus by mutableStateOf(WorldMapTileStatus.CDN_UNREACHABLE)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                MiniMapView(
-                    availW = 390.dp,
-                    region = RegionInfo(
-                        name = "Ahern",
-                        access = 13,
-                        handle = MapTiles.regionHandle(1000, 1000),
-                    ),
-                    mapServerUrl = mapServerUrl,
-                    localTerrainTile = null,
-                    agentPositionFlow = remember { MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f)) },
-                    nearbyFlow = remember { MutableStateFlow<List<NearbyAvatar>>(emptyList()) },
-                    snack = remember { SnackbarHostState() },
-                    onRecenter = {},
-                    onTeleportHome = {},
-                    onBookmark = {},
-                    mapTileLoader = loader,
+                WorldMapMiniStatusChip(
+                    drawDistanceMetersFlow = drawDist,
+                    nearbyFlow = nearby,
+                    tileStatus = tileStatus,
                 )
             }
         }
@@ -424,28 +540,60 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("map_mini_status_line")
             .assertIsDisplayed()
-            .assertTextContains("Minimap · north up")
+            .assertTextContains("Minimap · north up · draw 128m · 1 nearby avatar")
         val _ = composeRule.onNodeWithTag("map_mini_tile_fallback_notice")
             .assertIsDisplayed()
             .assertTextContains("Tile CDN unreachable · grid fallback")
 
-        // 404 water tile must clear the CDN unreachable fallback notice.
-        composeRule.runOnUiThread {
-            responseCode = 404
-            mapServerUrl = "https://map.secondlife.com/v2"
-        }
+        // Hidden / water tile status clears the CDN unreachable fallback notice.
+        composeRule.runOnUiThread { tileStatus = WorldMapTileStatus.HIDDEN }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("map_mini_status_line").assertIsDisplayed()
         composeRule.onNodeWithTag("map_mini_tile_fallback_notice").assertDoesNotExist()
 
-        // 200 live tile keeps north-up status without fallback notice.
-        composeRule.runOnUiThread {
-            responseCode = 200
-            mapServerUrl = "https://map.secondlife.com/v3"
-        }
+        // Live tile keeps north-up status without fallback notice.
+        composeRule.runOnUiThread { tileStatus = WorldMapTileStatus.LIVE }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("map_mini_status_line").assertIsDisplayed()
         composeRule.onNodeWithTag("map_mini_tile_fallback_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun miniMapSubViewDisplaysTeleportRecoverySheetAbovePortraitFooter() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        seedConnectedRegion(host)
+        host.setRlvaEnabled(false)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "mini")
+        val attempt = host.session.startTeleportSession("Ahern", TeleportPresentationMode.BANNER_REMOTE).attemptId
+        host.session.failTeleportSession(reason = "Region full", attemptId = attempt)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 390.dp, height = 720.dp)) {
+                    MapScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("map_mini_view").assertIsDisplayed()
+        val recoveryBounds = composeRule.onNodeWithTag("teleport_recovery_sheet")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val footerBounds = composeRule.onNodeWithTag("map_portrait_footer")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "TeleportRecoverySheet (${recoveryBounds.bottom}) must render above portrait footer (${footerBounds.top})",
+            recoveryBounds.bottom <= footerBounds.top + 1.dp,
+        )
+        val _ = composeRule.onNodeWithTag("teleport_recovery_retry").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_home").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_dismiss").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertNull(host.session.teleportSession.value)
+        composeRule.onNodeWithTag("teleport_recovery_sheet").assertDoesNotExist()
     }
 
     @Test

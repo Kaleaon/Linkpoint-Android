@@ -925,8 +925,12 @@
     <string name="settings_cache_shared_exports_label">Общие экспорты</string>
     <string name="settings_cache_shared_filamat_cache_label">Скомпилированные материалы шейдеров</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Панель жестов</string>
+    <string name="settings_cache_shared_group_notice_composer_label">Черновики и запланированные уведомления групп</string>
     <string name="settings_cache_shared_hop_itineraries_label">Маршруты переходов</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Паспорт Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">Входящие общие изображения</string>
+    <string name="settings_cache_shared_inventory_item_tags_label">Теги предметов инвентаря</string>
+    <string name="settings_cache_shared_inventory_smart_collections_label">Умные коллекции инвентаря</string>
     <string name="settings_cache_shared_linden_ledger_label">Журнал транзакций L$</string>
     <string name="settings_cache_shared_mute_list_cache_label">Кэш списка заглушённых</string>
     <string name="settings_cache_shared_notecard_drafts_label">Черновики заметок</string>
@@ -1039,6 +1043,9 @@
     <string name="settings_chat_behavior_subtitle_default">Набор и облака отключены</string>
     <string name="settings_chat_behavior_subtitle_dictation">Автоотправка диктовки</string>
     <string name="settings_chat_behavior_subtitle_font_size">Текст: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Дублирование групп</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">Дублирование ЛС</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">Дублирование ЛС и групп</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Метки времени</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Метки времени (секунды)</string>
     <string name="settings_chat_behavior_subtitle_typing">Индикаторы набора</string>
@@ -1149,6 +1156,10 @@
         <item quantity="many">%1$,d сообщений</item>
         <item quantity="other">%1$,d сообщений</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Не удалось очистить историю: %1$s</string>
+    <string name="settings_clear_history_error_load">Не удалось загрузить счетчики истории: %1$s</string>
+    <string name="settings_clear_history_error_partial">Не удалось очистить %1$s; повторите попытку.</string>
+    <string name="settings_clear_history_retry">Повторить</string>
     <string name="settings_clear_history_scope_active">Активный грид (%1$s)</string>
     <string name="settings_clear_history_scope_all">Все гриды</string>
     <string name="settings_clear_history_sheet_subtitle">Кэши 3D-текстур и мешей останутся нетронутыми.</string>
@@ -1784,6 +1795,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Дальность прорисовки аватаров</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Как в мире</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Ограничивает дальность отображения других аватаров и их вложений без уменьшения дальности прорисовки мира. Ваш собственный аватар всегда остаётся видимым.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Дальность прорисовки мира, регулятор кадров или RLVa сейчас ограничивают активную дистанцию отображения удалённых аватаров.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 м</string>
     <string name="settings_graphics_avatar_lod_label">Детализация мешей аватаров (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Как в мире</string>
@@ -1793,6 +1805,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">PBR-материалы аватаров</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Управляет материалами glTF 2.0 PBR на вложениях аватаров независимо от примов и ландшафта мира. Базовый цвет пропускает карты нормалей, ORM и свечения.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Класс устройства, термозащита или энергосбережение сейчас отключают вторичные PBR-карты на аватарах.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Автоматически отключено на драйверах Vulkan ниже 1.2 — вложения аватаров используют классические материалы Blinn-Phong.</string>
     <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
     <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Отключено (0%) — статичные объёмы столкновений.</string>
@@ -1805,9 +1818,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">Простой силуэт</string>
     <string name="settings_graphics_avatar_silhouette_title">Силуэт загрузки аватара</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Динамическое масштабирование разрешения требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Динамическое освещение неба по изображению (IBL) требует движка Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">Активен OpenGL ES 2.0 · Динамическое разрешение, прожекторы и постэффекты требуют ES 3.0+; Sky IBL и сглаживание требуют Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">Активен OpenGL ES · Sky IBL и сглаживание требуют Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Динамическое освещение неба по изображению (IBL) требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">Активен OpenGL ES 2.0 · Динамическое разрешение, прожекторы, Sky IBL и постэффекты требуют ES 3.0+; сглаживание требует Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">Активен OpenGL ES · Сглаживание требует Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Направленный CSM + контактные тени + точечные проекторы</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Однокарточные PCF-тени от Солнца/Луны и прожекторов в OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Обнаружен GPU: %1$s · Активно: %2$s · %3$s</string>
@@ -1821,11 +1834,15 @@
     <string name="settings_graphics_badge_filament_only">Только Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Регулятор: Сбалансированный</string>
     <string name="settings_graphics_badge_governor_conserve">Регулятор: Экономия</string>
+    <string name="settings_graphics_badge_hardware_limit">Аппаратный предел</string>
+    <string name="settings_graphics_badge_high_end_tier">Высокий уровень</string>
     <string name="settings_graphics_badge_thermal_limit">Тепловой предел</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Энергосбережение (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Вкл. — 3D-разрешение снижено (50%–72%) и частота кадров ограничена 30 FPS для экономии заряда</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Управляется игровым режимом Android (Батарея)</string>
     <string name="settings_graphics_battery_saver_summary_off">Выкл. — снижает 3D-разрешение и ограничивает кадры до 30 FPS для экономии батареи</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">Управляется системным режимом энергосбережения</string>
     <string name="settings_graphics_bloom_strength_label">Сила свечения Bloom</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Приостановлено при активной экономии заряда</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Отключено на ограниченных устройствах, пока свечение ограничено</string>
@@ -1848,6 +1865,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Управляется тепловой защитой — масштаб 3D-рендеринга снижен для поддержания безопасной температуры устройства</string>
     <string name="settings_graphics_fog_density_label">Плотность атмосферного тумана</string>
     <string name="settings_graphics_fog_density_summary">Регулирует высотную дымку и направленное рассеяние солнечного света</string>
+    <string name="settings_graphics_fps_value">%1$d к/с</string>
     <string name="settings_graphics_game_mode_badge">Игровой режим: %1$s</string>
     <string name="settings_graphics_game_mode_battery">Батарея</string>
     <string name="settings_graphics_game_mode_custom">Пользовательский</string>
@@ -1914,6 +1932,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Без ограничений</string>
     <string name="settings_graphics_max_objects_label">Макс. отрисовываемых объектов</string>
     <string name="settings_graphics_max_objects_summary">Ограничивает число видимых объектов рядом с камерой для защиты от подвисаний CPU/GPU</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">Ограничено %1$dpx на устройствах с ограниченными ресурсами для защиты памяти текстур. Сохранённая настройка сохраняется.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">Ограничено %1$dpx аппаратными пределами GPU. Сохранённая настройка сохраняется.</string>
     <string name="settings_graphics_openxr_stereo">Режим OpenXR / стерео (два глаза)</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Среда: %1$s · Активно (%2$s мм IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Приостановлено при активной экономии заряда для снижения двойной нагрузки на ГП</string>
@@ -2051,6 +2071,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">тепло</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Гц (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Тепловой</string>
+    <string name="settings_graphics_vsync_live_target_compact">Текущая цель: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Среда Android XR OpenXR</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / стерео-IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Среда Meta OpenXR</string>
@@ -3171,8 +3192,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Показывать секунды в метках времени</string>
     <string name="settings_show_chat_timestamps_summary">Показывать время сообщений в локальном, личном, групповом и конференц-чате</string>
     <string name="settings_show_chat_timestamps_title">Показывать метки времени в чате</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Показывать активный групповой чат в локальном чате</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Показывать групповой чат в локальном чате</string>
     <string name="settings_show_huds_in_mouselook_summary">Оставлять надетые HUD видимыми и интерактивными в режиме обзора от первого лица, если это не запрещено RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Показывать HUD от первого лица</string>
+    <string name="settings_show_ims_in_local_chat_summary">Показывать входящие личные и конференц-сообщения в локальном чате</string>
+    <string name="settings_show_ims_in_local_chat_title">Показывать ЛС в локальном чате</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_music_stream_summary">Движок Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS и .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Музыкальный поток</string>
@@ -3493,6 +3518,7 @@
     <string name="sound_ui_event_money_increase">Поступление средств</string>
     <string name="sound_ui_event_offer_received">Предложение инвентаря</string>
     <string name="sound_ui_event_preview_cd">Прослушать %1$s</string>
+    <string name="sound_ui_event_radar_alert">Оповещение радара</string>
     <string name="sound_ui_event_snapshot_shutter">Затвор снимка</string>
     <string name="sound_ui_event_teleport">Телепортация</string>
     <string name="sound_ui_event_vip_friend_im">ЛС от VIP-друга</string>

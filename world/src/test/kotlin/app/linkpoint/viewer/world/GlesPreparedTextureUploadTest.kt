@@ -551,7 +551,7 @@ class GlesPreparedTextureUploadTest {
                 blockCompressor = null,
                 glOps = glOps,
             )
-            // 1. Direct upload without prepared buffers (raw bottom-up levels present) falls back cleanly.
+            // 1. Direct upload without prepared buffers (raw bottom-up levels present) builds CPU sRGB mips for RGB565.
             cache.beginFrame(compactBudgetSnapshot(preferRgb565 = true))
             val raw1 = makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.SRGB_COLOR)
             val directId = UUID.randomUUID()
@@ -560,10 +560,20 @@ class GlesPreparedTextureUploadTest {
             assertNotNull(directTex)
             assertFalse("Fallback bottom-up upload must keep isTopDown = false", directTex!!.isTopDown)
             assertFalse(directTex.isSrgb)
-            assertEquals(1, glOps.texImage2DCalls.size)
-            assertEquals(GLES20.GL_UNSIGNED_SHORT_5_6_5, glOps.texImage2DCalls[0].type)
-            assertArrayEquals(TextureOps.packRgb565(raw1.levels[0], 64), glOps.texImage2DCalls[0].payload)
-            assertEquals(1, glOps.generateMipmapCalls)
+            val expectedDirectMips = TextureOps.buildSrgbMipChain(
+                rgba = raw1.levels[0],
+                w = 8,
+                h = 8,
+                flipSourceVertically = false,
+                packRgb565 = true,
+            )
+            assertEquals(expectedDirectMips.size, glOps.texImage2DCalls.size)
+            for (level in expectedDirectMips.indices) {
+                assertEquals(level, glOps.texImage2DCalls[level].level)
+                assertEquals(GLES20.GL_UNSIGNED_SHORT_5_6_5, glOps.texImage2DCalls[level].type)
+                assertArrayEquals(expectedDirectMips[level], glOps.texImage2DCalls[level].payload)
+            }
+            assertEquals(0, glOps.generateMipmapCalls)
 
             // 2. Mismatched prepared compaction (prepared RGB565, now requesting RGBA8) with raw levels falls back cleanly.
             glOps.reset()

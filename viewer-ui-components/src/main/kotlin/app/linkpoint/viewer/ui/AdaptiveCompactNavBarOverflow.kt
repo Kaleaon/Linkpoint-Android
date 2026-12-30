@@ -242,7 +242,7 @@ fun resolveAdaptiveCompactNavBarScrollable(
     else -> thresholdScroll || needsOverflowScroll
 }
 
-internal fun shouldPreferNonScrollFloatingDock(
+fun shouldPreferNonScrollFloatingDock(
     bookDockWidthDp: Dp?,
     dockAvailableWidthDp: Dp,
     contentPadding: PaddingValues,
@@ -262,7 +262,7 @@ internal fun shouldPreferNonScrollFloatingDock(
 }
 
 @Composable
-internal fun shouldPreferNonScrollMicroFloatingDock(
+fun shouldPreferNonScrollMicroFloatingDock(
     bookDockWidthDp: Dp?,
     dockAvailableWidthDp: Dp,
     itemCount: Int,

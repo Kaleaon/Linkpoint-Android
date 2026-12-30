@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -13,6 +15,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryUndoFeedbackRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 

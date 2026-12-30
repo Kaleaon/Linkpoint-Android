@@ -166,9 +166,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -314,6 +312,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
         parcel = p,
         knownNames = knownNames,
         groups = groups,
+        selfId = host.session.selfId,
     )
 
     ParcelFlagsSummaryCard(
@@ -418,7 +417,6 @@ internal fun ParcelAdminScreenState.MediaTabContent(
         shape = look.cardShape,
         containerColor = look.cardSurface,
         border = look.cardBorder,
-        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -444,7 +442,6 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    shape = MaterialTheme.shapes.extraSmall,
                     containerColor = if (isMusicActive) cs.primaryContainer else cs.surfaceContainerHigh,
                     contentColor = if (isMusicActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
                     useDefaultBorder = false,
@@ -481,7 +478,6 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                         role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
                         containerColor = cs.surfaceContainer,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -690,9 +686,7 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -856,9 +850,7 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
     val seeAvatarsChecked = if (seeAvatarsSupported) activeDraft.seeAvatars else true
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1064,9 +1056,7 @@ internal fun ParcelAdminScreenState.AccessTabContent(
     val passHoursErrorText = passHoursErrorRes?.let { stringResource(it) }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -1272,11 +1262,20 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                 }
         },
     )
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
     if (selectedResident != null) {
+        val selectedLabel = resolveParcelAccessResidentLabel(
+            rawLabel = selectedResident!!.name,
+            agentId = selectedResident!!.agentId,
+            selfId = host.session.selfId,
+            hideNames = privacyPolicy.hideNames,
+            anonymousLabel = anonymousResidentLabel,
+        )
         Text(
             stringResource(
                 R.string.settings_parcel_admin_selected_resident,
-                selectedResident!!.name,
+                selectedLabel,
             ),
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.linkpointPoliteStatus(),
@@ -1421,7 +1420,14 @@ internal fun ParcelAdminScreenState.AccessTabContent(
         style = MaterialTheme.typography.labelLarge,
     )
     for (entry in allowedList) {
-        val entryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
+        val rawEntryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
+        val entryLabel = resolveParcelAccessResidentLabel(
+            rawLabel = rawEntryLabel,
+            agentId = entry.agentId,
+            selfId = host.session.selfId,
+            hideNames = privacyPolicy.hideNames,
+            anonymousLabel = anonymousResidentLabel,
+        )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(entryLabel, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             ThemedEntityIconButton(
@@ -1447,7 +1453,14 @@ internal fun ParcelAdminScreenState.AccessTabContent(
         style = MaterialTheme.typography.labelLarge,
     )
     for (entry in bannedList) {
-        val entryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
+        val rawEntryLabel = resolveResidentDisplayName(entry.name, knownNames[entry.agentId])
+        val entryLabel = resolveParcelAccessResidentLabel(
+            rawLabel = rawEntryLabel,
+            agentId = entry.agentId,
+            selfId = host.session.selfId,
+            hideNames = privacyPolicy.hideNames,
+            anonymousLabel = anonymousResidentLabel,
+        )
         val expiryLabel = formatParcelBanRemainingDuration(ctx, entry.time)
         Row(
             Modifier.fillMaxWidth(),

@@ -190,7 +190,6 @@ internal fun InventoryLandmarkInspectorSheet(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
                 containerColor = cs.surfaceContainer,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {

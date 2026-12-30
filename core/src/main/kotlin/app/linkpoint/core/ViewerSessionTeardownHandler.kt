@@ -222,6 +222,7 @@ internal suspend fun ViewerSession.teardown(
         lastTeleportRequest = null
         agentUpdateCoordinator.clearCameraPose()
         clearLookAtTargets()
+        clearPointAtTargets()
         _state.value = ConnectionState.DISCONNECTED
     } finally {
         val _ = teardownDepth.decrementAndGet()
@@ -389,6 +390,8 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     joinGroupWaits.clear()
     groupProfileWaits.values.forEach { it.cancel() }
     groupProfileWaits.clear()
+    groupTitlesWaits.values.forEach { it.cancel() }
+    groupTitlesWaits.clear()
     ejectGroupWaits.values.forEach { it.cancel() }
     ejectGroupWaits.clear()
     groupAdmin.clear()
