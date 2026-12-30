@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.OarExportResult
@@ -15,6 +16,7 @@ import app.linkpoint.viewer.ui.importOarFromStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +26,8 @@ import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 class LocalGridDeviceTierAndTrimRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun linkpointAppForwardsTrimMemoryAndOnLowMemoryToLocalGridRuntime() {

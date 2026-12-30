@@ -3,6 +3,7 @@ package app.linkpoint.viewer.audio
 import android.content.Context
 import android.os.StrictMode
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.UrlConnectionHttp
@@ -33,6 +34,8 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class ParcelAudioTrackJournalAndBookmarksTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val tempFolder = TemporaryFolder()

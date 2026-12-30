@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -12,10 +13,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class BuildStudioPbrUndoTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val baseMatA = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
     private val baseMatB = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")

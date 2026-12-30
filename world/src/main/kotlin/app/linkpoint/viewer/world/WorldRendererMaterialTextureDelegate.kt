@@ -114,6 +114,7 @@ internal class WorldRendererMaterialTextureDelegate(
             val budgetSnapshot = currentBudget
             val avatarQuality = resolveAvatarQualityPolicy(budgetSnapshot)
             val isAvatarAttachment = !hud && ownerAvatar != null
+            val allowExtendedPbrPasses = if (isAvatarAttachment) avatarQuality.avatarPbrExtendedPassesAllowed else true
             val splitDirty = BooleanArray(1)
             var nextPendingExtended: MutableSet<UUID>? = null
             fun recordPendingExtended(id: UUID?) {
@@ -396,12 +397,13 @@ internal class WorldRendererMaterialTextureDelegate(
                     allowLitRefraction = isLitRefractionAllowed(),
                     thicknessFactor = pbr?.thicknessFactor ?: 0f,
                 )
-                val bomSkinSssEligible = isNonPbrBomSkinFace(
+                val bomSkinSssEligible = isSubsurfaceShaderFace(
                     isBom = isBom,
                     bomSlot = resolvedBase.bomSlot,
                     pbr = pbr,
                     hud = hud,
                     fullbright = app?.fullbright == true,
+                    allowExtendedPbrPasses = allowExtendedPbrPasses,
                 )
                 val bomSkinSssTierChanged = shouldRebindForBomSkinSssTierChange(
                     bomSkinSssEligible = bomSkinSssEligible,
@@ -1172,6 +1174,8 @@ internal class WorldRendererMaterialTextureDelegate(
                         isBom = isBom,
                         legacyMaterial = legacyMat,
                         occlusionTex = liveOrmSel.occlusionTexture,
+                        mrKhrOverride = if (liveOrmSel.usingPackedOrm) liveOrmSel.occlusionTransform else null,
+                        occlusionKhrOverride = if (liveOrmSel.usingPackedOrm) liveOrmSel.occlusionTransform else null,
                         specularTextureOverride = liveSpecSel.texture?.texture,
                         specularRequiresSrgbOverride = liveSpecSel.texture?.requiresShaderSrgbDecode,
                         specularKhrOverride = if (liveSpecSel.texture != null) liveSpecSel.transform else null,
@@ -1186,7 +1190,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         distanceSq = distMeters * distMeters,
                         allowSecondaryMaps = allowSecondaryMaps,
                         resolvedBase = resolvedBase,
-                        allowExtendedPbrPasses = if (isAvatarAttachment) avatarQuality.avatarPbrExtendedPassesAllowed else true,
+                        allowExtendedPbrPasses = allowExtendedPbrPasses,
                     )
                 }
                 applyRefreshedFaceMaterial(d, i, mi, shaderLabel, hud, splitDirty)

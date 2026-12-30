@@ -937,7 +937,9 @@ class WorldRenderer(
     internal val directCallbackExecutor: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }
     internal val firstFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
-        val _ = firstFrameGate.onBackendFrameCompleted()
+        if (firstFrameGate.onBackendFrameCompleted()) {
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
+        }
     }
     internal val swapChainFrameScheduledRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable

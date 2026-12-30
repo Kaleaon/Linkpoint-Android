@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -115,6 +116,8 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class ResponsiveShellBreakpointsAndFocusRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -3884,6 +3887,204 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     .getUnclippedBoundsInRoot()
                 assertEquals(72f, previewBounds.width.value, 0.5f)
                 assertEquals(48f, previewBounds.height.value, 0.5f)
+            }
+        }
+    }
+
+    @Test
+    fun swissGridLayoutWireframePreview_scalesByDisplayDensityMirrorsForRtlAndThickensInHighContrast() {
+        val tileSizesDp = listOf(48f to 32f, 64f to 48f, 72f to 48f)
+        for ((widthDp, heightDp) in tileSizesDp) {
+            val baseLtr = computeSwissGridWireframeGeometry(
+                widthPx = widthDp,
+                heightPx = heightDp,
+                density = 1f,
+                isRtl = false,
+                highContrast = false,
+            )
+            for (density in listOf(1f, 3f, 4f)) {
+                val widthPx = widthDp * density
+                val heightPx = heightDp * density
+                val ltr = computeSwissGridWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = false,
+                    highContrast = false,
+                )
+                val ltrHighContrast = computeSwissGridWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = false,
+                    highContrast = true,
+                )
+                val rtl = computeSwissGridWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    isRtl = true,
+                    highContrast = false,
+                )
+
+                assertEquals(baseLtr.railTopLeft.x * density, ltr.railTopLeft.x, 0.01f)
+                assertEquals(baseLtr.railTopLeft.y * density, ltr.railTopLeft.y, 0.01f)
+                assertEquals(baseLtr.railSize.width * density, ltr.railSize.width, 0.01f)
+                assertEquals(baseLtr.railSize.height * density, ltr.railSize.height, 0.01f)
+                assertEquals(baseLtr.dividerX * density, ltr.dividerX, 0.01f)
+                assertEquals(density, ltr.dividerStrokeWidth, 0.01f)
+                assertEquals(2f * density, ltrHighContrast.dividerStrokeWidth, 0.01f)
+                assertTrue(
+                    "High contrast divider stroke (${ltrHighContrast.dividerStrokeWidth}) must be thicker than standard (${ltr.dividerStrokeWidth})",
+                    ltrHighContrast.dividerStrokeWidth > ltr.dividerStrokeWidth,
+                )
+                assertEquals(baseLtr.topStartCellTopLeft.x * density, ltr.topStartCellTopLeft.x, 0.01f)
+                assertEquals(baseLtr.topStartCellTopLeft.y * density, ltr.topStartCellTopLeft.y, 0.01f)
+                assertEquals(baseLtr.topStartCellSize.width * density, ltr.topStartCellSize.width, 0.01f)
+                assertEquals(baseLtr.topStartCellSize.height * density, ltr.topStartCellSize.height, 0.01f)
+                assertEquals(baseLtr.topEndCellTopLeft.x * density, ltr.topEndCellTopLeft.x, 0.01f)
+                assertEquals(baseLtr.topEndCellTopLeft.y * density, ltr.topEndCellTopLeft.y, 0.01f)
+                assertEquals(baseLtr.topEndCellSize.width * density, ltr.topEndCellSize.width, 0.01f)
+                assertEquals(baseLtr.topEndCellSize.height * density, ltr.topEndCellSize.height, 0.01f)
+                assertEquals(baseLtr.bottomCellTopLeft.x * density, ltr.bottomCellTopLeft.x, 0.01f)
+                assertEquals(baseLtr.bottomCellTopLeft.y * density, ltr.bottomCellTopLeft.y, 0.01f)
+                assertEquals(baseLtr.bottomCellSize.width * density, ltr.bottomCellSize.width, 0.01f)
+                assertEquals(baseLtr.bottomCellSize.height * density, ltr.bottomCellSize.height, 0.01f)
+
+                assertEquals(ltr.railSize.width, rtl.railSize.width, 0.01f)
+                assertEquals(ltr.railSize.height, rtl.railSize.height, 0.01f)
+                assertEquals(ltr.topStartCellSize.width, rtl.topStartCellSize.width, 0.01f)
+                assertEquals(ltr.topStartCellSize.height, rtl.topStartCellSize.height, 0.01f)
+                assertEquals(ltr.topEndCellSize.width, rtl.topEndCellSize.width, 0.01f)
+                assertEquals(ltr.topEndCellSize.height, rtl.topEndCellSize.height, 0.01f)
+                assertEquals(ltr.bottomCellSize.width, rtl.bottomCellSize.width, 0.01f)
+                assertEquals(ltr.bottomCellSize.height, rtl.bottomCellSize.height, 0.01f)
+                assertEquals(ltr.railTopLeft.y, rtl.railTopLeft.y, 0.01f)
+                assertEquals(ltr.topStartCellTopLeft.y, rtl.topStartCellTopLeft.y, 0.01f)
+                assertEquals(ltr.topEndCellTopLeft.y, rtl.topEndCellTopLeft.y, 0.01f)
+                assertEquals(ltr.bottomCellTopLeft.y, rtl.bottomCellTopLeft.y, 0.01f)
+
+                // RTL must horizontally mirror rail, divider, and grid cells around canvas midpoint.
+                assertEquals(widthPx - ltr.railTopLeft.x, rtl.railTopLeft.x + rtl.railSize.width, 0.01f)
+                assertEquals(widthPx - ltr.dividerX, rtl.dividerX, 0.01f)
+                assertEquals(widthPx - ltr.topStartCellTopLeft.x, rtl.topStartCellTopLeft.x + rtl.topStartCellSize.width, 0.01f)
+                assertEquals(widthPx - ltr.topEndCellTopLeft.x, rtl.topEndCellTopLeft.x + rtl.topEndCellSize.width, 0.01f)
+                assertEquals(widthPx - ltr.bottomCellTopLeft.x, rtl.bottomCellTopLeft.x + rtl.bottomCellSize.width, 0.01f)
+                assertTrue(
+                    "RTL grid right edge must sit strictly left of divider, which sits left of right rail at ${density}x",
+                    rtl.bottomCellTopLeft.x + rtl.bottomCellSize.width < rtl.dividerX &&
+                        rtl.dividerX < rtl.railTopLeft.x,
+                )
+            }
+        }
+
+        // Sharp outer corner radius remains 0px across all densities for SWISS_GRID.
+        for (density in listOf(1f, 3f, 4f, 0f, -2f)) {
+            assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.SWISS_GRID, density = density))
+        }
+
+        // Divider color must meet the standard and high-contrast chrome floors across palettes.
+        val swissPack = LayoutPacks.byKey("swiss")
+        for (palette in listOf(Palettes.ALL.first(), Palettes.ALL.last())) {
+            val cs = buildLinkpointColorScheme(palette, swissPack)
+            for (highContrast in listOf(false, true)) {
+                val dividerColor = swissGridWireframeDividerColor(
+                    colorScheme = cs,
+                    frameBg = cs.background,
+                    highContrast = highContrast,
+                )
+                val ratio = ColorContrast.contrastRatio(dividerColor, cs.background)
+                val minFloor = ColorContrast.chromeFloor(highContrast)
+                assertTrue(
+                    "Swiss Grid divider contrast ($ratio) must meet chromeFloor ($minFloor) for ${palette.key} (hc=$highContrast)",
+                    ratio >= minFloor - 0.01,
+                )
+            }
+        }
+
+        // Degenerate zero, negative, or narrow canvases and non-positive densities must remain bounded and non-negative.
+        val edgeCases = listOf(
+            Triple(0f, 0f, 3f),
+            Triple(-10f, -5f, 4f),
+            Triple(4f, 4f, 3f),
+            Triple(10f, 10f, 3f),
+            Triple(48f, 32f, 0f),
+            Triple(48f, 32f, -2f),
+        )
+        for ((w, h, d) in edgeCases) {
+            val safeW = w.coerceAtLeast(0f)
+            val safeH = h.coerceAtLeast(0f)
+            for (isRtl in listOf(false, true)) {
+                for (highContrast in listOf(false, true)) {
+                    val edge = computeSwissGridWireframeGeometry(
+                        widthPx = w,
+                        heightPx = h,
+                        density = d,
+                        isRtl = isRtl,
+                        highContrast = highContrast,
+                    )
+                    assertTrue("Rail width must be >= 0", edge.railSize.width >= 0f)
+                    assertTrue("Rail height must be >= 0", edge.railSize.height >= 0f)
+                    assertTrue("Divider stroke width must be >= 0", edge.dividerStrokeWidth >= 0f)
+                    assertTrue("Top start cell width must be >= 0", edge.topStartCellSize.width >= 0f)
+                    assertTrue("Top start cell height must be >= 0", edge.topStartCellSize.height >= 0f)
+                    assertTrue("Top end cell width must be >= 0", edge.topEndCellSize.width >= 0f)
+                    assertTrue("Top end cell height must be >= 0", edge.topEndCellSize.height >= 0f)
+                    assertTrue("Bottom cell width must be >= 0", edge.bottomCellSize.width >= 0f)
+                    assertTrue("Bottom cell height must be >= 0", edge.bottomCellSize.height >= 0f)
+                    assertTrue(
+                        "Divider x (${edge.dividerX}) must stay within [0, $safeW]",
+                        edge.dividerX in 0f..safeW,
+                    )
+                    assertTrue(
+                        "Divider vertical endpoints must stay within [0, $safeH]",
+                        edge.railTopLeft.y >= 0f && edge.railTopLeft.y + edge.railSize.height <= safeH,
+                    )
+                }
+            }
+        }
+
+        // Compose rendering under RTL, high display densities (3x and 4x), and High Contrast mode.
+        var selected by mutableStateOf(true)
+        var previewDensity by mutableFloatStateOf(3f)
+        var highContrast by mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalDensity provides Density(density = previewDensity, fontScale = 1f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.byKey("swiss"),
+                    highContrastOverride = highContrast,
+                ) {
+                    LayoutWireframePreview(
+                        chrome = NavChrome.SWISS_GRID,
+                        selected = selected,
+                        modifier = Modifier
+                            .size(width = 72.dp, height = 48.dp)
+                            .testTag("swiss_grid_wireframe_preview_rtl_hdpi"),
+                    )
+                }
+            }
+        }
+
+        for (d in listOf(3f, 4f)) {
+            for (hc in listOf(false, true)) {
+                for (isSelected in listOf(true, false)) {
+                    composeRule.runOnUiThread {
+                        previewDensity = d
+                        highContrast = hc
+                        selected = isSelected
+                    }
+                    composeRule.waitForIdle()
+                    val previewBounds = composeRule
+                        .onNodeWithTag("swiss_grid_wireframe_preview_rtl_hdpi")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertEquals(72f, previewBounds.width.value, 0.5f)
+                    assertEquals(48f, previewBounds.height.value, 0.5f)
+                }
             }
         }
     }
