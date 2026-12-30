@@ -1383,22 +1383,27 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     modifier = Modifier.fillMaxSize(),
                 ) { overlayMetrics ->
                     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                    val topEndBottomPadPx = with(density) {
+                        LocalLinkpointDensity.current.menuItemVerticalPadding.roundToPx()
+                    }
                     val topEndMeasureAndPadModifier = Modifier
                         .onSizeChanged {
                             topEndHudWidthPx = it.width
-                            topEndHudHeightPx = it.height
+                            val measuredBottomEdgePx = (it.height - topEndBottomPadPx).coerceAtLeast(0)
+                            topEndHudHeightPx = measuredBottomEdgePx
                             val unshiftedEssentialsHeightPx = if (topEssentialsCustom) {
                                 0
                             } else {
                                 (topEssentialsHeightPx - topLeadingClearancePx).coerceAtLeast(0)
                             }
-                            topHudHeightPx = maxOf(unshiftedEssentialsHeightPx, it.height)
+                            topHudHeightPx = maxOf(unshiftedEssentialsHeightPx, measuredBottomEdgePx)
                         }
                         .padding(
                             top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop,
                             end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
                             bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
                         )
+                    val topEndButtonSize = topEssentialsChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
                     val topEndControlsContent: @Composable () -> Unit = {
                         if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
                             McpHudKillSwitchChip(
@@ -1414,6 +1419,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     onOpenMoreDestination("MCP_AGENT")
                                 },
                                 modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
+                                minSize = topEndButtonSize,
                             )
                         }
                         if (zenMode) {
@@ -1421,6 +1427,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 muted = audioSettings.masterMuted,
                                 onToggle = host::toggleMasterMute,
                                 tonalFloating = true,
+                                minSize = topEndButtonSize,
                                 modifier = Modifier.testTag("world_zen_master_mute_button"),
                             )
                             NotificationBellButton(
@@ -1428,6 +1435,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 onClick = host::openNotificationDrawer,
                                 tonalFloating = true,
                                 testTagName = "world_zen_notifications_button",
+                                minSize = topEndButtonSize,
                             )
                         }
                         if (!zenMode && !hudVisibility.showTopEssentialsBar) {
@@ -1442,13 +1450,16 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     host.showAllHudClusters()
                                 },
+                                minSize = topEndButtonSize,
                             )
                         }
                         WorldZenToggleButton(
                             zenMode = zenMode,
                             hapticsEnabled = hapticsEnabled,
                             onToggleZen = onToggleZen,
-                            modifier = Modifier.testTag("world_zen_toggle"),
+                            modifier = Modifier
+                                .size(topEndButtonSize)
+                                .testTag("world_zen_toggle"),
                         )
                     }
                     if (overlayMetrics.isConstrained) {
