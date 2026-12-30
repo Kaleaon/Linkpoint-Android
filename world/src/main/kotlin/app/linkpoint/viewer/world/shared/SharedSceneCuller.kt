@@ -169,8 +169,16 @@ object SharedSceneCuller {
         // Reusable zero-per-frame-allocation buffers for per-avatar attachment ranking & capping.
         internal var attCandidateIndices: IntArray = IntArray(0)
         internal var attOwnerIds: LongArray = LongArray(0)
+        internal var attRootIds: LongArray = LongArray(0)
         internal var attRiggedFlags: BooleanArray = BooleanArray(0)
         internal var attRadii: FloatArray = FloatArray(0)
+        internal var attPrimGroupIndices: IntArray = IntArray(0)
+        internal var attGroupOwnerIds: LongArray = LongArray(0)
+        internal var attGroupRootIds: LongArray = LongArray(0)
+        internal var attGroupRiggedFlags: BooleanArray = BooleanArray(0)
+        internal var attGroupMaxRadii: FloatArray = FloatArray(0)
+        internal var attGroupOrder: IntArray = IntArray(0)
+        internal var attGroupKeepFlags: BooleanArray = BooleanArray(0)
         internal var attKeepFlags: BooleanArray = BooleanArray(0)
 
         internal fun ensureAttachmentRankBuffers(
@@ -181,8 +189,16 @@ object SharedSceneCuller {
                 val nextSize = maxOf(attachmentCount, 64)
                 attCandidateIndices = IntArray(nextSize)
                 attOwnerIds = LongArray(nextSize)
+                attRootIds = LongArray(nextSize)
                 attRiggedFlags = BooleanArray(nextSize)
                 attRadii = FloatArray(nextSize)
+                attPrimGroupIndices = IntArray(nextSize)
+                attGroupOwnerIds = LongArray(nextSize)
+                attGroupRootIds = LongArray(nextSize)
+                attGroupRiggedFlags = BooleanArray(nextSize)
+                attGroupMaxRadii = FloatArray(nextSize)
+                attGroupOrder = IntArray(nextSize)
+                attGroupKeepFlags = BooleanArray(nextSize)
             }
             if (candidateCount > 0 && attKeepFlags.size < candidateCount) {
                 attKeepFlags = BooleanArray(maxOf(candidateCount, 256))
@@ -319,6 +335,7 @@ object SharedSceneCuller {
         maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         isRiggedMesh: (UUID) -> Boolean = { false },
         alwaysShowFriends: Boolean = false,
+        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
         retainMouselookSelfForReflections: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
@@ -696,6 +713,7 @@ object SharedSceneCuller {
                 isolatedLocalId = filter.isolatedLocalId,
                 friendAvatarIds = friendAvatarIds,
                 alwaysShowFriends = alwaysShowFriends,
+                avatarOverrides = avatarOverrides,
                 maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                 isRiggedMesh = isRiggedMesh,
                 scratch = s,
@@ -773,6 +791,7 @@ object SharedSceneCuller {
         maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         isRiggedMesh: (UUID) -> Boolean = { false },
         alwaysShowFriends: Boolean = false,
+        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
         retainMouselookSelfForReflections: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
@@ -956,7 +975,11 @@ object SharedSceneCuller {
             } else {
                 emptySet()
             }
+            val isAlwaysRenderAv = !isSelfAv &&
+                av.fullId != null &&
+                avatarOverrides[av.fullId] == AvatarRenderOverride.ALWAYS_RENDER
             val capRemoteAttachments = !isSelfAv &&
+                !isAlwaysRenderAv &&
                 !(alwaysShowFriends && isFriendAv) &&
                 maxAttachmentsPerAvatar in 1 until RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR
             val avatarAttachmentsStartIdx = candidates.size

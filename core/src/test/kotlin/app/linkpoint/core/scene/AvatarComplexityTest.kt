@@ -136,6 +136,7 @@ class AvatarComplexityTest {
         )
 
         assertEquals(1, report.attachments.size)
+        assertEquals(1, report.attachmentCount)
         val entry = report.attachments.single()
         assertEquals(100L, entry.localId)
         assertEquals(rootItemId, entry.attachItemId)
@@ -147,6 +148,26 @@ class AvatarComplexityTest {
             report.score,
             AvatarComplexity.BASE_SYSTEM_AVATAR_COST + entry.score,
         )
+    }
+
+    @Test
+    fun evaluateReportsLinksetAttachmentCountAcrossMultipleMultiPrimLinksets() {
+        val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR)
+        val rootA = SimObject(localId = 100L, fullId = UUID.randomUUID(), parentId = 1L, attachmentPoint = 1, pcode = PCode.PRIM)
+        val childA1 = SimObject(localId = 101L, fullId = UUID.randomUUID(), parentId = 100L, pcode = PCode.PRIM)
+        val childA2 = SimObject(localId = 102L, fullId = UUID.randomUUID(), parentId = 100L, pcode = PCode.PRIM)
+        val rootB = SimObject(localId = 200L, fullId = UUID.randomUUID(), parentId = 1L, attachmentPoint = 2, pcode = PCode.PRIM)
+        val childB1 = SimObject(localId = 201L, fullId = UUID.randomUUID(), parentId = 200L, pcode = PCode.PRIM)
+
+        val report = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(rootA, childA1, childA2, rootB, childB1),
+            triangleLookup = { 100 },
+        )
+
+        assertEquals(2, report.attachments.size)
+        assertEquals(report.attachments.size, report.attachmentCount)
+        assertEquals(2_400 + 500, report.triangleEstimate)
     }
 
     @Test

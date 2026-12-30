@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
@@ -58,6 +59,7 @@ class BackgroundFramePrepWorker(
         val maxAvatarDistanceMeters: Float? = null,
         val maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         val alwaysShowFriends: Boolean = false,
+        val avatarOverridesVersion: Long = 0L,
         val retainMouselookSelfForReflections: Boolean = false,
     ) {
         fun matches(
@@ -88,6 +90,7 @@ class BackgroundFramePrepWorker(
             maxAvatarDistanceMeters: Float? = null,
             maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
             alwaysShowFriends: Boolean = false,
+            avatarOverridesVersion: Long = 0L,
             retainMouselookSelfForReflections: Boolean = false,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
@@ -115,6 +118,7 @@ class BackgroundFramePrepWorker(
             cachedMaxAvatarDistanceMeters = this.maxAvatarDistanceMeters,
             cachedMaxAttachmentsPerAvatar = this.maxAttachmentsPerAvatar,
             cachedAlwaysShowFriends = this.alwaysShowFriends,
+            cachedAvatarOverridesVersion = this.avatarOverridesVersion,
             cachedRetainMouselookSelfForReflections = this.retainMouselookSelfForReflections,
             sceneVersion = sceneVersion,
             camPos = camPos,
@@ -143,6 +147,7 @@ class BackgroundFramePrepWorker(
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
             alwaysShowFriends = alwaysShowFriends,
+            avatarOverridesVersion = avatarOverridesVersion,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
         )
     }
@@ -173,6 +178,7 @@ class BackgroundFramePrepWorker(
         val maxAvatarDistanceMeters: Float? = null,
         val maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         val alwaysShowFriends: Boolean = false,
+        val avatarOverridesVersion: Long = 0L,
         val retainMouselookSelfForReflections: Boolean = false,
     ) {
         fun matches(
@@ -201,6 +207,7 @@ class BackgroundFramePrepWorker(
             maxAvatarDistanceMeters: Float? = null,
             maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
             alwaysShowFriends: Boolean = false,
+            avatarOverridesVersion: Long = 0L,
             retainMouselookSelfForReflections: Boolean = false,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
@@ -228,6 +235,7 @@ class BackgroundFramePrepWorker(
             cachedMaxAvatarDistanceMeters = this.maxAvatarDistanceMeters,
             cachedMaxAttachmentsPerAvatar = this.maxAttachmentsPerAvatar,
             cachedAlwaysShowFriends = this.alwaysShowFriends,
+            cachedAvatarOverridesVersion = this.avatarOverridesVersion,
             cachedRetainMouselookSelfForReflections = this.retainMouselookSelfForReflections,
             sceneVersion = sceneVersion,
             camPos = camPos,
@@ -256,6 +264,7 @@ class BackgroundFramePrepWorker(
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
             alwaysShowFriends = alwaysShowFriends,
+            avatarOverridesVersion = avatarOverridesVersion,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
         )
     }
@@ -276,6 +285,7 @@ class BackgroundFramePrepWorker(
         val planarMirrorCuller: FrustumCuller? = null,
         val occlusionConfig: OcclusionCullingConfig? = null,
         val friendAvatarIds: Set<UUID> = emptySet(),
+        val avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
     )
 
     /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
@@ -354,6 +364,7 @@ class BackgroundFramePrepWorker(
         maxAvatarDistanceMeters: Float? = null,
         maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         alwaysShowFriends: Boolean = false,
+        avatarOverridesVersion: Long = 0L,
         retainMouselookSelfForReflections: Boolean = false,
     ): Boolean {
         if (closed) return false
@@ -388,6 +399,7 @@ class BackgroundFramePrepWorker(
                 maxAvatarDistanceMeters = maxAvatarDistanceMeters,
                 maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                 alwaysShowFriends = alwaysShowFriends,
+                avatarOverridesVersion = avatarOverridesVersion,
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             )
         }
@@ -419,6 +431,7 @@ class BackgroundFramePrepWorker(
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
             alwaysShowFriends = alwaysShowFriends,
+            avatarOverridesVersion = avatarOverridesVersion,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
         )
     }
@@ -460,6 +473,8 @@ class BackgroundFramePrepWorker(
         maxAvatarDistanceMeters: Float? = null,
         maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         alwaysShowFriends: Boolean = false,
+        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
+        avatarOverridesVersion: Long = 0L,
         retainMouselookSelfForReflections: Boolean = false,
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
@@ -489,6 +504,7 @@ class BackgroundFramePrepWorker(
                 maxAvatarDistanceMeters = maxAvatarDistanceMeters,
                 maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                 alwaysShowFriends = alwaysShowFriends,
+                avatarOverridesVersion = avatarOverridesVersion,
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             )
         ) {
@@ -535,6 +551,8 @@ class BackgroundFramePrepWorker(
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
             alwaysShowFriends = alwaysShowFriends,
+            avatarOverrides = avatarOverrides,
+            avatarOverridesVersion = avatarOverridesVersion,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
         )
     }
@@ -581,6 +599,8 @@ class BackgroundFramePrepWorker(
         maxAvatarDistanceMeters: Float? = null,
         maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         alwaysShowFriends: Boolean = false,
+        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
+        avatarOverridesVersion: Long = 0L,
         retainMouselookSelfForReflections: Boolean = false,
     ) {
         if (closed) return
@@ -589,6 +609,7 @@ class BackgroundFramePrepWorker(
         val hiddenCopy = if (waterHiddenLocalIds.isEmpty()) emptySet() else HashSet(waterHiddenLocalIds)
         val derenderedCopy = if (derenderedIds.isEmpty()) emptySet() else HashSet(derenderedIds)
         val friendCopy = if (friendAvatarIds.isEmpty()) emptySet() else HashSet(friendAvatarIds)
+        val avatarOverridesCopy = if (avatarOverrides.isEmpty()) emptyMap() else HashMap(avatarOverrides)
         val exemptCopy = if (exemptLocalIds.isEmpty()) emptySet() else HashSet(exemptLocalIds)
         val priorVisibleCopy = if (priorVisibleLocalIds.isEmpty()) emptySet() else HashSet(priorVisibleLocalIds)
         val occlusionConfigCopy = occlusionConfig?.let { cfg ->
@@ -625,6 +646,7 @@ class BackgroundFramePrepWorker(
                     maxAvatarDistanceMeters = maxAvatarDistanceMeters,
                     maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                     alwaysShowFriends = alwaysShowFriends,
+                    avatarOverridesVersion = avatarOverridesVersion,
                     retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                 ),
                 scene = scene,
@@ -641,6 +663,7 @@ class BackgroundFramePrepWorker(
                 planarMirrorCuller = planarMirrorCuller,
                 occlusionConfig = occlusionConfigCopy,
                 friendAvatarIds = friendCopy,
+                avatarOverrides = avatarOverridesCopy,
             )
         val taskToSubmit: Pair<PendingCullRequest, Long>? =
             synchronized(cullLock) {
@@ -712,6 +735,7 @@ class BackgroundFramePrepWorker(
                     maxAttachmentsPerAvatar = key.maxAttachmentsPerAvatar,
                     isRiggedMesh = request.isRiggedMesh,
                     alwaysShowFriends = key.alwaysShowFriends,
+                    avatarOverrides = request.avatarOverrides,
                     retainMouselookSelfForReflections = key.retainMouselookSelfForReflections,
                 )
             val prepared =
@@ -742,6 +766,7 @@ class BackgroundFramePrepWorker(
                     maxAvatarDistanceMeters = key.maxAvatarDistanceMeters,
                     maxAttachmentsPerAvatar = key.maxAttachmentsPerAvatar,
                     alwaysShowFriends = key.alwaysShowFriends,
+                    avatarOverridesVersion = key.avatarOverridesVersion,
                     retainMouselookSelfForReflections = key.retainMouselookSelfForReflections,
                 )
             synchronized(cullLock) {
@@ -796,6 +821,7 @@ class BackgroundFramePrepWorker(
         maxAvatarDistanceMeters: Float? = null,
         maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         alwaysShowFriends: Boolean = false,
+        avatarOverridesVersion: Long = 0L,
         retainMouselookSelfForReflections: Boolean = false,
     ): SceneCullingResult? {
         val snap = latest ?: return null
@@ -825,6 +851,7 @@ class BackgroundFramePrepWorker(
                 maxAvatarDistanceMeters = maxAvatarDistanceMeters,
                 maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                 alwaysShowFriends = alwaysShowFriends,
+                avatarOverridesVersion = avatarOverridesVersion,
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             )
         ) {
@@ -1063,6 +1090,7 @@ class BackgroundFramePrepWorker(
             cachedMaxAvatarDistanceMeters: Float?,
             cachedMaxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
             cachedAlwaysShowFriends: Boolean = false,
+            cachedAvatarOverridesVersion: Long = 0L,
             cachedRetainMouselookSelfForReflections: Boolean = false,
             sceneVersion: Long,
             camPos: Vec3,
@@ -1091,6 +1119,7 @@ class BackgroundFramePrepWorker(
             maxAvatarDistanceMeters: Float?,
             maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
             alwaysShowFriends: Boolean = false,
+            avatarOverridesVersion: Long = 0L,
             retainMouselookSelfForReflections: Boolean = false,
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
@@ -1099,6 +1128,7 @@ class BackgroundFramePrepWorker(
             if (cachedMaxAvatarDistanceMeters != maxAvatarDistanceMeters) return false
             if (cachedMaxAttachmentsPerAvatar != maxAttachmentsPerAvatar) return false
             if (cachedAlwaysShowFriends != alwaysShowFriends) return false
+            if (cachedAvatarOverridesVersion != avatarOverridesVersion) return false
             if (cachedRetainMouselookSelfForReflections != retainMouselookSelfForReflections) return false
             if (cachedMeshDecodeVersion != meshDecodeVersion) return false
             if (cachedJellyDollStateVersion != jellyDollStateVersion) return false
