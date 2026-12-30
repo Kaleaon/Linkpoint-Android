@@ -78,6 +78,7 @@ _MACROBENCHMARK_TIER_PATTERNS: tuple[tuple[str, str], ...] = (
     ("crowdedavatars", "crowded-avatars"),
     ("teleportchurn", "teleport-churn"),
     ("heavycombined", "heavy-combined"),
+    ("regioncrossing", "region-crossing"),
 )
 
 
@@ -358,6 +359,7 @@ OPENSIM_WORKLOAD_METRICS: tuple[tuple[str, str, str], ...] = (
     ("sculptDecodeTotalMs", "ms", "lower_is_better"),
     ("materialDecodeTotalMs", "ms", "lower_is_better"),
     ("teleportAvgDurationMs", "ms", "lower_is_better"),
+    ("borderCrossingAvgDurationMs", "ms", "lower_is_better"),
     ("bomBakeDurationMs", "ms", "lower_is_better"),
     ("heapDeltaMb", "MiB", "lower_is_better"),
 )
@@ -409,6 +411,15 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "bomBakeDurationMs",
         "heapDeltaMb",
     }),
+    "region-crossing": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "borderCrossingAvgDurationMs",
+        "heapDeltaMb",
+    }),
 }
 
 _OPENSIM_METRIC_COUNT_GUARDS: dict[str, str] = {
@@ -416,6 +427,7 @@ _OPENSIM_METRIC_COUNT_GUARDS: dict[str, str] = {
     "sculptDecodeTotalMs": "sculptsRequested",
     "materialDecodeTotalMs": "materialsRequested",
     "teleportAvgDurationMs": "teleportCount",
+    "borderCrossingAvgDurationMs": "borderCrossingCount",
     "bomBakeDurationMs": "bomWearablesBakedCount",
 }
 
