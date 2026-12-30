@@ -86,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSlider
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.Dispatchers
@@ -638,7 +639,7 @@ fun SharedMediaSheet(
                 )
                 .clip(LocalLinkpointLook.current.cardShape)
                 .background(cs.surfaceContainerLowest)
-                .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.medium)
+                .themedBorder(role = ThemedSurfaceRole.CARD)
                 .testTag("shared_media_canvas"),
             contentAlignment = Alignment.Center,
         ) {

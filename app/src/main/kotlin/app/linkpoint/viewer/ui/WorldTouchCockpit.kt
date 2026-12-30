@@ -1499,7 +1499,7 @@ private fun TouchCockpitDrivePadColumn(
         ) {
             val movementStyleBorderModifier = if (drawExplicitBorder) {
                 Modifier.themedBorder(
-                    color = cs.outlineVariant,
+                    color = look.controlBorder,
                     width = look.controlBorderWidth,
                     shape = look.buttonShape,
                 )
@@ -1540,7 +1540,7 @@ private fun TouchCockpitDrivePadColumn(
             }
             val horizontalModeBorderModifier = if (drawExplicitBorder) {
                 Modifier.themedBorder(
-                    color = if (isStrafe) cs.primary else cs.outlineVariant,
+                    color = if (isStrafe) cs.primary else look.controlBorder,
                     width = look.controlBorderWidth,
                     shape = look.buttonShape,
                 )
@@ -1803,9 +1803,9 @@ private fun TouchCockpitPostureRow(
         val alwaysRunBorderModifier = if (drawExplicitBorder) {
             Modifier.themedBorder(
                 color = when {
-                    !runEnabled -> cs.themedBorderTint(cs.outlineVariant, alpha = 0.5f)
+                    !runEnabled -> cs.themedBorderTint(look.controlBorder, alpha = 0.5f)
                     driveState.alwaysRun -> cs.primary
-                    else -> cs.outlineVariant
+                    else -> look.controlBorder
                 },
                 width = borderWidth,
                 shape = look.buttonShape,
