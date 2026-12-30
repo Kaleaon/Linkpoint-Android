@@ -1166,17 +1166,16 @@ fun AreaSearchPanel(
 
                 if (hydratingCreatorCount > 0) {
                     item(key = "area_search_creator_hydrating_banner") {
-                        Text(
-                            text = pluralStringResource(
+                        ThemedInlineStatusBanner(
+                            message = pluralStringResource(
                                 R.plurals.world_area_search_hydrating_creator,
                                 hydratingCreatorCount,
                                 hydratingCreatorCount,
                             ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("area_search_creator_hydrating_status"),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("area_search_creator_hydrating_status"),
                         )
                     }
                 }
