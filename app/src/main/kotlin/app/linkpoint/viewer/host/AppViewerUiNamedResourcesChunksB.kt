@@ -960,6 +960,10 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_clear_history_clearing" -> R.string.settings_clear_history_clearing
     "settings_clear_history_close_cd" -> R.string.settings_clear_history_close_cd
     "settings_clear_history_confirm_none" -> R.string.settings_clear_history_confirm_none
+    "settings_clear_history_error_clear" -> R.string.settings_clear_history_error_clear
+    "settings_clear_history_error_load" -> R.string.settings_clear_history_error_load
+    "settings_clear_history_error_partial" -> R.string.settings_clear_history_error_partial
+    "settings_clear_history_retry" -> R.string.settings_clear_history_retry
     "settings_clear_history_scope_active" -> R.string.settings_clear_history_scope_active
     "settings_clear_history_scope_all" -> R.string.settings_clear_history_scope_all
     "settings_clear_history_sheet_subtitle" -> R.string.settings_clear_history_sheet_subtitle
@@ -1284,6 +1288,7 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_avatar_draw_distance_label" -> R.string.settings_graphics_avatar_draw_distance_label
     "settings_graphics_avatar_draw_distance_match_world" -> R.string.settings_graphics_avatar_draw_distance_match_world
     "settings_graphics_avatar_draw_distance_summary" -> R.string.settings_graphics_avatar_draw_distance_summary
+    "settings_graphics_avatar_draw_distance_summary_ceiling" -> R.string.settings_graphics_avatar_draw_distance_summary_ceiling
     "settings_graphics_avatar_draw_distance_tick_range" -> R.string.settings_graphics_avatar_draw_distance_tick_range
     "settings_graphics_avatar_lod_label" -> R.string.settings_graphics_avatar_lod_label
     "settings_graphics_avatar_lod_match_world" -> R.string.settings_graphics_avatar_lod_match_world
@@ -1322,6 +1327,7 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_badge_governor_balanced" -> R.string.settings_graphics_badge_governor_balanced
     "settings_graphics_badge_governor_conserve" -> R.string.settings_graphics_badge_governor_conserve
     "settings_graphics_badge_hardware_limit" -> R.string.settings_graphics_badge_hardware_limit
+    "settings_graphics_badge_high_end_tier" -> R.string.settings_graphics_badge_high_end_tier
     "settings_graphics_badge_thermal_limit" -> R.string.settings_graphics_badge_thermal_limit
     "settings_graphics_badge_vulkan_below_1_2" -> R.string.settings_graphics_badge_vulkan_below_1_2
     "settings_graphics_battery_saver_suffix" -> R.string.settings_graphics_battery_saver_suffix

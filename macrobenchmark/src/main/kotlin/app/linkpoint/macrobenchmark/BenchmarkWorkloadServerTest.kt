@@ -715,6 +715,7 @@ class BenchmarkWorkloadServerTest {
             BenchmarkWorkload.DENSE_PBR to CanonicalWorkloads.DENSE_PBR_ID,
             BenchmarkWorkload.CROWDED_AVATARS to CanonicalWorkloads.CROWDED_AVATARS_ID,
             BenchmarkWorkload.TELEPORT_CHURN to CanonicalWorkloads.TELEPORT_CHURN_ID,
+            BenchmarkWorkload.HEAVY_COMBINED to CanonicalWorkloads.HEAVY_COMBINED_ID,
         )
         for ((workload, tierId) in cases) {
             val expected = CanonicalWorkloads.tierById(tierId)
@@ -912,6 +913,53 @@ class BenchmarkWorkloadServerTest {
                 }
                 assertEquals("Expected zero HTTP 404s for $tierId", 0, server.notFoundResponseCount)
             }
+        }
+    }
+
+    @Test
+    fun regionRezConvergenceTracks90And100PercentAndSceneRezMetricComputesLatencies() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.HEAVY_COMBINED).start().use { server ->
+            val region = server.regions.first()
+            server.beginRegionRezWindow(region.index)
+
+            for (texId in region.primTextureIds + region.terrainTextureIds + listOfNotNull(region.sculptTextureId)) {
+                assertEquals(200, httpGet("${server.baseUrl}/tex?texture_id=$texId").first)
+            }
+            for (meshId in region.staticMeshAssetIds + region.riggedMeshAssetIds) {
+                assertEquals(200, httpGet("${server.baseUrl}/mesh?mesh_id=$meshId").first)
+            }
+            for (matId in region.pbrMaterialIds) {
+                assertEquals(200, httpGet("${server.baseUrl}/asset?material_id=$matId").first)
+            }
+            val legacyResp = httpPost(
+                "${server.baseUrl}/materials",
+                LegacyMaterialCodec.encodeRequest(region.legacyMaterialIds),
+                "application/llsd+xml",
+            )
+            assertEquals(200, legacyResp.first)
+
+            val snap = server.regionRezSnapshot(region.index)
+            assertEquals(1.0, snap.convergenceFraction, 1e-6)
+            assertNotNull("Expected 90% convergence timestamp", snap.rez90TimestampNanos)
+            assertNotNull("Expected 100% convergence timestamp", snap.rez100TimestampNanos)
+            assertTrue("Expected 1024px texture fetched on heavy-combined", server.hasFetchedTextureDimension(1024))
+
+            val slices = listOf(
+                ResilientFrameTimingMetric.TraceSlice("launching: app.linkpoint", 1_000_000_000L, 10_000_000L),
+                ResilientFrameTimingMetric.TraceSlice("Linkpoint.First3DFrame", 1_250_000_000L, 0L),
+                ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezConverged", 1_900_000_000L, 0L),
+            )
+            val rez = SceneRezMetric.computeRezResult(
+                pkg = "app.linkpoint",
+                slices = slices,
+                traceStartTs = 900_000_000L,
+                convergenceSnapshot = snap,
+            )
+            assertEquals(250.0, rez.timeToFirst3DFrameMs, 0.01)
+            assertEquals(900.0, rez.sceneRez100Ms, 0.01)
+            assertTrue("Expected 0 < sceneRez90Ms <= sceneRez100Ms", rez.sceneRez90Ms > 0.0 && rez.sceneRez90Ms <= rez.sceneRez100Ms)
+            assertTrue(rez.usedFirst3DFrameSlice)
+            assertTrue(rez.usedPerfettoConvergedSlice)
         }
     }
 
