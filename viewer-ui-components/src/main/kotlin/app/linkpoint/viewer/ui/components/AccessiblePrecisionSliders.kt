@@ -222,7 +222,7 @@ fun ThemedLabeledSlider(
                         val pillCd = viewerStringResource("shell_slider_value_pill_cd", "Edit %1\$s value, currently %2\$s", label, formattedValue)
                         val resetActionLabel = viewerStringResource("shell_slider_reset_default_action", "Reset %1\$s to default", label)
                         val pillInteractionSource = remember { MutableInteractionSource() }
-                        val pillShape = MaterialTheme.shapes.small
+                        val pillShape = LocalLinkpointLook.current.tileShape
                         val pillTagModifier = if (testTagPrefix != null) {
                             Modifier.testTag("${testTagPrefix}_value_pill")
                         } else {
@@ -289,7 +289,6 @@ fun ThemedLabeledSlider(
                             )
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
-                                shape = pillShape,
                                 containerColor = pillColors.containerColor,
                                 contentColor = pillColors.contentColor,
                                 border = pillColors.border,

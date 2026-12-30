@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LcarsCodeBadge
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.rememberLcarsWorldBadgeReservedWidth
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
+import kotlin.math.ceil
 
 internal class LcarsSplitFrameContext(
     val state: ShellChromeState,
@@ -134,7 +136,31 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                         (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp)
                     }
                     val interTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
-                    val lcarsTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing
+                    val tabVerticalPadding = LocalLinkpointDensity.current.microSpacing
+                    val lcarsTabStartPadding = LocalLinkpointDensity.current.microSpacing
+                    val navEndCornerRadius = maxOf(
+                        state.layout.navIndicatorRadius.topEnd,
+                        state.layout.navIndicatorRadius.bottomEnd,
+                    )
+                    val effectiveFontScale = currentEffectiveFontScale()
+                    val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
+                        .takeIf { it.isSp }
+                        ?.value
+                        ?: LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP
+                    val estimatedTabHeight = maxOf(
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                        LCARS_WORLD_BOTTOM_BAR_ICON_HEIGHT_DP.dp +
+                            lcars.activeTabIndicatorHeight +
+                            ceil(labelSmallLineHeightSp * effectiveFontScale).dp +
+                            (tabVerticalPadding * 2),
+                    )
+                    val lcarsTabEndChordInset = LookResolver.resolveRoundedCapHorizontalInset(
+                        cornerRadius = navEndCornerRadius,
+                        containerHeight = estimatedTabHeight,
+                        verticalPadding = tabVerticalPadding,
+                    )
+                    val lcarsTabNonScrollEndPadding = maxOf(lcarsTabStartPadding, lcarsTabEndChordInset)
+                    val lcarsTabOverflowHorizontalPadding = (lcarsTabStartPadding + lcarsTabNonScrollEndPadding) / 2f
                     val lcarsTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                     val horizontalInsetWidthDp = rememberSafeAreaChromeHorizontalInsetWidthDp(
                         bookLeadingPaneOnly = bookLeadingPaneWidthDp != null,
@@ -161,7 +187,7 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                             availableWidthDp = effectiveNavBarWidth,
                             overflowLabelStyle = lcarsTabLabelStyle,
                             overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
-                            overflowTabHorizontalPadding = lcarsTabHorizontalPadding,
+                            overflowTabHorizontalPadding = lcarsTabOverflowHorizontalPadding,
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             val badgeCount = state.badgeCount(dest)
@@ -176,6 +202,12 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                                     alternate = cs.scrim,
                                     minRatio = look.textFloor,
                                 )
+                            val tabStartPadding = if (isScrollable) {
+                                LocalLinkpointDensity.current.screenPadding
+                            } else {
+                                lcarsTabStartPadding
+                            }
+                            val tabEndPadding = maxOf(tabStartPadding, lcarsTabEndChordInset)
                             Column(
                                 modifier =
                                 itemModifier
@@ -193,7 +225,13 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                                         selected = active,
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
-                                    ).padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.screenPadding else LocalLinkpointDensity.current.microSpacing)
+                                    )
+                                    .padding(
+                                        start = tabStartPadding,
+                                        end = tabEndPadding,
+                                        top = tabVerticalPadding,
+                                        bottom = tabVerticalPadding,
+                                    )
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -645,6 +683,18 @@ private fun LcarsRailDestinationItem(
                 resolvedPrimaryHeight < 54.dp -> 2.dp
                 else -> 5.dp
             }
+            val navEndCornerRadius = maxOf(
+                state.layout.navIndicatorRadius.topEnd,
+                state.layout.navIndicatorRadius.bottomEnd,
+            )
+            val itemEndPadding = maxOf(
+                itemHorizontalPadding,
+                LookResolver.resolveRoundedCapHorizontalInset(
+                    cornerRadius = navEndCornerRadius,
+                    containerHeight = resolvedPrimaryHeight,
+                    verticalPadding = itemVerticalPadding,
+                ),
+            )
             Row(
                 modifier =
                 Modifier
@@ -670,7 +720,12 @@ private fun LcarsRailDestinationItem(
                         onClick = { state.onSelectDestination(dest) },
                     )
                     .shellChatDropTarget(state, dest, navShape)
-                    .padding(horizontal = itemHorizontalPadding, vertical = itemVerticalPadding)
+                    .padding(
+                        start = itemHorizontalPadding,
+                        end = itemEndPadding,
+                        top = itemVerticalPadding,
+                        bottom = itemVerticalPadding,
+                    )
                     .testTag("nav_tab_${dest.testTagKey}"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(
@@ -747,7 +802,14 @@ private fun LcarsRailDestinationItem(
                                     .testTag("lcars_rail_code_${dest.testTagKey}")
                                     .clearAndSetSemantics {},
                             )
-                            Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
+                            Icon(
+                                dest.icon,
+                                contentDescription = null,
+                                tint = fg,
+                                modifier = Modifier
+                                    .size(itemIconSize)
+                                    .testTag("lcars_rail_icon_${dest.testTagKey}"),
+                            )
                         }
                         Text(
                             text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
@@ -786,6 +848,23 @@ private fun LcarsRailSubViewItems(
                 val performSubViewAudio = rememberUiAudioPerformer()
                 val subViewStartIndent = if (isSlimRail) 2.dp else LocalLinkpointDensity.current.listSpacing
                 val subViewHorizontalPadding = if (isSlimRail) 4.dp else 6.dp
+                val subViewVerticalPadding = if (railScope.fitMetrics.compressionPass > 0) {
+                    0.dp
+                } else {
+                    LocalLinkpointDensity.current.microSpacing
+                }
+                val navEndCornerRadius = maxOf(
+                    state.layout.navIndicatorRadius.topEnd,
+                    state.layout.navIndicatorRadius.bottomEnd,
+                )
+                val subViewEndPadding = maxOf(
+                    subViewHorizontalPadding,
+                    LookResolver.resolveRoundedCapHorizontalInset(
+                        cornerRadius = navEndCornerRadius,
+                        containerHeight = solvedSubItemHeight,
+                        verticalPadding = subViewVerticalPadding,
+                    ),
+                )
                 Column(
                     modifier =
                     Modifier
@@ -850,7 +929,12 @@ private fun LcarsRailSubViewItems(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = subViewHorizontalPadding, vertical = if (railScope.fitMetrics.compressionPass > 0) 0.dp else LocalLinkpointDensity.current.microSpacing),
+                                    .padding(
+                                        start = subViewHorizontalPadding,
+                                        end = subViewEndPadding,
+                                        top = subViewVerticalPadding,
+                                        bottom = subViewVerticalPadding,
+                                    ),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

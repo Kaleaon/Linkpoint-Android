@@ -3560,6 +3560,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
                 "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
             ),
         )
         for rel_root in manifest.ui_kotlin_source_roots:
@@ -5573,6 +5574,62 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(len(hits), 4, msg=f"Unexpected hits: {hits}")
         self.assertIn("Sample.kt:1:", hits[0])
         self.assertIn("Sample.kt:4:", hits[3])
+
+    def test_themed_surface_material_shapes_scanner_guards_status_card_overlay_border_and_local_vars(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import find_themed_surface_material_shapes_violations
+
+        src = "\n".join(
+            [
+                "@Composable",
+                "fun BadExamples() {",
+                "    ThemedStatusCard(tone = StatusBadgeTone.WARNING, role = ThemedSurfaceRole.CARD, shape = MaterialTheme.shapes.small) {}",
+                "    ThemedViewportOverlay(containerColor = cs.surface, shape = MaterialTheme.shapes.small) {}",
+                "    Box(Modifier.themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small))",
+                "    val localShape = MaterialTheme.shapes.small",
+                "    ThemedSurface(role = ThemedSurfaceRole.TILE, shape = localShape) {}",
+                "    ThemedStatusCard(tone = StatusBadgeTone.INFO, shape = localShape) {}",
+                "    ThemedViewportOverlay(containerColor = cs.surface, shape = localShape) {}",
+                "    Box(Modifier.themedBorder(color = cs.primary, shape = localShape))",
+                "}",
+                "@Composable",
+                "fun GoodExamples() {",
+                "    val localShape = LocalLinkpointLook.current.tileShape",
+                "    ThemedSurface(role = ThemedSurfaceRole.TILE, shape = localShape) {}",
+                "    ThemedStatusCard(tone = StatusBadgeTone.WARNING, role = ThemedSurfaceRole.CARD) {}",
+                "    ThemedViewportOverlay(containerColor = cs.surface) {}",
+                "    Box(Modifier.themedBorder(color = cs.outlineVariant, shape = LocalLinkpointLook.current.tileShape))",
+                "    Box(Modifier.themedBorder(color = cs.outlineVariant, role = ThemedSurfaceRole.TILE))",
+                "    Surface(shape = MaterialTheme.shapes.small) {}",
+                "    FilterChip(selected = true, onClick = {}, label = {}, shape = MaterialTheme.shapes.small)",
+                "    // ThemedStatusCard(shape = MaterialTheme.shapes.small) {}",
+                "    // Modifier.themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small)",
+                "}",
+                "@Composable",
+                "fun ShadowedScopeExample() {",
+                "    val shape = MaterialTheme.shapes.small",
+                "    run {",
+                "        val shape = LocalLinkpointLook.current.tileShape",
+                "        ThemedSurface(role = ThemedSurfaceRole.TILE, shape = shape) {}",
+                "    }",
+                "    ThemedSurface(role = ThemedSurfaceRole.TILE, shape = shape) {}",
+                "}",
+            ]
+        )
+        hits = find_themed_surface_material_shapes_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 8, msg=f"Unexpected hits: {hits}")
+        expected_lines = [3, 4, 5, 7, 8, 9, 10, 32]
+        for hit, line_no in zip(hits, expected_lines):
+            self.assertIn(f"Sample.kt:{line_no}:", hit)
+        self.assertIn("ThemedStatusCard", hits[0])
+        self.assertIn("ThemedViewportOverlay", hits[1])
+        self.assertIn("themedBorder", hits[2])
+        self.assertIn("ThemedSurface", hits[3])
+        self.assertIn("ThemedStatusCard", hits[4])
+        self.assertIn("ThemedViewportOverlay", hits[5])
+        self.assertIn("themedBorder", hits[6])
+        self.assertIn("ThemedSurface", hits[7])
 
     def test_themed_surface_outline_variant_border_scanner(self) -> None:
         from ui_semantic_token_invariants import (

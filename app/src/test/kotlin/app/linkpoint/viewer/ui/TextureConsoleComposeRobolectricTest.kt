@@ -297,7 +297,7 @@ class TextureConsoleComposeRobolectricTest {
             bottomStart = 4.dp,
         )
         assertEquals(expectedCyberpunkCompactChamfer, look.chipShape)
-        assertEquals(CutCornerShape(4.dp), look.progressTrackShape)
+        assertEquals(expectedCyberpunkCompactChamfer, look.progressTrackShape)
         assertEquals(expectedCyberpunkCompactChamfer, look.badgeShape)
         assertTrue(look.highContrast)
         assertEquals(2.dp, look.controlBorderWidth)

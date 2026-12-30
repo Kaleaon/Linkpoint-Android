@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import kotlin.math.ceil
 
@@ -353,9 +355,71 @@ fun LcarsDecorativeText(
     )
 }
 
+private const val LCARS_CODE_BADGE_DEFAULT_LINE_HEIGHT_SP = 16f
+
+/**
+ * Pure helper computing the capped height of [LcarsCodeBadge] for [effectiveFontScale],
+ * [labelSmallLineHeightSp], and [verticalPadding], capping decorative font scaling at
+ * [maxFontScale] (default [LCARS_ELBOW_LABEL_MAX_FONT_SCALE], `1.35f`).
+ */
+fun resolveLcarsCodeBadgeHeight(
+    effectiveFontScale: Float = 1f,
+    labelSmallLineHeightSp: Float = LCARS_CODE_BADGE_DEFAULT_LINE_HEIGHT_SP,
+    verticalPadding: Dp = 2.dp,
+    maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
+): Dp {
+    val safeFontScale = effectiveFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val safeMaxFontScale = maxFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val cappedScale = safeFontScale.coerceAtMost(safeMaxFontScale)
+    val safeLineHeightSp = labelSmallLineHeightSp.takeIf { it.isFinite() && it > 0f }
+        ?: LCARS_CODE_BADGE_DEFAULT_LINE_HEIGHT_SP
+    val safeVerticalPadding = verticalPadding
+        .takeIf { it.value.isFinite() }
+        ?.coerceAtLeast(0.dp)
+        ?: 0.dp
+    return ceil(safeLineHeightSp * cappedScale).dp + (safeVerticalPadding * 2)
+}
+
+/**
+ * Pure helper resolving leading-edge horizontal padding for [LcarsCodeBadge] so leading glyphs
+ * clear the rounded start cap of [LcarsChromeTokens.worldBadgeShape] without enlarging the flat
+ * trailing edge.
+ */
+fun resolveLcarsCodeBadgeStartPadding(
+    baseHorizontalPadding: Dp,
+    cornerRadius: Dp,
+    containerHeight: Dp,
+    verticalPadding: Dp,
+): Dp {
+    val safeBase = baseHorizontalPadding.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val chordInset = LookResolver.resolveRoundedCapHorizontalInset(
+        cornerRadius = cornerRadius,
+        containerHeight = containerHeight,
+        verticalPadding = verticalPadding,
+    )
+    return maxOf(safeBase, chordInset)
+}
+
+private fun resolveWorldBadgeStartCornerRadiusDp(
+    shape: Shape,
+    containerHeight: Dp,
+    density: Density,
+): Dp {
+    if (shape !is RoundedCornerShape) return 0.dp
+    val heightPx = with(density) { containerHeight.toPx() }.coerceAtLeast(1f)
+    val sampleSize = Size(width = heightPx * 2f, height = heightPx)
+    val topStartPx = shape.topStart.toPx(sampleSize, density)
+    val bottomStartPx = shape.bottomStart.toPx(sampleSize, density)
+    return with(density) { maxOf(topStartPx, bottomStartPx).toDp() }
+}
+
 /**
  * Tokenized LCARS header code badge (for example the compact world-mode `"47"` badge)
  * using [LcarsChromeTokens.worldBadgeShape] and density-scaled padding tokens.
+ *
+ * Caps decorative font scaling at [LCARS_ELBOW_LABEL_MAX_FONT_SCALE] (`1.35f`) and applies
+ * circular-chord leading clearance via [LookResolver.resolveRoundedCapHorizontalInset] so leading
+ * characters never clip against the rounded start cap at large font scales.
  *
  * Semantics are cleared by default so TalkBack skips decorative LCARS codes, while caller
  * [modifier] test tags are preserved and non-spoken metadata is recorded under
@@ -371,6 +435,36 @@ fun LcarsCodeBadge(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     var lastTextLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val density = LocalDensity.current
+    val effectiveFontScale = currentEffectiveFontScale()
+    val baseStyle = MaterialTheme.typography.labelSmall
+    val badgeTextStyle = resolveLcarsElbowLabelStyle(
+        baseStyle = baseStyle,
+        baseLetterSpacing = tokens.labelLetterSpacing,
+        fontScale = effectiveFontScale,
+        maxFontScale = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
+    )
+    val labelSmallLineHeightSp = baseStyle.lineHeight
+        .takeIf { it.isSp }
+        ?.value
+        ?: LCARS_CODE_BADGE_DEFAULT_LINE_HEIGHT_SP
+    val estimatedBadgeHeight = resolveLcarsCodeBadgeHeight(
+        effectiveFontScale = effectiveFontScale,
+        labelSmallLineHeightSp = labelSmallLineHeightSp,
+        verticalPadding = tokens.worldBadgeVerticalPadding,
+    )
+    val startCornerRadius = resolveWorldBadgeStartCornerRadiusDp(
+        shape = tokens.worldBadgeShape,
+        containerHeight = estimatedBadgeHeight,
+        density = density,
+    )
+    val startPadding = resolveLcarsCodeBadgeStartPadding(
+        baseHorizontalPadding = tokens.worldBadgeHorizontalPadding,
+        cornerRadius = startCornerRadius,
+        containerHeight = estimatedBadgeHeight,
+        verticalPadding = tokens.worldBadgeVerticalPadding,
+    )
+    val endPadding = tokens.worldBadgeHorizontalPadding.coerceAtLeast(0.dp)
     Box(
         modifier = modifier
             .clearAndSetSemantics {
@@ -380,16 +474,18 @@ fun LcarsCodeBadge(
             .clip(tokens.worldBadgeShape)
             .background(containerColor)
             .padding(
-                horizontal = tokens.worldBadgeHorizontalPadding,
-                vertical = tokens.worldBadgeVerticalPadding,
+                start = startPadding,
+                end = endPadding,
+                top = tokens.worldBadgeVerticalPadding,
+                bottom = tokens.worldBadgeVerticalPadding,
             ),
         contentAlignment = Alignment.Center,
     ) {
         LcarsDecorativeText(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = badgeTextStyle,
             fontWeight = FontWeight.Bold,
-            letterSpacing = tokens.labelLetterSpacing,
+            letterSpacing = badgeTextStyle.letterSpacing,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -428,7 +524,7 @@ fun resolveLcarsWorldBadgeReservedWidth(
 }
 
 /**
- * Measures [label] with the [LcarsCodeBadge] typography and delegates to
+ * Measures [label] with the capped [LcarsCodeBadge] typography and delegates to
  * [resolveLcarsWorldBadgeReservedWidth] so compact World-mode headers reserve accurate leading
  * width across standard (`1.0x`) and Large Type (`1.3x+`) scales.
  */
@@ -441,10 +537,36 @@ fun rememberLcarsWorldBadgeReservedWidth(
 ): Dp {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(
-        fontWeight = FontWeight.Bold,
-        letterSpacing = tokens.labelLetterSpacing,
+    val safeFontScale = effectiveFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val cappedFontScale = safeFontScale.coerceAtMost(LCARS_ELBOW_LABEL_MAX_FONT_SCALE)
+    val baseStyle = MaterialTheme.typography.labelSmall
+    val badgeTextStyle = resolveLcarsElbowLabelStyle(
+        baseStyle = baseStyle,
+        baseLetterSpacing = tokens.labelLetterSpacing,
+        fontScale = safeFontScale,
+        maxFontScale = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
     )
+    val labelSmallLineHeightSp = baseStyle.lineHeight
+        .takeIf { it.isSp }
+        ?.value
+        ?: LCARS_CODE_BADGE_DEFAULT_LINE_HEIGHT_SP
+    val estimatedBadgeHeight = resolveLcarsCodeBadgeHeight(
+        effectiveFontScale = safeFontScale,
+        labelSmallLineHeightSp = labelSmallLineHeightSp,
+        verticalPadding = tokens.worldBadgeVerticalPadding,
+    )
+    val startCornerRadius = resolveWorldBadgeStartCornerRadiusDp(
+        shape = tokens.worldBadgeShape,
+        containerHeight = estimatedBadgeHeight,
+        density = density,
+    )
+    val startPadding = resolveLcarsCodeBadgeStartPadding(
+        baseHorizontalPadding = tokens.worldBadgeHorizontalPadding,
+        cornerRadius = startCornerRadius,
+        containerHeight = estimatedBadgeHeight,
+        verticalPadding = tokens.worldBadgeVerticalPadding,
+    )
+    val endPadding = tokens.worldBadgeHorizontalPadding.coerceAtLeast(0.dp)
     val measuredLabelWidthDp = if (label.isNotBlank()) {
         val measuredPx = textMeasurer.measure(
             text = label,
@@ -457,9 +579,9 @@ fun rememberLcarsWorldBadgeReservedWidth(
         0.dp
     }
     return resolveLcarsWorldBadgeReservedWidth(
-        badgeHorizontalPadding = tokens.worldBadgeHorizontalPadding,
+        badgeHorizontalPadding = (startPadding + endPadding) / 2f,
         panelGap = panelGap,
-        effectiveFontScale = effectiveFontScale,
+        effectiveFontScale = cappedFontScale,
         measuredLabelWidth = measuredLabelWidthDp,
     )
 }
