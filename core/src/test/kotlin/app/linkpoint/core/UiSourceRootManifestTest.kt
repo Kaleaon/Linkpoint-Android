@@ -3,10 +3,13 @@ package app.linkpoint.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
 class UiSourceRootManifestTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun loadsCanonicalUiSourceRootsAndDerivesParentMainKotlinRoots() {
@@ -126,8 +129,19 @@ class UiSourceRootManifestTest {
 
             val audioViolations = UiInteractionAudioScanner.scanDirectories(listOf(appUi, extractedUi))
             assertTrue(
-                "Expected UiInteractionAudioScanner to flag extracted root violation, got: $audioViolations",
-                audioViolations.any { it.filePath.endsWith("ExtractedViolations.kt") },
+                "Expected UiInteractionAudioScanner to flag extracted root violation with module-qualified path, got: $audioViolations",
+                audioViolations.any { it.filePath == "feature-extracted:ExtractedViolations.kt" },
+            )
+            val missingPrimitives = UiInteractionAudioScanner.findMissingAllowedAudioPrimitiveFiles(listOf(appUi, extractedUi))
+            assertEquals(
+                UiInteractionAudioScanner.ALLOWED_AUDIO_PRIMITIVE_FILES.sorted(),
+                missingPrimitives,
+            )
+            assertEquals(
+                missingPrimitives,
+                audioViolations
+                    .filter { it.modifierName == UiInteractionAudioScanner.STALE_ALLOWLIST_VIOLATION }
+                    .map { it.filePath },
             )
         } finally {
             val _ = tempRoot.deleteRecursively()

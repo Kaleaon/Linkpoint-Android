@@ -4,7 +4,6 @@ import app.linkpoint.core.WornAttachmentTracker
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.core.model.RlvSharedFolderIndex
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.isHiddenRlvFolderName
 import java.util.UUID
@@ -1827,27 +1826,16 @@ class RlvaEngine(
     // ---- #RLV shared folder tree resolution, worn-state bitmasks, and queries ----
 
     /** Locate the `#RLV` root folder directly under `inv.rootId`, or null if absent. */
-    fun findSharedRootFolder(inv: InventoryState): InventoryFolder? = RlvSharedFolderIndex.findSharedRootFolder(inv)
+    fun findSharedRootFolder(inv: InventoryState): InventoryFolder? = rlvaFindSharedRootFolder(inv)
 
-    /**
-     * Resolve `#RLV/<subPath>` inside [inv], following both direct child folders and
-     * `AT_LINK_FOLDER` symlinks via [InventoryState.rlvSharedFolderIndex].
-     * Strictly ignores any folder segment starting with `.` or `~`, matching Firestorm RLVa.
-     */
-    fun resolveSharedFolder(inv: InventoryState, subPath: String): InventoryFolder? = inv.rlvSharedFolderIndex.resolveFolder(subPath)
+    /** Resolve `#RLV/<subPath>` inside [inv], following `AT_LINK_FOLDER` symlinks and ignoring `.`/`~` folders. */
+    fun resolveSharedFolder(inv: InventoryState, subPath: String): InventoryFolder? = rlvaResolveSharedFolder(inv, subPath)
 
-    /**
-     * Resolve the relative path under `#RLV` for [folderId], or `null` if [folderId] is outside
-     * `#RLV`, resides inside any `.`-prefixed or `~`-prefixed folder, or encounters a cycle.
-     * Returns `""` when [folderId] is the `#RLV` root folder itself.
-     */
-    fun resolveSharedFolderPathForFolder(inv: InventoryState, folderId: UUID): String? = inv.rlvSharedFolderIndex.pathsForFolderId(folderId).firstOrNull()
+    /** Resolve the relative path under `#RLV` for [folderId], or `null` if outside or hidden. */
+    fun resolveSharedFolderPathForFolder(inv: InventoryState, folderId: UUID): String? = rlvaResolveSharedFolderPathForFolder(inv, folderId)
 
-    /**
-     * Resolve the relative path under `#RLV` for inventory [itemId], or `null` if neither the item
-     * nor its link target resides inside a visible (non-dot, non-tilde) `#RLV` folder.
-     */
-    fun resolveSharedFolderPathForItem(inv: InventoryState, itemId: UUID): String? = inv.rlvSharedFolderIndex.pathsForItemId(inv, itemId).firstOrNull()
+    /** Resolve the relative path under `#RLV` for inventory [itemId], or `null` if outside or hidden. */
+    fun resolveSharedFolderPathForItem(inv: InventoryState, itemId: UUID): String? = rlvaResolveSharedFolderPathForItem(inv, itemId)
 
     /**
      * Visible (non-dot, non-tilde) direct child folders and `AT_LINK_FOLDER` symlink targets of
@@ -1855,12 +1843,7 @@ class RlvaEngine(
      */
     fun visibleSharedSubfolders(inv: InventoryState, folderId: UUID): List<InventoryFolder> = rlvaVisibleSharedSubfolders(inv, folderId)
 
-    /**
-     * Format `#RLV` reply for `@getinv` or `@getinvworn` against [inv] and [wornItemIds].
-     * For `@getinvworn`, emits `|<self_digits>,<child>|<child_digits>,...` where each 2-digit mask is:
-     * - first digit: direct wearable/attachable items (`0`=none, `1`=none worn, `2`=some worn, `3`=all worn)
-     * - second digit: descendant visible subfolder items (`0`=none, `1`=none worn, `2`=some worn, `3`=all worn)
-     */
+    /** Format `#RLV` reply for `@getinv` or `@getinvworn` against [inv] and [wornItemIds]. */
     fun querySharedFolderReply(
         inv: InventoryState,
         subPath: String,
@@ -1875,30 +1858,16 @@ class RlvaEngine(
         wornItemIds: Set<UUID>,
     ): String = rlvaComputeFolderWornMask(inv, folderId, wornItemIds)
 
-    /**
-     * Resolve `@findfolder:<criteria>=<channel>` where [criteria] is `&&`-separated keywords.
-     * Excludes dot-folders and all folders beneath dot-folders. Returns relative path under `#RLV` or `""`.
-     */
-    fun findSharedFolderPath(inv: InventoryState, criteria: String): String = findSharedFolderPaths(inv, criteria).firstOrNull().orEmpty()
+    /** Resolve `@findfolder:<criteria>=<channel>` (`&&`-separated keywords) to the first matching `#RLV` relative path or `""`. */
+    fun findSharedFolderPath(inv: InventoryState, criteria: String): String = rlvaFindSharedFolderPath(inv, criteria)
 
-    /**
-     * Resolve `@findfolders:<criteria>=<channel>` where [criteria] is `&&`-separated keywords.
-     * Excludes `.`-prefixed and `~`-prefixed folders and follows `AT_LINK_FOLDER` symlinks safely.
-     * Returns all matching relative paths under `#RLV`.
-     */
-    fun findSharedFolderPaths(inv: InventoryState, criteria: String): List<String> = inv.rlvSharedFolderIndex.findFolderPaths(criteria)
+    /** Resolve `@findfolders:<criteria>=<channel>` (`&&`-separated keywords) to all matching `#RLV` relative paths. */
+    fun findSharedFolderPaths(inv: InventoryState, criteria: String): List<String> = rlvaFindSharedFolderPaths(inv, criteria)
 
-    /**
-     * Find all visible (non-dot, non-tilde) `#RLV` relative folder paths containing any item or
-     * `AT_LINK` whose ID or link target matches [itemIds], including `AT_LINK_FOLDER` targets.
-     */
-    fun findSharedFolderPathsForItemIds(inv: InventoryState, itemIds: Collection<UUID>): List<String> = inv.rlvSharedFolderIndex.pathsForItemIds(inv, itemIds)
+    /** Find all visible `#RLV` relative folder paths containing any item or `AT_LINK` matching [itemIds]. */
+    fun findSharedFolderPathsForItemIds(inv: InventoryState, itemIds: Collection<UUID>): List<String> = rlvaFindSharedFolderPathsForItemIds(inv, itemIds)
 
-    /**
-     * Collect wearable/attachable items from `#RLV/<subPath>` (and visible non-dot descendants when [recursive] is true),
-     * paired with their relative `#RLV` folder path so per-folder lock rules can be evaluated.
-     * When [skipNostripDescendants] is true, `+`-prefixed descendant folders are preserved during recursive detach.
-     */
+    /** Collect wearable/attachable items from `#RLV/<subPath>` paired with their relative `#RLV` folder path. */
     fun collectSharedFolderItems(
         inv: InventoryState,
         subPath: String,

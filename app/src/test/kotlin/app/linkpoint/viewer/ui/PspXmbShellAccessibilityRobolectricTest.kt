@@ -111,6 +111,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             onLogout = {},
                             selectedDestination = selected,
                             onSelectDestination = {},
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -201,6 +204,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             onLogout = {},
                             selectedDestination = selected,
                             onSelectDestination = { selected = it },
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -300,6 +306,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             selectedDestination = NavDestination.WORLD,
                             dockedDestination = NavDestination.CHAT,
                             onSelectDestination = {},
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -437,6 +446,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             onLogout = {},
                             selectedDestination = NavDestination.WORLD,
                             onSelectDestination = {},
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -473,6 +485,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                             onLogout = {},
                             selectedDestination = NavDestination.WORLD,
                             onSelectDestination = {},
+                            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                            // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         ),
                     ) {
                         Text("Content")
@@ -557,6 +572,9 @@ class PspXmbShellAccessibilityRobolectricTest {
                                 onLogout = {},
                                 selectedDestination = NavDestination.WORLD,
                                 onSelectDestination = { glassEnabled = false },
+                                // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                                // accessibility suites exercise the full 12-destination rail, so pin it explicitly.
+                                navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                             ),
                         ) {
                             Text("Content")
