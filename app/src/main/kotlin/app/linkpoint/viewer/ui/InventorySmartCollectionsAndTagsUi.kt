@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -125,6 +126,7 @@ internal fun InventorySmartCollectionsStrip(
             } else {
                 null
             }
+            val contentColor = colors?.content ?: cs.onSurface
             val chipModifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioCombinedClickable(
@@ -144,29 +146,51 @@ internal fun InventorySmartCollectionsStrip(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = colors?.container ?: cs.surfaceContainerHigh,
-                contentColor = colors?.content ?: cs.onSurface,
+                contentColor = contentColor,
                 borderColor = if (selected) cs.primary else null,
-                modifier = chipModifier,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(
-                        horizontal = density.listSpacing,
-                        vertical = density.microSpacing,
-                    ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
-                    Icon(
-                        imageVector = if (selected) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Bookmark,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = displayTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        modifier = chipModifier.padding(
+                            start = density.listSpacing,
+                            end = if (preset.isStarter) density.listSpacing else density.microSpacing,
+                            top = density.microSpacing,
+                            bottom = density.microSpacing,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        Icon(
+                            imageVector = if (selected) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Bookmark,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = displayTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!preset.isStarter) {
+                        ThemedIconButton(
+                            onClick = { onManagePreset(preset) },
+                            enabled = enabled,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("inventory_smart_collection_manage_${preset.id}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.System.Sliders,
+                                contentDescription = manageLabel,
+                                tint = contentColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

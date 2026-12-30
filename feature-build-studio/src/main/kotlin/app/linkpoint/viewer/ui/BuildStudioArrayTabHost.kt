@@ -322,7 +322,8 @@ private fun BuildStudioArrayTabController(
                     } else {
                         partialCreatedLocalIds = result.createdLocalIds.ifEmpty { trackedIds.toList() }
                         onStatus(
-                            result.errorMessage
+                            result.errorMessageRes?.let(resources::getString)
+                                ?: result.errorMessage
                                 ?: resources.getString(ViewerResourceBridge.stringResByName("world_build_array_status_failed", "Array generation failed.")),
                             true,
                         )

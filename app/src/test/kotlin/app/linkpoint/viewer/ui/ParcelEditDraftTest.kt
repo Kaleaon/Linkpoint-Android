@@ -16,6 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 
 class ParcelEditDraftTest {
@@ -630,5 +631,22 @@ class ParcelEditDraftTest {
         val restored = saver.restore(saved)!!
         assertFalse(restored.seeAvatars)
         assertEquals(setOf(ParcelDraftField.SEE_AVATARS), restored.dirtyFields)
+    }
+
+    @Test
+    fun passHoursTextParsesLocaleCommaDecimalsUnderGermanLocale() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            val initial = parcel(passHours = 2f)
+            val edited = ParcelEditDraft.fromParcel(initial).withPassHoursText("1,5")
+            val saver = parcelEditDraftSaver { null }
+            val scope = SaverScope { true }
+            val saved = with(saver) { scope.save(edited) }!!
+            val restored = saver.restore(saved)!!
+            assertEquals(1.5f, restored.baseline.passHours, 0.001f)
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 }
