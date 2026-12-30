@@ -1456,7 +1456,12 @@ class LookTokenAndControlContractTest {
         assertTrue("ThemedToolChrome must use LocalLinkpointLook", chrome.contains("LocalLinkpointLook"))
         assertTrue("ThemedToolChrome must delegate to LookResolver", chrome.contains("LookResolver."))
 
-        val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        val more = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreHubTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MetroMoreTileGrid.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/MoreUtilityScreens.kt",
+        ).joinToString("\n") { readAppSource(it) }
         assertTrue("MoreScreens must use LocalLinkpointLook", more.contains("LocalLinkpointLook"))
 
         val chatBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")

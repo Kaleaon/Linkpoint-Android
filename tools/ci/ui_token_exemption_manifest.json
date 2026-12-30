@@ -244,6 +244,7 @@
     "MapInspectorSearchAndSelectionSection.kt",
     "MapInspectorUi.kt",
     "MaterialEditorDialog.kt",
+    "MetroMoreTileGrid.kt",
     "MoreScreens.kt",
     "MyLandScreen.kt",
     "ObjectInspectorCards.kt",
