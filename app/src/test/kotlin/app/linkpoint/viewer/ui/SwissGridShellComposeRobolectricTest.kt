@@ -101,6 +101,9 @@ class SwissGridShellComposeRobolectricTest {
                     onLogout = {},
                     selectedDestination = selected,
                     onSelectDestination = { dest -> selected = dest },
+                    // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                    // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                    navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                     layout = LocalLinkpointLayout.current,
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -173,6 +176,9 @@ class SwissGridShellComposeRobolectricTest {
                         selected = dest
                         lastSelected = dest
                     },
+                    // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                    // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                    navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                     layout = LocalLinkpointLayout.current,
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -318,6 +324,9 @@ class SwissGridShellComposeRobolectricTest {
                     onLogout = {},
                     selectedDestination = selected,
                     onSelectDestination = { dest -> selected = dest },
+                    // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                    // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                    navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                     layout = LocalLinkpointLayout.current,
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -401,6 +410,9 @@ class SwissGridShellComposeRobolectricTest {
                     onLogout = {},
                     selectedDestination = selected,
                     onSelectDestination = { dest -> selected = dest },
+                    // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                    // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                    navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                     layout = LocalLinkpointLayout.current,
                     look = LocalLinkpointLook.current,
                     packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -467,6 +479,9 @@ class SwissGridShellComposeRobolectricTest {
                         onLogout = {},
                         selectedDestination = NavDestination.CHAT,
                         onSelectDestination = {},
+                        // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                        // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                        navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         layout = LocalLinkpointLayout.current,
                         look = LocalLinkpointLook.current,
                         packGeometry = LpLayoutModel.geometryFor("swiss"),
@@ -523,6 +538,9 @@ class SwissGridShellComposeRobolectricTest {
                         onLogout = {},
                         selectedDestination = NavDestination.CHAT,
                         onSelectDestination = {},
+                        // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+                        // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+                        navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
                         layout = LocalLinkpointLayout.current,
                         look = LocalLinkpointLook.current,
                         packGeometry = LpLayoutModel.geometryFor("swiss"),
