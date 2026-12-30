@@ -1606,4 +1606,225 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_venue_profile_chip").assertDoesNotExist()
     }
+
+    @Test
+    fun standardTopEndControlsScaleWithTopEssentialsScaleAndRespect48DpFloor() {
+        lateinit var worldState: WorldScreenState
+        var currentScale by mutableStateOf(1.0f)
+        var currentZenMode by mutableStateOf(false)
+        var currentMcpVisible by mutableStateOf(true)
+        val viewportWidth = 390f
+        val viewportHeight = 844f
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT.copy(
+                    key = "hud_top_end_scale_standard",
+                    densityProfile = DensityProfile.STANDARD,
+                ),
+            ) {
+                worldState = rememberTestWorldScreenState(
+                    app = app,
+                    host = host,
+                    renderer = renderer,
+                )
+                val scale = currentScale
+                val zenMode = currentZenMode
+                val mcpVisible = currentMcpVisible
+                val layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale)
+                val topSlots = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = viewportWidth,
+                    viewportHeightDp = viewportHeight,
+                    zenMode = zenMode,
+                    mcpKillSwitchVisible = mcpVisible,
+                    layoutSettings = layoutSettings,
+                    densityProfile = DensityProfile.STANDARD,
+                )
+                val availableWidth = (topSlots.topStartBounds?.width ?: viewportWidth).dp
+                val metrics = remember(scale, availableWidth) {
+                    createTestMetrics(
+                        widthDp = viewportWidth.dp,
+                        heightDp = viewportHeight.dp,
+                        isTablet = false,
+                        topStartAvailableWidth = availableWidth,
+                        topEssentialsChipMinHeight = computeScaledTouchTargetDp(scale = scale),
+                        topEssentialsSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = scale),
+                    )
+                }
+                Box(modifier = Modifier.size(viewportWidth.dp, viewportHeight.dp)) {
+                    with(worldState) {
+                        WorldHudTopOverlay(
+                            boxScope = this@Box,
+                            metrics = metrics,
+                            effectiveCanShowHuds = false,
+                            activeTopBanner = null,
+                            activeQuotaAlert = null,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val scaleCases = listOf(
+            0.75f to 48.0f,
+            1.00f to 48.0f,
+            1.25f to 60.0f,
+            1.40f to 67.2f,
+        )
+
+        for ((scale, expectedSizeDp) in scaleCases) {
+            val label = "390x844dp @ ${scale}x"
+
+            // 1. Standard mode with top essentials bar + MCP Kill Switch + Zen toggle.
+            composeRule.runOnIdle {
+                currentScale = scale
+                currentZenMode = false
+                currentMcpVisible = true
+                worldState.hudOverlayLayout = worldState.hudOverlayLayout.copy(topEssentialsScale = scale)
+                worldState.zenMode = false
+                worldState.hudVisibility = worldState.hudVisibility.copy(showTopEssentialsBar = true)
+                worldState.mcpKillSwitchEngaged = true
+            }
+            composeRule.waitForIdle()
+
+            val topBarBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val killSwitchBounds = composeRule.onNodeWithTag("world_mcp_kill_switch_chip")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val zenToggleBounds = composeRule.onNodeWithTag("world_zen_toggle")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "McpHudKillSwitchChip height must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                killSwitchBounds.height.value,
+                1.5f,
+            )
+            assertTrue(
+                "McpHudKillSwitchChip width (${killSwitchBounds.width}) must be >= ${expectedSizeDp}dp on $label",
+                killSwitchBounds.width.value >= expectedSizeDp - 1.5f,
+            )
+            assertEquals(
+                "WorldZenToggleButton height must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                zenToggleBounds.height.value,
+                1.5f,
+            )
+            assertEquals(
+                "WorldZenToggleButton width must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                zenToggleBounds.width.value,
+                1.5f,
+            )
+            assertTrue(
+                "Top essentials bar (${topBarBounds.right}) must not overlap MCP Kill Switch (${killSwitchBounds.left}) on $label",
+                topBarBounds.right <= killSwitchBounds.left + 1.dp,
+            )
+
+            // 2. Zen mode with MCP Kill Switch + MasterAudioMuteButton + NotificationBellButton + Zen toggle.
+            composeRule.runOnIdle {
+                currentZenMode = true
+                worldState.zenMode = true
+            }
+            composeRule.waitForIdle()
+
+            val muteBounds = composeRule.onNodeWithTag("world_zen_master_mute_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val bellBounds = composeRule.onNodeWithTag("world_zen_notifications_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val zenModeToggleBounds = composeRule.onNodeWithTag("world_zen_toggle")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "MasterAudioMuteButton height must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                muteBounds.height.value,
+                1.5f,
+            )
+            assertEquals(
+                "MasterAudioMuteButton width must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                muteBounds.width.value,
+                1.5f,
+            )
+            assertEquals(
+                "NotificationBellButton height must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                bellBounds.height.value,
+                1.5f,
+            )
+            assertEquals(
+                "NotificationBellButton width must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                bellBounds.width.value,
+                1.5f,
+            )
+            assertEquals(
+                "WorldZenToggleButton height in Zen mode must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                zenModeToggleBounds.height.value,
+                1.5f,
+            )
+
+            // 3. Hidden top essentials bar with WorldHudRestoreControls + Zen toggle.
+            composeRule.runOnIdle {
+                currentZenMode = false
+                currentMcpVisible = false
+                worldState.zenMode = false
+                worldState.hudVisibility = worldState.hudVisibility.copy(showTopEssentialsBar = false)
+                worldState.mcpKillSwitchEngaged = false
+            }
+            composeRule.waitForIdle()
+
+            val restorePrefsBounds = composeRule.onNodeWithTag("world_hud_quick_prefs_restore_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val restoreChipBounds = composeRule.onNodeWithTag("world_hud_restore_chip")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "WorldHudRestoreControls quick-prefs button height must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                restorePrefsBounds.height.value,
+                1.5f,
+            )
+            assertEquals(
+                "WorldHudRestoreControls quick-prefs button width must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                restorePrefsBounds.width.value,
+                1.5f,
+            )
+            assertEquals(
+                "WorldHudRestoreControls restore chip height must scale to ${expectedSizeDp}dp on $label",
+                expectedSizeDp,
+                restoreChipBounds.height.value,
+                1.5f,
+            )
+            assertTrue(
+                "WorldHudRestoreControls restore chip width (${restoreChipBounds.width}) must be >= ${expectedSizeDp}dp on $label",
+                restoreChipBounds.width.value >= expectedSizeDp - 1.5f,
+            )
+        }
+    }
 }

@@ -8042,4 +8042,90 @@ class WorldHudCoordinatorTest {
             shortBanner.overlaps(shortSolved.utilityRailBounds),
         )
     }
+
+    @Test
+    fun solveTopSlotsScalesTopEndControlsWithTopEssentialsScaleAndFloorsAt48Dp() {
+        val scaleCases = listOf(
+            0.75f to 48.0f,
+            1.00f to 48.0f,
+            1.25f to 60.0f,
+            1.40f to 67.2f,
+        )
+        val viewports = listOf(
+            360f to 800f,
+            390f to 844f,
+            840f to 480f,
+        )
+
+        for ((scale, expectedSizeDp) in scaleCases) {
+            val layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale)
+
+            for ((width, height) in viewports) {
+                val standardSolved = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = width,
+                    viewportHeightDp = height,
+                    zenMode = false,
+                    mcpKillSwitchVisible = true,
+                    layoutSettings = layoutSettings,
+                    densityProfile = DensityProfile.STANDARD,
+                )
+                val topStart = requireNotNull(standardSolved.topStartBounds)
+                assertEquals(
+                    "Standard topEndBounds.height must equal ${expectedSizeDp}dp on ${width.toInt()}x${height.toInt()}dp @ ${scale}x",
+                    expectedSizeDp,
+                    standardSolved.topEndBounds.height,
+                    0.01f,
+                )
+                assertEquals(
+                    "Standard topEndBounds.width must reflect scaled zen toggle on ${width.toInt()}x${height.toInt()}dp @ ${scale}x",
+                    112f + 8f + expectedSizeDp,
+                    standardSolved.topEndBounds.width,
+                    0.01f,
+                )
+                assertFalse(
+                    "topStartBounds must not overlap scaled topEndBounds on ${width.toInt()}x${height.toInt()}dp @ ${scale}x",
+                    topStart.overlaps(standardSolved.topEndBounds),
+                )
+            }
+
+            // Narrow custom MCP kill switch width floors at topEssentialsChipMinHeight.
+            val flooredMcpSolved = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                zenMode = false,
+                mcpKillSwitchVisible = true,
+                mcpKillSwitchWidthDp = 40f,
+                layoutSettings = layoutSettings,
+                densityProfile = DensityProfile.STANDARD,
+            )
+            assertEquals(
+                "mcpKillSwitchWidthDp must floor at ${expectedSizeDp}dp @ ${scale}x",
+                expectedSizeDp + 8f + expectedSizeDp,
+                flooredMcpSolved.topEndBounds.width,
+                0.01f,
+            )
+
+            // Zen mode scales MasterAudioMuteButton, NotificationBellButton, and world_zen_toggle.
+            val zenSolved = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                zenMode = true,
+                mcpKillSwitchVisible = true,
+                layoutSettings = layoutSettings,
+                densityProfile = DensityProfile.STANDARD,
+            )
+            assertEquals(
+                "Zen topEndBounds.height must equal ${expectedSizeDp}dp @ ${scale}x",
+                expectedSizeDp,
+                zenSolved.topEndBounds.height,
+                0.01f,
+            )
+            assertEquals(
+                "Zen topEndBounds.width must scale mute, bell, and zen toggle to ${expectedSizeDp}dp @ ${scale}x",
+                112f + expectedSizeDp * 3f + 8f * 3f,
+                zenSolved.topEndBounds.width,
+                0.01f,
+            )
+        }
+    }
 }
