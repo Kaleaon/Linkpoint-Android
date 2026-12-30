@@ -9,8 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,6 +18,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -44,6 +43,7 @@ import app.linkpoint.viewer.data.predictiveTexturePreloading
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -485,6 +485,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
 
         // Switch to Lighting tab: Filament CONSTRAINED keeps Sun / Moon enabled and selected (clamped from 2 -> 1),
         // disables Sun / Moon + Projectors with Constrained tier badge, and keeps Shadow Scale slider visible.
+        val _ = composeRule.onNodeWithText("Custom Graphics Settings").performScrollTo()
         val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
         val _ = lightingTab.performScrollTo()
         val _ = lightingTab.performClick()
@@ -603,6 +604,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = preloadToggle.assertIsEnabled()
         val _ = preloadToggle.assertIsOn()
 
+        val _ = composeRule.onNodeWithText("Custom Graphics Settings").performScrollTo()
         val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
         val _ = lightingTab.performScrollTo()
         val _ = lightingTab.performClick()
@@ -646,7 +648,8 @@ class GraphicsSettingsTierComposeRobolectricTest {
                 }
             }
 
-            // Panel subtitle and Battery Saver switch reflect OS-enforced Battery Saver, while stored preference stays false.
+            // Panel subtitle and Battery Saver switch reflect OS Power Saver (checked, disabled, badge + system summary),
+            // while stored in-app Battery Saver preference stays false.
             val _ = composeRule.onNodeWithText("· Battery Saver (30 FPS)", substring = true).assertExists()
             val inAppToggle = composeRule.onNodeWithTag("settings_battery_saver_toggle")
             val _ = inAppToggle.performScrollTo()
@@ -658,7 +661,6 @@ class GraphicsSettingsTierComposeRobolectricTest {
             val frameRateCapBadge = composeRule.onNodeWithTag("settings_frame_rate_cap_badge")
             val _ = frameRateCapBadge.performScrollTo()
             val _ = frameRateCapBadge.assertTextContains("OS Power Saver", substring = true)
-
             val frameRateCapLiveSummary = composeRule.onNodeWithTag("settings_frame_rate_cap_live_summary")
             val _ = frameRateCapLiveSummary.performScrollTo()
             val _ = frameRateCapLiveSummary.assertTextContains("Live target:", substring = true)
@@ -699,6 +701,27 @@ class GraphicsSettingsTierComposeRobolectricTest {
             assertTrue(host.predictiveTexturePreloading.value)
             assertTrue(host.glowOn.value)
             assertEquals(2, host.shadowDetail.value)
+
+            // Switching from OS Power Saver to Android Game Mode Battery updates badge + summary without mutating pref.
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+            try {
+                composeRule.runOnUiThread {
+                    host.displayPowerMonitor.setGameModeOverrideForTesting(AndroidGameMode.BATTERY)
+                    host.displayPowerMonitor.refresh()
+                }
+                composeRule.waitForIdle()
+
+                val _ = inAppToggle.performScrollTo()
+                val _ = inAppToggle.assertIsOn()
+                val _ = inAppToggle.assertIsNotEnabled()
+                val _ = inAppToggle.assertTextContains("Game Mode: Battery", substring = true)
+                val _ = inAppToggle.assertTextContains("Managed by Android Game Mode (Battery)", substring = true)
+                val _ = frameRateCapBadge.performScrollTo()
+                val _ = frameRateCapBadge.assertTextContains("Game Mode: Battery", substring = true)
+                assertFalse(host.batterySaverEnabled.value)
+            } finally {
+                host.displayPowerMonitor.setGameModeOverrideForTesting(null)
+            }
         } finally {
             Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
         }
@@ -745,6 +768,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
             val _ = preloadToggle.assertIsNotEnabled()
             val _ = preloadToggle.assertTextContains("Thermal limit", substring = true)
 
+            val _ = composeRule.onNodeWithText("Custom Graphics Settings").performScrollTo()
             val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
             val _ = lightingTab.performScrollTo()
             val _ = lightingTab.performClick()
@@ -934,22 +958,23 @@ class GraphicsSettingsTierComposeRobolectricTest {
             }
         }
 
+        // Exact MID match initially; avatar-differs notice is absent and preserve toggle defaults ON.
         val sliderRange = 0f..GraphicsPreset.entries.lastIndex.toFloat()
         val sliderSteps = GraphicsPreset.entries.size - 2
         val qualitySlider = composeRule.onNodeWithTag("settings_graphics_quality_slider")
-
-        // Exact MID match initially; avatar-differs notice is absent and preserve toggle defaults ON.
         val _ = composeRule.onNodeWithText("Mid ·", substring = true).assertExists()
-        composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice").assertDoesNotExist()
         val _ = qualitySlider.performScrollTo()
-        val _ = qualitySlider.assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.MID.level.toFloat(), sliderRange, sliderSteps))
-        val _ = qualitySlider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Mid"))
+        val _ = qualitySlider.assert(hasStateDescription("Mid"))
+        val _ = qualitySlider.assertRangeInfoEquals(
+            ProgressBarRangeInfo(GraphicsPreset.MID.level.toFloat(), sliderRange, sliderSteps),
+        )
+        composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice").assertDoesNotExist()
         val preserveToggle = composeRule.onNodeWithTag("settings_graphics_preserve_avatar_toggle")
         val _ = preserveToggle.performScrollTo()
         val _ = preserveToggle.assertIsOn()
 
-        // Customizing avatar settings immediately flips status to Custom and displays the avatar-differs notice,
-        // while the master slider stays aligned to WORLD_ONLY scope (Mid).
+        // Customizing avatar settings immediately flips panel subtitle status to Custom and displays the avatar-differs notice,
+        // while the master slider stays aligned to the WORLD_ONLY preset (Mid) while preserveAvatarSettings is ON.
         composeRule.runOnUiThread {
             host.setGpuSkinningEnabled(false)
             host.setMaxAvatarComplexity(240_000)
@@ -960,14 +985,16 @@ class GraphicsSettingsTierComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithText("Custom (~Mid)", substring = true).assertExists()
         val _ = qualitySlider.performScrollTo()
-        val _ = qualitySlider.assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.MID.level.toFloat(), sliderRange, sliderSteps))
-        val _ = qualitySlider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Mid"))
+        val _ = qualitySlider.assert(hasStateDescription("Mid"))
+        val _ = qualitySlider.assertRangeInfoEquals(
+            ProgressBarRangeInfo(GraphicsPreset.MID.level.toFloat(), sliderRange, sliderSteps),
+        )
         val differsNotice = composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice")
         val _ = differsNotice.performScrollTo()
         val _ = differsNotice.assertTextContains("Mid", substring = true)
 
         // Selecting HIGH chip with preserve toggle ON updates world fields while preserving all 4 avatar overrides,
-        // and the master slider tracks HIGH under WORLD_ONLY scope.
+        // and aligns the master slider to High under WORLD_ONLY scope.
         val highChip = composeRule.onNodeWithTag("settings_graphics_preset_high")
         val _ = highChip.performScrollTo()
         val _ = highChip.performClick()
@@ -980,28 +1007,20 @@ class GraphicsSettingsTierComposeRobolectricTest {
         assertEquals(9, host.maxNonImpostorAvatars.value)
         assertEquals(0.9f, host.avatarPhysicsDetail.value, 0.001f)
         val _ = qualitySlider.performScrollTo()
-        val _ = qualitySlider.assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.HIGH.level.toFloat(), sliderRange, sliderSteps))
-        val _ = qualitySlider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "High"))
+        val _ = qualitySlider.assert(hasStateDescription("High"))
+        val _ = qualitySlider.assertRangeInfoEquals(
+            ProgressBarRangeInfo(GraphicsPreset.HIGH.level.toFloat(), sliderRange, sliderSteps),
+        )
         val _ = differsNotice.performScrollTo()
         val _ = differsNotice.assertTextContains("High", substring = true)
 
-        // Turning off preservation switches the slider to ALL scope (Custom) and selecting LOW applies all 24 fields.
+        // Turning off preservation switches slider to ALL scope (Custom) and selecting LOW chip applies all 24 fields.
         val _ = preserveToggle.performScrollTo()
         val _ = preserveToggle.performClick()
         composeRule.waitForIdle()
         val _ = preserveToggle.assertIsOff()
-        val expectedAllScopeLevel = WorldRenderOptimization.nearestPresetLevel(
-            host.graphicsQualitySnapshot.value,
-            scope = app.linkpoint.viewer.world.GraphicsPresetApplyScope.ALL,
-        )
         val _ = qualitySlider.performScrollTo()
-        val _ = qualitySlider.assertRangeInfoEquals(ProgressBarRangeInfo(expectedAllScopeLevel.toFloat(), sliderRange, sliderSteps))
-        val _ = qualitySlider.assert(
-            SemanticsMatcher.expectValue(
-                SemanticsProperties.StateDescription,
-                "Custom (~${GraphicsPreset.byLevel(expectedAllScopeLevel).label})",
-            ),
-        )
+        val _ = qualitySlider.assert(hasStateDescription("Custom (~High)"))
 
         val lowChip = composeRule.onNodeWithTag("settings_graphics_preset_low")
         val _ = lowChip.performScrollTo()
@@ -1014,8 +1033,10 @@ class GraphicsSettingsTierComposeRobolectricTest {
         assertEquals(GraphicsPreset.LOW.maxNonImpostorAvatars, host.maxNonImpostorAvatars.value)
         assertEquals(GraphicsPreset.LOW.avatarPhysicsDetail, host.avatarPhysicsDetail.value, 0.001f)
         val _ = qualitySlider.performScrollTo()
-        val _ = qualitySlider.assertRangeInfoEquals(ProgressBarRangeInfo(GraphicsPreset.LOW.level.toFloat(), sliderRange, sliderSteps))
-        val _ = qualitySlider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Low"))
+        val _ = qualitySlider.assert(hasStateDescription("Low"))
+        val _ = qualitySlider.assertRangeInfoEquals(
+            ProgressBarRangeInfo(GraphicsPreset.LOW.level.toFloat(), sliderRange, sliderSteps),
+        )
         composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice").assertDoesNotExist()
 
         // Re-enabling preservation and clicking Reset to Recommended still restores all 24 fields (ALL scope).

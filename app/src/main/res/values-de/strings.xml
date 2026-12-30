@@ -260,6 +260,16 @@
     <string name="core_appearance_success_synced_to_grid">Aussehen mit dem Grid synchronisiert</string>
     <string name="core_appearance_upload_shape">Form wird ins Grid hochgeladen…</string>
     <string name="core_appearance_upload_wearable">%1$s wird hochgeladen…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Charaktertest durch aktive RLVa-Einschränkungen blockiert.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Charaktertest durch RLVa blockiert: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Charaktertest abgeschlossen: %1$s angewendet und Aussehen neu berechnet.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Charaktertest abgeschlossen: Sicherung \"%2$s\" gespeichert, %1$s angewendet und Aussehen neu berechnet.</string>
+    <string name="core_avatar_health_character_test_failed">Charaktertest fehlgeschlagen, ohne dein aktuelles Outfit zu ersetzen.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Charaktertest fehlgeschlagen: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Standard-Avatar (weiblich) wird wiederhergestellt…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Standard-Avatar (männlich) wird wiederhergestellt…</string>
+    <string name="core_avatar_health_character_test_missing_female">Kein weiblicher Standard-Starter-Avatar in Library/Clothing/Initial Outfits gefunden.</string>
+    <string name="core_avatar_health_character_test_missing_male">Kein männlicher Standard-Starter-Avatar in Library/Clothing/Initial Outfits gefunden.</string>
     <string name="core_avatar_health_full_reset_complete">Vollständiges Zurücksetzen des Avatars abgeschlossen.</string>
     <string name="core_avatar_health_no_animation_selected">Keine Animation ausgewählt.</string>
     <string name="core_avatar_health_offline">Offline — verbinde dich zuerst mit einer Region.</string>

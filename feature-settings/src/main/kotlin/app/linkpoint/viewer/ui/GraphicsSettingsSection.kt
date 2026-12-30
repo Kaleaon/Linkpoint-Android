@@ -304,12 +304,12 @@ fun GraphicsSettingsPanel(
     ) {
         // ---- 0. Mobile Power Efficiency & Adaptive V-Sync ----
         val batterySaverBadgeLabel = controlCap.batterySaverBadgeKey?.localizedLabel()
-        val batterySaverPolicySummary = batterySaverQuickPrefsSummaryText(
+        val batterySaverSystemSummary = batterySaverQuickPrefsSummaryText(
             controlCap.batterySaverSummaryKey(batterySaver),
         )
         ThemedSwitchRow(
             title = viewerStringResource("settings_graphics_badge_battery_saver", "Battery Saver"),
-            summary = batterySaverPolicySummary ?: if (batterySaver) {
+            summary = batterySaverSystemSummary ?: if (batterySaver) {
                 viewerStringResource("settings_graphics_battery_saver_summary_active", "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend mobile battery life")
             } else {
                 viewerStringResource("settings_graphics_battery_saver_summary_off", "Off — reduces 3D render resolution and caps framerate to 30 FPS for mobile power efficiency")
