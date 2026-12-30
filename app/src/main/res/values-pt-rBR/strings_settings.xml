@@ -3398,7 +3398,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Abrir configurações do canal</string>
     <string name="sound_notif_dnd_rotation_guard_title">Ignorar Não Perturbe será redefinido</string>
     <string name="sound_notif_os_settings">Ajustes do SO</string>
-    <string name="sound_notif_panel_subtitle">5 canais unificados do Android</string>
+    <string name="sound_notif_panel_subtitle">15 canais unificados do Android</string>
     <string name="sound_notif_panel_title">Alertas de notificação e toques</string>
     <string name="sound_notif_picker_title">Escolher toque para %1$s</string>
     <string name="sound_notif_preview">Ouvir</string>
