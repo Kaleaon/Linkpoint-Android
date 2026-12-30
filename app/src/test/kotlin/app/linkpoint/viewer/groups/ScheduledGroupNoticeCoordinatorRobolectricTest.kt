@@ -3,6 +3,7 @@ package app.linkpoint.viewer.groups
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
@@ -15,6 +16,8 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
@@ -29,6 +32,7 @@ import app.linkpoint.viewer.data.SecretStore
 import app.linkpoint.viewer.data.addCustomGrid
 import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.ui.consumeGroupNoticesNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import java.util.UUID
@@ -551,7 +556,9 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
 
         val liveScope = ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
         val sent = mutableListOf<Triple<UUID, String, String>>()
-        // Never call registerActiveHost — verify ViewerHostBridge.hostOrNull resolves the live host dynamically.
+        // LinkpointApp.ensureHostInitialized registers the host automatically; clear it explicitly
+        // to verify ViewerHostBridge.hostOrNull still resolves the live host dynamically as a fallback.
+        ScheduledGroupNoticeCoordinator.clearActiveHost()
         assertNull(ScheduledGroupNoticeCoordinator.activeSessionProvider)
         ScheduledGroupNoticeCoordinator.hostAdapterFactory = { resolvedHost ->
             val delegate = ViewerHostScheduledNoticeAdapter(resolvedHost)
@@ -592,6 +599,158 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
         assertEquals(groupId, sent.single().first)
         assertEquals("Background Dispatch", sent.single().second)
         assertEquals(ScheduledNoticeStatus.SENT, store.loadScheduledNotices(liveScope, groupId).single().status)
+    }
+
+    @Test
+    fun ensureHostInitializedRegistersViewerHostAutomaticallyWithoutUiComposition() {
+        assertNull(ScheduledGroupNoticeCoordinator.activeSessionProvider)
+        val host = app.host
+        assertNotNull(
+            "LinkpointApp.ensureHostInitialized must register ViewerHost with ScheduledGroupNoticeCoordinator",
+            ScheduledGroupNoticeCoordinator.activeSessionProvider,
+        )
+        host.prefs.gridKey = "agni"
+        host.prefs.rememberedName = "Alice Resident"
+        setSessionConnectionState(host, ConnectionState.CONNECTED)
+        val scope = ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
+        val provider = ScheduledGroupNoticeCoordinator.activeSessionProvider
+        assertEquals(scope, provider?.invoke()?.accountScope)
+    }
+
+    @Test
+    fun cancelAndDeleteNoticeAndSendNowInvokeWorkCancellation() {
+        val cancelledIds = mutableListOf<String>()
+        ScheduledGroupNoticeCoordinator.workCanceller = { _, noticeId ->
+            cancelledIds += noticeId
+        }
+        val noticeToDelete = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Delete Me",
+            body = "Body",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+        assertTrue(ScheduledGroupNoticeCoordinator.cancelAndDeleteNotice(context, accountScope, noticeToDelete.id))
+        assertEquals(listOf(noticeToDelete.id), cancelledIds)
+
+        val noticeToSendNow = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Send Now",
+            body = "Body",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 9_000L,
+            nowMs = 1_000L,
+        )
+        val fakeSession = FakeSessionAdapter(accountScope = accountScope, isConnected = true)
+        val result = ScheduledGroupNoticeCoordinator.sendScheduledNoticeNow(
+            context = context,
+            notice = noticeToSendNow,
+            session = fakeSession,
+            nowMs = 2_000L,
+        )
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(noticeToDelete.id, noticeToSendNow.id), cancelledIds)
+    }
+
+    @Test
+    fun offlineReminderNotificationUsesDedicatedChannelAndGuardsSecurityException() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val scheduled = ScheduledGroupNoticeCoordinator.scheduleNotice(
+            context = context,
+            accountScope = accountScope,
+            groupId = groupId,
+            groupName = "Builders Guild",
+            subject = "Channel Check",
+            body = "Verify dedicated channel",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            nowMs = 1_000L,
+        )
+
+        val report = ScheduledGroupNoticeCoordinator.processDueNotices(
+            context = context,
+            nowMs = 6_000L,
+        )
+        assertEquals(1, report.queuedOfflineCount)
+
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val posted = Shadows.shadowOf(nm).allNotifications.single()
+        val expectedBaseId = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES.channelId
+        assertTrue(
+            "Expected dedicated scheduled_group_notices channel, got ${posted.channelId}",
+            posted.channelId == expectedBaseId || posted.channelId.startsWith("${expectedBaseId}_v"),
+        )
+        assertNotNull(nm.getNotificationChannel(posted.channelId))
+
+        // SecurityException from nm.notify() must be caught and return false without throwing.
+        ScheduledGroupNoticeCoordinator.notifyInvokerForTest = { _, _, _ ->
+            throw SecurityException("POST_NOTIFICATIONS revoked mid-call")
+        }
+        assertFalse(ScheduledGroupNoticeCoordinator.postOfflineReminderNotification(context, scheduled))
+    }
+
+    @Test
+    fun mainActivityHandleIncomingIntentRoutesScheduledNoticeExtrasToGroupNoticesAndClearsExtras() {
+        val host = app.host
+        val activity = Robolectric.buildActivity(MainActivity::class.java).get()
+        val notice = ScheduledGroupNotice(
+            id = "notice-deeplink-1",
+            accountScope = accountScope,
+            groupId = groupId.toString(),
+            groupName = "Builders Guild",
+            subject = "Meeting in 10m",
+            body = "Meet at sandbox",
+            attachmentItemId = null,
+            attachmentName = null,
+            scheduledAtMs = 5_000L,
+            status = ScheduledNoticeStatus.DUE_OFFLINE,
+            lastError = null,
+            createdAtMs = 1_000L,
+            sentAtMs = null,
+        )
+        val reminderIntent = ScheduledGroupNoticeCoordinator.buildOfflineReminderLaunchIntent(
+            context = context,
+            notice = notice,
+            shouldRedact = false,
+        )
+
+        activity.handleIncomingIntent(host, reminderIntent)
+
+        val pending = host.pendingGroupNoticesNavigation.value
+        assertNotNull("Expected pendingGroupNoticesNavigation to be queued", pending)
+        assertEquals(groupId, pending!!.second)
+        assertEquals("MORE", host.pendingTabNavigation.value?.second)
+        assertEquals("GROUPS", host.pendingMoreNavigation.value?.second)
+        assertFalse(reminderIntent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID))
+        assertFalse(reminderIntent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID))
+
+        // Consuming the queued navigation clears pendingGroupNoticesNavigation.
+        host.consumeGroupNoticesNavigation(pending.first)
+        assertNull(host.pendingGroupNoticesNavigation.value)
+
+        // Legacy/warm intent carrying only EXTRA_SCHEDULED_NOTICE_* extras also routes and clears both extras.
+        val warmGroupId = UUID.fromString("fedcba98-1111-2222-3333-444444444444")
+        val warmIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID, warmGroupId.toString())
+            putExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID, "notice-warm-2")
+        }
+        activity.handleIncomingIntent(host, warmIntent)
+
+        assertEquals(warmGroupId, host.pendingGroupNoticesNavigation.value?.second)
+        assertEquals("MORE", host.pendingTabNavigation.value?.second)
+        assertEquals("GROUPS", host.pendingMoreNavigation.value?.second)
+        assertFalse(warmIntent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID))
+        assertFalse(warmIntent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID))
     }
 
     @Test
