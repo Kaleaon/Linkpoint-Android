@@ -10137,6 +10137,65 @@ class DesktopChromeComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun stargateDesktopBars_suppressBarBorderWhileRenderingStargateDividers() {
+        val stargatePalettes = listOf(
+            Palettes.byKey("stargate_atlantis"),
+            Palettes.byKey("stargate_sg1"),
+            Palettes.byKey("stargate_destiny"),
+        )
+        var currentPalette by mutableStateOf(stargatePalettes.first())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = LayoutPacks.STARGATE.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Stargate Desktop Body")
+                    }
+                }
+            }
+        }
+
+        for (palette in stargatePalettes) {
+            composeRule.runOnUiThread { currentPalette = palette }
+            composeRule.waitForIdle()
+
+            val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertIsDisplayed()
+
+            val menuBarModifiers = menuBarNode.layoutInfo.getModifierInfo().map { it.modifier.toString() }
+            val taskbarModifiers = taskbarNode.layoutInfo.getModifierInfo().map { it.modifier.toString() }
+            assertFalse(
+                "DesktopMenuBar must suppress 4-sided BorderModifierNodeElement under Stargate (${palette.key}): $menuBarModifiers",
+                menuBarModifiers.any { it.contains("BorderModifierNodeElement") },
+            )
+            assertFalse(
+                "DesktopTaskbar must suppress 4-sided BorderModifierNodeElement under Stargate (${palette.key}): $taskbarModifiers",
+                taskbarModifiers.any { it.contains("BorderModifierNodeElement") },
+            )
+        }
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,
