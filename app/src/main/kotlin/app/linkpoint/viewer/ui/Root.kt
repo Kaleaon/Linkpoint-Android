@@ -1266,6 +1266,7 @@ internal fun Main(
                                     },
                                     floaterFocusRequestNonce = desktopFloaterFocusRequestNonce,
                                     onReturnFocusToViewport = returnFocusToViewport,
+                                    destinationBadges = currentDestinationBadgesState.value,
                                 )
                             } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
