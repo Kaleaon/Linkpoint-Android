@@ -1441,5 +1441,12 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_wireframe_mode_title" -> R.string.world_wireframe_mode_title
     "world_zen_mode_enter_cd" -> R.string.world_zen_mode_enter_cd
     "world_zen_mode_exit_cd" -> R.string.world_zen_mode_exit_cd
+    "shell_stargate_sector_armory" -> R.string.shell_stargate_sector_armory
+    "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
+    "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
+    "shell_stargate_sector_comms" -> R.string.shell_stargate_sector_comms
+    "shell_stargate_sector_contacts" -> R.string.shell_stargate_sector_contacts
+    "shell_stargate_sector_gate_room" -> R.string.shell_stargate_sector_gate_room
+    "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
     else -> 0
 }
