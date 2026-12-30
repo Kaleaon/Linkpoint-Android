@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.linkpoint.viewer.audio.InventorySoundPreviewController
+import app.linkpoint.viewer.audio.SoundPreviewController
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.CancellationException
 
@@ -791,7 +791,7 @@ fun ProvideModalTransitionAudioScope(
  */
 @Composable
 fun ScopedSoundPreviewEffect(
-    previewController: InventorySoundPreviewController,
+    previewController: SoundPreviewController,
     enabled: Boolean = true,
 ) {
     if (!enabled) return

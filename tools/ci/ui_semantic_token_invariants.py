@@ -31,6 +31,7 @@ VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoi
 DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
     "app/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",

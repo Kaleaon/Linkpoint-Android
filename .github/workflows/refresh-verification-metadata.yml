@@ -206,10 +206,12 @@ jobs:
             :viewer-theme:compileReleaseKotlin \
             :viewer-ui-state:compileDebugUnitTestKotlin \
             :viewer-ui-components:compileDebugUnitTestKotlin \
+            :viewer-host-ui:compileDebugUnitTestKotlin \
             :feature-build-studio:compileDebugUnitTestKotlin \
             :feature-settings:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
+            :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
@@ -282,10 +284,12 @@ jobs:
             :viewer-theme:compileReleaseKotlin \
             :viewer-ui-state:compileDebugUnitTestKotlin \
             :viewer-ui-components:compileDebugUnitTestKotlin \
+            :viewer-host-ui:compileDebugUnitTestKotlin \
             :feature-build-studio:compileDebugUnitTestKotlin \
             :feature-settings:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
+            :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
