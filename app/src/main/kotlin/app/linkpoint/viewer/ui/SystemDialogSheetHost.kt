@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -36,6 +37,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -47,16 +54,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ScriptDialogMacroReplayState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
@@ -422,7 +433,6 @@ internal fun SystemDialogSheetContainer(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     sheetTestTag: String = "system_dialog_sheet",
-    isUrgent: Boolean = false,
     accentColorOverride: androidx.compose.ui.graphics.Color? = null,
     transitionAudioKey: Any? = Unit,
     content: @Composable () -> Unit,
@@ -447,7 +457,9 @@ internal fun SystemDialogSheetContainer(
     } else {
         480.dp
     }
-    val accent = accentColorOverride ?: if (isUrgent) cs.primary else cs.secondary
+    val accent = accentColorOverride ?: cs.primary
+    val isBrutalist = look.navChrome == NavChrome.BRUTALIST || look.chromeProfile == ChromeProfile.BRUTALIST
+    val categoryLetterSpacing = if (isBrutalist) 0.sp else 0.2.em
     val currentOnClose by rememberUpdatedState(onClose)
     val transitionAudio = rememberModalTransitionAudioController(
         lifecycleKey = transitionAudioKey,
@@ -589,18 +601,22 @@ internal fun SystemDialogSheetContainer(
                                 imageVector = icon,
                                 contentDescription = null,
                                 tint = accent,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .testTag("system_dialog_category_icon"),
                             )
                             Text(
                                 text = categoryLabel.uppercase(Locale.getDefault()),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
+                                letterSpacing = categoryLetterSpacing,
                                 color = accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .weight(1f, fill = false)
-                                    .linkpointHeading(),
+                                    .linkpointHeading()
+                                    .testTag("system_dialog_category_label"),
                             )
                             if (queueSize > 1) {
                                 ThemedSurface(
@@ -640,5 +656,52 @@ internal fun SystemDialogSheetContainer(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SystemDialogMetadataBox(
+    text: String,
+    modifier: Modifier = Modifier,
+    testTag: String = "system_dialog_metadata_box",
+) {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    val density = LocalDensity.current
+    val dashEffect = remember(density) {
+        with(density) {
+            PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()), 0f)
+        }
+    }
+    val borderColor = cs.outlineVariant
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(cs.surfaceContainerLow)
+            .drawBehind {
+                val strokeWidthPx = 1.dp.toPx()
+                if (size.width > strokeWidthPx && size.height > strokeWidthPx) {
+                    val halfStroke = strokeWidthPx / 2f
+                    inset(halfStroke) {
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        drawOutline(
+                            outline = outline,
+                            color = borderColor,
+                            style = Stroke(width = strokeWidthPx, pathEffect = dashEffect),
+                        )
+                    }
+                }
+            }
+            .padding(LocalLinkpointDensity.current.listSpacing)
+            .testTag(testTag),
+    ) {
+        Text(
+            text = trimmed,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
     }
 }
