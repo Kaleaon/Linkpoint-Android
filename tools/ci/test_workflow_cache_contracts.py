@@ -2140,10 +2140,11 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             ":app:compileDebugKotlin",
             ":core:compileKotlin",
             "-Plinkpoint.skipNativeBuild=true",
-            "-Plinkpoint.maxConcurrentTestModules=2",
             "-Dorg.gradle.unsafe.isolated-projects=true",
         ):
             self.assertIn(token, task_sig)
+        self.assertNotIn(":app:mergeDexBenchmark", task_sig)
+        self.assertNotIn(":world:testDebugUnitTest", task_sig)
 
         primary_step = next(
             step
@@ -2155,10 +2156,11 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             ":app:compileDebugKotlin",
             ":core:compileKotlin",
             "-Plinkpoint.skipNativeBuild=true",
-            "-Plinkpoint.maxConcurrentTestModules=2",
             "-Dorg.gradle.unsafe.isolated-projects=true",
         ):
             self.assertIn(token, primary_run)
+        self.assertNotIn(":app:mergeDexBenchmark", primary_run)
+        self.assertNotIn(":world:testDebugUnitTest", primary_run)
 
         isolated_steps = [
             step
@@ -2175,6 +2177,50 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 for step in steps
             ),
             "app-checks must not launch a second cold JVM with a wiped --project-cache-dir",
+        )
+
+        # Verify split sibling jobs use read-only setup-gradle and isolated config-cache scopes.
+        lib_unit = wf["jobs"]["lib-unit-tests"]
+        lib_gradle = [
+            step
+            for step in (lib_unit.get("steps") or [])
+            if isinstance(step, dict) and str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(lib_gradle), 1)
+        self.assertIs((lib_gradle[0].get("with") or {}).get("cache-read-only"), True)
+        lib_cc = [
+            step
+            for step in (lib_unit.get("steps") or [])
+            if isinstance(step, dict) and step.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(lib_cc), 1)
+        self.assertEqual(
+            (lib_cc[0].get("with") or {}).get("scope"),
+            "lib-unit-tests-shard-${{ matrix.shard_index }}-of-3",
+        )
+        self.assertIn(
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            str((lib_cc[0].get("with") or {}).get("task-signature") or ""),
+        )
+
+        bench_dex = wf["jobs"]["app-benchmark-dex-check"]
+        bench_gradle = [
+            step
+            for step in (bench_dex.get("steps") or [])
+            if isinstance(step, dict) and str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+        ]
+        self.assertEqual(len(bench_gradle), 1)
+        self.assertIs((bench_gradle[0].get("with") or {}).get("cache-read-only"), True)
+        bench_cc = [
+            step
+            for step in (bench_dex.get("steps") or [])
+            if isinstance(step, dict) and step.get("uses") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(bench_cc), 1)
+        self.assertEqual((bench_cc[0].get("with") or {}).get("scope"), "app-benchmark-dex-check")
+        self.assertIn(
+            ":app:mergeDexBenchmark",
+            str((bench_cc[0].get("with") or {}).get("task-signature") or ""),
         )
 
     def test_skip_filament_materials_flag_guardrails_across_all_workflows(self) -> None:

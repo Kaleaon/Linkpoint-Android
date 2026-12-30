@@ -77,6 +77,14 @@ EXPECTED_BUILD_CACHE_SPECS = {
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
     ),
+    "lib-unit-tests": (
+        "app-debug",
+        ["app-debug-", "app-build-", "core-"],
+    ),
+    "app-benchmark-dex-check": (
+        "app-build",
+        ["app-build-", "app-debug-", "core-"],
+    ),
     "app-unit-tests": (
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
@@ -142,6 +150,7 @@ EXPECTED_MODE_SCOPED_CONFIG_CACHE_SCOPES = {
         "mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-"
         "oar-${{ inputs.verify_mockgrid_oar }}"
     ),
+    "lib-unit-tests": "lib-unit-tests-shard-${{ matrix.shard_index }}-of-3",
     "app-unit-tests": "app-unit-tests-shard-${{ matrix.shard_index }}-of-4",
     "wear-test-and-lint": "wear-test-and-lint-${{ inputs.assemble_apks && 'debug-release' || 'debug' }}",
 }
@@ -168,6 +177,8 @@ EXPECTED_CONFIG_CACHE_SAVE_GATES = {
     "android-spotless": "steps.android-spotless.outputs.save_config_cache == 'true'",
     "app-compile-debug": "steps.app-compile-debug.outputs.save_config_cache == 'true'",
     "app-checks": "steps.app-checks.outputs.save_config_cache == 'true'",
+    "lib-unit-tests": "steps.lib-unit-tests.outputs.save_config_cache == 'true'",
+    "app-benchmark-dex-check": "steps.app-benchmark-dex-check.outputs.save_config_cache == 'true'",
     "app-unit-tests": "steps.app-unit-tests.outputs.save_config_cache == 'true'",
     "app-roborazzi": "steps.app-roborazzi.outputs.save_config_cache == 'true'",
     "app-lint-debug": "steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'",
@@ -1726,6 +1737,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}",
         )
         checks_steps = checks_job["steps"]
+        design_checkout_steps = [
+            s
+            for s in checks_steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/checkout@")
+            and (s.get("with") or {}).get("repository") == "Kaleaon/linkpoint-design"
+        ]
+        self.assertEqual(len(design_checkout_steps), 1)
+        self.assertEqual((design_checkout_steps[0].get("with") or {}).get("fetch-depth"), 0)
+
         checks_by_id = {
             s.get("id"): (idx, s) for idx, s in enumerate(checks_steps) if isinstance(s, dict) and s.get("id")
         }
@@ -1738,6 +1759,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:testNativeOcclusion",
             ":app:testNativeJ2k",
             ":app:testNativeVorbis",
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+            ":app:compileDebugAndroidTestKotlin",
+            ":app:checkDebugAarMetadata",
+        ):
+            self.assertIn(task, checks_run)
+        for moved_task in (
             ":viewer-contracts:testDebugUnitTest",
             ":world:testDebugUnitTest",
             ":viewer-data:testDebugUnitTest",
@@ -1745,17 +1773,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-host:testDebugUnitTest",
             ":viewer-theme:testDebugUnitTest",
             ":viewer-ui-state:testDebugUnitTest",
-            ":app:compileDebugKotlin",
-            ":core:compileKotlin",
-            ":app:compileDebugAndroidTestKotlin",
-            ":app:checkDebugAarMetadata",
+            ":viewer-ui-components:testDebugUnitTest",
+            ":feature-build-studio:testDebugUnitTest",
+            ":feature-settings:testDebugUnitTest",
             ":app:mergeDexBenchmark",
         ):
-            self.assertIn(task, checks_run)
+            self.assertNotIn(moved_task, checks_run)
         for flag in (
             "-Plinkpoint.enableSpotless=false",
             "-Plinkpoint.skipNativeBuild=true",
-            "-Plinkpoint.maxConcurrentTestModules=2",
             "-Dorg.gradle.unsafe.isolated-projects=true",
             "--dependency-verification=strict",
             "--continue",
@@ -1808,10 +1834,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:compileDebugKotlin",
             ":core:compileKotlin",
             "-Plinkpoint.skipNativeBuild=true",
-            "-Plinkpoint.maxConcurrentTestModules=2",
             "-Dorg.gradle.unsafe.isolated-projects=true",
         ):
             self.assertIn(token, checks_task_sig)
+        self.assertNotIn(":app:mergeDexBenchmark", checks_task_sig)
+        self.assertNotIn(":world:testDebugUnitTest", checks_task_sig)
         isolated_steps = [
             (idx, s)
             for idx, s in enumerate(checks_steps)
@@ -1844,12 +1871,70 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertNotIn(":app:verifyRoborazziDebug", checks_run)
         self.assertNotIn(":app:lintDebug", checks_run)
 
-        checks_junit_steps = [
-            s for s in checks_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
+        lib_unit_job = self._jobs["lib-unit-tests"]
+        self.assertEqual(lib_unit_job.get("name"), "Android Library Unit Tests (Shard ${{ matrix.shard_index }}/3)")
+        self.assertEqual(lib_unit_job.get("needs"), ["detect-changes", "app-compile-debug"])
+        self.assertEqual(lib_unit_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertEqual(lib_unit_job.get("strategy", {}).get("fail-fast"), False)
+        self.assertEqual(lib_unit_job.get("strategy", {}).get("matrix", {}).get("shard_index"), [0, 1, 2])
+        lib_unit_steps = lib_unit_job["steps"]
+        lib_unit_by_id = {
+            s.get("id"): (idx, s) for idx, s in enumerate(lib_unit_steps) if isinstance(s, dict) and s.get("id")
+        }
+        self.assertIn("lib-unit-tests", lib_unit_by_id)
+        _, lib_unit_step = lib_unit_by_id["lib-unit-tests"]
+        lib_unit_run = str(lib_unit_step.get("run") or "")
+        expected_lib_shards = {
+            "0": (":world:testDebugUnitTest", ":viewer-contracts:testDebugUnitTest", ":viewer-theme:testDebugUnitTest"),
+            "1": (":viewer-host:testDebugUnitTest", ":feature-build-studio:testDebugUnitTest", ":feature-settings:testDebugUnitTest"),
+            "2": (":viewer-data:testDebugUnitTest", ":media-audio:testDebugUnitTest", ":viewer-ui-components:testDebugUnitTest", ":viewer-ui-state:testDebugUnitTest"),
+        }
+        seen_lib_tasks: list[str] = []
+        for shard_id, expected_tasks in expected_lib_shards.items():
+            shard_match = re.search(rf"^\s*{shard_id}\)(.*?)^\s*;;", lib_unit_run, re.MULTILINE | re.DOTALL)
+            self.assertIsNotNone(shard_match, f"lib-unit-tests missing case arm for shard {shard_id}")
+            shard_tasks = re.findall(r":[A-Za-z0-9_-]+:testDebugUnitTest", shard_match.group(1))
+            self.assertEqual(tuple(shard_tasks), expected_tasks)
+            seen_lib_tasks.extend(shard_tasks)
+        self.assertEqual(len(seen_lib_tasks), 10)
+        self.assertEqual(len(set(seen_lib_tasks)), 10)
+        for flag in (
+            "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "--dependency-verification=strict",
+            "--continue",
+            "--build-cache",
+            "--no-daemon",
+        ):
+            self.assertIn(flag, lib_unit_run)
+        lib_junit_steps = [
+            s for s in lib_unit_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
         ]
-        self.assertEqual(len(checks_junit_steps), 1)
-        self.assertIn("!cancelled()", str(checks_junit_steps[0].get("if") or ""))
-        self.assertIn("steps.app-checks.outcome != 'skipped'", str(checks_junit_steps[0].get("if") or ""))
+        self.assertEqual(len(lib_junit_steps), 1)
+        self.assertIn("!cancelled()", str(lib_junit_steps[0].get("if") or ""))
+        self.assertIn("steps.lib-unit-tests.outcome != 'skipped'", str(lib_junit_steps[0].get("if") or ""))
+
+        bench_dex_job = self._jobs["app-benchmark-dex-check"]
+        self.assertEqual(bench_dex_job.get("needs"), ["detect-changes", "app-compile-debug"])
+        self.assertEqual(bench_dex_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        bench_dex_steps = bench_dex_job["steps"]
+        bench_dex_by_id = {
+            s.get("id"): (idx, s) for idx, s in enumerate(bench_dex_steps) if isinstance(s, dict) and s.get("id")
+        }
+        self.assertIn("app-benchmark-dex-check", bench_dex_by_id)
+        _, bench_dex_step = bench_dex_by_id["app-benchmark-dex-check"]
+        bench_dex_run = str(bench_dex_step.get("run") or "")
+        for token in (
+            ":app:mergeDexBenchmark",
+            "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.skipFilamentMaterials=true",
+            "--dependency-verification=strict",
+            "--build-cache",
+            "--no-daemon",
+        ):
+            self.assertIn(token, bench_dex_run)
 
         unit_job = self._jobs["app-unit-tests"]
         self.assertEqual(unit_job.get("name"), "Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)")
@@ -2007,6 +2092,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
+                "lib-unit-tests",
+                "app-benchmark-dex-check",
                 "app-unit-tests",
                 "app-roborazzi",
                 "app-lint-debug",
@@ -2022,6 +2109,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
+                "(needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && "
+                "(needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && "
                 "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
                 "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
                 "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
@@ -2057,6 +2146,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "android-spotless",
             "app-compile-debug",
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -2078,6 +2169,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         for downstream_id in (
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -2174,6 +2267,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         for expected_job in (
             ("reusable-verify.yml", "app-compile-debug"),
             ("reusable-verify.yml", "app-checks"),
+            ("reusable-verify.yml", "lib-unit-tests"),
+            ("reusable-verify.yml", "app-benchmark-dex-check"),
             ("reusable-verify.yml", "app-unit-tests"),
             ("reusable-verify.yml", "app-roborazzi"),
             ("reusable-verify.yml", "app-lint-debug"),
@@ -2340,6 +2435,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         skip_materials_jobs = (
             ("reusable-verify.yml", "app-checks", True),
+            ("reusable-verify.yml", "lib-unit-tests", True),
+            ("reusable-verify.yml", "app-benchmark-dex-check", True),
             ("reusable-verify.yml", "app-lint-debug", True),
             ("reusable-verify.yml", "app-lint-release", True),
             ("reusable-verify.yml", "app-roborazzi", True),
@@ -3048,6 +3145,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
+                "lib-unit-tests",
+                "app-benchmark-dex-check",
                 "app-unit-tests",
                 "app-roborazzi",
                 "app-lint-debug",
@@ -3063,6 +3162,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
+                "(needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && "
+                "(needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && "
                 "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
                 "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
                 "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
@@ -3152,6 +3253,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "android-spotless",
                 "app-compile-debug",
                 "app-checks",
+                "lib-unit-tests",
+                "app-benchmark-dex-check",
                 "app-unit-tests",
                 "app-roborazzi",
                 "app-lint-debug",
@@ -3166,6 +3269,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
                 "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
+                "(needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && "
+                "(needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && "
                 "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
                 "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
                 "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
@@ -5127,7 +5232,7 @@ fi
     def test_verification_jobs_have_gradle_task_to_report_parity(self) -> None:
         checked_jobs = (
             "core-and-mockgrid",
-            "app-checks",
+            "lib-unit-tests",
             "app-unit-tests",
             "app-lint-debug",
             "lib-lint-debug",
@@ -5148,8 +5253,9 @@ fi
         # Explicit module coverage guards for :app and :world across split jobs and app-lint-release.
         app_unit_dirs = _extract_junit_results_dirs(self._jobs["app-unit-tests"])
         self.assertIn("app/build/test-results/testDebugUnitTest", app_unit_dirs)
-        app_checks_dirs = _extract_junit_results_dirs(self._jobs["app-checks"])
-        self.assertIn("world/build/test-results/testDebugUnitTest", app_checks_dirs)
+        lib_unit_dirs = _extract_junit_results_dirs(self._jobs["lib-unit-tests"])
+        self.assertIn("world/build/test-results/testDebugUnitTest", lib_unit_dirs)
+        self.assertEqual(len(lib_unit_dirs), 10)
 
         release_lint_job = self._jobs["app-lint-release"]
         release_upload_steps = [
@@ -5166,7 +5272,7 @@ fi
     def test_task_to_report_parity_detects_missing_app_or_world_reports(self) -> None:
         for job_id, removed_dir in (
             ("app-unit-tests", "app/build/test-results/testDebugUnitTest"),
-            ("app-checks", "world/build/test-results/testDebugUnitTest"),
+            ("lib-unit-tests", "world/build/test-results/testDebugUnitTest"),
         ):
             with self.subTest(job=job_id, removed_junit_dir=removed_dir):
                 mutated_job = copy.deepcopy(self._jobs[job_id])
@@ -5509,6 +5615,8 @@ fi
         non_spotless_jobs = (
             "app-compile-debug",
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -5571,7 +5679,6 @@ fi
         self.assertNotIn("--project-cache-dir", isolation_run)
         self.assertIn("-Plinkpoint.enableSpotless=false", isolation_run)
         self.assertIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
-        self.assertIn("-Plinkpoint.maxConcurrentTestModules=2", isolation_run)
         self.assertIn("-Dorg.gradle.unsafe.isolated-projects=true", isolation_run)
 
         wear_job = self._jobs["wear-test-and-lint"]
@@ -5702,6 +5809,8 @@ fi
             "ci-helper-tests",
             "android-spotless",
             "app-checks",
+            "lib-unit-tests",
+            "app-benchmark-dex-check",
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
@@ -5730,6 +5839,8 @@ fi
             "android-spotless": "success",
             "app-compile-debug": "success",
             "app-checks": "success",
+            "lib-unit-tests": "success",
+            "app-benchmark-dex-check": "success",
             "app-unit-tests": "success",
             "app-roborazzi": "success",
             "app-lint-debug": "success",
@@ -5782,6 +5893,8 @@ fi
             "android-spotless": "skipped",
             "app-compile-debug": "skipped",
             "app-checks": "skipped",
+            "lib-unit-tests": "skipped",
+            "app-benchmark-dex-check": "skipped",
             "app-unit-tests": "skipped",
             "app-roborazzi": "skipped",
             "app-lint-debug": "skipped",
