@@ -130,22 +130,46 @@ object LookResolver {
 
     /**
      * Computes the minimum horizontal inset required for inner content at vertical inset
+     * [verticalPadding] inside a rounded endcap of [cornerRadius] and total [containerHeight]
+     * to clear the curved edge without clipping glyphs, icons, or focus rings.
+     *
+     * Clamps the effective radius to `r = min(cornerRadius, containerHeight / 2)` and vertical
+     * inset `v` to `[0, r]`, then computes `x_clear = r - sqrt(v * (2r - v))`, rounded up with
+     * [ceil] to whole [Dp]. Returns `0.dp` for non-finite or non-positive inputs and whenever
+     * `verticalPadding >= r` (content stays inside the flat vertical middle segment).
+     */
+    fun resolveRoundedCapHorizontalInset(
+        cornerRadius: Dp,
+        containerHeight: Dp,
+        verticalPadding: Dp = 0.dp,
+    ): Dp {
+        if (!cornerRadius.value.isFinite() || !containerHeight.value.isFinite()) return 0.dp
+        if (cornerRadius <= 0.dp || containerHeight <= 0.dp) return 0.dp
+        val radius = minOf(cornerRadius.value, containerHeight.value / 2f)
+        val safeVertical = verticalPadding.value.takeIf { it.isFinite() } ?: 0f
+        val clampedVerticalInset = safeVertical.coerceIn(0f, radius)
+        val horizontalSpan = sqrt((clampedVerticalInset * (2f * radius - clampedVerticalInset)).toDouble())
+        val clearance = (radius - horizontalSpan).coerceAtLeast(0.0)
+        return ceil(clearance).toFloat().dp
+    }
+
+    /**
+     * Computes the minimum horizontal inset required for inner content at vertical inset
      * [verticalPadding] inside a full-pill (`999.dp` corner radius) bar of total height
      * [barHeight] to clear the semicircular endcaps without clipping corners or focus rings.
      *
-     * For a semicircle of radius `r = barHeight / 2` and clamped vertical inset `v`:
-     * `x_clear = r - sqrt(v * (2r - v))`, rounded up with [ceil] to whole [Dp].
+     * Delegates to [resolveRoundedCapHorizontalInset] with radius `barHeight / 2`.
      */
     fun resolveCapsuleEndcapHorizontalInset(
         barHeight: Dp,
         verticalPadding: Dp = 0.dp,
     ): Dp {
-        if (barHeight <= 0.dp) return 0.dp
-        val radius = barHeight.value / 2f
-        val clampedVerticalInset = verticalPadding.value.coerceIn(0f, radius)
-        val horizontalSpan = sqrt((clampedVerticalInset * (2f * radius - clampedVerticalInset)).toDouble())
-        val clearance = (radius - horizontalSpan).coerceAtLeast(0.0)
-        return ceil(clearance).toFloat().dp
+        if (!barHeight.value.isFinite() || barHeight <= 0.dp) return 0.dp
+        return resolveRoundedCapHorizontalInset(
+            cornerRadius = barHeight / 2f,
+            containerHeight = barHeight,
+            verticalPadding = verticalPadding,
+        )
     }
 
     /**
