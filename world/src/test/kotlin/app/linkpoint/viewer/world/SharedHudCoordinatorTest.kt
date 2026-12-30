@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.view.View
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
@@ -2798,7 +2799,7 @@ class SharedHudCoordinatorTest {
     @Test
     fun `SharedHudPassCoordinator session constructor guards touchObject while disconnected`() {
         val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val session = ViewerSession(
                 http = http,
