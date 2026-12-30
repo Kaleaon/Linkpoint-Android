@@ -47,6 +47,9 @@ internal const val MAX_PARCEL_OVERLAY_CHUNK_BYTES = 4096
 /** Fixed payload length of `EffectLookAt` `TypeData`: SourceID(16) + TargetID(16) + Offset(24) + LookAtType(1). */
 internal const val LOOK_AT_TYPE_DATA_BYTES = 57
 
+/** Fixed payload length of `EffectPointAt` `TypeData`: SourceID(16) + TargetID(16) + Offset(24) + PointAtType(1). */
+internal const val POINT_AT_TYPE_DATA_BYTES = 57
+
 /** Default white opaque ARGB color for outgoing `ViewerEffect` blocks. */
 internal const val DEFAULT_VIEWER_EFFECT_COLOR_ARGB = 0xFFFFFFFF.toInt()
 
@@ -60,6 +63,16 @@ data class ViewerEffectLookAtData(
     val lookAtType: Int,
 )
 
+/** Decoded `EffectPointAt` (`type = 9`) `TypeData` payload. */
+data class ViewerEffectPointAtData(
+    val sourceId: UUID,
+    val targetId: UUID,
+    val targetOffsetX: Double,
+    val targetOffsetY: Double,
+    val targetOffsetZ: Double,
+    val pointAtType: Int,
+)
+
 /** Single `Effect` block inside a `ViewerEffect` (`Medium 17`) UDP message. */
 data class ViewerEffectEntry(
     val effectId: UUID,
@@ -69,6 +82,7 @@ data class ViewerEffectEntry(
     val colorArgb: Int,
     val typeData: ByteArray,
     val lookAt: ViewerEffectLookAtData? = null,
+    val pointAt: ViewerEffectPointAtData? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -79,7 +93,8 @@ data class ViewerEffectEntry(
             duration == other.duration &&
             colorArgb == other.colorArgb &&
             typeData.contentEquals(other.typeData) &&
-            lookAt == other.lookAt
+            lookAt == other.lookAt &&
+            pointAt == other.pointAt
     }
 
     override fun hashCode(): Int {
@@ -90,6 +105,7 @@ data class ViewerEffectEntry(
         result = 31 * result + colorArgb
         result = 31 * result + typeData.contentHashCode()
         result = 31 * result + (lookAt?.hashCode() ?: 0)
+        result = 31 * result + (pointAt?.hashCode() ?: 0)
         return result
     }
 }

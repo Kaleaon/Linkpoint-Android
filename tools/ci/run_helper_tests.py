@@ -12,8 +12,9 @@ do not oversubscribe CPU cores.
 from __future__ import annotations
 
 import argparse
+import ast
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import fnmatch
 import os
 from pathlib import Path
@@ -22,17 +23,22 @@ import subprocess
 import sys
 import time
 from typing import Sequence
+import unittest
 
 DEFAULT_SUITES: tuple[str, ...] = ("tools/ci", "tools/opensim")
 DEFAULT_PATTERN = "test*.py"
 DEFAULT_TIMEOUT_SECONDS = 780.0
+DEFAULT_SPLIT_MIN_BYTES = 120_000
+DEFAULT_SPLIT_MIN_TESTS = 50
 WORKERS_ENV_VAR = "LINKPOINT_HELPER_TEST_WORKERS"
 INNER_WORKERS_ENV_VAR = "LINKPOINT_HELPER_TEST_INNER_WORKERS"
 
-_SELF_PARALLEL_MARKERS: tuple[str, ...] = (
-    INNER_WORKERS_ENV_VAR,
-    "parallel_unittest",
-    "ParallelTestSuite",
+_PARALLEL_UNITTEST_MODULE = "parallel_unittest"
+_SELF_PARALLEL_CALL_NAMES: frozenset[str] = frozenset(
+    {
+        "load_parallel_tests",
+        "ParallelTestSuite",
+    }
 )
 _RAN_TESTS_RE = re.compile(r"^Ran (\d+) tests? in ", re.MULTILINE)
 _BOILERPLATE_LINE_RES: tuple[re.Pattern[str], ...] = (
@@ -50,6 +56,15 @@ class DiscoveredModule:
     rel_path: str
     size_bytes: int
     self_parallel: bool = False
+    test_method_count: int = 0
+    slice_index: int | None = None
+    slice_count: int = 1
+
+    @property
+    def display_name(self) -> str:
+        if self.slice_index is not None and self.slice_count > 1:
+            return f"{self.rel_path} [slice {self.slice_index + 1}/{self.slice_count}]"
+        return self.rel_path
 
 
 @dataclass(frozen=True)
@@ -111,6 +126,57 @@ def resolve_worker_budgets(
     return outer, inner
 
 
+def _inspect_module_source(source_text: str) -> tuple[bool, int]:
+    """Return (self_parallel, test_method_count) by inspecting the module AST.
+
+    A module is considered ``self_parallel`` only when its AST imports
+    ``parallel_unittest`` or invokes ``load_parallel_tests`` /
+    ``ParallelTestSuite``. Comments and string literals are ignored.
+    """
+    try:
+        tree = ast.parse(source_text)
+    except SyntaxError:
+        return False, 0
+
+    self_parallel = False
+    test_method_count = 0
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if (
+                    alias.name == _PARALLEL_UNITTEST_MODULE
+                    or alias.name.endswith(f".{_PARALLEL_UNITTEST_MODULE}")
+                ):
+                    self_parallel = True
+        elif isinstance(node, ast.ImportFrom):
+            mod_name = node.module or ""
+            if (
+                mod_name == _PARALLEL_UNITTEST_MODULE
+                or mod_name.endswith(f".{_PARALLEL_UNITTEST_MODULE}")
+            ):
+                self_parallel = True
+            else:
+                for alias in node.names:
+                    if (
+                        alias.name == _PARALLEL_UNITTEST_MODULE
+                        or alias.name in _SELF_PARALLEL_CALL_NAMES
+                    ):
+                        self_parallel = True
+        elif isinstance(node, ast.Call):
+            func = node.func
+            if isinstance(func, ast.Name) and func.id in _SELF_PARALLEL_CALL_NAMES:
+                self_parallel = True
+            elif isinstance(func, ast.Attribute) and func.attr in _SELF_PARALLEL_CALL_NAMES:
+                self_parallel = True
+        elif isinstance(node, ast.ClassDef):
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test"):
+                    test_method_count += 1
+
+    return self_parallel, test_method_count
+
+
 def discover_test_modules(
     repo_root: Path,
     suites: Sequence[str],
@@ -150,9 +216,9 @@ def discover_test_modules(
                 size_bytes = file_path.stat().st_size
                 try:
                     source_text = file_path.read_text(encoding="utf-8", errors="ignore")
-                    self_parallel = any(marker in source_text for marker in _SELF_PARALLEL_MARKERS)
+                    self_parallel, test_method_count = _inspect_module_source(source_text)
                 except OSError:
-                    self_parallel = False
+                    self_parallel, test_method_count = False, 0
                 discovered.append(
                     DiscoveredModule(
                         suite_dir=suite_path,
@@ -160,11 +226,152 @@ def discover_test_modules(
                         rel_path=rel_path,
                         size_bytes=size_bytes,
                         self_parallel=self_parallel,
+                        test_method_count=test_method_count,
                     )
                 )
 
     discovered.sort(key=lambda mod: (-mod.size_bytes, mod.rel_path))
     return discovered
+
+
+def partition_modules_for_shard(
+    modules: Sequence[DiscoveredModule],
+    *,
+    shard_index: int,
+    shard_count: int,
+    split_min_bytes: int = DEFAULT_SPLIT_MIN_BYTES,
+    split_min_tests: int = DEFAULT_SPLIT_MIN_TESTS,
+) -> list[DiscoveredModule]:
+    """Deterministically partition discovered modules for one CI shard.
+
+    Large single-class, multi-class, and self-parallel modules are sliced across
+    all ``shard_count`` shards (one disjoint slice per shard) so no single shard
+    carries a disproportionate tail. Remaining whole modules are distributed
+    across shards using deterministic greedy LPT bin-packing by descending file
+    size.
+    """
+    if shard_count < 1:
+        raise ValueError(f"shard_count must be >= 1, got {shard_count}")
+    if shard_index < 0 or shard_index >= shard_count:
+        raise ValueError(
+            f"shard_index must be in [0, {shard_count - 1}], got {shard_index}"
+        )
+    if shard_count == 1:
+        return list(modules)
+
+    ordered = sorted(modules, key=lambda mod: (-mod.size_bytes, mod.rel_path))
+    shard_buckets: list[list[DiscoveredModule]] = [[] for _ in range(shard_count)]
+    shard_loads = [0] * shard_count
+
+    for mod in ordered:
+        should_split = mod.test_method_count >= shard_count and (
+            mod.self_parallel
+            or mod.size_bytes >= split_min_bytes
+            or mod.test_method_count >= split_min_tests
+        )
+        if should_split:
+            slice_weight = max(1, mod.size_bytes // shard_count)
+            for idx in range(shard_count):
+                shard_buckets[idx].append(
+                    replace(
+                        mod,
+                        size_bytes=slice_weight,
+                        slice_index=idx,
+                        slice_count=shard_count,
+                    )
+                )
+                shard_loads[idx] += slice_weight
+        else:
+            target = min(range(shard_count), key=lambda idx: (shard_loads[idx], idx))
+            shard_buckets[target].append(mod)
+            shard_loads[target] += mod.size_bytes
+
+    selected = shard_buckets[shard_index]
+    selected.sort(
+        key=lambda mod: (
+            -mod.size_bytes,
+            mod.rel_path,
+            mod.slice_index if mod.slice_index is not None else -1,
+        )
+    )
+    return selected
+
+
+def _collect_test_cases(suite: unittest.TestSuite) -> list[unittest.TestCase]:
+    cases: list[unittest.TestCase] = []
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            cases.extend(_collect_test_cases(item))
+        else:
+            cases.append(item)
+    return cases
+
+
+def _filter_test_suite(
+    suite: unittest.TestSuite,
+    selected_case_ids: set[int],
+) -> unittest.TestSuite:
+    filtered_children: list[unittest.TestCase | unittest.TestSuite] = []
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            sub_suite = _filter_test_suite(item, selected_case_ids)
+            if sub_suite.countTestCases() > 0:
+                filtered_children.append(sub_suite)
+        elif id(item) in selected_case_ids:
+            filtered_children.append(item)
+
+    suite_cls = type(suite)
+    if suite_cls is unittest.TestSuite:
+        return unittest.TestSuite(filtered_children)
+    try:
+        return suite_cls(filtered_children)
+    except TypeError:
+        return unittest.TestSuite(filtered_children)
+
+
+def _run_module_slice(
+    *,
+    suite_dir: Path,
+    module_file: Path,
+    slice_index: int,
+    slice_count: int,
+    verbose: bool = False,
+) -> int:
+    """Execute one deterministic test-case slice of a single module."""
+    if slice_count < 1 or slice_index < 0 or slice_index >= slice_count:
+        print(
+            f"run_helper_tests error: invalid slice {slice_index}/{slice_count}",
+            file=sys.stderr,
+        )
+        return 2
+
+    resolved_suite = suite_dir.resolve()
+    resolved_file = module_file.resolve()
+    script_dir = Path(__file__).resolve().parent
+    if script_dir != resolved_suite:
+        script_dir_str = str(script_dir)
+        sys.path[:] = [p for p in sys.path if Path(p).resolve() != script_dir and p != script_dir_str]
+
+    loader = unittest.TestLoader()
+    discovered_suite = loader.discover(
+        start_dir=str(resolved_file.parent),
+        pattern=resolved_file.name,
+        top_level_dir=str(resolved_suite),
+    )
+    all_cases = _collect_test_cases(discovered_suite)
+    ranked = sorted(
+        enumerate(all_cases),
+        key=lambda pair: (pair[1].id(), pair[0]),
+    )
+    selected_case_ids = {
+        id(case)
+        for rank, (_, case) in enumerate(ranked)
+        if rank % slice_count == slice_index
+    }
+    filtered_suite = _filter_test_suite(discovered_suite, selected_case_ids)
+    runner = unittest.TextTestRunner(verbosity=2 if verbose else 1)
+    result = runner.run(filtered_suite)
+    return 0 if result.wasSuccessful() else 1
 
 
 def _parse_tests_run(stderr: str) -> int:
@@ -196,18 +403,33 @@ def run_module(
     verbose: bool = False,
 ) -> ModuleResult:
     """Execute one discovered test module in an isolated unittest subprocess."""
-    cmd = [
-        python_executable,
-        "-m",
-        "unittest",
-        "discover",
-        "-s",
-        str(module.file_path.parent),
-        "-p",
-        module.file_path.name,
-        "-t",
-        str(module.suite_dir),
-    ]
+    if module.slice_index is not None and module.slice_count > 1:
+        cmd = [
+            python_executable,
+            str(Path(__file__).resolve()),
+            "--_run-module-slice",
+            "--suite-dir",
+            str(module.suite_dir),
+            "--module-file",
+            str(module.file_path),
+            "--slice-index",
+            str(module.slice_index),
+            "--slice-count",
+            str(module.slice_count),
+        ]
+    else:
+        cmd = [
+            python_executable,
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            str(module.file_path.parent),
+            "-p",
+            module.file_path.name,
+            "-t",
+            str(module.suite_dir),
+        ]
     if verbose:
         cmd.append("-v")
 
@@ -322,7 +544,12 @@ def run_all_modules(
             )
             for mod in modules
         ]
-        results.sort(key=lambda res: res.module.rel_path)
+        results.sort(
+            key=lambda res: (
+                res.module.rel_path,
+                res.module.slice_index if res.module.slice_index is not None else -1,
+            )
+        )
         return results
 
     pending = list(modules)
@@ -382,7 +609,12 @@ def run_all_modules(
                 available_slots += slot_cost
                 results.append(future.result())
 
-    results.sort(key=lambda res: res.module.rel_path)
+    results.sort(
+        key=lambda res: (
+            res.module.rel_path,
+            res.module.slice_index if res.module.slice_index is not None else -1,
+        )
+    )
     return results
 
 
@@ -431,28 +663,100 @@ def main(argv: Sequence[str] | None = None) -> int:
         help=f"Per-module timeout in seconds; <= 0 disables timeout (default: {DEFAULT_TIMEOUT_SECONDS:.0f}).",
     )
     parser.add_argument(
+        "--shard-index",
+        type=int,
+        default=0,
+        help="0-based CI shard index (default: 0; requires 0 <= shard-index < shard-count).",
+    )
+    parser.add_argument(
+        "--shard-count",
+        type=int,
+        default=1,
+        help="Total number of CI shards to partition discovered tests across (default: 1, unsharded).",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
         help="Pass -v to unittest and print per-module timings.",
     )
+    parser.add_argument("--_run-module-slice", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--suite-dir", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--module-file", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--slice-index", type=int, default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--slice-count", type=int, default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+
+    if args._run_module_slice:
+        if (
+            not args.suite_dir
+            or not args.module_file
+            or args.slice_index is None
+            or args.slice_count is None
+        ):
+            print(
+                "run_helper_tests error: --_run-module-slice requires --suite-dir, --module-file, --slice-index, and --slice-count.",
+                file=sys.stderr,
+            )
+            return 2
+        return _run_module_slice(
+            suite_dir=Path(args.suite_dir),
+            module_file=Path(args.module_file),
+            slice_index=args.slice_index,
+            slice_count=args.slice_count,
+            verbose=args.verbose,
+        )
+
+    if args.shard_count < 1:
+        print(
+            f"run_helper_tests error: --shard-count must be >= 1 (got {args.shard_count}).",
+            file=sys.stderr,
+        )
+        return 2
+    if args.shard_index < 0 or args.shard_index >= args.shard_count:
+        print(
+            f"run_helper_tests error: --shard-index must be in [0, {args.shard_count - 1}] (got {args.shard_index}).",
+            file=sys.stderr,
+        )
+        return 2
 
     repo_root = Path(args.repo_root).resolve()
     suites = tuple(args.suites) if args.suites else DEFAULT_SUITES
 
     try:
-        modules = discover_test_modules(repo_root, suites, pattern=args.pattern)
+        all_modules = discover_test_modules(repo_root, suites, pattern=args.pattern)
     except FileNotFoundError as exc:
         print(f"run_helper_tests error: {exc}", file=sys.stderr)
         return 2
 
-    if not modules:
+    if not all_modules:
         print(
             f"run_helper_tests error: no test modules matching '{args.pattern}' found under {', '.join(suites)}.",
             file=sys.stderr,
         )
         return 1
+
+    modules = partition_modules_for_shard(
+        all_modules,
+        shard_index=args.shard_index,
+        shard_count=args.shard_count,
+    )
+    shard_suffix = (
+        f" (shard {args.shard_index + 1}/{args.shard_count})"
+        if args.shard_count > 1
+        else ""
+    )
+    if not modules:
+        workers, inner_workers = resolve_worker_budgets(
+            requested_workers=args.workers,
+            requested_inner_workers=args.inner_workers,
+            module_count=1,
+        )
+        print(
+            f"[run_helper_tests] Ran 0 tests across 0 modules{shard_suffix} "
+            f"in 0.00s (0 passed, 0 failed, workers={workers}, inner_workers={inner_workers})."
+        )
+        return 0
 
     workers, inner_workers = resolve_worker_budgets(
         requested_workers=args.workers,
@@ -494,7 +798,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if res.passed:
             if args.verbose:
                 print(
-                    f"[PASS] {res.module.rel_path} ({res.tests_run} tests, {res.duration_seconds:.2f}s)"
+                    f"[PASS] {res.module.display_name} ({res.tests_run} tests, {res.duration_seconds:.2f}s)"
                 )
             if res.stdout:
                 sys.stdout.write(res.stdout)
@@ -509,7 +813,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             sys.stdout.flush()
             status_label = "TIMEOUT" if res.timed_out else f"FAIL exit={res.returncode}"
             print(
-                f"[{status_label}] {res.module.rel_path} ({res.duration_seconds:.2f}s)",
+                f"[{status_label}] {res.module.display_name} ({res.duration_seconds:.2f}s)",
                 file=sys.stderr,
             )
             if res.stdout:
@@ -524,7 +828,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 sys.stderr.flush()
 
     summary = (
-        f"[run_helper_tests] Ran {total_tests} tests across {len(results)} modules "
+        f"[run_helper_tests] Ran {total_tests} tests across {len(results)} modules{shard_suffix} "
         f"in {wall_seconds:.2f}s ({passed_count} passed, {len(failed_results)} failed, "
         f"workers={workers}, inner_workers={inner_workers})."
     )

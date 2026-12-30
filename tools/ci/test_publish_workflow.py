@@ -1790,6 +1790,43 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             "${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}",
         )
 
+    def test_verify_full_forwards_debug_keystore_secrets_and_isolates_release_jobs(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts JSON.generate(wf.fetch("jobs"))'
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        jobs = json.loads(proc.stdout)
+        verify_full = jobs["verify-full"]
+        expected_secrets = {
+            "DEBUG_KEYSTORE_BASE64": "${{ secrets.DEBUG_KEYSTORE_BASE64 }}",
+            "DEBUG_KEYSTORE_PASSWORD": "${{ secrets.DEBUG_KEYSTORE_PASSWORD }}",
+            "DEBUG_KEY_ALIAS": "${{ secrets.DEBUG_KEY_ALIAS }}",
+            "DEBUG_KEY_PASSWORD": "${{ secrets.DEBUG_KEY_PASSWORD }}",
+        }
+        self.assertEqual(verify_full.get("secrets"), expected_secrets)
+
+        for release_job in ("build", "build-wear"):
+            serialized = json.dumps(jobs[release_job])
+            for forbidden in (
+                "DEBUG_KEYSTORE_BASE64",
+                "DEBUG_KEYSTORE_PASSWORD",
+                "DEBUG_KEY_ALIAS",
+                "DEBUG_KEY_PASSWORD",
+                "setup-debug-keystore",
+            ):
+                self.assertNotIn(
+                    forbidden,
+                    serialized,
+                    msg=f"publish.yml:{release_job} must stay isolated from {forbidden}",
+                )
+
     def test_publish_workflow_checks_out_and_tags_verified_target_sha(self) -> None:
         ruby_script = (
             'require "yaml"; require "json"; '

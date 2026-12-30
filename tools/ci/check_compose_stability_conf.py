@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """Static preflight drift check for compose_stability.conf.
 
-Validates compose_stability.conf against Kotlin sources across the 7 non-Compose
+Validates compose_stability.conf against Kotlin sources across the non-Compose
 library modules (:wear-contract, :core, :world, :viewer-contracts, :viewer-data,
-:media-audio, :viewer-host) and the 2 Compose consumer modules (:app, :wear)
-using only the Python 3 standard library.
+:media-audio, :viewer-host, :viewer-theme, :viewer-ui-state) and all Compose
+consumer modules (:app, :wear, :viewer-ui-components, :feature-settings,
+:feature-build-studio, plus any additional Compose modules included in
+settings.gradle.kts) using only the Python 3 standard library.
 
 Enforces four invariants:
   1. No package-level wildcards in compose_stability.conf (only explicit types
      and sealed-type subtype wildcards such as ``Package.SealedType.*``).
   2. No stale or duplicate entries in compose_stability.conf (every entry must
-     match a declared type in the 7 non-Compose library modules, and every
+     match a declared type in the non-Compose library modules, and every
      ``Type.*`` wildcard must match a declared sealed type).
   3. Complete coverage of immutable ``data class``, ``sealed class``, and
-     ``sealed interface`` models from the 7 non-Compose library modules used in
-     :app or :wear ``@Composable`` parameter signatures (unless listed in the
+     ``sealed interface`` models from the non-Compose library modules used in
+     Compose consumer ``@Composable`` parameter signatures (unless listed in the
      structured intentional exclusion registry), including ``Type.*`` wildcards
      for sealed types.
   4. No unsound mutable/stateful entries in compose_stability.conf: rejects any
@@ -55,6 +57,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
     strip_class_body_noise,
     strip_top_level_default_value,
 )
+from kotlin_source_roots import parse_settings_gradle_modules  # noqa: E402
 
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
 
@@ -73,7 +76,40 @@ NON_COMPOSE_LIBRARY_MODULES: tuple[tuple[str, Path], ...] = (
 COMPOSE_CONSUMER_MODULES: tuple[tuple[str, Path], ...] = (
     (":app", Path("app/src/main/kotlin")),
     (":wear", Path("wear/src/main/kotlin")),
+    (":viewer-ui-components", Path("viewer-ui-components/src/main/kotlin")),
+    (":feature-settings", Path("feature-settings/src/main/kotlin")),
+    (":feature-build-studio", Path("feature-build-studio/src/main/kotlin")),
 )
+
+_COMPOSE_ENABLED_RE = re.compile(
+    r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
+    r"|\bcompose\s*=\s*true\b"
+)
+
+
+def discover_compose_consumer_modules(repo_root: Path) -> tuple[tuple[str, Path], ...]:
+    """Return Compose consumer (gradle_path, kotlin_src_rel) pairs for *repo_root*.
+
+    Starts from ``COMPOSE_CONSUMER_MODULES`` (so synthetic temporary repositories
+    without ``settings.gradle.kts`` remain covered) and unions any additional
+    Gradle modules declared in ``settings.gradle.kts`` whose ``build.gradle.kts``
+    enables Compose and contains ``src/main/kotlin``.
+    """
+    modules: dict[str, Path] = dict(COMPOSE_CONSUMER_MODULES)
+    settings_path = repo_root / "settings.gradle.kts"
+    if settings_path.is_file():
+        for module_dir_name in sorted(parse_settings_gradle_modules(settings_path)):
+            build_file = repo_root / module_dir_name / "build.gradle.kts"
+            kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
+            if not build_file.is_file() or not (repo_root / kotlin_src_rel).is_dir():
+                continue
+            build_masked = mask_kotlin_strings_and_comments(
+                build_file.read_text(encoding="utf-8")
+            )
+            if _COMPOSE_ENABLED_RE.search(build_masked):
+                gradle_path = ":" + module_dir_name.replace("/", ":")
+                modules.setdefault(gradle_path, kotlin_src_rel)
+    return tuple(modules.items())
 
 # Structured exclusion registry matching the intentionally excluded mutable,
 # array-backed, or Bitmap-backed models documented in compose_stability.conf.
@@ -624,8 +660,8 @@ def check_compose_stability(
                 f"{config_rel} and document it in INTENTIONAL_EXCLUSIONS if needed"
             )
 
-    # Invariant 3: Require all immutable non-Compose data/sealed models used in :app/:wear
-    # @Composable parameter signatures to be listed (plus `.*` for sealed types).
+    # Invariant 3: Require all immutable non-Compose data/sealed models used in Compose
+    # consumer @Composable parameter signatures to be listed (plus `.*` for sealed types).
     required_immutable_fqns = {
         fqn
         for fqn, info in declared_types.items()
@@ -636,7 +672,7 @@ def check_compose_stability(
         sources: Mapping[str, str] = consumer_sources
     else:
         loaded: dict[str, str] = {}
-        for _, rel_root in COMPOSE_CONSUMER_MODULES:
+        for _, rel_root in discover_compose_consumer_modules(repo_root):
             consumer_dir = repo_root / rel_root
             if not consumer_dir.is_dir():
                 continue
@@ -711,7 +747,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"[check_compose_stability_conf] OK: {stats['entries']} entries verified "
         f"({stats['used_immutable_models']} immutable @Composable model(s) across "
-        f"{stats['consumer_files']} :app/:wear file(s), 0 stale, 0 package wildcards, "
+        f"{stats['consumer_files']} Compose consumer file(s), 0 stale, 0 package wildcards, "
         f"0 unsound mutable entries)."
     )
     return 0

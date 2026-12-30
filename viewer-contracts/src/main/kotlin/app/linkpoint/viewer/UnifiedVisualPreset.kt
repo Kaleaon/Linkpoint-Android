@@ -60,14 +60,23 @@ data class UnifiedSkySnapshot(
     val sunElevationDeg: Float = DEFAULT_SUN_ELEVATION_DEG,
     val activeAssetId: UUID? = null,
     val weatherPreset: WeatherPreset = WeatherPreset.CLEAR,
+    val activeAssetGridKey: String? = null,
 ) {
-    fun sanitized(): UnifiedSkySnapshot = UnifiedSkySnapshot(
-        activePreset = activePreset.trim().take(MAX_SKY_PRESET_NAME_LENGTH).ifEmpty { "Region" },
-        sunAzimuthDeg = sunAzimuthDeg.finiteOr(DEFAULT_SUN_AZIMUTH_DEG).coerceIn(MIN_SUN_AZIMUTH_DEG, MAX_SUN_AZIMUTH_DEG),
-        sunElevationDeg = sunElevationDeg.finiteOr(DEFAULT_SUN_ELEVATION_DEG).coerceIn(MIN_SUN_ELEVATION_DEG, MAX_SUN_ELEVATION_DEG),
-        activeAssetId = activeAssetId,
-        weatherPreset = weatherPreset,
-    )
+    fun sanitized(): UnifiedSkySnapshot {
+        val cleanAssetGridKey = if (activeAssetId != null) {
+            activeAssetGridKey?.trim()?.take(MAX_GRID_KEY_LENGTH)?.ifEmpty { null }
+        } else {
+            null
+        }
+        return UnifiedSkySnapshot(
+            activePreset = activePreset.trim().take(MAX_SKY_PRESET_NAME_LENGTH).ifEmpty { "Region" },
+            sunAzimuthDeg = sunAzimuthDeg.finiteOr(DEFAULT_SUN_AZIMUTH_DEG).coerceIn(MIN_SUN_AZIMUTH_DEG, MAX_SUN_AZIMUTH_DEG),
+            sunElevationDeg = sunElevationDeg.finiteOr(DEFAULT_SUN_ELEVATION_DEG).coerceIn(MIN_SUN_ELEVATION_DEG, MAX_SUN_ELEVATION_DEG),
+            activeAssetId = activeAssetId,
+            weatherPreset = weatherPreset,
+            activeAssetGridKey = cleanAssetGridKey,
+        )
+    }
 
     fun toPhototoolsSkyState(): PhototoolsSkyState {
         val clean = sanitized()
@@ -87,16 +96,19 @@ data class UnifiedSkySnapshot(
         const val MAX_SUN_ELEVATION_DEG = 88f
         const val DEFAULT_SUN_ELEVATION_DEG = 55f
         const val MAX_SKY_PRESET_NAME_LENGTH = 64
+        const val MAX_GRID_KEY_LENGTH = 64
 
         fun from(
             skyState: PhototoolsSkyState,
             weatherPreset: WeatherPreset,
+            activeAssetGridKey: String? = null,
         ): UnifiedSkySnapshot = UnifiedSkySnapshot(
             activePreset = skyState.activePreset,
             sunAzimuthDeg = skyState.sunAzimuthDeg,
             sunElevationDeg = skyState.sunElevationDeg,
             activeAssetId = skyState.activeAssetId,
             weatherPreset = weatherPreset,
+            activeAssetGridKey = if (skyState.activeAssetId != null) activeAssetGridKey else null,
         ).sanitized()
     }
 }
@@ -280,18 +292,29 @@ object UnifiedVisualPresetCodec {
         put("sunAzimuthDeg", s.sunAzimuthDeg.toDouble())
         put("sunElevationDeg", s.sunElevationDeg.toDouble())
         s.activeAssetId?.let { put("activeAssetId", it.toString()) }
+        if (s.activeAssetId != null) {
+            s.activeAssetGridKey?.takeIf { it.isNotBlank() }?.let { put("activeAssetGridKey", it) }
+        }
         put("weatherPreset", s.weatherPreset.name)
     }
 
-    private fun jsonToSky(obj: JsonObject): UnifiedSkySnapshot = UnifiedSkySnapshot(
-        activePreset = obj.stringOrNull("activePreset").orEmpty().ifBlank { "Region" },
-        sunAzimuthDeg = obj.floatOrNull("sunAzimuthDeg") ?: UnifiedSkySnapshot.DEFAULT_SUN_AZIMUTH_DEG,
-        sunElevationDeg = obj.floatOrNull("sunElevationDeg") ?: UnifiedSkySnapshot.DEFAULT_SUN_ELEVATION_DEG,
-        activeAssetId = obj.stringOrNull("activeAssetId")?.let { rawId ->
+    private fun jsonToSky(obj: JsonObject): UnifiedSkySnapshot {
+        val assetId = obj.stringOrNull("activeAssetId")?.let { rawId ->
             runCatching { UUID.fromString(rawId.trim()) }.getOrNull()
-        },
-        weatherPreset = WeatherPreset.fromKey(obj.stringOrNull("weatherPreset")),
-    ).sanitized()
+        }
+        return UnifiedSkySnapshot(
+            activePreset = obj.stringOrNull("activePreset").orEmpty().ifBlank { "Region" },
+            sunAzimuthDeg = obj.floatOrNull("sunAzimuthDeg") ?: UnifiedSkySnapshot.DEFAULT_SUN_AZIMUTH_DEG,
+            sunElevationDeg = obj.floatOrNull("sunElevationDeg") ?: UnifiedSkySnapshot.DEFAULT_SUN_ELEVATION_DEG,
+            activeAssetId = assetId,
+            weatherPreset = WeatherPreset.fromKey(obj.stringOrNull("weatherPreset")),
+            activeAssetGridKey = if (assetId != null) {
+                obj.stringOrNull("activeAssetGridKey")?.trim()?.ifEmpty { null }
+            } else {
+                null
+            },
+        ).sanitized()
+    }
 
     private fun qualityToJson(q: UnifiedQualitySnapshot): JsonObject = buildJsonObject {
         put("shadowDetail", q.shadowDetail)

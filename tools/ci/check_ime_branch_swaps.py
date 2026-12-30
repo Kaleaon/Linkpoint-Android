@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """CI static invariant check guarding against unguarded IME/soft-key/compact-scroll branch swaps.
 
-Scans ``app/src/main/kotlin/`` for statement-level ``if/else`` blocks and same-block
-complementary ``if (cond) { ... }`` / ``if (!cond) { ... }`` pairs conditioned on
-IME visibility, soft-key bar visibility, compact unified scroll, compact height, or
-chrome unpinning that emit composable UI in both branches without preserving slot
-identity via ``movableContentOf``.
+Scans all production Kotlin source roots (e.g., ``app/src/main/kotlin/``,
+``viewer-ui-components/src/main/kotlin/``, ``feature-settings/src/main/kotlin/``,
+``feature-build-studio/src/main/kotlin/``, ``wear/src/main/kotlin/``, and any
+other discovered production module roots) for statement-level ``if/else`` blocks
+and same-block complementary ``if (cond) { ... }`` / ``if (!cond) { ... }`` pairs
+conditioned on IME visibility, soft-key bar visibility, compact unified scroll,
+compact height, or chrome unpinning that emit composable UI in both branches
+without preserving slot identity via ``movableContentOf``.
 
 Existing legacy sites are tracked in ``tools/ci/ime_branch_swaps_allowlist.txt`` as a
 downward-only ratchet baseline so CI fails immediately on any newly introduced branch
@@ -29,13 +32,13 @@ from kotlin_lexing_helpers import (  # noqa: E402
     mask_kotlin_strings_and_comments_fast,
     skip_balanced_parens,
 )
+from kotlin_source_roots import discover_production_kotlin_roots  # noqa: E402
 
 DEFAULT_ALLOWLIST_REL = Path("tools/ci/ime_branch_swaps_allowlist.txt")
-APP_MAIN_KOTLIN_REL = Path("app/src/main/kotlin")
 
 ALLOWLIST_HEADER = """# Downward-only ratcheted baseline allowlist for legacy unguarded IME,
 # soft-key bar, compact unified scroll, and compact-height composition branch swaps
-# under app/src/main/kotlin/.
+# across production Kotlin source roots.
 #
 # Do NOT add new files or increase site budgets here. To fix a violation, either:
 #   1. Keep a single stable outer composition tree around the content slot and
@@ -392,15 +395,21 @@ def analyze_kotlin_source(source: str, rel_path: str) -> list[BranchSwapFinding]
 
 
 def scan_repository(repo_root: Path) -> list[BranchSwapFinding]:
-    """Scan all Kotlin files under ``app/src/main/kotlin/``."""
-    main_kotlin_dir = repo_root / APP_MAIN_KOTLIN_REL
-    if not main_kotlin_dir.is_dir():
+    """Scan all Kotlin files across discovered production Kotlin source roots."""
+    production_roots = discover_production_kotlin_roots(repo_root)
+    if not production_roots:
         return []
     all_findings: list[BranchSwapFinding] = []
-    for kt_file in sorted(main_kotlin_dir.rglob("*.kt")):
-        rel_path = kt_file.relative_to(repo_root).as_posix()
-        source = kt_file.read_text(encoding="utf-8")
-        all_findings.extend(analyze_kotlin_source(source, rel_path))
+    for rel_root in production_roots:
+        root_dir = repo_root / rel_root
+        if not root_dir.is_dir():
+            continue
+        for kt_file in sorted(root_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_path = kt_file.relative_to(repo_root).as_posix()
+            source = kt_file.read_text(encoding="utf-8")
+            all_findings.extend(analyze_kotlin_source(source, rel_path))
     return all_findings
 
 
@@ -514,8 +523,9 @@ def _default_repo_root() -> Path:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Check app/src/main/kotlin/ for unguarded IME, soft-key bar, compact unified scroll, "
-            "and compact-height composition branch swaps without movableContentOf."
+            "Check production Kotlin source roots for unguarded IME, soft-key bar, "
+            "compact unified scroll, and compact-height composition branch swaps "
+            "without movableContentOf."
         )
     )
     parser.add_argument(

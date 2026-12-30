@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.voice.HardwarePttBinding
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.Dispatchers
@@ -249,10 +250,10 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
             }
     }
     // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer
-    // and any active bedtime wind-down countdown (quantized to 1-second ticks to avoid excess notifies).
+    // and any active bedtime wind-down countdown (quantized to whole-minute labels to avoid per-second notifies).
     scope.launch {
         val sleepTimerNotificationTextFlow = sleepTimer.state
-            .map { st -> if (st.isActive) st.formattedRemaining else null }
+            .map(::formatSleepTimerNotificationText)
             .distinctUntilChanged()
         kotlinx.coroutines.flow.combine(
             parcelAudio.mediaNotificationState,
@@ -475,3 +476,12 @@ internal data class VoiceServiceSyncSnapshot(
     val nowPlayingBanner: String?,
     val masterMuted: Boolean,
 )
+
+internal fun formatSleepTimerNotificationText(state: SleepTimerState): String? {
+    if (!state.isActive || state.remainingMs <= 0L) return null
+    return if (state.remainingMs <= 60_000L) {
+        "<1m"
+    } else {
+        "${(state.remainingMs + 59_999L) / 60_000L}m"
+    }
+}

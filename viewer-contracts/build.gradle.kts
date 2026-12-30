@@ -4,9 +4,9 @@ plugins {
     id("linkpoint.android-library")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // Intentionally omits linkpoint.kotlin-compile-limiter and kotlin.compose so this
-    // lightweight contract module compiles rapidly and without Compose IR overhead.
-    alias(libs.plugins.kotlin.serialization)
+    // Intentionally omits linkpoint.kotlin-compile-limiter, kotlin.compose, and
+    // kotlin.serialization so this lightweight contract module compiles rapidly and
+    // without Compose or serialization IR overhead.
 }
 
 val isImportBuild = isImportBuild(project)
@@ -22,7 +22,6 @@ android {
 dependencies {
     api(project(":core"))
     implementation(libs.androidx.annotation)
-    implementation(libs.kotlinx.serialization.json)
     if (hasViewerContractsTestSources) {
         testImplementation(libs.junit)
         if (hasCoreTestFixtures) {

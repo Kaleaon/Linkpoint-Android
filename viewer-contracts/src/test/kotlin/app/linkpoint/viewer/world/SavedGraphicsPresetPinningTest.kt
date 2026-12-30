@@ -122,4 +122,18 @@ class SavedGraphicsPresetPinningTest {
         assertEquals(RenderSettingBounds.MAX_BASE_PRESET_LEVEL, raw.basePresetLevel)
         assertEquals(RenderSettingBounds.MAX_ANISOTROPY_LEVEL, raw.anisotropyLevel, 0.001f)
     }
+
+    @Test
+    fun codecIgnoresUnknownKeysAndSkipsCorruptEntriesWhileDecodingValidSiblings() {
+        val payload = """
+            [
+              {"name": "Corrupt", "draw": "not-a-number"},
+              {"name": "Valid Preset", "draw": 192.0, "unknownExtra": true, "basePreset": null}
+            ]
+        """.trimIndent()
+        val decoded = SavedGraphicsPresetCodec.decode(payload)
+        assertEquals(1, decoded.size)
+        assertEquals("Valid Preset", decoded.single().name)
+        assertEquals(192f, decoded.single().snapshot.drawDistanceMeters, 0.001f)
+    }
 }

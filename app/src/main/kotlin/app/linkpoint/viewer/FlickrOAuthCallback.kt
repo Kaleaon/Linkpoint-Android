@@ -128,6 +128,7 @@ internal object FlickrOAuthColdStartCompleter {
     internal var exchangeOverrideForTesting:
         (suspend (FlickrConsumerCredentials, String, String, String) -> FlickrOAuthToken)? = null
     internal var buildCredentialsOverrideForTesting: (() -> FlickrConsumerCredentials)? = null
+    internal var ioDispatcherOverrideForTesting: CoroutineDispatcher? = null
 
     suspend fun complete(
         prefs: Prefs,
@@ -137,7 +138,7 @@ internal object FlickrOAuthColdStartCompleter {
                 consumerKey = BuildConfig.FLICKR_CONSUMER_KEY,
                 consumerSecret = BuildConfig.FLICKR_CONSUMER_SECRET,
             ),
-        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ioDispatcher: CoroutineDispatcher = ioDispatcherOverrideForTesting ?: Dispatchers.IO,
         nowMs: Long = System.currentTimeMillis(),
         exchangeAccessToken: suspend (FlickrConsumerCredentials, String, String, String) -> FlickrOAuthToken =
             exchangeOverrideForTesting ?: { consumer, reqToken, reqSecret, verifier ->

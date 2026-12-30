@@ -11,6 +11,7 @@ import app.linkpoint.buildlogic.CompilerVersionValueSource
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
 import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS
+import app.linkpoint.buildlogic.DiscoveredTestClassKeysValueSource
 import app.linkpoint.buildlogic.GenerateAppFunctionsSchemaTask
 import app.linkpoint.buildlogic.GenerateDesignTokensTask
 import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
@@ -90,7 +91,7 @@ val resolvedCcachePathProvider =
             )
             .orElse(
                 providers
-                    .environmentVariable("CCACHE_PATH")
+                    .environmentVariable("LINKPOINT_CCACHE_BIN")
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
@@ -637,6 +638,15 @@ android {
         } else {
             null
         }
+    val appKnownTestClassKeys =
+        if (configuredAppTestShard != null && hasAppTestSources) {
+            providers
+                .of(DiscoveredTestClassKeysValueSource::class) {
+                    parameters.testSourceDir.set(layout.projectDirectory.dir("src/test/kotlin"))
+                }.get()
+        } else {
+            emptyList()
+        }
     val appRoborazziOnly = resolveConfiguredRoborazziOnly(providers)
     val appExcludeRoborazzi = resolveConfiguredExcludeRoborazzi(providers)
 
@@ -656,6 +666,7 @@ android {
                 shard = configuredAppTestShard,
                 timingManifestFile = appTestShardTimingManifestFile,
                 timingManifestContent = appTestShardTimingManifestContent,
+                knownTestClassKeys = appKnownTestClassKeys,
                 roborazziOnly = appRoborazziOnly,
                 excludeRoborazzi = appExcludeRoborazzi,
             )
@@ -1146,6 +1157,7 @@ if (!isImportBuild) {
                 headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
                 sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
                 testSourceFile.set(nativeTexcompTestSource)
+                ccacheExecutable.set(resolvedCcachePathProvider)
                 compilerExecutable.set(hostCxxCompilerProvider)
                 compilerVersion.set(hostCxxCompilerVersionProvider)
                 hostOsName.set(hostOsNameProvider)
@@ -1165,6 +1177,7 @@ if (!isImportBuild) {
                 headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.h"))
                 sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.cpp"))
                 testSourceFile.set(nativeOcclusionTestSource)
+                ccacheExecutable.set(resolvedCcachePathProvider)
                 compilerExecutable.set(hostCxxCompilerProvider)
                 compilerVersion.set(hostCxxCompilerVersionProvider)
                 hostOsName.set(hostOsNameProvider)
@@ -1205,6 +1218,7 @@ if (!isImportBuild) {
                 openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
                 openjpegObjectFilesDir.set(compileNativeOpenJpegHost.flatMap { it.objectFilesDir })
                 corpusDir.set(nativeJ2kCorpusDir)
+                ccacheExecutable.set(resolvedCcachePathProvider)
                 cxxCompilerExecutable.set(hostCxxCompilerProvider)
                 cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
                 hostOsName.set(hostOsNameProvider)
@@ -1248,6 +1262,7 @@ if (!isImportBuild) {
                 vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
                 oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
                 vorbisObjectFilesDir.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFilesDir })
+                ccacheExecutable.set(resolvedCcachePathProvider)
                 cxxCompilerExecutable.set(hostCxxCompilerProvider)
                 cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
                 hostOsName.set(hostOsNameProvider)
@@ -1287,6 +1302,7 @@ if (!isImportBuild) {
             sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
             benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
             benchmarkSourceFile.set(nativeTexcompBenchmarkSource)
+            ccacheExecutable.set(resolvedCcachePathProvider)
             compilerExecutable.set(hostCxxCompilerProvider)
             compilerVersion.set(hostCxxCompilerVersionProvider)
             hostOsName.set(hostOsNameProvider)
@@ -1306,6 +1322,7 @@ if (!isImportBuild) {
             sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.cpp"))
             benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
             benchmarkSourceFile.set(nativeOcclusionBenchmarkSource)
+            ccacheExecutable.set(resolvedCcachePathProvider)
             compilerExecutable.set(hostCxxCompilerProvider)
             compilerVersion.set(hostCxxCompilerVersionProvider)
             hostOsName.set(hostOsNameProvider)
@@ -1346,6 +1363,7 @@ if (!isImportBuild) {
             openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
             openjpegObjectFilesDir.set(compileNativeOpenJpegHostBenchmark.flatMap { it.objectFilesDir })
             corpusDir.set(nativeJ2kCorpusDir)
+            ccacheExecutable.set(resolvedCcachePathProvider)
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
             hostOsName.set(hostOsNameProvider)
@@ -1389,6 +1407,7 @@ if (!isImportBuild) {
             vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
             oggObjectFile.set(compileNativeVorbisHostBenchmark.flatMap { it.oggObjectFile })
             vorbisObjectFilesDir.set(compileNativeVorbisHostBenchmark.flatMap { it.vorbisObjectFilesDir })
+            ccacheExecutable.set(resolvedCcachePathProvider)
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
             hostOsName.set(hostOsNameProvider)
