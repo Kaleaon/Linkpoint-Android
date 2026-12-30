@@ -132,21 +132,30 @@ internal fun PolishedGlassShell(
         windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
+    var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+    var dockSurfaceHeightPx by remember { mutableIntStateOf(0) }
+    var startRailWidthPx by remember { mutableIntStateOf(0) }
+    val dockDensity = LocalLinkpointDensity.current
+    val dockVerticalPadding = dockDensity.microSpacing
+    val measuredDockSurfaceHeight = if (dockSurfaceHeightPx > 0) with(density) { dockSurfaceHeightPx.toDp() } else 0.dp
+    val dockEndcapHorizontalInset = rememberFloatingCapsuleDockHorizontalInset(
+        dockBarHeight = dockBarHeight,
+        tabVerticalPadding = dockVerticalPadding,
+        dockVerticalPadding = dockVerticalPadding,
+        minHorizontalPadding = dockDensity.microSpacing,
+        measuredDockHeight = measuredDockSurfaceHeight,
+        iconSize = 20.dp,
+        iconLabelSpacing = 2.dp,
+    )
     val polishedPreferNonScrollWhenLabelsFit = shouldPreferNonScrollMicroFloatingDock(
         bookDockWidthDp = bookDockWidthDp,
         dockAvailableWidthDp = dockAvailableWidthDp,
         itemCount = state.navLayout.compactItems.size,
+        horizontalContentPadding = dockEndcapHorizontalInset,
     )
-    var bottomDockHeightPx by remember { mutableIntStateOf(0) }
-    var startRailWidthPx by remember { mutableIntStateOf(0) }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
-    val overlayInsets = remember(bottomOverlayInsetDp) {
-        PaddingValues(bottom = bottomOverlayInsetDp)
-    }
-    val dockFallbackBorder = chromeBorder ?: LocalLinkpointLook.current.borderStroke(
-        cs.outlineVariant,
-        width = chromeRuleWidth,
-    )
+    val overlayInsets = remember(bottomOverlayInsetDp) { PaddingValues(bottom = bottomOverlayInsetDp) }
+    val dockFallbackBorder = chromeBorder ?: LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = chromeRuleWidth)
     val dockBorder = resolveChromeSurfaceBorder(
         pack = state.layout,
         border = dockFallbackBorder,
@@ -360,11 +369,7 @@ internal fun PolishedGlassShell(
                             bookAlignment = Alignment.BottomStart,
                             defaultAlignment = Alignment.BottomCenter,
                         ).then(
-                            if (hasDockedBottomChrome && showBottomDock) {
-                                Modifier.padding(bottom = bottomOverlayInsetDp)
-                            } else {
-                                Modifier
-                            },
+                            if (hasDockedBottomChrome && showBottomDock) Modifier.padding(bottom = bottomOverlayInsetDp) else Modifier,
                         ),
                         windowInsets = snackbarWindowInsets,
                         applyWorldBottomClearance = true,
@@ -373,16 +378,9 @@ internal fun PolishedGlassShell(
                         val dockPillRadius = 999.dp
                         val dockPillShape = RoundedCornerShape(dockPillRadius)
                         Box(
-                            modifier =
-                            Modifier
+                            modifier = Modifier
                                 .align(if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter)
-                                .then(
-                                    if (bookDockWidthDp != null) {
-                                        Modifier.widthIn(max = bookDockWidthDp)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
+                                .then(if (bookDockWidthDp != null) Modifier.widthIn(max = bookDockWidthDp) else Modifier)
                                 .fillMaxWidth()
                                 .onSizeChanged { bottomDockHeightPx = it.height }
                                 .then(
@@ -408,19 +406,21 @@ internal fun PolishedGlassShell(
                                 verticalArrangement = Arrangement.Center,
                                 clampToBookLeadingPane = false,
                                 availableWidthDpOverride = dockAvailableWidthDp,
-                                containerModifier = Modifier.testTag("shell_polished_dock"),
+                                containerModifier = Modifier
+                                    .onSizeChanged { dockSurfaceHeightPx = it.height }
+                                    .testTag("shell_polished_dock"),
                             ) {
                                 val activeDockTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                                 AdaptiveCompactNavBar(
                                     items = state.navLayout.compactItems,
                                     selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                                    contentPadding = LocalLinkpointDensity.current.microContentPadding,
-                                    horizontalArrangement = LocalLinkpointDensity.current.microArrangement,
-                                    scrollHorizontalArrangement = LocalLinkpointDensity.current.microArrangement,
+                                    contentPadding = PaddingValues(horizontal = dockEndcapHorizontalInset, vertical = dockVerticalPadding),
+                                    horizontalArrangement = dockDensity.microArrangement,
+                                    scrollHorizontalArrangement = dockDensity.microArrangement,
                                     verticalAlignment = Alignment.CenterVertically,
                                     forceScroll = forceScrollBookDock,
                                     overflowFadeColor = cs.surfaceContainerHigh,
-                                    overflowChevronInset = 8.dp,
+                                    overflowChevronInset = dockEndcapHorizontalInset,
                                     overflowChevronTint = chromeFg,
                                     overflowTabHorizontalPadding = 2.dp,
                                     preferNonScrollWhenLabelsFit = polishedPreferNonScrollWhenLabelsFit,
@@ -1018,7 +1018,7 @@ internal fun MetroPivotShell(
                     val moreBadgeCount = state.badgeCount(NavDestination.MORE)
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
-                        includeHeaderActions = compactWorldMode,
+                        includeHeaderActions = false,
                         pivotItems = pivotItems,
                     )
                     val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
@@ -1059,6 +1059,16 @@ internal fun MetroPivotShell(
                             actions = overflowActions,
                             overflowStateDescription = overflowStateDescription,
                             moreBadgeCount = moreBadgeCount,
+                            trailingActions = if (compactWorldMode) {
+                                {
+                                    HeaderActionIcons(
+                                        state = state,
+                                        forceCollapseSecondary = true,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }

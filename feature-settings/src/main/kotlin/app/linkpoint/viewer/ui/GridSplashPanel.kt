@@ -763,9 +763,7 @@ fun InfoLinkRow(
 class SlurlWebViewController {
     var canGoBack by mutableStateOf(false)
     var isLoading by mutableStateOf(false)
-        internal set
     var loadProgress by mutableIntStateOf(0)
-        internal set
 
     var onGoBack: (() -> Unit)? = null
     var onReload: (() -> Unit)? = null
