@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP
 import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import app.linkpoint.viewer.ui.components.LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
@@ -765,6 +766,11 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             effectiveFontScale = 1.0f,
             labelSmallLineHeightSp = 16f,
         )
+        val header135 = resolveLcarsRailBaseHeaderHeight(
+            mergeHeaderIntoRail = true,
+            effectiveFontScale = 1.35f,
+            labelSmallLineHeightSp = 16f,
+        )
         val header15 = resolveLcarsRailBaseHeaderHeight(
             mergeHeaderIntoRail = true,
             effectiveFontScale = 1.5f,
@@ -774,6 +780,11 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             mergeHeaderIntoRail = true,
             effectiveFontScale = 2.0f,
             labelSmallLineHeightSp = 16f,
+        )
+        val largeType135 = resolveLcarsRailBaseHeaderHeight(
+            mergeHeaderIntoRail = true,
+            effectiveFontScale = 1.35f,
+            labelSmallLineHeightSp = 22f,
         )
         val largeType15 = resolveLcarsRailBaseHeaderHeight(
             mergeHeaderIntoRail = true,
@@ -786,10 +797,12 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             labelSmallLineHeightSp = 22f,
         )
         assertEquals(72.dp, header10)
-        assertEquals(80.dp, header15)
-        assertEquals(88.dp, header20)
-        assertEquals(89.dp, largeType15)
-        assertEquals(100.dp, largeType20)
+        assertEquals(78.dp, header135)
+        assertEquals(78.dp, header15)
+        assertEquals(78.dp, header20)
+        assertEquals(86.dp, largeType135)
+        assertEquals(86.dp, largeType15)
+        assertEquals(86.dp, largeType20)
         assertEquals(
             0.dp,
             resolveLcarsRailBaseHeaderHeight(
@@ -799,17 +812,18 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             ),
         )
 
-        // At 680dp available height with 12 primary items (min 48dp each = 576dp) and 2dp min gap (24dp),
-        // fixed 72dp would fit at 672dp without scrolling, whereas 80dp..100dp scaled headers exceed 680dp
+        // At 676dp available height with 12 primary items (min 48dp each = 576dp) and 2dp min gap (24dp),
+        // fixed 72dp would fit at 672dp without scrolling, whereas 78dp..86dp capped headers exceed 676dp
         // and must trigger scroll fallback cleanly rather than locking clipped heights.
         for ((label, scaledHeader, fontScale) in listOf(
+            Triple("1.35x standard", header135, 1.35f),
             Triple("1.5x standard", header15, 1.5f),
             Triple("2.0x standard", header20, 2.0f),
             Triple("1.5x Large Type", largeType15, 1.5f),
             Triple("2.0x Large Type", largeType20, 2.0f),
         )) {
             val metrics = computeFitRailMetrics(
-                availableHeight = 680.dp,
+                availableHeight = 676.dp,
                 itemCount = NavDestination.ALL_ITEMS.size,
                 subItemCount = 0,
                 baseItemHeight = 58.dp,
@@ -830,7 +844,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                 metrics.headerHeight,
             )
             assertTrue(
-                "$label at 680dp must enable scrolling instead of clipping bottom items",
+                "$label at 676dp must enable scrolling instead of clipping bottom items",
                 metrics.requiresScroll,
             )
             assertTrue(
@@ -2375,6 +2389,26 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         assertEquals(98.dp, largeType13x)
         assertTrue("1.3x reserved badge width ($largeType13x) must exceed 1.0x ($base1x)", largeType13x > base1x)
 
+        // Decorative badge scaling plateaus at LCARS_ELBOW_LABEL_MAX_FONT_SCALE (1.35f).
+        val capped135x = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = 8.dp,
+            panelGap = 4.dp,
+            effectiveFontScale = 1.35f,
+        )
+        val capped15x = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = 8.dp,
+            panelGap = 4.dp,
+            effectiveFontScale = 1.5f,
+        )
+        val capped20x = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = 8.dp,
+            panelGap = 4.dp,
+            effectiveFontScale = 2.0f,
+        )
+        assertEquals(101.dp, capped135x)
+        assertEquals("1.5x reserved badge width must plateau at 1.35f", capped135x, capped15x)
+        assertEquals("2.0x reserved badge width must plateau at 1.35f", capped135x, capped20x)
+
         // Larger measured label width takes precedence over the font-scaled floor.
         val measuredWide = resolveLcarsWorldBadgeReservedWidth(
             badgeHorizontalPadding = 8.dp,
@@ -3442,6 +3476,267 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             viewportWidthInt = 720,
             viewportHeightInt = 800,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideAndWorldLcarsElbowSpineWidthMatchesStartRailAcrossFontScalesAndLargeType() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var fontScaleOverride by mutableStateOf(1.0f)
+        var largeTypeOverride by mutableStateOf(false)
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScaleOverride),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                    largeTypeEnabled = largeTypeOverride,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = 1024.dp,
+                                selected = selectedDestination,
+                                onSelect = { selectedDestination = it },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val configs = listOf(
+            Triple(NavDestination.CHAT, 1.0f, false),
+            Triple(NavDestination.CHAT, 1.35f, false),
+            Triple(NavDestination.CHAT, 1.5f, false),
+            Triple(NavDestination.CHAT, 2.0f, false),
+            Triple(NavDestination.CHAT, 1.5f, true),
+            Triple(NavDestination.CHAT, 2.0f, true),
+            Triple(NavDestination.WORLD, 1.0f, false),
+            Triple(NavDestination.WORLD, 1.35f, false),
+        )
+        for ((dest, scale, largeType) in configs) {
+            composeRule.runOnUiThread {
+                selectedDestination = dest
+                fontScaleOverride = scale
+                largeTypeOverride = largeType
+            }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+            val elbowHeaderNodes = composeRule.onAllNodesWithTag("shell_lcars_elbow_header").fetchSemanticsNodes()
+            if (elbowHeaderNodes.isNotEmpty()) {
+                val elbowLabelBounds = composeRule.onNodeWithTag("shell_lcars_elbow_label").getUnclippedBoundsInRoot()
+                val elbowSpineWidth = elbowLabelBounds.width + (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp
+                val elbowSpineRight = elbowLabelBounds.right + LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP.dp
+                assertEquals(
+                    "Elbow spine width ($elbowSpineWidth) must match start rail width (${railBounds.width}) " +
+                        "for $dest at ${scale}x (largeType=$largeType)",
+                    railBounds.width.value,
+                    elbowSpineWidth.value,
+                    1.0f,
+                )
+                assertEquals(
+                    "Elbow spine right edge ($elbowSpineRight) must align with start rail right edge (${railBounds.right}) " +
+                        "for $dest at ${scale}x (largeType=$largeType)",
+                    railBounds.right.value,
+                    elbowSpineRight.value,
+                    1.0f,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactWorldHeaderAt2xFontScaleKeepsCodeBadgeBoundedWithoutCrowdingActions() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = false,
+                                viewportWidthDp = 360.dp,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val worldHeaderNodes = composeRule.onAllNodesWithTag("shell_lcars_world_header").fetchSemanticsNodes()
+        if (worldHeaderNodes.isNotEmpty()) {
+            val headerBounds = composeRule.onNodeWithTag("shell_lcars_world_header").getUnclippedBoundsInRoot()
+            val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            val overflowBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Title slot (${titleBounds.width}) must retain readable horizontal space at 2.0x in 360dp World header",
+                titleBounds.width >= 60.dp,
+            )
+            assertTrue(
+                "Overflow actions button (${overflowBounds.right}) must stay inside header (${headerBounds.right})",
+                overflowBounds.right <= headerBounds.right + 1.dp,
+            )
+            assertTrue(
+                "Title (${titleBounds.right}) must not overlap overflow actions button (${overflowBounds.left})",
+                titleBounds.right <= overflowBounds.left + 1.dp,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h1400dp")
+    fun slimRailLowerSpineTerminatorStaysSingleLineWithinHeightCap() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var testSpineWidth by mutableStateOf(48.dp)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                ) {
+                    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+                    val layout = LocalLinkpointLayout.current
+                    val look = LocalLinkpointLook.current
+                    val lcars = look.lcars
+                    val packGeometry = LpLayoutModel.geometryFor(layout.key)
+                    val state = makeState(
+                        isWide = true,
+                        viewportWidthDp = 480.dp,
+                        selected = NavDestination.WORLD,
+                        onSelect = {},
+                        railItems = NavDestination.ALL_ITEMS.take(4),
+                    )
+                    val compactPolicy = ShellCompactHeightPolicy(
+                        isCompactHeight = false,
+                        useStartRail = true,
+                        hideBottomBar = true,
+                        collapseHeaderToSingleLine = false,
+                        mergeHeaderIntoRail = true,
+                    )
+                    val worldPolicy = LcarsWorldChromePolicy(
+                        mergeHeaderIntoRail = true,
+                        collapseTopBarIntoBottomBar = false,
+                    )
+                    val ctx = LcarsSplitFrameContext(
+                        state = state,
+                        cs = cs,
+                        look = look,
+                        lcars = lcars,
+                        packGeometry = packGeometry,
+                        panelGap = packGeometry.panelGapDp.dp,
+                        dockBarHeight = packGeometry.dockBarHeightDp.dp,
+                        chromeBorder = look.panelBorder,
+                        chromeRuleWidth = 0.dp,
+                        chromeElevation = 0.dp,
+                        isWorldMode = true,
+                        spineWidth = testSpineWidth,
+                        navShape = look.navIndicatorShape,
+                        spacingUnit = layout.spacingUnit,
+                        listSpacing = look.listSpacing,
+                        lcarsColors = resolveLcarsChromeColors(cs, highContrast = look.highContrast),
+                        compactPolicy = compactPolicy,
+                        useWideLcarsFrame = true,
+                        showCompactBottomBar = false,
+                        mergeHeaderIntoRail = true,
+                        omitTopBar = true,
+                        frameHorizontalPadding = lcars.worldHeaderHorizontalPadding,
+                        lcarsViewportWidth = 480.dp,
+                        bookLeadingPaneWidthDp = null,
+                        lcarsStartInsetDp = 0.dp,
+                        worldChromePolicy = worldPolicy,
+                    )
+                    Box(Modifier.size(width = 480.dp, height = 960.dp)) {
+                        androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+                            LcarsStartRailSpine(
+                                ctx = ctx,
+                                resolvedRailSubViews = null,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (width in listOf(48.dp, 60.dp)) {
+            composeRule.runOnUiThread { testSpineWidth = width }
+            composeRule.waitForIdle()
+
+            val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+            assertEquals("Slim rail width must match $width", width.value, railBounds.width.value, 1.0f)
+
+            val badgeBounds = composeRule.onNodeWithTag("shell_lcars_rail_badge").getUnclippedBoundsInRoot()
+            val badgeNode = composeRule.onNodeWithTag("shell_lcars_rail_badge").fetchSemanticsNode()
+            val badgeLayout = requireNotNull(badgeNode.config.getOrNull(LcarsDecorativeTextLayoutKey)) {
+                "Slim $width merged rail badge must expose LcarsDecorativeTextLayoutKey"
+            }
+            assertEquals("Slim $width rail badge must stay single-line", 1, badgeLayout.lineCount)
+            assertTrue(
+                "Slim $width rail badge must not clip vertically " +
+                    "(layoutHeightPx=${badgeLayout.size.height}, paragraphHeightPx=${badgeLayout.multiParagraph.height})",
+                badgeLayout.size.height.toFloat() >= badgeLayout.multiParagraph.height - 0.5f,
+            )
+            assertTrue(
+                "Slim $width rail badge (${badgeBounds.right}) must stay inside rail (${railBounds.right})",
+                badgeBounds.right <= railBounds.right + 1.dp,
+            )
+
+            val terminatorNodes = composeRule
+                .onAllNodesWithTag("shell_lcars_lower_spine_terminator", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            assertEquals("Expected slim $width x 960dp rail to render 47-OK terminator", 1, terminatorNodes.size)
+            val terminatorNode = terminatorNodes.first()
+            val terminatorBounds = composeRule
+                .onNodeWithTag("shell_lcars_lower_spine_terminator", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            val terminatorLayout = requireNotNull(terminatorNode.config.getOrNull(LcarsDecorativeTextLayoutKey)) {
+                "47-OK terminator must expose LcarsDecorativeTextLayoutKey"
+            }
+            assertEquals("47-OK terminator must render on a single line in $width rail", 1, terminatorLayout.lineCount)
+            assertTrue(
+                "47-OK terminator must not clip vertically in $width rail " +
+                    "(layoutHeightPx=${terminatorLayout.size.height}, paragraphHeightPx=${terminatorLayout.multiParagraph.height})",
+                terminatorLayout.size.height.toFloat() >= terminatorLayout.multiParagraph.height - 0.5f,
+            )
+            assertTrue(
+                "47-OK terminator height (${terminatorBounds.height}) must not exceed LCARS_TERMINATOR_MAX_HEIGHT ($LCARS_TERMINATOR_MAX_HEIGHT)",
+                terminatorBounds.height <= LCARS_TERMINATOR_MAX_HEIGHT + 0.5.dp,
+            )
+            assertTrue(
+                "47-OK terminator bottom (${terminatorBounds.bottom}) must stay inside rail bottom (${railBounds.bottom})",
+                terminatorBounds.bottom <= railBounds.bottom + 1.dp,
+            )
+        }
     }
 }
 

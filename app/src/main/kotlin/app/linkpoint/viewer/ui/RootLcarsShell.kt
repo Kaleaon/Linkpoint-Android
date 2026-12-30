@@ -129,19 +129,23 @@ internal fun resolveLcarsEffectiveNavBarWidth(
  * Computes the vertical chrome budget reserved for the merged LCARS start-rail header
  * (`LcarsCodeBadge` stacked above the `48.dp` [ShellCompactRailHeaderSection] trigger).
  *
- * Scales the badge height from [labelSmallLineHeightSp] * [effectiveFontScale] plus vertical
- * padding (`badgeVerticalPadding * 2`), floored at [LCARS_RAIL_MERGED_BADGE_HEIGHT] (`20.dp`),
- * preserving `72.dp` at `1.0x` font scale and standard `16.sp` `labelSmall` text while expanding
- * accurately at `1.5x` (`80.dp`), `2.0x` (`88.dp`), and Large Type (`89.dp`–`100.dp`).
+ * Caps effective font scaling at [maxFontScale] (default [LCARS_ELBOW_LABEL_MAX_FONT_SCALE],
+ * `1.35f`) to match [LcarsCodeBadge], computing `ceil(labelSmallLineHeightSp * cappedScale).dp`
+ * plus vertical padding (`badgeVerticalPadding * 2`), floored at [LCARS_RAIL_MERGED_BADGE_HEIGHT]
+ * (`20.dp`), preserving `72.dp` at `1.0x` standard (`16.sp`) and plateauing at `78.dp` standard
+ * and `86.dp` Large Type (`22.sp`) for `1.35x+` font scales.
  */
 internal fun resolveLcarsRailBaseHeaderHeight(
     mergeHeaderIntoRail: Boolean,
     effectiveFontScale: Float = 1f,
     labelSmallLineHeightSp: Float = LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP,
     badgeVerticalPadding: Dp = LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING,
+    maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
 ): Dp {
     if (!mergeHeaderIntoRail) return 0.dp
     val safeFontScale = effectiveFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val safeMaxFontScale = maxFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val cappedScale = safeFontScale.coerceAtMost(safeMaxFontScale)
     val safeLabelLineHeight = labelSmallLineHeightSp.takeIf { it.isFinite() && it > 0f }
         ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
     val safeBadgeVerticalPadding = badgeVerticalPadding
@@ -150,7 +154,7 @@ internal fun resolveLcarsRailBaseHeaderHeight(
         ?: 0.dp
     val scaledBadgeHeight = maxOf(
         LCARS_RAIL_MERGED_BADGE_HEIGHT,
-        (safeLabelLineHeight * safeFontScale).dp + (safeBadgeVerticalPadding * 2),
+        ceil(safeLabelLineHeight * cappedScale).dp + (safeBadgeVerticalPadding * 2),
     )
     return scaledBadgeHeight + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
 }

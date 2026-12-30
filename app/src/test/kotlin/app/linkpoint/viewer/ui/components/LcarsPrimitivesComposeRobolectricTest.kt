@@ -45,8 +45,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LcarsPrimitivesComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -519,6 +521,18 @@ class LcarsPrimitivesComposeRobolectricTest {
                 horizontalPadding = 12.dp,
             ).value,
             0.01f,
+        )
+        assertEquals(
+            "lockSpineWidth = true must preserve baseSpineWidth even when label is wider",
+            76.dp,
+            resolveLcarsElbowSpineWidth(
+                baseSpineWidth = 76.dp,
+                elbowLabel = "LCARS-47",
+                measuredLabelWidth = 112.dp,
+                maxContainerWidth = 1024.dp,
+                horizontalPadding = 12.dp,
+                lockSpineWidth = true,
+            ),
         )
     }
 
@@ -1372,6 +1386,152 @@ class LcarsPrimitivesComposeRobolectricTest {
             "Inactive LCARS ThemedChip label must use FontWeight.Medium",
             FontWeight.Medium,
             fontWeightOf("lcars_chip_inactive"),
+        )
+    }
+
+    @Test
+    fun lockedLcarsElbowHeaderPreservesExactSpineWidthAt2xFontScaleAndLargeType() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        val lockedSpineWidth = 76.dp
+        var capturedLayout: TextLayoutResult? = null
+        var reportedLeadingWidth = 0.dp
+        var expectedOverhang = 0.dp
+        var expectedGap = 0.dp
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = lcarsLayout,
+                    largeTypeEnabled = true,
+                ) {
+                    val lcars = LocalLinkpointLook.current.lcars
+                    expectedOverhang = lcars.elbowOverhang
+                    expectedGap = lcars.dragHandleGap
+                    LcarsElbowHeader(
+                        spineWidth = lockedSpineWidth,
+                        barHeight = lcars.sweepBarHeight,
+                        outerRadius = lcars.elbowOuterRadius,
+                        innerRadius = lcars.elbowInnerRadius,
+                        gap = lcars.dragHandleGap,
+                        elbowOverhang = lcars.elbowOverhang,
+                        minHeight = lcars.wideHeaderMinHeight,
+                        elbowLabel = "LCARS-47",
+                        lockSpineWidth = true,
+                        elbowLabelTestTag = "locked_elbow_label",
+                        onTextLayout = { capturedLayout = it },
+                        modifier = Modifier
+                            .width(800.dp)
+                            .testTag("locked_elbow_header"),
+                    ) { reservedLeadingWidth ->
+                        reportedLeadingWidth = reservedLeadingWidth
+                        Text("CHAT")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val labelBounds = composeRule.onNodeWithTag("locked_elbow_label").getBoundsInRoot()
+        val effectiveSpineWidth = labelBounds.width + (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp
+        assertEquals(
+            "Locked LcarsElbowHeader spine width must stay equal to caller spineWidth",
+            lockedSpineWidth.value,
+            effectiveSpineWidth.value,
+            1.0f,
+        )
+        assertEquals(
+            "Locked LcarsElbowHeader reserved leading width must use exact spineWidth",
+            (lockedSpineWidth + expectedOverhang + expectedGap).value,
+            reportedLeadingWidth.value,
+            0.5f,
+        )
+        val layout = requireNotNull(capturedLayout) { "Expected TextLayoutResult callback on locked LCARS-47" }
+        assertEquals("Locked elbow label must stay single-line", 1, layout.lineCount)
+        assertFalse("Locked elbow label must not overflow vertically", layout.didOverflowHeight)
+    }
+
+    @Test
+    fun lcarsCodeBadgeCapsFontScaleAt135xAndShrinksToFitSlimRail() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        var badge135Layout: TextLayoutResult? = null
+        var badge200Layout: TextLayoutResult? = null
+        var slimBadgeLayout: TextLayoutResult? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            Column {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 1.35f),
+                ) {
+                    LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                        LcarsCodeBadge(
+                            label = "LCARS-47",
+                            onTextLayout = { badge135Layout = it },
+                            modifier = Modifier.testTag("badge_135"),
+                        )
+                    }
+                }
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                        LcarsCodeBadge(
+                            label = "LCARS-47",
+                            onTextLayout = { badge200Layout = it },
+                            modifier = Modifier.testTag("badge_200"),
+                        )
+                        Box(Modifier.width(48.dp)) {
+                            LcarsCodeBadge(
+                                label = "LCARS-47",
+                                maxWidth = 48.dp,
+                                onTextLayout = { slimBadgeLayout = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("badge_slim_200"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bounds135 = composeRule.onNodeWithTag("badge_135").getBoundsInRoot()
+        val bounds200 = composeRule.onNodeWithTag("badge_200").getBoundsInRoot()
+        assertEquals(
+            "LcarsCodeBadge width must plateau at 1.35f instead of growing linearly to 2.0f",
+            bounds135.width.value,
+            bounds200.width.value,
+            2.0f,
+        )
+        assertTrue(
+            "Capped LcarsCodeBadge at 2.0f must remain bounded below 110dp (was ${bounds200.width})",
+            bounds200.width < 110.dp,
+        )
+        val layout135 = requireNotNull(badge135Layout)
+        val layout200 = requireNotNull(badge200Layout)
+        assertEquals("1.35x badge must be single-line", 1, layout135.lineCount)
+        assertEquals("2.0x badge must be single-line", 1, layout200.lineCount)
+        assertFalse("2.0x badge must not clip vertically", layout200.didOverflowHeight)
+
+        val slimBounds = composeRule.onNodeWithTag("badge_slim_200").getBoundsInRoot()
+        val slimLayout = requireNotNull(slimBadgeLayout)
+        assertEquals("Slim rail badge must stay inside 48dp width", 48f, slimBounds.width.value, 1.0f)
+        assertEquals("Slim rail badge must stay single-line", 1, slimLayout.lineCount)
+        assertTrue(
+            "Slim rail badge must not clip vertically " +
+                "(layoutHeightPx=${slimLayout.size.height}, paragraphHeightPx=${slimLayout.multiParagraph.height})",
+            slimLayout.size.height.toFloat() >= slimLayout.multiParagraph.height - 0.5f,
+        )
+        assertTrue(
+            "Slim rail badge fontSize (${slimLayout.layoutInput.style.fontSize}) must shrink below 2.0x badge (${layout200.layoutInput.style.fontSize})",
+            slimLayout.layoutInput.style.fontSize.value < layout200.layoutInput.style.fontSize.value,
         )
     }
 }

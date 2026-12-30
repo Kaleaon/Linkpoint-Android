@@ -36,12 +36,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -368,11 +370,68 @@ fun LcarsCodeBadge(
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
+    maxWidth: Dp? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     var lastTextLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var measuredOuterWidthDp by remember { mutableStateOf<Dp?>(null) }
+    val density = LocalDensity.current
+    val effectiveFontScale = currentEffectiveFontScale()
+    val boundedLabelStyle = resolveLcarsElbowLabelStyle(
+        baseStyle = MaterialTheme.typography.labelSmall,
+        baseLetterSpacing = tokens.labelLetterSpacing,
+        fontScale = effectiveFontScale,
+    )
+    val textMeasurer = rememberTextMeasurer()
+    val rawMeasuredLabelWidthDp = if (label.isNotBlank()) {
+        val measuredPx = textMeasurer.measure(
+            text = label,
+            style = boundedLabelStyle,
+            maxLines = 1,
+            softWrap = false,
+        ).size.width
+        ceil(measuredPx / density.density).dp
+    } else {
+        0.dp
+    }
+    val horizontalPaddingTotal = tokens.worldBadgeHorizontalPadding.coerceAtLeast(0.dp) * 2
+    val effectiveAvailableWidthDp = when {
+        maxWidth != null -> (maxWidth - horizontalPaddingTotal).coerceAtLeast(0.dp)
+
+        measuredOuterWidthDp != null -> {
+            val fromLayout = (requireNotNull(measuredOuterWidthDp) - horizontalPaddingTotal).coerceAtLeast(0.dp)
+            if (fromLayout < rawMeasuredLabelWidthDp - 1.dp) fromLayout else null
+        }
+
+        else -> null
+    }
+    val badgeLabelStyle = if (label.isNotBlank() && effectiveAvailableWidthDp != null) {
+        fitMeasuredLcarsDecorativeLabelStyle(
+            label = label,
+            boundedStyle = boundedLabelStyle,
+            measuredWidthDp = rawMeasuredLabelWidthDp + 2.dp,
+            availableWidthDp = effectiveAvailableWidthDp,
+            fontScale = effectiveFontScale,
+            density = density,
+            textMeasurer = textMeasurer,
+        )
+    } else {
+        boundedLabelStyle
+    }
     Box(
         modifier = modifier
+            .then(
+                if (maxWidth == null) {
+                    Modifier.onSizeChanged { size ->
+                        val widthDp = with(density) { size.width.toDp() }
+                        if (measuredOuterWidthDp != widthDp) {
+                            measuredOuterWidthDp = widthDp
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .clearAndSetSemantics {
                 this[LcarsDecorativeLabelKey] = label
                 lastTextLayout?.let { this[LcarsDecorativeTextLayoutKey] = it }
@@ -387,11 +446,10 @@ fun LcarsCodeBadge(
     ) {
         LcarsDecorativeText(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = tokens.labelLetterSpacing,
+            style = badgeLabelStyle,
             color = contentColor,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { result ->
                 if (lastTextLayout != result) {
@@ -410,7 +468,9 @@ const val LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP = 60
  * [LcarsCodeBadge] and its trailing [panelGap] spacer.
  *
  * Combines `badgeHorizontalPadding * 2`, [panelGap], and the badge text width (taking the larger
- * of [measuredLabelWidth] and a font-scaled floor of `baseTextWidth * effectiveFontScale`).
+ * of [measuredLabelWidth] and a font-scaled floor of `baseTextWidth * cappedFontScale`, where
+ * `cappedFontScale` is clamped to [maxFontScale], defaulting to
+ * [LCARS_ELBOW_LABEL_MAX_FONT_SCALE]).
  */
 fun resolveLcarsWorldBadgeReservedWidth(
     badgeHorizontalPadding: Dp,
@@ -418,19 +478,23 @@ fun resolveLcarsWorldBadgeReservedWidth(
     effectiveFontScale: Float = 1f,
     measuredLabelWidth: Dp = 0.dp,
     baseTextWidth: Dp = LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP.dp,
+    maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
 ): Dp {
     val safePadding = badgeHorizontalPadding.coerceAtLeast(0.dp)
     val safeGap = panelGap.coerceAtLeast(0.dp)
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1f) else 1f
-    val scaledTextFloor = baseTextWidth.coerceAtLeast(0.dp) * safeScale
+    val safeMaxFontScale = if (maxFontScale.isFinite()) maxFontScale.coerceAtLeast(1f) else 1f
+    val cappedScale = safeScale.coerceAtMost(safeMaxFontScale)
+    val scaledTextFloor = baseTextWidth.coerceAtLeast(0.dp) * cappedScale
     val textWidth = maxOf(measuredLabelWidth.coerceAtLeast(0.dp), scaledTextFloor)
     return safePadding * 2 + textWidth + safeGap
 }
 
 /**
- * Measures [label] with the [LcarsCodeBadge] typography and delegates to
+ * Measures [label] with the capped [LcarsCodeBadge] typography and delegates to
  * [resolveLcarsWorldBadgeReservedWidth] so compact World-mode headers reserve accurate leading
- * width across standard (`1.0x`) and Large Type (`1.3x+`) scales.
+ * width across standard (`1.0x`) and Large Type (`1.35x+`) scales without over-reserving past
+ * [LCARS_ELBOW_LABEL_MAX_FONT_SCALE].
  */
 @Composable
 fun rememberLcarsWorldBadgeReservedWidth(
@@ -441,9 +505,10 @@ fun rememberLcarsWorldBadgeReservedWidth(
 ): Dp {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(
-        fontWeight = FontWeight.Bold,
-        letterSpacing = tokens.labelLetterSpacing,
+    val badgeTextStyle = resolveLcarsElbowLabelStyle(
+        baseStyle = MaterialTheme.typography.labelSmall,
+        baseLetterSpacing = tokens.labelLetterSpacing,
+        fontScale = effectiveFontScale,
     )
     val measuredLabelWidthDp = if (label.isNotBlank()) {
         val measuredPx = textMeasurer.measure(
@@ -555,10 +620,48 @@ fun fitLcarsElbowLabelStyle(
     )
 }
 
+private fun fitMeasuredLcarsDecorativeLabelStyle(
+    label: String,
+    boundedStyle: TextStyle,
+    measuredWidthDp: Dp,
+    availableWidthDp: Dp,
+    fontScale: Float,
+    density: Density,
+    textMeasurer: TextMeasurer,
+): TextStyle {
+    val fitted = fitLcarsElbowLabelStyle(
+        style = boundedStyle,
+        measuredWidth = measuredWidthDp,
+        availableWidth = availableWidthDp,
+        fontScale = fontScale,
+    )
+    if (fitted == boundedStyle || availableWidthDp <= 0.dp) {
+        return fitted
+    }
+    val remeasuredPx = textMeasurer.measure(
+        text = label,
+        style = fitted,
+        maxLines = 1,
+        softWrap = false,
+    ).size.width
+    val remeasuredWidthDp = ceil(remeasuredPx / density.density).dp + 2.dp
+    return if (remeasuredWidthDp > availableWidthDp) {
+        fitLcarsElbowLabelStyle(
+            style = fitted,
+            measuredWidth = remeasuredWidthDp,
+            availableWidth = availableWidthDp,
+            fontScale = fontScale,
+        )
+    } else {
+        fitted
+    }
+}
+
 /**
  * Pure helper resolving effective [LcarsElbowHeader] vertical spine width so a non-blank
  * [elbowLabel] fits without clipping while clamping expansion to [maxSpineFraction] of
- * [maxContainerWidth]. When [elbowLabel] is null or blank, [baseSpineWidth] is preserved
+ * [maxContainerWidth]. When [lockSpineWidth] is `true` (for wide headers aligned above
+ * `LcarsStartRailSpine`) or [elbowLabel] is null or blank, [baseSpineWidth] is preserved
  * unchanged.
  */
 fun resolveLcarsElbowSpineWidth(
@@ -568,9 +671,10 @@ fun resolveLcarsElbowSpineWidth(
     maxContainerWidth: Dp,
     horizontalPadding: Dp = (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp,
     maxSpineFraction: Float = LCARS_ELBOW_MAX_SPINE_WIDTH_FRACTION,
+    lockSpineWidth: Boolean = false,
 ): Dp {
     val safeBase = baseSpineWidth.coerceAtLeast(0.dp)
-    if (elbowLabel.isNullOrBlank()) {
+    if (lockSpineWidth || elbowLabel.isNullOrBlank()) {
         return safeBase
     }
     val requiredForLabel = measuredLabelWidth.coerceAtLeast(0.dp) + horizontalPadding.coerceAtLeast(0.dp)
@@ -626,6 +730,7 @@ fun LcarsElbowHeader(
     endCapShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
     showSweepBar: Boolean = true,
     showLeadingElbow: Boolean = true,
+    lockSpineWidth: Boolean = false,
     elbowLabelTestTag: String? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     headerContent: (@Composable (Dp) -> Unit)? = null,
@@ -657,37 +762,20 @@ fun LcarsElbowHeader(
             elbowLabel = elbowLabel,
             measuredLabelWidth = measuredLabelWidthDp,
             maxContainerWidth = containerWidthDp,
+            lockSpineWidth = lockSpineWidth,
         )
         val elbowLabelStyle = if (!elbowLabel.isNullOrBlank()) {
             val availableLabelWidthDp = (effectiveSpineWidth - (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2).dp)
                 .coerceAtLeast(0.dp)
-            val fitted = fitLcarsElbowLabelStyle(
-                style = boundedLabelStyle,
-                measuredWidth = measuredLabelWidthDp,
-                availableWidth = availableLabelWidthDp,
+            fitMeasuredLcarsDecorativeLabelStyle(
+                label = elbowLabel,
+                boundedStyle = boundedLabelStyle,
+                measuredWidthDp = measuredLabelWidthDp,
+                availableWidthDp = availableLabelWidthDp,
                 fontScale = effectiveFontScale,
+                density = density,
+                textMeasurer = textMeasurer,
             )
-            if (fitted != boundedLabelStyle && availableLabelWidthDp > 0.dp) {
-                val remeasuredPx = textMeasurer.measure(
-                    text = elbowLabel,
-                    style = fitted,
-                    maxLines = 1,
-                    softWrap = false,
-                ).size.width
-                val remeasuredWidthDp = ceil(remeasuredPx / density.density).dp + 2.dp
-                if (remeasuredWidthDp > availableLabelWidthDp) {
-                    fitLcarsElbowLabelStyle(
-                        style = fitted,
-                        measuredWidth = remeasuredWidthDp,
-                        availableWidth = availableLabelWidthDp,
-                        fontScale = effectiveFontScale,
-                    )
-                } else {
-                    fitted
-                }
-            } else {
-                fitted
-            }
         } else {
             boundedLabelStyle
         }
