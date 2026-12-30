@@ -304,18 +304,25 @@ object FilamentRenderPolicy {
 
     /**
      * Resolve Filament 1.81 `View.VignetteOptions` with finite clamped [midPoint], [roundness],
-     * and [feather] (`>= 0.05f` to prevent hard-edge artifacts) and opaque black border color.
+     * and [feather] (`>= 0.05f` to prevent hard-edge artifacts) and opaque black border color,
+     * gated by [deviceTier], [capOptionalPostFx], and [powerPolicy].
      */
     fun resolveVignette(
         enabled: Boolean,
         midPoint: Float = DEFAULT_VIGNETTE_MID_POINT,
         roundness: Float = DEFAULT_VIGNETTE_ROUNDNESS,
         feather: Float = DEFAULT_VIGNETTE_FEATHER,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        capOptionalPostFx: Boolean = false,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
     ): FilamentVignettePlan = resolveVignetteImpl(
         enabled = enabled,
         midPoint = midPoint,
         roundness = roundness,
         feather = feather,
+        deviceTier = deviceTier,
+        capOptionalPostFx = capOptionalPostFx,
+        powerPolicy = powerPolicy,
     )
 
     /**

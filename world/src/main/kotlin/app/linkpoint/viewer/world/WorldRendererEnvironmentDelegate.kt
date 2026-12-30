@@ -1076,7 +1076,20 @@ internal class WorldRendererEnvironmentDelegate(
                 postProcessingSupported = postProcessingSupported,
                 cubemapCaptureActive = cubemapCaptureActive,
             ).requiresPostProcessing
-            val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
+            val vignettePlan = FilamentRenderPolicy.resolveVignette(
+                enabled = grade.vignetteEnabled && !cubemapCaptureActive,
+                midPoint = grade.vignetteMidPoint,
+                roundness = grade.vignetteRoundness,
+                feather = grade.vignetteFeather,
+                deviceTier = deviceTier,
+                capOptionalPostFx = capOptionalPostFx || cubemapCaptureActive,
+                powerPolicy = powerPolicy,
+            )
+            val gradeRequiresPost =
+                grade.colorGradingActive ||
+                    (grade.dofEnabled && !capOptionalPostFx && !cubemapCaptureActive) ||
+                    vignettePlan.enabled
+            val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || gradeRequiresPost || qualityRequiresPost
             val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
                 requestedEnabled = grade.dofEnabled && postRequiredByPasses && !cubemapCaptureActive,
                 deviceTier = deviceTier,
@@ -1084,12 +1097,6 @@ internal class WorldRendererEnvironmentDelegate(
                 capOptionalPostFx = capOptionalPostFx || cubemapCaptureActive,
                 powerPolicy = powerPolicy,
                 cocScale = grade.dofCocScale,
-            )
-            val vignettePlan = FilamentRenderPolicy.resolveVignette(
-                enabled = grade.vignetteEnabled && !cubemapCaptureActive,
-                midPoint = grade.vignetteMidPoint,
-                roundness = grade.vignetteRoundness,
-                feather = grade.vignetteFeather,
             )
             val pendingUltraPromotion =
                 appliedColorGradingKey != null &&
@@ -1275,6 +1282,7 @@ internal class WorldRendererEnvironmentDelegate(
                 filamentViewRequiresPostProcessing = filamentViewRequiresPost,
                 linearOutputRequiresSrgbEncode = true,
                 postProcessingSupported = postProcessingSupported,
+                vignetteEnabled = vignettePlan.enabled,
             )
             if (appliedPostProcessingEnabled != targetPostProcessingEnabled) {
                 view.isPostProcessingEnabled = targetPostProcessingEnabled
