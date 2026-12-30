@@ -93,6 +93,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_graphics_vram_budget_summary" -> R.string.settings_graphics_vram_budget_summary
     "settings_graphics_vsync_badge" -> R.string.settings_graphics_vsync_badge
     "settings_graphics_vsync_badge_suffixed" -> R.string.settings_graphics_vsync_badge_suffixed
+    "settings_graphics_vsync_live_target_compact" -> R.string.settings_graphics_vsync_live_target_compact
     "settings_keyword_alerts_enable_summary" -> R.string.settings_keyword_alerts_enable_summary
     "settings_keyword_alerts_enable_title" -> R.string.settings_keyword_alerts_enable_title
     "settings_keyword_alerts_highlight_style_label" -> R.string.settings_keyword_alerts_highlight_style_label
