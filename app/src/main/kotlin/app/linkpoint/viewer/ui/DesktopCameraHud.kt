@@ -26,6 +26,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -53,7 +60,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
@@ -72,6 +78,28 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+
+/**
+ * Prevents the 3x2 camera grid's Material `ButtonDefaults.MinWidth` from inflating the outer
+ * `width(IntrinsicSize.Max)` measurement above `boundedMinWidth` while keeping normal layout
+ * measurement unchanged; [resolveDesktopCameraHudMinWidth] already enforces the 3-column grid floor.
+ */
+private object IgnoreMaxIntrinsicWidthModifier : LayoutModifier {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeRelative(0, 0)
+        }
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ): Int = 0
+}
 
 /**
  * Deterministically maps [CameraMode] to an active chevron index (`0..6`) for the
@@ -189,13 +217,9 @@ internal fun DesktopCameraHud(
     } else {
         scaledMinWidth
     }
-    val panelWidthModifier = if (currentEffectiveFontScale() > 1.0f) {
-        Modifier
-            .widthIn(min = boundedMinWidth, max = effectiveMaxWidth)
-            .width(IntrinsicSize.Max)
-    } else {
-        Modifier.width(boundedMinWidth)
-    }
+    val panelWidthModifier = Modifier
+        .widthIn(min = boundedMinWidth, max = effectiveMaxWidth)
+        .width(IntrinsicSize.Max)
     val panelModifier = modifier
         .then(panelWidthModifier)
         .then(
@@ -250,7 +274,7 @@ internal fun DesktopCameraHud(
                     if (isMacAqua) {
                         look.densityTokens.compactSpacing
                     } else {
-                        look.densityTokens.listSpacing
+                        gridSpacing
                     },
                 ),
             ) {
@@ -373,6 +397,7 @@ internal fun DesktopCameraHud(
 
             Column(
                 modifier = Modifier
+                    .then(IgnoreMaxIntrinsicWidthModifier)
                     .fillMaxWidth()
                     .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = 6.dp, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(gridSpacing),
