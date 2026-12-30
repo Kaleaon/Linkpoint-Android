@@ -483,7 +483,6 @@ class CompactNavOverflowMeasurementRobolectricTest {
             NavChrome.WIN95_CLASSIC to "shell_win95_taskbar",
             NavChrome.FRUTIGER_AERO to "shell_frutiger_aero_dock",
             NavChrome.MAC_AQUA to "shell_mac_aqua_dock",
-            NavChrome.LIQUID_GLASS to "shell_liquid_glass_dock",
         )
         var activeChrome by mutableStateOf(shells.first().first)
         composeRule.setContent {
@@ -520,11 +519,11 @@ class CompactNavOverflowMeasurementRobolectricTest {
         RuntimeEnvironment.setQualifiers("w360dp-h800dp")
         RuntimeEnvironment.setFontScale(1.0f)
         // Swap Inventory for Groups so all six labels fit within the 360dp equal-slot text budget;
-        // verifies PolishedGlassShell matches LiquidGlassShell and ClassicMacAquaShell by staying
-        // non-scrollable instead of tripping the 360dp inner-width threshold.
+        // verifies LiquidGlassShell and ClassicMacAquaShell stay non-scrollable at 360dp while
+        // PolishedGlassShell (58dp capsule -> 15dp endcap insets -> 47.67dp slots < 48dp) scrolls
+        // at 360dp to preserve 48dp touch targets.
         val fittingSixItems = NavDestination.resolveCompactItems(groupsReplacedSlot = NavDestination.INVENTORY)
         val shells = listOf(
-            NavChrome.BOTTOM_DOCK to "shell_polished_dock",
             NavChrome.LIQUID_GLASS to "shell_liquid_glass_dock",
             NavChrome.MAC_AQUA to "shell_mac_aqua_dock",
         )

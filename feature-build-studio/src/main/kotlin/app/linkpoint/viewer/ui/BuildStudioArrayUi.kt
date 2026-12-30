@@ -467,7 +467,10 @@ fun BuildStudioArrayTab(
             preflight.exceedsLinkDistance -> viewerStringResource("world_build_array_preflight_unlinked", "Unlinked")
             else -> viewerStringResource("world_build_array_preflight_ready", "Ready")
         }
-        val preflightSummary = viewerPluralStringResource("world_build_array_preflight_summary", "%1\$d / %2\$d prim · %3\$s m max span · %4\$s", "%1\$d / %2\$d prims · %3\$s m max span · %4\$s",
+        val preflightSummary = viewerPluralStringResource(
+            "world_build_array_preflight_summary",
+            "%1\$d / %2\$d prim · %3\$s m max span · %4\$s",
+            "%1\$d / %2\$d prims · %3\$s m max span · %4\$s",
             solution.primCount,
             solution.primCount,
             LinksetRules.MAX_LINKSET_PRIMS,
@@ -497,7 +500,10 @@ fun BuildStudioArrayTab(
                 val remainingParcelPrims = preflight.remainingParcelPrims
                 if (remainingParcelPrims != null) {
                     Text(
-                        text = viewerPluralStringResource("world_build_array_parcel_capacity", "Parcel capacity remaining: %1\$d prim", "Parcel capacity remaining: %1\$d prims",
+                        text = viewerPluralStringResource(
+                            "world_build_array_parcel_capacity",
+                            "Parcel capacity remaining: %1\$d prim",
+                            "Parcel capacity remaining: %1\$d prims",
                             remainingParcelPrims,
                             remainingParcelPrims,
                         ),
@@ -512,7 +518,9 @@ fun BuildStudioArrayTab(
         // 5. Preflight warning / blocker banners
         if (preflight.exceedsLinkDistance && preflight.canGenerate) {
             ThemedInlineStatusBanner(
-                message = viewerStringResource("world_build_array_warning_span_unlinked", "Span (%1\$s m) exceeds %2\$s m link limit — prims will be generated unlinked.",
+                message = viewerStringResource(
+                    "world_build_array_warning_span_unlinked",
+                    "Span (%1\$s m) exceeds %2\$s m link limit — prims will be generated unlinked.",
                     spanFormatted,
                     formatArrayDecimal(LinksetRules.MAX_LINK_DISTANCE_METERS, decimals = 0),
                 ),
@@ -531,7 +539,10 @@ fun BuildStudioArrayTab(
         // 6. Partial cleanup banner if a previous live generation was cancelled mid-rez
         if (!isGenerating && partialCreatedLocalIds.isNotEmpty()) {
             ThemedInlineStatusBanner(
-                message = viewerPluralStringResource("world_build_array_partial_cleanup_message", "Generation stopped after %1\$d prim was created.", "Generation stopped after %1\$d prims were created.",
+                message = viewerPluralStringResource(
+                    "world_build_array_partial_cleanup_message",
+                    "Generation stopped after %1\$d prim was created.",
+                    "Generation stopped after %1\$d prims were created.",
                     partialCreatedLocalIds.size,
                     partialCreatedLocalIds.size,
                 ),
@@ -547,7 +558,10 @@ fun BuildStudioArrayTab(
                             .testTag("build_array_cleanup_partial_btn"),
                     ) {
                         Text(
-                            viewerPluralStringResource("world_build_array_cleanup_partial_action", "Delete %1\$d Partial Prim", "Delete %1\$d Partial Prims",
+                            viewerPluralStringResource(
+                                "world_build_array_cleanup_partial_action",
+                                "Delete %1\$d Partial Prim",
+                                "Delete %1\$d Partial Prims",
                                 partialCreatedLocalIds.size,
                                 partialCreatedLocalIds.size,
                             ),
@@ -562,7 +576,9 @@ fun BuildStudioArrayTab(
             val progressText = when (progress?.phase) {
                 ProceduralArrayCreatePhase.LINKING -> viewerStringResource("world_build_array_progress_linking", "Linking generated prims…")
 
-                else -> viewerStringResource("world_build_array_progress_creating", "Generating %1\$d / %2\$d…",
+                else -> viewerStringResource(
+                    "world_build_array_progress_creating",
+                    "Generating %1\$d / %2\$d…",
                     progress?.createdCount ?: 0,
                     progress?.totalCount ?: solution.primCount,
                 )
@@ -593,7 +609,10 @@ fun BuildStudioArrayTab(
                     .testTag("build_array_generate_btn"),
             ) {
                 Text(
-                    viewerPluralStringResource("world_build_array_generate_action", "Generate %1\$d Prim", "Generate %1\$d Prims",
+                    viewerPluralStringResource(
+                        "world_build_array_generate_action",
+                        "Generate %1\$d Prim",
+                        "Generate %1\$d Prims",
                         solution.primCount,
                         solution.primCount,
                     ),

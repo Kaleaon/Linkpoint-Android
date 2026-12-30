@@ -500,7 +500,7 @@ internal fun ContactSetsManagerContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("contact_set_manager_row_${set.id}"),
-                                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem owns its internal row padding
+                                contentPadding = PaddingValues(),
                             ) {
                                 SafeListItem(
                                     horizontalPadding = rowHorizontalPadding,

@@ -151,7 +151,9 @@ fun StargateChevronStrip(
     val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = surfaceBackground)
     val motion = LocalLinkpointMotion.current
     val sectorLabel = stringResource(activeSector.labelRes)
-    val stripStateDescription = viewerStringResource("shell_stargate_chevron_strip_state", "Chevron %1\$d of %2\$d locked: %3\$s (%4\$s)",
+    val stripStateDescription = viewerStringResource(
+        "shell_stargate_chevron_strip_state",
+        "Chevron %1\$d of %2\$d locked: %3\$s (%4\$s)",
         activeSector.chevronNumber,
         StargateChevronSector.CHEVRON_COUNT,
         sectorLabel,

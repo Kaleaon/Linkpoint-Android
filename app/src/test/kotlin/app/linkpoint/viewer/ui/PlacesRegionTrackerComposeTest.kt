@@ -145,8 +145,8 @@ class PlacesRegionTrackerComposeTest {
 
         // Add Region dialog accepts region name + optional custom label.
         val _ = composeRule.onNodeWithTag("region_tracker_add_button").performClick()
-        val _ = composeRule.onNodeWithTag("region_tracker_add_region_input").performTextInput("London City")
-        val _ = composeRule.onNodeWithTag("region_tracker_add_label_input").performTextInput("Art Gallery")
+        composeRule.onNodeWithTag("region_tracker_add_region_input").performTextInput("London City")
+        composeRule.onNodeWithTag("region_tracker_add_label_input").performTextInput("Art Gallery")
         val _ = composeRule.onNodeWithTag("region_tracker_add_confirm").performClick()
         assertEquals("London City" to "Art Gallery", addedPair)
     }
@@ -170,7 +170,15 @@ class PlacesRegionTrackerComposeTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                val uiState = remember { MapUiState() }
+                val uiState = remember {
+                    MapUiState(
+                        initialViewport = WorldMapViewport(
+                            centerGridX = 999f,
+                            centerGridY = 999f,
+                        ),
+                        initialOverlayLayers = WorldMapOverlayLayers(),
+                    )
+                }
                 val snack = remember { SnackbarHostState() }
                 val scope = rememberCoroutineScope()
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -200,7 +208,7 @@ class PlacesRegionTrackerComposeTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
 
-        val _ = composeRule.onNodeWithTag("region_tracker_label_input").performTextInput("Sandbox Hub")
+        composeRule.onNodeWithTag("region_tracker_label_input").performTextInput("Sandbox Hub")
         val _ = composeRule.onNodeWithTag("region_tracker_label_confirm").performClick()
 
         assertTrue(host.regionTrackerController.isRegionTracked("Morris"))
