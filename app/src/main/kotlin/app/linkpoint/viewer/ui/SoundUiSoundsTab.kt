@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -210,7 +211,7 @@ internal fun SoundUiSoundsTabContent(
         }
 
         item(key = "ui_sounds_search") {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier
@@ -744,7 +745,7 @@ private fun UiSoundInventoryPickerUnlockedContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        ThemedTextField(
+        ThemedSearchTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier

@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -248,6 +249,16 @@ internal fun AppearanceEditorTab(
     val wornEntry = slotLayers.firstOrNull { it.itemId == selectedLayerId } ?: slotLayers.lastOrNull()
     val wornItemId = wornEntry?.itemId
     val wornAssetId = wornEntry?.assetId
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive == true
+    LaunchedEffect(splitSelection, isSplitDetailPaneActive, selectedSlot, wornItemId) {
+        if (isSplitDetailPaneActive) {
+            splitSelection.selectAppearanceSlot(
+                wearableType = selectedSlot,
+                itemId = wornItemId,
+            )
+        }
+    }
     LaunchedEffect(selectedSlot, wornItemId) {
         lastFailedWearableSave = null
         showTintPickerDialog = false
@@ -1048,7 +1059,7 @@ internal fun AppearanceEditorTab(
                     )
                 }
                 item(key = "shape_search_box") {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = shapeSearchQuery,
                         onValueChange = { shapeSearchQuery = it },
                         modifier =
@@ -1261,7 +1272,7 @@ internal fun AppearanceEditorTab(
                 val totalPhysicsSliders = shapeSliderCount
 
                 item(key = "physics_search_box") {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = physicsSearchQuery,
                         onValueChange = { physicsSearchQuery = it },
                         modifier =
