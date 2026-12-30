@@ -35,9 +35,11 @@ internal class FilamentArrayGhostOverlayRenderer {
 
     internal val estimatedGeometryBytes: Long
         get() {
+            val faces: List<GpuFace>? = cachedFaces
+            if (faces == null) return 0L
             var total = 0L
-            for (i in cachedFaces.indices) {
-                total += cachedFaces[i].estimatedGpuBytes()
+            for (i in 0 until faces.size) {
+                total += faces[i].estimatedGpuBytes()
             }
             return total.coerceAtLeast(0L)
         }
