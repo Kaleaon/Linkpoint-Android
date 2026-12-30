@@ -415,6 +415,15 @@ def _build_valid_opensim_workload_candidate(
             "median": 410.0,
             "p95": 520.0,
         },
+        "heavy-combined::frameTimeP95Ms": {
+            "suite": "heavy-combined",
+            "metric": "frameTimeP95Ms",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 28.4,
+            "p95": 41.2,
+        },
     }
     digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
     return {

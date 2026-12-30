@@ -12,10 +12,10 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 object LinkpointCrystalDefaults {
     const val DEFAULT_CONTENT_DESCRIPTION = "Linkpoint crystal logo"

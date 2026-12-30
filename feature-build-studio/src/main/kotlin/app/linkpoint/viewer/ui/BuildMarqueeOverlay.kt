@@ -32,8 +32,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
-import app.linkpoint.viewer.world.shared.MarqueeSelectionRect
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.world.shared.MarqueeSelectionRect
 
 /**
  * Bundled Box Select and Copy Selection mode state & callbacks passed from live or offline

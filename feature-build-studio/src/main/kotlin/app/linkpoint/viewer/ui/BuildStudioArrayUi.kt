@@ -32,6 +32,8 @@ import app.linkpoint.core.scene.ProceduralArrayPreflightBlocker
 import app.linkpoint.core.scene.ProceduralArrayPreflightResult
 import app.linkpoint.core.scene.ProceduralArraySolution
 import app.linkpoint.core.scene.ProceduralArraySourceMode
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -45,13 +47,11 @@ import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Single reversible batch-creation record for live Build Studio undo.
