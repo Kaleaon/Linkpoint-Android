@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
@@ -18,9 +19,6 @@ import app.linkpoint.core.scene.MeshLodLevelOption
 import app.linkpoint.core.scene.MeshLodSourceMode
 import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.MeshUploadOptions
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -214,7 +212,7 @@ class AssetUploadMeshFaceBindingTest {
         }
 
         val grid = MockGrid().start()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         val session = ViewerSession(interceptingHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val login = LoginClient.login(

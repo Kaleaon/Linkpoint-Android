@@ -569,4 +569,120 @@ class LiquidGlassEffectsAndBlurTest {
             assertMinContrast(palette.key, "outlinedButtonBorder", look.outlinedButtonBorder, outlinedButtonEnvelope, ColorContrast.WCAG_AA_CHROME)
         }
     }
+
+    @Test
+    fun frostedLayoutsResolveFallbackBlurAcrossAllCanonicalPalettesAndMaterialYou() {
+        val frostedLayouts = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        assertEquals(
+            setOf(NavChrome.LIQUID_GLASS, NavChrome.BOTTOM_DOCK, NavChrome.ORBITAL_HUD, NavChrome.PSP_XMB),
+            frostedLayouts.map { it.navChrome }.toSet(),
+        )
+        val allPalettes = Palettes.ALL + Palettes.MATERIAL_YOU
+        val explicitBlurPalettes = Palettes.ALL.filter { it.effects?.blur?.enabled == true }
+        assertEquals("Expected 8 canonical palettes with explicit enabled BlurEffect", 8, explicitBlurPalettes.size)
+
+        for (layout in frostedLayouts) {
+            assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(layout))
+            for (palette in allPalettes) {
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, scheme, extra, palette.effects)
+
+                assertTrue(
+                    "${layout.key}/${palette.key} must resolve positive backdropBlurRadiusDp",
+                    look.backdropBlurRadiusDp > 0f,
+                )
+
+                val declaredBlur = palette.effects?.blur
+                if (declaredBlur != null && declaredBlur.enabled) {
+                    assertTrue(
+                        "${palette.key} explicit blur radius ${declaredBlur.radius} expected in 12f..18f",
+                        declaredBlur.radius in 12f..18f,
+                    )
+                    assertEquals(
+                        "${layout.key}/${palette.key} must preserve explicit BlurEffect radius",
+                        declaredBlur.radius,
+                        look.backdropBlurRadiusDp,
+                        0.001f,
+                    )
+                    assertTrue(look.paletteBlurEnabled)
+                    assertEquals(declaredBlur.radius, look.paletteBlurRadius, 0.001f)
+                } else {
+                    assertEquals(
+                        "${layout.key}/${palette.key} must fall back to default frosted blur radius",
+                        LookResolver.DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP,
+                        look.backdropBlurRadiusDp,
+                        0.001f,
+                    )
+                    assertFalse(look.paletteBlurEnabled)
+                    assertEquals(0f, look.paletteBlurRadius, 0.001f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun frostedFallbackRespectsExplicitOptOutHighContrastAndNonFrostedLayouts() {
+        val frostedLayout = LayoutPacks.LIQUID_GLASS
+        val materialYou = Palettes.MATERIAL_YOU
+        val scheme = buildLinkpointColorScheme(materialYou, frostedLayout)
+        val extra = buildLinkpointExtraColors(materialYou, frostedLayout)
+
+        // Explicit BlurEffect(enabled = false) opts out even under FROSTED layout
+        val disabledBlurEffects = PaletteEffects(
+            shadows = ShadowEffect(enabled = false, elevation = 0f, blur = 0f, color = 0),
+            blur = BlurEffect(enabled = false, radius = 18f),
+        )
+        val optedOutLook = LookResolver.resolve(frostedLayout, scheme, extra, paletteEffects = disabledBlurEffects)
+        assertFalse(optedOutLook.paletteBlurEnabled)
+        assertEquals(0f, optedOutLook.paletteBlurRadius, 0.001f)
+        assertEquals(0f, optedOutLook.backdropBlurRadiusDp, 0.001f)
+
+        // High Contrast disables backdropBlurRadiusDp across all 64 canonical palettes and Material You
+        for (palette in Palettes.ALL + Palettes.MATERIAL_YOU) {
+            val hcScheme = buildLinkpointColorScheme(palette, frostedLayout, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, frostedLayout, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = frostedLayout,
+                colorScheme = hcScheme,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                highContrast = true,
+            )
+            assertEquals(
+                "${palette.key} must disable backdropBlurRadiusDp in high contrast",
+                0f,
+                hcLook.backdropBlurRadiusDp,
+                0.001f,
+            )
+        }
+
+        // Non-frosted layouts resolve 0f when paletteEffects?.blur is null
+        val nonFrostedLayouts = listOf(
+            LayoutPacks.SWISS to SurfaceTreatment.STANDARD,
+            LayoutPacks.WIN95 to SurfaceTreatment.BEVEL,
+            LayoutPacks.FRUTIGER_AERO to SurfaceTreatment.GLOSS,
+            LayoutPacks.MAC_AQUA to SurfaceTreatment.AQUA_PORCELAIN,
+        )
+        for ((layout, expectedTreatment) in nonFrostedLayouts) {
+            assertEquals(expectedTreatment, LookResolver.surfaceTreatmentFor(layout))
+            val nonFrostedLook = LookResolver.resolve(
+                layout = layout,
+                colorScheme = buildLinkpointColorScheme(materialYou, layout),
+                extra = buildLinkpointExtraColors(materialYou, layout),
+                paletteEffects = materialYou.effects,
+            )
+            assertEquals(
+                "${layout.key} ($expectedTreatment) must resolve 0f backdropBlurRadiusDp when blur is null",
+                0f,
+                nonFrostedLook.backdropBlurRadiusDp,
+                0.001f,
+            )
+        }
+    }
 }

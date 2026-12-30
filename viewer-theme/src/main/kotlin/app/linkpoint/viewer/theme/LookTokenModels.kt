@@ -1128,6 +1128,8 @@ data class ResolvedLook(
     // Palette-level visual effects resolved from PaletteDef.effects (palette-schema.v2.json)
     val paletteBlurEnabled: Boolean = false,
     val paletteBlurRadius: Float = 0f,
+    // Effective 2D Compose modal backdrop blur radius (dp), including frosted layout fallback
+    val backdropBlurRadiusDp: Float = 0f,
     val paletteOverlayEnabled: Boolean = false,
     val paletteOverlayColor: Color = Color.Unspecified,
     val paletteOverlayOpacity: Float = 0f,
