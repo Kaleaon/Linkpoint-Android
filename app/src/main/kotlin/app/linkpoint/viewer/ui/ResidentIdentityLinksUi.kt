@@ -146,6 +146,7 @@ internal fun LinkedAltBadge(
         border = look.borderStroke(color = cs.secondary),
         modifier = modifier.testTagForPersonId("linked_alt_badge", residentId),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
@@ -154,13 +155,13 @@ internal fun LinkedAltBadge(
             Icon(
                 imageVector = LinkpointIcons.Action.LinkSlurl,
                 contentDescription = null,
-                tint = cs.secondary,
+                tint = contentCs.secondary,
                 modifier = Modifier.size(12.dp),
             )
             Text(
                 text = badgeText,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.secondary,
+                color = contentCs.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

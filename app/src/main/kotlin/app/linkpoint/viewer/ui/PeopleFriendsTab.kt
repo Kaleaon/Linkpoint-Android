@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -836,6 +837,7 @@ private fun PendingFriendRequestsBanner(
             .testTag("friends_pending_requests_banner"),
         containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -879,7 +881,7 @@ private fun PendingFriendRequestsBanner(
                         Text(
                             text = offer.text,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -968,6 +970,7 @@ private fun FriendListCard(
         },
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             SafeListItem(
                 headlineContent = {
@@ -982,7 +985,7 @@ private fun FriendListCard(
                             Text(
                                 text = friend.name ?: "",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1045,7 +1048,7 @@ private fun FriendListCard(
                                 LinkpointIcons.Status.RadioUnchecked
                             },
                             contentDescription = null,
-                            tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
+                            tint = if (isConferenceSelected) contentCs.primary else contentCs.onSurfaceVariant,
                         )
                     } else {
                         Box(Modifier.size(40.dp)) {
@@ -1053,33 +1056,33 @@ private fun FriendListCard(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(LocalLinkpointLook.current.badgeShape)
-                                    .background(cs.surfaceContainerHigh),
+                                    .background(contentCs.surfaceContainerHigh),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Avatar.ResidentRound,
                                     contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
+                                    tint = contentCs.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
                             val markerColor = when {
-                                blocked -> cs.error
+                                blocked -> contentCs.error
 
                                 resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
                                     colorArgb = resolvedSet.colorArgb!!,
-                                    surface = cs.surfaceContainerHigh,
+                                    surface = contentCs.surfaceContainerHigh,
                                     minRatio = ColorContrast.WCAG_AA_CHROME,
                                 )
 
                                 friend.online == true -> LocalLinkpoint.current.ok
 
-                                else -> cs.outlineVariant
+                                else -> contentCs.outlineVariant
                             }
                             RadarMarkerIcon(
                                 kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
                                 color = markerColor,
-                                outlineColor = cs.onSurfaceVariant,
+                                outlineColor = contentCs.onSurfaceVariant,
                                 modifier = Modifier.align(Alignment.BottomEnd),
                             )
                         }
@@ -1089,7 +1092,7 @@ private fun FriendListCard(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronRight,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTagForPersonId("friend_more", friend.id),
                     )
                 },
@@ -1146,7 +1149,7 @@ private fun FriendListCard(
                     ThemedChip(
                         label = stringResource(R.string.social_people_perm_short_edit),
                         checked = modifyGranted,
-                        accent = cs.secondary,
+                        accent = contentCs.secondary,
                         enabled = isConnected,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             modifyObjectsLabel,

@@ -220,7 +220,6 @@ fun RegionDebugConsoleSheet(
     onCopyText: ((String) -> Unit)? = null,
     hideLocation: Boolean = LocalDisplayPrivacyPolicy.current.hideLocation,
 ) {
-    val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
@@ -307,6 +306,7 @@ fun RegionDebugConsoleSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("region_debug_console_sheet"),
         headerActions = {
+            val contentCs = MaterialTheme.colorScheme
             val stateTokens = rememberThemedControlStateTokens()
             val hasEntries = state.entries.isNotEmpty()
             ThemedIconButton(
@@ -327,7 +327,7 @@ fun RegionDebugConsoleSheet(
                 Icon(
                     imageVector = LinkpointIcons.Action.Copy,
                     contentDescription = stringResource(R.string.region_debug_console_copy_cd),
-                    tint = if (hasEntries) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    tint = if (hasEntries) contentCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             ThemedIconButton(
@@ -340,11 +340,12 @@ fun RegionDebugConsoleSheet(
                 Icon(
                     imageVector = LinkpointIcons.Action.ClearCache,
                     contentDescription = stringResource(R.string.region_debug_console_clear_cd),
-                    tint = if (hasEntries) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    tint = if (hasEntries) contentCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
         },
         footer = {
+            val frostedCs = MaterialTheme.colorScheme
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             val hasHistory = canSubmit && state.commandHistory.isNotEmpty()
             val stateTokens = rememberThemedControlStateTokens()
@@ -365,7 +366,7 @@ fun RegionDebugConsoleSheet(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronUp,
                         contentDescription = stringResource(R.string.region_debug_console_history_prev_cd),
-                        tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                        tint = if (hasHistory) frostedCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
             }
@@ -390,7 +391,7 @@ fun RegionDebugConsoleSheet(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronDown,
                         contentDescription = stringResource(R.string.region_debug_console_history_next_cd),
-                        tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                        tint = if (hasHistory) frostedCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
             }
@@ -401,12 +402,12 @@ fun RegionDebugConsoleSheet(
                     onValueChange = { commandInput = it },
                     enabled = canSubmit,
                     singleLine = true,
-                    textStyle = monoStyle.copy(color = cs.onSurface),
+                    textStyle = monoStyle.copy(color = frostedCs.onSurface),
                     placeholder = {
                         Text(
                             text = stringResource(R.string.region_debug_console_input_placeholder),
                             style = monoStyle,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -482,6 +483,7 @@ fun RegionDebugConsoleSheet(
             }
         },
     ) {
+        val innerCs = MaterialTheme.colorScheme
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val windowHeight = rememberWindowHeightDp()
         LaunchedEffect(state.entries.size, unifiedScroll) {
@@ -551,7 +553,7 @@ fun RegionDebugConsoleSheet(
             val latestEntryId = state.entries.lastOrNull()?.id
             val transcriptContent: @Composable (Modifier) -> Unit = { surfaceModifier ->
                 ThemedSurface(
-                    containerColor = cs.surfaceContainerLowest,
+                    containerColor = innerCs.surfaceContainerLowest,
                     modifier = surfaceModifier.testTag("region_debug_console_transcript"),
                 ) {
                     SelectionContainer {
@@ -566,7 +568,7 @@ fun RegionDebugConsoleSheet(
                                 Text(
                                     text = stringResource(R.string.region_debug_console_empty_hint),
                                     style = monoStyle,
-                                    color = cs.onSurfaceVariant,
+                                    color = innerCs.onSurfaceVariant,
                                     modifier = Modifier.testTag("region_debug_console_empty_state"),
                                 )
                             },
@@ -577,15 +579,15 @@ fun RegionDebugConsoleSheet(
                             when (entry.kind) {
                                 RegionDebugConsoleEntryKind.COMMAND -> {
                                     val promptLine = buildAnnotatedString {
-                                        withStyle(SpanStyle(color = cs.onSurfaceVariant)) {
+                                        withStyle(SpanStyle(color = innerCs.onSurfaceVariant)) {
                                             append(ts)
                                         }
                                         append(" ")
-                                        withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.Medium)) {
+                                        withStyle(SpanStyle(color = innerCs.primary, fontWeight = FontWeight.Medium)) {
                                             append(">")
                                         }
                                         append(" ")
-                                        withStyle(SpanStyle(color = cs.onSurface)) {
+                                        withStyle(SpanStyle(color = innerCs.onSurface)) {
                                             append(entry.text)
                                         }
                                     }
@@ -603,7 +605,7 @@ fun RegionDebugConsoleSheet(
                                     Text(
                                         text = entry.text,
                                         style = monoStyle,
-                                        color = cs.onSurface,
+                                        color = innerCs.onSurface,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .then(
@@ -636,13 +638,13 @@ fun RegionDebugConsoleSheet(
                                             label = stringResource(R.string.region_debug_console_error_badge),
                                             icon = LinkpointIcons.Status.ErrorOutline,
                                             tone = StatusBadgeTone.ERROR,
-                                            surface = cs.surfaceContainerLowest,
+                                            surface = innerCs.surfaceContainerLowest,
                                             modifier = Modifier.testTag("region_debug_console_error_badge_${entry.id}"),
                                         )
                                         Text(
                                             text = (entry.errorReason ?: RegionDebugConsoleError.Unknown).formatLocalized(),
                                             style = monoStyle,
-                                            color = cs.error,
+                                            color = innerCs.error,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -669,7 +671,7 @@ fun RegionDebugConsoleSheet(
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = look.monoFontFamily,
                                             ),
-                                            color = cs.onSurfaceVariant,
+                                            color = innerCs.onSurfaceVariant,
                                             modifier = Modifier.linkpointHeading(),
                                         )
                                     }

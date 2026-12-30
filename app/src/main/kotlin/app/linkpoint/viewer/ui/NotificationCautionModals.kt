@@ -131,13 +131,14 @@ fun ScriptCautionModal(
             }
         },
         confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
             val denyPermCd = stringResource(R.string.social_script_perm_deny_cd, permsLabel, isolatedObjectLabel, isolatedOwnerLabel)
             ThemedButton(
                 onClick = onDeny,
                 enabled = isConnected,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.error,
-                    contentColor = cs.onError,
+                    containerColor = contentCs.error,
+                    contentColor = contentCs.onError,
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -151,6 +152,7 @@ fun ScriptCautionModal(
             }
         },
     ) {
+        val frostedCs = MaterialTheme.colorScheme
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "script_caution_reconnecting_banner")
         }
@@ -161,15 +163,15 @@ fun ScriptCautionModal(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = look.highContrast),
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
+                containerColor = frostedCs.subtleContainerTint(ContainerTone.ERROR, highContrast = look.highContrast),
+                border = LocalLinkpointLook.current.borderStroke(color = frostedCs.error),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = LinkpointIcons.Status.SecurityAlert,
                         contentDescription = null,
-                        tint = cs.error,
+                        tint = frostedCs.error,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -183,14 +185,14 @@ fun ScriptCautionModal(
                         text = permsLabel,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.error,
+                        color = frostedCs.error,
                         modifier = Modifier.linkpointHeading(),
                     )
                 }
                 Text(
                     text = warningBody,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = frostedCs.onSurface,
                     modifier = Modifier.linkpointAssertiveAlert(
                         announcement = cautionAnnouncement,
                     ),
@@ -201,14 +203,14 @@ fun ScriptCautionModal(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.cardShape,
-            containerColor = cs.surfaceContainerLowest,
-            contentColor = cs.onSurface,
+            containerColor = frostedCs.surfaceContainerLowest,
+            contentColor = frostedCs.onSurface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
                 text = stringResource(R.string.shell_notification_center_requested, permsLabel),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.error,
+                color = frostedCs.error,
                 modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardContentPadding),
             )
         }
@@ -296,6 +298,7 @@ fun SimulatorAlertModalDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -304,15 +307,15 @@ fun SimulatorAlertModalDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
-                containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-                border = LocalLinkpointLook.current.borderStroke(color = cs.themedBorderTint(cs.primaryContainer, alpha = 0.35f)),
+                containerColor = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+                border = LocalLinkpointLook.current.borderStroke(color = contentCs.themedBorderTint(contentCs.primaryContainer, alpha = 0.35f)),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = LinkpointIcons.Comms.Notifications,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -321,7 +324,7 @@ fun SimulatorAlertModalDialog(
                 Text(
                     text = item.body,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("simulator_alert_modal_body"),
@@ -410,11 +413,12 @@ fun LoadUrlCautionModal(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (item.body.isNotBlank()) {
             Text(
                 text = item.body,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
         }
 
@@ -422,7 +426,7 @@ fun LoadUrlCautionModal(
             is LoadUrlValidationResult.Valid -> {
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLowest,
+                    containerColor = contentCs.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -433,13 +437,13 @@ fun LoadUrlCautionModal(
                             text = stringResource(R.string.shell_notification_center_destination_host, validation.host),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             modifier = Modifier.testTag("load_url_host"),
                         )
                         Text(
                             text = validation.url,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("load_url_full"),
                         )
                     }
@@ -447,7 +451,7 @@ fun LoadUrlCautionModal(
                 Text(
                     text = stringResource(R.string.shell_notification_center_this_link_will_open_in),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -480,8 +484,8 @@ fun LoadUrlCautionModal(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("load_url_copy_link"),
                         variant = ThemedButtonVariant.OUTLINED,
-                        colors = themedContainerOutlinedButtonColors(contentColor = cs.error),
-                        border = themedContainerOutlinedButtonBorder(borderColor = cs.error),
+                        colors = themedContainerOutlinedButtonColors(contentColor = contentCs.error),
+                        border = themedContainerOutlinedButtonBorder(borderColor = contentCs.error),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Copy,

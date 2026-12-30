@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,7 +95,6 @@ fun InventoryTexturePreviewDialog(
     loadPreviewTexture: (suspend (UUID, Int) -> TextureData?)? = null,
     onPreviewBitmapAllocated: ((Bitmap) -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -393,6 +393,7 @@ fun InventoryTexturePreviewDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -424,7 +425,7 @@ fun InventoryTexturePreviewDialog(
             )
 
             ThemedSurface(
-                containerColor = cs.surfaceContainerHigh,
+                containerColor = contentCs.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
                     .viewportBoundedHeightIn(
@@ -498,8 +499,8 @@ fun InventoryTexturePreviewDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showCheckerboard && previewBitmap != null) {
-                        val tileA = cs.surfaceContainerLowest
-                        val tileB = cs.surfaceContainerHighest
+                        val tileA = contentCs.surfaceContainerLowest
+                        val tileB = contentCs.surfaceContainerHighest
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val cell = 14.dp.toPx()
                             val cols = (size.width / cell).toInt() + 1
@@ -533,12 +534,12 @@ fun InventoryTexturePreviewDialog(
                                 Icon(
                                     imageVector = LinkpointIcons.Status.ErrorOutline,
                                     contentDescription = null,
-                                    tint = cs.error,
+                                    tint = contentCs.error,
                                 )
                                 Text(
                                     text = error!!,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.error,
+                                    color = contentCs.error,
                                 )
                             }
                         }
@@ -656,7 +657,7 @@ fun InventoryTexturePreviewDialog(
                         },
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -669,7 +670,7 @@ fun InventoryTexturePreviewDialog(
                     Text(
                         text = assetId.toString(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -713,7 +714,7 @@ fun InventoryTexturePreviewDialog(
                             Text(
                                 text = stringResource(R.string.commerce_inv_texture_full_perms_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -735,7 +736,7 @@ fun InventoryTexturePreviewDialog(
                     Text(
                         text = stringResource(R.string.commerce_inv_texture_save_requires_full_perms),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("texture_preview_save_restricted_note"),
                     )
                 }

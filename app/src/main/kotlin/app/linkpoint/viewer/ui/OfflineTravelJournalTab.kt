@@ -714,6 +714,7 @@ private fun OfflineSpatialPinCard(
             .fillMaxWidth()
             .testTag("offline_hub_field_note_card_${pin.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -742,7 +743,7 @@ private fun OfflineSpatialPinCard(
                     Text(
                         text = pin.title,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -755,7 +756,7 @@ private fun OfflineSpatialPinCard(
                             pin.z.roundToInt(),
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -781,7 +782,7 @@ private fun OfflineSpatialPinCard(
                     Icon(
                         imageVector = LinkpointIcons.Action.Trash,
                         contentDescription = stringResource(R.string.spatial_pin_delete_cd),
-                        tint = cs.error,
+                        tint = contentCs.error,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -791,7 +792,7 @@ private fun OfflineSpatialPinCard(
                 Text(
                     text = pin.note,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -845,7 +846,6 @@ private fun OfflineJournalEntryCard(
     onConnectAndTeleport: (OfflineLandmarkItem) -> Unit,
     onRemoveEntry: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val config = LocalConfiguration.current
     val activeLocaleTags = config.locales.toLanguageTags()
@@ -898,6 +898,7 @@ private fun OfflineJournalEntryCard(
             .testTag("offline_hub_journal_card_${entry.id}"),
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed 16:9 journal thumbnail header
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -907,7 +908,7 @@ private fun OfflineJournalEntryCard(
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
                     .clip(LocalLinkpointLook.current.cardShape)
-                    .background(cs.surfaceContainerHigh),
+                    .background(contentCs.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 if (imageBitmap != null) {
@@ -921,7 +922,7 @@ private fun OfflineJournalEntryCard(
                     Icon(
                         imageVector = LinkpointIcons.Media.Camera,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier
                             .size(28.dp)
                             .testTag("offline_hub_journal_fallback_icon_${entry.id}"),
@@ -933,14 +934,14 @@ private fun OfflineJournalEntryCard(
                             .align(Alignment.TopEnd)
                             .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .clip(LocalLinkpointLook.current.badgeShape)
-                            .background(cs.primaryContainer)
+                            .background(contentCs.primaryContainer)
                             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp)
                             .testTag("offline_hub_journal_360_badge_${entry.id}"),
                     ) {
                         Text(
                             text = stringResource(R.string.offline_hub_journal_360_badge),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onPrimaryContainer,
+                            color = contentCs.onPrimaryContainer,
                         )
                     }
                 }
@@ -963,21 +964,21 @@ private fun OfflineJournalEntryCard(
                     text = landmarkItem?.coordinatesLabel
                         ?: stringResource(R.string.offline_hub_journal_location_hidden),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = formattedDate,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
 
                 if (externalUriResolvable == false) {
                     Text(
                         text = stringResource(R.string.offline_hub_journal_file_missing),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                        color = contentCs.error,
                         modifier = Modifier.testTag("offline_hub_journal_missing_${entry.id}"),
                     )
                 }

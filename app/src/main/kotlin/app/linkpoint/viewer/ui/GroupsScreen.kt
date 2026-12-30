@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -610,6 +611,7 @@ internal fun GroupMemberCard(
                     .defaultMinSize(minHeight = 64.dp)
                     .testTag("group_member_protected_$agentId"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -627,7 +629,7 @@ internal fun GroupMemberCard(
                         Icon(
                             imageVector = LinkpointIcons.System.Locked,
                             contentDescription = stringResource(R.string.group_member_protected_label),
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -645,7 +647,7 @@ internal fun GroupMemberCard(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -653,7 +655,7 @@ internal fun GroupMemberCard(
                     Text(
                         text = stringResource(R.string.group_member_protected_label),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -678,6 +680,7 @@ internal fun GroupMemberCard(
                 )
                 .testTag("group_member_card_$agentId"),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -701,7 +704,7 @@ internal fun GroupMemberCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = frostedCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -726,6 +729,7 @@ internal fun GroupMemberCard(
             .fillMaxWidth()
             .testTag("group_member_card_$agentId"),
     ) {
+        val innerCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -734,8 +738,8 @@ internal fun GroupMemberCard(
             ThemedInitialsBadge(
                 text = initials,
                 baseSize = 40.dp,
-                containerColor = cs.secondaryContainer,
-                contentColor = cs.onSecondaryContainer,
+                containerColor = innerCs.secondaryContainer,
+                contentColor = innerCs.onSecondaryContainer,
                 shape = LocalLinkpointLook.current.badgeShape,
                 textStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
             )
@@ -749,7 +753,7 @@ internal fun GroupMemberCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = innerCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -825,7 +829,7 @@ internal fun GroupMemberCard(
                     }
                     if (canEject) {
                         ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.group_action_eject), color = cs.error) },
+                            text = { Text(stringResource(R.string.group_action_eject), color = innerCs.error) },
                             onClick = {
                                 menuExpanded = false
                                 onEject()
@@ -835,7 +839,7 @@ internal fun GroupMemberCard(
                     }
                     if (canBan) {
                         ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.group_action_ban), color = cs.error) },
+                            text = { Text(stringResource(R.string.group_action_ban), color = innerCs.error) },
                             onClick = {
                                 menuExpanded = false
                                 onBan()
@@ -1016,7 +1020,6 @@ internal fun PostGroupNoticeDialogContent(
     val attachmentPermsErrorMsg = stringResource(R.string.group_notice_attachment_requires_copy_transfer)
     val schedulePastErrorMsg = stringResource(R.string.group_notice_schedule_must_be_future)
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
 
     LaunchedEffect(subject, body, selectedItemId, selectedItem?.name, persistedAttachmentName, autoPersistDrafts) {
         if (autoPersistDrafts) {
@@ -1129,6 +1132,7 @@ internal fun PostGroupNoticeDialogContent(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1192,7 +1196,7 @@ internal fun PostGroupNoticeDialogContent(
                                                 text = {
                                                     Text(
                                                         stringResource(R.string.group_notice_template_delete, tpl.name),
-                                                        color = cs.error,
+                                                        color = contentCs.error,
                                                     )
                                                 },
                                                 onClick = {
@@ -1328,14 +1332,14 @@ internal fun PostGroupNoticeDialogContent(
                     Text(
                         text = stringResource(R.string.group_notice_schedule_offline_hint),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
             Text(
                 text = stringResource(R.string.group_post_notice_attachment_label),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             AdaptiveContentActionRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -1348,7 +1352,7 @@ internal fun PostGroupNoticeDialogContent(
                             Icon(
                                 imageVector = sharePickerIconForAssetType(item.assetType),
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = contentCs.primary,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -1407,7 +1411,7 @@ internal fun PostGroupNoticeDialogContent(
                 Text(
                     text = stringResource(R.string.group_post_notice_no_items),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             if (validationError != null) {
@@ -1468,7 +1472,6 @@ internal fun InviteGroupMemberDialog(
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val inviteFailedMsg = stringResource(R.string.group_invite_failed)
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
 
     val candidates = remember(friends, nearby, gridSearch.people, searchQuery) {
         val map = LinkedHashMap<UUID, String>()
@@ -1539,6 +1542,7 @@ internal fun InviteGroupMemberDialog(
             ) { Text(stringResource(R.string.action_cancel)) }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1592,7 +1596,7 @@ internal fun InviteGroupMemberDialog(
                 Text(
                     text = stringResource(R.string.group_invite_role_label),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Box {
                     ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
@@ -1626,7 +1630,7 @@ internal fun InviteGroupMemberDialog(
                 Text(
                     text = stringResource(R.string.group_invite_candidates_empty),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 Column(
@@ -1639,8 +1643,8 @@ internal fun InviteGroupMemberDialog(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else null,
+                            containerColor = if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY) else contentCs.surfaceContainerLow,
+                            borderColor = if (isSelected) contentCs.primary else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

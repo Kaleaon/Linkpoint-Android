@@ -494,7 +494,6 @@ private fun ExperienceRowCard(
     onBlock: () -> Unit,
     onAllow: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val idStr = item.experienceId.toString()
     val inspectCd = stringResource(R.string.experiences_detail_open_row_cd, item.displayTitle)
@@ -507,6 +506,7 @@ private fun ExperienceRowCard(
             .fillMaxWidth()
             .testTag("experience_row_$idStr"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -532,7 +532,7 @@ private fun ExperienceRowCard(
                 Text(
                     text = stringResource(R.string.experiences_owner_label, item.displayOwner),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -540,7 +540,7 @@ private fun ExperienceRowCard(
                     Text(
                         text = item.displayDescription,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -575,7 +575,7 @@ private fun ExperienceRowCard(
                     ) {
                         Text(
                             text = stringResource(R.string.experiences_block),
-                            color = cs.error,
+                            color = contentCs.error,
                         )
                     }
                 } else {

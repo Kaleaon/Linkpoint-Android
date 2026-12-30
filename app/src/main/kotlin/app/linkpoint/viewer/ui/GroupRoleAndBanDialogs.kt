@@ -78,7 +78,6 @@ internal fun RoleEditorDialog(
     effectivePowers: Long,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val isCreate = existingRole == null
@@ -193,6 +192,7 @@ internal fun RoleEditorDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -269,7 +269,7 @@ internal fun RoleEditorDialog(
                         EDITABLE_GROUP_ABILITIES.size,
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("group_role_abilities_count"),
                 )
             }
@@ -277,7 +277,7 @@ internal fun RoleEditorDialog(
                 Text(
                     text = stringResource(R.string.group_role_owners_locked_hint),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             AdaptiveContentActionRow(
@@ -375,13 +375,13 @@ internal fun RoleEditorDialog(
                     val allEnabledInCategory = enabledInCategory == category.abilities.size
                     val isExpanded = hasActiveFilter || category.id.key in expandedCategoryKeys
                     val badgeColors = if (enabledInCategory > 0) {
-                        cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                        contentCs.opaqueContainerColors(ContainerTone.PRIMARY)
                     } else {
                         null
                     }
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.surfaceContainerLow,
+                        containerColor = contentCs.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("group_role_category_card_${category.id.key}"),
@@ -411,7 +411,7 @@ internal fun RoleEditorDialog(
                                             LinkpointIcons.Nav.ChevronDown
                                         },
                                         contentDescription = null,
-                                        tint = cs.onSurfaceVariant,
+                                        tint = contentCs.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Text(
@@ -425,7 +425,7 @@ internal fun RoleEditorDialog(
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.CARD,
                                         shape = LocalLinkpointLook.current.tileShape,
-                                        containerColor = badgeColors?.container ?: cs.surfaceContainerHigh,
+                                        containerColor = badgeColors?.container ?: contentCs.surfaceContainerHigh,
                                         useDefaultBorder = false,
                                         modifier = Modifier.testTag("group_role_category_count_${category.id.key}"),
                                     ) {
@@ -436,7 +436,7 @@ internal fun RoleEditorDialog(
                                                 category.abilities.size,
                                             ),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = badgeColors?.content ?: cs.onSurfaceVariant,
+                                            color = badgeColors?.content ?: contentCs.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                                         )
                                     }
@@ -505,7 +505,7 @@ internal fun RoleEditorDialog(
                 Text(
                     text = stringResource(R.string.group_role_abilities_no_matches),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .testTag("group_role_abilities_no_matches"),
@@ -550,12 +550,12 @@ internal fun DeleteRoleConfirmDialog(
     onDismiss: () -> Unit,
     isConnected: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
     var submitError by remember(role.roleId) { mutableStateOf<String?>(null) }
     ThemedDialog(
         title = stringResource(R.string.group_role_delete_confirm_title, role.name.ifBlank { "—" }),
         onDismissRequest = onDismiss,
         confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
             ThemedButton(
                 onClick = {
                     submitError = null
@@ -566,7 +566,7 @@ internal fun DeleteRoleConfirmDialog(
                         submitError = error
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = cs.error, contentColor = cs.onError),
+                colors = ButtonDefaults.buttonColors(containerColor = contentCs.error, contentColor = contentCs.onError),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_role_delete_confirm_button"),
@@ -613,14 +613,14 @@ internal fun BanConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedDialog(
         title = stringResource(R.string.group_ban_confirm_title, targetName),
         onDismissRequest = onDismiss,
         confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
             ThemedButton(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = cs.error, contentColor = cs.onError),
+                colors = ButtonDefaults.buttonColors(containerColor = contentCs.error, contentColor = contentCs.onError),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_ban_confirm_button"),
@@ -770,7 +770,6 @@ internal fun AssignMemberRolesDialog(
     onDismiss: () -> Unit,
     isConnected: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
     val canAssign = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_ASSIGN_MEMBER)
     val canRemove = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_REMOVE_MEMBER)
     val protectOwnerRole = ownerRoleId != Messages.NULL_UUID && (member.isOwner || member.agentId == selfId)
@@ -814,6 +813,7 @@ internal fun AssignMemberRolesDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -826,13 +826,13 @@ internal fun AssignMemberRolesDialog(
             Text(
                 text = stringResource(R.string.group_assign_roles_subtitle),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             if (roles.isEmpty()) {
                 Text(
                     text = stringResource(R.string.group_assign_roles_empty),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 roles.forEach { role ->

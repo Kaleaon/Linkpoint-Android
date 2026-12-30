@@ -662,6 +662,7 @@ fun WorldAoDrawer(
                     }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.world_world_ao_done)) }
                 },
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -741,7 +742,7 @@ fun WorldAoDrawer(
                                                 } else {
                                                     stringResource(R.string.world_ao_preview_anim_cd, item.name)
                                                 },
-                                                tint = if (isItemPreviewing) cs.primary else cs.onSurfaceVariant,
+                                                tint = if (isItemPreviewing) contentCs.primary else contentCs.onSurfaceVariant,
                                             )
                                         }
                                     },
@@ -913,7 +914,6 @@ internal fun AoImportResultDialog(
     missingAnimations: List<String>,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedDialog(
         title = stringResource(R.string.world_world_ao_import_result_title),
         onDismissRequest = onDismiss,
@@ -928,6 +928,7 @@ internal fun AoImportResultDialog(
             ) { Text(stringResource(R.string.world_world_ao_done)) }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -959,7 +960,7 @@ internal fun AoImportResultDialog(
                 Text(
                     text = stringResource(R.string.world_world_ao_import_none_matched, setName),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.error,
+                    color = contentCs.error,
                 )
             }
             if (missingAnimations.isNotEmpty()) {
@@ -970,7 +971,7 @@ internal fun AoImportResultDialog(
                         missingAnimations.size,
                     ),
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Column(
                     modifier =
@@ -983,14 +984,14 @@ internal fun AoImportResultDialog(
                         Text(
                             text = "• $missingName",
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                 }
                 Text(
                     text = stringResource(R.string.world_world_ao_import_missing_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }
@@ -1232,6 +1233,7 @@ private fun AoTransportBar(
             .fillMaxWidth()
             .testTag("ao_transport_bar"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1242,13 +1244,13 @@ private fun AoTransportBar(
             Icon(
                 imageVector = LinkpointIcons.Media.AudioEqualizer,
                 contentDescription = null,
-                tint = if (enabled && runtime.playingAssetId != null) cs.primary else cs.onSurfaceVariant,
+                tint = if (enabled && runtime.playingAssetId != null) contentCs.primary else contentCs.onSurfaceVariant,
             )
             Text(
                 text = transportLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -1382,6 +1384,7 @@ private fun AoSelectedSlotPane(
                         .fillMaxWidth()
                         .testTag("ao_anim_row_${anim.assetId}"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1405,7 +1408,7 @@ private fun AoSelectedSlotPane(
                             Icon(
                                 imageVector = if (isPlaying) LinkpointIcons.Media.PlayCircle else LinkpointIcons.Media.Play,
                                 contentDescription = null,
-                                tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
+                                tint = if (isPlaying) playingColors.content else contentCs.onSurfaceVariant,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -1425,7 +1428,7 @@ private fun AoSelectedSlotPane(
                                     Text(
                                         text = stringResource(R.string.world_ao_dance_status_previewing),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = cs.tertiary,
+                                        color = contentCs.tertiary,
                                     )
                                 }
                             }
@@ -1452,7 +1455,7 @@ private fun AoSelectedSlotPane(
                                     } else {
                                         stringResource(R.string.world_ao_preview_anim_cd, anim.name)
                                     },
-                                    tint = if (isPreviewing) cs.primary else cs.onSurfaceVariant,
+                                    tint = if (isPreviewing) contentCs.primary else contentCs.onSurfaceVariant,
                                 )
                             }
                             if (slotAnims.size > 1) {

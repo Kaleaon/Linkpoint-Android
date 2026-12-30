@@ -170,7 +170,6 @@ internal fun WorldChatCompactOverflowAction(
     onRoleplayToggleClick: () -> Unit,
     onOverflowOpenHaptic: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val resolvedTargetSize = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val historyPrevLabel = stringResource(R.string.social_chat_history_prev_cd)
     val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
@@ -203,6 +202,7 @@ internal fun WorldChatCompactOverflowAction(
             onDismissRequest = { compactOverflowExpanded = false },
             modifier = Modifier.testTag("world_chat_overflow_menu"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             if (showHistoryRecallTrigger) {
                 ThemedDropdownMenuItem(
                     text = { Text(historyPrevLabel) },
@@ -210,7 +210,7 @@ internal fun WorldChatCompactOverflowAction(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                     },
@@ -229,7 +229,7 @@ internal fun WorldChatCompactOverflowAction(
                     Icon(
                         imageVector = LinkpointIcons.Comms.EmojiGesture,
                         contentDescription = null,
-                        tint = if (emojiPickerOpen) cs.primary else cs.onSurfaceVariant,
+                        tint = if (emojiPickerOpen) contentCs.primary else contentCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 },
@@ -249,7 +249,7 @@ internal fun WorldChatCompactOverflowAction(
                         Icon(
                             imageVector = if (isListening) LinkpointIcons.Media.Stop else LinkpointIcons.Media.VoiceMic,
                             contentDescription = null,
-                            tint = if (isListening) cs.error else cs.onSurfaceVariant,
+                            tint = if (isListening) contentCs.error else contentCs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                     },
@@ -270,7 +270,7 @@ internal fun WorldChatCompactOverflowAction(
                     Icon(
                         imageVector = LinkpointIcons.System.Locale,
                         contentDescription = null,
-                        tint = if (replyTranslateEnabled) cs.primary else cs.onSurfaceVariant,
+                        tint = if (replyTranslateEnabled) contentCs.primary else contentCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 },
@@ -289,7 +289,7 @@ internal fun WorldChatCompactOverflowAction(
                     Icon(
                         imageVector = LinkpointIcons.System.EffectsSparkle,
                         contentDescription = null,
-                        tint = if (roleplayStripExpanded || roleplayOocActive) cs.primary else cs.onSurfaceVariant,
+                        tint = if (roleplayStripExpanded || roleplayOocActive) contentCs.primary else contentCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 },

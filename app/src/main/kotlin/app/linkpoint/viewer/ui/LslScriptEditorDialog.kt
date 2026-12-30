@@ -744,6 +744,7 @@ private fun LslScriptEditorDialogContent(
             }
         },
     ) {
+        val frostedCs = MaterialTheme.colorScheme
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
             val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val useTwoColumnLayout = shouldUseTwoColumnScriptEditorLayout(
@@ -763,7 +764,7 @@ private fun LslScriptEditorDialogContent(
                 Box(
                     modifier = paneModifier
                         .fillMaxWidth()
-                        .background(cs.surfaceContainerLowest),
+                        .background(frostedCs.surfaceContainerLowest),
                 ) {
                     val currentLoadError = loadError
                     when {
@@ -780,20 +781,20 @@ private fun LslScriptEditorDialogContent(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(cs.surfaceContainerHigh),
+                                        .background(frostedCs.surfaceContainerHigh),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.System.Locked,
                                         contentDescription = null,
-                                        tint = cs.onSurfaceVariant,
+                                        tint = frostedCs.onSurfaceVariant,
                                     )
                                 }
                                 Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
                                 Text(
                                     text = stringResource(R.string.world_lsl_script_editor_read_only_title),
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = cs.onSurface,
+                                    color = frostedCs.onSurface,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.linkpointHeading(),
                                 )
@@ -801,7 +802,7 @@ private fun LslScriptEditorDialogContent(
                                 Text(
                                     text = stringResource(R.string.world_lsl_script_editor_read_only_body),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                 )
                             }
@@ -830,20 +831,20 @@ private fun LslScriptEditorDialogContent(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(LocalLinkpointLook.current.badgeShape)
-                                        .background(cs.themedSubtleContainerTint(ContainerTone.ERROR)),
+                                        .background(frostedCs.themedSubtleContainerTint(ContainerTone.ERROR)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.Status.Warning,
                                         contentDescription = null,
-                                        tint = cs.error,
+                                        tint = frostedCs.error,
                                     )
                                 }
                                 Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
                                 Text(
                                     text = stringResource(R.string.world_lsl_script_editor_load_error_title),
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = cs.onSurface,
+                                    color = frostedCs.onSurface,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -856,7 +857,7 @@ private fun LslScriptEditorDialogContent(
                                         currentLoadError.trimEnd('.'),
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -918,7 +919,7 @@ private fun LslScriptEditorDialogContent(
                                         modifier = Modifier
                                             .width(1.dp)
                                             .fillMaxHeight()
-                                            .background(cs.outlineVariant.copy(alpha = 0.4f)),
+                                            .background(frostedCs.outlineVariant.copy(alpha = 0.4f)),
                                     )
                                     val lslSourceCd = stringResource(R.string.world_lsl_source_code_cd)
                                     val editorBringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -948,9 +949,9 @@ private fun LslScriptEditorDialogContent(
                                         interactionSource = editorInteractionSource,
                                         onTextLayout = { textLayoutResult = it },
                                         textStyle = editorCodeStyle.copy(
-                                            color = cs.onSurface,
+                                            color = frostedCs.onSurface,
                                         ),
-                                        cursorBrush = SolidColor(cs.primary),
+                                        cursorBrush = SolidColor(frostedCs.primary),
                                         visualTransformation = lslTransformation,
                                         modifier = Modifier
                                             .weight(1f)

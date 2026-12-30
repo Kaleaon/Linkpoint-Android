@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -342,6 +343,7 @@ internal fun InventoryTexturePickerDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedSearchTextField(
             value = query,
             onValueChange = { query = it },
@@ -419,7 +421,7 @@ internal fun InventoryTexturePickerDialog(
                     Text(
                         text = stringResource(R.string.social_texture_picker_empty),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                     if (texturesRootFolderId != null) {
                         ThemedButton(
@@ -452,7 +454,7 @@ internal fun InventoryTexturePickerDialog(
                         ThemedSurface(
                             onClick = { onSelectTexture(entry.assetId) },
                             shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.surfaceContainerLow,
+                            containerColor = contentCs.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 56.dp)
@@ -489,7 +491,7 @@ internal fun InventoryTexturePickerDialog(
                                         Text(
                                             text = entry.folderName,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -559,6 +561,7 @@ internal fun EditDisplayNameDialog(
         maxWidth = 460.dp,
         modifier = Modifier.testTag("profile_edit_display_name_dialog"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedTextField(
             value = input,
             onValueChange = {
@@ -584,7 +587,7 @@ internal fun EditDisplayNameDialog(
             Text(
                 text = stringResource(R.string.social_profile_display_name_cooldown_until, nextUpdateLabel),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.tertiary,
+                color = contentCs.tertiary,
                 modifier = Modifier.linkpointPoliteStatus(),
             )
         }
@@ -695,6 +698,7 @@ internal fun ProfileGroupInspectorDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -761,7 +765,7 @@ internal fun ProfileGroupInspectorDialog(
                                 feeLabel,
                             ),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
                     }

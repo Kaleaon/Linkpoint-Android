@@ -386,7 +386,6 @@ internal fun ParcelVenueQuickPrefsCard(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointDensity.current
     val venueState by host.parcelVenueProfileState.collectAsStateWithLifecycle()
     val savedProfile = venueState.savedProfile
@@ -406,6 +405,7 @@ internal fun ParcelVenueQuickPrefsCard(
             .fillMaxWidth()
             .testTag("quick_prefs_venue_profile_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -423,20 +423,20 @@ internal fun ParcelVenueQuickPrefsCard(
                     Icon(
                         imageVector = LinkpointIcons.World.LandmarkPin,
                         contentDescription = null,
-                        tint = if (savedProfile != null && !savedProfile.paused) cs.primary else cs.onSurfaceVariant,
+                        tint = if (savedProfile != null && !savedProfile.paused) contentCs.primary else contentCs.onSurfaceVariant,
                     )
                     Column {
                         Text(
                             text = stringResource(R.string.venue_profile_sheet_title),
                             style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = parcelLabel,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -445,7 +445,7 @@ internal fun ParcelVenueQuickPrefsCard(
                 Text(
                     text = statusText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (savedProfile != null && !savedProfile.paused) cs.primary else cs.onSurfaceVariant,
+                    color = if (savedProfile != null && !savedProfile.paused) contentCs.primary else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("quick_prefs_venue_profile_status"),
                 )
             }

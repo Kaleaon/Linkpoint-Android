@@ -591,6 +591,7 @@ internal fun NonWorldSplitHost(
                 glassAlpha = 0.82f,
                 refractionStrength = 0.95f,
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -599,7 +600,7 @@ internal fun NonWorldSplitHost(
                         StargateChevronTelemetryAccent(
                             activeIndex = if (sidePaneVisible) 2 else 0,
                             chevronCount = 3,
-                            accentColor = cs.primary,
+                            accentColor = contentCs.primary,
                             surfaceBackground = railBackground,
                             modifier = Modifier
                                 .width(32.dp)
@@ -623,7 +624,7 @@ internal fun NonWorldSplitHost(
                         tint = if (usePspXmbFrostedChrome) {
                             LocalContentColor.current
                         } else {
-                            stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: cs.onSurfaceVariant
+                            stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: contentCs.onSurfaceVariant
                         },
                     )
                 }
@@ -698,6 +699,7 @@ internal fun NonWorldSplitHost(
                 glassAlpha = 0.82f,
                 refractionStrength = 0.95f,
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -706,7 +708,7 @@ internal fun NonWorldSplitHost(
                         StargateChevronTelemetryAccent(
                             activeIndex = if (sidePaneVisible) 2 else 0,
                             chevronCount = 3,
-                            accentColor = cs.primary,
+                            accentColor = frostedCs.primary,
                             surfaceBackground = barBackground,
                             modifier = Modifier
                                 .width(32.dp)
@@ -730,7 +732,7 @@ internal fun NonWorldSplitHost(
                         tint = if (usePspXmbFrostedChrome) {
                             LocalContentColor.current
                         } else {
-                            stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: cs.onSurfaceVariant
+                            stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: frostedCs.onSurfaceVariant
                         },
                     )
                 }

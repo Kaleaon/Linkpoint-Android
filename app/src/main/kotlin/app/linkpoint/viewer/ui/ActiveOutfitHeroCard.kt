@@ -69,6 +69,7 @@ internal fun ActiveOutfitHeroCard(
             .testTag("outfits_active_hero_card"),
         accentBarColor = cs.primary,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -88,14 +89,14 @@ internal fun ActiveOutfitHeroCard(
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
-                            containerColor = cs.primaryContainer,
+                            containerColor = contentCs.primaryContainer,
                             modifier = Modifier.testTag("outfits_hero_active_badge"),
                         ) {
                             Text(
                                 text = stringResource(R.string.settings_outfits_hero_active_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = cs.onPrimaryContainer,
+                                color = contentCs.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -103,7 +104,7 @@ internal fun ActiveOutfitHeroCard(
                             text = activeOutfitTitle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("outfits_hero_title"),
@@ -120,13 +121,13 @@ internal fun ActiveOutfitHeroCard(
                                 totalCurrentlyWorn,
                             ),
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("outfits_hero_worn_count"),
                         )
                         Text(
                             text = pluralStringResource(R.plurals.settings_outfits_hero_hud_count, wornHudCount, wornHudCount),
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = if (wornHudCount > 0) cs.primary else cs.onSurfaceVariant,
+                            color = if (wornHudCount > 0) contentCs.primary else contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("outfits_hero_hud_count"),
                         )
                     }
@@ -258,7 +259,7 @@ internal fun ActiveOutfitHeroCard(
                 Text(
                     text = message.text,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (message.isError) cs.error else cs.primary,
+                    color = if (message.isError) contentCs.error else contentCs.primary,
                     modifier = Modifier
                         .then(
                             if (message.isError) {

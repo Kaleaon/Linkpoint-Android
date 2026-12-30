@@ -1085,6 +1085,7 @@ fun ScriptDebugConsoleSheet(
                 }
             },
         ) {
+            val contentCs = MaterialTheme.colorScheme
             ThemedTextField(
                 value = channelDraft,
                 onValueChange = { raw ->
@@ -1100,7 +1101,7 @@ fun ScriptDebugConsoleSheet(
                     Text(
                         text = stringResource(R.string.world_script_debug_channel_dialog_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 },
                 keyboardOptions = KeyboardOptions(
@@ -1163,6 +1164,7 @@ fun ScriptDebugConsoleSheet(
                 }
             },
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             ThemedTextField(
                 value = macroLabelDraft,
                 onValueChange = { macroLabelDraft = it },
@@ -1171,7 +1173,7 @@ fun ScriptDebugConsoleSheet(
                     Text(
                         text = stringResource(R.string.world_script_debug_macro_label_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = frostedCs.onSurfaceVariant,
                     )
                 },
                 accessibilityLabel = stringResource(R.string.world_script_debug_macro_label_hint),
@@ -1188,7 +1190,7 @@ fun ScriptDebugConsoleSheet(
                     Text(
                         text = stringResource(R.string.world_script_debug_macro_payload_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = frostedCs.onSurfaceVariant,
                     )
                 },
                 accessibilityLabel = stringResource(R.string.world_script_debug_macro_payload_hint),

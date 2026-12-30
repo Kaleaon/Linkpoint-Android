@@ -122,10 +122,11 @@ internal fun QuickPrefsEditModeContent(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 modifier = Modifier.testTag("quick_prefs_edit_pinned_count"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = pinnedControls.size.toString(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = contentCs.primary,
                 )
             }
         }
@@ -219,7 +220,6 @@ private fun QuickPrefsEditPinnedRow(
     onRename: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
@@ -227,6 +227,7 @@ private fun QuickPrefsEditPinnedRow(
             .fillMaxWidth()
             .testTag("quick_prefs_edit_pinned_row_${pinned.prefKey}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val stateTokens = rememberThemedControlStateTokens()
         AdaptiveContentActionRow(
             content = {
@@ -239,7 +240,7 @@ private fun QuickPrefsEditPinnedRow(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronUp,
                         contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
-                        tint = if (canMoveUp) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                        tint = if (canMoveUp) contentCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
                 ThemedIconButton(
@@ -251,7 +252,7 @@ private fun QuickPrefsEditPinnedRow(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronDown,
                         contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
-                        tint = if (canMoveDown) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                        tint = if (canMoveDown) contentCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
                 Column(
@@ -262,14 +263,14 @@ private fun QuickPrefsEditPinnedRow(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -284,7 +285,7 @@ private fun QuickPrefsEditPinnedRow(
                     Icon(
                         imageVector = LinkpointIcons.Action.Edit,
                         contentDescription = stringResource(R.string.world_quick_prefs_edit_rename_cd, title),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
                 ThemedIconButton(
@@ -295,7 +296,7 @@ private fun QuickPrefsEditPinnedRow(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_quick_prefs_edit_remove_cd, title),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             },
@@ -314,7 +315,6 @@ private fun QuickPrefsEditSectionRow(
     onMoveDown: () -> Unit,
     onToggleHidden: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
@@ -323,6 +323,7 @@ private fun QuickPrefsEditSectionRow(
             .alpha(if (isHidden) 0.55f else 1f)
             .testTag("quick_prefs_edit_section_row_$sectionId"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -337,7 +338,7 @@ private fun QuickPrefsEditSectionRow(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = stringResource(R.string.world_quick_prefs_edit_move_up_cd, title),
-                    tint = if (canMoveUp) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    tint = if (canMoveUp) contentCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             ThemedIconButton(
@@ -349,13 +350,13 @@ private fun QuickPrefsEditSectionRow(
                 Icon(
                     imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = stringResource(R.string.world_quick_prefs_edit_move_down_cd, title),
-                    tint = if (canMoveDown) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                    tint = if (canMoveDown) contentCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 )
             }
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = if (isHidden) cs.onSurfaceVariant else cs.onSurface,
+                color = if (isHidden) contentCs.onSurfaceVariant else contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -379,7 +380,7 @@ private fun QuickPrefsEditSectionRow(
                     } else {
                         stringResource(R.string.world_quick_prefs_edit_hide_section_cd, title)
                     },
-                    tint = if (isHidden) cs.onSurfaceVariant else cs.primary,
+                    tint = if (isHidden) contentCs.onSurfaceVariant else contentCs.primary,
                 )
             }
         }
@@ -569,7 +570,6 @@ internal fun QuickPrefsAddSettingSheet(
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
@@ -601,6 +601,7 @@ internal fun QuickPrefsAddSettingSheet(
         modifier = modifier.testTag("quick_prefs_add_setting_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
@@ -676,7 +677,7 @@ internal fun QuickPrefsAddSettingSheet(
                 Text(
                     text = stringResource(R.string.world_quick_prefs_catalog_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .padding(vertical = 12.dp)
                         .testTag("quick_prefs_catalog_empty"),
@@ -722,14 +723,14 @@ internal fun QuickPrefsAddSettingSheet(
                                 Text(
                                     text = title,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "$categoryLabel · $typeSummary",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

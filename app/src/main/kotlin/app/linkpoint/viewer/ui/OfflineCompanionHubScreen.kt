@@ -927,6 +927,7 @@ private fun OfflineChatLogsTab(
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
@@ -940,7 +941,7 @@ private fun OfflineChatLogsTab(
                                     text = if (rec.outgoing) youLabel else rec.senderName.ifBlank { "—" },
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (rec.outgoing) cs.primary else cs.onSurface,
+                                    color = if (rec.outgoing) contentCs.primary else contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
@@ -949,20 +950,20 @@ private fun OfflineChatLogsTab(
                                 Text(
                                     text = tsLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                             Text(
                                 text = rec.channelLabel.ifBlank { rec.channelKey },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.secondary,
+                                color = contentCs.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = rec.message,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             val resolvedPeer = remember(rec, cachedPeers, cachedContacts) {
                                 OfflineCompanionHubLogic.resolveImPeerForChatRecord(
@@ -1354,12 +1355,12 @@ private fun OfflineLandmarkCard(
     onConnectAndTeleport: () -> Unit,
     testTagPrefix: String,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("${testTagPrefix}_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1372,7 +1373,7 @@ private fun OfflineLandmarkCard(
                 Icon(
                     imageVector = if (item.isFavorite) LinkpointIcons.Action.Favorite else LinkpointIcons.Nav.History,
                     contentDescription = null,
-                    tint = if (item.isFavorite) cs.tertiary else cs.onSurfaceVariant,
+                    tint = if (item.isFavorite) contentCs.tertiary else contentCs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -1386,7 +1387,7 @@ private fun OfflineLandmarkCard(
                     Text(
                         text = item.coordinatesLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1822,7 +1823,6 @@ private fun OfflineOutfitCard(
     onOpenDressingRoom: () -> Unit,
     onWearOnNextLogin: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val displayTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
     val thumbnailBitmap by produceState<Bitmap?>(
         initialValue = null,
@@ -1848,6 +1848,7 @@ private fun OfflineOutfitCard(
             .testTag("offline_hub_outfit_card_${entry.folderId}"),
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed 4:3 outfit thumbnail header
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1857,7 +1858,7 @@ private fun OfflineOutfitCard(
                     .fillMaxWidth()
                     .aspectRatio(4f / 3f)
                     .clip(LocalLinkpointLook.current.cardShape)
-                    .background(cs.surfaceContainerHigh),
+                    .background(contentCs.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -1882,7 +1883,7 @@ private fun OfflineOutfitCard(
                         Icon(
                             imageVector = LinkpointIcons.Avatar.Outfit,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .size(28.dp)
                                 .testTag("offline_hub_outfit_fallback_icon_${entry.folderId}"),
@@ -1892,7 +1893,7 @@ private fun OfflineOutfitCard(
                 if (entry.isPinned) {
                     ThemedSurface(
                         shape = LocalLinkpointLook.current.badgeShape,
-                        containerColor = cs.primaryContainer,
+                        containerColor = contentCs.primaryContainer,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
@@ -1909,13 +1910,13 @@ private fun OfflineOutfitCard(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Pin,
                                 contentDescription = null,
-                                tint = cs.onPrimaryContainer,
+                                tint = contentCs.onPrimaryContainer,
                                 modifier = Modifier.size(12.dp),
                             )
                             Text(
                                 text = stringResource(R.string.offline_hub_outfits_pinned_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onPrimaryContainer,
+                                color = contentCs.onPrimaryContainer,
                             )
                         }
                     }
@@ -1946,7 +1947,7 @@ private fun OfflineOutfitCard(
                             count,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

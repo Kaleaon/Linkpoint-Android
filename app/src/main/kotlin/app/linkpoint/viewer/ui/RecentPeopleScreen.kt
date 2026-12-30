@@ -679,6 +679,7 @@ private fun RecentPersonRow(
             }
             .testTagForPersonId("recent_person_row", person.id),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -711,7 +712,7 @@ private fun RecentPersonRow(
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.titleMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -735,7 +736,7 @@ private fun RecentPersonRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -743,7 +744,7 @@ private fun RecentPersonRow(
                     Text(
                         text = encounterSubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTagForPersonId("recent_person_encounter", person.id),
@@ -1005,10 +1006,11 @@ private fun RecentPersonDetailPanel(
                         .fillMaxWidth()
                         .testTagForPersonId("recent_detail_encounter", person.id),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Text(
                         text = encounterSummary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
@@ -1070,7 +1072,6 @@ internal fun PeopleSearchResultRow(
     onOpenIm: () -> Unit,
     onOpenProfile: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val monogram = remember(person.fullName) { residentAvatarMonogram(person.fullName) }
@@ -1080,6 +1081,7 @@ internal fun PeopleSearchResultRow(
             .fillMaxWidth()
             .testTagForPersonId("grid_search_people_row", person.agentId),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1092,8 +1094,8 @@ internal fun PeopleSearchResultRow(
                 ThemedInitialsBadge(
                     text = monogram,
                     baseSize = 40.dp,
-                    containerColor = cs.primaryContainer,
-                    contentColor = cs.onPrimaryContainer,
+                    containerColor = contentCs.primaryContainer,
+                    contentColor = contentCs.onPrimaryContainer,
                     modifier = Modifier.testTagForPersonId("grid_search_people_avatar", person.agentId),
                     shape = look.badgeShape,
                     textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -1101,7 +1103,7 @@ internal fun PeopleSearchResultRow(
                         Icon(
                             imageVector = LinkpointIcons.Avatar.ResidentRound,
                             contentDescription = null,
-                            tint = cs.onPrimaryContainer,
+                            tint = contentCs.onPrimaryContainer,
                             modifier = Modifier.size(20.dp),
                         )
                     },
@@ -1114,7 +1116,7 @@ internal fun PeopleSearchResultRow(
                     Text(
                         text = statusLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (person.online) lp.ok else cs.onSurfaceVariant,
+                        color = if (person.online) lp.ok else contentCs.onSurfaceVariant,
                     )
                 }
                 when (relationship) {

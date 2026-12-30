@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -401,6 +402,7 @@ internal fun RadarScreenContent(
                 title = stringResource(R.string.social_people_remove_friend),
                 onDismissRequest = { confirmRemoveFriendId = null },
                 confirmButton = {
+                    val contentCs = MaterialTheme.colorScheme
                     ThemedButton(
                         enabled = isConnected,
                         onClick = {
@@ -411,7 +413,7 @@ internal fun RadarScreenContent(
                                 confirmRemoveFriendId = null
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = cs.error),
+                        colors = ButtonDefaults.buttonColors(containerColor = contentCs.error),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) { Text(stringResource(R.string.social_people_remove)) }
                 },
@@ -841,6 +843,7 @@ internal fun RadarScreenContent(
                                                 .testTag("radar_portrait_collapsed_bar"),
                                             containerColor = cs.surfaceContainer,
                                         ) {
+                                            val frostedCs = MaterialTheme.colorScheme
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -851,7 +854,7 @@ internal fun RadarScreenContent(
                                                 Text(
                                                     text = "$radarTitle · $collapsedNearestReadoutText",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = cs.onSurfaceVariant,
+                                                    color = frostedCs.onSurfaceVariant,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier

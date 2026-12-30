@@ -739,6 +739,7 @@ internal fun ChatComposerAssistStrip(
             .fillMaxWidth()
             .testTag("chat_composer_assist_strip"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -799,7 +800,7 @@ internal fun ChatComposerAssistStrip(
                 Text(
                     text = stringResource(R.string.social_chat_history_recalling),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -825,7 +826,7 @@ internal fun ChatComposerAssistStrip(
                             imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = stringResource(R.string.social_chat_history_prev_cd),
                             tint = if (controller.canRecallPrevious) {
-                                cs.onSurface
+                                contentCs.onSurface
                             } else {
                                 stateTokens.iconButtonDisabledContentColor
                             },
@@ -843,7 +844,7 @@ internal fun ChatComposerAssistStrip(
                             imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = stringResource(R.string.social_chat_history_next_cd),
                             tint = if (controller.canRecallNext) {
-                                cs.onSurface
+                                contentCs.onSurface
                             } else {
                                 stateTokens.iconButtonDisabledContentColor
                             },
