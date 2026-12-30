@@ -26,6 +26,10 @@ inputs:
     description: 'Whether to include tools/ci/export_sync_branches.py and tools/ci/import_build_manifest.py in the cache key digest'
     required: false
     default: 'false'
+  include-shard-timings:
+    description: 'Whether to include tools/ci/app_test_shard_timings.json in the cache key digest'
+    required: false
+    default: 'false'
   task-signature:
     description: 'Canonical Gradle task list and -P flags hashed into CONFIG_HASH so workflow task/flag changes invalidate stale config caches'
     required: false
@@ -67,10 +71,12 @@ runs:
         INPUT_KEY_SUFFIX: ${{ inputs.key-suffix }}
         INPUT_EXTRA_RESTORE_KEYS: ${{ inputs.extra-restore-keys }}
         INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS: ${{ inputs.include-import-build-scripts }}
+        INPUT_INCLUDE_SHARD_TIMINGS: ${{ inputs.include-shard-timings }}
         INPUT_TASK_SIGNATURE: ${{ inputs.task-signature }}
         INPUT_ENCRYPTION_KEY: ${{ inputs.encryption-key }}
         BASE_CONFIG_HASH: ${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/main/**', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'tools/ci/gradle-cache-retention.init.gradle.kts', 'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys', 'compose_stability.conf', 'app/google-services.json') }}
         IMPORT_BUILD_SCRIPTS_HASH: ${{ inputs.include-import-build-scripts == 'true' && hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') || '' }}
+        SHARD_TIMINGS_HASH: ${{ inputs.include-shard-timings == 'true' && hashFiles('tools/ci/app_test_shard_timings.json') || '' }}
       run: |
         set -euo pipefail
         if [ -z "${INPUT_SCOPE}" ]; then
@@ -91,6 +97,9 @@ runs:
         CONFIG_HASH="${BASE_CONFIG_HASH}"
         if [ "${INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS}" = "true" ]; then
           CONFIG_HASH="$(printf '%s\n%s\n' "${CONFIG_HASH}" "${IMPORT_BUILD_SCRIPTS_HASH}" | sha256sum | awk '{print $1}')"
+        fi
+        if [ "${INPUT_INCLUDE_SHARD_TIMINGS}" = "true" ]; then
+          CONFIG_HASH="$(printf '%s\n%s\n' "${CONFIG_HASH}" "${SHARD_TIMINGS_HASH}" | sha256sum | awk '{print $1}')"
         fi
         if [ -n "${INPUT_TASK_SIGNATURE}" ]; then
           TASK_SIGNATURE_HASH="$(printf '%s' "${INPUT_TASK_SIGNATURE}" | sha256sum | awk '{print $1}')"

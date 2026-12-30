@@ -968,6 +968,20 @@ class ThemedModalChromeContractTest {
         assertEquals(Color.Transparent, artDecoFooterChrome.backgroundColor)
         assertEquals(2.dp, artDecoFooterChrome.horizontalInsetOffset)
 
+        val cyberPalette = Palettes.byKey("cyber_ice")
+        val cyberpunkCs = buildLinkpointColorScheme(cyberPalette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(cyberPalette, LayoutPacks.CYBERPUNK)
+        val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkCs, cyberpunkExtra)
+        val cyberpunkFooterChrome = resolveThemedDialogFooterChrome(
+            tokens = cyberpunkLook.dialogFooterChrome,
+            colorScheme = cyberpunkCs,
+            chromeProfile = cyberpunkLook.chromeProfile,
+        )
+        assertTrue(cyberpunkFooterChrome.showDivider)
+        assertEquals(THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG, cyberpunkFooterChrome.dividerTestTag)
+        assertEquals(Color.Transparent, cyberpunkFooterChrome.backgroundColor)
+        assertEquals(2.dp, cyberpunkFooterChrome.horizontalInsetOffset)
+
         assertTrue(sheetTopShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
         assertTrue(sheetLeadingEdgeShapeFor(LayoutPacks.PRESS) is RoundedCornerShape)
     }

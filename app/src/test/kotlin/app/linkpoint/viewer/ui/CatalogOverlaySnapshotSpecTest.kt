@@ -34,4 +34,32 @@ class CatalogOverlaySnapshotSpecTest {
             }
         }
     }
+
+    @Test
+    fun primaryTierPolicyPromotesHighRiskArchetypesAndNonProductionShellsAndCoreUsesEightBuckets() {
+        val spec = CatalogOverlayVisualSnapshotSpec
+        val primaryIds = spec.PRIMARY_SNAPSHOT_SURFACE_IDS.toSet()
+        for (entry in OverlayRegistry.CONCRETE_ENTRIES) {
+            if (spec.isPrimaryTierOverlay(entry)) {
+                assertTrue(
+                    "Expected policy-promoted overlay '${entry.surfaceId}' " +
+                        "(archetype=${entry.archetype}, shellPolicy=${entry.shellPolicy}) in PRIMARY_SNAPSHOT_SURFACE_IDS",
+                    entry.surfaceId in primaryIds,
+                )
+            }
+        }
+        assertEquals(
+            listOf(
+                spec.BUCKET_PHONE_360DP,
+                spec.BUCKET_PHONE_360DP_LIGHT,
+                spec.BUCKET_TABLET_768DP,
+                spec.BUCKET_RTL_360DP,
+                spec.BUCKET_FONT_SCALE_1_5X,
+                spec.BUCKET_PHONE_320DP,
+                spec.BUCKET_FONT_SCALE_2_0X,
+                spec.BUCKET_LANDSCAPE_640X360DP,
+            ),
+            spec.CORE_CONCRETE_OVERLAY_BUCKETS,
+        )
+    }
 }

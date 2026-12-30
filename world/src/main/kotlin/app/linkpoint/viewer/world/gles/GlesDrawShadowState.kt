@@ -75,6 +75,18 @@ internal class GlesDrawShadowState {
     private var lastSubsurfaceColorG = 0f
     private var lastSubsurfaceColorB = 0f
 
+    private var transmissionParamsValid = false
+    private var lastTransmissionFactor = 0f
+    private var lastThicknessFactor = 0f
+    private var lastRefractAvailable = 0f
+
+    private var volumeAbsorptionValid = false
+    private var lastAbsorptionR = 0f
+    private var lastAbsorptionG = 0f
+    private var lastAbsorptionB = 0f
+
+    private var lastTransmissionMapParamsMask = -1
+
     private val khrXformValid = BooleanArray(KHR_SLOT_COUNT)
     private val khrOffsetU = FloatArray(KHR_SLOT_COUNT)
     private val khrOffsetV = FloatArray(KHR_SLOT_COUNT)
@@ -167,6 +179,9 @@ internal class GlesDrawShadowState {
         sheenParamsValid = false
         subsurfaceParamsValid = false
         subsurfaceColorValid = false
+        transmissionParamsValid = false
+        volumeAbsorptionValid = false
+        lastTransmissionMapParamsMask = -1
         khrXformValid.fill(false)
         khrRotValid.fill(false)
         emissiveValid = false
@@ -468,6 +483,71 @@ internal class GlesDrawShadowState {
         return true
     }
 
+    fun shouldUploadTransmissionParams(
+        loc: Int,
+        transmissionFactor: Float,
+        thicknessFactor: Float,
+        refractAvailable: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (transmissionParamsValid &&
+            lastTransmissionFactor == transmissionFactor &&
+            lastThicknessFactor == thicknessFactor &&
+            lastRefractAvailable == refractAvailable
+        ) {
+            return false
+        }
+        transmissionParamsValid = true
+        lastTransmissionFactor = transmissionFactor
+        lastThicknessFactor = thicknessFactor
+        lastRefractAvailable = refractAvailable
+        return true
+    }
+
+    fun shouldUploadVolumeAbsorption(
+        loc: Int,
+        r: Float,
+        g: Float,
+        b: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        if (volumeAbsorptionValid &&
+            lastAbsorptionR == r &&
+            lastAbsorptionG == g &&
+            lastAbsorptionB == b
+        ) {
+            return false
+        }
+        volumeAbsorptionValid = true
+        lastAbsorptionR = r
+        lastAbsorptionG = g
+        lastAbsorptionB = b
+        return true
+    }
+
+    fun shouldUploadTransmissionMapParams(
+        loc: Int,
+        hasMap: Boolean,
+        flipY: Boolean,
+        channelMask: Float,
+    ): Boolean {
+        if (loc < 0) return false
+        val channelBits =
+            when {
+                !hasMap || channelMask < 0.5f -> 0
+                channelMask < 1.5f -> 1
+                channelMask < 2.5f -> 2
+                else -> 3
+            }
+        val mask =
+            (if (hasMap) 1 else 0) or
+                (if (flipY) 2 else 0) or
+                (channelBits shl 2)
+        if (mask == lastTransmissionMapParamsMask) return false
+        lastTransmissionMapParamsMask = mask
+        return true
+    }
+
     fun shouldUploadKhrXform(
         slot: Int,
         loc: Int,
@@ -669,7 +749,9 @@ internal class GlesDrawShadowState {
         const val KHR_SLOT_EMISSIVE = 3
         const val KHR_SLOT_OCCLUSION = 4
         const val KHR_SLOT_SPECULAR = 5
-        const val KHR_SLOT_COUNT = 6
+        const val KHR_SLOT_TRANSMISSION = 6
+        const val KHR_SLOT_THICKNESS = 7
+        const val KHR_SLOT_COUNT = 8
     }
 }
 

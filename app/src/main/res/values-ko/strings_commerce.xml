@@ -524,6 +524,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">전체 (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">%1$d개 경유지로 구매 투어를 시작했습니다</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">구매 투어를 시작할 수 없습니다. 구매 항목에 유효한 상점 위치가 없습니다.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">위시리스트</string>
     <string name="commerce_wishlist_close_cd">쇼핑 위시리스트 닫기</string>
@@ -542,6 +543,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">데모 연결 해제</string>
     <string name="commerce_wishlist_empty_body">월드나 영역 검색에서 벤더를 고정해 데모를 비교하고 예정 지출을 확인하며 구매 투어를 시작하세요.</string>
     <string name="commerce_wishlist_empty_title">고정된 벤더가 아직 없습니다</string>
+    <string name="commerce_wishlist_item_removed_undo">위시리스트에서 %1$s 항목을 제거했습니다</string>
     <string name="commerce_wishlist_launch_buy_tour">구매 투어 시작 (%1$d)</string>
     <string name="commerce_wishlist_link_demo">데모 연결</string>
     <string name="commerce_wishlist_mark_purchased_body">\"%1$s\"을(를) 구매했습니다. 쇼핑 위시리스트에서 구매 완료로 표시할까요?</string>
@@ -555,6 +557,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">위시리스트에서 %1$s 제거</string>
     <string name="commerce_wishlist_teleport_cd">%1$s(으)로 텔레포트</string>
+    <string name="commerce_wishlist_teleport_unavailable">%1$s(으)로 텔레포트할 수 없습니다. 유효한 상점 위치가 없습니다.</string>
     <string name="commerce_wishlist_title">쇼핑 위시리스트</string>
     <string name="commerce_wishlist_today_spent">오늘: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -562,8 +565,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">휴지통으로 이동할 미착용 건너뛴 데모가 없습니다.</string>
     <string name="commerce_wishlist_trash_skipped">건너뛴 항목 삭제 (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">휴지통으로 이동 중…</string>
     <string name="commerce_wishlist_wear_demo">데모 착용</string>
     <string name="commerce_wishlist_wear_demo_started">데모 착용 중: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">착용 중…</string>
     <string name="enum_classified_category_employment">구인/취업</string>
     <string name="enum_classified_category_land_rental">토지 임대</string>
     <string name="enum_classified_category_new_products">신제품</string>
