@@ -16,6 +16,8 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.KotlinSoftwareOcclusionRasterizer
+import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -881,6 +883,139 @@ class BackgroundFramePrepWorkerCoalescingTest {
                 "ALWAYS_RENDER resident must keep all 3 attachments after background re-cull",
                 setOf(30L, 31L, 32L),
                 setOf(30L, 31L, 32L).filter { it in drawnIds }.toSet(),
+            )
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `hasFreshOrInFlight and consumeIfFresh treat occlusionEnabled change as cache miss`() {
+        val scene = buildSceneWithSelfMesh()
+        val worker = BackgroundFramePrepWorker("test-occlusion-cache-key")
+        val camPos = Vec3(128f, 120f, 25f)
+        val identityVp = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+        val enabledOcclusionConfig = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = identityVp,
+            backend = KotlinSoftwareOcclusionRasterizer,
+        )
+
+        try {
+            // Schedule with occlusion enabled -> cached snapshot has occlusionEnabled = true.
+            worker.schedule(
+                scene = scene,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(camPos),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                occlusionConfig = enabledOcclusionConfig,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+
+            assertTrue(
+                "Matching occlusionEnabled=true must be fresh",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    occlusionEnabled = true,
+                ),
+            )
+            assertFalse(
+                "Flipping occlusionEnabled to false must miss hasFreshOrInFlight",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    occlusionEnabled = false,
+                ),
+            )
+            assertNull(
+                "Flipping occlusionEnabled to false must miss consumeIfFresh",
+                worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    occlusionEnabled = false,
+                ),
+            )
+            assertNotNull(
+                "Matching occlusionEnabled=true must still consume the cached snapshot",
+                worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    occlusionEnabled = true,
+                ),
+            )
+
+            // Schedule with occlusion disabled -> cached snapshot has occlusionEnabled = false.
+            worker.schedule(
+                scene = scene,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(camPos),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                occlusionConfig = null,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+
+            assertFalse(
+                "Flipping occlusionEnabled from false to true must miss hasFreshOrInFlight",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    occlusionEnabled = true,
+                ),
+            )
+            assertNull(
+                "Flipping occlusionEnabled from false to true must miss consumeIfFresh",
+                worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    occlusionEnabled = true,
+                ),
+            )
+            assertNotNull(
+                "Matching occlusionEnabled=false must consume the cached snapshot",
+                worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    occlusionEnabled = false,
+                ),
             )
         } finally {
             worker.shutdown()

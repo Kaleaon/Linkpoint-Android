@@ -61,6 +61,7 @@ class BackgroundFramePrepWorker(
         val alwaysShowFriends: Boolean = false,
         val retainMouselookSelfForReflections: Boolean = false,
         val avatarOverridesVersion: Long = 0L,
+        val occlusionEnabled: Boolean = false,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -92,6 +93,7 @@ class BackgroundFramePrepWorker(
             alwaysShowFriends: Boolean = false,
             retainMouselookSelfForReflections: Boolean = false,
             avatarOverridesVersion: Long = 0L,
+            occlusionEnabled: Boolean = false,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -120,6 +122,7 @@ class BackgroundFramePrepWorker(
             cachedAlwaysShowFriends = this.alwaysShowFriends,
             cachedRetainMouselookSelfForReflections = this.retainMouselookSelfForReflections,
             cachedAvatarOverridesVersion = this.avatarOverridesVersion,
+            cachedOcclusionEnabled = this.occlusionEnabled,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -149,6 +152,7 @@ class BackgroundFramePrepWorker(
             alwaysShowFriends = alwaysShowFriends,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             avatarOverridesVersion = avatarOverridesVersion,
+            occlusionEnabled = occlusionEnabled,
         )
     }
 
@@ -180,6 +184,7 @@ class BackgroundFramePrepWorker(
         val alwaysShowFriends: Boolean = false,
         val retainMouselookSelfForReflections: Boolean = false,
         val avatarOverridesVersion: Long = 0L,
+        val occlusionEnabled: Boolean = false,
     ) {
         fun matches(
             sceneVersion: Long,
@@ -209,6 +214,7 @@ class BackgroundFramePrepWorker(
             alwaysShowFriends: Boolean = false,
             retainMouselookSelfForReflections: Boolean = false,
             avatarOverridesVersion: Long = 0L,
+            occlusionEnabled: Boolean = false,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -237,6 +243,7 @@ class BackgroundFramePrepWorker(
             cachedAlwaysShowFriends = this.alwaysShowFriends,
             cachedRetainMouselookSelfForReflections = this.retainMouselookSelfForReflections,
             cachedAvatarOverridesVersion = this.avatarOverridesVersion,
+            cachedOcclusionEnabled = this.occlusionEnabled,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -266,6 +273,7 @@ class BackgroundFramePrepWorker(
             alwaysShowFriends = alwaysShowFriends,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             avatarOverridesVersion = avatarOverridesVersion,
+            occlusionEnabled = occlusionEnabled,
         )
     }
 
@@ -366,6 +374,7 @@ class BackgroundFramePrepWorker(
         alwaysShowFriends: Boolean = false,
         retainMouselookSelfForReflections: Boolean = false,
         avatarOverridesVersion: Long = 0L,
+        occlusionEnabled: Boolean = false,
     ): Boolean {
         if (closed) return false
         val targetKey: CullingKey? =
@@ -401,6 +410,7 @@ class BackgroundFramePrepWorker(
                 alwaysShowFriends = alwaysShowFriends,
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                 avatarOverridesVersion = avatarOverridesVersion,
+                occlusionEnabled = occlusionEnabled,
             )
         }
         val snap = latest ?: return false
@@ -433,6 +443,7 @@ class BackgroundFramePrepWorker(
             alwaysShowFriends = alwaysShowFriends,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             avatarOverridesVersion = avatarOverridesVersion,
+            occlusionEnabled = occlusionEnabled,
         )
     }
 
@@ -506,6 +517,7 @@ class BackgroundFramePrepWorker(
                 alwaysShowFriends = alwaysShowFriends,
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                 avatarOverridesVersion = avatarOverridesVersion,
+                occlusionEnabled = occlusionConfig?.enabled == true,
             )
         ) {
             return
@@ -648,6 +660,7 @@ class BackgroundFramePrepWorker(
                     alwaysShowFriends = alwaysShowFriends,
                     retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                     avatarOverridesVersion = avatarOverridesVersion,
+                    occlusionEnabled = occlusionConfigCopy?.enabled == true,
                 ),
                 scene = scene,
                 culler = culler,
@@ -768,6 +781,7 @@ class BackgroundFramePrepWorker(
                     alwaysShowFriends = key.alwaysShowFriends,
                     retainMouselookSelfForReflections = key.retainMouselookSelfForReflections,
                     avatarOverridesVersion = key.avatarOverridesVersion,
+                    occlusionEnabled = key.occlusionEnabled,
                 )
             synchronized(cullLock) {
                 if (!closed && generation == cullGeneration) {
@@ -823,6 +837,7 @@ class BackgroundFramePrepWorker(
         alwaysShowFriends: Boolean = false,
         retainMouselookSelfForReflections: Boolean = false,
         avatarOverridesVersion: Long = 0L,
+        occlusionEnabled: Boolean = false,
     ): SceneCullingResult? {
         val snap = latest ?: return null
         if (!snap.matches(
@@ -853,6 +868,7 @@ class BackgroundFramePrepWorker(
                 alwaysShowFriends = alwaysShowFriends,
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                 avatarOverridesVersion = avatarOverridesVersion,
+                occlusionEnabled = occlusionEnabled,
             )
         ) {
             return null
@@ -1092,6 +1108,7 @@ class BackgroundFramePrepWorker(
             cachedAlwaysShowFriends: Boolean = false,
             cachedRetainMouselookSelfForReflections: Boolean = false,
             cachedAvatarOverridesVersion: Long = 0L,
+            cachedOcclusionEnabled: Boolean = false,
             sceneVersion: Long,
             camPos: Vec3,
             drawDistanceMeters: Float,
@@ -1121,6 +1138,7 @@ class BackgroundFramePrepWorker(
             alwaysShowFriends: Boolean = false,
             retainMouselookSelfForReflections: Boolean = false,
             avatarOverridesVersion: Long = 0L,
+            occlusionEnabled: Boolean = false,
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
             if (cachedBlacklistVersion != blacklistVersion) return false
@@ -1130,6 +1148,7 @@ class BackgroundFramePrepWorker(
             if (cachedAlwaysShowFriends != alwaysShowFriends) return false
             if (cachedRetainMouselookSelfForReflections != retainMouselookSelfForReflections) return false
             if (cachedAvatarOverridesVersion != avatarOverridesVersion) return false
+            if (cachedOcclusionEnabled != occlusionEnabled) return false
             if (cachedMeshDecodeVersion != meshDecodeVersion) return false
             if (cachedJellyDollStateVersion != jellyDollStateVersion) return false
             if (cachedCullWorldAnimeshByScreenSize != cullWorldAnimeshByScreenSize) return false

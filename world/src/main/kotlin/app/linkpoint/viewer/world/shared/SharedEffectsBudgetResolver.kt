@@ -37,6 +37,9 @@ data class ResolvedEffectsBudget(
     val maxVisibleScriptErrorBadges: Int = WorldLabelProjector.MAX_VISIBLE_SCRIPT_ERROR_BADGES,
     val maxWorldLabelDistanceMeters: Float = WorldLabelProjector.MAX_DISTANCE_METERS,
     val worldLabelPositionThresholdPx: Float = WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX,
+    val textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+    val hudTextureAnimStepDivisor: Int = SharedTextureAnimPolicy.HUD_FULL_STEP_DIVISOR,
+    val maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
 )
 
 /**
@@ -324,6 +327,26 @@ object SharedEffectsBudgetResolver {
         val worldLabelPositionThresholdPx =
             WorldLabelProjector.POSITION_CHANGE_THRESHOLD_PX * worldLabelTierThresholdScale * worldLabelLoadThresholdScale
 
+        val textureAnimStepDivisor = SharedTextureAnimPolicy.resolveWorldStepDivisor(
+            tier = governorBudget.tier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalPressure = thermalPressure,
+            deviceTier = deviceTier,
+        )
+        val hudTextureAnimStepDivisor = SharedTextureAnimPolicy.resolveHudStepDivisor(
+            tier = governorBudget.tier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalPressure = thermalPressure,
+            deviceTier = deviceTier,
+        )
+        val maxTextureAnimDistanceMeters = SharedTextureAnimPolicy.resolveMaxDistanceMeters(
+            effectiveDrawDistanceMeters = effectiveDrawDistance,
+            tier = governorBudget.tier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalPressure = thermalPressure,
+            deviceTier = deviceTier,
+        )
+
         return ResolvedEffectsBudget(
             maxFilamentLocalLights = maxFilamentLocalLights,
             maxGlesLocalLights = maxGlesLocalLights,
@@ -345,6 +368,9 @@ object SharedEffectsBudgetResolver {
             maxVisibleScriptErrorBadges = maxVisibleScriptErrorBadges,
             maxWorldLabelDistanceMeters = maxWorldLabelDistanceMeters,
             worldLabelPositionThresholdPx = worldLabelPositionThresholdPx,
+            textureAnimStepDivisor = textureAnimStepDivisor,
+            hudTextureAnimStepDivisor = hudTextureAnimStepDivisor,
+            maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
         )
     }
 }

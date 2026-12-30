@@ -278,7 +278,15 @@ class SingletonTeardownGuardrailTest {
             "app" in discoveredModules,
         )
         assertTrue(
-            "Expected :viewer-ui-state to be discovered among robolectric.properties modules: $discoveredModules",
+            "Expected :viewer-host to be discovered among robolectric.properties modules: $discoveredModules",
+            "viewer-host" in discoveredModules,
+        )
+        assertTrue(
+            "Expected :feature-settings to be discovered among robolectric.properties modules: $discoveredModules",
+            "feature-settings" in discoveredModules,
+        )
+        assertFalse(
+            "Pure-JVM :viewer-ui-state should not declare robolectric.properties: $discoveredModules",
             "viewer-ui-state" in discoveredModules,
         )
     }

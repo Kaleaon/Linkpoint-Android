@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
@@ -11,6 +12,7 @@ import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.core.tools.RlvaCameraTextureOverride
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.MaterialInstance
@@ -313,11 +315,16 @@ class TerrainRenderer(
     private val pbrState = TerrainPbrLayerState()
     private var currentDeviceTier: DeviceTier = deviceTier
     private var pbrArrayDimension: Int = resolveTerrainPbrArrayDimension(deviceTier, maxTextureDimension)
+    private val pbrArrayFormatProfile: TerrainPbrArrayFormatProfile = probeTerrainPbrArrayFormatProfile(engine)
+    private val pbrStagingPool: NativeBufferPool = createTerrainPbrStagingPool(deviceTier)
     private val sliceCache = TerrainPbrSliceCache(
         dim = pbrArrayDimension,
         maxEntries = resolveTerrainPbrSliceCacheMaxEntries(deviceTier),
+        blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+        stagingPool = pbrStagingPool,
     )
     private val uploadedSliceIds = HashSet<UUID>(16)
+    private val uploadedPreparedKeys = HashSet<PreparedTerrainSliceKey>(16)
     private var lastTextureCapabilityUrl: String? = null
     internal val secondaryTrimCooldown: TerrainSecondaryTrimCooldown = TerrainSecondaryTrimCooldown()
     private var lastDetailUpdateNanos: Long = 0L
@@ -574,7 +581,8 @@ class TerrainRenderer(
                 supportsSrgb8A8Mipmaps = textures.supportsSrgb8A8Mipmaps,
                 supportsRgba8Mipmaps = textures.supportsRgba8Mipmaps,
             ),
-            stagingPool = createTerrainPbrStagingPool(deviceTier),
+            stagingPool = pbrStagingPool,
+            formatProfile = pbrArrayFormatProfile,
             createTexture = { dim, mipPlan ->
                 createArrayTexture(dim, mipPlan, Texture.InternalFormat.RGBA8)
             },
@@ -585,6 +593,15 @@ class TerrainRenderer(
                     Texture.InternalFormat.RGBA8
                 }
                 createArrayTexture(dim, mipPlan, format)
+            },
+            createCompressedTexture = { dim, levels, pixelFormat, srgb, srgbHardwareDecode ->
+                val colorSpace = if (srgb) TextureColorSpace.SRGB else TextureColorSpace.LINEAR
+                val internalFormat = GpuTextures.filamentInternalFormat(
+                    format = pixelFormat,
+                    colorSpace = colorSpace,
+                    isSrgbSupported = { srgbHardwareDecode },
+                )
+                createCompressedArrayTexture(dim, levels, internalFormat)
             },
             bindTexture = { paramName, tex ->
                 instance.setParameter(paramName, tex, materials.sampler)
@@ -606,6 +623,31 @@ class TerrainRenderer(
                     callback,
                 )
             },
+            uploadCompressedSlice = { tex, layer, level, width, height, buf, pixelFormat, srgb, srgbHardwareDecode, sizeInBytes, executor, callback ->
+                val colorSpace = if (srgb) TextureColorSpace.SRGB else TextureColorSpace.LINEAR
+                val compressedType = requireNotNull(
+                    GpuTextures.filamentCompressedType(
+                        format = pixelFormat,
+                        colorSpace = colorSpace,
+                        isSrgbSupported = { srgbHardwareDecode },
+                    ),
+                ) { "Missing Filament CompressedType for $pixelFormat ($colorSpace)" }
+                tex.uploadCompressedImage(
+                    engine = engine,
+                    level = level,
+                    xOffset = 0,
+                    yOffset = 0,
+                    zOffset = layer,
+                    width = width,
+                    height = height,
+                    depth = 1,
+                    buffer = buf,
+                    compressedType = compressedType,
+                    compressedSizeInBytes = sizeInBytes,
+                    callbackExecutor = executor,
+                    callback = callback,
+                )
+            },
             generateMipmaps = { tex -> tex.generateMipmaps(engine) },
             destroyTexture = { tex ->
                 if (textureDestroyer != null) textureDestroyer.destroyImmediately(tex) else engine.destroyTexture(tex)
@@ -621,7 +663,7 @@ class TerrainRenderer(
     private fun applyCachedUniformsToLitInstance(target: MaterialInstance) {
         replayTerrainLitUniforms(
             pbrState = pbrState,
-            supportsSrgb8A8 = textures.supportsSrgb8A8,
+            supportsSrgb8A8 = pbrArrayFormatProfile.srgbHardwareDecode,
             compositionTexture = composition,
             defaultCompositionTexture = materials.white,
             detailArray = pbrArrayUploader.detailArrayTex,
@@ -707,6 +749,20 @@ class TerrainRenderer(
         .sampler(Texture.Sampler.SAMPLER_2D_ARRAY)
         .format(format)
         .usage(Texture.Usage.DEFAULT or mipPlan.usage)
+        .build(engine)
+
+    private fun createCompressedArrayTexture(
+        dim: Int,
+        levels: Int,
+        format: Texture.InternalFormat,
+    ): Texture = Texture.Builder()
+        .width(dim)
+        .height(dim)
+        .depth(4)
+        .levels(levels)
+        .sampler(Texture.Sampler.SAMPLER_2D_ARRAY)
+        .format(format)
+        .usage(Texture.Usage.DEFAULT)
         .build(engine)
 
     private fun createSolidLayerArrayTexture(
@@ -949,10 +1005,14 @@ class TerrainRenderer(
         }
         if (info == null) return
         val allowSecondaryMaps = !secondaryTrimCooldown.isSuppressed(nowNanos)
-        val expectedSliceBytes = pbrArrayDimension * pbrArrayDimension * 4
+        val srgbFormat = pbrArrayFormatProfile.srgbFormat
+        val normalFormat = pbrArrayFormatProfile.normalFormat
+        val mrFormat = pbrArrayFormatProfile.mrFormat
+        val srgbHardwareDecode = pbrArrayFormatProfile.srgbHardwareDecode
         uploadedSliceIds.clear()
+        uploadedPreparedKeys.clear()
         try {
-            reconcileTerrainPbrLayers(
+            reconcileTerrainPbrLayers<TerrainPreparedSlice>(
                 info = info,
                 state = pbrState,
                 pbrEnabled = pbrEnabled,
@@ -961,42 +1021,77 @@ class TerrainRenderer(
                 requestMaterial = { id -> val _ = materialFetcher?.request(id) },
                 peekMaterial = { id -> materialFetcher?.peek(id) },
                 resolveDetailSlice = { id ->
-                    sliceCache.requestOrGet(id, textureFetcher)
-                        ?.takeIf { it.size == expectedSliceBytes }
-                        ?.also { uploadedSliceIds += id }
+                    sliceCache.requestOrGetPrepared(id, srgbFormat, TextureUsage.SRGB_COLOR, textureFetcher)
+                        ?.also { prepared ->
+                            if (prepared is TerrainPreparedSlice.Compressed) {
+                                val _ = uploadedPreparedKeys.add(
+                                    PreparedTerrainSliceKey(id, null, srgbFormat, TextureUsage.SRGB_COLOR),
+                                )
+                            } else {
+                                val _ = uploadedSliceIds.add(id)
+                            }
+                        }
                 },
                 resolveNormalSlice = { id ->
-                    sliceCache.requestOrGet(id, textureFetcher)
-                        ?.takeIf { it.size == expectedSliceBytes }
-                        ?.also { uploadedSliceIds += id }
+                    sliceCache.requestOrGetPrepared(id, normalFormat, TextureUsage.LINEAR_DATA, textureFetcher)
+                        ?.also { prepared ->
+                            if (prepared is TerrainPreparedSlice.Compressed) {
+                                val _ = uploadedPreparedKeys.add(
+                                    PreparedTerrainSliceKey(id, null, normalFormat, TextureUsage.LINEAR_DATA),
+                                )
+                            } else {
+                                val _ = uploadedSliceIds.add(id)
+                            }
+                        }
                 },
                 resolveMrSlice = { id ->
-                    sliceCache.requestOrGet(id, textureFetcher)
-                        ?.takeIf { it.size == expectedSliceBytes }
-                        ?.also { uploadedSliceIds += id }
+                    sliceCache.requestOrGetPrepared(id, mrFormat, TextureUsage.LINEAR_DATA, textureFetcher)
+                        ?.also { prepared ->
+                            if (prepared is TerrainPreparedSlice.Compressed) {
+                                val _ = uploadedPreparedKeys.add(
+                                    PreparedTerrainSliceKey(id, null, mrFormat, TextureUsage.LINEAR_DATA),
+                                )
+                            } else {
+                                val _ = uploadedSliceIds.add(id)
+                            }
+                        }
                 },
-                resolveOcclusionSlice = { id ->
-                    sliceCache.requestOrGet(id, textureFetcher)
-                        ?.takeIf { it.size == expectedSliceBytes }
-                        ?.also { uploadedSliceIds += id }
+                resolveCompositedOcclusionSlice = { _, mrId, occId ->
+                    sliceCache.requestOrGetCompositedMr(mrId, occId, mrFormat, textureFetcher)
+                        ?.also { prepared ->
+                            if (prepared is TerrainPreparedSlice.Compressed) {
+                                val _ = uploadedPreparedKeys.add(
+                                    PreparedTerrainSliceKey(mrId, occId, mrFormat, TextureUsage.LINEAR_DATA),
+                                )
+                            } else {
+                                val _ = uploadedSliceIds.add(occId)
+                            }
+                        }
                 },
                 resolveEmissiveSlice = { id ->
-                    sliceCache.requestOrGet(id, textureFetcher)
-                        ?.takeIf { it.size == expectedSliceBytes }
-                        ?.also { uploadedSliceIds += id }
+                    sliceCache.requestOrGetPrepared(id, srgbFormat, TextureUsage.SRGB_COLOR, textureFetcher)
+                        ?.also { prepared ->
+                            if (prepared is TerrainPreparedSlice.Compressed) {
+                                val _ = uploadedPreparedKeys.add(
+                                    PreparedTerrainSliceKey(id, null, srgbFormat, TextureUsage.SRGB_COLOR),
+                                )
+                            } else {
+                                val _ = uploadedSliceIds.add(id)
+                            }
+                        }
                 },
-                uploadDetailSlice = { slot, rgba -> pbrArrayUploader.uploadDetailSlice(slot, rgba) },
-                uploadNormalSlice = { slot, rgba -> pbrArrayUploader.uploadNormalSlice(slot, rgba) },
-                uploadMrSlice = { slot, rgba -> pbrArrayUploader.uploadMrSlice(slot, rgba) },
-                uploadOcclusionSlice = { slot, rgba -> pbrArrayUploader.uploadOcclusionSlice(slot, rgba) },
-                uploadEmissiveSlice = { slot, rgba -> pbrArrayUploader.uploadEmissiveSlice(slot, rgba) },
+                uploadDetailSlice = { slot, prepared -> pbrArrayUploader.uploadDetailPreparedSlice(slot, prepared) },
+                uploadNormalSlice = { slot, prepared -> pbrArrayUploader.uploadNormalPreparedSlice(slot, prepared) },
+                uploadMrSlice = { slot, prepared -> pbrArrayUploader.uploadMrPreparedSlice(slot, prepared) },
+                uploadOcclusionSlice = { slot, prepared -> pbrArrayUploader.uploadOcclusionPreparedSlice(slot, prepared) },
+                uploadEmissiveSlice = { slot, prepared -> pbrArrayUploader.uploadEmissivePreparedSlice(slot, prepared) },
                 updateDetailUse = { applied ->
                     instance.setParameter(
                         "uDetailUse",
-                        resolveTerrainSrgbUseFlag(applied[0], textures.supportsSrgb8A8),
-                        resolveTerrainSrgbUseFlag(applied[1], textures.supportsSrgb8A8),
-                        resolveTerrainSrgbUseFlag(applied[2], textures.supportsSrgb8A8),
-                        resolveTerrainSrgbUseFlag(applied[3], textures.supportsSrgb8A8),
+                        resolveTerrainSrgbUseFlag(applied[0], srgbHardwareDecode),
+                        resolveTerrainSrgbUseFlag(applied[1], srgbHardwareDecode),
+                        resolveTerrainSrgbUseFlag(applied[2], srgbHardwareDecode),
+                        resolveTerrainSrgbUseFlag(applied[3], srgbHardwareDecode),
                     )
                 },
                 updateNormalUse = { applied ->
@@ -1020,10 +1115,10 @@ class TerrainRenderer(
                 updateEmissiveUse = { applied ->
                     instance.setParameter(
                         "uEmissiveUse",
-                        resolveTerrainSrgbUseFlag(applied[0], textures.supportsSrgb8A8),
-                        resolveTerrainSrgbUseFlag(applied[1], textures.supportsSrgb8A8),
-                        resolveTerrainSrgbUseFlag(applied[2], textures.supportsSrgb8A8),
-                        resolveTerrainSrgbUseFlag(applied[3], textures.supportsSrgb8A8),
+                        resolveTerrainSrgbUseFlag(applied[0], srgbHardwareDecode),
+                        resolveTerrainSrgbUseFlag(applied[1], srgbHardwareDecode),
+                        resolveTerrainSrgbUseFlag(applied[2], srgbHardwareDecode),
+                        resolveTerrainSrgbUseFlag(applied[3], srgbHardwareDecode),
                     )
                 },
                 updateFallbackColor = { slot, r, g, b -> instance.setParameter("uFallback$slot", r, g, b) },
@@ -1064,8 +1159,10 @@ class TerrainRenderer(
                 hasOcclusionCompanionSlice = { slot -> pbrArrayUploader.hasOccAlphaSlice(slot) },
             )
             sliceCache.evictAll(uploadedSliceIds)
+            sliceCache.evictPrepared(uploadedPreparedKeys)
         } finally {
             uploadedSliceIds.clear()
+            uploadedPreparedKeys.clear()
         }
         val aliveInstance = safeMaterialNativeObject(instance) != 0L
         releaseUnusedSecondaryTerrainPbrArrays(
