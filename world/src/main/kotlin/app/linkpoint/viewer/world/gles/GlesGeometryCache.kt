@@ -9,6 +9,70 @@ import app.linkpoint.viewer.world.shared.PackedGlesMeshFace
 import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicLong
+
+/** Low-level OpenGL ES geometry buffer/VAO calls, injectable for pure-JVM upload failure testing. */
+internal interface GlesGeometryGlOps {
+    fun glGenBuffer(): Int
+    fun glDeleteBuffer(bufferId: Int)
+    fun glBindBuffer(target: Int, buffer: Int)
+    fun glBufferData(target: Int, size: Int, data: ByteBuffer?, usage: Int)
+    fun glBufferSubData(target: Int, offset: Int, size: Int, data: ByteBuffer)
+    fun glGenVertexArray(): Int
+    fun glDeleteVertexArray(vaoId: Int)
+    fun glBindVertexArray(vao: Int)
+    fun glEnableVertexAttribArray(index: Int)
+    fun glVertexAttribPointer(index: Int, size: Int, type: Int, normalized: Boolean, stride: Int, offset: Int)
+    fun glGetError(): Int
+}
+
+internal object DefaultGlesGeometryGlOps : GlesGeometryGlOps {
+    override fun glGenBuffer(): Int {
+        val ids = IntArray(1)
+        GLES20.glGenBuffers(1, ids, 0)
+        return ids[0]
+    }
+
+    override fun glDeleteBuffer(bufferId: Int) {
+        GLES20.glDeleteBuffers(1, intArrayOf(bufferId), 0)
+    }
+
+    override fun glBindBuffer(target: Int, buffer: Int) {
+        GLES20.glBindBuffer(target, buffer)
+    }
+
+    override fun glBufferData(target: Int, size: Int, data: ByteBuffer?, usage: Int) {
+        GLES20.glBufferData(target, size, data, usage)
+    }
+
+    override fun glBufferSubData(target: Int, offset: Int, size: Int, data: ByteBuffer) {
+        GLES20.glBufferSubData(target, offset, size, data)
+    }
+
+    override fun glGenVertexArray(): Int {
+        val vaos = IntArray(1)
+        GLES30.glGenVertexArrays(1, vaos, 0)
+        return vaos[0]
+    }
+
+    override fun glDeleteVertexArray(vaoId: Int) {
+        GLES30.glDeleteVertexArrays(1, intArrayOf(vaoId), 0)
+    }
+
+    override fun glBindVertexArray(vao: Int) {
+        GLES30.glBindVertexArray(vao)
+    }
+
+    override fun glEnableVertexAttribArray(index: Int) {
+        GLES20.glEnableVertexAttribArray(index)
+    }
+
+    override fun glVertexAttribPointer(index: Int, size: Int, type: Int, normalized: Boolean, stride: Int, offset: Int) {
+        GLES20.glVertexAttribPointer(index, size, type, normalized, stride, offset)
+    }
+
+    override fun glGetError(): Int = GLES20.glGetError()
+}
 
 /**
  * GPU VBO + IBO buffers for one mesh face in the OpenGL ES renderer.
@@ -36,56 +100,77 @@ class GlesMeshBuffer(
     internal var wireframeIndexCount: Int = 0
         private set
 
+    internal fun wireframeGpuBytes(): Long {
+        val indexStride = if (indexType == GLES20.GL_UNSIGNED_INT) 4L else 2L
+        return wireframeIndexCount.toLong().coerceAtLeast(0L) * indexStride
+    }
+
     fun estimatedGpuBytes(): Long {
         val vertexStride = if (isRigged) GlesGeometryBuilder.RIGGED_STRIDE.toLong() else GlesGeometryBuilder.STATIC_STRIDE.toLong()
         val indexStride = if (indexType == GLES20.GL_UNSIGNED_INT) 4L else 2L
         return vertexCount.toLong().coerceAtLeast(1L) * vertexStride +
-            (indexCount.toLong().coerceAtLeast(0L) + wireframeIndexCount.toLong().coerceAtLeast(0L)) * indexStride
+            indexCount.toLong().coerceAtLeast(0L) * indexStride +
+            wireframeGpuBytes()
     }
 
     /** Lazily builds and uploads the `GL_LINES` wireframe IBO (and ES 3.0 VAO) on first wireframe draw. */
-    fun ensureWireframeBuffers(isEs3: Boolean): Boolean {
+    fun ensureWireframeBuffers(
+        isEs3: Boolean,
+        scratchPool: NativeBufferPool = GlesGeometryBuilder.defaultScratchPool,
+    ): Boolean {
         if (wireframeIbo != 0 && wireframeIndexCount > 0) return true
         val srcTris = wireframeTriangleIndices ?: return false
         val lineIndices = WireframeEdgeIndexBuilder.buildLineIndices(srcTris, vertexCount)
         if (lineIndices.isEmpty()) return false
         val useUint = indexType == GLES20.GL_UNSIGNED_INT
-        val buf = ByteBuffer.allocateDirect(lineIndices.size * if (useUint) 4 else 2).order(ByteOrder.nativeOrder())
-        if (useUint) {
-            for (idx in lineIndices) buf.putInt(idx)
-        } else {
-            for (idx in lineIndices) buf.putShort(idx.toShort())
+        val byteCount = lineIndices.size * if (useUint) 4 else 2
+        val wIbo = scratchPool.withScratch(byteCount) { buf ->
+            val _ = buf.clear()
+            if (useUint) {
+                for (idx in lineIndices) {
+                    val _ = buf.putInt(idx)
+                }
+            } else {
+                for (idx in lineIndices) {
+                    val _ = buf.putShort(idx.toShort())
+                }
+            }
+            val _ = buf.flip()
+            GlesGeometryBuilder.createElementBuffer(buf)
         }
-        buf.flip()
-        val wIbo = GlesGeometryBuilder.createElementBuffer(buf)
         if (wIbo == 0) return false
         wireframeIbo = wIbo
         wireframeIndexCount = lineIndices.size
         if (isEs3 && vao != 0) {
             wireframeVao = GlesGeometryBuilder.createWireframeVao(vbo, wIbo, isRigged)
         }
+        GlesGeometryBuilder.recordWireframeGpuBytesChanged()
         return true
     }
 
     /** Releases lazily-allocated wireframe IBO/VAO and retained CPU triangle indices when wireframe mode turns off or memory is trimmed. */
     fun destroyWireframeBuffers() {
+        val hadWireframeBytes = wireframeIndexCount > 0
         wireframeTriangleIndices = null
         if (wireframeVao != 0) {
-            GLES30.glDeleteVertexArrays(1, intArrayOf(wireframeVao), 0)
+            GlesGeometryBuilder.glOps.glDeleteVertexArray(wireframeVao)
             wireframeVao = 0
         }
         if (wireframeIbo != 0) {
-            GLES20.glDeleteBuffers(1, intArrayOf(wireframeIbo), 0)
+            GlesGeometryBuilder.glOps.glDeleteBuffer(wireframeIbo)
             wireframeIbo = 0
         }
         wireframeIndexCount = 0
+        if (hadWireframeBytes) {
+            GlesGeometryBuilder.recordWireframeGpuBytesChanged()
+        }
     }
 
     fun destroy() {
         destroyWireframeBuffers()
-        if (vao != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
-        if (vbo != 0) GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
-        if (ibo != 0) GLES20.glDeleteBuffers(1, intArrayOf(ibo), 0)
+        if (vao != 0) GlesGeometryBuilder.glOps.glDeleteVertexArray(vao)
+        if (vbo != 0) GlesGeometryBuilder.glOps.glDeleteBuffer(vbo)
+        if (ibo != 0) GlesGeometryBuilder.glOps.glDeleteBuffer(ibo)
     }
 }
 
@@ -97,8 +182,21 @@ object GlesGeometryBuilder {
     const val STATIC_STRIDE: Int = 32 // 3f pos + 3f normal + 2f uv
     const val RIGGED_STRIDE: Int = 64 // 3f pos + 3f normal + 2f uv + 4f joints + 4f weights
     const val MAX_USHORT_VERTICES: Int = 65535
+    private const val MAX_GL_ERROR_DRAIN_COUNT: Int = 16
 
-    private val defaultScratchPool = NativeBufferPool(
+    @Volatile
+    internal var glOps: GlesGeometryGlOps = DefaultGlesGeometryGlOps
+
+    private val wireframeGpuBytesRevisionCounter = AtomicLong(1L)
+
+    internal val wireframeGpuBytesRevision: Long
+        get() = wireframeGpuBytesRevisionCounter.get()
+
+    internal fun recordWireframeGpuBytesChanged() {
+        val _ = wireframeGpuBytesRevisionCounter.incrementAndGet()
+    }
+
+    internal val defaultScratchPool = NativeBufferPool(
         minSlabBytes = 4 * 1024,
         maxRetainedSlabBytes = 2 * 1024 * 1024,
         maxTotalRetainedBytes = 4L * 1024L * 1024L,
@@ -335,7 +433,7 @@ object GlesGeometryBuilder {
             GLES20.GL_STATIC_DRAW,
         )
         if (ibo == 0) {
-            GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
+            glOps.glDeleteBuffer(vbo)
             return null
         }
         val vao = if (isEs3) createVao(vbo, ibo, packed.isRigged) else 0
@@ -394,7 +492,7 @@ object GlesGeometryBuilder {
             if (vbo == 0) return null
             val ibo = createBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, idxBuf, GLES20.GL_STATIC_DRAW)
             if (ibo == 0) {
-                GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
+                glOps.glDeleteBuffer(vbo)
                 return null
             }
             val vao = if (isEs3) createVao(vbo, ibo, isRigged = false) else 0
@@ -471,7 +569,7 @@ object GlesGeometryBuilder {
             if (vbo == 0) return null
             val ibo = createBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, idxBuf, GLES20.GL_STATIC_DRAW)
             if (ibo == 0) {
-                GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
+                glOps.glDeleteBuffer(vbo)
                 return null
             }
             val vao = if (isEs3) createVao(vbo, ibo, isRigged = true) else 0
@@ -521,15 +619,18 @@ object GlesGeometryBuilder {
         maxBoneIndex: Int,
         scratchPool: NativeBufferPool? = defaultScratchPool,
     ): Boolean {
-        if (!buffer.isRigged || face.vertexCount != buffer.vertexCount || face.vertexCount <= 0) return false
+        if (!buffer.isRigged || buffer.vbo == 0 || face.vertexCount != buffer.vertexCount || face.vertexCount <= 0) return false
         val pool = scratchPool ?: defaultScratchPool
         return pool.withScratch(face.vertexCount * RIGGED_STRIDE) { vertBuf ->
             val (center, half) = fillRiggedVertices(face, maxBoneIndex, vertBuf)
             val byteCount = vertBuf.remaining()
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
-            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            val uploadError = runCheckedBufferUpload(GLES20.GL_ARRAY_BUFFER, buffer.vbo) {
+                glOps.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
+                glOps.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
+            }
+            if (uploadError != GLES20.GL_NO_ERROR) {
+                return@withScratch false
+            }
             buffer.boundsCenter = center
             buffer.boundsHalfExtents = half
             true
@@ -542,15 +643,18 @@ object GlesGeometryBuilder {
         face: MeshFace,
         scratchPool: NativeBufferPool? = defaultScratchPool,
     ): Boolean {
-        if (buffer.isRigged || face.vertexCount != buffer.vertexCount || face.vertexCount <= 0) return false
+        if (buffer.isRigged || buffer.vbo == 0 || face.vertexCount != buffer.vertexCount || face.vertexCount <= 0) return false
         val pool = scratchPool ?: defaultScratchPool
         return pool.withScratch(face.vertexCount * STATIC_STRIDE) { vertBuf ->
             val (center, half) = packStaticVerticesInto(face, vertBuf)
             val byteCount = vertBuf.remaining()
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
-            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            val uploadError = runCheckedBufferUpload(GLES20.GL_ARRAY_BUFFER, buffer.vbo) {
+                glOps.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
+                glOps.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
+            }
+            if (uploadError != GLES20.GL_NO_ERROR) {
+                return@withScratch false
+            }
             buffer.boundsCenter = center
             buffer.boundsHalfExtents = half
             true
@@ -571,16 +675,16 @@ object GlesGeometryBuilder {
         outBoundsMinMax: FloatArray,
         scratchPool: NativeBufferPool? = defaultScratchPool,
     ): Boolean {
-        if (buffer.isRigged || vertexCount != buffer.vertexCount || vertexCount <= 0) return false
+        if (buffer.isRigged || buffer.vbo == 0 || vertexCount != buffer.vertexCount || vertexCount <= 0) return false
         val pool = scratchPool ?: defaultScratchPool
         return pool.withScratch(vertexCount * STATIC_STRIDE) { vertBuf ->
             packStaticVerticesInto(vertexCount, positions, normals, uvs, vertBuf, outBoundsMinMax)
             val byteCount = vertBuf.remaining()
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
-            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
-            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-            true
+            val uploadError = runCheckedBufferUpload(GLES20.GL_ARRAY_BUFFER, buffer.vbo) {
+                glOps.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
+                glOps.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
+            }
+            uploadError == GLES20.GL_NO_ERROR
         }
     }
 
@@ -719,32 +823,30 @@ object GlesGeometryBuilder {
     }
 
     private fun createVao(vbo: Int, ibo: Int, isRigged: Boolean): Int {
-        val vaos = IntArray(1)
-        GLES30.glGenVertexArrays(1, vaos, 0)
-        val vao = vaos[0]
+        val vao = glOps.glGenVertexArray()
         if (vao == 0) return 0
         val stride = if (isRigged) RIGGED_STRIDE else STATIC_STRIDE
-        GLES30.glBindVertexArray(vao)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ibo)
+        glOps.glBindVertexArray(vao)
+        glOps.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+        glOps.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ibo)
 
-        GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_POSITION)
-        GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_POSITION, 3, GLES20.GL_FLOAT, false, stride, 0)
-        GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_NORMAL)
-        GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_NORMAL, 3, GLES20.GL_FLOAT, false, stride, 12)
-        GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_UV)
-        GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_UV, 2, GLES20.GL_FLOAT, false, stride, 24)
+        glOps.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_POSITION)
+        glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_POSITION, 3, GLES20.GL_FLOAT, false, stride, 0)
+        glOps.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_NORMAL)
+        glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_NORMAL, 3, GLES20.GL_FLOAT, false, stride, 12)
+        glOps.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_UV)
+        glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_UV, 2, GLES20.GL_FLOAT, false, stride, 24)
         if (isRigged) {
-            GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_JOINTS)
-            GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_JOINTS, 4, GLES20.GL_FLOAT, false, stride, 32)
-            GLES20.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_WEIGHTS)
-            GLES20.glVertexAttribPointer(GlesShaderCatalog.ATTR_WEIGHTS, 4, GLES20.GL_FLOAT, false, stride, 48)
+            glOps.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_JOINTS)
+            glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_JOINTS, 4, GLES20.GL_FLOAT, false, stride, 32)
+            glOps.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_WEIGHTS)
+            glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_WEIGHTS, 4, GLES20.GL_FLOAT, false, stride, 48)
         }
 
         // Unbind VAO BEFORE unbinding GL_ELEMENT_ARRAY_BUFFER so the VAO retains the IBO attachment.
-        GLES30.glBindVertexArray(0)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+        glOps.glBindVertexArray(0)
+        glOps.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        glOps.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
         return vao
     }
 
@@ -924,14 +1026,48 @@ object GlesGeometryBuilder {
         return Triple(buf, useUint, written)
     }
 
+    private fun drainGlErrors() {
+        var drained = 0
+        while (drained < MAX_GL_ERROR_DRAIN_COUNT && glOps.glGetError() != GLES20.GL_NO_ERROR) {
+            drained++
+        }
+    }
+
+    // Drain stale GL errors before uploading, check glGetError after the upload, and drain any
+    // residual queued errors on failure so broken handles are never published and errors do not
+    // leak across passes (modeled on GlesTextureUploadExecutor.runCheckedTextureUpload).
+    internal inline fun runCheckedBufferUpload(
+        target: Int,
+        bufferId: Int,
+        block: () -> Unit,
+    ): Int {
+        glOps.glBindBuffer(target, bufferId)
+        return try {
+            drainGlErrors()
+            block()
+            val err = glOps.glGetError()
+            if (err != GLES20.GL_NO_ERROR) {
+                drainGlErrors()
+            }
+            err
+        } finally {
+            glOps.glBindBuffer(target, 0)
+        }
+    }
+
     private fun createBuffer(target: Int, data: ByteBuffer, usage: Int): Int {
-        val ids = IntArray(1)
-        GLES20.glGenBuffers(1, ids, 0)
-        val handle = ids[0]
-        if (handle == 0) return 0
-        GLES20.glBindBuffer(target, handle)
-        GLES20.glBufferData(target, data.remaining(), data, usage)
-        GLES20.glBindBuffer(target, 0)
+        val handle = glOps.glGenBuffer()
+        if (handle == 0) {
+            drainGlErrors()
+            return 0
+        }
+        val uploadError = runCheckedBufferUpload(target, handle) {
+            glOps.glBufferData(target, data.remaining(), data, usage)
+        }
+        if (uploadError != GLES20.GL_NO_ERROR) {
+            glOps.glDeleteBuffer(handle)
+            return 0
+        }
         return handle
     }
 }

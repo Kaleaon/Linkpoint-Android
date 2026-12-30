@@ -3834,58 +3834,6 @@ def collect_reconciliation_candidates(
     )
 
 
-def collect_merged_candidates(
-    remote: str,
-    base_branch: str,
-    prefixes: Sequence[str],
-    open_pr_branches: set[str] | frozenset[str] = frozenset(),
-    extra_protected: frozenset[str] = frozenset(),
-    closed_prs_by_branch: Mapping[str, Sequence[PullRequestInfo]] | None = None,
-    closed_pr_fetcher: Callable[[str], Sequence[PullRequestInfo]] | None = None,
-    cwd: Path | None = None,
-) -> tuple[list[BranchCandidate], list[str]]:
-    """Return ``(eligible, skipped_open_pr)`` for merged/closed PR branches."""
-    report = collect_reconciliation_candidates(
-        remote=remote,
-        base_branch=base_branch,
-        prefixes=prefixes,
-        open_pr_branches=open_pr_branches,
-        extra_protected=extra_protected,
-        stale_mode=False,
-        closed_prs_by_branch=closed_prs_by_branch,
-        closed_pr_fetcher=closed_pr_fetcher,
-        cwd=cwd,
-    )
-    return report.eligible, report.skipped_open_pr
-
-
-def collect_stale_unmerged_candidates(
-    remote: str,
-    base_branch: str,
-    prefixes: Sequence[str],
-    min_commits_behind: int,
-    open_pr_branches: set[str],
-    extra_protected: frozenset[str] = frozenset(),
-    closed_prs_by_branch: Mapping[str, Sequence[PullRequestInfo]] | None = None,
-    closed_pr_fetcher: Callable[[str], Sequence[PullRequestInfo]] | None = None,
-    cwd: Path | None = None,
-) -> tuple[list[BranchCandidate], list[str], list[tuple[str, int]]]:
-    """Return ``(eligible, skipped_open_pr, skipped_below_threshold)`` for stale PR-less branches."""
-    report = collect_reconciliation_candidates(
-        remote=remote,
-        base_branch=base_branch,
-        prefixes=prefixes,
-        open_pr_branches=open_pr_branches,
-        extra_protected=extra_protected,
-        stale_mode=True,
-        min_commits_behind=min_commits_behind,
-        closed_prs_by_branch=closed_prs_by_branch,
-        closed_pr_fetcher=closed_pr_fetcher,
-        cwd=cwd,
-    )
-    return report.eligible, report.skipped_open_pr, report.skipped_below_threshold
-
-
 def _append_step_summary(summary_file: Path | None, lines: Sequence[str]) -> None:
     if summary_file is None:
         return

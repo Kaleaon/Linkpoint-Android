@@ -29,7 +29,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
-import androidx.media3.ui.PlayerView
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.viewer.LocalizedContextProvider
@@ -204,7 +203,7 @@ internal fun ParcelVideoPlayerDialog(
                 }
                 AndroidView(
                     factory = { context ->
-                        PlayerView(context).apply {
+                        inflateTexturePlayerView(context).apply {
                             player = exo
                             useController = true
                         }
@@ -213,6 +212,9 @@ internal fun ParcelVideoPlayerDialog(
                         if (view.player !== exo) {
                             view.player = exo
                         }
+                    },
+                    onRelease = { view ->
+                        view.player = null
                     },
                     modifier =
                     Modifier

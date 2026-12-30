@@ -230,12 +230,21 @@ class HighContrastFourModeAuditGuardrailTest {
                 )
                 checkOpaqueContrast(failures, "$tag chamferedSlider inactiveStroke", inactiveStroke, extra.trackFill, chromeFloor)
 
-                // 4b. resolveLcarsSliderColors (disabled LCARS slider contrast across 6-surface envelope)
+                // 4b. resolveLcarsSliderColors (enabled + disabled LCARS slider contrast across 6-surface envelope)
                 if (mode.layout == LayoutPacks.LCARS) {
                     val stateTokens = ThemedControlStateTokens.resolve(
                         look = look,
                         colorScheme = cs,
                         trackFill = extra.trackFill,
+                        highContrast = mode.highContrast,
+                    )
+                    val enabledLcarsSlider = resolveLcarsSliderColors(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = extra.trackFill,
+                        trackOutline = extra.trackOutline,
+                        stateTokens = stateTokens,
+                        enabled = true,
                         highContrast = mode.highContrast,
                     )
                     val disabledLcarsSlider = resolveLcarsSliderColors(
@@ -266,6 +275,13 @@ class HighContrastFourModeAuditGuardrailTest {
                     for ((surfaceName, surfaceColor) in lcarsSliderSurfaces) {
                         checkOpaqueContrast(
                             failures,
+                            "$tag lcarsSlider.enabled.unfilledSegmentOutline over $surfaceName",
+                            enabledLcarsSlider.unfilledSegmentOutline,
+                            surfaceColor,
+                            chromeFloor,
+                        )
+                        checkOpaqueContrast(
+                            failures,
                             "$tag lcarsSlider.disabled.filledSegmentFill over $surfaceName",
                             disabledLcarsSlider.filledSegmentFill,
                             surfaceColor,
@@ -286,6 +302,13 @@ class HighContrastFourModeAuditGuardrailTest {
                             chromeFloor,
                         )
                     }
+                    checkOpaqueContrast(
+                        failures,
+                        "$tag lcarsSlider.enabled.unfilledSegmentOutline over unfilledSegmentFill",
+                        enabledLcarsSlider.unfilledSegmentOutline,
+                        enabledLcarsSlider.unfilledSegmentFill,
+                        chromeFloor,
+                    )
                     checkOpaqueContrast(
                         failures,
                         "$tag lcarsSlider.disabled.unfilledSegmentOutline over unfilledSegmentFill",

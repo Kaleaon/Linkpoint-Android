@@ -174,6 +174,7 @@ internal object AppViewerUiNamedResources {
         "social_inventory_saved_outfit" -> R.plurals.social_inventory_saved_outfit
         "social_inventory_saved_outfit_partial" -> R.plurals.social_inventory_saved_outfit_partial
         "social_inventory_saved_outfit_partial_detail" -> R.plurals.social_inventory_saved_outfit_partial_detail
+        "world_accordion_item_count_cd" -> R.plurals.world_accordion_item_count_cd
         "world_build_align_result_distribute" -> R.plurals.world_build_align_result_distribute
         "world_build_align_result_distribute_skipped" -> R.plurals.world_build_align_result_distribute_skipped
         "world_build_align_result_flush" -> R.plurals.world_build_align_result_flush
@@ -273,5 +274,4 @@ internal object AppViewerUiNamedResources {
 
     @DrawableRes
     fun resolveMipmapRes(name: String): Int = 0
-
 }

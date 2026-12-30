@@ -817,6 +817,8 @@ internal class WorldRendererDiagnosticsDelegate(
                     if (handle != 0L) activeNativeObjects.add(handle)
                 }
             }
+            physicsOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+            arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             materials.reclaimUnusedRetired(activeNativeObjects)
         }
     }

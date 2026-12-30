@@ -105,7 +105,7 @@ private fun SkinCheckboxIndicatorContent(
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .background(if (checked) cs.primary else Color.Transparent, RectangleShape)
-                    .border(2.dp, if (checked) cs.primary else cs.onSurface, RectangleShape)
+                    .border(resolveSkinControlBorderWidth(resolved, 2.dp), if (checked) cs.primary else cs.onSurface, RectangleShape)
                     .testTag("skin_checkbox_metro"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -159,7 +159,7 @@ private fun SkinCheckboxIndicatorContent(
                     .size(20.dp)
                     .clip(shape)
                     .background(stargateCheckboxColors.boxFill)
-                    .border(1.25.dp, stargateCheckboxColors.border, shape)
+                    .border(resolveSkinControlBorderWidth(resolved, 1.25.dp), stargateCheckboxColors.border, shape)
                     .testTag("skin_checkbox_stargate"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -241,7 +241,7 @@ private fun SkinCheckboxIndicatorContent(
                             Modifier
                                 .clip(resolved.checkboxShape)
                                 .background(aquaColors.uncheckedFill)
-                                .border(1.dp, aquaColors.uncheckedBorder, resolved.checkboxShape)
+                                .border(resolveSkinControlBorderWidth(resolved), aquaColors.uncheckedBorder, resolved.checkboxShape)
                         },
                     )
                     .testTag("skin_checkbox_glass"),
@@ -290,7 +290,7 @@ private fun SkinCheckboxIndicatorContent(
                 Modifier
                     .clip(boxShape)
                     .background(colors.boxTint)
-                    .border(1.5.dp, colors.borderColor, boxShape)
+                    .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.borderColor, boxShape)
             }
             Box(
                 modifier = modifier
@@ -340,7 +340,7 @@ private fun SkinCheckboxIndicatorContent(
                         .size(14.dp)
                         .rotate(45f)
                         .background(colors.boxFill)
-                        .border(1.5.dp, colors.border),
+                        .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.border),
                 )
                 if (checked) {
                     Icon(
@@ -363,7 +363,7 @@ private fun SkinCheckboxIndicatorContent(
                     .size(20.dp)
                     .clip(resolved.checkboxShape)
                     .background(colors.boxFill)
-                    .border(1.5.dp, colors.border, resolved.checkboxShape)
+                    .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.border, resolved.checkboxShape)
                     .testTag("skin_checkbox_xmb"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -561,7 +561,7 @@ private fun SkinCheckboxIndicatorContent(
                     .size(22.dp)
                     .clip(boxShape)
                     .background(if (checked) resolved.controlTrackOn else Color.Transparent)
-                    .border(2.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
+                    .border(resolveSkinControlBorderWidth(resolved, 2.dp), if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
                     .testTag("skin_checkbox_m3_expressive"),
                 contentAlignment = Alignment.Center,
             ) {

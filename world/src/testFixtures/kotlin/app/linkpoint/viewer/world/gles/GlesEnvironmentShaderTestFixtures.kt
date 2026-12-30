@@ -110,6 +110,7 @@ object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uSwayAmp",
             "uTint",
             "uLightningBoost",
+            "uWaterHeight",
         )
 
         else -> null

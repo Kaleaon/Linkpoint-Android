@@ -14,33 +14,33 @@ import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.theme.PaletteFamily
-import app.linkpoint.viewer.ui.ChatIntelligenceSettingsPanel
 import app.linkpoint.viewer.ui.FeatureSettingsHostBridge
-import app.linkpoint.viewer.ui.FirebaseAccountSettingsPanel
-import app.linkpoint.viewer.ui.LoginStartupOverlay
-import app.linkpoint.viewer.ui.LovenseControlSheet
-import app.linkpoint.viewer.ui.LslBridgeControlsContent
-import app.linkpoint.viewer.ui.MeshAssetIntegrityScannerPanel
 import app.linkpoint.viewer.ui.OfflineHubAccountOption
 import app.linkpoint.viewer.ui.OfflineLandmarkItem
-import app.linkpoint.viewer.ui.PostDisconnectChatSheet
-import app.linkpoint.viewer.ui.RegionDebugConsoleHostSheet
-import app.linkpoint.viewer.ui.ResidentPickerDialog
-import app.linkpoint.viewer.ui.RlvaAuditSheet
 import app.linkpoint.viewer.ui.StartupOverlay
-import app.linkpoint.viewer.ui.TextureConsoleHostSheet
-import app.linkpoint.viewer.ui.VisualComfortSettingsSection
-import app.linkpoint.viewer.ui.VoiceMicrophoneInputCard
-import app.linkpoint.viewer.ui.applySharedMediaWebViewMute
-import app.linkpoint.viewer.ui.bindWebViewOverlayAudio
-import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
-import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog
-import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
-import app.linkpoint.viewer.update.LoginUpdateStatusRow
-import app.linkpoint.viewer.update.UpdateSettingsRow
-import app.linkpoint.viewer.wrapKeyInterceptingWindowCallback
 import java.util.UUID
+import app.linkpoint.viewer.ui.ChatIntelligenceSettingsPanel as appChatIntelligenceSettingsPanel
+import app.linkpoint.viewer.ui.FirebaseAccountSettingsPanel as appFirebaseAccountSettingsPanel
+import app.linkpoint.viewer.ui.LoginStartupOverlay as appLoginStartupOverlay
+import app.linkpoint.viewer.ui.LovenseControlSheet as appLovenseControlSheet
+import app.linkpoint.viewer.ui.LslBridgeControlsContent as appLslBridgeControlsContent
+import app.linkpoint.viewer.ui.MeshAssetIntegrityScannerPanel as appMeshAssetIntegrityScannerPanel
+import app.linkpoint.viewer.ui.PostDisconnectChatSheet as appPostDisconnectChatSheet
+import app.linkpoint.viewer.ui.RegionDebugConsoleHostSheet as appRegionDebugConsoleHostSheet
+import app.linkpoint.viewer.ui.ResidentPickerDialog as appResidentPickerDialog
+import app.linkpoint.viewer.ui.RlvaAuditSheet as appRlvaAuditSheet
+import app.linkpoint.viewer.ui.TextureConsoleHostSheet as appTextureConsoleHostSheet
+import app.linkpoint.viewer.ui.VisualComfortSettingsSection as appVisualComfortSettingsSection
+import app.linkpoint.viewer.ui.VoiceMicrophoneInputCard as appVoiceMicrophoneInputCard
+import app.linkpoint.viewer.ui.applySharedMediaWebViewMute as appApplySharedMediaWebViewMute
+import app.linkpoint.viewer.ui.bindWebViewOverlayAudio as appBindWebViewOverlayAudio
+import app.linkpoint.viewer.ui.qr.QrPairingSheet as appQrPairingSheet
+import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog as appScannedLocalRegionConfirmDialog
+import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher as appRememberQrScannerLauncher
+import app.linkpoint.viewer.update.LoginUpdateStatusRow as appLoginUpdateStatusRow
+import app.linkpoint.viewer.update.UpdateSettingsRow as appUpdateSettingsRow
+import app.linkpoint.viewer.wrapKeyInterceptingWindowCallback as appWrapKeyInterceptingWindowCallback
 
 internal object AppFeatureSettingsHostBridge {
     fun install() {
@@ -50,7 +50,7 @@ internal object AppFeatureSettingsHostBridge {
                     baseCallback: Window.Callback,
                     onGenericMotionEvent: (MotionEvent) -> Boolean,
                     onKeyEvent: (KeyEvent) -> Boolean,
-                ): Window.Callback = wrapKeyInterceptingWindowCallback(
+                ): Window.Callback = appWrapKeyInterceptingWindowCallback(
                     baseCallback = baseCallback,
                     onGenericMotionEvent = onGenericMotionEvent,
                     onKeyEvent = onKeyEvent,
@@ -63,7 +63,7 @@ internal object AppFeatureSettingsHostBridge {
                     isUserMuted: Boolean,
                     audioFocusCoordinator: AppAudioFocusCoordinator?,
                     onPausedByLifecycleOrFocus: () -> Unit,
-                ): Boolean = bindWebViewOverlayAudio(
+                ): Boolean = appBindWebViewOverlayAudio(
                     webView = webView,
                     isPlaybackActive = isPlaybackActive,
                     isUserMuted = isUserMuted,
@@ -72,14 +72,14 @@ internal object AppFeatureSettingsHostBridge {
                 )
 
                 override fun applySharedMediaWebViewMute(webView: WebView, muted: Boolean) {
-                    applySharedMediaWebViewMute(webView = webView, muted = muted)
+                    appApplySharedMediaWebViewMute(webView = webView, muted = muted)
                 }
 
                 @Composable
                 override fun rememberQrScannerLauncher(
                     onPayloadScanned: (PairingPayload) -> Unit,
                     onScanError: (String) -> Unit,
-                ): () -> Unit = rememberQrScannerLauncher(
+                ): () -> Unit = appRememberQrScannerLauncher(
                     onPayloadScanned = onPayloadScanned,
                     onScanError = onScanError,
                 )
@@ -90,7 +90,7 @@ internal object AppFeatureSettingsHostBridge {
                     onConfirm: () -> Unit,
                     onDismiss: () -> Unit,
                 ) {
-                    ScannedLocalRegionConfirmDialog(
+                    appScannedLocalRegionConfirmDialog(
                         payload = payload,
                         onConfirm = onConfirm,
                         onDismiss = onDismiss,
@@ -107,7 +107,7 @@ internal object AppFeatureSettingsHostBridge {
                     onCopyClick: () -> Unit,
                     onDismiss: () -> Unit,
                 ) {
-                    QrPairingSheet(
+                    appQrPairingSheet(
                         title = title,
                         qrPayload = qrPayload,
                         summaryRows = summaryRows.map { (label, value) -> QrSummaryRow(label, value) },
@@ -123,7 +123,7 @@ internal object AppFeatureSettingsHostBridge {
                     host: ViewerHost,
                     showSectionTitle: Boolean,
                 ) {
-                    VoiceMicrophoneInputCard(
+                    appVoiceMicrophoneInputCard(
                         host = host,
                         showSectionTitle = showSectionTitle,
                     )
@@ -136,7 +136,7 @@ internal object AppFeatureSettingsHostBridge {
                     onDismiss: () -> Unit,
                     onConfirmShare: (recipientId: UUID, recipientName: String) -> Unit,
                 ) {
-                    ResidentPickerDialog(
+                    appResidentPickerDialog(
                         target = null,
                         requiresNoCopyConfirm = false,
                         host = host,
@@ -151,7 +151,7 @@ internal object AppFeatureSettingsHostBridge {
                     host: ViewerHost,
                     onStatusNotice: (String) -> Unit,
                 ) {
-                    MeshAssetIntegrityScannerPanel(
+                    appMeshAssetIntegrityScannerPanel(
                         host = host,
                         onStatusNotice = onStatusNotice,
                     )
@@ -162,7 +162,7 @@ internal object AppFeatureSettingsHostBridge {
                     host: ViewerHost,
                     onDismiss: () -> Unit,
                 ) {
-                    RegionDebugConsoleHostSheet(
+                    appRegionDebugConsoleHostSheet(
                         host = host,
                         onDismiss = onDismiss,
                     )
@@ -173,7 +173,7 @@ internal object AppFeatureSettingsHostBridge {
                     host: ViewerHost,
                     onDismiss: () -> Unit,
                 ) {
-                    TextureConsoleHostSheet(
+                    appTextureConsoleHostSheet(
                         host = host,
                         onDismiss = onDismiss,
                     )
@@ -188,7 +188,7 @@ internal object AppFeatureSettingsHostBridge {
                     onDismiss: () -> Unit,
                     onReconnect: () -> Unit,
                 ) {
-                    PostDisconnectChatSheet(
+                    appPostDisconnectChatSheet(
                         host = host,
                         notice = notice,
                         reconnectLabel = reconnectLabel,
@@ -210,7 +210,7 @@ internal object AppFeatureSettingsHostBridge {
                     onOpenMcpFromDev: () -> Unit,
                     onConnectAndTeleport: (OfflineHubAccountOption, OfflineLandmarkItem) -> Unit,
                 ) {
-                    LoginStartupOverlay(
+                    appLoginStartupOverlay(
                         host = host,
                         startupOverlay = startupOverlay,
                         gridKey = gridKey,
@@ -225,17 +225,17 @@ internal object AppFeatureSettingsHostBridge {
 
                 @Composable
                 override fun LoginUpdateStatusRow(host: ViewerHost) {
-                    LoginUpdateStatusRow(host = host)
+                    appLoginUpdateStatusRow(host = host)
                 }
 
                 @Composable
                 override fun UpdateSettingsRow(host: ViewerHost) {
-                    UpdateSettingsRow(host = host)
+                    appUpdateSettingsRow(host = host)
                 }
 
                 @Composable
                 override fun VisualComfortSettingsSection(host: ViewerHost) {
-                    VisualComfortSettingsSection(host = host)
+                    appVisualComfortSettingsSection(host = host)
                 }
 
                 @Composable
@@ -247,7 +247,7 @@ internal object AppFeatureSettingsHostBridge {
                     onToggleExpanded: (() -> Unit)?,
                     collapseToggleTestTag: String?,
                 ) {
-                    ChatIntelligenceSettingsPanel(
+                    appChatIntelligenceSettingsPanel(
                         host = host,
                         presetGroup = presetGroup,
                         collapsible = collapsible,
@@ -262,7 +262,7 @@ internal object AppFeatureSettingsHostBridge {
                     host: ViewerHost,
                     onClose: () -> Unit,
                 ) {
-                    LovenseControlSheet(
+                    appLovenseControlSheet(
                         host = host,
                         onClose = onClose,
                     )
@@ -273,7 +273,7 @@ internal object AppFeatureSettingsHostBridge {
                     host: ViewerHost,
                     onClose: () -> Unit,
                 ) {
-                    RlvaAuditSheet(
+                    appRlvaAuditSheet(
                         host = host,
                         onClose = onClose,
                     )
@@ -292,7 +292,7 @@ internal object AppFeatureSettingsHostBridge {
                     onReconnect: () -> Unit,
                     modifier: Modifier,
                 ) {
-                    LslBridgeControlsContent(
+                    appLslBridgeControlsContent(
                         config = config,
                         status = status,
                         rlvaCanFly = rlvaCanFly,
@@ -314,7 +314,7 @@ internal object AppFeatureSettingsHostBridge {
                     onToggleExpanded: (() -> Unit)?,
                     collapseToggleTestTag: String?,
                 ) {
-                    FirebaseAccountSettingsPanel(
+                    appFirebaseAccountSettingsPanel(
                         accentColor = accentColor,
                         collapsible = collapsible,
                         expanded = expanded,

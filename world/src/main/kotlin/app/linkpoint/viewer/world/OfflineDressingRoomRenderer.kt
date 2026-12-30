@@ -159,6 +159,15 @@ class OfflineDressingRoomRenderer(
         onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
     )
 
+    private val portraitCaptureCoordinator = DressingRoomPortraitCaptureCoordinator(
+        scheduleTimeout = { runnable, delayMs ->
+            val _ = mainHandler.postDelayed(runnable, delayMs)
+        },
+        cancelTimeout = { runnable ->
+            mainHandler.removeCallbacks(runnable)
+        },
+    )
+
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
         createEngine = { api ->
@@ -753,6 +762,7 @@ class OfflineDressingRoomRenderer(
                 view.surfaceTextureListener = this
             },
             onReplaceSurface = {
+                portraitCaptureCoordinator.cancelPending()
                 surfaceFrameRateApplier.reset()
                 val _ = pacingCoordinator.resetOnLifecycleTransition(
                     resetRenderedTimestamp = false,
@@ -801,10 +811,42 @@ class OfflineDressingRoomRenderer(
 
     /**
      * Captures a portrait [Bitmap] from the active 3D [TextureView] via [TextureView.getBitmap],
-     * bounded by [capturePolicy]. Ensures at least one frame renders before capture even when the
-     * renderer is idle. Invokes [onResult] with `null` if the texture surface is not ready.
+     * bounded by [capturePolicy]. Submits a frame to Filament and waits for
+     * [onSurfaceTextureUpdated] (with a bounded timeout fallback) before reading back pixels.
+     * Invokes [onResult] with `null` if the texture surface is not ready or torn down mid-capture.
      */
     override fun capturePortraitBitmap(
+        capturePolicy: PixelCopyCapturePolicy,
+        onResult: (Bitmap?) -> Unit,
+    ) {
+        val textureView = attachedTextureView
+        val surface = attachedSurface
+        if (
+            destroyed ||
+            !frameScheduler.started ||
+            textureView == null ||
+            !textureView.isAvailable ||
+            surface == null ||
+            !surface.isValid ||
+            swapChainCoordinator.windowSwapChain == null ||
+            renderer == null ||
+            view == null ||
+            width <= 1 ||
+            height <= 1
+        ) {
+            onResult(null)
+            return
+        }
+        portraitCaptureCoordinator.startCapture(
+            capturePolicy = capturePolicy,
+            onResult = onResult,
+            onTimeout = ::readBackPortraitBitmap,
+        )
+        // Ensure a valid frame is rendered to the surface before reading back the TextureView, even when idle.
+        val _ = renderFrameForCapture(System.nanoTime())
+    }
+
+    private fun readBackPortraitBitmap(
         capturePolicy: PixelCopyCapturePolicy,
         onResult: (Bitmap?) -> Unit,
     ) {
@@ -823,8 +865,6 @@ class OfflineDressingRoomRenderer(
             onResult(null)
             return
         }
-        // Ensure a valid frame is rendered to the surface before reading back the TextureView, even when idle.
-        renderFrameForCapture(System.nanoTime())
         executeBoundedDressingRoomTextureCapture(
             srcWidth = width,
             srcHeight = height,
@@ -864,6 +904,7 @@ class OfflineDressingRoomRenderer(
     override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
         val activeTexture = attachedSurfaceTexture ?: attachedTextureView?.surfaceTexture
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, surfaceTexture, activeTexture)) return true
+        portraitCaptureCoordinator.cancelPending()
         displayPowerMonitor.stop()
         surfaceFrameRateApplier.reset()
         val _ = pacingCoordinator.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
@@ -876,7 +917,12 @@ class OfflineDressingRoomRenderer(
         return true
     }
 
-    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) {
+        val activeTexture = attachedSurfaceTexture ?: attachedTextureView?.surfaceTexture
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, surfaceTexture, activeTexture)) return
+        if (!portraitCaptureCoordinator.hasPending) return
+        val _ = portraitCaptureCoordinator.onSurfaceTextureUpdated(::readBackPortraitBitmap)
+    }
 
     override fun doFrame(frameTimeNanos: Long) {
         if (destroyed) return
@@ -920,12 +966,12 @@ class OfflineDressingRoomRenderer(
         }
     }
 
-    private fun renderFrameForCapture(frameTimeNanos: Long) {
-        if (destroyed) return
-        val sc = swapChainCoordinator.windowSwapChain ?: return
-        val r = renderer ?: return
-        val v = view ?: return
-        val _ = frameScheduler.renderForCapture(frameTimeNanos) { needLighting, needPose, needScene, _, _ ->
+    private fun renderFrameForCapture(frameTimeNanos: Long): Boolean {
+        if (destroyed) return false
+        val sc = swapChainCoordinator.windowSwapChain ?: return false
+        val r = renderer ?: return false
+        val v = view ?: return false
+        val submitted = frameScheduler.renderForCapture(frameTimeNanos) { needLighting, needPose, needScene, _, _ ->
             renderSingleFrame(
                 frameTimeNanos = frameTimeNanos,
                 sc = sc,
@@ -938,6 +984,10 @@ class OfflineDressingRoomRenderer(
                 capturingPortrait = true,
             )
         }
+        if (submitted) {
+            engine.flush()
+        }
+        return submitted
     }
 
     private fun renderSingleFrame(
@@ -1131,6 +1181,7 @@ class OfflineDressingRoomRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        portraitCaptureCoordinator.cancelPending()
         trimDispatcher.cancel()
         mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
         pendingGpuCacheFlushDrainScheduled.set(false)
@@ -1223,6 +1274,71 @@ class OfflineDressingRoomRenderer(
         private const val TAG = "OfflineDressingRoom"
         internal const val DEFAULT_AVATAR_HEIGHT = 1.8f
         internal val DEFAULT_FACE_APPEARANCE = DEFAULT_OFFLINE_FACE_APPEARANCE
+    }
+}
+
+/**
+ * Pure-Kotlin coordinator that tracks a single pending portrait capture request while waiting for
+ * `TextureView.SurfaceTextureListener.onSurfaceTextureUpdated` to latch a newly presented Filament
+ * frame, with a bounded timeout fallback and deterministic cancellation on lifecycle transitions.
+ */
+internal class DressingRoomPortraitCaptureCoordinator(
+    private val scheduleTimeout: (Runnable, Long) -> Unit,
+    private val cancelTimeout: (Runnable) -> Unit,
+    private val timeoutMs: Long = DEFAULT_PORTRAIT_CAPTURE_TIMEOUT_MS,
+) {
+    private class PendingCapture(
+        val capturePolicy: PixelCopyCapturePolicy,
+        val onResult: (Bitmap?) -> Unit,
+        val timeoutRunnable: Runnable,
+    )
+
+    private var pending: PendingCapture? = null
+
+    val hasPending: Boolean
+        get() = pending != null
+
+    fun startCapture(
+        capturePolicy: PixelCopyCapturePolicy,
+        onResult: (Bitmap?) -> Unit,
+        onTimeout: (PixelCopyCapturePolicy, (Bitmap?) -> Unit) -> Unit,
+    ) {
+        cancelPending()
+        lateinit var request: PendingCapture
+        val timeoutRunnable = Runnable {
+            if (pending === request) {
+                pending = null
+                onTimeout(request.capturePolicy, request.onResult)
+            }
+        }
+        request = PendingCapture(
+            capturePolicy = capturePolicy,
+            onResult = onResult,
+            timeoutRunnable = timeoutRunnable,
+        )
+        pending = request
+        scheduleTimeout(timeoutRunnable, timeoutMs)
+    }
+
+    fun onSurfaceTextureUpdated(
+        capture: (PixelCopyCapturePolicy, (Bitmap?) -> Unit) -> Unit,
+    ): Boolean {
+        val request = pending ?: return false
+        pending = null
+        cancelTimeout(request.timeoutRunnable)
+        capture(request.capturePolicy, request.onResult)
+        return true
+    }
+
+    fun cancelPending() {
+        val request = pending ?: return
+        pending = null
+        cancelTimeout(request.timeoutRunnable)
+        request.onResult(null)
+    }
+
+    companion object {
+        internal const val DEFAULT_PORTRAIT_CAPTURE_TIMEOUT_MS = 500L
     }
 }
 

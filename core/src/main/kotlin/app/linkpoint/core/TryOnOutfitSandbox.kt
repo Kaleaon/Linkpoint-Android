@@ -108,6 +108,7 @@ data class TryOnBlockedSlot(
     val reason: String,
     val pointId: Int? = null,
     val wearableType: WearableType? = null,
+    val itemId: UUID? = null,
 )
 
 /** Describes a single baseline attachment or wearable item that could not be resolved from inventory during revert. */
