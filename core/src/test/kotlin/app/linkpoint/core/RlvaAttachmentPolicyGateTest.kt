@@ -1591,7 +1591,7 @@ class RlvaAttachmentPolicyGateTest {
                 val collarSent = decodeSingleAttachPackets(sim)
                 assertEquals(listOf(collarItemId to 39), collarSent)
 
-                // 3. Clear collar lock and verify multi-item unknown-point @attach:UnknownMulti=force sends attachmentPt = 0 (not ATTACHMENT_ADD_FLAG).
+                // 3. Clear collar lock and verify multi-item unknown-point @attach:UnknownMulti=force sends ATTACHMENT_ADD_FLAG so batch items do not displace each other.
                 val _ = session.rlva.processCommand(collarFullId, "Collar", "@clear")
                 sim.receivedPackets.clear()
                 sim.sendOwnerSay(relayId, "Relay", "@attach:UnknownMulti=force")
@@ -1600,7 +1600,7 @@ class RlvaAttachmentPolicyGateTest {
                 }
                 val replaceMulti = decodeMultipleAttachPackets(sim)
                 assertEquals(
-                    setOf(unknownOneId to 0, unknownTwoId to 0),
+                    setOf(unknownOneId to Messages.ATTACHMENT_ADD_FLAG, unknownTwoId to Messages.ATTACHMENT_ADD_FLAG),
                     replaceMulti.toSet(),
                 )
 
