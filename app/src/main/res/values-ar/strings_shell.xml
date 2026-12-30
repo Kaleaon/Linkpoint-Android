@@ -2351,8 +2351,6 @@
     <string name="shell_root_tp_back">انتقال للخلف</string>
     <string name="shell_root_tp_forward">انتقال للأمام</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">الصوت (%1$s)</string>
-    <string name="shell_root_voice_status_cd">ضوابط الصوت</string>
     <string name="shell_saf_open_destination_failed">تعذر فتح ملف الوجهة</string>
     <string name="shell_script_debug_clipboard_label">تصحيح السكربت</string>
     <string name="shell_side_pane_hide">إخفاء اللوحة الجانبية</string>
@@ -2463,10 +2461,7 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">تُرسلُك عن بعد من أَو تصل إلى هنا.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">منطقة البحث أو الكود…</string>
     <string name="shell_teleport_history_dropd_show_all">عرض الكل (%1$s)</string>
-    <string name="shell_topbar_account_hub">مركز الحساب (%1$s)</string>
     <string name="shell_topbar_notifications_count">الإشعارات (%1$d)</string>
-    <string name="shell_topbar_teleport_back">الانتقال للخلف</string>
-    <string name="shell_topbar_teleport_forward">الانتقال للأمام</string>
     <string name="shell_undo_action">تراجع</string>
     <string name="shell_update_available_body">أنت تستخدم الإصدار v%1$s. يتم تنزيل الإصدار الجديد من إصدارات GitHub للمشروع وتثبيته فوق الحالي مع الحفاظ على إعداداتك.</string>
     <string name="shell_update_available_title">آخر المستجدات</string>
@@ -2533,8 +2528,6 @@
     <string name="split_detail_action_pin">تثبيت</string>
     <string name="split_detail_action_rez">استحضار</string>
     <string name="split_detail_action_unpin">إلغاء التثبيت</string>
-    <string name="split_detail_chat_no_messages">لا توجد رسائل حديثة في هذه المحادثة.</string>
-    <string name="split_detail_chat_reply_hint">الرد على المحادثة…</string>
     <string name="split_detail_empty_inventory">اختر عنصرًا من المخزون لفحص أذوناته وإجراءاته.</string>
     <string name="split_detail_empty_mute_list">اختر مقيمًا أو كائنًا أو صوتًا محظورًا لفحص قواعد الكتم.</string>
     <string name="split_detail_empty_objects">اختر كائنًا قريبًا لفحص تفاصيله وإجراءاته.</string>
