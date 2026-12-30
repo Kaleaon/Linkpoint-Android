@@ -436,7 +436,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 nowNanos = frameTimeNanos,
                 forceImmediate = forceScaleUpdate,
             )
-        val thermalThrottling = isThermalThrottling
+        val thermalThrottling = effectiveThermalThrottling
         val postProcessingSupported =
             isEs3 && !fboBroken && softwareRendererCaps.allowOffscreenPostProcessing && !pictureInPictureMode
         val allowOptionalPost = softwareRendererCaps.allowOffscreenPostProcessing &&
@@ -469,7 +469,15 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         )
         val activeSsaoQuality = resolvedQualityPost.ssaoQuality
         val activeSsrEnabled = resolvedQualityPost.ssrEnabled
-        val activeAdaptiveExposure = adaptiveExposureEnabled
+        val activeAdaptiveExposure = resolveGlesAdaptiveExposureEnabled(
+            requestedEnabled = adaptiveExposureEnabled,
+            isEs3 = isEs3,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = thermalThrottling,
+            deviceTier = deviceTier,
+            allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+        )
         val ssaoRequested = activeSsaoQuality != app.linkpoint.viewer.world.SsaoQuality.OFF
         val depthTexUnsupported = post?.isDepthTexUnsupported == true
         val wantVisionSphere = isVisionSphereRenderActive()
