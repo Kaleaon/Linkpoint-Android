@@ -434,7 +434,7 @@ class LiveRegionsAndPanelFocusTest {
                 "group_edit_info_error",
                 "group_create_error",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/PostGroupNoticeDialogContent.kt" to listOf(
                 "ThemedInlineStatusBanner(",
                 "LiveRegionMode.Polite",
                 "group_post_notice_error",
