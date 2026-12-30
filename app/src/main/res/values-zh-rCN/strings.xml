@@ -1939,12 +1939,10 @@
     <plurals name="conflict_resolver_action_replace_items">
         <item quantity="other">替换 %1$d 项</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">在 %1$s 上替换 (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">立即附着“%1$s”</string>
     <string name="conflict_resolver_cap_ready_subtitle">你当前已穿戴 %1$d / %2$d 个附着物。现在可以附着“%3$s”。</string>
     <string name="conflict_resolver_cap_subtitle">Second Life 最多允许穿戴 %1$d 个附着物。请先在下方卸下一项以为“%2$s”腾出空间。</string>
     <string name="conflict_resolver_cap_title">已达到附着物上限 (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">已被 RLVa 锁定</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="other">穿戴“%1$s”将替换 %3$s 上的 %2$d 项</item>
     </plurals>
@@ -1957,7 +1955,6 @@
     <string name="contact_sheet_action_saving_frames">正在保存各帧…</string>
     <string name="contact_sheet_action_saving_sheet">正在保存…</string>
     <string name="contact_sheet_action_upload_sl">上传到 SL</string>
-    <string name="contact_sheet_close_cd">关闭样片表</string>
     <string name="contact_sheet_empty_slot">空位</string>
     <string name="contact_sheet_grid_2x2">2×2 网格</string>
     <string name="contact_sheet_grid_3x2">3×2 商品展示</string>
@@ -2598,7 +2595,6 @@
     <string name="document_audio_previous_paragraph_cd">上一段</string>
     <string name="document_audio_resume_action">继续</string>
     <string name="document_audio_speed_cd">朗读倍速 %1$s。点按即可更改。</string>
-    <string name="document_audio_stop_action">停止</string>
     <string name="document_audio_stop_cd">停止语音朗读器</string>
     <string name="document_audio_tts_language_missing_notice">此设备未安装“%1$s”的语音数据。如果可用，将使用默认语音。</string>
     <string name="document_audio_tts_unavailable_notice">此设备没有可用的文字转语音引擎。请在 Android 设置中启用语音服务以收听文档。</string>
@@ -3710,7 +3706,6 @@
     <string name="group_mute_option_15m">暂停 15 分钟</string>
     <string name="group_mute_option_1h">暂停 1 小时</string>
     <string name="group_mute_option_indefinite">永久静音</string>
-    <string name="group_mute_option_rules">通知规则…</string>
     <string name="group_mute_option_unmute">取消静音</string>
     <string name="group_mute_option_until_relog">静音至重新登录</string>
     <string name="group_mute_status_indefinite">已静音</string>
@@ -4503,7 +4498,6 @@
     <plurals name="inventory_hygiene_item_count">
         <item quantity="other">%1$d 个项目</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">在库存中打开文件夹</string>
     <string name="inventory_hygiene_jump_to_item_cd">跳转到库存中的项目</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="other">保留 · %1$d 个链接</item>
@@ -6038,7 +6032,9 @@
     <string name="outfits_arc_unlimited">无限制</string>
     <string name="outfits_arc_within_limit">在上限 %1$s 以内</string>
     <string name="outfits_attachment_actions_cd">附件选项</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d 附着物</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="other">%1$d / %2$d 附着物</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">已达上限</string>
     <string name="outfits_attachment_budget_percent">已用 %1$d%%</string>
     <string name="outfits_attachments_view_list">列表</string>
@@ -6106,7 +6102,6 @@
     <string name="outfits_favorites_empty_title">暂无常用穿戴</string>
     <string name="outfits_favorites_filter_label">筛选收藏的穿戴物品</string>
     <string name="outfits_favorites_filter_placeholder">筛选常用穿戴…</string>
-    <string name="outfits_favorites_loading">正在加载常用穿戴…</string>
     <string name="outfits_favorites_remove_failed">无法从收藏移除“%1$s”。</string>
     <string name="outfits_favorites_removed_notice">已从收藏移除“%1$s”</string>
     <string name="outfits_favorites_sort_cd">排序常用穿戴：%1$s</string>
@@ -6223,7 +6218,6 @@
     <string name="outfits_search_clear_cd">清除服装搜索</string>
     <string name="outfits_search_placeholder">搜索服装和已穿戴物品…</string>
     <string name="outfits_slot_empty_region_hint">该区域的所有槽位均空闲。</string>
-    <string name="outfits_slot_free_badge">空闲</string>
     <string name="outfits_slot_move_to_free">移至空闲槽位</string>
     <string name="outfits_slot_occupied_count">已用 %1$d / %2$d</string>
     <string name="outfits_slot_region_arms_hands">手臂与手部</string>
@@ -6573,7 +6567,6 @@
     <string name="phototools_turnaround_retake_step">正在重拍 %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">环绕拍摄已被 RLVa 相机锁定阻止（@camunlock=n 或强制第一人称视角）。</string>
     <string name="phototools_turnaround_status_cancelled">已取消环绕拍摄；相机和背景已恢复。</string>
-    <string name="phototools_turnaround_status_composing">正在合成样片表…</string>
     <string name="phototools_turnaround_status_failed">环绕拍摄失败；相机和背景已恢复。</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="other">样片表已就绪（%1$d 个角度）</item>
@@ -6652,8 +6645,6 @@
     <string name="planet_viewport_content_description_named">3D 星球视口：%1$s</string>
     <string name="pocket_mode_distance_m">%1$d 米</string>
     <string name="pocket_mode_hold_to_talk">按住说话</string>
-    <string name="pocket_mode_menu_disable">恢复 3D 世界</string>
-    <string name="pocket_mode_menu_enable">口袋模式（关闭 3D）</string>
     <string name="pocket_mode_mic_muted">麦克风已静音</string>
     <string name="pocket_mode_mute_mic">静音麦克风</string>
     <string name="pocket_mode_nearby_empty">%1$s 附近暂无居民</string>
@@ -6893,7 +6884,6 @@
     <string name="radar_action_derender">临时隐藏</string>
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>
-    <string name="radar_action_moderation">管理</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
     <string name="radar_alert_anonymous_resident">某人</string>
     <string name="radar_alert_background_desc">默认关闭以减少打扰</string>
@@ -7027,7 +7017,6 @@
     <string name="region_restart_from_my_landmarks">来自我的地标</string>
     <string name="region_restart_landmark_fallback_name">地标</string>
     <string name="region_restart_landmark_selector_cd">选择已保存的地标目的地</string>
-    <string name="region_restart_remaining">剩余</string>
     <string name="region_restart_stay">留下来</string>
     <string name="region_restart_teleport_home">托运回家</string>
     <string name="region_restart_teleport_landmark">传送至地标</string>
@@ -7849,11 +7838,6 @@
     <string name="settings_compact_density_summary_off">布局默认间距 — 开启后可在所有布局中使用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_summary_on">已开启 — 在保持 48dp 触控目标的同时，对所有布局应用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_title">紧凑密度模式</string>
-    <string name="settings_compact_groups_pin_summary_off">保持默认 6 项紧凑底部栏不变。</string>
-    <string name="settings_compact_groups_pin_summary_on">群组将替换 6 项紧凑底部栏中的“%1$s”。</string>
-    <string name="settings_compact_groups_pin_title">将群组固定到紧凑底部栏</string>
-    <string name="settings_compact_groups_slot_label">要替换为群组的紧凑栏槽位</string>
-    <string name="settings_compact_groups_slot_replace">替换%1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">关闭——一个中断的连接会一直被记录到再次注册为止</string>
     <string name="settings_connection_auto_reconnect_summary_on">活动 —— 如果连接下降或切换网络, Linkpoint 日志会自动返回您的最后一个位置</string>
     <string name="settings_connection_auto_reconnect_title">网络更改后自动重新连接</string>
@@ -10948,8 +10932,6 @@
     <string name="shell_root_tp_back">TP 退后( T)</string>
     <string name="shell_root_tp_forward">TP 前进</string>
     <string name="shell_root_uid">用户编号: %1$s</string>
-    <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
-    <string name="shell_root_voice_status_cd">语音控制</string>
     <string name="shell_saf_open_destination_failed">无法打开目标文件</string>
     <string name="shell_script_debug_clipboard_label">脚本调试</string>
     <string name="shell_side_pane_hide">隐藏侧边面板</string>
@@ -11050,10 +11032,7 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">你从这里传送或到达的区域请到这里。</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">搜索区域或坐标…</string>
     <string name="shell_teleport_history_dropd_show_all">显示全部( %1$s)</string>
-    <string name="shell_topbar_account_hub">账户中心 (%1$s)</string>
     <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
-    <string name="shell_topbar_teleport_back">返回传送</string>
-    <string name="shell_topbar_teleport_forward">前进传送</string>
     <string name="shell_undo_action">撤销</string>
     <string name="shell_update_available_body">您正在使用 v%1$s。 从项目 GitHub 的版本中新建的下载, 并安装在这个版本上 —— 您的设置被保存 。</string>
     <string name="shell_update_available_title">更新可用</string>
@@ -12813,7 +12792,6 @@
     <string name="sound_ui_preview_teleport">传送</string>
     <string name="sound_ui_reset_button">重置</string>
     <string name="sound_ui_source_android_tone">系统提示音</string>
-    <string name="sound_ui_source_android_tone_silent">系统提示音 · 静音</string>
     <string name="sound_ui_source_custom">自定义 SL 音效</string>
     <string name="sound_ui_source_custom_named">自定义 SL 音效 · %1$s</string>
     <string name="sound_ui_source_default_chime">默认提示音</string>
@@ -12875,8 +12853,6 @@
     <string name="split_detail_action_pin">置顶</string>
     <string name="split_detail_action_rez">放置</string>
     <string name="split_detail_action_unpin">取消置顶</string>
-    <string name="split_detail_chat_no_messages">此会话中没有最近消息。</string>
-    <string name="split_detail_chat_reply_hint">回复会话…</string>
     <string name="split_detail_empty_inventory">选择一个物品栏项目以查看其权限和操作。</string>
     <string name="split_detail_empty_mute_list">选择一个已屏蔽的居民、物体或声音以查看静音规则。</string>
     <string name="split_detail_empty_objects">选择一个附近的物体以查看其详情和操作。</string>
@@ -14499,7 +14475,6 @@
     <string name="world_build_array_param_count">数量</string>
     <string name="world_build_array_param_grid_x">列数 (X)</string>
     <string name="world_build_array_param_grid_y">行数 (Y)</string>
-    <string name="world_build_array_param_grid_z">层数 (Z)</string>
     <string name="world_build_array_param_offset_x">偏移 X</string>
     <string name="world_build_array_param_offset_y">偏移 Y</string>
     <string name="world_build_array_param_offset_z">偏移 Z</string>
@@ -14508,7 +14483,6 @@
     <string name="world_build_array_param_rot_step_z">旋转步进 Z</string>
     <string name="world_build_array_param_spacing_x">间距 X</string>
     <string name="world_build_array_param_spacing_y">间距 Y</string>
-    <string name="world_build_array_param_spacing_z">间距 Z</string>
     <string name="world_build_array_param_span_angle">跨度角</string>
     <string name="world_build_array_param_steps">台阶数</string>
     <string name="world_build_array_param_total_sweep">总旋转角</string>
@@ -16833,7 +16807,6 @@
     <string name="world_map_landmarks_resolving">正在解析坐标…</string>
     <string name="world_map_landmarks_teleport">传送</string>
     <string name="world_map_landmarks_unresolved">坐标待解析 — 点按“传送”以使用该地标</string>
-    <string name="world_map_legend_button_cd">地图图例与图层</string>
     <string name="world_map_legend_layer_adult_events">成人活动</string>
     <string name="world_map_legend_layer_general_events">常规活动</string>
     <string name="world_map_legend_layer_infohubs">信息中心与传送枢纽</string>
@@ -16843,15 +16816,11 @@
     <string name="world_map_legend_layer_photo_memories">照片回忆</string>
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
-    <string name="world_map_mini_bookmark">书签</string>
-    <string name="world_map_mini_home">远程端口主机</string>
     <string name="world_map_mini_north">不详</string>
-    <string name="world_map_mini_recenter">近期</string>
     <plurals name="world_map_mini_status">
         <item quantity="other">• 附近%1$d居民</item>
     </plurals>
     <string name="world_map_mini_status_north_up">小地图 · 北朝上</string>
-    <string name="world_map_mini_title">%1$s 微型地图</string>
     <string name="world_map_navigation_mode_active_state">%1$s · 导航已激活</string>
     <string name="world_map_no_regions_found">没有找到匹配\"%1$s\"的在线区域.</string>
     <string name="world_map_offline_water">离线/ 水</string>
@@ -17379,7 +17348,6 @@
     <string name="world_phototools_dof_rack_set_b">设为 B</string>
     <string name="world_phototools_dof_rack_set_b_value">设为 B · %1$.1f 米</string>
     <string name="world_phototools_dof_rack_title">跟焦切换</string>
-    <string name="world_phototools_dof_reticle_cd">位于 %1$.1f 米处的对焦准星</string>
     <string name="world_phototools_dof_tap_focus">点按对焦</string>
     <string name="world_phototools_dof_tap_focus_prompt">点按主体以对焦</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">点按主体以设为 A 点</string>
@@ -17455,9 +17423,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2D 影棚灯光轨道板</string>
     <string name="world_phototools_studio_light_orbit_readout">方位角 %1$d° · 仰角 %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">补光</string>
-    <string name="world_phototools_studio_light_placement_front">正面光</string>
     <string name="world_phototools_studio_light_placement_key">主光</string>
-    <string name="world_phototools_studio_light_placement_overhead">顶光</string>
     <string name="world_phototools_studio_light_preset_butterfly">蝴蝶光</string>
     <string name="world_phototools_studio_light_preset_neon_rim">霓虹轮廓光</string>
     <string name="world_phototools_studio_light_preset_rembrandt">伦勃朗光</string>
@@ -18016,7 +17982,7 @@
     <string name="world_script_debug_chat_type_whisper">耳语</string>
     <string name="world_script_debug_clear_on_close">关闭时清除</string>
     <string name="world_script_debug_command_input_cd">LSL 频道命令输入</string>
-    <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令...</string>
+    <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">已复制到剪贴板</string>
     <string name="world_script_debug_copy_line_cd">复制错误行</string>
@@ -18052,7 +18018,6 @@
     <string name="world_script_debug_tag_error">[错误]</string>
     <string name="world_script_debug_tag_object">[物体]</string>
     <string name="world_script_debug_tag_owner_say">[所有者]</string>
-    <string name="world_script_debug_title">脚本调试</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d 字节</item>
     </plurals>
@@ -18125,14 +18090,12 @@
     <string name="world_soft_key_move">移动</string>
     <string name="world_sound_3d_ambient_summary">距离衰减与等功率立体声声像；混合引擎同时支持短音效与 10–30 秒环境循环。</string>
     <string name="world_sound_3d_volume_label">3D 物体与环境音量</string>
-    <string name="world_sound_bookmark_delete_cd">删除 %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">收藏音频流</string>
     <string name="world_sound_bookmark_dialog_rename_title">重命名收藏</string>
     <string name="world_sound_bookmark_label_field">收藏名称</string>
     <string name="world_sound_bookmark_label_placeholder">霓虹俱乐部 DJ 电台</string>
     <string name="world_sound_bookmark_more_cd">%1$s 的更多操作</string>
     <string name="world_sound_bookmark_play_cd">播放 %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">重命名 %1$s</string>
     <string name="world_sound_bookmark_save_action">保存</string>
     <string name="world_sound_bookmark_stream">收藏音频流</string>
     <string name="world_sound_bookmarks_empty">暂无收藏的音频流。保存当前地块音频流或自定义链接即可随时播放。</string>
@@ -18276,9 +18239,7 @@
     <string name="world_sound_track_copy_cd">复制 %1$s</string>
     <string name="world_sound_track_more_cd">%1$s 的更多操作</string>
     <string name="world_sound_track_search">搜索曲目</string>
-    <string name="world_sound_track_search_cd">搜索 %1$s</string>
     <string name="world_sound_track_share">分享曲目</string>
-    <string name="world_sound_track_share_cd">分享 %1$s</string>
     <string name="world_sound_track_share_chooser">分享曲目</string>
     <string name="world_sound_underwater_rolloff_factor">水下衰减</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
@@ -18419,7 +18380,6 @@
     <string name="world_tools_snapshot">快照</string>
     <string name="world_tools_stats">点数</string>
     <string name="world_tools_stats_on">目标 o</string>
-    <string name="world_tools_teleports">电信</string>
     <string name="world_tools_terrain_sculpt">地形雕刻</string>
     <string name="world_tools_visual_comfort">视觉舒适</string>
     <string name="world_tools_visual_comfort_active">视觉舒适 · %1$s</string>

@@ -2035,12 +2035,10 @@
         <item quantity="many">Substituir %1$d itens</item>
         <item quantity="other">Substituir %1$d itens</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">Substituir em %1$s (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">Anexar \'%1$s\' agora</string>
     <string name="conflict_resolver_cap_ready_subtitle">Agora você tem %1$d / %2$d anexos vestidos. Pronto para anexar \'%3$s\'.</string>
     <string name="conflict_resolver_cap_subtitle">O Second Life permite até %1$d anexos vestidos. Desanexe um item abaixo para abrir espaço para \'%2$s\'.</string>
     <string name="conflict_resolver_cap_title">Limite de anexos atingido (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">Bloqueado por RLVa</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="one">Vestir \'%1$s\' substituirá %2$d item em %3$s</item>
         <item quantity="many">Vestir \'%1$s\' substituirá %2$d itens em %3$s</item>
@@ -2057,7 +2055,6 @@
     <string name="contact_sheet_action_saving_frames">Salvando quadros…</string>
     <string name="contact_sheet_action_saving_sheet">Salvando…</string>
     <string name="contact_sheet_action_upload_sl">Enviar para o SL</string>
-    <string name="contact_sheet_close_cd">Fechar folha de contato</string>
     <string name="contact_sheet_empty_slot">Vazio</string>
     <string name="contact_sheet_grid_2x2">Grade 2x2</string>
     <string name="contact_sheet_grid_3x2">Vitrine 3x2</string>
@@ -2748,7 +2745,6 @@
     <string name="document_audio_previous_paragraph_cd">Parágrafo anterior</string>
     <string name="document_audio_resume_action">Retomar</string>
     <string name="document_audio_speed_cd">Velocidade de reprodução %1$s. Toque para alterar.</string>
-    <string name="document_audio_stop_action">Parar</string>
     <string name="document_audio_stop_cd">Parar leitor de áudio</string>
     <string name="document_audio_tts_language_missing_notice">Os dados de voz para \"%1$s\" não estão instalados neste dispositivo. Usando a voz padrão, se disponível.</string>
     <string name="document_audio_tts_unavailable_notice">Nenhum mecanismo de conversão de texto em fala está disponível no dispositivo. Ative os Serviços de Fala nas Configurações do Android para ouvir documentos.</string>
@@ -3890,7 +3886,6 @@
     <string name="group_mute_option_15m">Adiar por 15 min</string>
     <string name="group_mute_option_1h">Adiar por 1 hora</string>
     <string name="group_mute_option_indefinite">Silenciar indefinidamente</string>
-    <string name="group_mute_option_rules">Regras de notificação…</string>
     <string name="group_mute_option_unmute">Reativar som</string>
     <string name="group_mute_option_until_relog">Silenciar até reconectar</string>
     <string name="group_mute_status_indefinite">Silenciado</string>
@@ -4781,7 +4776,6 @@
         <item quantity="many">%1$d itens</item>
         <item quantity="other">%1$d itens</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">Abrir pasta no inventário</string>
     <string name="inventory_hygiene_jump_to_item_cd">Ir para o item no inventário</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="one">Manter · %1$d link</item>
@@ -6452,7 +6446,11 @@
     <string name="outfits_arc_unlimited">Ilimitado</string>
     <string name="outfits_arc_within_limit">Dentro do limite de %1$s</string>
     <string name="outfits_attachment_actions_cd">Opções do anexo</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d anexos</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="one">%1$d / %2$d anexo</item>
+        <item quantity="many">%1$d / %2$d anexos</item>
+        <item quantity="other">%1$d / %2$d anexos</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">Limite atingido</string>
     <string name="outfits_attachment_budget_percent">%1$d%% cheio</string>
     <string name="outfits_attachments_view_list">Lista</string>
@@ -6520,7 +6518,6 @@
     <string name="outfits_favorites_empty_title">Nenhum vestível favorito ainda</string>
     <string name="outfits_favorites_filter_label">Filtrar itens favoritos</string>
     <string name="outfits_favorites_filter_placeholder">Filtrar vestíveis favoritos…</string>
-    <string name="outfits_favorites_loading">Carregando vestíveis favoritos…</string>
     <string name="outfits_favorites_remove_failed">Não foi possível remover \"%1$s\" dos favoritos.</string>
     <string name="outfits_favorites_removed_notice">\"%1$s\" removido dos favoritos</string>
     <string name="outfits_favorites_sort_cd">Ordenar vestíveis favoritos: %1$s</string>
@@ -6659,7 +6656,6 @@
     <string name="outfits_search_clear_cd">Limpar busca de visuais</string>
     <string name="outfits_search_placeholder">Buscar visuais e itens vestidos…</string>
     <string name="outfits_slot_empty_region_hint">Todos os espaços nesta região estão livres.</string>
-    <string name="outfits_slot_free_badge">Livre</string>
     <string name="outfits_slot_move_to_free">Mover para espaço livre</string>
     <string name="outfits_slot_occupied_count">%1$d / %2$d usados</string>
     <string name="outfits_slot_region_arms_hands">Braços e mãos</string>
@@ -7013,7 +7009,6 @@
     <string name="phototools_turnaround_retake_step">Refazendo %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">A órbita de giro está bloqueada pela trava de câmera RLVa (@camunlock=n ou mouselook forçado).</string>
     <string name="phototools_turnaround_status_cancelled">Captura de giro cancelada; câmera e fundo restaurados.</string>
-    <string name="phototools_turnaround_status_composing">Compondo folha de contato…</string>
     <string name="phototools_turnaround_status_failed">Falha na captura de giro; câmera e fundo restaurados.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="one">Folha de contato pronta (%1$d ângulo)</item>
@@ -7094,8 +7089,6 @@
     <string name="planet_viewport_content_description_named">Visualização do planeta 3D: %1$s</string>
     <string name="pocket_mode_distance_m">%1$d m</string>
     <string name="pocket_mode_hold_to_talk">Segure para falar</string>
-    <string name="pocket_mode_menu_disable">Retomar mundo 3D</string>
-    <string name="pocket_mode_menu_enable">Modo bolso (3D desligado)</string>
     <string name="pocket_mode_mic_muted">Microfone mudo</string>
     <string name="pocket_mode_mute_mic">Silenciar mic.</string>
     <string name="pocket_mode_nearby_empty">Nenhum residente por perto em %1$s</string>
@@ -7349,7 +7342,6 @@
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Banir da propriedade</string>
     <string name="radar_action_freeze">Congelar</string>
-    <string name="radar_action_moderation">Moderação</string>
     <string name="radar_action_mute_owner">Silenciar dono</string>
     <string name="radar_alert_anonymous_resident">Alguém</string>
     <string name="radar_alert_background_desc">Desativado por padrão para reduzir ruído</string>
@@ -7491,7 +7483,6 @@
     <string name="region_restart_from_my_landmarks">De Meus Marcos</string>
     <string name="region_restart_landmark_fallback_name">Marco</string>
     <string name="region_restart_landmark_selector_cd">Selecionar destino de marco salvo</string>
-    <string name="region_restart_remaining">restantes</string>
     <string name="region_restart_stay">Fique.</string>
     <string name="region_restart_teleport_home">TELEPORTO PARA CASA</string>
     <string name="region_restart_teleport_landmark">Teletransportar para o marco</string>
@@ -8373,11 +8364,6 @@
     <string name="settings_compact_density_summary_off">Espaçamento padrão do layout — ative para margens e espaçamento de listas mais compactos em todos os layouts</string>
     <string name="settings_compact_density_summary_on">Ativado — margens e espaçamento de listas mais compactos em todos os layouts mantendo alvos de toque de 48dp</string>
     <string name="settings_compact_density_title">Modo de densidade compacta</string>
-    <string name="settings_compact_groups_pin_summary_off">Manter a barra inferior compacta padrão de 6 itens.</string>
-    <string name="settings_compact_groups_pin_summary_on">Grupos substitui %1$s na barra inferior compacta de 6 itens.</string>
-    <string name="settings_compact_groups_pin_title">Fixar Grupos na barra inferior compacta</string>
-    <string name="settings_compact_groups_slot_label">Espaço da barra compacta para substituir por Grupos</string>
-    <string name="settings_compact_groups_slot_replace">Substituir %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Desativado — uma conexão interrompida permanece desconectada até que você faça login novamente</string>
     <string name="settings_connection_auto_reconnect_summary_on">Ativo - se a conexão cair ou você mudar de rede, Linkpoint loga de volta em sua última localização automaticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-reconectar após mudança de rede</string>
@@ -11632,8 +11618,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_tp_back">TP anterior</string>
     <string name="shell_root_tp_forward">TP Avançar</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
-    <string name="shell_root_voice_status_cd">Controles de voz</string>
     <string name="shell_saf_open_destination_failed">Não foi possível abrir o arquivo de destino</string>
     <string name="shell_script_debug_clipboard_label">Depuração de script</string>
     <string name="shell_side_pane_hide">Ocultar painel lateral</string>
@@ -11738,10 +11722,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regiões que você teletransporta ou chega aparecem aqui.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Procurem na região ou coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Mostre tudo (%1$s)</string>
-    <string name="shell_topbar_account_hub">Central da conta (%1$s)</string>
     <string name="shell_topbar_notifications_count">Notificações (%1$d)</string>
-    <string name="shell_topbar_teleport_back">Teletransportar de volta</string>
-    <string name="shell_topbar_teleport_forward">Teletransportar adiante</string>
     <string name="shell_undo_action">Desfazer</string>
     <string name="shell_update_available_body">Você está na v%1$s. A nova versão é baixada dos lançamentos do projeto no GitHub e instalada sobre esta — suas configurações são mantidas.</string>
     <string name="shell_update_available_title">Atualizar disponível</string>
@@ -13613,7 +13594,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_ui_preview_teleport">Teleporte</string>
     <string name="sound_ui_reset_button">Redefinir</string>
     <string name="sound_ui_source_android_tone">Toque do Android</string>
-    <string name="sound_ui_source_android_tone_silent">Toque do Android · Silencioso</string>
     <string name="sound_ui_source_custom">Som SL personalizado</string>
     <string name="sound_ui_source_custom_named">Som SL personalizado · %1$s</string>
     <string name="sound_ui_source_default_chime">Som padrão</string>
@@ -13679,8 +13659,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_action_pin">Fixar</string>
     <string name="split_detail_action_rez">Materializar</string>
     <string name="split_detail_action_unpin">Desafixar</string>
-    <string name="split_detail_chat_no_messages">Nenhuma mensagem recente nesta conversa.</string>
-    <string name="split_detail_chat_reply_hint">Responder à conversa…</string>
     <string name="split_detail_empty_inventory">Selecione um item do inventário para inspecionar permissões e ações.</string>
     <string name="split_detail_empty_mute_list">Selecione um residente, objeto ou som bloqueado para inspecionar regras de silenciamento.</string>
     <string name="split_detail_empty_objects">Selecione um objeto próximo para inspecionar detalhes e ações.</string>
@@ -15467,7 +15445,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_array_param_count">Quantidade</string>
     <string name="world_build_array_param_grid_x">Colunas (X)</string>
     <string name="world_build_array_param_grid_y">Linhas (Y)</string>
-    <string name="world_build_array_param_grid_z">Camadas (Z)</string>
     <string name="world_build_array_param_offset_x">Deslocamento X</string>
     <string name="world_build_array_param_offset_y">Deslocamento Y</string>
     <string name="world_build_array_param_offset_z">Deslocamento Z</string>
@@ -15476,7 +15453,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_array_param_rot_step_z">Passo de rotação Z</string>
     <string name="world_build_array_param_spacing_x">Espaçamento X</string>
     <string name="world_build_array_param_spacing_y">Espaçamento Y</string>
-    <string name="world_build_array_param_spacing_z">Espaçamento Z</string>
     <string name="world_build_array_param_span_angle">Ângulo de abertura</string>
     <string name="world_build_array_param_steps">Degraus</string>
     <string name="world_build_array_param_total_sweep">Varredura total</string>
@@ -18015,7 +17991,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_landmarks_resolving">Resolvendo coordenadas…</string>
     <string name="world_map_landmarks_teleport">Teleportar</string>
     <string name="world_map_landmarks_unresolved">Coordenadas pendentes — toque em Teleportar para usar o marco</string>
-    <string name="world_map_legend_button_cd">Legenda do mapa e camadas</string>
     <string name="world_map_legend_layer_adult_events">Eventos adultos</string>
     <string name="world_map_legend_layer_general_events">Eventos gerais</string>
     <string name="world_map_legend_layer_infohubs">Infohubs e telehubs</string>
@@ -18025,17 +18000,13 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_legend_layer_photo_memories">Memórias fotográficas</string>
     <string name="world_map_legend_reset">Redefinir</string>
     <string name="world_map_legend_title">Legenda e camadas do mapa</string>
-    <string name="world_map_mini_bookmark">Marcador</string>
-    <string name="world_map_mini_home">Teletransporte para casa</string>
     <string name="world_map_mini_north">N</string>
-    <string name="world_map_mini_recenter">Mais recente.</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Minimap · Norte para cima · %1$d residente nas proximidades</item>
         <item quantity="many">Minimap · Norte para cima · %1$d residentes nas proximidades</item>
         <item quantity="other">Minimap · Norte para cima · %1$d residentes nas proximidades</item>
     </plurals>
     <string name="world_map_mini_status_north_up">Minimapa · norte para cima</string>
-    <string name="world_map_mini_title">Minimapa · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navegação ativa</string>
     <string name="world_map_no_regions_found">Nenhuma região on-line encontrada combinando com \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Água</string>
@@ -18601,7 +18572,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_dof_rack_set_b">Definir B</string>
     <string name="world_phototools_dof_rack_set_b_value">Definir B · %1$.1f m</string>
     <string name="world_phototools_dof_rack_title">Transição de foco (Rack)</string>
-    <string name="world_phototools_dof_reticle_cd">Retículo de foco a %1$.1f metros</string>
     <string name="world_phototools_dof_tap_focus">Toque para focar</string>
     <string name="world_phototools_dof_tap_focus_prompt">Toque no alvo para focar</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">Toque no alvo para o Ponto A</string>
@@ -18677,9 +18647,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_studio_light_orbit_pad_cd">Painel de órbita 2D da luz de estúdio</string>
     <string name="world_phototools_studio_light_orbit_readout">Azimute %1$d° · Elevação %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Preenchimento</string>
-    <string name="world_phototools_studio_light_placement_front">Frontal</string>
     <string name="world_phototools_studio_light_placement_key">Principal</string>
-    <string name="world_phototools_studio_light_placement_overhead">Superior</string>
     <string name="world_phototools_studio_light_preset_butterfly">Borboleta</string>
     <string name="world_phototools_studio_light_preset_neon_rim">Recorte neon</string>
     <string name="world_phototools_studio_light_preset_rembrandt">Estilo Rembrandt</string>
@@ -19262,7 +19230,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_chat_type_whisper">Sussurrar</string>
     <string name="world_script_debug_clear_on_close">Limpar ao fechar</string>
     <string name="world_script_debug_command_input_cd">Entrada de comando do canal LSL</string>
-    <string name="world_script_debug_command_placeholder">Comando no canal %1$d...</string>
+    <string name="world_script_debug_command_placeholder">Comando no canal %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copiado para a área de transferência</string>
     <string name="world_script_debug_copy_line_cd">Copiar linha de erro</string>
@@ -19300,7 +19268,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_tag_error">[Erro]</string>
     <string name="world_script_debug_tag_object">[Objeto]</string>
     <string name="world_script_debug_tag_owner_say">[Proprietário]</string>
-    <string name="world_script_debug_title">Depuração de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte (limite)</item>
         <item quantity="many">%1$d / %2$d bytes (limite)</item>
@@ -19375,14 +19342,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_soft_key_move">Mover</string>
     <string name="world_sound_3d_ambient_summary">Atenuação por distância e panorâmica estéreo constante; o motor híbrido reproduz efeitos curtos e loops ambientais de 10–30 s.</string>
     <string name="world_sound_3d_volume_label">Volume de objetos 3D e som ambiente</string>
-    <string name="world_sound_bookmark_delete_cd">Excluir %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">Salvar transmissão</string>
     <string name="world_sound_bookmark_dialog_rename_title">Renomear favorito</string>
     <string name="world_sound_bookmark_label_field">Nome do favorito</string>
     <string name="world_sound_bookmark_label_placeholder">Rádio DJ Club Neon</string>
     <string name="world_sound_bookmark_more_cd">Mais ações para %1$s</string>
     <string name="world_sound_bookmark_play_cd">Reproduzir %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">Renomear %1$s</string>
     <string name="world_sound_bookmark_save_action">Salvar</string>
     <string name="world_sound_bookmark_stream">Salvar transmissão</string>
     <string name="world_sound_bookmarks_empty">Nenhuma transmissão salva ainda. Salve a transmissão do terreno ou uma URL personalizada para ouvir quando quiser.</string>
@@ -19530,9 +19495,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_track_copy_cd">Copiar %1$s</string>
     <string name="world_sound_track_more_cd">Mais ações para %1$s</string>
     <string name="world_sound_track_search">Pesquisar faixa</string>
-    <string name="world_sound_track_search_cd">Pesquisar %1$s</string>
     <string name="world_sound_track_share">Compartilhar faixa</string>
-    <string name="world_sound_track_share_cd">Compartilhar %1$s</string>
     <string name="world_sound_track_share_chooser">Compartilhar faixa</string>
     <string name="world_sound_underwater_rolloff_factor">Atenuação subaquática</string>
     <string name="world_sound_unmute_world_audio">Reativar áudio do mundo</string>
@@ -19685,7 +19648,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_tools_snapshot">Captura</string>
     <string name="world_tools_stats">Estatísticas</string>
     <string name="world_tools_stats_on">Estatísticas · ATIVO</string>
-    <string name="world_tools_teleports">Teletransportes</string>
     <string name="world_tools_terrain_sculpt">Escultura de terreno</string>
     <string name="world_tools_visual_comfort">Conforto visual</string>
     <string name="world_tools_visual_comfort_active">Conforto visual · %1$s</string>

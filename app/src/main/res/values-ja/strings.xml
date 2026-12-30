@@ -1939,12 +1939,10 @@
     <plurals name="conflict_resolver_action_replace_items">
         <item quantity="other">%1$d 件のアイテムを置き換え</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">%1$s で置き換え (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">「%1$s」を今すぐ装着</string>
     <string name="conflict_resolver_cap_ready_subtitle">現在 %1$d / %2$d 個のアタッチメントを装着中です。「%3$s」を装着できます。</string>
     <string name="conflict_resolver_cap_subtitle">Second Life では最大 %1$d 個までアタッチメントを装着できます。「%2$s」を装着するために下からアイテムを取り外してください。</string>
     <string name="conflict_resolver_cap_title">装着上限に達しました (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">RLVa でロック済み</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="other">「%1$s」を装着すると %3$s の %2$d 件のアイテムが置き換わります</item>
     </plurals>
@@ -1957,7 +1955,6 @@
     <string name="contact_sheet_action_saving_frames">各フレームを保存中…</string>
     <string name="contact_sheet_action_saving_sheet">保存中…</string>
     <string name="contact_sheet_action_upload_sl">SLにアップロード</string>
-    <string name="contact_sheet_close_cd">コンタクトシートを閉じる</string>
     <string name="contact_sheet_empty_slot">空き</string>
     <string name="contact_sheet_grid_2x2">2×2 グリッド</string>
     <string name="contact_sheet_grid_3x2">3×2 ベンダー</string>
@@ -2598,7 +2595,6 @@
     <string name="document_audio_previous_paragraph_cd">前の段落</string>
     <string name="document_audio_resume_action">再開</string>
     <string name="document_audio_speed_cd">再生速度 %1$s。タップして変更。</string>
-    <string name="document_audio_stop_action">停止</string>
     <string name="document_audio_stop_cd">音声リーダーを停止</string>
     <string name="document_audio_tts_language_missing_notice">「%1$s」の音声データはこの端末にインストールされていません。利用可能な場合は既定の音声を使用します。</string>
     <string name="document_audio_tts_unavailable_notice">この端末で利用できる音声合成エンジンがありません。ドキュメントを聴くにはAndroid設定で音声サービスを有効にしてください。</string>
@@ -3710,7 +3706,6 @@
     <string name="group_mute_option_15m">15分間スヌーズ</string>
     <string name="group_mute_option_1h">1時間スヌーズ</string>
     <string name="group_mute_option_indefinite">無期限にミュート</string>
-    <string name="group_mute_option_rules">通知ルール…</string>
     <string name="group_mute_option_unmute">ミュート解除</string>
     <string name="group_mute_option_until_relog">再ログインまでミュート</string>
     <string name="group_mute_status_indefinite">ミュート中</string>
@@ -4503,7 +4498,6 @@
     <plurals name="inventory_hygiene_item_count">
         <item quantity="other">%1$d 件のアイテム</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">インベントリでフォルダを開く</string>
     <string name="inventory_hygiene_jump_to_item_cd">インベントリでアイテムへ移動</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="other">保持 · リンク %1$d 件</item>
@@ -6038,7 +6032,9 @@
     <string name="outfits_arc_unlimited">無制限</string>
     <string name="outfits_arc_within_limit">上限 %1$s 以内</string>
     <string name="outfits_attachment_actions_cd">アタッチメントのオプション</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d アタッチメント</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="other">%1$d / %2$d アタッチメント</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">上限到達</string>
     <string name="outfits_attachment_budget_percent">%1$d%% 使用中</string>
     <string name="outfits_attachments_view_list">リスト</string>
@@ -6106,7 +6102,6 @@
     <string name="outfits_favorites_empty_title">お気に入り装着品はまだありません</string>
     <string name="outfits_favorites_filter_label">お気に入りのウェアラブルを絞り込む</string>
     <string name="outfits_favorites_filter_placeholder">お気に入り装着品をフィルター…</string>
-    <string name="outfits_favorites_loading">お気に入り装着品を読み込み中…</string>
     <string name="outfits_favorites_remove_failed">「%1$s」をお気に入りから削除できませんでした。</string>
     <string name="outfits_favorites_removed_notice">「%1$s」をお気に入りから削除しました</string>
     <string name="outfits_favorites_sort_cd">お気に入り装着品の並び替え: %1$s</string>
@@ -6223,7 +6218,6 @@
     <string name="outfits_search_clear_cd">アウトフィット検索をクリア</string>
     <string name="outfits_search_placeholder">アウトフィットや装着アイテムを検索…</string>
     <string name="outfits_slot_empty_region_hint">この部位のスロットはすべて空いています。</string>
-    <string name="outfits_slot_free_badge">空き</string>
     <string name="outfits_slot_move_to_free">空きスロットへ移動</string>
     <string name="outfits_slot_occupied_count">%1$d / %2$d 使用中</string>
     <string name="outfits_slot_region_arms_hands">腕・手</string>
@@ -6573,7 +6567,6 @@
     <string name="phototools_turnaround_retake_step">%1$sを撮り直し中…</string>
     <string name="phototools_turnaround_rlva_blocked">RLVaカメラロック（@camunlock=n または強制マウスルック）によりターンアラウンド回転撮影がブロックされています。</string>
     <string name="phototools_turnaround_status_cancelled">ターンアラウンド撮影を中止しました。カメラと背景を復元しました。</string>
-    <string name="phototools_turnaround_status_composing">コンタクトシートを合成中…</string>
     <string name="phototools_turnaround_status_failed">ターンアラウンド撮影に失敗しました。カメラと背景を復元しました。</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="other">コンタクトシート準備完了（%1$dアングル）</item>
@@ -6652,8 +6645,6 @@
     <string name="planet_viewport_content_description_named">3D惑星ビューポート: %1$s</string>
     <string name="pocket_mode_distance_m">%1$d m</string>
     <string name="pocket_mode_hold_to_talk">長押しで通話</string>
-    <string name="pocket_mode_menu_disable">3Dワールドを再開</string>
-    <string name="pocket_mode_menu_enable">ポケット3Dオフ</string>
     <string name="pocket_mode_mic_muted">マイクミュート中</string>
     <string name="pocket_mode_mute_mic">マイクをミュート</string>
     <string name="pocket_mode_nearby_empty">%1$s 付近に住民はいません</string>
@@ -6893,7 +6884,6 @@
     <string name="radar_action_derender">非表示</string>
     <string name="radar_action_estate_ban">エステート追放</string>
     <string name="radar_action_freeze">フリーズ</string>
-    <string name="radar_action_moderation">モデレーション</string>
     <string name="radar_action_mute_owner">所有者をミュート</string>
     <string name="radar_alert_anonymous_resident">誰か</string>
     <string name="radar_alert_background_desc">通知過多を防ぐため既定でオフ</string>
@@ -7027,7 +7017,6 @@
     <string name="region_restart_from_my_landmarks">マイランドマークから</string>
     <string name="region_restart_landmark_fallback_name">ランドマーク</string>
     <string name="region_restart_landmark_selector_cd">保存済みランドマークの移動先を選択</string>
-    <string name="region_restart_remaining">残り</string>
     <string name="region_restart_stay">泊まる</string>
     <string name="region_restart_teleport_home">交通アクセス</string>
     <string name="region_restart_teleport_landmark">ランドマークへテレポート</string>
@@ -7849,11 +7838,6 @@
     <string name="settings_compact_density_summary_off">レイアウト標準の余白 — オンにするとすべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_summary_on">有効 — 48dpのタップ領域を維持したまま、すべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_title">コンパクト密度モード</string>
-    <string name="settings_compact_groups_pin_summary_off">既定の6項目のコンパクト下部バーを維持します。</string>
-    <string name="settings_compact_groups_pin_summary_on">6項目のコンパクト下部バーで「%1$s」をグループに置き換えます。</string>
-    <string name="settings_compact_groups_pin_title">コンパクト下部バーにグループを固定</string>
-    <string name="settings_compact_groups_slot_label">グループに置き換えるコンパクトバー枠</string>
-    <string name="settings_compact_groups_slot_replace">%1$sを置換</string>
     <string name="settings_connection_auto_reconnect_summary_off">オフ — ドロップされた接続は、再びサインインするまでログアウトされます。</string>
     <string name="settings_connection_auto_reconnect_summary_on">アクティブ — 接続がドロップするか、ネットワークを切り替える場合は、Linkpoint は、最後の場所に自動的にログをオンします。</string>
     <string name="settings_connection_auto_reconnect_title">ネットワーク変更後の自動再接続</string>
@@ -10948,8 +10932,6 @@
     <string name="shell_root_tp_back">TPバック</string>
     <string name="shell_root_tp_forward">TPフォワード</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">音声(%1$s)</string>
-    <string name="shell_root_voice_status_cd">音声制御</string>
     <string name="shell_saf_open_destination_failed">宛先ファイルを開けません</string>
     <string name="shell_script_debug_clipboard_label">スクリプトデバッグ</string>
     <string name="shell_side_pane_hide">サイドパネルを隠す</string>
@@ -11050,10 +11032,7 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">ここからまたは到着する地域はここに表示されます。</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">地域検索やコーディネート…</string>
     <string name="shell_teleport_history_dropd_show_all">すべて表示 (%1$s)</string>
-    <string name="shell_topbar_account_hub">アカウントハブ (%1$s)</string>
     <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
-    <string name="shell_topbar_teleport_back">前の場所へテレポート</string>
-    <string name="shell_topbar_teleport_forward">次の場所へテレポート</string>
     <string name="shell_undo_action">ユダ</string>
     <string name="shell_update_available_body">v%1$s にインストールします。新しいビルドは、プロジェクトの GitHub リリースからダウンロードし、このバージョンにインストールします。設定は保存されます。</string>
     <string name="shell_update_available_title">更新可能</string>
@@ -12813,7 +12792,6 @@
     <string name="sound_ui_preview_teleport">テレポート</string>
     <string name="sound_ui_reset_button">リセット</string>
     <string name="sound_ui_source_android_tone">Android通知音</string>
-    <string name="sound_ui_source_android_tone_silent">Android通知音 · サイレント</string>
     <string name="sound_ui_source_custom">カスタムSLサウンド</string>
     <string name="sound_ui_source_custom_named">カスタムSLサウンド · %1$s</string>
     <string name="sound_ui_source_default_chime">既定のチャイム</string>
@@ -12875,8 +12853,6 @@
     <string name="split_detail_action_pin">ピン留め</string>
     <string name="split_detail_action_rez">レズ</string>
     <string name="split_detail_action_unpin">ピン解除</string>
-    <string name="split_detail_chat_no_messages">このスレッドに最近のメッセージはありません。</string>
-    <string name="split_detail_chat_reply_hint">スレッドに返信…</string>
     <string name="split_detail_empty_inventory">持ち物アイテムを選択して権限と操作を確認します。</string>
     <string name="split_detail_empty_mute_list">ブロック済みの住人、オブジェクト、またはサウンドを選択してミュート設定を確認します。</string>
     <string name="split_detail_empty_objects">近くのオブジェクトを選択して詳細と操作を確認します。</string>
@@ -14499,7 +14475,6 @@
     <string name="world_build_array_param_count">個数</string>
     <string name="world_build_array_param_grid_x">列 (X)</string>
     <string name="world_build_array_param_grid_y">行 (Y)</string>
-    <string name="world_build_array_param_grid_z">段 (Z)</string>
     <string name="world_build_array_param_offset_x">オフセット X</string>
     <string name="world_build_array_param_offset_y">オフセット Y</string>
     <string name="world_build_array_param_offset_z">オフセット Z</string>
@@ -14508,7 +14483,6 @@
     <string name="world_build_array_param_rot_step_z">回転ステップ Z</string>
     <string name="world_build_array_param_spacing_x">間隔 X</string>
     <string name="world_build_array_param_spacing_y">間隔 Y</string>
-    <string name="world_build_array_param_spacing_z">間隔 Z</string>
     <string name="world_build_array_param_span_angle">スパン角</string>
     <string name="world_build_array_param_steps">段数</string>
     <string name="world_build_array_param_total_sweep">合計角度</string>
@@ -16833,7 +16807,6 @@
     <string name="world_map_landmarks_resolving">座標を解決中…</string>
     <string name="world_map_landmarks_teleport">テレポート</string>
     <string name="world_map_landmarks_unresolved">座標未解決 — タップしてテレポートしランドマークを使用します</string>
-    <string name="world_map_legend_button_cd">マップ凡例とレイヤー</string>
     <string name="world_map_legend_layer_adult_events">アダルトイベント</string>
     <string name="world_map_legend_layer_general_events">一般イベント</string>
     <string name="world_map_legend_layer_infohubs">インフォハブとテレハブ</string>
@@ -16843,15 +16816,11 @@
     <string name="world_map_legend_layer_photo_memories">フォトメモリー</string>
     <string name="world_map_legend_reset">リセット</string>
     <string name="world_map_legend_title">マップ凡例とレイヤー</string>
-    <string name="world_map_mini_bookmark">ブックマーク</string>
-    <string name="world_map_mini_home">テレポート ホーム</string>
     <string name="world_map_mini_north">北</string>
-    <string name="world_map_mini_recenter">最近の投稿</string>
     <plurals name="world_map_mini_status">
         <item quantity="other">ミニマップ・北上・%1$d近くの住民</item>
     </plurals>
     <string name="world_map_mini_status_north_up">ミニマップ · 北を上</string>
-    <string name="world_map_mini_title">ミニマップ・%1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · ナビゲーション有効</string>
     <string name="world_map_no_regions_found">オンラインでの地域が「%1$s」にマッチしない</string>
     <string name="world_map_offline_water">オフライン/水</string>
@@ -17379,7 +17348,6 @@
     <string name="world_phototools_dof_rack_set_b">点Bを設定</string>
     <string name="world_phototools_dof_rack_set_b_value">点Bを設定 · %1$.1f m</string>
     <string name="world_phototools_dof_rack_title">ラックフォーカス送り</string>
-    <string name="world_phototools_dof_reticle_cd">%1$.1fメートル地点のフォーカスレチクル</string>
     <string name="world_phototools_dof_tap_focus">タップフォーカス</string>
     <string name="world_phototools_dof_tap_focus_prompt">被写体をタップしてピントを合わせる</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">点Aにする被写体をタップ</string>
@@ -17455,9 +17423,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2Dスタジオライト軌道パッド</string>
     <string name="world_phototools_studio_light_orbit_readout">方位角 %1$d°・仰角 %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">フィル</string>
-    <string name="world_phototools_studio_light_placement_front">フロント</string>
     <string name="world_phototools_studio_light_placement_key">キー</string>
-    <string name="world_phototools_studio_light_placement_overhead">オーバーヘッド</string>
     <string name="world_phototools_studio_light_preset_butterfly">バタフライ</string>
     <string name="world_phototools_studio_light_preset_neon_rim">ネオンリム</string>
     <string name="world_phototools_studio_light_preset_rembrandt">レンブラント</string>
@@ -18016,7 +17982,7 @@
     <string name="world_script_debug_chat_type_whisper">ささやく</string>
     <string name="world_script_debug_clear_on_close">閉じるときに消去</string>
     <string name="world_script_debug_command_input_cd">LSLチャンネルコマンド入力</string>
-    <string name="world_script_debug_command_placeholder">ch %1$d へのコマンド...</string>
+    <string name="world_script_debug_command_placeholder">ch %1$d へのコマンド…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">クリップボードにコピーしました</string>
     <string name="world_script_debug_copy_line_cd">エラー行をコピー</string>
@@ -18052,7 +18018,6 @@
     <string name="world_script_debug_tag_error">[エラー]</string>
     <string name="world_script_debug_tag_object">[オブジェクト]</string>
     <string name="world_script_debug_tag_owner_say">[オーナー]</string>
-    <string name="world_script_debug_title">スクリプトデバッグ</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d バイト</item>
     </plurals>
@@ -18125,14 +18090,12 @@
     <string name="world_soft_key_move">移動</string>
     <string name="world_sound_3d_ambient_summary">距離減衰と定電力ステレオパン対応。ハイブリッドエンジンで短い効果音と10～30秒の環境ループを再生します。</string>
     <string name="world_sound_3d_volume_label">3Dオブジェクトと環境音の音量</string>
-    <string name="world_sound_bookmark_delete_cd">%1$sを削除</string>
     <string name="world_sound_bookmark_dialog_add_title">ストリームを保存</string>
     <string name="world_sound_bookmark_dialog_rename_title">ブックマーク名を変更</string>
     <string name="world_sound_bookmark_label_field">ブックマーク名</string>
     <string name="world_sound_bookmark_label_placeholder">クラブネオンDJラジオ</string>
     <string name="world_sound_bookmark_more_cd">%1$s のその他の操作</string>
     <string name="world_sound_bookmark_play_cd">%1$sを再生</string>
-    <string name="world_sound_bookmark_rename_cd">%1$sの名前を変更</string>
     <string name="world_sound_bookmark_save_action">保存</string>
     <string name="world_sound_bookmark_stream">ストリームを保存</string>
     <string name="world_sound_bookmarks_empty">保存されたストリームはまだありません。区画ストリームやカスタムURLを保存していつでも再生できます。</string>
@@ -18276,9 +18239,7 @@
     <string name="world_sound_track_copy_cd">%1$sをコピー</string>
     <string name="world_sound_track_more_cd">%1$s のその他の操作</string>
     <string name="world_sound_track_search">曲名を検索</string>
-    <string name="world_sound_track_search_cd">%1$sを検索</string>
     <string name="world_sound_track_share">曲名を共有</string>
-    <string name="world_sound_track_share_cd">%1$sを共有</string>
     <string name="world_sound_track_share_chooser">曲名を共有</string>
     <string name="world_sound_underwater_rolloff_factor">水中減衰</string>
     <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
@@ -18419,7 +18380,6 @@
     <string name="world_tools_snapshot">スナップショット</string>
     <string name="world_tools_stats">統計情報</string>
     <string name="world_tools_stats_on">統計・オン</string>
-    <string name="world_tools_teleports">テレポート</string>
     <string name="world_tools_terrain_sculpt">地形スカルプト</string>
     <string name="world_tools_visual_comfort">視覚保護</string>
     <string name="world_tools_visual_comfort_active">視覚保護 · %1$s</string>

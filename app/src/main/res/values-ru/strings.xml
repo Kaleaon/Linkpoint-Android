@@ -2083,12 +2083,10 @@
         <item quantity="many">Заменить %1$d предметов</item>
         <item quantity="other">Заменить %1$d предмета</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">Заменить на «%1$s» (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">Прикрепить «%1$s» сейчас</string>
     <string name="conflict_resolver_cap_ready_subtitle">Сейчас надето %1$d / %2$d прикреплённых предметов. Можно прикрепить «%3$s».</string>
     <string name="conflict_resolver_cap_subtitle">Second Life позволяет носить до %1$d прикреплённых предметов. Открепите предмет ниже, чтобы освободить место для «%2$s».</string>
     <string name="conflict_resolver_cap_title">Достигнут лимит креплений (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">Заблокировано RLVa</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="one">Надевание «%1$s» заменит %2$d предмет на «%3$s»</item>
         <item quantity="few">Надевание «%1$s» заменит %2$d предмета на «%3$s»</item>
@@ -2107,7 +2105,6 @@
     <string name="contact_sheet_action_saving_frames">Сохранение кадров…</string>
     <string name="contact_sheet_action_saving_sheet">Сохранение…</string>
     <string name="contact_sheet_action_upload_sl">Загрузить в SL</string>
-    <string name="contact_sheet_close_cd">Закрыть контрольный лист</string>
     <string name="contact_sheet_empty_slot">Пусто</string>
     <string name="contact_sheet_grid_2x2">Сетка 2×2</string>
     <string name="contact_sheet_grid_3x2">Витрина 3×2</string>
@@ -2823,7 +2820,6 @@
     <string name="document_audio_previous_paragraph_cd">Предыдущий абзац</string>
     <string name="document_audio_resume_action">Продолжить</string>
     <string name="document_audio_speed_cd">Скорость воспроизведения %1$s. Нажмите, чтобы изменить.</string>
-    <string name="document_audio_stop_action">Стоп</string>
     <string name="document_audio_stop_cd">Остановить чтение вслух</string>
     <string name="document_audio_tts_language_missing_notice">Голосовые данные для «%1$s» не установлены на этом устройстве. Будет использован голос по умолчанию, если он доступен.</string>
     <string name="document_audio_tts_unavailable_notice">На устройстве отсутствует движок синтеза речи. Включите речевые сервисы в настройках Android, чтобы слушать документы.</string>
@@ -3980,7 +3976,6 @@
     <string name="group_mute_option_15m">Отложить на 15 мин</string>
     <string name="group_mute_option_1h">Отложить на 1 час</string>
     <string name="group_mute_option_indefinite">Отключить звук навсегда</string>
-    <string name="group_mute_option_rules">Правила уведомлений…</string>
     <string name="group_mute_option_unmute">Включить звук</string>
     <string name="group_mute_option_until_relog">Отключить до перезахода</string>
     <string name="group_mute_status_indefinite">Без звука</string>
@@ -4920,7 +4915,6 @@
         <item quantity="many">%1$d объектов</item>
         <item quantity="other">%1$d объекта</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">Открыть папку в инвентаре</string>
     <string name="inventory_hygiene_jump_to_item_cd">Перейти к объекту в инвентаре</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="one">Оставить · %1$d ссылка</item>
@@ -6659,7 +6653,12 @@
     <string name="outfits_arc_unlimited">Без ограничений</string>
     <string name="outfits_arc_within_limit">В пределах лимита %1$s</string>
     <string name="outfits_attachment_actions_cd">Параметры крепления</string>
-    <string name="outfits_attachment_budget_count">Крепления: %1$d / %2$d</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="one">Крепления: %1$d / %2$d</item>
+        <item quantity="few">Крепления: %1$d / %2$d</item>
+        <item quantity="many">Крепления: %1$d / %2$d</item>
+        <item quantity="other">Крепления: %1$d / %2$d</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">Лимит достигнут</string>
     <string name="outfits_attachment_budget_percent">Заполнено на %1$d%%</string>
     <string name="outfits_attachments_view_list">Список</string>
@@ -6727,7 +6726,6 @@
     <string name="outfits_favorites_empty_title">Пока нет избранных носимых</string>
     <string name="outfits_favorites_filter_label">Фильтровать избранную одежду</string>
     <string name="outfits_favorites_filter_placeholder">Фильтр избранных носимых…</string>
-    <string name="outfits_favorites_loading">Загрузка избранных носимых…</string>
     <string name="outfits_favorites_remove_failed">Не удалось удалить «%1$s» из избранного.</string>
     <string name="outfits_favorites_removed_notice">«%1$s» удалено из избранного</string>
     <string name="outfits_favorites_sort_cd">Сортировка избранных носимых: %1$s</string>
@@ -6877,7 +6875,6 @@
     <string name="outfits_search_clear_cd">Очистить поиск нарядов</string>
     <string name="outfits_search_placeholder">Поиск нарядов и надетых вещей…</string>
     <string name="outfits_slot_empty_region_hint">Все слоты в этой области свободны.</string>
-    <string name="outfits_slot_free_badge">Свободно</string>
     <string name="outfits_slot_move_to_free">Переместить в свободный слот</string>
     <string name="outfits_slot_occupied_count">Занято %1$d / %2$d</string>
     <string name="outfits_slot_region_arms_hands">Руки и кисти</string>
@@ -7233,7 +7230,6 @@
     <string name="phototools_turnaround_retake_step">Пересъёмка %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">Круговой облёт заблокирован ограничением камеры RLVa (@camunlock=n или принудительный вид от первого лица).</string>
     <string name="phototools_turnaround_status_cancelled">Круговая съёмка отменена; камера и фон восстановлены.</string>
-    <string name="phototools_turnaround_status_composing">Сборка контрольного листа…</string>
     <string name="phototools_turnaround_status_failed">Ошибка круговой съёмки; камера и фон восстановлены.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="one">Контрольный лист готов (%1$d ракурс)</item>
@@ -7315,8 +7311,6 @@
     <string name="planet_viewport_content_description_named">3D-вид планеты: %1$s</string>
     <string name="pocket_mode_distance_m">%1$d м</string>
     <string name="pocket_mode_hold_to_talk">Удерживайте для речи</string>
-    <string name="pocket_mode_menu_disable">Возобновить 3D-мир</string>
-    <string name="pocket_mode_menu_enable">Карманный режим (3D выкл.)</string>
     <string name="pocket_mode_mic_muted">Микрофон выкл.</string>
     <string name="pocket_mode_mute_mic">Выкл. микрофон</string>
     <string name="pocket_mode_nearby_empty">Рядом нет резидентов в %1$s</string>
@@ -7577,7 +7571,6 @@
     <string name="radar_action_derender">Скрыть</string>
     <string name="radar_action_estate_ban">Заблокировать в имении</string>
     <string name="radar_action_freeze">Заморозить</string>
-    <string name="radar_action_moderation">Модерация</string>
     <string name="radar_action_mute_owner">Заглушить владельца</string>
     <string name="radar_alert_anonymous_resident">Кто-то</string>
     <string name="radar_alert_background_desc">По умолчанию выключено для снижения шума</string>
@@ -7723,7 +7716,6 @@
     <string name="region_restart_from_my_landmarks">Из Моих закладок</string>
     <string name="region_restart_landmark_fallback_name">Закладка</string>
     <string name="region_restart_landmark_selector_cd">Выбрать сохранённую закладку назначения</string>
-    <string name="region_restart_remaining">осталось</string>
     <string name="region_restart_stay">ОСТАТЬСЯ</string>
     <string name="region_restart_teleport_home">ТЕЛЕПОРТ ДОМОЙ</string>
     <string name="region_restart_teleport_landmark">Телепортироваться к закладке</string>
@@ -8635,11 +8627,6 @@
     <string name="settings_compact_density_summary_off">Стандартные отступы макета — включите для более плотных полей и интервалов списков во всех макетах</string>
     <string name="settings_compact_density_summary_on">Включено — более плотные поля и интервалы списков во всех макетах при сохранении зон касания 48dp</string>
     <string name="settings_compact_density_title">Компактная плотность</string>
-    <string name="settings_compact_groups_pin_summary_off">Сохранить стандартную компактную нижнюю панель из 6 элементов.</string>
-    <string name="settings_compact_groups_pin_summary_on">Группы заменяют «%1$s» на компактной нижней панели из 6 элементов.</string>
-    <string name="settings_compact_groups_pin_title">Закрепить Группы на компактной нижней панели</string>
-    <string name="settings_compact_groups_slot_label">Слот компактной панели для замены на Группы</string>
-    <string name="settings_compact_groups_slot_replace">Заменить %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Выкл. — при обрыве связи сессия завершится до ручного входа</string>
     <string name="settings_connection_auto_reconnect_summary_on">Вкл. — при обрыве связи или смене сети Linkpoint автоматически войдёт в последнюю локацию</string>
     <string name="settings_connection_auto_reconnect_title">Автопереподключение при смене сети</string>
@@ -11974,8 +11961,6 @@
     <string name="shell_root_tp_back">ТП назад</string>
     <string name="shell_root_tp_forward">ТП вперёд</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">Голос (%1$s)</string>
-    <string name="shell_root_voice_status_cd">Управление голосом</string>
     <string name="shell_saf_open_destination_failed">Не удалось открыть файл назначения</string>
     <string name="shell_script_debug_clipboard_label">Отладка скриптов</string>
     <string name="shell_side_pane_hide">Скрыть боковую панель</string>
@@ -12082,10 +12067,7 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Здесь отображаются регионы, из которых вы телепортировались или куда прибыли.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Поиск региона или координат…</string>
     <string name="shell_teleport_history_dropd_show_all">Показать все (%1$s)</string>
-    <string name="shell_topbar_account_hub">Центр аккаунта (%1$s)</string>
     <string name="shell_topbar_notifications_count">Уведомления (%1$d)</string>
-    <string name="shell_topbar_teleport_back">Телепорт назад</string>
-    <string name="shell_topbar_teleport_forward">Телепорт вперёд</string>
     <string name="shell_undo_action">Отменить</string>
     <string name="shell_update_available_body">У вас установлена v%1$s. Новая сборка загружается из релизов проекта на GitHub и устанавливается поверх текущей — все настройки сохранятся.</string>
     <string name="shell_update_available_title">Доступно обновление</string>
@@ -14013,7 +13995,6 @@
     <string name="sound_ui_preview_teleport">Телепорт</string>
     <string name="sound_ui_reset_button">Сбросить</string>
     <string name="sound_ui_source_android_tone">Звук Android</string>
-    <string name="sound_ui_source_android_tone_silent">Звук Android · Без звука</string>
     <string name="sound_ui_source_custom">Пользовательский звук SL</string>
     <string name="sound_ui_source_custom_named">Звук SL · %1$s</string>
     <string name="sound_ui_source_default_chime">Звук по умолчанию</string>
@@ -14081,8 +14062,6 @@
     <string name="split_detail_action_pin">Закрепить</string>
     <string name="split_detail_action_rez">Разместить</string>
     <string name="split_detail_action_unpin">Открепить</string>
-    <string name="split_detail_chat_no_messages">В этой ветке нет недавних сообщений.</string>
-    <string name="split_detail_chat_reply_hint">Ответить в ветке…</string>
     <string name="split_detail_empty_inventory">Выберите предмет инвентаря, чтобы просмотреть права и действия.</string>
     <string name="split_detail_empty_mute_list">Выберите заблокированного жителя, объект или звук, чтобы просмотреть правила заглушения.</string>
     <string name="split_detail_empty_objects">Выберите ближайший объект, чтобы просмотреть сведения и действия.</string>
@@ -15951,7 +15930,6 @@
     <string name="world_build_array_param_count">Количество</string>
     <string name="world_build_array_param_grid_x">Столбцы (X)</string>
     <string name="world_build_array_param_grid_y">Строки (Y)</string>
-    <string name="world_build_array_param_grid_z">Слои (Z)</string>
     <string name="world_build_array_param_offset_x">Смещение X</string>
     <string name="world_build_array_param_offset_y">Смещение Y</string>
     <string name="world_build_array_param_offset_z">Смещение Z</string>
@@ -15960,7 +15938,6 @@
     <string name="world_build_array_param_rot_step_z">Шаг поворота Z</string>
     <string name="world_build_array_param_spacing_x">Интервал X</string>
     <string name="world_build_array_param_spacing_y">Интервал Y</string>
-    <string name="world_build_array_param_spacing_z">Интервал Z</string>
     <string name="world_build_array_param_span_angle">Угол пролёта</string>
     <string name="world_build_array_param_steps">Ступени</string>
     <string name="world_build_array_param_total_sweep">Общий угол</string>
@@ -18606,7 +18583,6 @@
     <string name="world_map_landmarks_resolving">Определение координат…</string>
     <string name="world_map_landmarks_teleport">Телепорт</string>
     <string name="world_map_landmarks_unresolved">Координаты ожидаются — нажмите «Телепорт», чтобы использовать закладку</string>
-    <string name="world_map_legend_button_cd">Легенда карты и слои</string>
     <string name="world_map_legend_layer_adult_events">События для взрослых</string>
     <string name="world_map_legend_layer_general_events">Общие события</string>
     <string name="world_map_legend_layer_infohubs">Инфохабы и телехабы</string>
@@ -18616,10 +18592,7 @@
     <string name="world_map_legend_layer_photo_memories">Фотовоспоминания</string>
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
-    <string name="world_map_mini_bookmark">Закладка</string>
-    <string name="world_map_mini_home">Телепорт домой</string>
     <string name="world_map_mini_north">С</string>
-    <string name="world_map_mini_recenter">По центру</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Мини-карта · Север вверху · %1$d житель рядом</item>
         <item quantity="few">Мини-карта · Север вверху · %1$d жителя рядом</item>
@@ -18627,7 +18600,6 @@
         <item quantity="other">Мини-карта · Север вверху · %1$d жителя рядом</item>
     </plurals>
     <string name="world_map_mini_status_north_up">Мини-карта · север вверху</string>
-    <string name="world_map_mini_title">Мини-карта · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Навигация активна</string>
     <string name="world_map_no_regions_found">Не найдено онлайн-регионов по запросу «%1$s».</string>
     <string name="world_map_offline_water">Офлайн / Вода</string>
@@ -19212,7 +19184,6 @@
     <string name="world_phototools_dof_rack_set_b">Задать Б</string>
     <string name="world_phototools_dof_rack_set_b_value">Задать Б · %1$.1f м</string>
     <string name="world_phototools_dof_rack_title">Перевод фокуса</string>
-    <string name="world_phototools_dof_reticle_cd">Метка фокуса на расстоянии %1$.1f м</string>
     <string name="world_phototools_dof_tap_focus">Фокус по касанию</string>
     <string name="world_phototools_dof_tap_focus_prompt">Коснитесь объекта для фокусировки</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">Коснитесь объекта для точки А</string>
@@ -19288,9 +19259,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2D-панель орбиты студийного света</string>
     <string name="world_phototools_studio_light_orbit_readout">Азимут %1$d° · Высота %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Заполняющий</string>
-    <string name="world_phototools_studio_light_placement_front">Фронтальный</string>
     <string name="world_phototools_studio_light_placement_key">Ключевой</string>
-    <string name="world_phototools_studio_light_placement_overhead">Верхний</string>
     <string name="world_phototools_studio_light_preset_butterfly">Бабочка</string>
     <string name="world_phototools_studio_light_preset_neon_rim">Неоновый контур</string>
     <string name="world_phototools_studio_light_preset_rembrandt">Рембрандт</string>
@@ -19885,7 +19854,7 @@
     <string name="world_script_debug_chat_type_whisper">Шепнуть</string>
     <string name="world_script_debug_clear_on_close">Очищать при закрытии</string>
     <string name="world_script_debug_command_input_cd">Ввод команды канала LSL</string>
-    <string name="world_script_debug_command_placeholder">Команда в кан. %1$d...</string>
+    <string name="world_script_debug_command_placeholder">Команда в кан. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Скопировано в буфер обмена</string>
     <string name="world_script_debug_copy_line_cd">Копировать строку ошибки</string>
@@ -19924,7 +19893,6 @@
     <string name="world_script_debug_tag_error">[Ошибка]</string>
     <string name="world_script_debug_tag_object">[Объект]</string>
     <string name="world_script_debug_tag_owner_say">[Владельцу]</string>
-    <string name="world_script_debug_title">Отладка скриптов</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d байт</item>
         <item quantity="few">%1$d / %2$d байта</item>
@@ -20000,14 +19968,12 @@
     <string name="world_soft_key_move">Движение</string>
     <string name="world_sound_3d_ambient_summary">Затухание по расстоянию и стереопанорамирование; гибридный движок играет короткие эффекты и фоновые петли 10–30 с.</string>
     <string name="world_sound_3d_volume_label">Громкость 3D-объектов и окружения</string>
-    <string name="world_sound_bookmark_delete_cd">Удалить %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">Сохранить поток</string>
     <string name="world_sound_bookmark_dialog_rename_title">Переименовать закладку</string>
     <string name="world_sound_bookmark_label_field">Название закладки</string>
     <string name="world_sound_bookmark_label_placeholder">Радио DJ Клуб Неон</string>
     <string name="world_sound_bookmark_more_cd">Дополнительные действия для %1$s</string>
     <string name="world_sound_bookmark_play_cd">Воспроизвести %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">Переименовать %1$s</string>
     <string name="world_sound_bookmark_save_action">Сохранить</string>
     <string name="world_sound_bookmark_stream">Сохранить поток</string>
     <string name="world_sound_bookmarks_empty">Сохранённых потоков пока нет. Сохраните поток участка или собственный URL для быстрого воспроизведения.</string>
@@ -20157,9 +20123,7 @@
     <string name="world_sound_track_copy_cd">Копировать %1$s</string>
     <string name="world_sound_track_more_cd">Дополнительные действия для %1$s</string>
     <string name="world_sound_track_search">Найти трек</string>
-    <string name="world_sound_track_search_cd">Найти %1$s</string>
     <string name="world_sound_track_share">Поделиться треком</string>
-    <string name="world_sound_track_share_cd">Поделиться %1$s</string>
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
     <string name="world_sound_underwater_rolloff_factor">Подводное затухание</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
@@ -20318,7 +20282,6 @@
     <string name="world_tools_snapshot">Снимок</string>
     <string name="world_tools_stats">Статистика</string>
     <string name="world_tools_stats_on">Статистика · ВКЛ</string>
-    <string name="world_tools_teleports">Телепорты</string>
     <string name="world_tools_terrain_sculpt">Скульптурирование рельефа</string>
     <string name="world_tools_visual_comfort">Зрительный комфорт</string>
     <string name="world_tools_visual_comfort_active">Зрительный комфорт · %1$s</string>

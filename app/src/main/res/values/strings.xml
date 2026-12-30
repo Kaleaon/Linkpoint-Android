@@ -1941,7 +1941,7 @@
         <item quantity="other">%1$d verts</item>
     </plurals>
     <string name="commerce_wishlist_all_category">All (%1$d)</string>
-    <string name="commerce_wishlist_buy_tour_started">Started Buy Tour with %1$d stops</string>
+    <string name="commerce_wishlist_buy_tour_started">Buy Tour started · Stops (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_unavailable">Unable to start Buy Tour — no Buy items have a valid store location.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">Wishlist</string>
@@ -1994,12 +1994,10 @@
         <item quantity="one">Replace %1$d Item</item>
         <item quantity="other">Replace %1$d Items</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">Replace on %1$s (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">Attach \'%1$s\' Now</string>
-    <string name="conflict_resolver_cap_ready_subtitle">You now have %1$d / %2$d attachments worn. Ready to attach \'%3$s\'.</string>
-    <string name="conflict_resolver_cap_subtitle">Second Life allows up to %1$d worn attachments. Detach an item below to make room for \'%2$s\'.</string>
+    <string name="conflict_resolver_cap_ready_subtitle">Attachments worn (%1$d/%2$d). Ready to attach \'%3$s\'.</string>
+    <string name="conflict_resolver_cap_subtitle">Second Life attachment limit (%1$d). Detach an item below to make room for \'%2$s\'.</string>
     <string name="conflict_resolver_cap_title">Attachment Limit Reached (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">Locked by RLVa</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="one">Wearing \'%1$s\' will replace %2$d item on %3$s</item>
         <item quantity="other">Wearing \'%1$s\' will replace %2$d items on %3$s</item>
@@ -2014,7 +2012,6 @@
     <string name="contact_sheet_action_saving_frames">Saving Frames…</string>
     <string name="contact_sheet_action_saving_sheet">Saving…</string>
     <string name="contact_sheet_action_upload_sl">Upload to SL</string>
-    <string name="contact_sheet_close_cd">Close Contact Sheet</string>
     <string name="contact_sheet_empty_slot">Empty</string>
     <string name="contact_sheet_grid_2x2">2x2 Grid</string>
     <string name="contact_sheet_grid_3x2">3x2 Vendor</string>
@@ -2683,7 +2680,6 @@
     <string name="document_audio_previous_paragraph_cd">Previous paragraph</string>
     <string name="document_audio_resume_action">Resume</string>
     <string name="document_audio_speed_cd">Playback speed %1$s. Tap to change.</string>
-    <string name="document_audio_stop_action">Stop</string>
     <string name="document_audio_stop_cd">Stop audio reader</string>
     <string name="document_audio_tts_language_missing_notice">Voice data for \"%1$s\" is not installed on this device. Using default voice if available.</string>
     <string name="document_audio_tts_unavailable_notice">No on-device Text-to-Speech engine is available. Enable Speech Services in Android Settings to listen to documents.</string>
@@ -3814,7 +3810,6 @@
     <string name="group_mute_option_15m">Snooze 15 min</string>
     <string name="group_mute_option_1h">Snooze 1 hour</string>
     <string name="group_mute_option_indefinite">Mute indefinitely</string>
-    <string name="group_mute_option_rules">Notification rules…</string>
     <string name="group_mute_option_unmute">Unmute</string>
     <string name="group_mute_option_until_relog">Mute until relog</string>
     <string name="group_mute_status_indefinite">Muted</string>
@@ -4657,7 +4652,6 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">Open folder in inventory</string>
     <string name="inventory_hygiene_jump_to_item_cd">Jump to item in inventory</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="one">Keep · %1$d link</item>
@@ -5002,7 +4996,7 @@
     <string name="inventory_smart_collection_apply_action">Apply or clear smart collection</string>
     <string name="inventory_smart_collection_delete_button">Delete preset</string>
     <string name="inventory_smart_collection_deleted_notice">Deleted smart collection \"%1$s\".</string>
-    <string name="inventory_smart_collection_limit_reached">You can save up to %1$d smart collections per account.</string>
+    <string name="inventory_smart_collection_limit_reached">Smart collection limit per account reached (%1$d).</string>
     <string name="inventory_smart_collection_manage_action">Rename or delete preset</string>
     <string name="inventory_smart_collection_manage_title">Manage Smart Collection</string>
     <string name="inventory_smart_collection_name_label">Preset name</string>
@@ -6264,7 +6258,10 @@
     <string name="outfits_arc_unlimited">Unlimited</string>
     <string name="outfits_arc_within_limit">Within %1$s limit</string>
     <string name="outfits_attachment_actions_cd">Attachment options</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d Attachments</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="one">%1$d / %2$d Attachment</item>
+        <item quantity="other">%1$d / %2$d Attachments</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">Limit Reached</string>
     <string name="outfits_attachment_budget_percent">%1$d%% Full</string>
     <string name="outfits_attachments_view_list">List</string>
@@ -6332,7 +6329,6 @@
     <string name="outfits_favorites_empty_title">No Favorite Wearables Yet</string>
     <string name="outfits_favorites_filter_label">Filter favorite wearables</string>
     <string name="outfits_favorites_filter_placeholder">Filter favorite wearables…</string>
-    <string name="outfits_favorites_loading">Loading favorite wearables…</string>
     <string name="outfits_favorites_remove_failed">Could not remove \"%1$s\" from Favorites.</string>
     <string name="outfits_favorites_removed_notice">Removed \"%1$s\" from Favorites</string>
     <string name="outfits_favorites_sort_cd">Sort favorite wearables: %1$s</string>
@@ -6357,7 +6353,7 @@
     <string name="outfits_hud_anchor_free">Free</string>
     <string name="outfits_hud_anchor_stacked">(%1$dx)</string>
     <string name="outfits_hud_anchors_screen_label">Screen</string>
-    <string name="outfits_hud_anchors_title">HUD Anchors (%1$d of %2$d used)</string>
+    <string name="outfits_hud_anchors_title">HUD anchors in use (%1$d/%2$d)</string>
     <string name="outfits_hud_short_bottom">Bottom</string>
     <string name="outfits_hud_short_bottom_left">Bottom Left</string>
     <string name="outfits_hud_short_bottom_right">Bottom Right</string>
@@ -6460,9 +6456,8 @@
     <string name="outfits_search_clear_cd">Clear outfit search</string>
     <string name="outfits_search_placeholder">Search outfits &amp; worn items…</string>
     <string name="outfits_slot_empty_region_hint">All slots in this region are free.</string>
-    <string name="outfits_slot_free_badge">Free</string>
     <string name="outfits_slot_move_to_free">Move to Free Slot</string>
-    <string name="outfits_slot_occupied_count">%1$d / %2$d used</string>
+    <string name="outfits_slot_occupied_count">Used (%1$d/%2$d)</string>
     <string name="outfits_slot_region_arms_hands">Arms &amp; Hands</string>
     <string name="outfits_slot_region_extra">Extra</string>
     <string name="outfits_slot_region_head">Head</string>
@@ -6812,7 +6807,6 @@
     <string name="phototools_turnaround_retake_step">Retaking %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">Turnaround orbiting is blocked by RLVa camera lock (@camunlock=n or forced mouselook).</string>
     <string name="phototools_turnaround_status_cancelled">Turnaround capture cancelled; camera and backdrop restored.</string>
-    <string name="phototools_turnaround_status_composing">Composing contact sheet…</string>
     <string name="phototools_turnaround_status_failed">Turnaround capture failed; camera and backdrop restored.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="one">Contact sheet ready (%1$d angle)</item>
@@ -6892,8 +6886,6 @@
     <string name="planet_viewport_content_description_named">3D planet viewport: %1$s</string>
     <string name="pocket_mode_distance_m">%1$d m</string>
     <string name="pocket_mode_hold_to_talk">Hold to Talk</string>
-    <string name="pocket_mode_menu_disable">Resume 3D World</string>
-    <string name="pocket_mode_menu_enable">Pocket 3D-Off</string>
     <string name="pocket_mode_mic_muted">Mic Muted</string>
     <string name="pocket_mode_mute_mic">Mute Mic</string>
     <string name="pocket_mode_nearby_empty">No residents nearby in %1$s</string>
@@ -7142,7 +7134,6 @@
     <string name="radar_action_derender">Derender</string>
     <string name="radar_action_estate_ban">Estate Ban</string>
     <string name="radar_action_freeze">Freeze</string>
-    <string name="radar_action_moderation">Moderation</string>
     <string name="radar_action_mute_owner">Mute Owner</string>
     <string name="radar_alert_anonymous_resident">Someone</string>
     <string name="radar_alert_background_desc">Off by default to reduce noise</string>
@@ -7281,7 +7272,6 @@
     <string name="region_restart_from_my_landmarks">From My Landmarks</string>
     <string name="region_restart_landmark_fallback_name">Landmark</string>
     <string name="region_restart_landmark_selector_cd">Select saved landmark destination</string>
-    <string name="region_restart_remaining">remaining</string>
     <string name="region_restart_stay">Stay</string>
     <string name="region_restart_teleport_home">Teleport Home</string>
     <string name="region_restart_teleport_landmark">Teleport to Landmark</string>
@@ -7303,7 +7293,7 @@
     <string name="region_tracker_empty_hint">Tap Add or pin a region from the World Map to monitor live status and resident counts.</string>
     <string name="region_tracker_empty_title">No tracked regions yet</string>
     <string name="region_tracker_invalid_region_name">Enter a valid region name.</string>
-    <string name="region_tracker_limit_reached">Region tracker limit reached (%1$d regions).</string>
+    <string name="region_tracker_limit_reached">Region tracker limit reached (%1$d).</string>
     <string name="region_tracker_more_options">More options</string>
     <string name="region_tracker_open_on_map">Show on map</string>
     <string name="region_tracker_refresh_action">Refresh tracked regions</string>
@@ -8141,11 +8131,6 @@
     <string name="settings_compact_density_summary_off">Layout default spacing — turn on for tighter margins and list spacing across all layouts</string>
     <string name="settings_compact_density_summary_on">Enabled — tighter margins and list spacing across all layouts while keeping 48dp touch targets</string>
     <string name="settings_compact_density_title">Compact density mode</string>
-    <string name="settings_compact_groups_pin_summary_off">Keep the default 6-item compact bottom bar (Chat, Friends, Map, 3D World, Inventory, More).</string>
-    <string name="settings_compact_groups_pin_summary_on">Groups replaces %1$s in the 6-item compact bottom bar.</string>
-    <string name="settings_compact_groups_pin_title">Pin Groups to compact bottom bar</string>
-    <string name="settings_compact_groups_slot_label">Compact bar slot to replace with Groups</string>
-    <string name="settings_compact_groups_slot_replace">Replace %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Off — a dropped connection stays logged out until you sign in again</string>
     <string name="settings_connection_auto_reconnect_summary_on">Active — if the connection drops or you switch networks, Linkpoint logs back in at your last location automatically</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconnect After Network Change</string>
@@ -9925,13 +9910,13 @@
     <string name="settings_proxy_close_cd">Close proxy settings</string>
     <string name="settings_proxy_error_http_host_empty">Enter an HTTP proxy host.</string>
     <string name="settings_proxy_error_http_host_invalid">HTTP proxy host “%1$s” is not a valid hostname or IP address.</string>
-    <string name="settings_proxy_error_http_port_invalid">HTTP proxy port must be between %1$d and %2$d.</string>
+    <string name="settings_proxy_error_http_port_invalid">Enter an HTTP proxy port in the range %1$d–%2$d.</string>
     <string name="settings_proxy_error_other_http_requires_http">Enable HTTP Proxy to route other HTTP traffic through it.</string>
     <string name="settings_proxy_error_other_http_requires_socks5">Enable SOCKS5 UDP Proxy to route other HTTP traffic through SOCKS5.</string>
     <string name="settings_proxy_error_socks5_credentials_too_long">SOCKS5 username and password must each be at most %1$d UTF-8 bytes.</string>
     <string name="settings_proxy_error_socks5_host_empty">Enter a SOCKS5 proxy host.</string>
     <string name="settings_proxy_error_socks5_host_invalid">SOCKS5 proxy host “%1$s” is not a valid hostname or IP address.</string>
-    <string name="settings_proxy_error_socks5_port_invalid">SOCKS5 proxy port must be between %1$d and %2$d.</string>
+    <string name="settings_proxy_error_socks5_port_invalid">Enter a SOCKS5 proxy port in the range %1$d–%2$d.</string>
     <string name="settings_proxy_error_socks5_username_empty">Enter a SOCKS5 username or switch authentication to None.</string>
     <string name="settings_proxy_host_label">Host</string>
     <string name="settings_proxy_http_enable_summary">Optional separate proxy for web and asset requests</string>
@@ -10319,12 +10304,12 @@
     <string name="settings_voice_shortcuts_phrase_upload_texture">"Hey Google, upload texture in Linkpoint"</string>
     <string name="settings_voice_shortcuts_section_core">Core Voice Commands</string>
     <string name="settings_voice_shortcuts_section_synced">Synced Routines &amp; Landmarks</string>
-    <string name="settings_voice_shortcuts_status_never">Not synced yet · %1$d static commands ready</string>
-    <string name="settings_voice_shortcuts_status_paused">Dynamic shortcut sync is paused · %1$d static commands active</string>
-    <string name="settings_voice_shortcuts_status_synced">Last synced %1$s · %2$d static, %3$d dynamic</string>
+    <string name="settings_voice_shortcuts_status_never">Not synced yet · Static commands ready (%1$d)</string>
+    <string name="settings_voice_shortcuts_status_paused">Dynamic shortcut sync paused · Active static commands (%1$d)</string>
+    <string name="settings_voice_shortcuts_status_synced">Last synced %1$s · Static (%2$d) · Dynamic (%3$d)</string>
     <string name="settings_voice_shortcuts_subtitle_paused">Google Assistant · Dynamic sync paused</string>
     <string name="settings_voice_shortcuts_subtitle_ready">Google Assistant · Ready to sync</string>
-    <string name="settings_voice_shortcuts_subtitle_synced">Google Assistant · %1$d dynamic synced</string>
+    <string name="settings_voice_shortcuts_subtitle_synced">Google Assistant · Dynamic shortcuts synced (%1$d)</string>
     <string name="settings_voice_shortcuts_sync_dynamic_summary">Share favorite landmarks and Quick Routines with Assistant</string>
     <string name="settings_voice_shortcuts_sync_dynamic_title">Sync dynamic shortcuts</string>
     <string name="settings_voice_shortcuts_sync_now_button">Sync Shortcuts Now</string>
@@ -11333,8 +11318,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_tp_back">TP Back</string>
     <string name="shell_root_tp_forward">TP Forward</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
-    <string name="shell_root_voice_status_cd">Voice controls</string>
     <string name="shell_saf_open_destination_failed">Unable to open destination file</string>
     <string name="shell_script_debug_clipboard_label">Script Debug</string>
     <string name="shell_side_pane_hide">Hide side pane</string>
@@ -11440,10 +11423,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regions you teleport from or arrive in appear here.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Search region or coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Show all (%1$s)</string>
-    <string name="shell_topbar_account_hub">Account Hub (%1$s)</string>
     <string name="shell_topbar_notifications_count">Notifications (%1$d)</string>
-    <string name="shell_topbar_teleport_back">Teleport Back</string>
-    <string name="shell_topbar_teleport_forward">Teleport Forward</string>
     <string name="shell_undo_action">Undo</string>
     <string name="shell_update_available_body">You\'re on v%1$s. The new build downloads from the project\'s GitHub releases and installs over this one — your settings are kept.</string>
     <string name="shell_update_available_title">Update available</string>
@@ -13270,7 +13250,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Reset</string>
     <string name="sound_ui_source_android_tone">Android tone</string>
-    <string name="sound_ui_source_android_tone_silent">Android tone · Silent</string>
     <string name="sound_ui_source_custom">Custom SL Sound</string>
     <string name="sound_ui_source_custom_named">Custom SL Sound · %1$s</string>
     <string name="sound_ui_source_default_chime">Default chime</string>
@@ -13334,8 +13313,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_action_pin">Pin</string>
     <string name="split_detail_action_rez">Rez</string>
     <string name="split_detail_action_unpin">Unpin</string>
-    <string name="split_detail_chat_no_messages">No recent messages in this thread.</string>
-    <string name="split_detail_chat_reply_hint">Reply to thread…</string>
     <string name="split_detail_empty_inventory">Select an inventory item to inspect its permissions and actions.</string>
     <string name="split_detail_empty_mute_list">Select a blocked resident, object, or sound to inspect mute rules.</string>
     <string name="split_detail_empty_objects">Select a nearby object to inspect its details and actions.</string>
@@ -14508,7 +14485,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_a11y_role_resident">Resident</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Active</string>
-    <string name="world_accordion_active_count_cd">%1$d active</string>
+    <string name="world_accordion_active_count_cd">Active (%1$d)</string>
     <plurals name="world_accordion_item_count_cd">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
@@ -15046,7 +15023,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_array_param_count">Count</string>
     <string name="world_build_array_param_grid_x">Columns (X)</string>
     <string name="world_build_array_param_grid_y">Rows (Y)</string>
-    <string name="world_build_array_param_grid_z">Layers (Z)</string>
     <string name="world_build_array_param_offset_x">Offset X</string>
     <string name="world_build_array_param_offset_y">Offset Y</string>
     <string name="world_build_array_param_offset_z">Offset Z</string>
@@ -15055,7 +15031,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_array_param_rot_step_z">Rotation Step Z</string>
     <string name="world_build_array_param_spacing_x">Spacing X</string>
     <string name="world_build_array_param_spacing_y">Spacing Y</string>
-    <string name="world_build_array_param_spacing_z">Spacing Z</string>
     <string name="world_build_array_param_span_angle">Span Angle</string>
     <string name="world_build_array_param_steps">Steps</string>
     <string name="world_build_array_param_total_sweep">Total Sweep</string>
@@ -15150,7 +15125,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
-    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approve L$%1$d upload fee</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approve upload fee (L$%1$d)</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Confirm spending L$%1$d to upload local textures and PBR materials before rezzing.</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Reconcile against matching local build</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Bind this imported file to existing build \"%1$s\" on this region instead of rezzing a new copy.</string>
@@ -15167,7 +15142,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
-    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Approve the L$%1$d upload fee before rezzing.</string>
+    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Before rezzing, approve the upload fee (L$%1$d).</string>
     <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
         <item quantity="one">Quote upload fees for %1$d local asset before rezzing.</item>
         <item quantity="other">Quote upload fees for %1$d local assets before rezzing.</item>
@@ -15721,7 +15696,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_mapping_planar">Planar</string>
     <string name="world_build_studio_marquee_none_found">No eligible objects in selection box</string>
     <string name="world_build_studio_marquee_pill_drag">Drag to box-select</string>
-    <string name="world_build_studio_marquee_pill_drag_count">Drag to box-select · %1$d selected</string>
+    <string name="world_build_studio_marquee_pill_drag_count">Drag to box-select · Selected (%1$d)</string>
     <string name="world_build_studio_max_select_distance_label">Max select distance (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Enter a value between 1 and 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Range: 1 to 256 m from avatar</string>
@@ -17496,7 +17471,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_landmarks_resolving">Resolving coordinates…</string>
     <string name="world_map_landmarks_teleport">Teleport</string>
     <string name="world_map_landmarks_unresolved">Coordinates pending — tap Teleport to use landmark</string>
-    <string name="world_map_legend_button_cd">Map legend and layers</string>
     <string name="world_map_legend_layer_adult_events">Adult Events</string>
     <string name="world_map_legend_layer_general_events">General Events</string>
     <string name="world_map_legend_layer_infohubs">Infohubs &amp; Telehubs</string>
@@ -17506,16 +17480,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_legend_layer_photo_memories">Photo Memories</string>
     <string name="world_map_legend_reset">Reset</string>
     <string name="world_map_legend_title">Map Legend &amp; Layers</string>
-    <string name="world_map_mini_bookmark">Bookmark</string>
-    <string name="world_map_mini_home">Teleport Home</string>
     <string name="world_map_mini_north">N</string>
-    <string name="world_map_mini_recenter">Recenter</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Minimap · North up · %1$d resident nearby</item>
         <item quantity="other">Minimap · North up · %1$d residents nearby</item>
     </plurals>
     <string name="world_map_mini_status_north_up">Minimap · north up</string>
-    <string name="world_map_mini_title">Mini Map · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
     <string name="world_map_no_regions_found">No online regions found matching \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Water</string>
@@ -18074,7 +18044,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_dof_rack_set_b">Set B</string>
     <string name="world_phototools_dof_rack_set_b_value">Set B · %1$.1f m</string>
     <string name="world_phototools_dof_rack_title">Rack Focus Pull</string>
-    <string name="world_phototools_dof_reticle_cd">Focus reticle at %1$.1f meters</string>
     <string name="world_phototools_dof_tap_focus">Tap Focus</string>
     <string name="world_phototools_dof_tap_focus_prompt">Tap subject to focus</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">Tap subject for Point A</string>
@@ -18150,9 +18119,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_studio_light_orbit_pad_cd">2D studio light orbit pad</string>
     <string name="world_phototools_studio_light_orbit_readout">Azimuth %1$d° · Elevation %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Fill</string>
-    <string name="world_phototools_studio_light_placement_front">Front</string>
     <string name="world_phototools_studio_light_placement_key">Key</string>
-    <string name="world_phototools_studio_light_placement_overhead">Overhead</string>
     <string name="world_phototools_studio_light_preset_butterfly">Butterfly</string>
     <string name="world_phototools_studio_light_preset_neon_rim">Neon Rim</string>
     <string name="world_phototools_studio_light_preset_rembrandt">Rembrandt</string>
@@ -18724,7 +18691,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_chat_type_whisper">Whisper</string>
     <string name="world_script_debug_clear_on_close">Clear on close</string>
     <string name="world_script_debug_command_input_cd">LSL channel command input</string>
-    <string name="world_script_debug_command_placeholder">Command on ch %1$d...</string>
+    <string name="world_script_debug_command_placeholder">Command on ch %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copied to clipboard</string>
     <string name="world_script_debug_copy_line_cd">Copy error line</string>
@@ -18761,7 +18728,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_tag_error">[Error]</string>
     <string name="world_script_debug_tag_object">[Object]</string>
     <string name="world_script_debug_tag_owner_say">[OwnerSay]</string>
-    <string name="world_script_debug_title">Script Debug</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte</item>
         <item quantity="other">%1$d / %2$d bytes</item>
@@ -18835,14 +18801,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_soft_key_move">Move</string>
     <string name="world_sound_3d_ambient_summary">Distance rolloff + constant-power stereo panning; hybrid engine plays both short effects and 10–30s ambient loops.</string>
     <string name="world_sound_3d_volume_label">3D object and ambient sound volume</string>
-    <string name="world_sound_bookmark_delete_cd">Delete %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">Bookmark Stream</string>
     <string name="world_sound_bookmark_dialog_rename_title">Rename Bookmark</string>
     <string name="world_sound_bookmark_label_field">Bookmark name</string>
     <string name="world_sound_bookmark_label_placeholder">Club Neon DJ Radio</string>
     <string name="world_sound_bookmark_more_cd">More actions for %1$s</string>
     <string name="world_sound_bookmark_play_cd">Play %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">Rename %1$s</string>
     <string name="world_sound_bookmark_save_action">Save</string>
     <string name="world_sound_bookmark_stream">Bookmark Stream</string>
     <string name="world_sound_bookmarks_empty">No bookmarked streams yet. Save the active parcel stream or a custom URL to replay it anytime.</string>
@@ -18989,9 +18953,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_track_copy_cd">Copy %1$s</string>
     <string name="world_sound_track_more_cd">More actions for %1$s</string>
     <string name="world_sound_track_search">Search Track</string>
-    <string name="world_sound_track_search_cd">Search %1$s</string>
     <string name="world_sound_track_share">Share Track</string>
-    <string name="world_sound_track_share_cd">Share %1$s</string>
     <string name="world_sound_track_share_chooser">Share track</string>
     <string name="world_sound_underwater_rolloff_factor">Underwater rolloff</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
@@ -19141,7 +19103,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_tools_snapshot">Snapshot</string>
     <string name="world_tools_stats">Stats</string>
     <string name="world_tools_stats_on">Stats · ON</string>
-    <string name="world_tools_teleports">Teleports</string>
     <string name="world_tools_terrain_sculpt">Terrain Sculpt</string>
     <string name="world_tools_visual_comfort">Visual Comfort</string>
     <string name="world_tools_visual_comfort_active">Visual Comfort · %1$s</string>

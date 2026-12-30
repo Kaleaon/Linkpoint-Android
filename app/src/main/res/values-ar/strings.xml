@@ -2179,12 +2179,10 @@
         <item quantity="many">استبدال %1$d عنصرًا</item>
         <item quantity="other">استبدال %1$d عنصر</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">استبدال على %1$s (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">إرفاق \'%1$s\' الآن</string>
     <string name="conflict_resolver_cap_ready_subtitle">لديك الآن %1$d / %2$d ملحقًا مُرتدى. جاهز لإرفاق \'%3$s\'.</string>
     <string name="conflict_resolver_cap_subtitle">يسمح Second Life بما يصل إلى %1$d ملحقًا مُرتدى. افصل عنصرًا أدناه لإفساح المجال لـ \'%2$s\'.</string>
     <string name="conflict_resolver_cap_title">تم بلوغ حد الملحقات (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">مقفل بواسطة RLVa</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="zero">سيؤدي ارتداء \'%1$s\' إلى استبدال %2$d عنصر على %3$s</item>
         <item quantity="one">سيؤدي ارتداء \'%1$s\' إلى استبدال عنصر واحد (%2$d) على %3$s</item>
@@ -2207,7 +2205,6 @@
     <string name="contact_sheet_action_saving_frames">جارٍ حفظ الإطارات…</string>
     <string name="contact_sheet_action_saving_sheet">جارٍ الحفظ…</string>
     <string name="contact_sheet_action_upload_sl">رفع إلى SL</string>
-    <string name="contact_sheet_close_cd">إغلاق لوحة الصور المصغّرة</string>
     <string name="contact_sheet_empty_slot">فارغ</string>
     <string name="contact_sheet_grid_2x2">شبكة 2×2</string>
     <string name="contact_sheet_grid_3x2">عرض 3×2</string>
@@ -2973,7 +2970,6 @@
     <string name="document_audio_previous_paragraph_cd">الفقرة السابقة</string>
     <string name="document_audio_resume_action">استئناف</string>
     <string name="document_audio_speed_cd">سرعة التشغيل %1$s. انقر للتغيير.</string>
-    <string name="document_audio_stop_action">إيقاف</string>
     <string name="document_audio_stop_cd">إيقاف القارئ الصوتي</string>
     <string name="document_audio_tts_language_missing_notice">بيانات الصوت للغة \"%1$s\" غير مثبتة على هذا الجهاز. سيتم استخدام الصوت الافتراضي إن كان متاحًا.</string>
     <string name="document_audio_tts_unavailable_notice">لا يتوفر محرك تحويل النص إلى كلام على هذا الجهاز. فعّل خدمات الكلام في إعدادات Android للاستماع إلى المستندات.</string>
@@ -4160,7 +4156,6 @@
     <string name="group_mute_option_15m">تأجيل 15 دقيقة</string>
     <string name="group_mute_option_1h">تأجيل ساعة واحدة</string>
     <string name="group_mute_option_indefinite">كتم إلى أجل غير مسمى</string>
-    <string name="group_mute_option_rules">قواعد الإشعارات…</string>
     <string name="group_mute_option_unmute">إلغاء الكتم</string>
     <string name="group_mute_option_until_relog">كتم حتى إعادة تسجيل الدخول</string>
     <string name="group_mute_status_indefinite">مكتوم</string>
@@ -5198,7 +5193,6 @@
         <item quantity="many">%1$d عنصراً</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">فتح المجلد في المخزون</string>
     <string name="inventory_hygiene_jump_to_item_cd">الانتقال إلى العنصر في المخزون</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="zero">إبقاء · بدون روابط (%1$d)</item>
@@ -7073,7 +7067,14 @@
     <string name="outfits_arc_unlimited">غير محدود</string>
     <string name="outfits_arc_within_limit">ضمن الحد %1$s</string>
     <string name="outfits_attachment_actions_cd">خيارات الملحق</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d ملحقًا</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="zero">%1$d / %2$d ملحق</item>
+        <item quantity="one">%1$d / %2$d ملحق</item>
+        <item quantity="two">%1$d / %2$d ملحقان</item>
+        <item quantity="few">%1$d / %2$d ملحقات</item>
+        <item quantity="many">%1$d / %2$d ملحقًا</item>
+        <item quantity="other">%1$d / %2$d ملحق</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">تم بلوغ الحد</string>
     <string name="outfits_attachment_budget_percent">ممتلئ بنسبة %1$d%%</string>
     <string name="outfits_attachments_view_list">قائمة</string>
@@ -7141,7 +7142,6 @@
     <string name="outfits_favorites_empty_title">لا توجد ملابس مفضلة بعد</string>
     <string name="outfits_favorites_filter_label">تصفية الملبوسات المفضلة</string>
     <string name="outfits_favorites_filter_placeholder">تصفية الملابس المفضلة…</string>
-    <string name="outfits_favorites_loading">جارٍ تحميل الملابس المفضلة…</string>
     <string name="outfits_favorites_remove_failed">تعذّرت إزالة \"%1$s\" من المفضلة.</string>
     <string name="outfits_favorites_removed_notice">تمت إزالة \"%1$s\" من المفضلة</string>
     <string name="outfits_favorites_sort_cd">فرز الملابس المفضلة: %1$s</string>
@@ -7313,7 +7313,6 @@
     <string name="outfits_search_clear_cd">مسح بحث الأزياء</string>
     <string name="outfits_search_placeholder">البحث في الأزياء والعناصر المرتداة…</string>
     <string name="outfits_slot_empty_region_hint">جميع المواضع في هذه المنطقة متاحة.</string>
-    <string name="outfits_slot_free_badge">متاح</string>
     <string name="outfits_slot_move_to_free">نقل إلى موضع متاح</string>
     <string name="outfits_slot_occupied_count">المستخدم %1$d / %2$d</string>
     <string name="outfits_slot_region_arms_hands">الذراعان واليدان</string>
@@ -7673,7 +7672,6 @@
     <string name="phototools_turnaround_retake_step">جارٍ إعادة التقاط %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">تم حظر الدوران حول الشخصية بسبب قفل كاميرا RLVa (@camunlock=n أو وضع المنظور الأول الإجباري).</string>
     <string name="phototools_turnaround_status_cancelled">تم إلغاء الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>
-    <string name="phototools_turnaround_status_composing">جارٍ تركيب لوحة الصور المصغّرة…</string>
     <string name="phototools_turnaround_status_failed">فشل الالتقاط الدائري؛ تمت استعادة الكاميرا والخلفية.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="zero">لوحة الصور المصغّرة جاهزة (%1$d زاوية)</item>
@@ -7757,8 +7755,6 @@
     <string name="planet_viewport_content_description_named">منفذ عرض الكوكب ثلاثي الأبعاد: %1$s</string>
     <string name="pocket_mode_distance_m">%1$d م</string>
     <string name="pocket_mode_hold_to_talk">اضغط للتحدث</string>
-    <string name="pocket_mode_menu_disable">استئناف العالم ثلاثي الأبعاد</string>
-    <string name="pocket_mode_menu_enable">وضع الجيب (إيقاف 3D)</string>
     <string name="pocket_mode_mic_muted">الميكروفون مكتوم</string>
     <string name="pocket_mode_mute_mic">كتم الميكروفون</string>
     <string name="pocket_mode_nearby_empty">لا يوجد مقيمون بالقرب منك في %1$s</string>
@@ -8033,7 +8029,6 @@
     <string name="radar_action_derender">إخفاء مؤقت</string>
     <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>
-    <string name="radar_action_moderation">الإشراف</string>
     <string name="radar_action_mute_owner">كتم المالك</string>
     <string name="radar_alert_anonymous_resident">شخص ما</string>
     <string name="radar_alert_background_desc">متوقفة افتراضيًا لتقليل الإزعاج</string>
@@ -8187,7 +8182,6 @@
     <string name="region_restart_from_my_landmarks">من معالمي</string>
     <string name="region_restart_landmark_fallback_name">معلم</string>
     <string name="region_restart_landmark_selector_cd">اختيار وجهة معلم محفوظ</string>
-    <string name="region_restart_remaining">متبقٍ</string>
     <string name="region_restart_stay">ابدأي</string>
     <string name="region_restart_teleport_home">انتقال فوري للمنزل</string>
     <string name="region_restart_teleport_landmark">الانتقال إلى المعلم</string>
@@ -9159,11 +9153,6 @@
     <string name="settings_compact_density_summary_off">التباعد الافتراضي للتخطيط — فعّله للحصول على هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات</string>
     <string name="settings_compact_density_summary_on">مفعّل — هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات مع الحفاظ على أهداف لمس بحجم 48dp</string>
     <string name="settings_compact_density_title">وضع الكثافة المدمجة</string>
-    <string name="settings_compact_groups_pin_summary_off">الاحتفاظ بالشريط السفلي المضغوط الافتراضي المكون من 6 عناصر.</string>
-    <string name="settings_compact_groups_pin_summary_on">تحل المجموعات محل %1$s في الشريط السفلي المضغوط المكون من 6 عناصر.</string>
-    <string name="settings_compact_groups_pin_title">تثبيت المجموعات في الشريط السفلي المضغوط</string>
-    <string name="settings_compact_groups_slot_label">الخانة التي تستبدلها المجموعات في الشريط المضغوط</string>
-    <string name="settings_compact_groups_slot_replace">استبدال %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">هناك اتصال مسقط يبقى مُسجلاً حتى تُوقع مُجدداً</string>
     <string name="settings_connection_auto_reconnect_summary_on">نشط، إذا تَسْقطُ الإتّصالَ أَو تَتغيّرُ الشبكاتَ، Linkpoint يَعُودُ في موقعِكَ الأخيرِ تلقائياً</string>
     <string name="settings_connection_auto_reconnect_title">إعادة الاتصال التلقائي بعد تغيير الشبكة</string>
@@ -12658,8 +12647,6 @@
     <string name="shell_root_tp_back">انتقال للخلف</string>
     <string name="shell_root_tp_forward">انتقال للأمام</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">الصوت (%1$s)</string>
-    <string name="shell_root_voice_status_cd">ضوابط الصوت</string>
     <string name="shell_saf_open_destination_failed">تعذر فتح ملف الوجهة</string>
     <string name="shell_script_debug_clipboard_label">تصحيح السكربت</string>
     <string name="shell_side_pane_hide">إخفاء اللوحة الجانبية</string>
@@ -12770,10 +12757,7 @@
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">تُرسلُك عن بعد من أَو تصل إلى هنا.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">منطقة البحث أو الكود…</string>
     <string name="shell_teleport_history_dropd_show_all">عرض الكل (%1$s)</string>
-    <string name="shell_topbar_account_hub">مركز الحساب (%1$s)</string>
     <string name="shell_topbar_notifications_count">الإشعارات (%1$d)</string>
-    <string name="shell_topbar_teleport_back">الانتقال للخلف</string>
-    <string name="shell_topbar_teleport_forward">الانتقال للأمام</string>
     <string name="shell_undo_action">تراجع</string>
     <string name="shell_update_available_body">أنت تستخدم الإصدار v%1$s. يتم تنزيل الإصدار الجديد من إصدارات GitHub للمشروع وتثبيته فوق الحالي مع الحفاظ على إعداداتك.</string>
     <string name="shell_update_available_title">آخر المستجدات</string>
@@ -14813,7 +14797,6 @@
     <string name="sound_ui_preview_teleport">انتقال فوري</string>
     <string name="sound_ui_reset_button">إعادة تعيين</string>
     <string name="sound_ui_source_android_tone">نغمة النظام</string>
-    <string name="sound_ui_source_android_tone_silent">نغمة النظام · صامت</string>
     <string name="sound_ui_source_custom">صوت ⁦SL⁩ مخصص</string>
     <string name="sound_ui_source_custom_named">صوت ⁦SL⁩ مخصص · %1$s</string>
     <string name="sound_ui_source_default_chime">النغمة الافتراضية</string>
@@ -14885,8 +14868,6 @@
     <string name="split_detail_action_pin">تثبيت</string>
     <string name="split_detail_action_rez">استحضار</string>
     <string name="split_detail_action_unpin">إلغاء التثبيت</string>
-    <string name="split_detail_chat_no_messages">لا توجد رسائل حديثة في هذه المحادثة.</string>
-    <string name="split_detail_chat_reply_hint">الرد على المحادثة…</string>
     <string name="split_detail_empty_inventory">اختر عنصرًا من المخزون لفحص أذوناته وإجراءاته.</string>
     <string name="split_detail_empty_mute_list">اختر مقيمًا أو كائنًا أو صوتًا محظورًا لفحص قواعد الكتم.</string>
     <string name="split_detail_empty_objects">اختر كائنًا قريبًا لفحص تفاصيله وإجراءاته.</string>
@@ -16919,7 +16900,6 @@
     <string name="world_build_array_param_count">العدد</string>
     <string name="world_build_array_param_grid_x">الأعمدة (X)</string>
     <string name="world_build_array_param_grid_y">الصفوف (Y)</string>
-    <string name="world_build_array_param_grid_z">الطبقات (Z)</string>
     <string name="world_build_array_param_offset_x">إزاحة X</string>
     <string name="world_build_array_param_offset_y">إزاحة Y</string>
     <string name="world_build_array_param_offset_z">إزاحة Z</string>
@@ -16928,7 +16908,6 @@
     <string name="world_build_array_param_rot_step_z">خطوة الدوران Z</string>
     <string name="world_build_array_param_spacing_x">تباعد X</string>
     <string name="world_build_array_param_spacing_y">تباعد Y</string>
-    <string name="world_build_array_param_spacing_z">تباعد Z</string>
     <string name="world_build_array_param_span_angle">زاوية الامتداد</string>
     <string name="world_build_array_param_steps">الدرجات</string>
     <string name="world_build_array_param_total_sweep">الدوران الإجمالي</string>
@@ -19788,7 +19767,6 @@
     <string name="world_map_landmarks_resolving">جارٍ تحديد الإحداثيات…</string>
     <string name="world_map_landmarks_teleport">انتقال فوري</string>
     <string name="world_map_landmarks_unresolved">الإحداثيات معلّقة — انقر على انتقال فوري لاستخدام المعلم</string>
-    <string name="world_map_legend_button_cd">وسيلة إيضاح الخريطة والطبقات</string>
     <string name="world_map_legend_layer_adult_events">فعاليات للبالغين</string>
     <string name="world_map_legend_layer_general_events">فعاليات عامة</string>
     <string name="world_map_legend_layer_infohubs">مراكز المعلومات والنقل</string>
@@ -19798,10 +19776,7 @@
     <string name="world_map_legend_layer_photo_memories">ذكريات الصور</string>
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
-    <string name="world_map_mini_bookmark">علامة الكتاب</string>
-    <string name="world_map_mini_home">انتقال فوري للمنزل</string>
     <string name="world_map_mini_north">ش</string>
-    <string name="world_map_mini_recenter">أحدث</string>
     <plurals name="world_map_mini_status">
         <item quantity="zero">الخريطة المصغرة · الشمال للأعلى · لا يوجد مقيمون بالجوار (%1$d)</item>
         <item quantity="one">الخريطة المصغرة · الشمال للأعلى · مقيم واحد (%1$d) بالجوار</item>
@@ -19811,7 +19786,6 @@
         <item quantity="other">الخريطة المصغرة · الشمال للأعلى · %1$d مقيم بالجوار</item>
     </plurals>
     <string name="world_map_mini_status_north_up">الخريطة المصغرة · الشمال للأعلى</string>
-    <string name="world_map_mini_title">الخريطة المصغرة · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · التنقل نشط</string>
     <string name="world_map_no_regions_found">لا توجد مناطق على الانترنت وجدت مطابقة \"%1$s\".</string>
     <string name="world_map_offline_water">عرض/ماء</string>
@@ -20434,7 +20408,6 @@
     <string name="world_phototools_dof_rack_set_b">تعيين B</string>
     <string name="world_phototools_dof_rack_set_b_value">تعيين B · %1$.1f م</string>
     <string name="world_phototools_dof_rack_title">سحب التركيز البؤري</string>
-    <string name="world_phototools_dof_reticle_cd">مؤشر التركيز على مسافة %1$.1f متر</string>
     <string name="world_phototools_dof_tap_focus">تركيز باللمس</string>
     <string name="world_phototools_dof_tap_focus_prompt">انقر على الهدف للتركيز</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">انقر على الهدف للنقطة A</string>
@@ -20510,9 +20483,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">لوحة مدار إضاءة الاستوديو ثنائية الأبعاد</string>
     <string name="world_phototools_studio_light_orbit_readout">السمت %1$d° · الارتفاع %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">تعبئة</string>
-    <string name="world_phototools_studio_light_placement_front">أمامي</string>
     <string name="world_phototools_studio_light_placement_key">رئيسي</string>
-    <string name="world_phototools_studio_light_placement_overhead">علوي</string>
     <string name="world_phototools_studio_light_preset_butterfly">إضاءة الفراشة</string>
     <string name="world_phototools_studio_light_preset_neon_rim">حافة نيون</string>
     <string name="world_phototools_studio_light_preset_rembrandt">إضاءة رامبرانت</string>
@@ -21131,7 +21102,7 @@
     <string name="world_script_debug_chat_type_whisper">همس</string>
     <string name="world_script_debug_clear_on_close">المسح عند الإغلاق</string>
     <string name="world_script_debug_command_input_cd">إدخال أمر قناة LSL</string>
-    <string name="world_script_debug_command_placeholder">أمر على القناة %1$d...</string>
+    <string name="world_script_debug_command_placeholder">أمر على القناة %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">تم النسخ إلى الحافظة</string>
     <string name="world_script_debug_copy_line_cd">نسخ سطر الخطأ</string>
@@ -21172,7 +21143,6 @@
     <string name="world_script_debug_tag_error">[خطأ]</string>
     <string name="world_script_debug_tag_object">[كائن]</string>
     <string name="world_script_debug_tag_owner_say">[رسالة المالك]</string>
-    <string name="world_script_debug_title">تصحيح النص البرمجي</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="zero">%1$d / %2$d بايت</item>
         <item quantity="one">%1$d / %2$d بايت</item>
@@ -21250,14 +21220,12 @@
     <string name="world_soft_key_move">تحرك</string>
     <string name="world_sound_3d_ambient_summary">تلاشي حسب المسافة وتوزيع ستيريو متوازن؛ يشغّل المحرك الهجين المؤثرات القصيرة وحلقات البيئة (10–30 ث).</string>
     <string name="world_sound_3d_volume_label">مستوى صوت الأجسام 3D والبيئة</string>
-    <string name="world_sound_bookmark_delete_cd">حذف %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">حفظ البث</string>
     <string name="world_sound_bookmark_dialog_rename_title">إعادة تسمية الإشارة</string>
     <string name="world_sound_bookmark_label_field">اسم الإشارة</string>
     <string name="world_sound_bookmark_label_placeholder">راديو نادي نيون</string>
     <string name="world_sound_bookmark_more_cd">المزيد من الإجراءات لـ %1$s</string>
     <string name="world_sound_bookmark_play_cd">تشغيل %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">إعادة تسمية %1$s</string>
     <string name="world_sound_bookmark_save_action">حفظ</string>
     <string name="world_sound_bookmark_stream">حفظ البث</string>
     <string name="world_sound_bookmarks_empty">لا توجد بثوث محفوظة بعد. احفظ بث الأرض الحالي أو رابطاً مخصصاً لتشغيله في أي وقت.</string>
@@ -21411,9 +21379,7 @@
     <string name="world_sound_track_copy_cd">نسخ %1$s</string>
     <string name="world_sound_track_more_cd">المزيد من الإجراءات لـ %1$s</string>
     <string name="world_sound_track_search">بحث عن المقطع</string>
-    <string name="world_sound_track_search_cd">بحث عن %1$s</string>
     <string name="world_sound_track_share">مشاركة المقطع</string>
-    <string name="world_sound_track_share_cd">مشاركة %1$s</string>
     <string name="world_sound_track_share_chooser">مشاركة المقطع</string>
     <string name="world_sound_underwater_rolloff_factor">التضاؤل تحت الماء</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
@@ -21584,7 +21550,6 @@
     <string name="world_tools_snapshot">لقطة شاشة</string>
     <string name="world_tools_stats">الإحصائيات</string>
     <string name="world_tools_stats_on">:: نظام بشأن:</string>
-    <string name="world_tools_teleports">الانتقالات الفورية</string>
     <string name="world_tools_terrain_sculpt">نحت التضاريس</string>
     <string name="world_tools_visual_comfort">الراحة البصرية</string>
     <string name="world_tools_visual_comfort_active">الراحة البصرية · %1$s</string>
