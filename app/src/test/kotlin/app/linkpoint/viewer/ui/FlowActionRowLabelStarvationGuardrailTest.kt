@@ -95,11 +95,11 @@ class FlowActionRowLabelStarvationGuardrailTest {
     }
 
     @Test
-    fun scannerAcceptsSafeFillMaxWidthFalseWeightedAndNonRowUsages() {
-        val inlineFillMaxWidthFalse =
+    fun scannerFlagsUnguardedFillMaxWidthFalseInsideRowAndSafeListItemTrailingContent() {
+        val unguardedWeightedRow =
             """
             @Composable
-            fun GoodInlineRow() {
+            fun BadUnguardedFillMaxWidthFalseRow() {
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text("Label", modifier = Modifier.weight(1f))
                     ThemedFlowActionRow(
@@ -109,6 +109,96 @@ class FlowActionRowLabelStarvationGuardrailTest {
                         ThemedButton(onClick = {}) { Text("Action") }
                     }
                 }
+            }
+            """.trimIndent()
+
+        val unguardedUnweightedRow =
+            """
+            @Composable
+            fun BadUnguardedChipsBesideBadgeRow() {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    ThemedFlowActionRow(fillMaxWidth = false) {
+                        ThemedChip(label = "PNG", selected = true, onClick = {})
+                        ThemedChip(label = "TGA", selected = false, onClick = {})
+                    }
+                    Text("Full perms")
+                }
+            }
+            """.trimIndent()
+
+        val safeListItemTrailing =
+            """
+            @Composable
+            fun BadSafeListItemTrailingFlowRow() {
+                SafeListItem(
+                    headlineContent = { Text("Sound Name") },
+                    trailingContent = {
+                        ThemedFlowActionRow(fillMaxWidth = false) {
+                            ThemedButton(onClick = {}) { Text("Play") }
+                            ThemedButton(onClick = {}) { Text("Restore") }
+                        }
+                    },
+                )
+            }
+            """.trimIndent()
+
+        assertFalse(
+            "Expected unguarded fillMaxWidth = false beside weighted sibling in Row to fail",
+            FlowActionRowLabelStarvationGuardrailScanner.scanUiSource("BadUnguardedFillMaxWidthFalseRow.kt", unguardedWeightedRow).isEmpty(),
+        )
+        assertFalse(
+            "Expected unguarded fillMaxWidth = false beside unweighted sibling in Row to fail",
+            FlowActionRowLabelStarvationGuardrailScanner.scanUiSource("BadUnguardedChipsBesideBadgeRow.kt", unguardedUnweightedRow).isEmpty(),
+        )
+        assertFalse(
+            "Expected ThemedFlowActionRow inside SafeListItem.trailingContent to fail",
+            FlowActionRowLabelStarvationGuardrailScanner.scanUiSource("BadSafeListItemTrailingFlowRow.kt", safeListItemTrailing).isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerAcceptsGuardedWideBranchWeightedBottomContentAndNonRowUsages() {
+        val guardedWideBranch =
+            """
+            @Composable
+            fun GoodAdaptiveContentActionRow() {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isCompact = isCompactActionBarSpace(maxWidth, 1.0f)
+                    if (!isCompact) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text("Label", modifier = Modifier.weight(1f))
+                            ThemedFlowActionRow(
+                                horizontalSpacing = 8.dp,
+                                fillMaxWidth = false,
+                            ) {
+                                ThemedButton(onClick = {}) { Text("Action") }
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text("Label")
+                            ThemedFlowActionRow(fillMaxWidth = true) {
+                                ThemedButton(onClick = {}) { Text("Action") }
+                            }
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val safeListItemBottomContent =
+            """
+            @Composable
+            fun GoodSafeListItemBottomFlowRow() {
+                SafeListItem(
+                    headlineContent = { Text("Sound Name") },
+                    bottomContent = {
+                        ThemedFlowActionRow {
+                            ThemedButton(onClick = {}) { Text("Play") }
+                            ThemedButton(onClick = {}) { Text("Restore") }
+                        }
+                    },
+                )
             }
             """.trimIndent()
 
@@ -169,7 +259,12 @@ class FlowActionRowLabelStarvationGuardrailTest {
             }
             """.trimIndent()
 
-        assertTrue(FlowActionRowLabelStarvationGuardrailScanner.scanUiSource("GoodInlineRow.kt", inlineFillMaxWidthFalse).isEmpty())
+        assertTrue(
+            FlowActionRowLabelStarvationGuardrailScanner.scanUiSource("GoodAdaptiveContentActionRow.kt", guardedWideBranch).isEmpty(),
+        )
+        assertTrue(
+            FlowActionRowLabelStarvationGuardrailScanner.scanUiSource("GoodSafeListItemBottomFlowRow.kt", safeListItemBottomContent).isEmpty(),
+        )
         assertTrue(FlowActionRowLabelStarvationGuardrailScanner.scanUiSource("GoodWeightedFlowRow.kt", weightedSelf).isEmpty())
         assertTrue(FlowActionRowLabelStarvationGuardrailScanner.scanUiSource("GoodColumnStacked.kt", columnStacked).isEmpty())
         assertTrue(

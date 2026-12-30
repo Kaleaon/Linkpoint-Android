@@ -45,6 +45,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -683,17 +684,20 @@ fun InventoryTexturePreviewDialog(
             if (previewBitmap != null) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 if (canSaveAs) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        ThemedFlowActionRow(
-                            modifier = Modifier.selectableGroup(),
-                            horizontalSpacing = 6.dp,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            fillMaxWidth = false,
-                        ) {
+                    AdaptiveContentActionRow(
+                        actionsModifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
+                        compactWidthThreshold = 300.dp,
+                        content = {
+                            Text(
+                                text = stringResource(R.string.commerce_inv_texture_full_perms_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        actions = {
                             for (format in TextureExportFormat.entries) {
                                 ThemedChip(
                                     label = format.displayLabel,
@@ -704,15 +708,8 @@ fun InventoryTexturePreviewDialog(
                                     modifier = Modifier.testTag("texture_preview_format_${format.extension}"),
                                 )
                             }
-                        }
-                        Text(
-                            text = stringResource(R.string.commerce_inv_texture_full_perms_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        },
+                    )
                 } else {
                     Text(
                         text = stringResource(R.string.commerce_inv_texture_save_requires_full_perms),
