@@ -11,6 +11,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.world.CropRect
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -61,10 +64,22 @@ internal fun PhototoolsCompositionOverlay(
 ) {
     if (!visible || (guideMode == CompositionGuideMode.OFF && !showAspectFrameMask)) return
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val scrimColor = cs.surface.copy(alpha = 0.60f)
-    val haloColor = cs.scrim.copy(alpha = 0.58f)
-    val lineColor = cs.onSurface.copy(alpha = 0.78f)
-    val borderColor = cs.onSurface
+    val borderColors = cs.viewportDualToneStrokeColors(
+        strokeColor = cs.onSurface,
+        look = look,
+        extra = lp,
+        preferredHaloAlpha = 0.80f,
+    )
+    val lineColors = cs.viewportDualToneStrokeColors(
+        strokeColor = cs.onSurface,
+        look = look,
+        extra = lp,
+        preferredHaloAlpha = 0.80f,
+        preferredStrokeAlpha = 0.78f,
+    )
     Canvas(
         modifier = modifier
             .fillMaxSize()
@@ -120,13 +135,13 @@ internal fun PhototoolsCompositionOverlay(
                 )
             }
             drawRect(
-                color = haloColor,
+                color = borderColors.halo,
                 topLeft = Offset(frameLeft, frameTop),
                 size = Size(frameW, frameH),
                 style = Stroke(width = 3.dp.toPx()),
             )
             drawRect(
-                color = borderColor,
+                color = borderColors.stroke,
                 topLeft = Offset(frameLeft, frameTop),
                 size = Size(frameW, frameH),
                 style = Stroke(width = 1.5.dp.toPx()),
@@ -137,8 +152,8 @@ internal fun PhototoolsCompositionOverlay(
         val lineWidth = 1.dp.toPx()
 
         fun drawDualLine(start: Offset, end: Offset) {
-            drawLine(color = haloColor, start = start, end = end, strokeWidth = haloWidth)
-            drawLine(color = lineColor, start = start, end = end, strokeWidth = lineWidth)
+            drawLine(color = lineColors.halo, start = start, end = end, strokeWidth = haloWidth)
+            drawLine(color = lineColors.stroke, start = start, end = end, strokeWidth = lineWidth)
         }
 
         when (guideMode) {
@@ -171,13 +186,13 @@ internal fun PhototoolsCompositionOverlay(
                 drawDualLine(Offset(frameLeft, cy), Offset(frameRight, cy))
                 val radius = 10.dp.toPx()
                 drawCircle(
-                    color = haloColor,
+                    color = lineColors.halo,
                     radius = radius,
                     center = Offset(cx, cy),
                     style = Stroke(width = haloWidth),
                 )
                 drawCircle(
-                    color = lineColor,
+                    color = lineColors.stroke,
                     radius = radius,
                     center = Offset(cx, cy),
                     style = Stroke(width = lineWidth),

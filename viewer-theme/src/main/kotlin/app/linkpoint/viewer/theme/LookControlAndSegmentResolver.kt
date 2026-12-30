@@ -1207,13 +1207,18 @@ fun resolveDialogFooterChrome(navChrome: NavChrome): DialogFooterChromeTokens = 
         horizontalInsetOffset = 0.dp,
     )
 
+    NavChrome.LEFT_RAIL -> DialogFooterChromeTokens(
+        dividerKind = DialogFooterDividerKind.ART_DECO_RULE,
+        backgroundRole = DialogFooterBackgroundRole.TRANSPARENT,
+        horizontalInsetOffset = 2.dp,
+    )
+
     NavChrome.BOTTOM_DOCK,
     NavChrome.BOTTOM_TERMINAL,
     NavChrome.COMPACT_DOCK,
     NavChrome.CYBERPUNK,
     NavChrome.FRUTIGER_AERO,
     NavChrome.LCARS_SPLIT_FRAME,
-    NavChrome.LEFT_RAIL,
     NavChrome.LIQUID_GLASS,
     NavChrome.M3_EXPRESSIVE,
     NavChrome.MAC_AQUA,

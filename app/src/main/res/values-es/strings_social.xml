@@ -1944,6 +1944,7 @@
     <string name="social_radar_summary_nearest_here_roles">Radar de región: %1$s, más cercano a %2$s en la posición actual, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Radar de región: %1$s, más cercano a %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Radar de región: %1$s, %2$s</string>
+    <string name="social_rally_action_close_details">Cerrar detalles de la reunión</string>
     <string name="social_rally_action_conference">Conferencia</string>
     <string name="social_rally_action_details">Detalles</string>
     <string name="social_rally_action_dismiss">Descartar</string>
