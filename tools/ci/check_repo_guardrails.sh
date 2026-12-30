@@ -113,6 +113,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/provision_physical_device_lab.sh"
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/merge_strings_xml.py"
     "tools/ci/merge_verification_metadata_xml.py"
@@ -4862,6 +4863,29 @@ unless ruleset_only
             check_pdl_no_secrets.call(job, "job #{job_id_s}", expected_build_jobs.key?(job_id_s))
 
             if expected_build_jobs.key?(job_id_s)
+              raw_build_needs = job["needs"]
+              build_needs_list = case raw_build_needs
+                                 when Array then raw_build_needs.map(&:to_s)
+                                 when String then [raw_build_needs]
+                                 else []
+                                 end
+              unless build_needs_list.include?(expected_preflight_job)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must declare needs including #{expected_preflight_job} (got #{raw_build_needs.inspect})"
+              end
+
+              build_if = job["if"].to_s.strip
+              unless build_if.include?("needs.ftl-preflight.outputs.ftl_configured == 'true'")
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must gate scheduled runs on needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+              end
+              if build_if.match?(/needs\.ftl-preflight\.outputs\.ftl_configured\s*==\s*'true'[^&]*\|\|[^&]*(?:github\.event_name\s*==\s*'schedule'|github\.event_name\s*!=\s*'workflow_dispatch')/) ||
+                 build_if.match?(/(?:github\.event_name\s*==\s*'schedule'|github\.event_name\s*!=\s*'workflow_dispatch')[^&]*\|\|[^&]*needs\.ftl-preflight\.outputs\.ftl_configured\s*==\s*'true'/)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build job must not allow schedule runs to bypass needs.ftl-preflight.outputs.ftl_configured == 'true' (got #{job["if"].inspect})"
+              end
+              if build_if.include?("inputs.build_only_if_unconfigured") &&
+                 !build_if.match?(/github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*inputs\.build_only_if_unconfigured\s*==\s*true/)
+                errors << "physical-device-lab.yml (job #{job_id_s}): build_only_if_unconfigured bypass must be strictly scoped to github.event_name == 'workflow_dispatch' && inputs.build_only_if_unconfigured == true (got #{job["if"].inspect})"
+              end
+
               expected_abi_flag = expected_build_jobs[job_id_s]
               build_scripts = job_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
               unless build_scripts.include?(expected_abi_flag) && build_scripts.include?("--dependency-verification=strict")
