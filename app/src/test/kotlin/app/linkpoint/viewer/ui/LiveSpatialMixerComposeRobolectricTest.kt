@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.SoundSourceCategory
 import app.linkpoint.core.audio.SoundSourceOverrides
@@ -27,6 +28,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class LiveSpatialMixerComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
@@ -24,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,6 +39,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class ViewerAndAudioFallbackLocalizationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val createdHosts = mutableListOf<ViewerHost>()
 

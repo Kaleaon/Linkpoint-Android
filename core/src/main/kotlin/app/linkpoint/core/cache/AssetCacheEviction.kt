@@ -251,7 +251,8 @@ private fun AssetCacheManager.reclaimExternalStorageContributors(
         .sortedBy { it.purgePriority }
     for (contributor in matchingContributors) {
         if (remaining <= 0L || shouldAbort()) break
-        val res = runCatching { contributor.reclaimer(remaining) }.getOrDefault(PurgeResult())
+        val reclaimable = contributor.reclaimPolicy as? ExternalStorageReclaimPolicy.Reclaimable ?: continue
+        val res = runCatching { reclaimable.reclaimer(remaining) }.getOrDefault(PurgeResult())
         if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
             total += res
             remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)

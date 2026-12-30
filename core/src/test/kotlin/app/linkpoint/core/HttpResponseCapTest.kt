@@ -20,6 +20,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.FilterInputStream
@@ -32,6 +33,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class HttpResponseCapTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private suspend inline fun <reified T : Throwable> assertThrowsSuspend(
         description: String,

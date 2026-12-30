@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.tools.SlurlParser
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -66,7 +67,13 @@ data class RentLeaseRecord(
  */
 class RentLeaseStore(
     private val rootDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
     private val lock = Any()
 
     @Serializable
@@ -143,7 +150,33 @@ class RentLeaseStore(
         val updated = (current.filterNot { it.id == lease.id } + lease)
             .sortedWith(compareBy<RentLeaseRecord> { it.expiryTimeUtcMs }.thenBy { it.id })
         writeAllLocked(accountDir, updated)
+        val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+            rootDir = rootDir,
+            maxTotalBytes = effectiveMaxTotalBytes,
+            protectedDir = accountDir,
+            allowProtectedEviction = false,
+        )
         updated
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account lease files first and protecting [activeAccountScope] until inactive
+     * scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::dirForAccount),
+                allowProtectedFallback = true,
+            )
+        }
     }
 
     fun delete(
@@ -297,6 +330,7 @@ class RentLeaseStore(
     companion object {
         const val DIRECTORY_NAME = "rent_leases"
         internal const val LEASES_FILENAME = "leases.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 1L * 1024L * 1024L
 
         private val storeJson = Json {
             ignoreUnknownKeys = true

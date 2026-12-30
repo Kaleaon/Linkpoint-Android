@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugEntry
 import app.linkpoint.core.model.ScriptDebugObjectGroup
@@ -34,10 +35,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class AvatarDrawDistancePropagationTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
     private val camPos = Vec3(0f, 0f, 2.5f)
 
     private fun morphedAndPhysicsParams(): ByteArray {

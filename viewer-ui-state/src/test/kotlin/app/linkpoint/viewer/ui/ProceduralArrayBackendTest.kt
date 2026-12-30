@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ProceduralArrayConfig
@@ -12,9 +13,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class ProceduralArrayBackendTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun offlineAtomicCreationAutoLinksAndRevertsInSingleUndo() {
         val state = OfflineBuildStudioState()

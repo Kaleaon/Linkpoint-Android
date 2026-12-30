@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.UiSourceRootManifest
 import java.io.File
 
 /**
@@ -218,17 +219,11 @@ object TabletAdaptiveSizingGuardrailScanner {
     }
 
     fun scanRepository(repoRoot: File = resolveRepoRoot()): ScanReport {
-        val uiDir = File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui")
-        require(uiDir.isDirectory) { "Missing UI source directory: ${uiDir.absolutePath}" }
-
+        val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val sources = linkedMapOf<String, String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(uiDir).invariantSeparatorsPath }
-            .forEach { file ->
-                val relName = file.relativeTo(uiDir).invariantSeparatorsPath
-                sources[relName] = file.readText()
-            }
+        for ((relName, file) in UiSourceRootManifest.listKotlinFiles(uiDirs)) {
+            sources[relName] = file.readText()
+        }
         return ScanReport(violations = scanUiSources(sources))
     }
 

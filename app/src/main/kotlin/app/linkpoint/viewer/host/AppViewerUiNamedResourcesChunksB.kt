@@ -1322,11 +1322,14 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_badge_filament_only" -> R.string.settings_graphics_badge_filament_only
     "settings_graphics_badge_governor_balanced" -> R.string.settings_graphics_badge_governor_balanced
     "settings_graphics_badge_governor_conserve" -> R.string.settings_graphics_badge_governor_conserve
+    "settings_graphics_badge_hardware_limit" -> R.string.settings_graphics_badge_hardware_limit
     "settings_graphics_badge_thermal_limit" -> R.string.settings_graphics_badge_thermal_limit
     "settings_graphics_badge_vulkan_below_1_2" -> R.string.settings_graphics_badge_vulkan_below_1_2
     "settings_graphics_battery_saver_suffix" -> R.string.settings_graphics_battery_saver_suffix
     "settings_graphics_battery_saver_summary_active" -> R.string.settings_graphics_battery_saver_summary_active
+    "settings_graphics_battery_saver_summary_game_mode" -> R.string.settings_graphics_battery_saver_summary_game_mode
     "settings_graphics_battery_saver_summary_off" -> R.string.settings_graphics_battery_saver_summary_off
+    "settings_graphics_battery_saver_summary_os_saver" -> R.string.settings_graphics_battery_saver_summary_os_saver
     "settings_graphics_bloom_strength_label" -> R.string.settings_graphics_bloom_strength_label
     "settings_graphics_bloom_strength_summary_battery_saver" -> R.string.settings_graphics_bloom_strength_summary_battery_saver
     "settings_graphics_bloom_strength_summary_constrained" -> R.string.settings_graphics_bloom_strength_summary_constrained
@@ -1355,6 +1358,7 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_effects_budget_ultra" -> R.string.settings_graphics_effects_budget_ultra
     "settings_graphics_fog_density_label" -> R.string.settings_graphics_fog_density_label
     "settings_graphics_fog_density_summary" -> R.string.settings_graphics_fog_density_summary
+    "settings_graphics_fps_value" -> R.string.settings_graphics_fps_value
     "settings_graphics_game_mode_badge" -> R.string.settings_graphics_game_mode_badge
     "settings_graphics_game_mode_battery" -> R.string.settings_graphics_game_mode_battery
     "settings_graphics_game_mode_custom" -> R.string.settings_graphics_game_mode_custom
@@ -1410,6 +1414,8 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_max_objects_label" -> R.string.settings_graphics_max_objects_label
     "settings_graphics_max_objects_summary" -> R.string.settings_graphics_max_objects_summary
     "settings_graphics_max_texture_res_summary" -> R.string.settings_graphics_max_texture_res_summary
+    "settings_graphics_max_texture_res_summary_constrained" -> R.string.settings_graphics_max_texture_res_summary_constrained
+    "settings_graphics_max_texture_res_summary_hardware" -> R.string.settings_graphics_max_texture_res_summary_hardware
     "settings_graphics_max_texture_res_title" -> R.string.settings_graphics_max_texture_res_title
     "settings_graphics_openxr_stereo" -> R.string.settings_graphics_openxr_stereo
     "settings_graphics_openxr_stereo_summary_active" -> R.string.settings_graphics_openxr_stereo_summary_active
