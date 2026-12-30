@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,6 +42,7 @@ import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -419,82 +422,84 @@ internal fun DocumentAudioMiniPlayerBar(
                 .semantics { contentDescription = miniPlayerCd }
                 .testTag("document_audio_mini_player_bar"),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = density.cardPadding,
-                        end = density.microSpacing,
-                        top = density.microSpacing,
-                        bottom = density.microSpacing,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Media.VolumeOn,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                ) {
-                    Text(
-                        text = state.title.ifBlank { stringResource(R.string.document_audio_listen_ready) },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("document_audio_mini_title"),
-                    )
-                    Text(
-                        text = progressLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("document_audio_mini_progress"),
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onPlayPause,
-                    minSize = 48.dp,
-                    modifier = Modifier.testTag("document_audio_mini_play_pause"),
-                ) {
+            AdaptiveContentActionRow(
+                contentPadding = PaddingValues(
+                    start = density.cardPadding,
+                    end = density.microSpacing,
+                    top = density.microSpacing,
+                    bottom = density.microSpacing,
+                ),
+                horizontalSpacing = density.compactSpacing,
+                verticalSpacing = density.microSpacing,
+                content = {
                     Icon(
-                        imageVector = if (state.isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
-                        contentDescription = playPauseCd,
+                        imageVector = LinkpointIcons.Media.VolumeOn,
+                        contentDescription = null,
                         tint = cs.primary,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(20.dp),
                     )
-                }
-                ThemedIconButton(
-                    onClick = onNextParagraph,
-                    enabled = state.canSkipNext,
-                    minSize = 48.dp,
-                    modifier = Modifier.testTag("document_audio_mini_next"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Media.SkipNext,
-                        contentDescription = nextCd,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onClose,
-                    minSize = 48.dp,
-                    modifier = Modifier.testTag("document_audio_mini_close"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = closeCd,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
+                    Spacer(Modifier.width(density.compactSpacing))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        Text(
+                            text = state.title.ifBlank { stringResource(R.string.document_audio_listen_ready) },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("document_audio_mini_title"),
+                        )
+                        Text(
+                            text = progressLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("document_audio_mini_progress"),
+                        )
+                    }
+                },
+                actions = {
+                    ThemedIconButton(
+                        onClick = onPlayPause,
+                        minSize = 48.dp,
+                        modifier = Modifier.testTag("document_audio_mini_play_pause"),
+                    ) {
+                        Icon(
+                            imageVector = if (state.isPlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.Play,
+                            contentDescription = playPauseCd,
+                            tint = cs.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = onNextParagraph,
+                        enabled = state.canSkipNext,
+                        minSize = 48.dp,
+                        modifier = Modifier.testTag("document_audio_mini_next"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Media.SkipNext,
+                            contentDescription = nextCd,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = onClose,
+                        minSize = 48.dp,
+                        modifier = Modifier.testTag("document_audio_mini_close"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = closeCd,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                },
+            )
         }
     }
     if (resolvedBookLeadingPaneWidthDp != null) {

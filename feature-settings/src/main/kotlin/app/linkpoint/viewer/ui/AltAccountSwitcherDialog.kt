@@ -307,7 +307,9 @@ fun AltAccountSwitcherDialog(
         ConfirmDestructiveDialog(
             title = viewerStringResource("social_confirm_remove_account_title", "Remove Saved Account?"),
             message =
-            viewerStringResource("social_confirm_remove_account_message", "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
+            viewerStringResource(
+                "social_confirm_remove_account_message",
+                "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
                 profile.residentName,
                 gridLabel,
             ),

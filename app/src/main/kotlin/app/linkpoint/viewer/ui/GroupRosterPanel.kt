@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -249,19 +250,22 @@ internal fun GroupRosterPanel(
         }
     }
 
+    val hasModerationBanner = !moderationError.isNullOrBlank() || !moderationStatus.isNullOrBlank()
     ThemedToolPanel(
         title = stringResource(R.string.social_chat_group_roster),
         subtitle = pluralStringResource(R.plurals.social_chat_group_roster_subtitle, participants.size, groupName, participants.size),
         onClose = onClose,
         weightBody = true,
+        compactBodyHeaderReserve = if (hasModerationBanner) 240.dp else 160.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("group_roster_sheet"),
     ) {
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .then(if (!isUnifiedScroll) Modifier.weight(1f, fill = false) else Modifier),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedFlowActionRow(
@@ -328,7 +332,7 @@ internal fun GroupRosterPanel(
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false),
+                        .then(if (!isUnifiedScroll) Modifier.weight(1f, fill = false) else Modifier),
                 ) {
                     val stackRowActions = shouldStackCompactRosterActions(
                         containerWidth = maxWidth,

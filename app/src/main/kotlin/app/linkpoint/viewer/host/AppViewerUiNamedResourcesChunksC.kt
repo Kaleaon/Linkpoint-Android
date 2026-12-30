@@ -1384,6 +1384,8 @@ internal fun resolveStringResChunk20(name: String): Int = when (name) {
     "sound_ui_interaction_cues_summary" -> R.string.sound_ui_interaction_cues_summary
     "sound_ui_interaction_cues_title" -> R.string.sound_ui_interaction_cues_title
     "sound_ui_panel_title" -> R.string.sound_ui_panel_title
+    "sound_ui_source_parent_muted" -> R.string.sound_ui_source_parent_muted
+    "sound_ui_source_silent_notification_tone" -> R.string.sound_ui_source_silent_notification_tone
     "state_block_loading_progress_cd" -> R.string.state_block_loading_progress_cd
     "teleport_keypad_axis_x" -> R.string.teleport_keypad_axis_x
     "teleport_keypad_axis_y" -> R.string.teleport_keypad_axis_y

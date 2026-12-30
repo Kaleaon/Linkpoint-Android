@@ -1304,6 +1304,7 @@ internal fun resolveStringResChunk13(name: String): Int = when (name) {
     "settings_graphics_avatar_pbr_mode_label" -> R.string.settings_graphics_avatar_pbr_mode_label
     "settings_graphics_avatar_pbr_mode_summary" -> R.string.settings_graphics_avatar_pbr_mode_summary
     "settings_graphics_avatar_pbr_mode_summary_ceiling" -> R.string.settings_graphics_avatar_pbr_mode_summary_ceiling
+    "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2" -> R.string.settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2
     "settings_graphics_avatar_physics_label" -> R.string.settings_graphics_avatar_physics_label
     "settings_graphics_avatar_physics_summary" -> R.string.settings_graphics_avatar_physics_summary
     "settings_graphics_avatar_physics_summary_off" -> R.string.settings_graphics_avatar_physics_summary_off

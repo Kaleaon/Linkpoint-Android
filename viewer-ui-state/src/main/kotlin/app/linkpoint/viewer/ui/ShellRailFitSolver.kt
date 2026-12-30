@@ -418,6 +418,7 @@ fun resolveAdaptiveM3RailMetrics(
     )
 }
 
+val PIPBOY_RAIL_BASE_ITEM_HEIGHT = 66.dp
 private val PIPBOY_RAIL_HEADER_LABEL_HEIGHT = 28.dp
 private val PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT = 168.dp
 
@@ -487,7 +488,7 @@ fun shouldDockPipBoyTelemetryInRail(
     val metrics = computeFitRailMetrics(
         availableHeight = availableRailHeight,
         itemCount = itemCount,
-        baseItemHeight = 48.dp,
+        baseItemHeight = PIPBOY_RAIL_BASE_ITEM_HEIGHT,
         baseHeaderHeight = dockedBudget.baseHeaderHeight,
         baseGap = baseGap,
         minHeaderHeight = dockedBudget.minHeaderHeight,
@@ -515,11 +516,12 @@ fun shouldRelocatePipBoyRailTelemetry(
         return computeFitRailMetrics(
             availableHeight = availableHeight,
             itemCount = NavDestination.ALL_ITEMS.size,
-            baseItemHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            baseItemHeight = PIPBOY_RAIL_BASE_ITEM_HEIGHT,
             baseHeaderHeight = budget.baseHeaderHeight,
             minHeaderHeight = budget.minHeaderHeight,
             baseGap = baseGap,
             extraFixedHeight = budget.extraFixedHeight,
+            fontScale = fontScale,
         ).requiresScroll
     }
     return !requiresScroll(dockTelemetry = false) && requiresScroll(dockTelemetry = true)
