@@ -1148,7 +1148,7 @@ class TerrainRenderer(
      * Rebuild dirty terrain chunks (budgeted per frame, nearest-to-camera first), update
      * composition texture when new patches arrive, and toggle per-chunk shadow casting by distance.
      */
-    fun update(
+    internal fun update(
         h: Heightmap,
         info: TerrainInfo?,
         gridX: Int,
@@ -1163,6 +1163,11 @@ class TerrainRenderer(
         minStep: Int = TerrainLodPolicy.STEP_FULL,
         maxChunksPerFrame: Int = FilamentTerrainChunkController.DEFAULT_MAX_CHUNKS_PER_FRAME,
         shadowRadiusMeters: Float = TerrainLodPolicy.DEFAULT_SHADOW_CAST_DISTANCE_METERS,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+        scaleX: Float = 1f,
+        scaleY: Float = 1f,
+        neighbors: AdjacentTerrainHeights? = null,
     ): TerrainUpdateResult = chunkController.update(
         h = h,
         info = info,
@@ -1178,6 +1183,11 @@ class TerrainRenderer(
         minStep = minStep,
         maxChunksPerFrame = maxChunksPerFrame,
         shadowRadiusMeters = shadowRadiusMeters,
+        offsetX = offsetX,
+        offsetY = offsetY,
+        scaleX = scaleX,
+        scaleY = scaleY,
+        neighbors = neighbors,
     )
 
     private fun uploadCompositionTexture(

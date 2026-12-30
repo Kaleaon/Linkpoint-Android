@@ -23,10 +23,6 @@ import app.linkpoint.core.scene.GriefGuardAntiSpamConfig
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardState
-import app.linkpoint.viewer.ViewerHost.Companion.CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED
-import app.linkpoint.viewer.ViewerHost.Companion.CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
-import app.linkpoint.viewer.ViewerHost.Companion.EVENT_QUEUE_HTTP_MAX_REQUESTS
-import app.linkpoint.viewer.ViewerHost.Companion.EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST
 import app.linkpoint.viewer.ViewerHost.CrossGridReminderTeleportPrompt
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
@@ -35,7 +31,6 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
@@ -659,6 +654,21 @@ internal class ViewerHostNotificationsDomainImpl(
     /** Currently selected companion alt account scope inside the Alt Monitor bottom sheet. */
     override val selectedCompanionAccountScope = MutableStateFlow<String?>(null)
 
+    internal fun companionCapabilityHttpFor(
+        grid: Grid,
+        gridPolicy: EndpointPolicy,
+    ): Http {
+        with(host) {
+            if (httpOverride != null || grid.key.equals(activeGrid.value.key, ignoreCase = true)) {
+                return capabilityHttp
+            }
+            return createPolicyScopedHttpClient(
+                endpointPolicy = gridPolicy,
+                dispatcher = runtime.companionCapabilityHttpDispatcher,
+            )
+        }
+    }
+
     internal fun companionHttpClientsFor(
         grid: Grid,
         gridPolicy: EndpointPolicy,
@@ -667,19 +677,13 @@ internal class ViewerHostNotificationsDomainImpl(
             if (httpOverride != null || grid.key.equals(activeGrid.value.key, ignoreCase = true)) {
                 return capabilityHttp to eventQueueHttp
             }
-            val companionCapabilityHttp = OkHttpViewerHttp(
+            val companionCapabilityHttp = createPolicyScopedHttpClient(
                 endpointPolicy = gridPolicy,
-                maxRequestsPerHost = CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED,
-                maxRequests = CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED,
-                connectionPool = sharedHttpConnectionPool,
-                proxyConfigProvider = { _proxyConfig.value },
+                dispatcher = runtime.companionCapabilityHttpDispatcher,
             )
-            val companionEventQueueHttp = OkHttpViewerHttp(
+            val companionEventQueueHttp = createPolicyScopedHttpClient(
                 endpointPolicy = gridPolicy,
-                maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
-                maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
-                connectionPool = sharedHttpConnectionPool,
-                proxyConfigProvider = { _proxyConfig.value },
+                dispatcher = runtime.companionEventQueueHttpDispatcher,
             )
             return companionCapabilityHttp to companionEventQueueHttp
         }
@@ -795,6 +799,7 @@ internal class ViewerHostNotificationsDomainImpl(
             canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
             canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
             canShowNearby = canShowNearby.value,
+            canOpenInventory = !rlvaEnabled.value || session.rlva.canOpenInventory(),
         )
     }
 

@@ -139,6 +139,9 @@ class FrutigerAeroShellGeometryRobolectricTest {
             onLogout = onLogout,
             selectedDestination = NavDestination.WORLD,
             onSelectDestination = {},
+            // Production wide rails default to the six-slot PRIMARY_ITEMS slice; these
+            // geometry suites exercise the full 12-destination rail, so pin it explicitly.
+            navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
             layout = layout,
             look = LocalLinkpointLook.current,
             packGeometry = LpLayoutModel.geometryFor("frutiger_aero"),
