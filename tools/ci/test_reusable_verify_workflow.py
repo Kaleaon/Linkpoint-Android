@@ -3117,7 +3117,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("firestore_rules"),
-            "${{ steps.changes.outputs.firestore_rules }}",
+            "${{ steps.changes.outputs.firestore_rules || 'false' }}",
         )
 
         self.assertIn("firestore-rules-tests", self._jobs)
@@ -3250,7 +3250,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("benchmarks"),
-            "${{ steps.changes.outputs.benchmarks }}",
+            "${{ steps.changes.outputs.benchmarks || 'false' }}",
         )
 
         benchmarks_job = self._jobs["benchmarks"]
@@ -6492,6 +6492,46 @@ fi
                                 ).is_file(),
                                 msg=f"Missing rehydrated additional output for slice {slice_name}",
                             )
+
+    def test_detect_changes_outputs_declare_fail_closed_fallbacks(self) -> None:
+        outputs = self._jobs["detect-changes"].get("outputs")
+        self.assertIsInstance(outputs, dict)
+        assert isinstance(outputs, dict)
+        self.assertIn("duplicate_pr", outputs)
+        self.assertIn("sensitive_categories", outputs)
+        self.assertGreater(len(outputs), 2)
+
+        for key, raw_value in outputs.items():
+            value = str(raw_value).strip()
+            with self.subTest(output=key):
+                self.assertTrue(
+                    value.startswith("${{") and value.endswith("}}"),
+                    f"detect-changes output {key!r} must be a GitHub Actions expression: {value!r}",
+                )
+                inner = value[3:-2].strip()
+                if key == "duplicate_pr":
+                    self.assertTrue(
+                        inner.endswith("|| 'false'"),
+                        f"detect-changes output 'duplicate_pr' must default to 'false': {value!r}",
+                    )
+                    self.assertEqual(
+                        value,
+                        "${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}",
+                    )
+                elif key == "sensitive_categories":
+                    self.assertTrue(
+                        inner.endswith("|| ''"),
+                        f"detect-changes output 'sensitive_categories' must default to '': {value!r}",
+                    )
+                    self.assertEqual(
+                        value,
+                        "${{ steps.changes.outputs.sensitive_categories || '' }}",
+                    )
+                else:
+                    self.assertEqual(
+                        value,
+                        f"${{{{ steps.changes.outputs.{key} || 'false' }}}}",
+                    )
 
 
 if __name__ == "__main__":

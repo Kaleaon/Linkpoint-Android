@@ -1208,7 +1208,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d천 ARC</string>
     <string name="venue_profile_complexity_unlimited">무제한</string>
     <string name="venue_profile_delete_cd">장소 프로필 삭제</string>
-    <string name="venue_profile_device_caps_note">활성 기기 데이터, 배터리 또는 발열 제한은 계속 상한으로 적용됩니다.</string>
+    <string name="venue_profile_device_caps_note">활성 기기 하드웨어 등급, 데이터, 배터리 또는 발열 제한은 계속 상한으로 적용됩니다.</string>
     <string name="venue_profile_graphics_custom">사용자 지정</string>
     <string name="venue_profile_graphics_value">%1$s · 가시거리 %2$d m</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -5205,7 +5205,9 @@
     <string name="world_script_debug_command_placeholder">채널 %1$d 명령…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">클립보드에 복사됨</string>
-    <string name="world_script_debug_copy_line_cd">오류 줄 복사</string>
+    <string name="world_script_debug_copy_entry_cd">%3$s에 %2$s의 %1$s 복사</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">%2$s의 %1$s 복사</string>
+    <string name="world_script_debug_copy_outbound_cd">%2$s에 채널 %1$d로 보낸 명령 복사</string>
     <string name="world_script_debug_empty_body">LSL 런타임 오류 및 DEBUG_CHANNEL 경고가 로컬 채팅 대신 여기에 표시됩니다.</string>
     <string name="world_script_debug_empty_filtered_body">선택한 필터와 일치하는 메시지가 없습니다.</string>
     <string name="world_script_debug_empty_title">스크립트 오류 없음</string>
@@ -5238,6 +5240,8 @@
     <string name="world_script_debug_tag_error">[오류]</string>
     <string name="world_script_debug_tag_object">[오브젝트]</string>
     <string name="world_script_debug_tag_owner_say">[소유자]</string>
+    <string name="world_script_debug_tag_runtime_error">[런타임 오류]</string>
+    <string name="world_script_debug_title">스크립트 디버그</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d바이트</item>
     </plurals>
