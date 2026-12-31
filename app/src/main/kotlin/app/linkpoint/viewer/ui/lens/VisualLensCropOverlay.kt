@@ -61,8 +61,10 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
+import app.linkpoint.viewer.ui.KeypadZoomAction
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.classifyKeypadZoomKey
 import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
@@ -298,6 +300,7 @@ fun VisualLensCropOverlay(
                         if (event.type != KeyEventType.KeyDown) {
                             return@linkpointDpadCapture false
                         }
+                        val zoomAction = classifyKeypadZoomKey(event.key, event.type)
                         val resized = when {
                             event.isShiftPressed && event.key == Key.DirectionLeft ->
                                 resizeCropRect(latestCrop, deltaWidth = -CROP_RESIZE_STEP, deltaHeight = 0f)
@@ -311,10 +314,10 @@ fun VisualLensCropOverlay(
                             event.isShiftPressed && event.key == Key.DirectionDown ->
                                 resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = CROP_RESIZE_STEP)
 
-                            event.key == Key.Plus || event.key == Key.Equals || event.key == Key.NumPadAdd ->
+                            zoomAction == KeypadZoomAction.ZOOM_IN ->
                                 expandCropRect(latestCrop)
 
-                            event.key == Key.Minus || event.key == Key.NumPadSubtract ->
+                            zoomAction == KeypadZoomAction.ZOOM_OUT ->
                                 shrinkCropRect(latestCrop)
 
                             else -> return@linkpointDpadCapture false
@@ -324,6 +327,7 @@ fun VisualLensCropOverlay(
                     },
                     onCapturedKeyEvent = { event ->
                         if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                        val zoomAction = classifyKeypadZoomKey(event.key, event.type)
                         val updated = when {
                             event.isShiftPressed && event.key == Key.DirectionLeft ->
                                 resizeCropRect(latestCrop, deltaWidth = -CROP_RESIZE_STEP, deltaHeight = 0f)
@@ -337,10 +341,10 @@ fun VisualLensCropOverlay(
                             event.isShiftPressed && event.key == Key.DirectionDown ->
                                 resizeCropRect(latestCrop, deltaWidth = 0f, deltaHeight = CROP_RESIZE_STEP)
 
-                            event.key == Key.Plus || event.key == Key.Equals || event.key == Key.NumPadAdd ->
+                            zoomAction == KeypadZoomAction.ZOOM_IN ->
                                 expandCropRect(latestCrop)
 
-                            event.key == Key.Minus || event.key == Key.NumPadSubtract ->
+                            zoomAction == KeypadZoomAction.ZOOM_OUT ->
                                 shrinkCropRect(latestCrop)
 
                             event.key == Key.DirectionLeft ->
