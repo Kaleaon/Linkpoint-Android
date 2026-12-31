@@ -1876,6 +1876,7 @@
     <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
     <string name="world_build_remove_item_cd">항목 제거</string>
+    <string name="world_build_rez_platform_chip">플랫폼 레즈 (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">참고 가중치 — 다운로드: %1$s · 물리: %2$s · 서버: %3$s</string>
@@ -2817,6 +2818,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없음</string>
     <string name="world_build_studio_status_removed_item">%1$s 제거됨</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s 생성됨</string>
+    <string name="world_build_studio_status_rezzed_platform">아바타 아래에 %1$sm 플랫폼을 레즈했습니다</string>
     <string name="world_build_studio_status_rezzed_preset">전방 2m에 %1$s 레즈됨</string>
     <string name="world_build_studio_status_rezzed_random_grass">무작위 풀 생성됨</string>
     <string name="world_build_studio_status_rezzed_random_tree">무작위 나무 생성됨</string>
@@ -2971,6 +2973,7 @@
     <string name="world_chat_error_usage_mapto">사용법: %1$smapto &lt;지역&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">/%1$s 뒤에 메시지를 입력하세요</string>
     <string name="world_chat_error_usage_message_command">사용법: /%1$s &lt;메시지&gt;</string>
+    <string name="world_chat_error_usage_rezplat">사용법: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">사용법: /roll [private] &lt;NdS[+/-M]&gt; (예: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">사용법: /tp x y [z] 또는 /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">사용법: %1$stp2 &lt;주민 이름&gt;</string>
@@ -2992,6 +2995,7 @@
     <string name="world_chat_status_landmark_created">랜드마크를 만들었습니다</string>
     <string name="world_chat_status_landmark_created_named">랜드마크 \"%1$s\"을(를) 만들었습니다</string>
     <string name="world_chat_status_looking_at">%1$s 보는 중</string>
+    <string name="world_chat_status_rezzed_platform">아바타 아래에 %1$sm 플랫폼을 레즈했습니다</string>
     <string name="world_chat_status_teleport_altitude">고도 %1$d m로 텔레포트 중</string>
     <string name="world_chat_status_teleport_camera">카메라 (%1$d, %2$d, %3$d)로 텔레포트 중</string>
     <string name="world_chat_status_teleport_coords">%1$d, %2$d, %3$d(으)로 텔레포트 중</string>

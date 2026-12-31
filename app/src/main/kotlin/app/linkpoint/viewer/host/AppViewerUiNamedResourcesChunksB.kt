@@ -884,6 +884,8 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_bar_command_line_summary_off" -> R.string.settings_chat_bar_command_line_summary_off
     "settings_chat_bar_command_line_summary_on" -> R.string.settings_chat_bar_command_line_summary_on
     "settings_chat_bar_command_line_title" -> R.string.settings_chat_bar_command_line_title
+    "settings_chat_rez_platform_size_label" -> R.string.settings_chat_rez_platform_size_label
+    "settings_chat_rez_platform_size_summary" -> R.string.settings_chat_rez_platform_size_summary
     "settings_chat_behavior_panel_title" -> R.string.settings_chat_behavior_panel_title
     "settings_chat_behavior_subtitle_auto_replace" -> R.string.settings_chat_behavior_subtitle_auto_replace
     "settings_chat_behavior_subtitle_bubbles" -> R.string.settings_chat_behavior_subtitle_bubbles

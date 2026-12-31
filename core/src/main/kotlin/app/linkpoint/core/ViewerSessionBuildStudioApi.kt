@@ -154,6 +154,13 @@ interface ViewerSessionBuildStudioApi {
      */
     fun rezPrim(preset: PrimPreset): Boolean
     fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3?
+
+    /**
+     * Rez a walkable box platform of [widthMeters] by [widthMeters] by `0.5m` directly beneath the
+     * avatar's feet and return the computed world-space center, or `null` when RLVa `@rez=n`
+     * restricts rezzing.
+     */
+    fun rezPlatform(widthMeters: Float = 5f): Vec3?
     fun duplicateObject(localId: Long, offset: Vec3 = Vec3(0.5f, 0f, 0f)): Boolean
     fun linkObjects(localIds: List<Long>)
     fun delinkObjects(localIds: List<Long>)

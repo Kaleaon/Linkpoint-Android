@@ -1876,6 +1876,7 @@
     <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
+    <string name="world_build_rez_platform_chip">プラットフォームをRez（%1$sm）</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">推定ランドインパクト (参考): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値のみです。接続時はシミュレーターの GetObjectCost が正式値です。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考ウェイト — ダウンロード: %1$s · 物理: %2$s · サーバー: %3$s</string>
@@ -2817,6 +2818,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_status_removed_item">%1$sを削除しました</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s をレズしました</string>
+    <string name="world_build_studio_status_rezzed_platform">アバターの足元に %1$sm のプラットフォームをRezしました</string>
     <string name="world_build_studio_status_rezzed_preset">2m前方に%1$sをレズしました</string>
     <string name="world_build_studio_status_rezzed_random_grass">ランダムな草をレズしました</string>
     <string name="world_build_studio_status_rezzed_random_tree">ランダムな木をレズしました</string>
@@ -2971,6 +2973,7 @@
     <string name="world_chat_error_usage_mapto">使い方: %1$smapto &lt;リージョン&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">/%1$s の後にメッセージを入力</string>
     <string name="world_chat_error_usage_message_command">使い方: /%1$s &lt;メッセージ&gt;</string>
+    <string name="world_chat_error_usage_rezplat">使い方: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">使用法: /roll [private] &lt;NdS[+/-M]&gt;（例: /roll 1d20+4）</string>
     <string name="world_chat_error_usage_tp">使い方: /tp x y [z] または /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">使い方: %1$stp2 &lt;住民名&gt;</string>
@@ -2992,6 +2995,7 @@
     <string name="world_chat_status_landmark_created">ランドマークを作成しました</string>
     <string name="world_chat_status_landmark_created_named">ランドマーク「%1$s」を作成しました</string>
     <string name="world_chat_status_looking_at">%1$s を見ています</string>
+    <string name="world_chat_status_rezzed_platform">アバターの足元に %1$sm のプラットフォームをRezしました</string>
     <string name="world_chat_status_teleport_altitude">高度 %1$d m へテレポート中</string>
     <string name="world_chat_status_teleport_camera">カメラ (%1$d, %2$d, %3$d) へテレポート中</string>
     <string name="world_chat_status_teleport_coords">%1$d, %2$d, %3$d へテレポート中</string>

@@ -2036,6 +2036,7 @@
     <string name="world_build_redo_kind_cd">Ripristina %1$s</string>
     <string name="world_build_refresh_contents_cd">Aggiorna contenuti</string>
     <string name="world_build_remove_item_cd">Rimuovi elemento</string>
+    <string name="world_build_rez_platform_chip">Rezza piattaforma (%1$s m)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Land Impact stimato (indicativo): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Solo stima indicativa; GetObjectCost del simulatore è autorevole quando connesso.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Pesi indicativi — Download: %1$s · Fisica: %2$s · Server: %3$s</string>
@@ -3093,6 +3094,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">UUID oggetto non disponibile</string>
     <string name="world_build_studio_status_removed_item">Rimosso %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s creato</string>
+    <string name="world_build_studio_status_rezzed_platform">Piattaforma da %1$s m rezzata sotto l\'avatar</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s materializzato 2 m avanti</string>
     <string name="world_build_studio_status_rezzed_random_grass">Erba casuale creata</string>
     <string name="world_build_studio_status_rezzed_random_tree">Albero casuale creato</string>
@@ -3251,6 +3253,7 @@
     <string name="world_chat_error_usage_mapto">Uso: %1$smapto &lt;regione&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Inserisci un messaggio dopo /%1$s</string>
     <string name="world_chat_error_usage_message_command">Uso: /%1$s &lt;messaggio&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Uso: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Uso: /roll [private] &lt;NdS[+/-M]&gt; (es. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Uso: /tp x y [z] o /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Uso: %1$stp2 &lt;nome del residente&gt;</string>
@@ -3274,6 +3277,7 @@
     <string name="world_chat_status_landmark_created">Segnalibro creato</string>
     <string name="world_chat_status_landmark_created_named">Segnalibro \"%1$s\" creato</string>
     <string name="world_chat_status_looking_at">Guardando %1$s</string>
+    <string name="world_chat_status_rezzed_platform">Piattaforma da %1$s m rezzata sotto l\'avatar</string>
     <string name="world_chat_status_teleport_altitude">Teletrasporto alla quota %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teletrasporto alla telecamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Teletrasporto a %1$d, %2$d, %3$d</string>

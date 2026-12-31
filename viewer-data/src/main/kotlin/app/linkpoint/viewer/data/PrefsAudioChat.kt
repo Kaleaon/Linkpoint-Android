@@ -253,6 +253,13 @@ var Prefs.sendImTypingIndicators: Boolean
 var Prefs.chatBarCommandLineEnabled: Boolean
     get() = sp.getBoolean("chat_bar_command_line_enabled", true)
     set(v) = editPrefs { putBoolean("chat_bar_command_line_enabled", v) }
+var Prefs.rezPlatformSizeMeters: Float
+    get() = Prefs.clampRezPlatformSizeMeters(
+        sp.getFloat(Prefs.KEY_REZ_PLATFORM_SIZE_METERS, Prefs.DEFAULT_REZ_PLATFORM_SIZE_METERS),
+    )
+    set(v) = editPrefs {
+        putFloat(Prefs.KEY_REZ_PLATFORM_SIZE_METERS, Prefs.clampRezPlatformSizeMeters(v))
+    }
 var Prefs.chatAllowMuPose: Boolean
     get() = sp.getBoolean(Prefs.KEY_CHAT_ALLOW_MU_POSE, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_ALLOW_MU_POSE, v) }

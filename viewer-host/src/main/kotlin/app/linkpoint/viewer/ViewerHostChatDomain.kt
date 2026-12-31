@@ -119,6 +119,7 @@ interface ViewerHostChatDomain {
     fun currentKeywordMatcher(): KeywordAlertMatcher
     val autoSendDictatedChat: MutableStateFlow<Boolean>
     val chatBarCommandLineEnabled: MutableStateFlow<Boolean>
+    val rezPlatformSizeMeters: MutableStateFlow<Float>
     val chatAllowMuPose: MutableStateFlow<Boolean>
     val chatAutoSplitLongMessages: MutableStateFlow<Boolean>
     val chatAutoReplaceEnabled: MutableStateFlow<Boolean>
@@ -190,6 +191,7 @@ interface ViewerHostChatDomain {
     fun syncCellularDataSaverRuntime()
     fun setAutoSendDictatedChat(on: Boolean)
     fun setChatBarCommandLineEnabled(on: Boolean)
+    fun setRezPlatformSizeMeters(meters: Float)
     fun setChatAllowMuPose(on: Boolean)
     fun setChatAutoSplitLongMessages(on: Boolean)
     fun setLocalChatRange(range: LocalChatRange)
@@ -701,6 +703,9 @@ internal class ViewerHostChatDomainImpl(
     /** Firestorm-compatible bare chat bar command line toggle (default on). */
     override val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
 
+    /** Default platform width in meters for `/rezplat` and Build Studio Rez Platform (5..64m, default 5m). */
+    override val rezPlatformSizeMeters = MutableStateFlow(prefs.rezPlatformSizeMeters)
+
     /** Firestorm-compatible MU* pose expansion (`:` / `:'` -> `/me `) toggle (default on). */
     override val chatAllowMuPose = MutableStateFlow(prefs.chatAllowMuPose)
 
@@ -1066,6 +1071,14 @@ internal class ViewerHostChatDomainImpl(
         with(host) {
             prefs.chatBarCommandLineEnabled = on
             chatBarCommandLineEnabled.value = on
+        }
+    }
+
+    override fun setRezPlatformSizeMeters(meters: Float) {
+        with(host) {
+            val clamped = Prefs.clampRezPlatformSizeMeters(meters)
+            prefs.rezPlatformSizeMeters = clamped
+            rezPlatformSizeMeters.value = clamped
         }
     }
 

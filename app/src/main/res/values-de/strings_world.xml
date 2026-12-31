@@ -1956,6 +1956,7 @@
     <string name="world_build_redo_kind_cd">Wiederherstellen: %1$s</string>
     <string name="world_build_refresh_contents_cd">Inhalte aktualisieren</string>
     <string name="world_build_remove_item_cd">Element entfernen</string>
+    <string name="world_build_rez_platform_chip">Plattform rezzen (%1$s m)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Geschätzter Land Impact (Hinweis): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Nur unverbindliche Schätzung; bei Verbindung ist GetObjectCost des Simulators maßgeblich.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Hinweis-Gewichte — Download: %1$s · Physik: %2$s · Server: %3$s</string>
@@ -2955,6 +2956,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>
     <string name="world_build_studio_status_removed_item">%1$s entfernt</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s erstellt</string>
+    <string name="world_build_studio_status_rezzed_platform">%1$s-m-Plattform unter dem Avatar gerezzt</string>
     <string name="world_build_studio_status_rezzed_preset">%1$s 2 m voraus gerezzt</string>
     <string name="world_build_studio_status_rezzed_random_grass">Zufälliges Gras erstellt</string>
     <string name="world_build_studio_status_rezzed_random_tree">Zufälligen Baum erstellt</string>
@@ -3111,6 +3113,7 @@
     <string name="world_chat_error_usage_mapto">Verwendung: %1$smapto &lt;Region&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Nachricht nach /%1$s eingeben</string>
     <string name="world_chat_error_usage_message_command">Verwendung: /%1$s &lt;Nachricht&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Verwendung: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Verwendung: /roll [private] &lt;NdS[+/-M]&gt; (z. B. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Verwendung: /tp x y [z] oder /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Verwendung: %1$stp2 &lt;Name des Bewohners&gt;</string>
@@ -3133,6 +3136,7 @@
     <string name="world_chat_status_landmark_created">Landmarke erstellt</string>
     <string name="world_chat_status_landmark_created_named">Landmarke \"%1$s\" erstellt</string>
     <string name="world_chat_status_looking_at">Blicke auf %1$s</string>
+    <string name="world_chat_status_rezzed_platform">%1$s-m-Plattform unter dem Avatar gerezzt</string>
     <string name="world_chat_status_teleport_altitude">Teleportiere auf Höhe %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teleportiere zur Kamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Teleportiere nach %1$d, %2$d, %3$d</string>

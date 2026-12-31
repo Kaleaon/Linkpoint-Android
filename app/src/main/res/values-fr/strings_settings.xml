@@ -1011,7 +1011,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Découper les messages dépassant 1 023 octets aux limites de mots en paquets ordonnés</string>
     <string name="settings_chat_auto_split_long_messages_title">Découper automatiquement les longs messages</string>
     <string name="settings_chat_bar_command_line_summary_off">Exiger une barre oblique pour les commandes ; les mots simples sont envoyés dans le chat local</string>
-    <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sans barre oblique</string>
+    <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc, rezplat) sans barre oblique</string>
     <string name="settings_chat_bar_command_line_title">Ligne de commande de la barre de chat</string>
     <string name="settings_chat_behavior_panel_title">Comportement et saisie du chat</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Remplacement automatique</string>
@@ -1042,6 +1042,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Désactivé — l\'avatar conserve sa pose actuelle pendant la saisie dans le chat local</string>
     <string name="settings_chat_play_typing_animation_summary_on">Activé — jouer l\'animation de saisie de l\'avatar dans le chat local</string>
     <string name="settings_chat_play_typing_animation_title">Jouer l\'animation de saisie</string>
+    <string name="settings_chat_rez_platform_size_label">Taille par défaut de la plateforme</string>
+    <string name="settings_chat_rez_platform_size_summary">Largeur par défaut en mètres utilisée par /rezplat et Build Studio</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Désactivé — masquer votre indicateur de saisie lors des messages instantanés 1 à 1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Activé — avertir l\'autre résident lorsque vous tapez un message instantané 1 à 1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Envoyer les notifications de saisie IM</string>
