@@ -498,6 +498,51 @@ class ThemedToolPanelCompactHeightRobolectricTest {
     }
 
     @Test
+    fun resolveEffectiveCompactMinBodyHeightScalesWithFontScale() {
+        assertEquals(
+            232.dp,
+            resolveEffectiveCompactMinBodyHeight(
+                compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+                compactBodyHeaderReserve = 160.dp,
+                fontScale = 1.0f,
+            ),
+        )
+        assertEquals(
+            348.dp,
+            resolveEffectiveCompactMinBodyHeight(
+                compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+                compactBodyHeaderReserve = 160.dp,
+                fontScale = 1.5f,
+            ),
+        )
+        assertEquals(
+            464.dp,
+            resolveEffectiveCompactMinBodyHeight(
+                compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+                compactBodyHeaderReserve = 160.dp,
+                fontScale = 2.0f,
+            ),
+        )
+        // Font scales <= 1.0f and non-finite values preserve the unscaled threshold.
+        assertEquals(
+            232.dp,
+            resolveEffectiveCompactMinBodyHeight(
+                compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+                compactBodyHeaderReserve = 160.dp,
+                fontScale = 0.85f,
+            ),
+        )
+        assertEquals(
+            232.dp,
+            resolveEffectiveCompactMinBodyHeight(
+                compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
+                compactBodyHeaderReserve = 160.dp,
+                fontScale = Float.NaN,
+            ),
+        )
+    }
+
+    @Test
     fun themedToolPanelUnpinsEarlyWhenCompactBodyHeaderReserveIsDeclared() {
         assertEquals(
             196.dp,
