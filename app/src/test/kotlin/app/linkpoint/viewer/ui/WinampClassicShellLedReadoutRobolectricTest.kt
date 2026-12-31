@@ -50,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.Locale
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w480dp-h1400dp")
@@ -217,7 +218,7 @@ class WinampClassicShellLedReadoutRobolectricTest {
     @Test
     fun compact360DpFoldsBalanceIntoOverflowAndTrimsTrailingInset() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val pillLabel = app.getString(R.string.pocket_mode_topbar_pill_label)
+        val pillLabel = app.getString(FeatureSocialR.string.pocket_mode_topbar_pill_label)
         app.host.setPocketModeEnabled(true)
         try {
             var compactSpacing = 0.dp
@@ -256,7 +257,7 @@ class WinampClassicShellLedReadoutRobolectricTest {
     @Test
     fun phone412DpFoldsBalanceIntoOverflowWhenFullEqReserved() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val pillLabel = app.getString(R.string.pocket_mode_topbar_pill_label)
+        val pillLabel = app.getString(FeatureSocialR.string.pocket_mode_topbar_pill_label)
         app.host.setPocketModeEnabled(true)
         try {
             renderWinampShell(

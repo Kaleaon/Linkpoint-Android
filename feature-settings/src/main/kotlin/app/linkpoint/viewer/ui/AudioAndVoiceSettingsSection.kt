@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,6 +36,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 const val SETTINGS_AUDIO_VOICE_PANEL_KEY = "settings_audio_voice_panel"
 
@@ -66,9 +68,9 @@ fun AudioAndVoiceSettingsPanel(
 
     val masterPercent = (cfg.masterVolume * 100f).roundToInt().coerceIn(0, 100)
     val subtitle = when {
-        cfg.masterMuted -> viewerStringResource("settings_audio_voice_subtitle_muted", "Master 0% · Muted")
-        cfg.soundOn -> viewerStringResource("settings_audio_voice_subtitle_active", "Master %1\$d%% · Spatial audio on", masterPercent)
-        else -> viewerStringResource("settings_audio_voice_subtitle_spatial_off", "Master %1\$d%% · Spatial audio off", masterPercent)
+        cfg.masterMuted -> stringResource(FeatureSettingsR.string.settings_audio_voice_subtitle_muted)
+        cfg.soundOn -> stringResource(FeatureSettingsR.string.settings_audio_voice_subtitle_active, masterPercent)
+        else -> stringResource(FeatureSettingsR.string.settings_audio_voice_subtitle_spatial_off, masterPercent)
     }
     val panelAccent = if (cfg.masterMuted) {
         cs.error
@@ -77,7 +79,7 @@ fun AudioAndVoiceSettingsPanel(
     }
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_audio_voice_panel_title", "Audio & Voice"),
+        title = stringResource(FeatureSettingsR.string.settings_audio_voice_panel_title),
         subtitle = subtitle,
         accentColor = panelAccent,
         collapsible = collapsible,
@@ -113,7 +115,7 @@ fun AudioAndVoiceSettingsPanel(
         modifier = modifier.testTag(SETTINGS_AUDIO_VOICE_PANEL_KEY),
     ) {
         ThemedLabeledSlider(
-            label = viewerStringResource("settings_audio_voice_master_volume_label", "Master Volume"),
+            label = stringResource(FeatureSettingsR.string.settings_audio_voice_master_volume_label),
             value = cfg.masterVolume,
             onValueChange = { v ->
                 host.setAudio { it.copy(masterVolume = v, masterMuted = false) }
@@ -123,7 +125,7 @@ fun AudioAndVoiceSettingsPanel(
             sliderModifier = Modifier.testTag("settings_audio_voice_master_slider"),
         )
         Text(
-            text = viewerStringResource("settings_audio_voice_master_note", "Controls world audio, music, and parcel media."),
+            text = stringResource(FeatureSettingsR.string.settings_audio_voice_master_note),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
@@ -138,18 +140,18 @@ fun AudioAndVoiceSettingsPanel(
             modifier = Modifier.testTag("settings_audio_voice_mute_when_minimized_switch"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_audio_voice_3d_ambient_title", "3D Ambient Sounds"),
-            summary = viewerStringResource("settings_audio_voice_3d_ambient_summary", "In-world object and environment audio"),
+            title = stringResource(FeatureSettingsR.string.settings_audio_voice_3d_ambient_title),
+            summary = stringResource(FeatureSettingsR.string.settings_audio_voice_3d_ambient_summary),
             checked = cfg.soundOn,
             onCheckedChange = { on -> host.setAudio { it.copy(soundOn = on) } },
             modifier = Modifier.testTag("settings_audio_voice_3d_ambient_switch"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_audio_voice_spatial_camera_title", "Spatialize from Camera"),
+            title = stringResource(FeatureSettingsR.string.settings_audio_voice_spatial_camera_title),
             summary = if (cfg.earsAtCamera) {
-                viewerStringResource("settings_audio_voice_spatial_camera_summary", "Ears follow camera position instead of avatar")
+                stringResource(FeatureSettingsR.string.settings_audio_voice_spatial_camera_summary)
             } else {
-                viewerStringResource("settings_audio_voice_spatial_avatar_summary", "Ears follow avatar body position instead of camera")
+                stringResource(FeatureSettingsR.string.settings_audio_voice_spatial_avatar_summary)
             },
             checked = cfg.earsAtCamera,
             onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
@@ -158,9 +160,9 @@ fun AudioAndVoiceSettingsPanel(
         ThemedSwitchRow(
             title = viewerStringResource("world_sound_head_tracked_spatial_audio", "Head-Tracked Spatial Audio"),
             summary = if (cfg.headTrackedSpatialAudio) {
-                viewerStringResource("settings_audio_voice_head_tracked_summary_on", "Head-tracked spatial audio enabled for supported headsets")
+                stringResource(FeatureSettingsR.string.settings_audio_voice_head_tracked_summary_on)
             } else {
-                viewerStringResource("settings_audio_voice_head_tracked_summary_off", "Fixed stereo spatialization without head tracking")
+                stringResource(FeatureSettingsR.string.settings_audio_voice_head_tracked_summary_off)
             },
             checked = cfg.headTrackedSpatialAudio,
             onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
@@ -168,15 +170,15 @@ fun AudioAndVoiceSettingsPanel(
         )
         ThemedHorizontalDivider()
         ThemedSwitchRow(
-            title = viewerStringResource("settings_audio_voice_parcel_music_title", "Parcel Music Stream"),
-            summary = viewerStringResource("settings_audio_voice_parcel_music_summary", "Auto-play parcel music URLs on entry"),
+            title = stringResource(FeatureSettingsR.string.settings_audio_voice_parcel_music_title),
+            summary = stringResource(FeatureSettingsR.string.settings_audio_voice_parcel_music_summary),
             checked = cfg.musicOn,
             onCheckedChange = { on -> host.setAudio { it.copy(musicOn = on) } },
             modifier = Modifier.testTag("settings_audio_voice_parcel_music_switch"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_audio_voice_parcel_media_title", "Autoplay Parcel Media (MOAP)"),
-            summary = viewerStringResource("settings_audio_voice_parcel_media_summary", "Play shared parcel video and web media"),
+            title = stringResource(FeatureSettingsR.string.settings_audio_voice_parcel_media_title),
+            summary = stringResource(FeatureSettingsR.string.settings_audio_voice_parcel_media_summary),
             checked = cfg.mediaOn,
             onCheckedChange = { on -> host.setAudio { it.copy(mediaOn = on) } },
             modifier = Modifier.testTag("settings_audio_voice_parcel_media_switch"),
@@ -226,7 +228,7 @@ fun AudioAndVoiceSettingsPanel(
             Text(viewerStringResource("settings_audio_voice_open_ui_sounds_button", "Open UI Sounds & Previews"))
         }
         ThemedHorizontalDivider()
-        ThemedSectionTitle(viewerStringResource("settings_audio_voice_voice_section", "Voice Preferences"))
+        ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_audio_voice_voice_section))
         if (listenOnly) {
             // Mirror c1199: listen-only status -> ThemedInline WARNING
             // assertive, existing string/tag kept, no bottom action.
@@ -244,17 +246,17 @@ fun AudioAndVoiceSettingsPanel(
         )
         ThemedSwitchRow(
             title = viewerStringResource("social_voice_ptt_label", "Push-to-Talk"),
-            summary = viewerStringResource("settings_audio_voice_ptt_summary", "Keep your microphone muted until you activate Push-to-Talk"),
+            summary = stringResource(FeatureSettingsR.string.settings_audio_voice_ptt_summary),
             checked = pttEnabled,
             onCheckedChange = { enabled -> host.setVoicePttEnabled(enabled) },
             modifier = Modifier.testTag("settings_audio_voice_ptt_switch"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_audio_voice_ptt_toggle_title", "Toggle Push-to-Talk"),
+            title = stringResource(FeatureSettingsR.string.settings_audio_voice_ptt_toggle_title),
             summary = if (pttToggleMode) {
-                viewerStringResource("settings_audio_voice_ptt_toggle_summary_on", "Tap Push-to-Talk once to start transmitting and again to mute")
+                stringResource(FeatureSettingsR.string.settings_audio_voice_ptt_toggle_summary_on)
             } else {
-                viewerStringResource("settings_audio_voice_ptt_toggle_summary_off", "Hold Push-to-Talk to transmit and release to mute")
+                stringResource(FeatureSettingsR.string.settings_audio_voice_ptt_toggle_summary_off)
             },
             checked = pttToggleMode,
             enabled = pttEnabled,

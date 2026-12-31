@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.StudioPlanRezFailureReason
 import app.linkpoint.core.scene.StudioPlanRezInterruptionReason
 import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 private fun InvalidObjectSaleReason.toSpec(): LocalizedStringSpec = when (this) {
     InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_buy_object_invalid_sale", "This object is not validly listed for sale."))
@@ -104,7 +105,7 @@ private fun StudioPlanRezInterruptionReason.toSpec(): LocalizedMessageSpec = whe
 
     is StudioPlanRezInterruptionReason.DisconnectedBeforeMaterialUpload ->
         LocalizedStringSpec(
-            ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_interrupted_before_material_upload", "Disconnected before PBR material upload %1\$d of %2\$d."),
+            UiComponentsR.string.world_build_rez_studio_plan_interrupted_before_material_upload,
             listOf(materialIndex, totalMaterials),
         )
 
@@ -151,56 +152,56 @@ fun StudioPlanRezOutcome.Interrupted.formatLocalized(): String = interruptionRea
 private fun StudioPlanCompatibilityWarning.toSpec(): LocalizedPluralSpec = when (kind) {
     StudioPlanCompatibilityWarningKind.HOVER_TEXT ->
         LocalizedPluralSpec(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_compat_hover_text", "%1\$d prim has hover text, which cannot be synced via wire editing and will be omitted.", "%1\$d prims have hover text, which cannot be synced via wire editing and will be omitted."),
+            UiComponentsR.plurals.world_build_rez_studio_plan_compat_hover_text,
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
 
     StudioPlanCompatibilityWarningKind.PARTICLES ->
         LocalizedPluralSpec(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_compat_particles", "%1\$d prim has a particle system, which cannot be synced via wire editing and will be omitted.", "%1\$d prims have particle systems, which cannot be synced via wire editing and will be omitted."),
+            UiComponentsR.plurals.world_build_rez_studio_plan_compat_particles,
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
 
     StudioPlanCompatibilityWarningKind.TEXTURE_ANIMATION ->
         LocalizedPluralSpec(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_compat_texture_anim", "%1\$d prim has texture animation, which cannot be synced via wire editing and will be omitted.", "%1\$d prims have texture animations, which cannot be synced via wire editing and will be omitted."),
+            UiComponentsR.plurals.world_build_rez_studio_plan_compat_texture_anim,
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
 
     StudioPlanCompatibilityWarningKind.SCULPT_ASSET ->
         LocalizedPluralSpec(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_compat_sculpt", "%1\$d prim uses a mesh, local, or unuploaded sculpt asset, which cannot be synced via wire editing and will be omitted.", "%1\$d prims use mesh, local, or unuploaded sculpt assets, which cannot be synced via wire editing and will be omitted."),
+            UiComponentsR.plurals.world_build_rez_studio_plan_compat_sculpt,
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
 
     StudioPlanCompatibilityWarningKind.STAGED_CONTENTS ->
         LocalizedPluralSpec(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_compat_staged_contents", "%1\$d prim has staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted.", "%1\$d prims have staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted."),
+            UiComponentsR.plurals.world_build_rez_studio_plan_compat_staged_contents,
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
 
     StudioPlanCompatibilityWarningKind.MISSING_MODIFY_MATERIAL_PARAMS_CAPABILITY ->
         LocalizedPluralSpec(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_compat_missing_pbr_cap", "%1\$d prim uses PBR materials or overrides, but this region does not advertise ModifyMaterialParams; PBR materials will be omitted.", "%1\$d prims use PBR materials or overrides, but this region does not advertise ModifyMaterialParams; PBR materials will be omitted."),
+            UiComponentsR.plurals.world_build_rez_studio_plan_compat_missing_pbr_cap,
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
 
     StudioPlanCompatibilityWarningKind.MISSING_RENDER_MATERIALS_CAPABILITY ->
         LocalizedPluralSpec(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_compat_missing_legacy_mat_cap", "%1\$d prim uses legacy materials, but this region does not advertise RenderMaterials; legacy materials will be omitted.", "%1\$d prims use legacy materials, but this region does not advertise RenderMaterials; legacy materials will be omitted."),
+            UiComponentsR.plurals.world_build_rez_studio_plan_compat_missing_legacy_mat_cap,
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
 
     StudioPlanCompatibilityWarningKind.MISSING_OBJECT_MEDIA_CAPABILITY ->
         LocalizedPluralSpec(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_compat_missing_media_cap", "%1\$d prim uses prim media, but this region does not advertise ObjectMedia; prim media will be omitted.", "%1\$d prims use prim media, but this region does not advertise ObjectMedia; prim media will be omitted."),
+            UiComponentsR.plurals.world_build_rez_studio_plan_compat_missing_media_cap,
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
@@ -263,11 +264,11 @@ fun StudioPlanRezOutcome.Failed.formatLocalized(): String {
 
 @StringRes
 fun GroupModerationFailureReason.toStringResId(): Int = when (this) {
-    GroupModerationFailureReason.NOT_CONNECTED -> ViewerResourceBridge.stringResByName("social_chat_group_moderation_not_connected", "Not connected to the grid.")
-    GroupModerationFailureReason.INVALID_TARGET -> ViewerResourceBridge.stringResByName("social_chat_group_moderation_invalid_target", "Invalid group or participant.")
-    GroupModerationFailureReason.SELF_MUTE_NOT_ALLOWED -> ViewerResourceBridge.stringResByName("social_chat_group_moderation_self_mute_not_allowed", "You cannot group-mute yourself.")
-    GroupModerationFailureReason.CAPABILITY_UNAVAILABLE -> ViewerResourceBridge.stringResByName("social_chat_group_moderation_capability_unavailable", "Group moderation is unavailable on this region.")
-    GroupModerationFailureReason.SIMULATOR_REJECTED -> ViewerResourceBridge.stringResByName("social_chat_group_moderation_simulator_rejected", "The simulator rejected the group mute update.")
+    GroupModerationFailureReason.NOT_CONNECTED -> UiComponentsR.string.social_chat_group_moderation_not_connected
+    GroupModerationFailureReason.INVALID_TARGET -> UiComponentsR.string.social_chat_group_moderation_invalid_target
+    GroupModerationFailureReason.SELF_MUTE_NOT_ALLOWED -> UiComponentsR.string.social_chat_group_moderation_self_mute_not_allowed
+    GroupModerationFailureReason.CAPABILITY_UNAVAILABLE -> UiComponentsR.string.social_chat_group_moderation_capability_unavailable
+    GroupModerationFailureReason.SIMULATOR_REJECTED -> UiComponentsR.string.social_chat_group_moderation_simulator_rejected
 }
 
 fun GroupModerationFailureReason.formatLocalized(context: Context): String = context.getString(toStringResId())

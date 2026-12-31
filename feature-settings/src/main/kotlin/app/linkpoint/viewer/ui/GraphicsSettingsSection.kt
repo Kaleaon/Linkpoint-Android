@@ -48,6 +48,7 @@ import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Second Life–style Preferences → Graphics panel with:
@@ -122,14 +123,14 @@ fun GraphicsSettingsPanel(
         }
     }
     val statusLabel = when {
-        activeSavedPreset != null -> viewerStringResource("settings_graphics_status_preset", "Preset: %1\$s", activeSavedPreset.name)
+        activeSavedPreset != null -> stringResource(FeatureSettingsR.string.settings_graphics_status_preset, activeSavedPreset.name)
         exactPreset != null -> stringResource(exactPreset.labelRes)
         else -> viewerStringResource("settings_graphics_status_custom", "Custom (~%1\$s)", stringResource(GraphicsPreset.byLevel(sliderLevel).labelRes))
     }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.GRAPHICS, presetGroup, cs, lp)
     val performHaptic = app.linkpoint.viewer.ui.components.rememberHapticPerformer()
-    val batterySuffix = if (effectiveBatterySaver) viewerStringResource("settings_graphics_battery_saver_suffix", " · Battery Saver (30 FPS)") else ""
+    val batterySuffix = if (effectiveBatterySaver) stringResource(FeatureSettingsR.string.settings_graphics_battery_saver_suffix) else ""
 
     ThemedToolPanel(
         title = viewerStringResource("settings_graphics_panel_title", "Graphics & Quality"),
@@ -161,9 +162,8 @@ fun GraphicsSettingsPanel(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Restart,
-                    contentDescription = viewerStringResource(
-                        "settings_graphics_settings_reset_graphics_to_recommended_cd",
-                        "Reset graphics quality to recommended %1\$s preset",
+                    contentDescription = stringResource(
+                        FeatureSettingsR.string.settings_graphics_settings_reset_graphics_to_recommended_cd,
                         stringResource(recommendedPreset.labelRes),
                     ),
                 )
@@ -201,7 +201,7 @@ fun GraphicsSettingsPanel(
         )
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        ThemedSectionTitle(viewerStringResource("settings_graphics_section_custom", "Custom Graphics Settings"))
+        ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_graphics_section_custom))
 
         ThemedSegmentedSelector(
             options = GraphicsSettingsTab.entries.map { tab ->
@@ -258,9 +258,8 @@ fun GraphicsSettingsPanel(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Text(
-                viewerStringResource(
-                    "settings_graphics_settings_reset_graphics_to_recommended",
-                    "Reset Graphics to Recommended (%1\$s)",
+                stringResource(
+                    FeatureSettingsR.string.settings_graphics_settings_reset_graphics_to_recommended,
                     stringResource(recommendedPreset.labelRes),
                 ),
             )

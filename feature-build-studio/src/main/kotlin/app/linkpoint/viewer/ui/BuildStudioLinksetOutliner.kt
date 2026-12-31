@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.flow.distinctUntilChanged
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private val OUTLINER_MAX_LIST_HEIGHT = 220.dp
 private val OUTLINER_MAX_LIST_HEIGHT_NARROW = 280.dp
@@ -182,7 +183,7 @@ fun BuildStudioLinksetOutliner(
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.ClearInput,
-                            contentDescription = viewerStringResource("world_build_studio_outliner_clear_search_cd", "Clear search"),
+                            contentDescription = stringResource(BuildStudioR.string.world_build_studio_outliner_clear_search_cd),
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -235,7 +236,7 @@ fun BuildStudioLinksetOutliner(
 
         if (visibleParts.isEmpty()) {
             Text(
-                text = viewerStringResource("world_build_studio_outliner_empty_filtered", "No matching parts"),
+                text = stringResource(BuildStudioR.string.world_build_studio_outliner_empty_filtered),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
@@ -295,9 +296,9 @@ fun BuildStudioLinksetOutliner(
     val delinkTarget = pendingDelinkPart
     if (delinkTarget != null) {
         ConfirmDestructiveDialog(
-            title = viewerStringResource("world_build_studio_outliner_delink_confirm_title", "Delink child prim?"),
-            message = viewerStringResource("world_build_studio_outliner_delink_confirm_message", "Unlink %1\$s from this linkset?", delinkTarget.name),
-            confirmLabel = viewerStringResource("world_build_studio_delink", "Delink"),
+            title = stringResource(BuildStudioR.string.world_build_studio_outliner_delink_confirm_title),
+            message = stringResource(BuildStudioR.string.world_build_studio_outliner_delink_confirm_message, delinkTarget.name),
+            confirmLabel = stringResource(BuildStudioR.string.world_build_studio_delink),
             onConfirm = {
                 pendingDelinkPart = null
                 onDelinkPart(delinkTarget)
@@ -412,7 +413,7 @@ private fun BuildStudioLinksetOutlinerRow(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.World.FocusCamera,
-                    contentDescription = viewerStringResource("world_build_studio_outliner_focus_cd", "Focus camera on %1\$s", part.name),
+                    contentDescription = stringResource(BuildStudioR.string.world_build_studio_outliner_focus_cd, part.name),
                     tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
@@ -427,7 +428,7 @@ private fun BuildStudioLinksetOutlinerRow(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Unlink,
-                        contentDescription = viewerStringResource("world_build_studio_outliner_delink_cd", "Delink %1\$s", part.name),
+                        contentDescription = stringResource(BuildStudioR.string.world_build_studio_outliner_delink_cd, part.name),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -465,9 +466,9 @@ private fun BuildStudioLinksetOutlinerRow(
                 if (showGroupToggle) {
                     val toggleCd = stringResource(
                         if (isGroupCollapsed) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_outliner_group_expand_cd", "Expand linkset %1\$s")
+                            BuildStudioR.string.world_build_studio_outliner_group_expand_cd
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_outliner_group_collapse_cd", "Collapse linkset %1\$s")
+                            BuildStudioR.string.world_build_studio_outliner_group_collapse_cd
                         },
                         part.name,
                     )
@@ -614,13 +615,13 @@ fun OfflineBuildStudioLinksetOutlinerSection(
     val activePart = parts.firstOrNull { it.localId == state.primarySelectedId } ?: parts.firstOrNull()
     val hasActiveMultiPrimLinkset = (activePart?.groupSize ?: 0) >= 2
     val summaryText = when {
-        activePart == null -> viewerStringResource("offline_build_studio_empty_scene", "No prims in local scene yet. Tap Create Prim to start prototyping.")
+        activePart == null -> stringResource(BuildStudioR.string.offline_build_studio_empty_scene)
 
         activePart.groupSize >= 2 -> {
             val roleText = if (activePart.isRoot) {
-                viewerStringResource("world_build_studio_part_root_badge", "Root (1 of %1\$d)", activePart.groupSize)
+                stringResource(BuildStudioR.string.world_build_studio_part_root_badge, activePart.groupSize)
             } else {
-                viewerStringResource("world_build_studio_part_child_badge", "Child %1\$d of %2\$d", activePart.linkIndex, activePart.groupSize)
+                stringResource(BuildStudioR.string.world_build_studio_part_child_badge, activePart.linkIndex, activePart.groupSize)
             }
             "${activePart.name} · $roleText"
         }
@@ -661,7 +662,7 @@ fun OfflineBuildStudioLinksetOutlinerSection(
         ) {
             if (hasActiveMultiPrimLinkset) {
                 ThemedSwitchRow(
-                    title = viewerStringResource("world_build_studio_edit_linked", "Edit linked"),
+                    title = stringResource(BuildStudioR.string.world_build_studio_edit_linked),
                     checked = state.editLinkedEnabled,
                     onCheckedChange = { enabled -> state.toggleEditLinked(enabled) },
                     modifier = Modifier.testTag("offline_build_outliner_edit_linked_toggle"),

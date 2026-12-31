@@ -10983,6 +10983,88 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun preflightOmitsRlvaRezRestrictedForUpdateOnlyAndDeleteOnlyWhileBlockingNewRezzes() = runTest {
+        val primA = testLocalPrim(localId = 1L, name = "Wall A", parentId = 0L)
+        val primB = testLocalPrim(localId = 2L, name = "Wall B", parentId = 0L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-rlva-update", projectName = "RLVa Update"),
+            prims = listOf(primA, primB),
+        )
+        val parcel = defaultParcel(ownerId = SELF_ID, parcelFlags = ParcelFlags.CREATE_OBJECTS, maxPrims = 100, totalPrims = 10)
+
+        val updateOnlyPreflight = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = parcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = false,
+            rlvaAllowsEdit = true,
+            project = project,
+            requiredNewPrims = 0,
+            anchorAvailable = true,
+        )
+        assertTrue("Update-only preflight must allow reconciliation under @rez=n when @edit=y", updateOnlyPreflight.canRez)
+        assertFalse(StudioPlanPreflightBlocker.RlvaRezRestricted in updateOnlyPreflight.blockers)
+
+        val newRezPreflight = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = parcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = false,
+            rlvaAllowsEdit = true,
+            project = project,
+            requiredNewPrims = 1,
+            anchorAvailable = true,
+        )
+        assertFalse("Fresh or mixed rez must still block under @rez=n", newRezPreflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaRezRestricted in newRezPreflight.blockers)
+
+        val editRestrictedPreflight = evaluateStudioProjectPreflight(
+            connectionState = ConnectionState.CONNECTED,
+            parcel = parcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = false,
+            rlvaAllowsEdit = false,
+            project = project,
+            requiredNewPrims = 0,
+            anchorAvailable = true,
+        )
+        assertFalse(editRestrictedPreflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.RlvaEditRestricted in editRestrictedPreflight.blockers)
+        assertFalse(StudioPlanPreflightBlocker.RlvaRezRestricted in editRestrictedPreflight.blockers)
+
+        // End-to-end: rez initially under @rez=y, then run update-only and delete-only under @rez=n.
+        val session = FakeStudioPlanRezSession(rlvaAllowsRez = true, rlvaAllowsEdit = true)
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_rlva_update_only",
+        )
+        assertTrue(coordinator.rezOrReconcileTrustedProject(project) is StudioPlanRezOutcome.Completed)
+
+        session.rlvaAllowsRez = false
+        val updatedProject = project.copy(prims = listOf(primA.copy(name = "Wall A Edited"), primB))
+        val updateOutcome = coordinator.rezOrReconcileTrustedProject(updatedProject, approveInPlaceUpdates = true)
+        assertTrue("Expected Completed for update-only under @rez=n, got $updateOutcome", updateOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (updateOutcome as StudioPlanRezOutcome.Completed).updatedCount)
+
+        val deleteOnlyProject = updatedProject.copy(prims = listOf(primA.copy(name = "Wall A Edited")))
+        val deleteOutcome = coordinator.rezOrReconcileTrustedProject(
+            deleteOnlyProject,
+            deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Completed for delete-only under @rez=n, got $deleteOutcome", deleteOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, (deleteOutcome as StudioPlanRezOutcome.Completed).deletedCount)
+    }
+
+    @Test
     fun evaluatePreflightAndRezOrReconcilePassLocalMeshRegistryForAccurateEstimates() = runTest {
         val session = FakeStudioPlanRezSession()
         val decoded = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false))
@@ -11048,6 +11130,230 @@ class StudioPlanRezzerTest {
         val blockedPreflight = (blockedOutcome as StudioPlanRezOutcome.Blocked).preflight
         assertEquals(expectedWithRegistry.landImpact, blockedPreflight.advisoryLandImpact.landImpact)
         assertFalse(blockedPreflight.advisoryLandImpact.hasUncertainMeshEstimate)
+    }
+
+    @Test
+    fun swappingChildLinkOrderRequiresApprovalIncludesPhase4InTotalStepsDelinksRelinksAndStabilizes() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 500L,
+            manifestStore = manifestStore,
+            accountScope = "agni_link_order_swap",
+        )
+        val root = testLocalPrim(localId = 1L, name = "Root", parentId = 0L)
+        val childA = testLocalPrim(localId = 2L, name = "Child A", parentId = 1L).copy(linkOrder = 1)
+        val childB = testLocalPrim(localId = 3L, name = "Child B", parentId = 1L).copy(linkOrder = 2)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-order-swap", projectName = "Order Swap"),
+            prims = listOf(root, childA, childB),
+        )
+        val initialOutcome = coordinator.rezOrReconcileTrustedProject(initialProject)
+        assertTrue("Expected initial Completed, got $initialOutcome", initialOutcome is StudioPlanRezOutcome.Completed)
+        val initialManifest = coordinator.loadTrustedManifest(initialProject)!!
+        assertEquals(1L, initialManifest.prims[2L]?.lastSyncedLinksetRootProjectId)
+        assertEquals(1, initialManifest.prims[2L]?.lastSyncedLinkOrderIndex)
+        assertEquals(1L, initialManifest.prims[3L]?.lastSyncedLinksetRootProjectId)
+        assertEquals(2, initialManifest.prims[3L]?.lastSyncedLinkOrderIndex)
+
+        val swappedProject = initialProject.copy(
+            prims = listOf(root, childA.copy(linkOrder = 2), childB.copy(linkOrder = 1)),
+        )
+
+        // Without in-place update approval, swapping child linkOrder must block.
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        val blockedOutcome = coordinator.rezOrReconcileTrustedProject(
+            swappedProject,
+            approveInPlaceUpdates = false,
+        )
+        assertTrue("Expected Blocked without approval, got $blockedOutcome", blockedOutcome is StudioPlanRezOutcome.Blocked)
+        val blocked = blockedOutcome as StudioPlanRezOutcome.Blocked
+        assertTrue(
+            "Expected InPlaceUpdateApprovalRequired(2), got ${blocked.preflight.blockers}",
+            blocked.preflight.blockers.any { it is StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired && it.updateCount == 2 },
+        )
+        assertTrue(session.sentDelinkCalls.isEmpty())
+        assertTrue(session.sentLinkCalls.isEmpty())
+
+        // With approval, Phase 4 is included in totalSteps, children are delinked and relinked in new order.
+        val progressEvents = ArrayList<StudioPlanRezProgress>()
+        val swappedOutcome = coordinator.rezOrReconcileTrustedProject(
+            swappedProject,
+            approveInPlaceUpdates = true,
+            onProgress = { progressEvents += it },
+        )
+        assertTrue("Expected Completed, got $swappedOutcome", swappedOutcome is StudioPlanRezOutcome.Completed)
+        val completed = swappedOutcome as StudioPlanRezOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(2, completed.updatedCount)
+        assertEquals(1, completed.skippedCount)
+        assertTrue(
+            "Expected Phase 4 (LINKING) in progress events: $progressEvents",
+            progressEvents.any { it.phase == StudioPlanRezPhase.LINKING },
+        )
+        assertTrue(
+            "Expected totalSteps == 3 (2 prim updates + 1 Phase 4 link step), got ${progressEvents.map { it.totalSteps }}",
+            progressEvents.isNotEmpty() && progressEvents.all { it.totalSteps == 3 },
+        )
+        assertEquals(listOf(listOf(1002L, 1003L)), session.sentDelinkCalls)
+        assertEquals(listOf(listOf(1001L, 1003L, 1002L)), session.sentLinkCalls)
+
+        val updatedManifest = coordinator.loadTrustedManifest(swappedProject)!!
+        assertEquals(2, updatedManifest.prims[2L]?.lastSyncedLinkOrderIndex)
+        assertEquals(1, updatedManifest.prims[3L]?.lastSyncedLinkOrderIndex)
+
+        // Second run immediately after confirmed sync classifies all prims SKIP_UNCHANGED with zero delink/link calls.
+        val secondPlan = coordinator.planTrustedReconciliation(swappedProject)!!
+        assertTrue(
+            "Expected all prims SKIP_UNCHANGED, got ${secondPlan.items.map { it.prim.localId to it.kind }}",
+            secondPlan.items.all { it.kind == StudioBuildReconcileActionKind.SKIP_UNCHANGED },
+        )
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        val secondOutcome = coordinator.rezOrReconcileTrustedProject(swappedProject, approveInPlaceUpdates = false)
+        assertTrue("Expected Completed on second run, got $secondOutcome", secondOutcome is StudioPlanRezOutcome.Completed)
+        assertTrue(session.sentDelinkCalls.isEmpty())
+        assertTrue(session.sentLinkCalls.isEmpty())
+    }
+
+    @Test
+    fun linksetOnlyReparentOrDetachBlocksWithoutInPlaceApprovalAndStabilizesAfterSync() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 500L,
+            manifestStore = manifestStore,
+            accountScope = "agni_reparent_approval",
+        )
+        val rootA = testLocalPrim(localId = 1L, name = "Root A", parentId = 0L)
+        val door = testLocalPrim(localId = 2L, name = "Door", parentId = 1L)
+        val lamp = testLocalPrim(localId = 3L, name = "Lamp", parentId = 1L)
+        val rootB = testLocalPrim(localId = 4L, name = "Root B", parentId = 0L)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-reparent-approval", projectName = "Reparent Approval"),
+            prims = listOf(rootA, door, lamp, rootB),
+        )
+        assertTrue(coordinator.rezOrReconcileTrustedProject(initialProject) is StudioPlanRezOutcome.Completed)
+
+        // Detach door and reparent lamp under rootB with no transform or appearance edits.
+        val reparentedProject = initialProject.copy(
+            prims = listOf(rootA, door.copy(parentId = 0L), lamp.copy(parentId = 4L), rootB),
+        )
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        val blockedOutcome = coordinator.rezOrReconcileTrustedProject(
+            reparentedProject,
+            approveInPlaceUpdates = false,
+        )
+        assertTrue("Expected Blocked without approval, got $blockedOutcome", blockedOutcome is StudioPlanRezOutcome.Blocked)
+        val blocked = blockedOutcome as StudioPlanRezOutcome.Blocked
+        assertTrue(
+            blocked.preflight.blockers.any { it is StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired && it.updateCount == 2 },
+        )
+        assertTrue(session.sentDelinkCalls.isEmpty())
+        assertTrue(session.sentLinkCalls.isEmpty())
+
+        // Approve and sync, then confirm second run is SKIP_UNCHANGED with zero delink/link calls.
+        val approvedOutcome = coordinator.rezOrReconcileTrustedProject(
+            reparentedProject,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Completed, got $approvedOutcome", approvedOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(listOf(listOf(1002L, 1003L)), session.sentDelinkCalls)
+        assertEquals(listOf(listOf(1004L, 1003L)), session.sentLinkCalls)
+
+        val secondPlan = coordinator.planTrustedReconciliation(reparentedProject)!!
+        assertTrue(secondPlan.items.all { it.kind == StudioBuildReconcileActionKind.SKIP_UNCHANGED })
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        assertTrue(coordinator.rezOrReconcileTrustedProject(reparentedProject, approveInPlaceUpdates = false) is StudioPlanRezOutcome.Completed)
+        assertTrue(session.sentDelinkCalls.isEmpty())
+        assertTrue(session.sentLinkCalls.isEmpty())
+    }
+
+    @Test
+    fun unconfirmedPhase4DelinkOrRelinkPreservesManifestTopologyAndRetriesOnNextRun() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            rezObjectTimeoutMs = 50L,
+            manifestStore = manifestStore,
+            accountScope = "agni_phase4_unconfirmed_order",
+        )
+        val root = testLocalPrim(localId = 1L, name = "Root", parentId = 0L)
+        val childA = testLocalPrim(localId = 2L, name = "Child A", parentId = 1L).copy(linkOrder = 1)
+        val childB = testLocalPrim(localId = 3L, name = "Child B", parentId = 1L).copy(linkOrder = 2)
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-unconfirmed-order", projectName = "Unconfirmed Order"),
+            prims = listOf(root, childA, childB),
+        )
+        assertTrue(coordinator.rezOrReconcileTrustedProject(initialProject) is StudioPlanRezOutcome.Completed)
+        val initialManifest = coordinator.loadTrustedManifest(initialProject)!!
+        val priorHashA = initialManifest.prims[2L]!!.lastSyncedPropertyHash
+        val priorHashB = initialManifest.prims[3L]!!.lastSyncedPropertyHash
+
+        val swappedProject = initialProject.copy(
+            prims = listOf(root, childA.copy(linkOrder = 2), childB.copy(linkOrder = 1)),
+        )
+
+        // 1. Unconfirmed delink must NOT call linkObjects and must NOT overwrite manifest topology.
+        session.autoUpdateSceneOnDelink = false
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        val unconfirmedDelink = coordinator.rezOrReconcileTrustedProject(swappedProject) as StudioPlanRezOutcome.Completed
+        assertEquals(2, unconfirmedDelink.unconfirmedDelinkCount)
+        assertTrue("Must not call linkObjects when delink was unconfirmed", session.sentLinkCalls.isEmpty())
+        val manifestAfterFailedDelink = coordinator.loadTrustedManifest(swappedProject)!!
+        assertEquals(1, manifestAfterFailedDelink.prims[2L]?.lastSyncedLinkOrderIndex)
+        assertEquals(2, manifestAfterFailedDelink.prims[3L]?.lastSyncedLinkOrderIndex)
+        assertEquals(priorHashA, manifestAfterFailedDelink.prims[2L]?.lastSyncedPropertyHash)
+        assertEquals(priorHashB, manifestAfterFailedDelink.prims[3L]?.lastSyncedPropertyHash)
+
+        // 2. Confirmed delink followed by unconfirmed relink must still preserve prior manifest topology.
+        session.autoUpdateSceneOnDelink = false
+        session.autoApplyLinkToScene = false
+        session.onDelink = { ids ->
+            for (id in ids) {
+                val existing = session.scene.get(id) ?: continue
+                val (worldPos, worldRot) = session.scene.worldTransform(existing)
+                    ?: (existing.position to existing.rotation)
+                session.scene.updateObjectLocal(id) { obj ->
+                    obj.copy(parentId = 0L, position = worldPos, rotation = worldRot)
+                }
+            }
+        }
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        val unconfirmedRelink = coordinator.rezOrReconcileTrustedProject(swappedProject) as StudioPlanRezOutcome.Completed
+        assertEquals(0, unconfirmedRelink.unconfirmedDelinkCount)
+        assertEquals(1, unconfirmedRelink.unconfirmedLinksetCount)
+        assertEquals(listOf(listOf(1002L, 1003L)), session.sentDelinkCalls)
+        assertEquals(listOf(listOf(1001L, 1003L, 1002L)), session.sentLinkCalls)
+        val manifestAfterFailedRelink = coordinator.loadTrustedManifest(swappedProject)!!
+        assertEquals(1, manifestAfterFailedRelink.prims[2L]?.lastSyncedLinkOrderIndex)
+        assertEquals(2, manifestAfterFailedRelink.prims[3L]?.lastSyncedLinkOrderIndex)
+        assertEquals(priorHashA, manifestAfterFailedRelink.prims[2L]?.lastSyncedPropertyHash)
+        assertEquals(priorHashB, manifestAfterFailedRelink.prims[3L]?.lastSyncedPropertyHash)
+
+        // 3. Retry with confirmation enabled completes relink in target order and commits manifest topology.
+        session.onDelink = null
+        session.autoApplyLinkToScene = true
+        session.sentDelinkCalls.clear()
+        session.sentLinkCalls.clear()
+        val retryOutcome = coordinator.rezOrReconcileTrustedProject(swappedProject) as StudioPlanRezOutcome.Completed
+        assertTrue(retryOutcome.linked)
+        assertFalse(retryOutcome.hasLinksetWarnings)
+        assertEquals(listOf(listOf(1001L, 1003L, 1002L)), session.sentLinkCalls)
+        val finalManifest = coordinator.loadTrustedManifest(swappedProject)!!
+        assertEquals(2, finalManifest.prims[2L]?.lastSyncedLinkOrderIndex)
+        assertEquals(1, finalManifest.prims[3L]?.lastSyncedLinkOrderIndex)
+
+        val stablePlan = coordinator.planTrustedReconciliation(swappedProject)!!
+        assertTrue(stablePlan.items.all { it.kind == StudioBuildReconcileActionKind.SKIP_UNCHANGED })
     }
 
     @Test

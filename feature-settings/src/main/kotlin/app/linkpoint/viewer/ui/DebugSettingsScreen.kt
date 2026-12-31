@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +60,6 @@ import app.linkpoint.viewer.data.PrefValueType
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TypedPrefValue
 import app.linkpoint.viewer.finalizeDebugSettingRollback
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.inspectDebugSettings
 import app.linkpoint.viewer.resetDebugSetting
 import app.linkpoint.viewer.restoreDebugSettingRollback
@@ -92,6 +92,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.writeDebugSetting
 import kotlinx.coroutines.delay
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Pure, JVM-testable filter for the Debug Settings preference list.
@@ -266,7 +267,7 @@ fun DebugSettingsScreen(
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = monoFontFamily),
                         placeholder = {
                             Text(
-                                text = viewerStringResource("debug_settings_search_placeholder", "Search key, category, or value"),
+                                text = stringResource(FeatureSettingsR.string.debug_settings_search_placeholder),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -288,7 +289,7 @@ fun DebugSettingsScreen(
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Close,
-                                        contentDescription = viewerStringResource("debug_settings_clear_search_cd", "Clear search"),
+                                        contentDescription = stringResource(FeatureSettingsR.string.debug_settings_clear_search_cd),
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -296,7 +297,7 @@ fun DebugSettingsScreen(
                         } else {
                             null
                         },
-                        accessibilityLabel = viewerStringResource("debug_settings_search_label", "Search debug keys"),
+                        accessibilityLabel = stringResource(FeatureSettingsR.string.debug_settings_search_label),
                     )
 
                     val categoryChipsStrip: @Composable (Modifier) -> Unit = { stripModifier ->
@@ -321,7 +322,7 @@ fun DebugSettingsScreen(
                                 },
                                 label = {
                                     Text(
-                                        text = viewerStringResource("debug_settings_category_all", "All"),
+                                        text = stringResource(FeatureSettingsR.string.debug_settings_category_all),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -363,7 +364,7 @@ fun DebugSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
                         ) {
-                            val changedOnlyLabel = viewerStringResource("debug_settings_changed_only", "Changed only")
+                            val changedOnlyLabel = stringResource(FeatureSettingsR.string.debug_settings_changed_only)
                             Text(
                                 text = changedOnlyLabel,
                                 style = MaterialTheme.typography.bodySmall,
@@ -422,7 +423,7 @@ fun DebugSettingsScreen(
                                         if (reverted) {
                                             refreshSeq += 1
                                             statusMessage = ctx.getString(
-                                                ViewerResourceBridge.stringResByName("debug_settings_undid_status", "Reverted %1\$s"),
+                                                FeatureSettingsR.string.debug_settings_undid_status,
                                                 activeUndo.rollback.key,
                                             )
                                         }
@@ -458,9 +459,9 @@ fun DebugSettingsScreen(
                 ) {
                     Text(
                         text = if (searchQuery.isNotBlank()) {
-                            viewerStringResource("debug_settings_empty_search", "No debug settings match \"%1\$s\".", searchQuery.trim())
+                            stringResource(FeatureSettingsR.string.debug_settings_empty_search, searchQuery.trim())
                         } else {
-                            viewerStringResource("debug_settings_empty_changed", "No modified preferences match this filter.")
+                            stringResource(FeatureSettingsR.string.debug_settings_empty_changed)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
@@ -521,7 +522,7 @@ fun DebugSettingsScreen(
             onDismiss = { selectedEntryKey = null },
             onCopy = { copiedText ->
                 copyDebugSettingToClipboard(ctx, selectedEntry.key, copiedText)
-                statusMessage = ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_copied_status", "Copied %1\$s to clipboard"), selectedEntry.key)
+                statusMessage = ctx.getString(FeatureSettingsR.string.debug_settings_copied_status, selectedEntry.key)
             },
             onReset = {
                 when (val result = host.resetDebugSetting(selectedEntry.key)) {
@@ -534,7 +535,7 @@ fun DebugSettingsScreen(
                         statusMessage = null
                         undoSeq += 1
                         undoBanner = DebugSettingUndoBannerState(
-                            message = ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_reset_status", "Reset %1\$s to default"), result.key),
+                            message = ctx.getString(FeatureSettingsR.string.debug_settings_reset_status, result.key),
                             rollback = result.rollback,
                             sequence = undoSeq,
                         )
@@ -555,7 +556,7 @@ fun DebugSettingsScreen(
                         statusMessage = null
                         undoSeq += 1
                         undoBanner = DebugSettingUndoBannerState(
-                            message = ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_applied_status", "Updated %1\$s"), result.key),
+                            message = ctx.getString(FeatureSettingsR.string.debug_settings_applied_status, result.key),
                             rollback = result.rollback,
                             sequence = undoSeq,
                         )
@@ -632,7 +633,7 @@ private fun DebugSettingRow(
                     )
                     if (entry.isModified) {
                         Text(
-                            text = viewerStringResource("debug_settings_modified_badge", "Modified"),
+                            text = stringResource(FeatureSettingsR.string.debug_settings_modified_badge),
                             style = MaterialTheme.typography.labelSmall,
                             color = contentCs.tertiary,
                             maxLines = 1,
@@ -681,7 +682,7 @@ private fun DebugSettingRow(
                     if (entry.isModified) {
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = viewerStringResource("debug_settings_modified_badge", "Modified"),
+                            text = stringResource(FeatureSettingsR.string.debug_settings_modified_badge),
                             style = MaterialTheme.typography.labelSmall,
                             color = contentCs.tertiary,
                             maxLines = 1,
@@ -733,7 +734,7 @@ private fun DebugSettingEditorSheet(
         append(typeLabel)
         if (entry.isModified) {
             append(" · ")
-            append(ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_modified_badge", "Modified")))
+            append(ctx.getString(FeatureSettingsR.string.debug_settings_modified_badge))
         }
     }
 
@@ -754,11 +755,11 @@ private fun DebugSettingEditorSheet(
             if (entry.valueType == PrefValueType.BOOLEAN) {
                 ThemedSwitchRow(
                     title = if (boolValue) {
-                        viewerStringResource("debug_settings_boolean_on", "true")
+                        stringResource(FeatureSettingsR.string.debug_settings_boolean_on)
                     } else {
-                        viewerStringResource("debug_settings_boolean_off", "false")
+                        stringResource(FeatureSettingsR.string.debug_settings_boolean_off)
                     },
-                    summary = viewerStringResource("debug_settings_boolean_summary", "Toggle persisted boolean preference value"),
+                    summary = stringResource(FeatureSettingsR.string.debug_settings_boolean_summary),
                     checked = boolValue,
                     onCheckedChange = {
                         boolValue = it
@@ -784,7 +785,7 @@ private fun DebugSettingEditorSheet(
                     singleLine = entry.valueType != PrefValueType.STRING,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = monoFontFamily),
                     label = {
-                        Text(viewerStringResource("debug_settings_value_label", "Value (%1\$s)", typeLabel))
+                        Text(stringResource(FeatureSettingsR.string.debug_settings_value_label, typeLabel))
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                     isError = errorMessage != null,
@@ -828,7 +829,7 @@ private fun DebugSettingEditorSheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(densityTokens.compactSpacing))
-                    Text(viewerStringResource("debug_settings_action_copy", "Copy"))
+                    Text(stringResource(FeatureSettingsR.string.debug_settings_action_copy))
                 }
 
                 ThemedButton(
@@ -849,7 +850,7 @@ private fun DebugSettingEditorSheet(
                     )
                     Spacer(Modifier.width(densityTokens.compactSpacing))
                     Text(
-                        text = viewerStringResource("debug_settings_action_reset", "Reset to default"),
+                        text = stringResource(FeatureSettingsR.string.debug_settings_action_reset),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -878,7 +879,7 @@ private fun DebugSettingEditorSheet(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("debug_settings_editor_apply_button"),
                 ) {
-                    Text(viewerStringResource("debug_settings_action_apply", "Apply"))
+                    Text(stringResource(FeatureSettingsR.string.debug_settings_action_apply))
                 }
             }
         }
@@ -887,21 +888,21 @@ private fun DebugSettingEditorSheet(
 
 @Composable
 private fun prefTypeLabel(type: PrefValueType): String = when (type) {
-    PrefValueType.STRING -> viewerStringResource("debug_settings_type_string", "String")
-    PrefValueType.BOOLEAN -> viewerStringResource("debug_settings_type_boolean", "Boolean")
-    PrefValueType.INT -> viewerStringResource("debug_settings_type_int", "Int")
-    PrefValueType.LONG -> viewerStringResource("debug_settings_type_long", "Long")
-    PrefValueType.FLOAT -> viewerStringResource("debug_settings_type_float", "Float")
+    PrefValueType.STRING -> stringResource(FeatureSettingsR.string.debug_settings_type_string)
+    PrefValueType.BOOLEAN -> stringResource(FeatureSettingsR.string.debug_settings_type_boolean)
+    PrefValueType.INT -> stringResource(FeatureSettingsR.string.debug_settings_type_int)
+    PrefValueType.LONG -> stringResource(FeatureSettingsR.string.debug_settings_type_long)
+    PrefValueType.FLOAT -> stringResource(FeatureSettingsR.string.debug_settings_type_float)
 }
 
 private fun errorMessageFor(ctx: Context, error: DebugSettingWriteError): String = when (error) {
-    DebugSettingWriteError.FORBIDDEN_OR_UNKNOWN_KEY -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_forbidden_key", "This preference key is protected and cannot be modified."))
-    DebugSettingWriteError.TYPE_MISMATCH -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_type_mismatch", "Value does not match this preference type."))
-    DebugSettingWriteError.INVALID_NUMBER -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_invalid_number", "Enter a valid numeric value for this type."))
-    DebugSettingWriteError.NON_FINITE_FLOAT -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_non_finite_float", "NaN and Infinity values are not allowed."))
-    DebugSettingWriteError.DISALLOWED_BUG_ENDPOINT -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_disallowed_endpoint", "Disallowed bug upload endpoint URL."))
-    DebugSettingWriteError.INVALID_LOCALE -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_invalid_locale", "Enter a supported locale tag (for example, en or ja) or leave blank for system default."))
-    DebugSettingWriteError.INVALID_TRANSLATION_LANGUAGE -> ctx.getString(ViewerResourceBridge.stringResByName("debug_settings_error_invalid_translation_lang", "Enter a supported translation language code or leave blank."))
+    DebugSettingWriteError.FORBIDDEN_OR_UNKNOWN_KEY -> ctx.getString(FeatureSettingsR.string.debug_settings_error_forbidden_key)
+    DebugSettingWriteError.TYPE_MISMATCH -> ctx.getString(FeatureSettingsR.string.debug_settings_error_type_mismatch)
+    DebugSettingWriteError.INVALID_NUMBER -> ctx.getString(FeatureSettingsR.string.debug_settings_error_invalid_number)
+    DebugSettingWriteError.NON_FINITE_FLOAT -> ctx.getString(FeatureSettingsR.string.debug_settings_error_non_finite_float)
+    DebugSettingWriteError.DISALLOWED_BUG_ENDPOINT -> ctx.getString(FeatureSettingsR.string.debug_settings_error_disallowed_endpoint)
+    DebugSettingWriteError.INVALID_LOCALE -> ctx.getString(FeatureSettingsR.string.debug_settings_error_invalid_locale)
+    DebugSettingWriteError.INVALID_TRANSLATION_LANGUAGE -> ctx.getString(FeatureSettingsR.string.debug_settings_error_invalid_translation_lang)
 }
 
 private fun copyDebugSettingToClipboard(context: Context, key: String, text: String) {

@@ -78,6 +78,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsNavigationLayoutPanelComposeRobolectricTest {
@@ -163,7 +164,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             .performScrollTo()
             .assert(hasAnyDescendant(hasText(moreHubStatus, substring = true)))
         val visibleState = app.getString(R.string.settings_nav_layout_status_visible)
-        val hiddenState = app.getString(R.string.settings_nav_layout_status_hidden)
+        val hiddenState = app.getString(FeatureSettingsR.string.settings_nav_layout_status_hidden)
         val protectedState = app.getString(R.string.settings_nav_layout_status_protected)
         val swapSourceState = app.getString(R.string.settings_nav_layout_status_swap_source)
 
@@ -831,7 +832,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             )
         }
 
-        val customLabel = app.getString(R.string.settings_nav_layout_preset_custom)
+        val customLabel = app.getString(FeatureSettingsR.string.settings_nav_layout_preset_custom)
         val expectedSubtitle = app.resources.getQuantityString(
             R.plurals.settings_nav_layout_panel_subtitle,
             NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER.size,
@@ -848,8 +849,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         val groupsLabel = app.getString(NavDestination.GROUPS.labelRes)
         val inventoryLabel = app.getString(NavDestination.INVENTORY.labelRes)
-        val expectedGroupsRowTitle = app.getString(R.string.settings_nav_layout_row_title, 5, groupsLabel)
-        val expectedInventoryRowTitle = app.getString(R.string.settings_nav_layout_row_title, 6, inventoryLabel)
+        val expectedGroupsRowTitle = app.getString(FeatureSettingsR.string.settings_nav_layout_row_title, 5, groupsLabel)
+        val expectedInventoryRowTitle = app.getString(FeatureSettingsR.string.settings_nav_layout_row_title, 6, inventoryLabel)
         val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
             .performScrollTo()
             .assert(hasAnyDescendant(hasText(expectedGroupsRowTitle)))
