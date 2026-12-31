@@ -116,8 +116,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             // never observes a live MaterialInstance referencing a destroyed Texture.
             bindWaterRefractionMap(null)
             bindParticleSceneDepthMap(null)
-            terrain.destroy()
-            destroyAllNeighborTerrains()
+            terrainCoordinator.destroyAll()
             environmentRenderer.destroy()
             visionSphereOverlay.destroy()
             weatherRenderer.destroy()

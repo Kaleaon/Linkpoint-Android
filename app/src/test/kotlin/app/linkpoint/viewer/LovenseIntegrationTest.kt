@@ -125,7 +125,7 @@ class LovenseIntegrationTest {
     fun uiScreensExposeLovenseSettingsHudBadgeAndPanicStopSheet() {
         val root = repoRoot()
         val worldScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val moreScreens = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val moreScreens = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
         val socialUi = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         assertTrue(worldScreen.contains("LOVENSE_CONTROL"))

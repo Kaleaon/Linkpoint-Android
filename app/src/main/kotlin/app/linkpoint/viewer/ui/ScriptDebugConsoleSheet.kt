@@ -640,7 +640,13 @@ fun ScriptDebugConsoleSheet(
                         }
                         val (ex, ey, ez) = roundedScriptDebugCoords(entry.position)
                         val kindTagText = when (entry.kind) {
-                            ScriptDebugMessageKind.DEBUG_ERROR -> stringResource(R.string.world_script_debug_tag_error)
+                            ScriptDebugMessageKind.DEBUG_ERROR -> stringResource(
+                                if (isRuntimeError) {
+                                    R.string.world_script_debug_tag_runtime_error
+                                } else {
+                                    R.string.world_script_debug_tag_error
+                                },
+                            )
 
                             ScriptDebugMessageKind.OWNER_SAY -> stringResource(R.string.world_script_debug_tag_owner_say)
 
@@ -649,6 +655,26 @@ fun ScriptDebugConsoleSheet(
                             ScriptDebugMessageKind.OUTBOUND_COMMAND -> stringResource(
                                 R.string.world_script_debug_outbound_prefix,
                                 entry.channel ?: 0,
+                            )
+                        }
+                        val copyEntryCd = when {
+                            entry.kind == ScriptDebugMessageKind.OUTBOUND_COMMAND -> stringResource(
+                                R.string.world_script_debug_copy_outbound_cd,
+                                entry.channel ?: 0,
+                                ts,
+                            )
+
+                            entry.objectName.isNotBlank() -> stringResource(
+                                R.string.world_script_debug_copy_entry_cd,
+                                kindTagText,
+                                entry.objectName.trim(),
+                                ts,
+                            )
+
+                            else -> stringResource(
+                                R.string.world_script_debug_copy_entry_unnamed_cd,
+                                kindTagText,
+                                ts,
                             )
                         }
                         val kindAccentColor = when (entry.kind) {
@@ -675,7 +701,9 @@ fun ScriptDebugConsoleSheet(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(end = density.textButtonHorizontalPadding),
+                                    .padding(end = density.textButtonHorizontalPadding)
+                                    .semantics(mergeDescendants = true) {}
+                                    .testTag("script_debug_entry_content_${entry.id}"),
                                 verticalArrangement = Arrangement.spacedBy(lookDensity.microSpacing),
                             ) {
                                 FlowRow(
@@ -735,7 +763,7 @@ fun ScriptDebugConsoleSheet(
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Copy,
-                                    contentDescription = stringResource(R.string.world_script_debug_copy_line_cd),
+                                    contentDescription = copyEntryCd,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -793,38 +821,67 @@ fun ScriptDebugConsoleSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items(macros, key = { it.id }) { macro ->
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(look.buttonShape)
                             .background(cs.surfaceContainerHigh)
                             .themedBorder(
                                 color = cs.outlineVariant,
                                 shape = look.buttonShape,
-                            )
-                            .audioCombinedClickable(
-                                onClickLabel = macroSendActionLabel,
-                                onLongClickLabel = macroDeleteActionLabel,
-                                enabled = canSendCommands,
-                                onClick = {
-                                    val _ = onSendCommand(macro.channel, macro.payload, macro.chatType)
-                                },
-                                onLongClick = {
-                                    onRemoveMacro(macro.id)
-                                    macroDeletedFeedback = true
-                                },
-                            )
-                            .padding(horizontal = density.controlHorizontalPadding, vertical = density.microSpacing)
-                            .testTag("script_debug_macro_${macro.id}"),
+                            ),
                     ) {
-                        Text(
-                            text = macro.displayLabel,
-                            style = codeStyle,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .audioCombinedClickable(
+                                    role = Role.Button,
+                                    onClickLabel = macroSendActionLabel,
+                                    onLongClickLabel = macroDeleteActionLabel,
+                                    enabled = canSendCommands,
+                                    onClick = {
+                                        val _ = onSendCommand(macro.channel, macro.payload, macro.chatType)
+                                    },
+                                    onLongClick = {
+                                        onRemoveMacro(macro.id)
+                                        macroDeletedFeedback = true
+                                    },
+                                )
+                                .padding(
+                                    start = density.controlHorizontalPadding,
+                                    end = density.microSpacing,
+                                    top = density.microSpacing,
+                                    bottom = density.microSpacing,
+                                )
+                                .testTag("script_debug_macro_${macro.id}"),
+                        ) {
+                            Text(
+                                text = macro.displayLabel,
+                                style = codeStyle,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = {
+                                onRemoveMacro(macro.id)
+                                macroDeletedFeedback = true
+                            },
+                            enabled = canSendCommands,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("script_debug_macro_remove_${macro.id}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = macroDeleteActionLabel,
+                                tint = if (canSendCommands) cs.onSurfaceVariant else cs.onSurface.copy(alpha = 0.38f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
                 item(key = "script_debug_macro_save") {

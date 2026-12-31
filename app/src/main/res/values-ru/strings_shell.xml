@@ -381,6 +381,8 @@
         <item quantity="other">+%1$d в очереди</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Аварийная остановка</string>
+    <string name="mcp_bridge_error_background_start">Не удалось запустить мост MCP в фоновом режиме; откройте Linkpoint и повторите попытку.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Не удалось запустить службу переднего плана моста MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">IPv4-адрес Wi-Fi не найден. Подключитесь к Wi-Fi или используйте режим «Только устройство» / «Ретранслятор WSS».</string>
     <string name="mcp_bridge_error_session_not_initialized">Сеанс вьювера ещё не инициализирован.</string>
     <string name="mcp_bridge_error_start_failed">Не удалось запустить MCP-сервер</string>
@@ -1881,6 +1883,7 @@
     <string name="shell_login_custom_profile">— Другой профиль —</string>
     <string name="shell_login_custom_region_or_slurl">Свой регион или SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // АВТОРИЗАЦИЯ ГРИДА</string>
+    <string name="shell_login_delete_active_custom_grid_error">Отключитесь или отмените переподключение перед удалением активного пользовательского грида.</string>
     <string name="shell_login_delete_grid_cd">Удалить %1$s</string>
     <string name="shell_login_destination">Назначение: %1$s</string>
     <string name="shell_login_edit_grid_cd">Изменить %1$s</string>
@@ -1966,6 +1969,7 @@
     <string name="shell_login_start_custom_placeholder">Свой регион или SLurl</string>
     <string name="shell_login_start_favorites">Избранное</string>
     <string name="shell_login_start_recent_locations">Недавние места</string>
+    <string name="shell_login_start_region_prefix">Регион: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · ДОСТУП К ГРИДУ</string>
     <string name="shell_login_tab_sign_in">Вход</string>
     <string name="shell_login_tab_splash_destinations">Заставка и места</string>
@@ -2456,4 +2460,6 @@
     <string name="tab_transactions">Транзакции</string>
     <string name="tab_world">Мир</string>
     <string name="tab_world_rail">3D-мир</string>
+    <string name="time_picker_switch_to_dial_cd">Переключиться на циферблат</string>
+    <string name="time_picker_switch_to_input_cd">Переключиться на текстовый ввод</string>
 </resources>

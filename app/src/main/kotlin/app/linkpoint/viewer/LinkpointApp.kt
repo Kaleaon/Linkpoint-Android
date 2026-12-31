@@ -161,7 +161,12 @@ open class LinkpointApp : Application() {
         val prefs = if (::appPrefs.isInitialized) appPrefs else createPrefs(deviceTierDefaults)
         val _ = installNativeJ2kDecoder()
         val created = try {
-            ViewerHost(this, prefs, bugReporter)
+            ViewerHost(
+                app = this,
+                prefs = prefs,
+                bugReporter = bugReporter,
+                freeSpaceProviderOverride = freeSpaceProviderOverride(),
+            )
         } catch (t: Throwable) {
             // The app cannot run without the host, but persist the failure
             // synchronously first so the next launch's blocking flush can send
@@ -209,6 +214,13 @@ open class LinkpointApp : Application() {
      * Overridable in tests to verify tier-dependent initialization without mutating host JVM heap.
      */
     protected open fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceCapabilityProbe.probeHardwareProfile(this)
+
+    /**
+     * Optional override for free-disk-space probing passed into [ViewerHost].
+     * Production returns `null` (using Android `StorageManager`/`StatFs`); Robolectric tests may
+     * return a deterministic value so host `/tmp` capacity never spuriously triggers `LOW_DISK_SPACE`.
+     */
+    protected open fun freeSpaceProviderOverride(): ((File) -> Long)? = null
 
     internal fun updateRuntimeDeviceTier(
         profile: DeviceHardwareProfile,

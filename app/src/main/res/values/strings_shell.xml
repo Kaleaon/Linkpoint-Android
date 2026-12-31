@@ -357,6 +357,8 @@
         <item quantity="other">+%1$d queued</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Kill Switch</string>
+    <string name="mcp_bridge_error_background_start">Unable to start MCP bridge from the background; open Linkpoint and retry.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Unable to start MCP bridge foreground service.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">No Wi-Fi IPv4 address found. Connect to Wi-Fi or use Device Only / WSS Relay mode.</string>
     <string name="mcp_bridge_error_session_not_initialized">Viewer session is not initialized yet.</string>
     <string name="mcp_bridge_error_start_failed">Could not start MCP server</string>
@@ -1760,6 +1762,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_custom_profile">— Custom Profile —</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID AUTH</string>
+    <string name="shell_login_delete_active_custom_grid_error">Disconnect or cancel reconnect before deleting an active custom grid.</string>
     <string name="shell_login_delete_grid_cd">Delete %1$s</string>
     <string name="shell_login_destination">Destination: %1$s</string>
     <string name="shell_login_edit_grid_cd">Edit %1$s</string>
@@ -1844,6 +1847,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
     <string name="shell_login_start_recent_locations">Recent locations</string>
+    <string name="shell_login_start_region_prefix">Region: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · GRID ACCESS</string>
     <string name="shell_login_tab_sign_in">Sign In</string>
     <string name="shell_login_tab_splash_destinations">Splash &amp; Destinations</string>
@@ -2315,4 +2319,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_transactions">Transactions</string>
     <string name="tab_world">World</string>
     <string name="tab_world_rail">3D World</string>
+    <string name="time_picker_switch_to_dial_cd">Switch to clock dial</string>
+    <string name="time_picker_switch_to_input_cd">Switch to text input</string>
 </resources>

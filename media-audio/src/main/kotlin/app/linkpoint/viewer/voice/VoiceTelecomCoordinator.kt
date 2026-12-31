@@ -738,7 +738,7 @@ class VoiceTelecomCoordinator internal constructor(
             externalStrings.defaultSpatialLabel.trim().ifEmpty { externalStrings.defaultCallLabel.trim() }
         } else {
             externalStrings.defaultCallLabel.trim()
-        }.ifEmpty { "Voice call" }
+        }.ifEmpty { MediaAudioStringKey.VOICE_CALL_DEFAULT_LABEL.fallbackText }
         val request = TelecomCallRequest(
             callId = callId,
             displayName = externalDisplayName,
@@ -1268,8 +1268,8 @@ class VoiceTelecomCoordinator internal constructor(
             for (endpoint in availableEndpoints) {
                 val route = projectEndpoint(endpoint, hearingAidProductNames, usbHeadsetProductNames)
                     ?: continue
-                val key = route.endpointId?.takeIf { it.isNotBlank() }?.let { "id:$it" }
-                    ?: "type:${route.deviceType}"
+                val endpointId = route.endpointId?.takeIf { it.isNotBlank() }
+                val key = if (endpointId != null) "id:$endpointId" else "type:${route.deviceType}"
                 val existing = routesByKey[key]
                 if (existing == null || (existing.productName == null && route.productName != null)) {
                     routesByKey[key] = route

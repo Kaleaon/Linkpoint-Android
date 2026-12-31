@@ -949,10 +949,7 @@ internal fun resolveWorldViewHdrColorBufferQuality(
     if (baseline != FilamentQualityLevel.HIGH) {
         return baseline
     }
-    return if (
-        viewQuality.hdrColorBufferQuality >= FilamentQualityLevel.HIGH &&
-        profile.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
-    ) {
+    return if (profile.hdrColorBufferQuality >= FilamentQualityLevel.HIGH) {
         FilamentQualityLevel.HIGH
     } else {
         FilamentQualityLevel.MEDIUM
@@ -1110,7 +1107,7 @@ internal fun resolveWorldViewSsaoOptions(
         )
     }
     val quality = when {
-        profile.ssaoQuality == SsaoQuality.HIGH && viewQuality.ssaoQuality == FilamentQualityLevel.ULTRA -> FilamentQualityLevel.ULTRA
+        profile.ssaoQuality == SsaoQuality.HIGH && deviceTier == DeviceTier.HIGH_END -> FilamentQualityLevel.ULTRA
         profile.ssaoQuality == SsaoQuality.HIGH -> FilamentQualityLevel.HIGH
         profile.ssaoQuality == SsaoQuality.MEDIUM -> FilamentQualityLevel.MEDIUM
         else -> FilamentQualityLevel.LOW
@@ -1120,9 +1117,8 @@ internal fun resolveWorldViewSsaoOptions(
     } else {
         FilamentQualityLevel.LOW
     }
-    val bentNormals = profile.ssaoBentNormals && viewQuality.ssaoBentNormals
+    val bentNormals = profile.ssaoBentNormals
     val ssctEnabled = profile.ssaoSsctEnabled &&
-        viewQuality.ssaoSsctEnabled &&
         deviceTier != DeviceTier.CONSTRAINED &&
         !directionalContactShadowsActive
     return ResolvedWorldViewSsaoOptions(

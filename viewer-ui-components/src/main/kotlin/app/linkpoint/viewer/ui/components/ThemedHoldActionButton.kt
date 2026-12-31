@@ -123,12 +123,12 @@ fun ThemedHoldActionButton(
             tonalElevation = resolvedTonalElevation,
             shadowElevation = resolvedShadowElevation,
             bevelRaised = !(active || pointerHeld || keyboardHeld),
+            enabled = enabled,
             modifier = modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 )
-                .themedEnabledState(enabled)
                 .themedInteractiveState(
                     interactionSource = resolvedInteractionSource,
                     enabled = enabled,

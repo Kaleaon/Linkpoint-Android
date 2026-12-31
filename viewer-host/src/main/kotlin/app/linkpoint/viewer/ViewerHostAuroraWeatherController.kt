@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -312,6 +313,7 @@ class ViewerHostAuroraWeatherController(
         val cleanPreset = preset.sanitized()
         val applied = LinkedHashSet<UnifiedPresetDomain>()
         val skipped = LinkedHashMap<UnifiedPresetDomain, UnifiedPresetSkipReason>()
+        val clamped = LinkedHashMap<UnifiedPresetDomain, UnifiedPresetClampReason>()
 
         // 1. Sky & Weather (EEP)
         if (UnifiedPresetDomain.SKY in domains) {
@@ -389,13 +391,25 @@ class ViewerHostAuroraWeatherController(
             }
         }
 
-        // 3. Photography Render Quality (routed through existing authoritative ViewerHost setters)
+        // 3. Photography Render Quality (clamped to active tier/power/thermal policy before persisting)
         if (UnifiedPresetDomain.QUALITY in domains) {
             val qualitySnapshot = cleanPreset.quality
             if (qualitySnapshot == null) {
                 skipped[UnifiedPresetDomain.QUALITY] = UnifiedPresetSkipReason.DOMAIN_NOT_IN_PRESET
             } else {
-                val q = qualitySnapshot.sanitized()
+                val telemetry = host.displayPowerMonitor.telemetry.value
+                val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+                    batterySaverEnabled = host.batterySaverEnabled.value,
+                    telemetry = telemetry,
+                )
+                val effectiveQuality = resolveEffectiveUnifiedQuality(
+                    requested = qualitySnapshot,
+                    deviceTier = host.deviceTier,
+                    effectiveBatterySaver = effectiveBatterySaver,
+                    thermalTier = telemetry.powerState.thermalTier,
+                    renderBackendStatus = host.renderBackendStatus.value,
+                )
+                val q = effectiveQuality.quality
                 host.setShadowDetail(q.shadowDetail)
                 host.setShadowResolutionScale(q.shadowResolutionScale)
                 host.setLodFactor(q.lodFactor)
@@ -404,6 +418,9 @@ class ViewerHostAuroraWeatherController(
                 host.setSsrEnabled(q.ssrEnabled)
                 host.setGlowOn(q.glowOn)
                 host.setDynamicSkyIbl(q.dynamicSkyIbl)
+                effectiveQuality.clampReason?.let { reason ->
+                    clamped[UnifiedPresetDomain.QUALITY] = reason
+                }
                 applied += UnifiedPresetDomain.QUALITY
             }
         }
@@ -427,6 +444,7 @@ class ViewerHostAuroraWeatherController(
             presetName = cleanPreset.name,
             appliedDomains = applied,
             skippedDomains = skipped,
+            clampedDomains = clamped,
         )
         if (applied.isNotEmpty()) {
             host.activeUnifiedPresetId.value = cleanPreset.id
@@ -447,6 +465,10 @@ class ViewerHostAuroraWeatherController(
         )
         if (effectiveBatterySaver) return UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER
         if (telemetry.powerState.isThermalProtectionActive) return UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING
+        if (telemetry.powerState.isThermalPreThrottle) return UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE
+        if (RenderTierPolicy.forTier(host.deviceTier).capOptionalPostFx) {
+            return UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER
+        }
         val status = host.renderBackendStatus.value
         val isFilament = status.activeBackend == RenderEngineBackend.FILAMENT
         if (!isFilament && status.detectedGlesMajor in 1..2) {

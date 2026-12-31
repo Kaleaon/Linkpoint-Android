@@ -369,6 +369,8 @@
         <item quantity="other">+%1$d in coda</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Interruttore emergenza</string>
+    <string name="mcp_bridge_error_background_start">Impossibile avviare il bridge MCP in background; apri Linkpoint e riprova.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Impossibile avviare il servizio in primo piano del bridge MCP.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">Nessun indirizzo IPv4 Wi-Fi trovato. Connettiti al Wi-Fi o usa la modalità Solo dispositivo / Relay WSS.</string>
     <string name="mcp_bridge_error_session_not_initialized">La sessione del viewer non è ancora inizializzata.</string>
     <string name="mcp_bridge_error_start_failed">Impossibile avviare il server MCP</string>
@@ -1818,6 +1820,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_custom_profile">— Profilo personalizzato —</string>
     <string name="shell_login_custom_region_or_slurl">Regione personalizzata o SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // AUTENTICAZIONE GRID</string>
+    <string name="shell_login_delete_active_custom_grid_error">Disconnettiti o annulla la riconnessione prima di eliminare una griglia personalizzata attiva.</string>
     <string name="shell_login_delete_grid_cd">Elimina %1$s</string>
     <string name="shell_login_destination">Destinazione: %1$s</string>
     <string name="shell_login_edit_grid_cd">Modifica %1$s</string>
@@ -1902,6 +1905,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_start_custom_placeholder">Regione personalizzata o SLurl</string>
     <string name="shell_login_start_favorites">Preferiti</string>
     <string name="shell_login_start_recent_locations">Posizioni recenti</string>
+    <string name="shell_login_start_region_prefix">Regione: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · ACCESSO GRID</string>
     <string name="shell_login_tab_sign_in">Accedi</string>
     <string name="shell_login_tab_splash_destinations">Splash e destinazioni</string>
@@ -2379,4 +2383,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_transactions">Transazioni</string>
     <string name="tab_world">Mondo</string>
     <string name="tab_world_rail">Mondo 3D</string>
+    <string name="time_picker_switch_to_dial_cd">Passa al quadrante dell\'orologio</string>
+    <string name="time_picker_switch_to_input_cd">Passa all\'inserimento testo</string>
 </resources>

@@ -38,6 +38,7 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -247,8 +248,9 @@ internal fun ConferenceConversationView(
         confSearchState.syncMatches(confSearchMatches)
     }
     val activeConfSearchMatch = confSearchMatches.getOrNull(confSearchState.activeMatchIndex)
-    LaunchedEffect(confSearchState.isOpen, confSearchState.navigationRevision, activeConfSearchMatch?.messageIndex) {
-        val targetIndex = activeConfSearchMatch?.messageIndex ?: return@LaunchedEffect
+    val activeConfSearchMessageIndex = activeConfSearchMatch?.messageIndex
+    LaunchedEffect(confSearchState.isOpen, confSearchState.navigationRevision, activeConfSearchMessageIndex) {
+        val targetIndex = activeConfSearchMessageIndex ?: return@LaunchedEffect
         if (confSearchState.isOpen && targetIndex in visibleEntries.indices) {
             if (reducedMotion) {
                 listState.scrollToItem(targetIndex)
@@ -554,6 +556,7 @@ internal fun ConferenceConversationView(
                                 isOutgoing = line.outgoing,
                                 isCommandPromptChrome = true,
                                 highContrast = look.highContrast,
+                                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
                             )
                             PipBoyTerminalLogRow(
                                 formattedTime = ts,

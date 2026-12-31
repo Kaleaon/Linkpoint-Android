@@ -315,6 +315,17 @@ internal class ViewerSessionWorldDelegate(
     ): Result<List<ExperienceSummary>> = with(session) { findExperiencesByNameImpl(query, page, pageSize) }
     override suspend fun fetchCreatorExperiences(): Result<List<ExperienceSummary>> = with(session) { fetchCreatorExperiencesImpl() }
     override fun fullAvatarReset(onResetSkeleton: () -> Unit): AvatarHealthActionResult = with(session) { avatarHealthCoordinator.fullAvatarReset(onResetSkeleton) }
+    override suspend fun runCharacterTest(
+        gender: CharacterTestGender,
+        saveBackup: Boolean,
+        onResetSkeleton: () -> Unit,
+    ): AvatarHealthActionResult = with(session) {
+        avatarHealthCoordinator.runCharacterTest(
+            gender = gender,
+            saveBackup = saveBackup,
+            onResetSkeleton = onResetSkeleton,
+        )
+    }
     override fun setDoNotDisturb(enabled: Boolean) = with(session) { setDoNotDisturbImpl(enabled) }
     override fun markWebLinkOpened(id: String) = with(session) { markWebLinkOpenedImpl(id) }
     override fun scriptPermissionRefId(prompt: ScriptPermissionPrompt): String = with(session) { "perm:${prompt.taskId}:${prompt.itemId}:${prompt.questions}" }
