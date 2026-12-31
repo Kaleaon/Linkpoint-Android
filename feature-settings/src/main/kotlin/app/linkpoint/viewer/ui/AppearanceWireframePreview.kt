@@ -385,18 +385,19 @@ data class TerminalWireframeGeometry(
 
 /**
  * Computes density-scaled header, split body, and footer prompt wireframe geometry for
- * [NavChrome.BOTTOM_TERMINAL].
+ * [NavChrome.BOTTOM_TERMINAL], thickened when [highContrast] is enabled.
  */
 fun computeTerminalWireframeGeometry(
     widthPx: Float,
     heightPx: Float,
     density: Float,
+    highContrast: Boolean = false,
 ): TerminalWireframeGeometry {
     val safeWidth = widthPx.coerceAtLeast(0f)
     val safeHeight = heightPx.coerceAtLeast(0f)
     val safeDensity = density.coerceAtLeast(0f)
 
-    val strokePx = 1f * safeDensity
+    val strokePx = resolveHighContrastHairlineWidth(highContrast = highContrast).value * safeDensity
     val horizontalInset = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
     val verticalInset = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
     val contentLeft = horizontalInset
@@ -438,6 +439,33 @@ fun computeTerminalWireframeGeometry(
         footerSize = Size(contentWidth, footerHeight),
         footerPromptStart = Offset(footerPromptStartX, footerPromptY),
         footerPromptEnd = Offset(footerPromptEndX, footerPromptY),
+    )
+}
+
+data class TerminalWireframeColors(
+    val frameStrokeColor: Color,
+    val gridLineColor: Color,
+)
+
+fun terminalWireframeColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): TerminalWireframeColors {
+    val rawFrame = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    return TerminalWireframeColors(
+        frameStrokeColor = ColorContrast.ensureMinContrast(
+            rawFrame,
+            frameBg,
+            chromeFloor,
+        ),
+        gridLineColor = ColorContrast.ensureMinContrast(
+            colorScheme.outlineVariant,
+            frameBg,
+            chromeFloor,
+        ),
     )
 }
 
@@ -763,27 +791,23 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.BOTTOM_TERMINAL -> {
-                val strokePx = 1.dp.toPx()
-                val stroke = Stroke(width = strokePx)
-                val frameStrokeColor = ColorContrast.ensureMinContrast(
-                    accent,
-                    frameBg,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-                val gridLineColor = ColorContrast.ensureMinContrast(
-                    muted,
-                    frameBg,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
                 val layout = computeTerminalWireframeGeometry(
                     widthPx = w,
                     heightPx = h,
                     density = density,
+                    highContrast = highContrast,
                 )
+                val colors = terminalWireframeColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                val stroke = Stroke(width = layout.strokePx)
 
                 if (layout.headerSize.width > 0f && layout.headerSize.height > 0f) {
                     drawRect(
-                        color = frameStrokeColor,
+                        color = colors.frameStrokeColor,
                         topLeft = layout.headerTopLeft,
                         size = layout.headerSize,
                         style = stroke,
@@ -791,37 +815,37 @@ fun LayoutWireframePreview(
                 }
                 if (layout.bodySize.width > 0f && layout.bodySize.height > 0f) {
                     drawRect(
-                        color = frameStrokeColor,
+                        color = colors.frameStrokeColor,
                         topLeft = layout.bodyTopLeft,
                         size = layout.bodySize,
                         style = stroke,
                     )
                     drawLine(
-                        color = gridLineColor,
+                        color = colors.gridLineColor,
                         start = layout.bodyVerticalDividerStart,
                         end = layout.bodyVerticalDividerEnd,
-                        strokeWidth = strokePx,
+                        strokeWidth = layout.strokePx,
                     )
                     drawLine(
-                        color = gridLineColor,
+                        color = colors.gridLineColor,
                         start = layout.bodyHorizontalDividerStart,
                         end = layout.bodyHorizontalDividerEnd,
-                        strokeWidth = strokePx,
+                        strokeWidth = layout.strokePx,
                     )
                 }
                 if (layout.footerSize.width > 0f && layout.footerSize.height > 0f) {
                     drawRect(
-                        color = frameStrokeColor,
+                        color = colors.frameStrokeColor,
                         topLeft = layout.footerTopLeft,
                         size = layout.footerSize,
                         style = stroke,
                     )
                     if (layout.footerPromptEnd.x > layout.footerPromptStart.x) {
                         drawLine(
-                            color = frameStrokeColor,
+                            color = colors.frameStrokeColor,
                             start = layout.footerPromptStart,
                             end = layout.footerPromptEnd,
-                            strokeWidth = strokePx,
+                            strokeWidth = layout.strokePx,
                         )
                     }
                 }
