@@ -878,6 +878,7 @@
     <string name="offline_grid_oar_preview_title">OAR アーカイブプレビュー</string>
     <string name="offline_grid_oar_working">OARアーカイブを処理中…</string>
     <string name="offline_grid_password">パスワード</string>
+    <string name="offline_grid_pfs_working">PFSプロジェクトを処理中…</string>
     <string name="offline_grid_recovery_attempt_badge">試行 %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">再接続を試行中（%1$d / %2$d）…</string>
     <string name="offline_grid_recovery_cancel_btn">キャンセル</string>

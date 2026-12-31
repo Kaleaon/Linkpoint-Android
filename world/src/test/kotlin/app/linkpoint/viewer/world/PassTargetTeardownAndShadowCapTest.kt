@@ -205,9 +205,8 @@ class PassTargetTeardownAndShadowCapTest {
         }
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             withGlesEnvironmentPasses { env ->
-                // Unthrottled detail 3 keeps a 2048px shadow target active.
-                seedAllocatedShadowTarget(env)
-                setIntField(env, "shadowSize", 2048)
+                // Unthrottled detail 3 keeps a 2048px per-tile (4096x2048 2-cascade) shadow atlas active.
+                seedAllocatedShadowTarget(env, tileSize = 2048, cascadeCount = 2)
                 env.renderSunShadowMap(
                     depthProgram = depthProgram,
                     riggedDepthProgram = null,
@@ -270,8 +269,7 @@ class PassTargetTeardownAndShadowCapTest {
                 assertEquals(1024, env.shadowMapSize)
 
                 // sunCascadeReduction = 1 also caps target size to 1024px and tears down an oversized 2048px target.
-                seedAllocatedShadowTarget(env)
-                setIntField(env, "shadowSize", 2048)
+                seedAllocatedShadowTarget(env, tileSize = 2048, cascadeCount = 2)
                 env.renderSunShadowMap(
                     depthProgram = depthProgram,
                     riggedDepthProgram = null,
@@ -445,9 +443,12 @@ class PassTargetTeardownAndShadowCapTest {
             assertTrue(env.shadowActiveThisFrame)
             assertTrue(env.shadowRedrawnThisFrame)
 
-            // Switching to Constrained + BALANCED narrows shadow halfExtent, forcing an immediate
-            // redraw on the transition frame before throttling dynamic motion (cadence = 3: skip 2
-            // frames, redraw on 3rd).
+            // Switching from STANDARD (2-cascade 2048x1024 atlas) to CONSTRAINED (1-cascade
+            // 1024x1024 tile) reallocates the target; once the 1-cascade target is allocated,
+            // CONSTRAINED + BALANCED narrows shadow halfExtent, forcing an immediate redraw on the
+            // transition frame before throttling dynamic motion (cadence = 3: skip 2 frames,
+            // redraw on 3rd).
+            seedAllocatedShadowTarget(env, tileSize = 1024, cascadeCount = 1)
             runShadowPass(
                 focusPos = Vec3(132f, 128f, 25f),
                 structuralVersion = 11L,
@@ -1056,16 +1057,24 @@ class PassTargetTeardownAndShadowCapTest {
         assertFalse(getBooleanField(pass, "allocatedHdrRequested"))
     }
 
-    private fun seedAllocatedShadowTarget(env: GlesEnvironmentPasses) {
+    private fun seedAllocatedShadowTarget(
+        env: GlesEnvironmentPasses,
+        tileSize: Int = 1024,
+        cascadeCount: Int = 2,
+    ) {
         setIntField(env, "shadowFbo", 31)
         setIntField(env, "shadowDepthTex", 32)
-        setIntField(env, "shadowSize", 1024)
+        setIntField(env, "shadowSize", tileSize)
+        setIntField(env, "shadowAtlasWidth", tileSize * cascadeCount)
+        setIntField(env, "shadowCascadeCount", cascadeCount)
         setBooleanField(env, "shadowActiveThisFrame", true)
     }
 
     private fun assertShadowTargetReleased(env: GlesEnvironmentPasses) {
         assertEquals(0, getIntField(env, "shadowFbo"))
         assertEquals(0, getIntField(env, "shadowDepthTex"))
+        assertEquals(0, getIntField(env, "shadowAtlasWidth"))
+        assertEquals(0, getIntField(env, "shadowCascadeCount"))
         assertEquals(0, env.shadowMapTexId)
         assertEquals(0, env.shadowMapSize)
         assertFalse(env.shadowActiveThisFrame)
@@ -1133,7 +1142,7 @@ class PassTargetTeardownAndShadowCapTest {
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val fetcher = TextureFetcher(stubHttp, scope, { null })
-        val cache = GlesTextureCache(fetcher = fetcher, isEs3 = true)
+        val cache = GlesTextureCache(fetcher = fetcher, isEs3 = true, maxTextureSize = 4096)
         try {
             block(GlesEnvironmentPasses(cache, isEs3 = true))
         } finally {

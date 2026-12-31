@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
+import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
@@ -15,6 +16,7 @@ import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.ViewportHoverTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -101,6 +103,7 @@ class SharedViewportPickCoordinatorClickActionIgnoreTest {
     private fun sceneWithFrontAndRear(
         frontClickAction: Int,
         frontLocalId: Long = IGNORE_FRONT_LOCAL_ID,
+        rearUpdateFlags: Long = 0L,
     ): SceneStore = SceneStore().apply {
         putForTest(
             SimObject(
@@ -122,6 +125,7 @@ class SharedViewportPickCoordinatorClickActionIgnoreTest {
                 scale = Vec3(2f, 0.5f, 2f),
                 params = PrimParams(),
                 clickAction = ClickAction.TOUCH,
+                updateFlags = rearUpdateFlags,
             ),
         )
     }
@@ -355,6 +359,142 @@ class SharedViewportPickCoordinatorClickActionIgnoreTest {
             assertTrue(disabledCoord.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
             assertEquals(DISABLED_FRONT_LOCAL_ID, disabledTapHits.single().obj.localId)
             assertEquals(DISABLED_FRONT_LOCAL_ID, disabledCoord.pickCenter(1000, 1000, 1f)?.obj?.localId)
+        } finally {
+            disabledPool.shutdown()
+        }
+    }
+
+    @Test
+    fun pickAtScreenSkipsIgnorePrimsOnlyWhenRequestedAndDisabledStillBlocks() {
+        val directScene = sceneWithFrontAndRear(ClickAction.IGNORE)
+        val (directCoord, directPool) = buildCoordinator(scene = directScene)
+        try {
+            // Default four-argument pickAtScreen still hits front ClickAction.IGNORE prim.
+            val defaultHit = directCoord.pickAtScreen(500f, 500f, 1000, 1000)
+            assertNotNull(defaultHit)
+            assertEquals(IGNORE_FRONT_LOCAL_ID, defaultHit!!.obj.localId)
+
+            // Opt-in ignoreClickActionIgnore = true skips the front ClickAction.IGNORE prim.
+            val filteredHit = directCoord.pickAtScreen(500f, 500f, 1000, 1000, ignoreClickActionIgnore = true)
+            assertNotNull(filteredHit)
+            assertEquals(REAR_VENDOR_LOCAL_ID, filteredHit!!.obj.localId)
+        } finally {
+            directPool.shutdown()
+        }
+
+        // Front ClickAction.DISABLED prim continues to block even when ignoreClickActionIgnore = true.
+        val disabledScene = sceneWithFrontAndRear(ClickAction.DISABLED, frontLocalId = DISABLED_FRONT_LOCAL_ID)
+        val (disabledCoord, disabledPool) = buildCoordinator(scene = disabledScene)
+        try {
+            val disabledHit = disabledCoord.pickAtScreen(500f, 500f, 1000, 1000, ignoreClickActionIgnore = true)
+            assertNotNull(disabledHit)
+            assertEquals(DISABLED_FRONT_LOCAL_ID, disabledHit!!.obj.localId)
+        } finally {
+            disabledPool.shutdown()
+        }
+    }
+
+    @Test
+    fun touchGrabPassesThroughIgnorePrimForHoldDragAndReleaseAndBlocksOnDisabled() {
+        data class TouchEvent(
+            val phase: String,
+            val localId: Long,
+            val faceIndex: Int,
+            val uv: Vec3,
+            val st: Vec3,
+        )
+
+        val ignoreScene = sceneWithFrontAndRear(
+            frontClickAction = ClickAction.IGNORE,
+            rearUpdateFlags = BeaconClassifier.FLAG_HANDLE_TOUCH,
+        )
+        val (viewportPicker, pool) = buildCoordinator(scene = ignoreScene)
+        try {
+            var nowMs = 1_000L
+            val events = mutableListOf<TouchEvent>()
+            val touchGrab = SharedInWorldTouchGrabCoordinator(
+                viewportPicker = viewportPicker,
+                isDestroyed = { false },
+                isDiagnosticPickMode = { false },
+                sceneObjectProvider = ignoreScene::get,
+                performHaptic = { _, _ -> },
+                beginTouchObject = { localId, faceIndex, _, uv, st, _, _ ->
+                    events += TouchEvent("begin", localId, faceIndex, uv, st)
+                    true
+                },
+                updateTouchObject = { localId, faceIndex, _, uv, st, _, _ ->
+                    events += TouchEvent("update", localId, faceIndex, uv, st)
+                    true
+                },
+                endTouchObject = { localId, faceIndex, _, uv, st, _, _ ->
+                    events += TouchEvent("end", localId, faceIndex, uv, st)
+                },
+                nowMsProvider = { nowMs },
+                updateMinIntervalMs = 50L,
+            )
+
+            // Hold passes through front ClickAction.IGNORE prim and grabs rear scripted prim.
+            assertTrue(touchGrab.onWorldGrabHold(1000, 1000, 500f, 500f))
+            assertTrue(touchGrab.hasActiveGrab)
+            assertEquals(1, events.size)
+            assertEquals("begin", events[0].phase)
+            assertEquals(REAR_VENDOR_LOCAL_ID, events[0].localId)
+            assertNotEquals(SharedInWorldTouchGrabCoordinator.TOUCH_INVALID_FACE, events[0].faceIndex)
+            assertNotEquals(SharedInWorldTouchGrabCoordinator.TOUCH_INVALID_TEXCOORD, events[0].uv)
+            assertNotEquals(SharedInWorldTouchGrabCoordinator.TOUCH_INVALID_TEXCOORD, events[0].st)
+
+            // Drag repick passes through front ClickAction.IGNORE prim and updates UV/ST.
+            nowMs = 1_060L
+            touchGrab.onWorldGrabMove(1000, 1000, 530f, 500f)
+            assertEquals(2, events.size)
+            assertEquals("update", events[1].phase)
+            assertEquals(REAR_VENDOR_LOCAL_ID, events[1].localId)
+            assertNotEquals(SharedInWorldTouchGrabCoordinator.TOUCH_INVALID_FACE, events[1].faceIndex)
+            assertNotEquals(SharedInWorldTouchGrabCoordinator.TOUCH_INVALID_TEXCOORD, events[1].uv)
+            assertNotEquals(SharedInWorldTouchGrabCoordinator.TOUCH_INVALID_TEXCOORD, events[1].st)
+            assertNotEquals(events[0].uv, events[1].uv)
+            assertNotEquals(events[0].st, events[1].st)
+
+            // Release repick passes through front ClickAction.IGNORE prim with valid UV/ST.
+            touchGrab.onWorldGrabUp(1000, 1000, 550f, 510f)
+            assertFalse(touchGrab.hasActiveGrab)
+            assertEquals(3, events.size)
+            assertEquals("end", events[2].phase)
+            assertEquals(REAR_VENDOR_LOCAL_ID, events[2].localId)
+            assertNotEquals(SharedInWorldTouchGrabCoordinator.TOUCH_INVALID_FACE, events[2].faceIndex)
+            assertNotEquals(SharedInWorldTouchGrabCoordinator.TOUCH_INVALID_TEXCOORD, events[2].uv)
+            assertNotEquals(SharedInWorldTouchGrabCoordinator.TOUCH_INVALID_TEXCOORD, events[2].st)
+            assertNotEquals(events[1].uv, events[2].uv)
+            assertNotEquals(events[1].st, events[2].st)
+        } finally {
+            pool.shutdown()
+        }
+
+        // Front ClickAction.DISABLED prim must still block touch grab start behind it.
+        val disabledScene = sceneWithFrontAndRear(
+            frontClickAction = ClickAction.DISABLED,
+            frontLocalId = DISABLED_FRONT_LOCAL_ID,
+            rearUpdateFlags = BeaconClassifier.FLAG_HANDLE_TOUCH,
+        )
+        val (disabledPicker, disabledPool) = buildCoordinator(scene = disabledScene)
+        try {
+            val begunIds = mutableListOf<Long>()
+            val touchGrab = SharedInWorldTouchGrabCoordinator(
+                viewportPicker = disabledPicker,
+                isDestroyed = { false },
+                isDiagnosticPickMode = { false },
+                sceneObjectProvider = disabledScene::get,
+                performHaptic = { _, _ -> },
+                beginTouchObject = { localId, _, _, _, _, _, _ ->
+                    begunIds += localId
+                    true
+                },
+                updateTouchObject = { _, _, _, _, _, _, _ -> true },
+                endTouchObject = { _, _, _, _, _, _, _ -> },
+            )
+            assertFalse(touchGrab.onWorldGrabHold(1000, 1000, 500f, 500f))
+            assertFalse(touchGrab.hasActiveGrab)
+            assertTrue(begunIds.isEmpty())
         } finally {
             disabledPool.shutdown()
         }

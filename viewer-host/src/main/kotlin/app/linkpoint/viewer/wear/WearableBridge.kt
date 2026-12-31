@@ -254,7 +254,7 @@ object WearPresencePublisher {
         SessionPresenceStore.readEffective(ctx)
     }
     var languageTagProvider: (Context) -> String = { ctx ->
-        AppLocaleController.readStoredTag(ctx)
+        runCatching { AppLocaleController.readActiveTag(ctx) }.getOrDefault("")
     }
     var uiSoundsEnabledProvider: (Context) -> Boolean = ::readStoredUiSoundsEnabled
     var hapticFeedbackEnabledProvider: (Context) -> Boolean = ::readStoredHapticFeedbackEnabled
@@ -556,7 +556,9 @@ object WearPresencePublisher {
         nodeProbe = PlayServicesWearableNodeProbe
         powerPolicy = DefaultWearablePowerPolicy
         latestSnapshotProvider = { ctx -> SessionPresenceStore.readEffective(ctx) }
-        languageTagProvider = { ctx -> AppLocaleController.readStoredTag(ctx) }
+        languageTagProvider = { ctx ->
+            runCatching { AppLocaleController.readActiveTag(ctx) }.getOrDefault("")
+        }
         uiSoundsEnabledProvider = ::readStoredUiSoundsEnabled
         hapticFeedbackEnabledProvider = ::readStoredHapticFeedbackEnabled
         paletteKeyProvider = ::readStoredPaletteKey
