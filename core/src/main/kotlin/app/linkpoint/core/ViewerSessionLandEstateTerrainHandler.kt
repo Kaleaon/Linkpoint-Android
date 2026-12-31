@@ -70,7 +70,7 @@ internal fun ViewerSession.returnLandStatTaskImpl(
                     taskIds = listOf(taskId),
                 ),
             )
-            system("Requested return of estate object $taskId")
+            system(SystemChatReason.RequestedEstateObjectReturnById(taskId))
             true
         }
 
@@ -85,7 +85,7 @@ internal fun ViewerSession.returnLandStatTaskImpl(
                     groupId = _activeGroupId.value ?: Messages.NULL_UUID,
                 ),
             )
-            system("Requested return of estate object #$taskLocalId")
+            system(SystemChatReason.RequestedEstateObjectReturnByLocalId(taskLocalId))
             true
         }
 
@@ -103,7 +103,7 @@ internal fun ViewerSession.clearLandStatState() {
 internal fun ViewerSession.sendEstateOwnerMessageImpl(method: String, params: List<String> = emptyList()) {
     requireConnected()
     circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, method, params))
-    system("Sent estate command: $method")
+    system(SystemChatReason.SentEstateCommand(method))
 }
 
 /**
@@ -134,7 +134,7 @@ internal fun ViewerSession.freezeParcelUserImpl(targetId: UUID, unfreeze: Boolea
     if (!canModerateParcelAvatars()) return false
     requireConnected()
     circuit!!.send(Messages.freezeUser(agentId, sessionId, targetId, unfreeze = unfreeze))
-    system(if (unfreeze) "Sent parcel unfreeze for $targetId" else "Sent parcel freeze for $targetId")
+    system(SystemChatReason.SentParcelFreezeAction(targetId, unfreeze = unfreeze))
     true
 }
 
@@ -148,7 +148,7 @@ internal fun ViewerSession.ejectParcelUserImpl(targetId: UUID, banFromParcel: Bo
     if (!canModerateParcelAvatars()) return false
     requireConnected()
     circuit!!.send(Messages.ejectUser(agentId, sessionId, targetId, banFromParcel = banFromParcel))
-    system(if (banFromParcel) "Sent parcel eject and ban for $targetId" else "Sent parcel eject for $targetId")
+    system(SystemChatReason.SentParcelEjectAction(targetId, banFromParcel = banFromParcel))
     true
 }
 

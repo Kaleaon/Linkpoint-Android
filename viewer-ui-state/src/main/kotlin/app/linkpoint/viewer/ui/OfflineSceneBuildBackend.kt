@@ -50,6 +50,39 @@ import java.util.UUID
 import kotlin.random.Random
 
 /**
+ * Typed offline Build Studio error reasons emitted by [OfflineSceneBuildBackend] so UI hosts can
+ * map every rejection and notice to localized Android string/plural resources while keeping
+ * `:viewer-ui-state` pure-JVM.
+ */
+sealed interface OfflineBuildError {
+    data object SimulatorOnly : OfflineBuildError
+    data object GroupDeedUnsupported : OfflineBuildError
+    data object ScriptExecutionUnsupported : OfflineBuildError
+    data object LockedObject : OfflineBuildError
+    data object LocalTextureBaseMaterial : OfflineBuildError
+
+    data class MaxPrimsExceeded(
+        val primCount: Int,
+        val maxPrims: Int = PrimforgeProjectCodec.MAX_PRIMS,
+    ) : OfflineBuildError
+
+    data class LinksetTooManyPrims(
+        val primCount: Int,
+        val maxPrims: Int = LinksetRules.MAX_LINKSET_PRIMS,
+    ) : OfflineBuildError
+
+    data class LinksetSpanExceeded(
+        val spanMeters: Float?,
+        val maxDistanceMeters: Int = LinksetRules.MAX_LINK_DISTANCE_METERS.toInt(),
+    ) : OfflineBuildError
+
+    data class NotecardBodyTooLarge(
+        val byteCount: Int,
+        val maxBytes: Int = NotecardParser.MAX_NOTECARD_BODY_BYTES,
+    ) : OfflineBuildError
+}
+
+/**
  * Pure-JVM offline [BuildMutationBackend] backed by [OfflineBuildStudioState] and [SceneStore].
  *
  * Intentionally carries zero `ViewerSession` or network imports so that offline Build Studio
@@ -58,6 +91,7 @@ import kotlin.random.Random
  */
 class OfflineSceneBuildBackend(
     private val state: OfflineBuildStudioState,
+    private val formatError: (OfflineBuildError) -> String = ::formatDefaultError,
 ) : BuildMutationBackend {
 
     override val scene: SceneStore
@@ -79,7 +113,8 @@ class OfflineSceneBuildBackend(
 
     override val activeGroupId: UUID? = null
 
-    override val disconnectedMessage: String = OFFLINE_SIMULATOR_ONLY_MESSAGE
+    override val disconnectedMessage: String
+        get() = formatError(OfflineBuildError.SimulatorOnly)
 
     override fun inspectInfoFor(localId: Long): ObjectInspectInfo? = state.inspectInfoFor(localId)
 
@@ -94,7 +129,7 @@ class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (!state.isPrimLocked(localId)) return false
-        onError(OFFLINE_LOCKED_OBJECT_MESSAGE)
+        onError(formatError(OfflineBuildError.LockedObject))
         return true
     }
 
@@ -103,7 +138,7 @@ class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (localIds.none { state.isPrimLocked(it) }) return false
-        onError(OFFLINE_LOCKED_OBJECT_MESSAGE)
+        onError(formatError(OfflineBuildError.LockedObject))
         return true
     }
 
@@ -194,7 +229,7 @@ class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.size + 1 > PrimforgeProjectCodec.MAX_PRIMS) {
-            onError(maxPrimsExceededMessage(1))
+            onError(formatError(OfflineBuildError.MaxPrimsExceeded(primCount = 1)))
             return false
         }
         val newId = state.allocateLocalId()
@@ -270,7 +305,7 @@ class OfflineSceneBuildBackend(
         }
         if (orderedSources.isEmpty()) return false
         if (scene.size + orderedSources.size > PrimforgeProjectCodec.MAX_PRIMS) {
-            onError(maxPrimsExceededMessage(orderedSources.size))
+            onError(formatError(OfflineBuildError.MaxPrimsExceeded(primCount = orderedSources.size)))
             return false
         }
 
@@ -423,9 +458,7 @@ class OfflineSceneBuildBackend(
         if (memberIds.size < 2) return false
         if (rejectIfAnyLocked(memberIds, onError)) return false
         if (memberIds.size > LinksetRules.MAX_LINKSET_PRIMS) {
-            onError(
-                "Cannot link ${memberIds.size} prims: Second Life linksets cannot exceed ${LinksetRules.MAX_LINKSET_PRIMS} prims.",
-            )
+            onError(formatError(OfflineBuildError.LinksetTooManyPrims(primCount = memberIds.size)))
             return false
         }
         val worldById = LinkedHashMap<Long, Pair<Vec3, Quat>>(memberIds.size)
@@ -436,13 +469,12 @@ class OfflineSceneBuildBackend(
         val rootWorld = worldById[rootId] ?: return false
         val maxDistance = LinksetRules.maxLinkDistanceMeters(worldById.values.map { it.first })
         if (!maxDistance.isFinite() || maxDistance > LinksetRules.MAX_LINK_DISTANCE_METERS) {
-            val spanLabel = if (maxDistance.isFinite()) {
-                LocaleFormatters.formatMeters(maxDistance)
-            } else {
-                "non-finite distance"
-            }
             onError(
-                "Cannot link prims: linkset span ($spanLabel) exceeds the ${LinksetRules.MAX_LINK_DISTANCE_METERS.toInt()} m Second Life limit.",
+                formatError(
+                    OfflineBuildError.LinksetSpanExceeded(
+                        spanMeters = maxDistance.takeIf { it.isFinite() },
+                    ),
+                ),
             )
             return false
         }
@@ -739,7 +771,7 @@ class OfflineSceneBuildBackend(
         )
         val unlockedUpdates = result.updates.filterNot { state.isPrimLocked(it.localId) }
         if (unlockedUpdates.size < result.updates.size && unlockedUpdates.isEmpty()) {
-            onError(OFFLINE_LOCKED_OBJECT_MESSAGE)
+            onError(formatError(OfflineBuildError.LockedObject))
             return result.copy(updates = emptyList())
         }
         if (unlockedUpdates.isNotEmpty()) {
@@ -796,7 +828,7 @@ class OfflineSceneBuildBackend(
         val obj = scene.get(localId) ?: return false
         if (rejectIfLocked(localId, onError)) return false
         if (LocalTextureRegistry.isLocalTextureId(materialId)) {
-            onError(OFFLINE_LOCAL_TEXTURE_BASE_MATERIAL_MESSAGE)
+            onError(formatError(OfflineBuildError.LocalTextureBaseMaterial))
             return false
         }
         val validFaces = faceIndices.filter { it >= 0 }.distinct()
@@ -854,7 +886,7 @@ class OfflineSceneBuildBackend(
         val obj = scene.get(localId)
             ?: return Result.failure(IllegalArgumentException("Object #$localId not found"))
         if (rejectIfLocked(localId, onError)) {
-            return Result.failure(IllegalStateException(OFFLINE_LOCKED_OBJECT_MESSAGE))
+            return Result.failure(IllegalStateException(formatError(OfflineBuildError.LockedObject)))
         }
         val validFaces = faceIndices.filter { it >= 0 }.distinct()
         if (validFaces.isEmpty()) {
@@ -1109,7 +1141,7 @@ class OfflineSceneBuildBackend(
         groupId: UUID,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE)
+        onError(formatError(OfflineBuildError.GroupDeedUnsupported))
         return false
     }
 
@@ -1118,7 +1150,7 @@ class OfflineSceneBuildBackend(
         groupId: UUID,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE)
+        onError(formatError(OfflineBuildError.GroupDeedUnsupported))
         return false
     }
 
@@ -1126,7 +1158,7 @@ class OfflineSceneBuildBackend(
         localId: Long,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        onError(formatError(OfflineBuildError.SimulatorOnly))
         return false
     }
 
@@ -1262,9 +1294,7 @@ class OfflineSceneBuildBackend(
         if (rejectIfLocked(localId, onError)) return false
         val byteCount = NotecardParser.utf8ByteCount(body)
         if (byteCount > NotecardParser.MAX_NOTECARD_BODY_BYTES) {
-            onError(
-                "Notecard body is $byteCount bytes, exceeding the ${NotecardParser.MAX_NOTECARD_BODY_BYTES}-byte limit.",
-            )
+            onError(formatError(OfflineBuildError.NotecardBodyTooLarge(byteCount = byteCount)))
             return false
         }
         val existing = state.taskInventoryFor(localId)
@@ -1321,7 +1351,7 @@ class OfflineSceneBuildBackend(
         running: Boolean,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE)
+        onError(formatError(OfflineBuildError.ScriptExecutionUnsupported))
         return false
     }
 
@@ -1330,7 +1360,7 @@ class OfflineSceneBuildBackend(
         itemId: UUID,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE)
+        onError(formatError(OfflineBuildError.ScriptExecutionUnsupported))
         return false
     }
 
@@ -1339,7 +1369,7 @@ class OfflineSceneBuildBackend(
         item: InventoryItem,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        onError(formatError(OfflineBuildError.SimulatorOnly))
         return false
     }
 
@@ -1350,7 +1380,7 @@ class OfflineSceneBuildBackend(
         desiredNextOwnerMask: Long,
         onError: (String) -> Unit,
     ): Boolean {
-        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        onError(formatError(OfflineBuildError.SimulatorOnly))
         return false
     }
 
@@ -1364,7 +1394,7 @@ class OfflineSceneBuildBackend(
         onProgress: (BulkContentPermissionsProgress) -> Unit,
         onError: (String) -> Unit,
     ): BulkContentPermissionsResult? {
-        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        onError(formatError(OfflineBuildError.SimulatorOnly))
         return null
     }
 
@@ -1382,7 +1412,34 @@ class OfflineSceneBuildBackend(
         const val DEFAULT_OFFLINE_LSL_SOURCE: String =
             "// New LSL Script\ndefault\n{\n    state_entry()\n    {\n        llSay(0, \"Hello, Avatar!\");\n    }\n}\n"
 
-        fun maxPrimsExceededMessage(primCount: Int): String = "Duplicating $primCount prim(s) would exceed the ${PrimforgeProjectCodec.MAX_PRIMS}-prim offline scene limit."
+        fun formatDefaultError(error: OfflineBuildError): String = when (error) {
+            OfflineBuildError.SimulatorOnly -> OFFLINE_SIMULATOR_ONLY_MESSAGE
+
+            OfflineBuildError.GroupDeedUnsupported -> OFFLINE_GROUP_DEED_UNSUPPORTED_MESSAGE
+
+            OfflineBuildError.ScriptExecutionUnsupported -> OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE
+
+            OfflineBuildError.LockedObject -> OFFLINE_LOCKED_OBJECT_MESSAGE
+
+            OfflineBuildError.LocalTextureBaseMaterial -> OFFLINE_LOCAL_TEXTURE_BASE_MATERIAL_MESSAGE
+
+            is OfflineBuildError.MaxPrimsExceeded ->
+                "Duplicating ${error.primCount} prim(s) would exceed the ${error.maxPrims}-prim offline scene limit."
+
+            is OfflineBuildError.LinksetTooManyPrims ->
+                "Cannot link ${error.primCount} prims: Second Life linksets cannot exceed ${error.maxPrims} prims."
+
+            is OfflineBuildError.LinksetSpanExceeded -> {
+                val spanLabel = error.spanMeters?.takeIf { it.isFinite() }?.let { LocaleFormatters.formatMeters(it) }
+                    ?: "non-finite distance"
+                "Cannot link prims: linkset span ($spanLabel) exceeds the ${error.maxDistanceMeters} m Second Life limit."
+            }
+
+            is OfflineBuildError.NotecardBodyTooLarge ->
+                "Notecard body is ${error.byteCount} bytes, exceeding the ${error.maxBytes}-byte limit."
+        }
+
+        fun maxPrimsExceededMessage(primCount: Int): String = formatDefaultError(OfflineBuildError.MaxPrimsExceeded(primCount = primCount))
 
         fun GltfMaterial.toMaterialOverride(): MaterialOverride {
             val overrideTextures = WIRE_OVERRIDE_TEXTURE_SLOTS.map { slot ->

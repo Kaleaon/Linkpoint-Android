@@ -187,7 +187,7 @@ class AdaptiveSplitCockpitTest {
         assertEquals(ScreenSubViewRegistry.SCREEN_OUTFITS, resolveSplitCockpitSubViewKey(SplitCockpitPane.OUTFITS))
         assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, resolveSplitCockpitSubViewKey(SplitCockpitPane.OBJECTS))
         assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, resolveSplitCockpitSubViewKey(SplitCockpitPane.PARCEL))
-        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.SOUND))
+        assertEquals(ScreenSubViewRegistry.SCREEN_SOUND, resolveSplitCockpitSubViewKey(SplitCockpitPane.SOUND))
     }
 
     @Test

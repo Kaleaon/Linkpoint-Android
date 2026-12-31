@@ -1366,20 +1366,23 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
     )
 
     if (needsCofSync && !cofSyncOk) {
-        val msg = "Failed to sync Current Outfit Folder for \"$folderName\"."
-        system(msg)
+        val cofReason = SystemChatReason.CofSyncFailedForFolder(folderName)
+        val msg = cofReason.toDiagnosticEnglish()
+        system(cofReason)
         return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
     }
 
-    val itemWord = if (removedCount == 1) "item" else "items"
-    val detail =
-        if (skippedRlvaCount > 0) {
-            "Removed $removedCount $itemWord from \"$folderName\" ($skippedRlvaCount locked by RLVa)"
-        } else {
-            "Removed $removedCount $itemWord from \"$folderName\""
-        }
-    system(detail)
-    return OutfitActionResult.Success(itemCount = removedCount, detail = detail)
+    val removeReason = SystemChatReason.RemovedItemsFromOutfitFolder(
+        removedCount = removedCount,
+        folderName = folderName,
+        skippedRlvaCount = skippedRlvaCount,
+    )
+    system(removeReason)
+    return OutfitActionResult.Success(
+        itemCount = removedCount,
+        detail = removeReason.toDiagnosticEnglish(),
+        systemReason = removeReason,
+    )
 }
 
 /**

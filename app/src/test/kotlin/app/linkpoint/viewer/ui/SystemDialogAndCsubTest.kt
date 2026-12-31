@@ -1103,6 +1103,9 @@ class SystemDialogAndCsubTest {
         val gridSearchScreen = sourceCache.getValue("app/linkpoint/viewer/ui/GridSearchScreen.kt")
         assertFalse("GridSearchScreen must not render duplicate local GridSearchTab chips", gridSearchScreen.contains("grid_search_tab_"))
 
+        val soundScreen = sourceCache.getValue("app/linkpoint/viewer/ui/SoundScreen.kt")
+        assertFalse("SoundScreen must not render duplicate inline SoundScreenTabStrip", soundScreen.contains("SoundScreenTabStrip("))
+
         // Verify Root hosts the live Inventory Inbox badge and gates shell bar on hasLiveShellConsumer (excluding WORLD/BUILD)
         val root = readAppSource("app/linkpoint/viewer/ui/RootHeaderActions.kt")
         assertTrue("Root must wire live inbox unread badge tag", root.contains("inventory_tab_inbox_badge"))

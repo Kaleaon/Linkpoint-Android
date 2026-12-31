@@ -186,7 +186,17 @@ class WorldRenderer(
         resolution: VideoResolution,
         metadata: SnapshotMetadata?,
         audioMode: VideoAudioMode,
-    ): Boolean = startVideoRecordingImpl(resolution, metadata, audioMode)
+        captureMode: app.linkpoint.core.scene.VideoCaptureMode,
+        timelapseConfig: app.linkpoint.core.scene.TimelapseConfig?,
+        onTimelapseFrameEncoded: ((Int) -> Unit)?,
+    ): Boolean = startVideoRecordingImpl(
+        resolution = resolution,
+        metadata = metadata,
+        audioMode = audioMode,
+        captureMode = captureMode,
+        timelapseConfig = timelapseConfig,
+        onTimelapseFrameEncoded = onTimelapseFrameEncoded,
+    )
 
     override fun stopVideoRecording(reason: VideoStopReason) {
         videoRecorder?.stop(reason)

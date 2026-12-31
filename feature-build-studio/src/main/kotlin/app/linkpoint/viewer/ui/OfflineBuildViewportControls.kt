@@ -28,6 +28,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -128,20 +129,18 @@ fun OfflineBuildViewportControlBar(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedChip(
+        ThemedActionChip(
             label = stringResource(BuildStudioR.string.offline_build_studio_viewport_reset),
             icon = LinkpointIcons.Action.Refresh,
-            selected = false,
             onClick = onResetCamera,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .semantics { contentDescription = resetCd }
                 .testTag("offline_build_viewport_reset_camera"),
         )
-        ThemedChip(
+        ThemedActionChip(
             label = stringResource(BuildStudioR.string.offline_build_studio_viewport_focus),
             icon = LinkpointIcons.World.TargetCrosshair,
-            selected = false,
             enabled = hasSelection,
             onClick = onFocusSelection,
             modifier = Modifier
@@ -215,10 +214,9 @@ fun OfflineBuildViewportControlBar(
             )
         }
         if (onInspectInAr != null) {
-            ThemedChip(
+            ThemedActionChip(
                 label = stringResource(BuildStudioR.string.ar_inspector_launch_build_studio),
                 icon = LinkpointIcons.Media.Camera,
-                selected = false,
                 enabled = canInspectInAr,
                 onClick = onInspectInAr,
                 modifier = Modifier

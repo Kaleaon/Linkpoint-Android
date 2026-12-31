@@ -147,6 +147,70 @@ class BatchWearAttachmentBudgetTest {
     }
 
     @Test
+    fun `budgeter counts temporary attachments toward 38 cap and accounts for temporary Replace displacement`() {
+        val permanentIds = (1..36).map { UUID.randomUUID() }
+        val temp1 = OccupiedAttachmentEntry(
+            itemId = UUID.randomUUID(),
+            name = "Temp Prop 1",
+            localId = 501L,
+            isTemporary = true,
+        )
+        val temp2 = OccupiedAttachmentEntry(
+            itemId = UUID.randomUUID(),
+            name = "Temp Prop 2",
+            localId = 502L,
+            isTemporary = true,
+        )
+        val slots = AttachmentPoint.ALL.map { pt ->
+            val items = when {
+                pt.id == 6 -> listOf(temp1, temp2)
+                pt.id in 1..5 -> listOf(OccupiedAttachmentEntry(permanentIds[pt.id - 1], "Item #${pt.id}"))
+                pt.id in 7..37 -> listOf(OccupiedAttachmentEntry(permanentIds[pt.id - 2], "Item #${pt.id - 1}"))
+                else -> emptyList()
+            }
+            AttachmentSlotOccupancy(
+                pointId = pt.id,
+                pointName = AttachmentPoints.nameOf(pt.id),
+                isHud = pt.isHud,
+                region = AttachmentBodyRegion.forPointId(pt.id),
+                items = items,
+            )
+        }
+        val occupancy = AttachmentOccupancySnapshot(
+            totalWorn = 38,
+            slots = slots,
+            unknownPointItems = emptyList(),
+        )
+
+        data class Cand(val id: UUID, val pt: Int?)
+        val blockedAdd = Cand(UUID.randomUUID(), null)
+        val blockedResult = BatchAttachmentBudgeter.budget(
+            candidates = listOf(blockedAdd),
+            occupancy = occupancy,
+            canonicalIdOf = { it.id },
+            replacePointOf = { it.pt },
+        )
+        assertTrue(blockedResult.admitted.isEmpty())
+        assertEquals(listOf(blockedAdd), blockedResult.skipped)
+        assertTrue(blockedResult.limitExceeded)
+        assertEquals(38, blockedResult.projectedWornCount)
+
+        // Replacing point 6 displaces both temporary items (38 - 2 + 1 = 37), leaving room for 1 more item.
+        val replaceTemp = Cand(UUID.randomUUID(), 6)
+        val fitsAfterReplace = Cand(UUID.randomUUID(), null)
+        val overflowAfterReplace = Cand(UUID.randomUUID(), null)
+        val replaceResult = BatchAttachmentBudgeter.budget(
+            candidates = listOf(replaceTemp, fitsAfterReplace, overflowAfterReplace),
+            occupancy = occupancy,
+            canonicalIdOf = { it.id },
+            replacePointOf = { it.pt },
+        )
+        assertEquals(listOf(replaceTemp, fitsAfterReplace), replaceResult.admitted)
+        assertEquals(listOf(overflowAfterReplace), replaceResult.skipped)
+        assertEquals(38, replaceResult.projectedWornCount)
+    }
+
+    @Test
     fun `full outfit additive wear enforces 38 cap with partial-fit truncation, single notice, and aligned COF links`(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
