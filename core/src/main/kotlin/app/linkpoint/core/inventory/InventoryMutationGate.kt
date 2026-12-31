@@ -15,6 +15,8 @@ interface InventoryMutationGate {
 
     fun requireRenameFolderAllowed(folderId: String) {}
 
+    fun requireUpdateCategoryThumbnailAllowed(folderId: String) {}
+
     fun requireMoveFolderAllowed(folderId: String, targetFolderId: String) {}
 
     fun requireCreateFolderAllowed(parentId: String) {}
@@ -22,6 +24,8 @@ interface InventoryMutationGate {
     fun requireDestinationAllowed(targetFolderId: String) {}
 
     fun requireRenameItemAllowed(itemId: String, currentFolderId: String) {}
+
+    fun requireUpdateItemThumbnailAllowed(itemId: String) {}
 
     fun requireUpdateItemPropertiesAllowed(
         updatedItem: InventoryItem,
