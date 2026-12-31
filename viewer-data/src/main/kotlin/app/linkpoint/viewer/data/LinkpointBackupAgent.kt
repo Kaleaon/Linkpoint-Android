@@ -18,12 +18,13 @@ import java.io.IOException
  *
  * Security invariant: `linkpoint.xml` is never backed up directly because [SecretStore] stores
  * Android Keystore-encrypted blobs in that file. Instead, [onFullBackup] exports only keys
- * allowlisted by [PrefsKeyRegistry] via [SettingsBackupCodec.encode] into a temporary staged JSON
- * file ([STAGED_BACKUP_FILE_NAME]) under private storage and deletes it immediately after backup.
+ * allowlisted by [PrefsKeyRegistry] via [SettingsBackupCodec.encode] (canonical Settings Backup v2
+ * JSON) into a temporary staged JSON file ([STAGED_BACKUP_FILE_NAME]) under private storage and
+ * deletes it immediately after backup.
  *
- * [onRestoreFinished] fail-closed validates the restored JSON via [SettingsBackupCodec.decode],
- * hydrates [Prefs] across allowlisted categories while preserving `locale_prefs.xml`, and deletes
- * the staged file even when decoding fails.
+ * [onRestoreFinished] fail-closed validates the restored JSON (both v2 and legacy v1) via
+ * [SettingsBackupCodec.decode], hydrates [Prefs] across allowlisted categories while preserving
+ * `locale_prefs.xml`, and deletes the staged file even when decoding fails.
  */
 open class LinkpointBackupAgent : BackupAgent() {
 

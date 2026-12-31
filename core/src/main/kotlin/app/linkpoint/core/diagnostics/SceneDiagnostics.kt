@@ -670,6 +670,10 @@ data class AssetFetcherTelemetry(
     val httpFetchLastMs: Float = 0f,
     val httpBytesIn: Long = 0L,
     val httpInKbps: Float = 0f,
+    val rangeRequests: Long = 0L,
+    val partialCacheHits: Long = 0L,
+    val continuationFetches: Long = 0L,
+    val fullBodyFallbacks: Long = 0L,
 ) {
     /** Fraction of lookups resolved from in-memory cache in `[0f, 1f]`, or `null` when unmeasured. */
     val ramHitRate: Float?

@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -234,8 +235,7 @@ fun AoDanceDeckPane(
                         Text(transportLabel)
                     }
                     if (beatClock.source == BeatClockSource.MANUAL_TAP) {
-                        ThemedChip(
-                            selected = false,
+                        ThemedActionChip(
                             onClick = onClearManualTempo,
                             label = { Text(stringResource(FeatureWorldToolsR.string.world_ao_dance_auto_tempo)) },
                             modifier = Modifier

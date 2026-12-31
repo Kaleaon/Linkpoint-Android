@@ -41,9 +41,9 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -154,8 +154,7 @@ fun WorldCameraControlsSheetContent(
         horizontalSpacing = 6.dp,
     ) {
         for (preset in CameraSnapPreset.entries) {
-            ThemedChip(
-                selected = false,
+            ThemedActionChip(
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
@@ -172,8 +171,7 @@ fun WorldCameraControlsSheetContent(
             horizontalSpacing = 6.dp,
         ) {
             for (bookmark in savedCameraBookmarks) {
-                ThemedChip(
-                    selected = false,
+                ThemedActionChip(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         renderer.cameraRig.applyBookmark(bookmark)

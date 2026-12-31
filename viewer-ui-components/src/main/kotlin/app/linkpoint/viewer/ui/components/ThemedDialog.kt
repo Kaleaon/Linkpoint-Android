@@ -73,6 +73,7 @@ import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1334,6 +1335,7 @@ fun ThemedDialog(
             LocalInsideModalWindow provides true,
             LocalEmbeddedInPanelSpine provides false,
             LocalPanelSpineHeaderHeightReporter provides null,
+            LocalFrostedBackdropHost provides false,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 var panelHasFocus by remember { mutableStateOf(false) }
@@ -1472,6 +1474,7 @@ fun ThemedDialog(
                         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
                         frameContainerColor = frameContainerColor,
                         frameSurfaceBackground = frameContainerColor,
+                        allowFrostedBackdropInHost = true,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -1729,6 +1732,7 @@ fun ThemedDialog(
                             pack = pack,
                             glassEnabled = glassEnabled,
                             highContrast = resolvedLook.highContrast,
+                            inFrostedHost = false,
                         )
                         val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
                             ?: cs.surfaceContainerHigh

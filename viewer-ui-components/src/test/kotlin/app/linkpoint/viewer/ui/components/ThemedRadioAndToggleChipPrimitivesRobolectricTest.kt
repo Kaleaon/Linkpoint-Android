@@ -266,4 +266,90 @@ class ThemedRadioAndToggleChipPrimitivesRobolectricTest {
             val _ = composeRule.onNodeWithTag("single_select_chip_vendor_6").assertIsSelected()
         }
     }
+
+    @Test
+    fun actionChipAndHudActionChipExposeButtonRoleWithoutSelectionSemanticsInChipAndHairlinePacks() {
+        val packs = listOf(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)
+        var activePack by mutableStateOf(packs.first())
+        var composableClicks = 0
+        var stringClicks = 0
+        var hudClicks = 0
+        var hudLongClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.testTag("action_chip_container")) {
+                    ThemedActionChip(
+                        onClick = { composableClicks++ },
+                        label = { Text("Reset tempo") },
+                        stateDescription = "Manual tempo active",
+                        modifier = Modifier.testTag("action_chip_composable"),
+                    )
+                    ThemedActionChip(
+                        label = "Previous day",
+                        onClick = { stringClicks++ },
+                        modifier = Modifier.testTag("action_chip_string"),
+                    )
+                    ThemedHudActionChip(
+                        label = "Sit",
+                        onClick = { hudClicks++ },
+                        onLongClick = { hudLongClicks++ },
+                        onLongClickLabel = "Customize Sit",
+                        stateDescription = "Locked by RLVa",
+                        modifier = Modifier.testTag("hud_action_chip"),
+                    )
+                    ThemedHudActionChip(
+                        label = "Front",
+                        onClick = { hudClicks++ },
+                        modifier = Modifier.testTag("hud_action_chip_simple"),
+                    )
+                }
+            }
+        }
+
+        val actionTags = listOf(
+            "action_chip_composable",
+            "action_chip_string",
+            "hud_action_chip",
+            "hud_action_chip_simple",
+        )
+
+        for (pack in packs) {
+            composeRule.runOnUiThread {
+                activePack = pack
+            }
+            composeRule.waitForIdle()
+
+            for (tag in actionTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertHeightIsAtLeast(48.dp)
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                    .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+                    .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+            }
+
+            val _ = composeRule.onNodeWithTag("action_chip_composable")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Manual tempo active"))
+            val _ = composeRule.onNodeWithTag("hud_action_chip")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Locked by RLVa"))
+
+            val beforeComposable = composableClicks
+            val beforeString = stringClicks
+            val beforeHud = hudClicks
+
+            val _ = composeRule.onNodeWithTag("action_chip_composable").performClick()
+            val _ = composeRule.onNodeWithTag("action_chip_string").performClick()
+            val _ = composeRule.onNodeWithTag("hud_action_chip").performClick()
+            val _ = composeRule.onNodeWithTag("hud_action_chip_simple").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(beforeComposable + 1, composableClicks)
+            assertEquals(beforeString + 1, stringClicks)
+            assertEquals(beforeHud + 2, hudClicks)
+            assertEquals(0, hudLongClicks)
+        }
+    }
 }

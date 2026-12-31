@@ -162,7 +162,11 @@ internal fun MapInspectorQuickActionsSection(
                             },
                         )
                         onBookmarkPinToFavoritesChange(true)
-                        showBookmarkDialog = true
+                        val tree = host.session.placesInventorySnapshot.value.landmarkTree
+                        landmarkDialogs.createDescriptionInput = ""
+                        landmarkDialogs.createTargetFolderId =
+                            tree.rootFolderId ?: tree.destinationFolders.firstOrNull()?.folderId
+                        landmarkDialogs.showCreateDialog = true
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)

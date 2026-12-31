@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -78,6 +79,12 @@ private fun BuildStudioPbrCapabilityBanner(message: String) {
         tone = StatusBadgeTone.ERROR,
         icon = null,
         textStyle = MaterialTheme.typography.labelMedium,
+        bottomAction = {
+            CapabilityTechnicalDetailsDisclosure(
+                missingCapability = "ModifyMaterialParams",
+                testTagPrefix = "build_pbr_capability_details",
+            )
+        },
         modifier = Modifier.testTag("build_pbr_cap_unavailable"),
     )
 }
