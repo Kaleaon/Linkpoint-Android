@@ -279,4 +279,62 @@ class GroupNoticeComposerStoreTest {
         assertTrue(store.perGridBytesOnDisk().isEmpty())
         assertEquals(0L, store.sharedLegacyBytesOnDisk())
     }
+
+    @Test
+    fun scheduledNoticeLastErrorCodeRoundTripsAndLegacyJsonWithoutCodeDeserializesCleanly() {
+        val dir = tempFolder.newFolder("group_notice_failure_codes")
+        val store = GroupNoticeComposerStore(dir)
+
+        val failedNotice = ScheduledGroupNotice(
+            id = "sched-failed-code",
+            accountScope = accountScope,
+            groupId = groupA.toString(),
+            groupName = "Alpha Builders",
+            subject = "Failed With Code",
+            body = "Body",
+            scheduledAtMs = 10_000L,
+            status = ScheduledNoticeStatus.FAILED,
+            lastError = "Diagnostic text",
+            lastErrorCode = ScheduledNoticeFailureCode.ATTACHMENT_LIBRARY_ITEM,
+            createdAtMs = 1_000L,
+        )
+        val _ = store.scheduleNotice(failedNotice)
+
+        val reloaded = GroupNoticeComposerStore(dir).loadScheduledNotices(accountScope, groupA).single()
+        assertEquals(ScheduledNoticeFailureCode.ATTACHMENT_LIBRARY_ITEM, reloaded.lastErrorCode)
+        assertEquals("Diagnostic text", reloaded.lastError)
+
+        // Write a legacy composer.json payload lacking the lastErrorCode field entirely.
+        val legacyScope = "legacy-upgrade-scope"
+        val legacyDir = File(dir, AccountGridStorageHelper.fallbackAccountDirName(legacyScope))
+        assertTrue(legacyDir.mkdirs())
+        val legacyJson = """
+            {
+              "version": 1,
+              "drafts": {},
+              "templates": {},
+              "scheduledNotices": [
+                {
+                  "id": "legacy-failed-1",
+                  "accountScope": "$legacyScope",
+                  "groupId": "$groupB",
+                  "groupName": "Legacy Group",
+                  "subject": "Legacy Failed Notice",
+                  "body": "Body",
+                  "scheduledAtMs": 20000,
+                  "status": "FAILED",
+                  "lastError": "Raw English legacy error",
+                  "createdAtMs": 1000
+                }
+              ]
+            }
+        """.trimIndent()
+        File(legacyDir, "composer.json").writeText(legacyJson, Charsets.UTF_8)
+
+        val legacyLoaded = GroupNoticeComposerStore(dir).loadScheduledNotices(legacyScope, groupB).single()
+        assertEquals("legacy-failed-1", legacyLoaded.id)
+        assertEquals(ScheduledNoticeStatus.FAILED, legacyLoaded.status)
+        assertEquals("Raw English legacy error", legacyLoaded.lastError)
+        assertNull(legacyLoaded.lastErrorCode)
+    }
 }
