@@ -935,6 +935,21 @@ internal object GlesLitShaders {
             } else {
                 ", viewDir"
             }
+        val transmissionHelpers =
+            if (constrained) {
+                ""
+            } else {
+                "\n\n" +
+                    indentBlock(
+                        """
+            vec3 sampleRefractColorLinear(highp vec2 uv) {
+                vec3 raw = texture(uRefractColorTex, uv).rgb;
+                return (uToneMapEnabled > 0.5) ? srgbToLinear(raw) : max(raw, vec3(0.0));
+            }
+                        """,
+                        "            ",
+                    ).let { "            $it" }
+            }
         val pbrTransmissionBlock =
             if (constrained) {
                 ""
@@ -980,14 +995,14 @@ internal object GlesLitShaders {
                                     vec2(0.002),
                                     vec2(0.998)
                                 );
-                                vec3 refractedScene = texture(uRefractColorTex, refractUv).rgb;
+                                vec3 refractedScene = sampleRefractColorLinear(refractUv);
                                 if (roughness > 0.08) {
                                     float blurStep = roughness * roughness * 0.012;
                                     vec3 blurAccum = refractedScene * 0.4;
-                                    blurAccum += texture(uRefractColorTex, clamp(refractUv + vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb * 0.15;
-                                    blurAccum += texture(uRefractColorTex, clamp(refractUv - vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb * 0.15;
-                                    blurAccum += texture(uRefractColorTex, clamp(refractUv + vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb * 0.15;
-                                    blurAccum += texture(uRefractColorTex, clamp(refractUv - vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb * 0.15;
+                                    blurAccum += sampleRefractColorLinear(clamp(refractUv + vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))) * 0.15;
+                                    blurAccum += sampleRefractColorLinear(clamp(refractUv - vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))) * 0.15;
+                                    blurAccum += sampleRefractColorLinear(clamp(refractUv + vec2(0.0, blurStep), vec2(0.002), vec2(0.998))) * 0.15;
+                                    blurAccum += sampleRefractColorLinear(clamp(refractUv - vec2(0.0, blurStep), vec2(0.002), vec2(0.998))) * 0.15;
                                     refractedScene = blurAccum;
                                 }
                                 transmittedColor = refractedScene * transmissionTint;
@@ -1131,7 +1146,7 @@ internal object GlesLitShaders {
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
-            }$clearcoatSheenHelpers$subsurfaceHelpers$probeAndMirrorHelpers
+            }$clearcoatSheenHelpers$subsurfaceHelpers$probeAndMirrorHelpers$transmissionHelpers
 
             ${spotProjectorCommonHelpersSnippet("            ")}
 
