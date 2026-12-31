@@ -207,6 +207,8 @@ internal class WorldRendererDiagnosticsDelegate(
                         waterPlanarReflectionFramesSinceRedraw = 0
                     },
                     releaseWaterPlanarReflectionTarget = { waterPlanarReflectionPass.releaseTarget() },
+                    releaseGodRaysTarget = { godRaysPass.releaseTarget() },
+                    releaseWaterRipples = { environmentRenderer.releaseWaterRipples() },
                     hasActiveLocalProbe = activeLocalProbeTexture != null || activeLocalProbeSh != null || (!effectiveDynamicSkyIbl && ibl.installed),
                     restoreOutdoorReflections = { detachLocalProbeFromIbl() },
                     hasAllocatedLocalProbeTargets = localProbeCapturePass.hasAllocatedTargets,
@@ -302,6 +304,7 @@ internal class WorldRendererDiagnosticsDelegate(
             val nextTierPolicy = RenderTierPolicy.forTier(nextTier)
             environmentRenderer.updateDeviceTier(nextTier)
             environmentRenderer.releaseDisabledOptionalMaterials(nextTierPolicy)
+            godRaysPass.releaseDisabledOptionalMaterials(nextTierPolicy)
             if (!nextTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)) {
                 waterPrimRenderer.onWaterLitMaterialDetached()
             }

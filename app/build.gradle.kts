@@ -905,6 +905,7 @@ dependencies {
     implementation(project(":viewer-theme"))
     implementation(project(":viewer-ui-state"))
     implementation(project(":viewer-ui-components"))
+    implementation(project(":viewer-host-ui"))
     implementation(project(":feature-build-studio"))
     implementation(project(":feature-settings"))
     add("appFunctionsGeneratorClasspath", project(path = ":core", configuration = "mcpSchemaRuntimeElements"))
