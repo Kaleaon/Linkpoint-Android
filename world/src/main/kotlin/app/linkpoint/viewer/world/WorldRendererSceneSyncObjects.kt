@@ -113,11 +113,15 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val avatarQuality = resolveAvatarQualityPolicy(budget)
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
+            val skinDrawDist = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+                effectiveWorldDrawDistanceMeters = drawDist,
+                effectiveAvatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            )
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
                 deviceTier = deviceTier,
                 budgetTier = budget.tier,
                 batterySaverEnabled = effectiveBatterySaver,
-                drawDistanceMeters = drawDist,
+                drawDistanceMeters = skinDrawDist,
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
             )
@@ -1222,26 +1226,53 @@ private fun WorldRendererSceneSyncDelegate.drawnNeedsTextureRefresh(d: Drawn, up
     )
 }
 
+private fun WorldRenderer.buildPredictivePreloadPolicy(): PredictivePreloadPolicy {
+    val avatarQuality = resolveAvatarQualityPolicy()
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val jellyDolledIds = HashSet<Long>()
+    for (av in session.scene.avatars()) {
+        if (avatarRenderer.isJellyDolled(av.localId)) {
+            jellyDolledIds += av.localId
+        }
+    }
+    val friends = friendAvatarIds
+    return PredictivePreloadPolicy(
+        worldPbrEnabled = pbrMaterialsEnabled,
+        worldSecondaryMapsAllowed = tierPolicy.allowSecondaryMaterialMaps && currentBudget.allowSecondaryMaterialMaps,
+        avatarPbrEnabled = avatarQuality.avatarPbrEnabled,
+        avatarSecondaryMapsAllowed = avatarQuality.avatarSecondaryMapsAllowed,
+        avatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+        friendAvatarIds = if (friends.isEmpty()) emptySet() else HashSet(friends),
+        jellyDolledAvatarLocalIds = if (jellyDolledIds.isEmpty()) emptySet() else jellyDolledIds,
+    )
+}
+
 internal fun WorldRendererSceneSyncDelegate.schedulePredictiveTexturePreloadAsync(nowNanos: Long) = with(host) {
+    val allowed = currentBudget.predictivePreloadsAllowed
+    val enabled = predictiveTexturePreloadingEnabled
     predictivePreloadCoordinator.scheduleAsync(
         nowNanos = nowNanos,
-        allowed = currentBudget.predictivePreloadsAllowed,
-        enabled = predictiveTexturePreloadingEnabled,
+        allowed = allowed,
+        enabled = enabled,
         pose = lastCameraPose,
         aspect = aspect.toFloat(),
         fovDegrees = fovDegrees,
         drawDistanceMeters = effectiveDrawDistanceMeters(),
         batterySaver = effectiveBatterySaver,
         isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
+        policy = if (allowed && enabled) buildPredictivePreloadPolicy() else PredictivePreloadPolicy(),
     )
 }
 
 private fun WorldRendererSceneSyncDelegate.runPredictiveTexturePreload(nowNanos: Long) {
     with(host) {
+        val allowed = currentBudget.predictivePreloadsAllowed
+        val enabled = predictiveTexturePreloadingEnabled
         val _ = predictivePreloadCoordinator.run(
             nowNanos = nowNanos,
-            allowed = currentBudget.predictivePreloadsAllowed,
-            enabled = predictiveTexturePreloadingEnabled,
+            allowed = allowed,
+            enabled = enabled,
             pose = lastCameraPose,
             aspect = aspect.toFloat(),
             fovDegrees = fovDegrees,
@@ -1252,6 +1283,7 @@ private fun WorldRendererSceneSyncDelegate.runPredictiveTexturePreload(nowNanos:
             isResidentForColorSpace = { id, cs -> gpuTextures.peekResident(id, cs) != null },
             recordPrefetchUsageHint = gpuTextures::recordPrefetchHint,
             warmPreviewMipWithUsageHint = gpuTextures::warmPreviewMip,
+            policy = if (allowed && enabled) buildPredictivePreloadPolicy() else PredictivePreloadPolicy(),
         )
     }
 }

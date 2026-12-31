@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.PredictivePreloadPolicy
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.PredictiveTextureRequest
 import app.linkpoint.core.scene.PredictiveTextureUsage
@@ -903,8 +904,23 @@ class BackgroundFramePrepWorker(
         decodedMipsCount: () -> Long = { textureFetcher?.preloadedMipCount ?: 0L },
         upgradedMipsCount: () -> Long = { textureFetcher?.upgradedToFullCount ?: 0L },
         batterySaver: Boolean = false,
+        policy: PredictivePreloadPolicy = PredictivePreloadPolicy(),
     ): Boolean {
         if (closed || !preloadBusy.compareAndSet(false, true)) return false
+        val policySnapshot =
+            if (policy.friendAvatarIds.isEmpty() && policy.jellyDolledAvatarLocalIds.isEmpty()) {
+                policy
+            } else {
+                policy.copy(
+                    friendAvatarIds = if (policy.friendAvatarIds.isEmpty()) emptySet() else HashSet(policy.friendAvatarIds),
+                    jellyDolledAvatarLocalIds =
+                    if (policy.jellyDolledAvatarLocalIds.isEmpty()) {
+                        emptySet()
+                    } else {
+                        HashSet(policy.jellyDolledAvatarLocalIds)
+                    },
+                )
+            }
         val effectiveRequestMipWithHint: (PredictiveTextureRequest) -> Boolean =
             when {
                 requestMipWithHint != null -> requestMipWithHint
@@ -944,6 +960,7 @@ class BackgroundFramePrepWorker(
                             decodedMipsCount = decodedMipsCount,
                             upgradedMipsCount = upgradedMipsCount,
                             batterySaver = batterySaver,
+                            policy = policySnapshot,
                         )
                     if (closed) return@execute
                     if (sharedPool != null && textureFetcher != null) {

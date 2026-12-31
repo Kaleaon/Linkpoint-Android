@@ -61,12 +61,10 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
 
     var terrainGeometryBytes = computeTerrainGeometryBytes(terr)
     var terrainTextureBytes = terr?.estimatedGpuTextureBytes ?: 0L
-    val neighbors: HashMap<Long, TerrainRenderer>? = neighborTerrains
-    if (neighbors != null && neighbors.isNotEmpty()) {
-        for (neighbor in neighbors.values) {
-            terrainGeometryBytes += computeTerrainGeometryBytes(neighbor)
-            terrainTextureBytes += neighbor.estimatedGpuTextureBytes
-        }
+    val coordinator: MultiRegionTerrainCoordinator<TerrainRenderer>? = terrainCoordinator
+    coordinator?.forEachNeighbor { neighbor ->
+        terrainGeometryBytes += computeTerrainGeometryBytes(neighbor)
+        terrainTextureBytes += neighbor.estimatedGpuTextureBytes
     }
     val weather: WeatherRenderer? = weatherRenderer
     val particles: ArrayList<FilamentParticleBatchSlot>? = particleBatches

@@ -547,6 +547,20 @@ object WorldRenderOptimization {
         drawDistanceScale: Float,
     ): Float = resolveEffectiveDrawDistanceMetersImpl(userDrawDistanceMeters = userDrawDistanceMeters, drawDistanceScale = drawDistanceScale)
 
+    /**
+     * Resolve the far plane for frustum culling, avatar skinning ceilings, and projected world
+     * labels so remote avatars beyond a governor-reduced world draw distance are not clipped.
+     */
+    fun resolveFrustumFarDistanceMeters(
+        effectiveWorldDrawDistanceMeters: Float,
+        effectiveAvatarDrawDistanceMeters: Float?,
+        marginMeters: Float = 0f,
+    ): Float = resolveFrustumFarDistanceMetersImpl(
+        effectiveWorldDrawDistanceMeters = effectiveWorldDrawDistanceMeters,
+        effectiveAvatarDrawDistanceMeters = effectiveAvatarDrawDistanceMeters,
+        marginMeters = marginMeters,
+    )
+
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
     /**
@@ -768,6 +782,20 @@ object WorldRenderOptimization {
         snapshot,
         scope = scope,
         excludeAntiAliasing = excludeAntiAliasing,
+    )
+
+    /**
+     * Detect which SL [GraphicsPreset] matches the world-graphics fields of [snapshot], ignoring
+     * decoupled avatar fidelity settings and excluding anti-aliasing when [activeBackend] is
+     * [RenderEngineBackend.OPENGL_ES].
+     */
+    fun matchingWorldPreset(
+        snapshot: GraphicsQualitySnapshot,
+        activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+    ): GraphicsPreset? = matchingPreset(
+        snapshot,
+        scope = GraphicsPresetApplyScope.WORLD_ONLY,
+        excludeAntiAliasing = activeBackend == RenderEngineBackend.OPENGL_ES,
     )
 
     /**
