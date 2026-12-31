@@ -71,6 +71,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -876,7 +877,7 @@ fun ThemedHudSurface(
         highContrast = resolvedLook.highContrast,
     )
     val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
-    val isGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
+    val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
     val glossContainerColor = containerColorOverride ?: cs.surfaceContainerHigh
 
     ThemedSurface(
@@ -892,36 +893,38 @@ fun ThemedHudSurface(
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
-        FrostedBackdropScope(
-            active = isFrostedHost,
-            containerTint = containerColorOverride ?: cs.surfaceContainerHigh,
-            rawContentColor = contentColor,
-            glassAlpha = 0.82f,
-            refractionStrength = 0.95f,
-        ) {
-            GlossedBackdropScope(
-                active = isGlossHost,
-                containerColor = glossContainerColor,
+        CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
+            FrostedBackdropScope(
+                active = isFrostedHost,
+                containerTint = containerColorOverride ?: cs.surfaceContainerHigh,
                 rawContentColor = contentColor,
-                containerAlpha = glossContainerColor.alpha,
+                glassAlpha = 0.82f,
+                refractionStrength = 0.95f,
             ) {
-                if (showTopStrip && style.topStripHeight > 0.dp) {
-                    val topStripBg = if (effectiveContainerColor.alpha > 0f) {
-                        effectiveContainerColor
+                GlossedBackdropScope(
+                    active = isAeroGlossHost,
+                    containerColor = glossContainerColor,
+                    rawContentColor = contentColor,
+                    containerAlpha = glossContainerColor.alpha,
+                ) {
+                    if (showTopStrip && style.topStripHeight > 0.dp) {
+                        val topStripBg = if (effectiveContainerColor.alpha > 0f) {
+                            effectiveContainerColor
+                        } else {
+                            containerColorOverride ?: style.containerColor
+                        }
+                        val clampedTopStripColor = resolveHudSurfaceTopStripColor(
+                            accentColor = accentColor,
+                            surfaceBackground = topStripBg,
+                            chromeFloor = resolvedLook.chromeFloor,
+                        )
+                        Column {
+                            Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
+                            content()
+                        }
                     } else {
-                        containerColorOverride ?: style.containerColor
-                    }
-                    val clampedTopStripColor = resolveHudSurfaceTopStripColor(
-                        accentColor = accentColor,
-                        surfaceBackground = topStripBg,
-                        chromeFloor = resolvedLook.chromeFloor,
-                    )
-                    Column {
-                        Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
                         content()
                     }
-                } else {
-                    content()
                 }
             }
         }

@@ -110,6 +110,7 @@ import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
 import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shouldAllowStereoPreviewForRenderer
@@ -172,6 +173,13 @@ class GlesWorldRenderer(
         maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
         stagingPool = sharedPool.textureStagingPool,
     )
+    internal val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache
+        get() = sharedPool.splitTransmissionThicknessPackCache
+    internal val splitTransmissionThicknessGpuCache = GlesSplitTransmissionThicknessCache(
+        maxEntries = memoryBudgetProfile.gpuSplitTransmissionThicknessCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitTransmissionThicknessCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
     internal val splitClearcoatPackCache: SplitClearcoatPackCache
         get() = sharedPool.splitClearcoatPackCache
     internal val splitClearcoatGpuCache = GlesSplitClearcoatCache(
@@ -221,6 +229,7 @@ class GlesWorldRenderer(
     internal val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = GlesArrayGhostOverlayRenderer()
+    internal val parcelHighlightOverlayRenderer = GlesParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
     internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
 
@@ -722,6 +731,14 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile override var parcelHighlightedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                forceSync = true
+            }
+        }
+
     internal val lastVisibleCandidateIds = HashSet<Long>()
 
     @Volatile internal var lastSelfAvatarLocalId: Long? = null
@@ -877,6 +894,7 @@ class GlesWorldRenderer(
     internal var lastLegacyMaterialCompletionVersion: Long = -1L
     internal var lastBomMaterialVersion: Long = -1L
     internal var lastSplitSpecularReadyGeneration: Long = -1L
+    internal var lastSplitTransmissionThicknessReadyGeneration: Long = -1L
     internal var lastSplitClearcoatReadyGeneration: Long = -1L
     internal var lastSplitSheenReadyGeneration: Long = -1L
     internal val renderScaleController = GlesRenderScaleController()
@@ -1635,6 +1653,12 @@ class GlesWorldRenderer(
                     )
                 }
                 val tierResult = framePacing.updateDeviceTier(tier)
+                SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                    dirty = tierResult.workerConcurrencyDirty,
+                    maxBackgroundWorkers = tierResult.maxBackgroundWorkers,
+                    powerConstrained = tierResult.workerConcurrencyConstrained,
+                    sharedPool = sharedPool,
+                )
                 var effectiveArcChanged = false
                 lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                     previousEffectiveCeiling = previousEffectiveArc,
