@@ -944,7 +944,7 @@ private fun ProfileHeroHeader(
                 .height(bannerHeight)
                 .clip(bannerShape)
                 .then(bannerBackgroundModifier)
-                .themedBorder(border = look.borderStroke(color = cs.outlineVariant), shape = bannerShape)
+                .themedBorder(shape = bannerShape)
                 .testTag("profile_hero_banner"),
         )
 

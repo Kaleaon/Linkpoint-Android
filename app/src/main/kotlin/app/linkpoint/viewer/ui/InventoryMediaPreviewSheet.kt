@@ -722,7 +722,6 @@ internal fun InventoryMediaPreviewSheetContent(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
-                    border = LocalLinkpointLook.current.borderStroke(MaterialTheme.colorScheme.outlineVariant),
                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                     playInteractionSound = playPrimaryInteractionSound,
                     testTag = "inventory_preview_play_world",
