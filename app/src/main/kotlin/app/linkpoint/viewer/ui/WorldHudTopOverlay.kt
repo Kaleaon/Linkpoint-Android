@@ -909,9 +909,10 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     val topEssentialsInsets = resolveTopEssentialsContainerInsets(
                         densityTokens = LocalLinkpointDensity.current,
                         extraHudPadH = extraHudPadH,
-                        extraHudPadTop = extraHudPadTop,
+                        extraHudPadTop = extraHudPadTop + topLeadingChromeClearanceDp,
                     )
                     val topEssentialsTopPadPx = with(density) { topEssentialsInsets.topPadding.roundToPx() }
+                    val topLeadingChromeClearancePx = with(density) { topLeadingChromeClearanceDp.roundToPx() }
                     WorldHud2dClusterSlot(
                         boxScope = boxScope,
                         metrics = metrics,
@@ -922,7 +923,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) it.height + topEssentialsTopPadPx else it.height
                                 val defaultSlotHeightPx = if (topEssentialsCustom) 0 else measuredHeightPx
                                 topEssentialsHeightPx = defaultSlotHeightPx
-                                topHudHeightPx = maxOf(defaultSlotHeightPx, topEndHudHeightPx)
+                                val sharedTopBarHeightPx = if (topLeadingChromeClearancePx > 0) 0 else defaultSlotHeightPx
+                                topHudHeightPx = maxOf(sharedTopBarHeightPx, topEndHudHeightPx)
                             }
                         },
                         defaultModeModifierProvider = { overlayMetrics ->
@@ -974,7 +976,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                         viewportWidthDp = overlayMetrics.paneWidthDp,
                                         topStartEndPadding = effectiveEndPadding,
                                         startPadding = startPad,
-                                        extraHudPadTop = extraHudPadTop,
+                                        extraHudPadTop = extraHudPadTop + topLeadingChromeClearanceDp,
                                     ),
                                 )
                             } else {
@@ -1008,7 +1010,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                         viewportWidthDp = overlayMetrics.paneWidthDp,
                                         topStartEndPadding = effectiveEndPadding,
                                         startPadding = startPad,
-                                        extraHudPadTop = extraHudPadTop,
+                                        extraHudPadTop = extraHudPadTop + topLeadingChromeClearanceDp,
                                     ),
                                 )
                             } else {
@@ -1370,7 +1372,12 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             topEndHudWidthPx = it.width
                             val measuredBottomEdgePx = (it.height - topEndBottomPadPx).coerceAtLeast(0)
                             topEndHudHeightPx = measuredBottomEdgePx
-                            topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else topEssentialsHeightPx, measuredBottomEdgePx)
+                            val sharedTopStartHeightPx = if (topEssentialsCustom || topLeadingChromeClearanceDp > 0.dp) {
+                                0
+                            } else {
+                                topEssentialsHeightPx
+                            }
+                            topHudHeightPx = maxOf(sharedTopStartHeightPx, measuredBottomEdgePx)
                         }
                         .padding(
                             top = LocalLinkpointDensity.current.menuItemVerticalPadding + extraHudPadTop,
@@ -1492,9 +1499,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     with(density) { actionClusterHeightPx.toDp() },
                 )
             }
-            val effectiveTopClearance = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance
-            val rawAvailableBannerHeight = maxHeight - effectiveTopClearance - bottomClusterClearance - 8.dp
-            val topBannerMaxHeight = rawAvailableBannerHeight.coerceAtLeast(48.dp)
+            val baseBannerTopClearance = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance
+            val rawAvailableBannerHeight = maxHeight - baseBannerTopClearance - bottomClusterClearance - 8.dp
             val topBannerStartPadding = maxOf(
                 topBannerLayout.startPaddingDp,
                 if (rawAvailableBannerHeight < 48.dp && movementPadHeightPx > 0) {
@@ -1503,6 +1509,19 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     12.dp
                 },
             )
+            val topCenterBannerIntersectsLeadingChrome = doesCenteredOverlayIntersectLeadingClearance(
+                containerWidthDp = maxWidth,
+                centeredWidthDp = topBannerLayout.maxWidthDp,
+                occupiedLeadingWidthDp = topLeadingChromeOccupiedWidthDp,
+                startPaddingDp = topBannerStartPadding,
+                endPaddingDp = topBannerLayout.endPaddingDp,
+            )
+            val bannerTopClearance = if (topCenterBannerIntersectsLeadingChrome) {
+                maxOf(baseBannerTopClearance, topLeadingChromeClearanceDp + HUD_SLOT_VERTICAL_GUTTER)
+            } else {
+                baseBannerTopClearance
+            }
+            val topBannerMaxHeight = (maxHeight - bannerTopClearance - bottomClusterClearance - 8.dp).coerceAtLeast(48.dp)
             // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded).
             // Composed before WorldTopCenterBannerSlot so priority top banners (including Hud2dLayoutEditBanner's
             // Done button) stay above the minimap cluster/placeholder in Z-order and never have taps intercepted.
@@ -1604,7 +1623,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     WorldHudSlotLayout.computeTopBannerBounds(
                         viewportWidthDp = maxWidth.value,
                         viewportHeightDp = maxHeight.value,
-                        hudTopClearanceDp = hudTopClearance.value,
+                        hudTopClearanceDp = bannerTopClearance.value,
                         topBannerLayout = topBannerLayout,
                         measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
                         edgeMarginDp = topBannerStartPadding.value,
@@ -1615,7 +1634,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 WorldTopCenterBannerSlot(
                     activeTopBanner = activeTopBanner,
                     zenMode = zenMode,
-                    hudTopClearance = hudTopClearance,
+                    hudTopClearance = bannerTopClearance,
                     topBannerMaxWidth = topBannerLayout.maxWidthDp,
                     topBannerStartPadding = topBannerStartPadding,
                     topBannerEndPadding = topBannerLayout.endPaddingDp,

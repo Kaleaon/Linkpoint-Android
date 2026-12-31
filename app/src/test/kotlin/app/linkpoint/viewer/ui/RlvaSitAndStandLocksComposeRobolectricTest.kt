@@ -488,18 +488,40 @@ class RlvaSitAndStandLocksComposeRobolectricTest {
         val _ = standNode.assertIsDisplayed().assertIsEnabled()
         assertNull(standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
 
-        // 2D HUD edit layout mode sets anyOverlayOpen = true and disables Stand Up without RLVa lock semantics.
+        // 2D HUD edit layout mode sets anyOverlayOpen = true and hides WorldDockedOverlayBand while preserving isSeated.
         composeRule.runOnUiThread {
             worldState.hud2dEditLayoutMode = true
         }
         composeRule.waitForIdle()
         assertTrue(worldState.anyOverlayOpen)
-        val _ = standNode.assertIsDisplayed().assertIsNotEnabled()
-        assertNull(standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        assertTrue(worldState.isSeated)
+        standNode.assertDoesNotExist()
 
-        // Modal overlays (such as the HUD menu) also disable Stand Up without RLVa lock semantics.
+        // Snapshot capture, snapshot preview, and 360 capture also hide WorldDockedOverlayBand while preserving isSeated.
         composeRule.runOnUiThread {
             worldState.hud2dEditLayoutMode = false
+            worldState.isHidingCaptureOverlaysForSnapshot = true
+        }
+        composeRule.waitForIdle()
+        standNode.assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            worldState.isHidingCaptureOverlaysForSnapshot = false
+            worldState.showSnapshotPreview = true
+        }
+        composeRule.waitForIdle()
+        standNode.assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            worldState.showSnapshotPreview = false
+            worldState.capturing360 = true
+        }
+        composeRule.waitForIdle()
+        standNode.assertDoesNotExist()
+
+        // Exiting capture restores Stand Up, and modal overlays (such as the HUD menu) disable it without RLVa lock semantics.
+        composeRule.runOnUiThread {
+            worldState.capturing360 = false
             worldState.hudMenuOpen = true
         }
         composeRule.waitForIdle()

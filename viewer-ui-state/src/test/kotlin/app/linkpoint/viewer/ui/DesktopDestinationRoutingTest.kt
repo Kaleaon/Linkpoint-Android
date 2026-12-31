@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.data.NavigationLayoutPreset
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,6 +23,42 @@ class DesktopDestinationRoutingTest {
                 NavDestination.CHAT,
                 resolveInitialDestination(mode),
             )
+        }
+    }
+
+    @Test
+    fun resolveInitialDestination_derivesHomeFromNavigationLayoutOutsideDesktopFloaters() {
+        val defaultProjection = NavigationLayoutPreset.DEFAULT.toSettings().toProjection()
+        val socialProjection = NavigationLayoutPreset.SOCIAL.toSettings().toProjection()
+        val builderProjection = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        val explorerProjection = NavigationLayoutPreset.EXPLORER.toSettings().toProjection()
+        val hiddenChatProjection = NavigationLayoutSettings.DEFAULT
+            .withHidden(NavigationLayoutSettings.KEY_CHAT, true)
+            .toProjection()
+        val moreFirstHiddenChatProjection = NavigationLayoutSettings(
+            destinationOrder = listOf(
+                NavigationLayoutSettings.KEY_MORE,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_WORLD,
+            ),
+            hiddenDestinationKeys = setOf(NavigationLayoutSettings.KEY_CHAT),
+        ).toProjection()
+
+        for (projection in listOf(defaultProjection, socialProjection, builderProjection, explorerProjection, hiddenChatProjection)) {
+            assertEquals(
+                NavDestination.WORLD,
+                resolveInitialDestination(SplitCockpitMode.DESKTOP_FLOATERS, projection),
+            )
+        }
+
+        for (mode in SplitCockpitMode.entries) {
+            if (mode == SplitCockpitMode.DESKTOP_FLOATERS) continue
+            assertEquals(NavDestination.CHAT, resolveInitialDestination(mode, defaultProjection))
+            assertEquals(NavDestination.CHAT, resolveInitialDestination(mode, socialProjection))
+            assertEquals(NavDestination.WORLD, resolveInitialDestination(mode, builderProjection))
+            assertEquals(NavDestination.WORLD, resolveInitialDestination(mode, explorerProjection))
+            assertEquals(NavDestination.FRIENDS, resolveInitialDestination(mode, hiddenChatProjection))
+            assertEquals(NavDestination.MAP, resolveInitialDestination(mode, moreFirstHiddenChatProjection))
         }
     }
 

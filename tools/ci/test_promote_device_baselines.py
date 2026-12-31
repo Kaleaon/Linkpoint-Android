@@ -1501,6 +1501,64 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 )
             self.assertIn("region-crossing", str(ctx.exception))
 
+    def test_enforces_region_crossing_tier_for_pss_soak_and_thermal_candidates(self) -> None:
+        for artifact_key, physical in (("pss_soak", False), ("physical_pss_soak", True)):
+            missing_rc = _build_valid_pss_soak_candidate(physical=physical)
+            del missing_rc["workloadContract"]["tierFingerprints"]["region-crossing"]
+            bad_path = self._write_candidate(
+                f"missing-rc-{artifact_key}",
+                f"{artifact_key}_candidate.json",
+                missing_rc,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_pss_soak_candidate(
+                    bad_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("region-crossing", str(ctx.exception))
+
+            valid_rc = _build_valid_pss_soak_candidate(physical=physical)
+            valid_rc["backends"]["filament::region-crossing"] = dict(valid_rc["backends"]["filament"])
+            ok_path = self._write_candidate(
+                f"valid-rc-{artifact_key}",
+                f"{artifact_key}_candidate.json",
+                valid_rc,
+            )
+            validated = promote_device_baselines.validate_pss_soak_candidate(
+                ok_path, repo_root=self.root, artifact_key=artifact_key
+            )
+            self.assertIn("filament::region-crossing", validated.detail)
+
+        for artifact_key, physical in (
+            ("thermal_stability", False),
+            ("physical_thermal_stability", True),
+        ):
+            missing_rc = _build_valid_thermal_candidate(physical=physical)
+            del missing_rc["workloadContract"]["tierFingerprints"]["region-crossing"]
+            bad_path = self._write_candidate(
+                f"missing-rc-{artifact_key}",
+                f"{artifact_key}_candidate.json",
+                missing_rc,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_thermal_stability_candidate(
+                    bad_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("region-crossing", str(ctx.exception))
+
+            valid_rc = _build_valid_thermal_candidate(physical=physical)
+            valid_rc["backends"]["filament::region-crossing"] = copy.deepcopy(
+                valid_rc["backends"]["filament"]
+            )
+            ok_path = self._write_candidate(
+                f"valid-rc-{artifact_key}",
+                f"{artifact_key}_candidate.json",
+                valid_rc,
+            )
+            validated = promote_device_baselines.validate_thermal_stability_candidate(
+                ok_path, repo_root=self.root, artifact_key=artifact_key
+            )
+            self.assertIn("filament::region-crossing", validated.detail)
+
     def test_rejects_opensim_live_latency_hardcoded_2500ms_login_placeholder_cluster(self) -> None:
         candidate = _build_valid_opensim_live_latency_candidate()
         candidate["metrics"]["OpenSimLiveSessionTest.ownChatIsEchoedAndInventoryLoads::login"] = {

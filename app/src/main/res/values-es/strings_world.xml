@@ -1262,7 +1262,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
     <string name="venue_profile_delete_cd">Eliminar perfil del lugar</string>
-    <string name="venue_profile_device_caps_note">Los límites activos de datos, batería o temperatura del dispositivo siguen aplicándose como topes máximos.</string>
+    <string name="venue_profile_device_caps_note">Los límites activos de nivel de hardware, datos, batería o temperatura del dispositivo siguen aplicándose como topes máximos.</string>
     <string name="venue_profile_graphics_custom">Personalizado</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m dibujo</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -2983,6 +2983,11 @@
     <string name="world_build_studio_remove_from_object_title">¿Retirarse del objeto?</string>
     <string name="world_build_studio_repeat_u">Repito U</string>
     <string name="world_build_studio_repeat_v">Repito V</string>
+    <string name="world_build_studio_repeats_per_meter">Repeticiones por metro</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Todas las caras · dimensiones por cara</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Aplicar</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Cara de %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Introduce un valor entre 0,01 y 100</string>
     <string name="world_build_studio_revolutions">Vueltas</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  A %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
@@ -5413,7 +5418,9 @@
     <string name="world_poser_reset_all_avatars_undo">Se borraron todas las poses y desplazamientos de avatares</string>
     <string name="world_poser_reset_all_undo">Reiniciar todos los huesos de avatar planteados</string>
     <string name="world_poser_reset_joint_chip">Restablecer articulación</string>
+    <string name="world_poser_reset_joint_undo">Articulación %1$s restablecida</string>
     <string name="world_poser_reset_target">Restablecer objetivo</string>
+    <string name="world_poser_reset_target_undo">Pose y desplazamiento del avatar objetivo restablecidos</string>
     <string name="world_poser_save">Guardar</string>
     <string name="world_poser_save_group_preset_name">Nombre del preajuste grupal</string>
     <string name="world_poser_save_pose_name">Guardar el nombre de Pose</string>
@@ -5435,6 +5442,7 @@
     <string name="world_poser_target_self">Yo (Propio)</string>
     <string name="world_poser_timeline_add_keyframe">Añadir fotograma clave</string>
     <string name="world_poser_timeline_delete_keyframe">Eliminar</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Fotograma clave eliminado</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicar</string>
     <string name="world_poser_timeline_empty_hint">Añade fotogramas clave o graba un clip con cámara para crear una animación de Second Life (hasta 60 s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>
