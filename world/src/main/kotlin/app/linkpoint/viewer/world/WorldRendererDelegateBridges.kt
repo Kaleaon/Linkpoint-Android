@@ -607,6 +607,11 @@ internal fun WorldRenderer.syncStudioLight(
     powerPolicy = powerPolicy,
 )
 
+internal fun WorldRenderer.syncAdaptiveExposure(
+    dt: Float,
+    pose: CameraPose,
+) = environmentDelegate.syncAdaptiveExposure(dt, pose)
+
 internal fun WorldRenderer.syncCameraExposure() = environmentDelegate.syncCameraExposure()
 
 internal fun WorldRenderer.syncGlow() = environmentDelegate.syncGlow()
