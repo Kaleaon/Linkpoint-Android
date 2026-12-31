@@ -965,6 +965,7 @@ fun ThemedHorizontalDivider(
                 isLight = lp.isLight,
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
+                highContrast = highContrast,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
             Column(modifier = modifier) {
@@ -1036,6 +1037,7 @@ fun ThemedVerticalDivider(
                 isLight = lp.isLight,
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
+                highContrast = highContrast,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
             Box(modifier = modifier) {

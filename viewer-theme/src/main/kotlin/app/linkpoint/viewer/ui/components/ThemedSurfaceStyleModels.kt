@@ -143,13 +143,14 @@ data class ResolvedEtchedDividerColors(
 /**
  * Resolves etched 3D divider groove colors from [resolveBevel3DColors], calibrating the primary
  * visible bevel edge (`outerLight` on dark themes, `outerDark` on light themes) so it meets
- * [ColorContrast.WCAG_AA_CHROME] (`3.0:1`) across `surface`, `surfaceContainer`,
- * `surfaceContainerHigh`, and `surfaceContainerHighest`.
+ * [ColorContrast.chromeFloor] (`3.0:1` standard, `4.5:1` high contrast) across `surface`,
+ * `surfaceContainer`, `surfaceContainerHigh`, and `surfaceContainerHighest`.
  */
 fun resolveEtchedDividerColors(
     isLight: Boolean,
     colorScheme: ColorScheme,
     specularHighlight: Color,
+    highContrast: Boolean = false,
 ): ResolvedEtchedDividerColors {
     val bevelColors = resolveBevel3DColors(
         isLight = isLight,
@@ -163,7 +164,7 @@ fun resolveEtchedDividerColors(
         colorScheme.surfaceContainerHigh,
         colorScheme.surfaceContainerHighest,
     ).map { it.copy(alpha = 1f) }
-    val floor = ColorContrast.WCAG_AA_CHROME
+    val floor = ColorContrast.chromeFloor(highContrast)
     return if (isLight) {
         val calibratedDark = if (surfaces.all { ColorContrast.contrastRatio(bevelColors.outerDark.compositeOver(it), it) >= floor }) {
             bevelColors.outerDark
