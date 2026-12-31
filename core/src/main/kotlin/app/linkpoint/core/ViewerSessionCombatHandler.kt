@@ -9,6 +9,7 @@ import app.linkpoint.core.model.MeanCollisionEvent
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.core.model.RegionFlags
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.net.Caps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
@@ -165,7 +166,7 @@ internal suspend fun ViewerSession.updateRegionCombatSettingsInternal(
                 _regionCombatSettings.value = applied
                 applyRegionAllowDamageFlag(applied.allowDamage)
                 recomputeParcelAllowsDamageInternal()
-                system("Updated region combat settings via DispatchRegionInfo capability")
+                system(SystemChatReason.UpdatedRegionCombatSettings)
                 return true
             }
         } catch (e: CancellationException) {

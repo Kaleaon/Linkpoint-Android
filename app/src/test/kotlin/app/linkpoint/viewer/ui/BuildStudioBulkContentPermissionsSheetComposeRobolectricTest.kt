@@ -674,4 +674,116 @@ class BuildStudioBulkContentPermissionsSheetComposeRobolectricTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
     }
+
+    @Test
+    fun skippedPrimsWithZeroFailuresShowsWarningSummaryAndAssertiveLiveRegion() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BuildStudioBulkContentPermissionsSheet(
+                    objectName = "Vendor Booth",
+                    totalLinksetPrims = 4,
+                    modifiableLinksetPrimCount = 2,
+                    canMutate = true,
+                    applying = false,
+                    progress = null,
+                    result = BulkContentPermissionsResult(
+                        traversedPrims = 2,
+                        skippedPrims = 2,
+                        updatedItems = 5,
+                        skippedItems = 1,
+                        failedItems = 0,
+                        cancelled = false,
+                    ),
+                    onApply = {},
+                    onCancelApply = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val assertiveLive = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive)
+        val _ = composeRule.onNodeWithTag("bulk_content_result_summary")
+            .assertIsDisplayed()
+            .assert(assertiveLive)
+            .assertTextContains("Updated 5 · Skipped 1 · Failed 0 · Skipped prims 2", substring = true)
+    }
+
+    @Test
+    fun hostExcludesUninspectedPrimsFromModifiableCountAndReportsSkippedPrimsInStatus() {
+        val ownerId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val uninspectedChildId = UUID.randomUUID()
+        val root = SimObject(localId = 801L, fullId = rootId, parentId = 0L)
+        val uninspectedChild = SimObject(localId = 802L, fullId = uninspectedChildId, parentId = 801L)
+        val rootInfo = ObjectInspectInfo(
+            objectId = rootId,
+            name = "Vendor Booth",
+            ownerId = ownerId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val delegate = OfflineSceneBuildBackend(OfflineBuildStudioState())
+        val liveLikeBackend = object : BuildMutationBackend by delegate {
+            override val isLiveSession: Boolean = true
+            override val selfId: UUID = ownerId
+            override fun inspectInfoFor(localId: Long): ObjectInspectInfo? = if (localId == root.localId) rootInfo else null
+
+            override suspend fun bulkUpdateTaskInventoryPermissions(
+                selectedLocalId: Long,
+                includeLinkset: Boolean,
+                assetTypes: Set<Int>,
+                desiredNextOwnerMask: Long,
+                shareWithGroup: Boolean,
+                allowEveryoneCopy: Boolean,
+                onProgress: (BulkContentPermissionsProgress) -> Unit,
+                onError: (String) -> Unit,
+            ): BulkContentPermissionsResult = BulkContentPermissionsResult(
+                traversedPrims = 1,
+                skippedPrims = 1,
+                updatedItems = 3,
+                skippedItems = 0,
+                failedItems = 0,
+                cancelled = false,
+            )
+        }
+        val statuses = mutableListOf<Pair<String, Boolean>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BuildStudioBulkContentPermissionsHost(
+                    backend = liveLikeBackend,
+                    selectedObject = root,
+                    linksetMembers = listOf(root, uninspectedChild),
+                    inspectInfo = rootInfo,
+                    propsMap = mapOf(rootId to rootInfo),
+                    canMutate = true,
+                    readOnlyMessage = "Read only",
+                    onDismiss = {},
+                    onStatus = { message, isError -> statuses += message to isError },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Uninspected child prim must not be counted as modifiable before its properties load
+        val _ = composeRule.onNodeWithTag("bulk_content_header_subtitle")
+            .assertTextContains("Vendor Booth · 1 modifiable prim", substring = true)
+
+        // Applying and receiving skippedPrims > 0 with failedItems == 0 must report alert status + skipped prims
+        val _ = composeRule.onNodeWithTag("bulk_content_apply").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, statuses.size)
+        assertTrue(
+            "Expected skipped prims in onStatus, got: ${statuses.first().first}",
+            statuses.first().first.contains("Updated 3 · Skipped 0 · Failed 0 · Skipped prims 1"),
+        )
+        assertTrue(
+            "Skipped prims must flag onStatus as alert/error even when failedItems == 0",
+            statuses.first().second,
+        )
+        val _ = composeRule.onNodeWithTag("bulk_content_result_summary")
+            .assertIsDisplayed()
+            .assertTextContains("Updated 3 · Skipped 0 · Failed 0 · Skipped prims 1", substring = true)
+    }
 }

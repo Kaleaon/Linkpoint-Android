@@ -1574,6 +1574,176 @@ class OrmRepackerAndFl2RoutingTest {
     }
 
     @Test
+    fun resolveRefractRoutingSelectsFl2WithLocalProbeAndFallsBackCleanlyToFl1() {
+        val fl2Solid = "prim_lit_refract_fl2"
+        val fl2Thin = "prim_lit_refract_thin_fl2"
+        val fl1Solid = "prim_lit_refract"
+        val fl1Thin = "prim_lit_refract_thin"
+
+        // 1. FL2 supported + solid -> routes to FL2 solid and preserves localProbeId
+        val solidFl2 = resolveRefractRouting(
+            thin = false,
+            supportsFeatureLevel2 = true,
+            localProbeId = 99L,
+            resolveFl2Material = { if (it) fl2Thin else fl2Solid },
+            fl1Material = fl1Solid,
+        )
+        assertTrue(solidFl2.useRefractFl2)
+        assertSame(fl2Solid, solidFl2.selectedMaterial)
+        assertEquals(99L, solidFl2.effectiveLocalProbeId)
+
+        // 2. FL2 supported + thin -> routes to FL2 thin and preserves localProbeId
+        val thinFl2 = resolveRefractRouting(
+            thin = true,
+            supportsFeatureLevel2 = true,
+            localProbeId = 123L,
+            resolveFl2Material = { if (it) fl2Thin else fl2Solid },
+            fl1Material = fl1Thin,
+        )
+        assertTrue(thinFl2.useRefractFl2)
+        assertSame(fl2Thin, thinFl2.selectedMaterial)
+        assertEquals(123L, thinFl2.effectiveLocalProbeId)
+
+        // 3. FL1 device -> falls back to FL1 and clears effectiveLocalProbeId
+        val fl1Only = resolveRefractRouting(
+            thin = false,
+            supportsFeatureLevel2 = false,
+            localProbeId = 99L,
+            resolveFl2Material = { if (it) fl2Thin else fl2Solid },
+            fl1Material = fl1Solid,
+        )
+        assertFalse(fl1Only.useRefractFl2)
+        assertSame(fl1Solid, fl1Only.selectedMaterial)
+        assertEquals(0L, fl1Only.effectiveLocalProbeId)
+
+        // 4. FL2 supported but FL2 variant unavailable -> falls back to FL1 and clears effectiveLocalProbeId
+        val fl2Unavailable = resolveRefractRouting(
+            thin = true,
+            supportsFeatureLevel2 = true,
+            localProbeId = 123L,
+            resolveFl2Material = { null },
+            fl1Material = fl1Thin,
+        )
+        assertFalse(fl2Unavailable.useRefractFl2)
+        assertSame(fl1Thin, fl2Unavailable.selectedMaterial)
+        assertEquals(0L, fl2Unavailable.effectiveLocalProbeId)
+
+        // 5. Both FL2 and FL1 unavailable -> null material for blend fallback
+        val noneAvailable = resolveRefractRouting<String>(
+            thin = false,
+            supportsFeatureLevel2 = true,
+            localProbeId = 99L,
+            resolveFl2Material = { null },
+            fl1Material = null,
+        )
+        assertFalse(noneAvailable.useRefractFl2)
+        assertNull(noneAvailable.selectedMaterial)
+        assertEquals(0L, noneAvailable.effectiveLocalProbeId)
+
+        // 6. LitMaterialKey.ofRefract distinguishes FL1 and FL2 entries
+        val face = app.linkpoint.core.scene.FaceAppearance(
+            textureId = java.util.UUID(0L, 0L),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            fullbright = false,
+        )
+        val id = TextureTransform()
+        val pbr = app.linkpoint.core.scene.ResolvedPbr.resolve(null, null).copy(
+            transmissionFactor = 0.9f,
+            thicknessFactor = 0.25f,
+        )
+        val keyFl1 = LitMaterialKey.ofRefract(
+            app = face,
+            textureNative = 1L,
+            resolved = pbr,
+            khrBase = id,
+            normalNative = 0L,
+            khrNormal = id,
+            mrNative = 0L,
+            khrMr = id,
+            emissiveNative = 0L,
+            khrEmissive = id,
+            localProbeId = 0L,
+            useRefractFl2 = false,
+        )
+        val keyFl2 = LitMaterialKey.ofRefract(
+            app = face,
+            textureNative = 1L,
+            resolved = pbr,
+            khrBase = id,
+            normalNative = 0L,
+            khrNormal = id,
+            mrNative = 0L,
+            khrMr = id,
+            emissiveNative = 0L,
+            khrEmissive = id,
+            localProbeId = 0L,
+            useRefractFl2 = true,
+        )
+        assertNotEquals("FL1 and FL2 refractive cache keys must differ", keyFl1, keyFl2)
+        assertFalse(keyFl1.useRefractFl2)
+        assertTrue(keyFl2.useRefractFl2)
+    }
+
+    @Test
+    fun featureLevelTwoRefractiveShadersParseWithFl2TenSamplersAndLocalProbeSupport() {
+        val repoRoot = generateSequence(java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile) {
+            it.parentFile
+        }
+            .first { java.io.File(it, "materials/prim_lit_refract_fl2.mat").isFile }
+        val fl2RefractSpecs = listOf(
+            "prim_lit_refract_fl2.mat" to "solid",
+            "prim_lit_refract_thin_fl2.mat" to "thin",
+        )
+        for ((name, expectedRefractionType) in fl2RefractSpecs) {
+            val file = java.io.File(repoRoot, "materials/$name")
+            assertTrue("Expected $name to exist", file.isFile)
+            val expanded = app.linkpoint.core.scene.MatFileParser.expandIncludes(file.readText()) { includeName ->
+                val direct = java.io.File(file.parentFile, includeName)
+                val inInclude = java.io.File(file.parentFile, "include/$includeName")
+                when {
+                    direct.isFile -> direct.readText()
+                    inInclude.isFile -> inInclude.readText()
+                    else -> null
+                }
+            }
+            val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            val samplers = parsed.parameters.filter { it.type.startsWith("sampler") }.map { it.name }
+            assertEquals("$name must declare featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals("$name must declare 10 user samplers within FL2 11-sampler budget", 10, samplers.size)
+            assertEquals("$name: uTransmissionThicknessMap must be sampler2d", "sampler2d", paramsByName["uTransmissionThicknessMap"]?.type)
+            assertEquals("$name: uLocalProbeMap must be samplerCubemap", "samplerCubemap", paramsByName["uLocalProbeMap"]?.type)
+            assertEquals("$name: uIblDiffuseSh0 must be float3", "float3", paramsByName["uIblDiffuseSh0"]?.type)
+            assertEquals("$name: uIblDiffuseSh1 must be float3", "float3", paramsByName["uIblDiffuseSh1"]?.type)
+            assertEquals("$name: uIblDiffuseSh2 must be float3", "float3", paramsByName["uIblDiffuseSh2"]?.type)
+            assertEquals("$name: uIblDiffuseSh3 must be float3", "float3", paramsByName["uIblDiffuseSh3"]?.type)
+            assertTrue("$name must declare refractionType : $expectedRefractionType", expanded.contains("refractionType : $expectedRefractionType"))
+            assertFalse("$name must not define PBR_LIT_SKIP_LOCAL_BOX_PROBE", expanded.contains("#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1"))
+            if (expectedRefractionType == "thin") {
+                assertFalse("$name must omit material.dispersion", expanded.contains("material.dispersion"))
+            } else {
+                assertTrue("$name must write material.dispersion", expanded.contains("material.dispersion = max(materialParams.uDispersion, 0.0);"))
+            }
+            val matName = name.removeSuffix(".mat")
+            assertTrue("$matName must be enabled on STANDARD", RenderTierPolicy.STANDARD.isMaterialEnabled(matName))
+            assertTrue("$matName must be enabled on HIGH_END", RenderTierPolicy.HIGH_END.isMaterialEnabled(matName))
+            assertFalse("$matName must be disabled on CONSTRAINED", RenderTierPolicy.CONSTRAINED.isMaterialEnabled(matName))
+            assertTrue(
+                "$matName must trigger forceSync on attach",
+                WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(matName),
+            )
+            assertEquals(
+                "$matName must share the refractive warmup variant mask",
+                MaterialVariantWarmupCoordinator.variantMaskFor(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT),
+                MaterialVariantWarmupCoordinator.variantMaskFor(matName),
+            )
+        }
+    }
+
+    @Test
     @OptIn(ExperimentalCoroutinesApi::class)
     fun ormRepackCacheFetchesPairConcurrentlyCancelsSiblingOnNullDeduplicatesSameIdAndCancelsOnEvict() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

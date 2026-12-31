@@ -480,7 +480,14 @@ private fun Materials.faceLitRefractInternal(
     transmissionThicknessChannelMask: Float,
 ): MaterialInstance {
     val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
-    val refractMaterial = if (thin) primLitRefractThin else primLitRefract
+    val refractRouting = resolveRefractRouting(
+        thin = thin,
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        localProbeId = localProbeId,
+        resolveFl2Material = { isThin -> resolveRefractFl2Material(isThin) },
+        fl1Material = if (thin) primLitRefractThin else primLitRefract,
+    )
+    val refractMaterial = refractRouting.selectedMaterial
     if (refractMaterial == null) {
         return faceLitBlend(
             app = app,
@@ -535,11 +542,12 @@ private fun Materials.faceLitRefractInternal(
         specularKhr = specularKhr,
         specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
         specularChannelMask = specularChannelMask,
-        localProbeId = localProbeId,
+        localProbeId = refractRouting.effectiveLocalProbeId,
         transmissionThicknessTexture = transmissionThicknessTexture,
         transmissionKhr = transmissionKhr,
         thicknessKhr = thicknessKhr,
         transmissionThicknessChannelMask = transmissionThicknessChannelMask,
+        useRefractFl2 = refractRouting.useRefractFl2,
     )
 }
 
@@ -761,6 +769,7 @@ internal fun Materials.resolveLitFaceInstance(
     transmissionKhr: TextureTransform? = null,
     thicknessKhr: TextureTransform? = null,
     transmissionThicknessChannelMask: Float = 0f,
+    useRefractFl2: Boolean = false,
     cutoff: Float = 0f,
     useTwoPass: Boolean = false,
     stripTint: Boolean = false,
@@ -1043,6 +1052,7 @@ internal fun Materials.resolveLitFaceInstance(
             khrTransmission = ktr,
             khrThickness = kth,
             transmissionThicknessChannelMask = effectiveTransmissionThicknessMask,
+            useRefractFl2 = useRefractFl2,
         )
 
         CacheKind.AVATAR_SKIN_SSS -> LitMaterialKey.ofSubsurface(

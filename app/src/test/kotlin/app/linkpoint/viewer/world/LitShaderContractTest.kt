@@ -1693,4 +1693,51 @@ class LitShaderContractTest {
             )
         }
     }
+
+    @Test
+    fun fl2RefractiveShadersEnableLocalProbePostLightingWithinTenSamplers() {
+        for ((fileName, expectedRefractionType) in listOf(
+            "prim_lit_refract_fl2.mat" to "solid",
+            "prim_lit_refract_thin_fl2.mat" to "thin",
+        )) {
+            val src = mat(fileName)
+            val parsed = MatFileParser.parse(src)
+            val parameterNames = parsed.parameters.map { it.name }.toSet()
+            assertEquals("$fileName must declare featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals(
+                "$fileName must declare exactly 10 user samplers (9 refractive + uLocalProbeMap)",
+                10,
+                Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count(),
+            )
+            assertTrue(
+                "$fileName must declare transmission/thickness, local probe, and 2-band diffuse SH uniforms",
+                "uTransmissionThicknessMap" in parameterNames &&
+                    "uLocalProbeMap" in parameterNames &&
+                    "uLocalProbeWeight" in parameterNames &&
+                    "uIblDiffuseSh0" in parameterNames &&
+                    "uIblDiffuseSh1" in parameterNames &&
+                    "uIblDiffuseSh2" in parameterNames &&
+                    "uIblDiffuseSh3" in parameterNames,
+            )
+            assertFalse(
+                "$fileName must not define PBR_LIT_SKIP_LOCAL_BOX_PROBE",
+                "#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1" in src,
+            )
+            assertTrue(
+                "$fileName must evaluate local probe specular + diffuse SH using refractive IOR F0",
+                Regex("""refractionMode\s*:\s*screenspace\b""").containsMatchIn(src) &&
+                    Regex("""refractionType\s*:\s*$expectedRefractionType\b""").containsMatchIn(src) &&
+                    src.contains("#define PBR_LIT_REFRACTIVE 1") &&
+                    src.contains("vec3 evalShDiffuse(") &&
+                    src.contains("float probeIor = max(materialParams.uIor, 1.0);") &&
+                    src.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;") &&
+                    src.contains("material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);"),
+            )
+            if (expectedRefractionType == "thin") {
+                assertFalse("$fileName must omit material.dispersion", src.contains("material.dispersion"))
+            } else {
+                assertTrue("$fileName must keep material.dispersion", src.contains("material.dispersion = max(materialParams.uDispersion, 0.0);"))
+            }
+        }
+    }
 }

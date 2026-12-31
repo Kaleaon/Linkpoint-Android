@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -763,11 +764,17 @@ private fun TerrainGroundSurfacesCard(
                         .fillMaxWidth()
                         .testTag("estate_terrain_pbr_unavailable_note"),
                 ) {
-                    Text(
-                        text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_pbr_unavailable),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                        Text(
+                            text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_pbr_unavailable),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                        )
+                        CapabilityTechnicalDetailsDisclosure(
+                            missingCapability = "ModifyRegion",
+                            testTagPrefix = "estate_terrain_pbr_capability_details",
+                        )
+                    }
                 }
             }
 

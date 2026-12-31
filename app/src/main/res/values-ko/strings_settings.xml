@@ -250,7 +250,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] 오류: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— %1$s 입장 —</string>
     <string name="region_debug_console_error_badge">오류</string>
-    <string name="region_debug_console_error_capability_unavailable">시뮬레이터가 SimConsoleAsync 또는 SimConsole을 지원하지 않습니다.</string>
+    <string name="region_debug_console_error_capability_unavailable">이 리전은 디버그 콘솔을 지원하지 않습니다.</string>
     <string name="region_debug_console_error_http">%1$s 실패(HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">시뮬레이터에 연결되어 있지 않습니다.</string>
     <string name="region_debug_console_error_permission_denied">에스테이트 관리자 또는 리전 소유자 권한이 필요합니다.</string>
@@ -854,6 +854,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">하단 바 및 레일</string>
     <string name="settings_nav_layout_status_bottom_bar_only">하단 바 전용</string>
     <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
+    <string name="settings_nav_layout_status_compact_bar_only">컴팩트 바 전용</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">상단 피벗, 하단 바 및 레일</string>
     <string name="settings_nav_layout_status_dual_bars_only">상단 피벗 및 하단 바</string>
     <string name="settings_nav_layout_status_more_hub">더 보기 허브</string>
@@ -863,6 +864,7 @@
     <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>
     <string name="settings_nav_layout_status_rail_only">와이드 레일 및 오버플로</string>
     <string name="settings_nav_layout_status_saved_compact_bar">저장됨 · 컴팩트 및 레일</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">저장됨 · 컴팩트 바 전용</string>
     <string name="settings_nav_layout_status_saved_more_hub">저장됨 · 더보기 허브</string>
     <string name="settings_nav_layout_status_saved_wide_rail">저장됨 · 와이드 레일</string>
     <string name="settings_nav_layout_status_swap_source">교체 대상으로 선택됨 · 다른 항목을 선택하세요</string>
@@ -1010,7 +1012,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">올바른 주민 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">먼저 주민을 검색하여 선택해 주세요.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">UUID 항목 숨기기</string>
-    <string name="settings_parcel_admin_hide_owner_cd">%1$s의 3D 강조 표시 해제</string>
+    <string name="settings_parcel_admin_hide_owner_cd">표시: %1$s의 3D 강조 표시 해제</string>
     <string name="settings_parcel_admin_highlight_group_label">그룹</string>
     <string name="settings_parcel_admin_highlight_others_label">기타</string>
     <string name="settings_parcel_admin_highlight_owner_label">소유자</string>
@@ -1094,7 +1096,7 @@
     <string name="settings_parcel_admin_show_group">그룹 표시</string>
     <string name="settings_parcel_admin_show_others">기타 표시</string>
     <string name="settings_parcel_admin_show_owner">표시</string>
-    <string name="settings_parcel_admin_show_owner_cd">%1$s의 오브젝트를 3D로 강조 표시</string>
+    <string name="settings_parcel_admin_show_owner_cd">표시: %1$s의 오브젝트를 3D로 강조 표시</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
     <string name="settings_parcel_admin_subtitle">지역: %1$s · %2$d m² · 프림 %3$s/%4$s</string>

@@ -576,7 +576,12 @@ object WorldRenderOptimization {
     fun resolveEffectiveDrawDistanceMeters(
         userDrawDistanceMeters: Float,
         drawDistanceScale: Float,
-    ): Float = resolveEffectiveDrawDistanceMetersImpl(userDrawDistanceMeters = userDrawDistanceMeters, drawDistanceScale = drawDistanceScale)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Float = resolveEffectiveDrawDistanceMetersImpl(
+        userDrawDistanceMeters = userDrawDistanceMeters,
+        drawDistanceScale = drawDistanceScale,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Resolve the far plane for frustum culling, avatar skinning ceilings, and projected world
@@ -602,7 +607,12 @@ object WorldRenderOptimization {
     fun resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects: Int,
         drawnObjectsScale: Float,
-    ): Int = resolveEffectiveMaxDrawnObjectsImpl(userMaxDrawnObjects = userMaxDrawnObjects, drawnObjectsScale = drawnObjectsScale)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Int = resolveEffectiveMaxDrawnObjectsImpl(
+        userMaxDrawnObjects = userMaxDrawnObjects,
+        drawnObjectsScale = drawnObjectsScale,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Resolve the active runtime Avatar Rendering Cost (ARC) ceiling from the user's configured
@@ -653,7 +663,12 @@ object WorldRenderOptimization {
     fun resolveEffectiveLodFactor(
         userLodFactor: Float,
         lodScaleMultiplier: Float,
-    ): Float = resolveEffectiveLodFactorImpl(userLodFactor = userLodFactor, lodScaleMultiplier = lodScaleMultiplier)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Float = resolveEffectiveLodFactorImpl(
+        userLodFactor = userLodFactor,
+        lodScaleMultiplier = lodScaleMultiplier,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.

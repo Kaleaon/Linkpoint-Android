@@ -24,6 +24,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -240,8 +241,7 @@ fun PostGroupNoticeDialogContent(
                 ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
                     if (onSaveTemplate != null) {
                         Box {
-                            ThemedChip(
-                                selected = false,
+                            ThemedActionChip(
                                 onClick = { templatesMenuExpanded = true },
                                 leadingIcon = {
                                     Icon(

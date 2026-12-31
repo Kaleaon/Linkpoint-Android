@@ -271,23 +271,25 @@ fun ObjectDetailsDialog(
             null
         }
     val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
-    val buyHit = resolveLinksetRootHit(session.scene, hit, liveObj)
-    val buyProps = resolveEffectiveBuyProps(
-        buyHit = buyHit,
-        tappedLocalId = obj.localId,
+    val buyRootHit = resolveLinksetRootHit(session.scene, hit, liveObj)
+    val buyTarget = resolveEffectiveBuyTarget(
+        tappedHit = hit,
+        rootHit = buyRootHit,
         tappedProps = props,
         propsMap = propsMap,
         session = session,
     )
+    val buyHit = buyTarget.hit
+    val buyProps = buyTarget.props
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
 
-    LaunchedEffect(obj.localId, targetId, buyHit.obj.localId, buyHit.fullId, isConnected) {
+    LaunchedEffect(obj.localId, targetId, buyRootHit.obj.localId, buyRootHit.fullId, isConnected) {
         if (!isConnected) return@LaunchedEffect
         val _ = runConnectedSessionAction(session) {
             session.requestObjectProperties(obj.localId, targetId)
-            if (buyHit.obj.localId != obj.localId) {
-                session.requestObjectProperties(buyHit.obj.localId, buyHit.fullId)
+            if (buyRootHit.obj.localId != obj.localId) {
+                session.requestObjectProperties(buyRootHit.obj.localId, buyRootHit.fullId)
             }
         }
     }

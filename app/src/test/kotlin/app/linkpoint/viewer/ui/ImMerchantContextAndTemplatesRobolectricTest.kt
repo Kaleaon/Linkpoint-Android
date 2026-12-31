@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -33,6 +35,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -134,15 +137,80 @@ class ImMerchantContextAndTemplatesRobolectricTest {
         assertEquals(1, redelivered.size)
         assertEquals(versionFolderId, redelivered.single().redeliveryFolderId)
 
+        // Unmatched purchase rows render the fallback Send item action and invoke callback with null folder
+        assertTrue(composeRule.onAllNodesWithTag("im_merchant_redeliver_5").fetchSemanticsNodes().isEmpty())
+        val _ = composeRule.onNodeWithTag("im_merchant_send_item_5")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(2, redelivered.size)
+        assertEquals(5L, redelivered.last().notice.id)
+        assertNull(redelivered.last().redeliveryFolderId)
+
         // Expand to show all 6 purchases
         val _ = composeRule.onNodeWithTag("im_merchant_context_show_all")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         val _ = composeRule.onNodeWithTag("im_merchant_purchase_row_1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_merchant_send_item_1")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
 
         // Collapse bar
         val _ = composeRule.onNodeWithTag("im_merchant_context_toggle").performClick()
         assertTrue(composeRule.onAllNodesWithTag("im_merchant_purchases_list").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun merchantContextBarDisablesFallbackSendItemActionWhenDisconnected() {
+        val peerId = UUID.randomUUID()
+        val unmatchedNotice = PaymentNotice(
+            id = 42L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = peerId,
+            targetName = "Aria Resident",
+            isResident = true,
+            amount = 250,
+            description = "In-world Vendor Booth",
+            timestampMs = System.currentTimeMillis() - 60_000L,
+        )
+        val purchases = MerchantImContextLogic.matchBuyerPurchases(
+            ledgerEntries = listOf(unmatchedNotice),
+            peerId = peerId,
+            peerName = "Aria Resident",
+            listingRows = emptyList(),
+        )
+        var connectedState by mutableStateOf(false)
+        val redelivered = mutableListOf<MerchantBuyerPurchase>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                ImMerchantContextBar(
+                    peerId = peerId,
+                    purchases = purchases,
+                    isConnected = connectedState,
+                    onRedeliver = { redelivered += it },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("im_merchant_send_item_42")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+            .performClick()
+        assertTrue(redelivered.isEmpty())
+
+        connectedState = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_merchant_send_item_42")
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, redelivered.size)
+        assertEquals(42L, redelivered.single().notice.id)
+        assertNull(redelivered.single().redeliveryFolderId)
     }
 
     @Test

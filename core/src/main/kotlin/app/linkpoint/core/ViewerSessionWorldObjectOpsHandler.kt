@@ -423,7 +423,7 @@ private fun ViewerSession.dispatchObjectPurchase(
         circuit!!.send(Messages.objectBuy(agentId, sessionId, prepared.targetLocalId, saleType, salePrice, destFolderId, activeGroup))
     }
     circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-    system("Purchase request sent for ${prepared.resolvedName} (L$$salePrice)")
+    system(SystemChatReason.ObjectPurchaseRequestSent(prepared.resolvedName, salePrice))
     return BuyObjectResult.Sent(destinationFolderId = destFolderId, notice = notice)
 }
 

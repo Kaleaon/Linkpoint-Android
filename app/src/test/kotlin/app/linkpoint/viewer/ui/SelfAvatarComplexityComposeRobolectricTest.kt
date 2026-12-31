@@ -1,6 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
@@ -32,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class SelfAvatarComplexityComposeRobolectricTest {
@@ -227,5 +237,65 @@ class SelfAvatarComplexityComposeRobolectricTest {
         assertNotNull(resolved)
         assertEquals(report.score, resolved!!.score)
         assertTrue(resolved.triangleEstimate == 4_200)
+    }
+
+    @Test
+    fun selfAvatarComplexityBarExposesProgressBarRangeInfoAndDescriptionsForWithinAndAboveLimit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedCd = app.getString(UiComponentsR.string.outfits_arc_meter_cd)
+        val withinReport = AvatarComplexityReport(
+            avatarId = UUID.randomUUID(),
+            localId = 1L,
+            score = 60_000,
+            attachmentCount = 1,
+            triangleEstimate = 24_000,
+            isJellyDoll = false,
+        )
+        val aboveReport = AvatarComplexityReport(
+            avatarId = UUID.randomUUID(),
+            localId = 2L,
+            score = 148_250,
+            attachmentCount = 2,
+            triangleEstimate = 64_200,
+            isJellyDoll = false,
+        )
+        var currentReport = withinReport
+        var stateTrigger by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val _ = stateTrigger
+                SelfAvatarComplexityMetricsContent(
+                    report = currentReport,
+                    maxAvatarComplexity = 120_000,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val withinBar = composeRule.onNodeWithTag("self_avatar_complexity_bar")
+        val _ = withinBar
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedCd)
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.5f, range = 0f..1f))
+        val withinState = withinBar.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertNotNull("Expected stateDescription on within-limit ARC bar", withinState)
+        assertTrue("Expected within-limit wording, got: $withinState", withinState!!.contains("within limit", ignoreCase = true))
+
+        composeRule.runOnUiThread {
+            currentReport = aboveReport
+            stateTrigger++
+        }
+        composeRule.waitForIdle()
+
+        val expectedAboveFill = (148_250f / (148_250f * 1.14f)).coerceIn(0f, 1f)
+        val aboveBar = composeRule.onNodeWithTag("self_avatar_complexity_bar")
+        val _ = aboveBar
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedCd)
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = expectedAboveFill, range = 0f..1f))
+        val aboveState = aboveBar.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertNotNull("Expected stateDescription on above-limit ARC bar", aboveState)
+        assertTrue("Expected above-limit wording, got: $aboveState", aboveState!!.contains("above limit", ignoreCase = true))
     }
 }
