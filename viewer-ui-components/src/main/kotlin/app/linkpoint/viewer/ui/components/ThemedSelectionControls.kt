@@ -587,7 +587,7 @@ fun resolveThemedFilterChipColors(
                 container = aquaSelectedGelBase.copy(alpha = 1f),
                 preferred = look.chipActiveContent,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = ColorContrast.textFloor(stateTokens.highContrast || look.highContrast),
             )
 
         else -> look.chipActiveContent
@@ -732,7 +732,7 @@ fun resolveThemedAssistChipColors(
                     container = aquaSelectedGelBase.copy(alpha = 1f),
                     preferred = look.chipActiveContent,
                     alternate = colorScheme.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = ColorContrast.textFloor(stateTokens.highContrast || look.highContrast),
                 )
 
             else -> look.chipActiveContent

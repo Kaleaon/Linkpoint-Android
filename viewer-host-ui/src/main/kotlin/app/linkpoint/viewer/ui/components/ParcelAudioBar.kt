@@ -66,6 +66,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -1049,6 +1050,7 @@ private fun ParcelAudioMuteToggleButton(
         outlineVariant = cs.outlineVariant,
         tonalFloating = false,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        highContrast = LocalHighContrastEnabled.current || look.highContrast,
     )
     ParcelAudioToggleButton(
         checked = muted,
