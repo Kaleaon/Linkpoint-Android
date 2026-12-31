@@ -5,11 +5,6 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AvatarAppearanceResolver
-import app.linkpoint.core.scene.AvatarAppearanceState
-import app.linkpoint.core.scene.AvatarBodyMesh
-import app.linkpoint.core.scene.AvatarComplexity
-import app.linkpoint.core.scene.AvatarTextureSlots
-import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -17,6 +12,7 @@ import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.PredictivePreloadPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureSlot
@@ -24,20 +20,17 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
-import app.linkpoint.viewer.world.AvatarSilhouetteBindingLogic
 import app.linkpoint.viewer.world.WorldRenderOptimization
-import app.linkpoint.viewer.world.isClassicAvatarSkinFace
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
-import app.linkpoint.viewer.world.resolveRlvaClassicAvatarTextureId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveMediaId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
-import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
+import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.SplitClearcoatKey
 import app.linkpoint.viewer.world.shared.SplitSheenKey
@@ -54,283 +47,6 @@ import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-internal fun GlesWorldRenderer.appendAvatarDrawItems(
-    tex: GlesTextureCache,
-    localId: Long,
-    d: GlesDrawnObject,
-    o: SimObject,
-    fogEye: Vec3,
-    isJelly: Boolean,
-    avatarAppState: AvatarAppearanceState?,
-    distSq: Float,
-    radMeters: Float,
-    targetDim: Int,
-    prioTier: Int,
-    governorTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier,
-    outItems: MutableList<GlesDrawItem<GlesMeshBuffer>>,
-): Boolean {
-    var anyPending = false
-    val faceCount = d.faces.size
-    val faceTextures = arrayOfNulls<GlesTexture>(faceCount)
-    val faceTexIds = arrayOfNulls<UUID>(faceCount)
-    val faceHidden = BooleanArray(faceCount)
-    val faceReflectionOnly = BooleanArray(faceCount)
-    val retainMouselookHeadForReflections = reflectionCulling.hasAnyActivePass
-    var anyPendingBodyTex = false
-
-    val selfBomOverride: ((Int) -> UUID?)? = if (d.isSelfAvatar) session.localTextures::resolveBomOverride else null
-    for (i in d.faces.indices) {
-        val buf = d.faces[i]
-        val bakedSlot =
-            AvatarBodyMesh.FACE_TO_BAKED_SLOT.getOrElse(
-                buf.faceIndex,
-            ) { AvatarTextureSlots.UPPER_BAKED }
-        val mouselookHeadHidden = renderDebugFilter.shouldHideClassicAvatarSlotInMouselook(
-            isSelfAvatar = d.isSelfAvatar,
-            bakedSlot = bakedSlot,
-            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-        )
-        val keepHeadForReflections = mouselookHeadHidden && retainMouselookHeadForReflections
-        val bomHidden =
-            !isJelly && (avatarTracker.isClassicSlotHidden(localId, bakedSlot) || (mouselookHeadHidden && !keepHeadForReflections))
-        faceReflectionOnly[i] = !isJelly && keepHeadForReflections && !bomHidden
-        val rawBakedId = AvatarAppearanceResolver.bakedTextureFor(bakedSlot, avatarAppState, o.textures, selfBomOverride)
-        val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures, selfBomOverride)
-        val effectiveTexId = resolveRlvaClassicAvatarTextureId(
-            resolvedTextureId = resolved.textureId,
-            isJelly = isJelly,
-            isHiddenByBomOrMouselook = bomHidden,
-            isInvisible = resolved.isInvisible,
-            override = rlvaCameraTextureOverride,
-        )
-        d.appliedIsBom[i] = resolved.isBom
-        touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
-        d.appliedTextureIds[i] = effectiveTexId
-        touchIfUnbound(tex, d.appliedNormalIds[i], null)
-        touchIfUnbound(tex, d.appliedMrIds[i], null)
-        touchIfUnbound(tex, d.appliedEmissiveIds[i], null)
-        d.appliedNormalIds[i] = null
-        d.appliedMrIds[i] = null
-        d.appliedEmissiveIds[i] = null
-        val highPrioTex = auroraSettings.progressiveAvatarStreaming
-        val glesTex =
-            effectiveTexId?.let { texId ->
-                val res = tex.get(
-                    id = texId,
-                    highPriority = highPrioTex,
-                    targetMaxDimension = targetDim,
-                    colorSpace = TextureColorSpace.SRGB,
-                )
-                if (res == null || res.isPreviewMip) {
-                    tex.enqueuePriority(
-                        id = texId,
-                        priorityTier = prioTier,
-                        distanceSq = distSq,
-                        targetMaxDimension = targetDim,
-                        highPriority = highPrioTex,
-                        colorSpace = TextureColorSpace.SRGB,
-                    )
-                    pendingTextureIndex.record(texId, localId)
-                    anyPending = true
-                }
-                res
-            }
-        val hidden = !isJelly && (bomHidden || resolved.isInvisible || glesTex?.isFullyTransparent == true)
-        d.appliedHidden[i] = hidden
-        d.appliedFaceAlpha[i] = if (hidden) 0f else 1f
-        faceTextures[i] = glesTex
-        faceTexIds[i] = effectiveTexId
-        faceHidden[i] = hidden
-        if (!hidden && !isJelly && effectiveTexId != null && glesTex == null) {
-            anyPendingBodyTex = true
-        }
-    }
-
-    val revealSnap = avatarRevealCoordinator.updateAvatar(
-        avatarLocalId = localId,
-        nowMs = SharedAvatarRevealCoordinator.monotonicTimeMs(),
-        worldPosZ = d.worldCenterPos.z,
-        avatarScaleZ = o.scale.z,
-        hasPendingBodyTextures = anyPendingBodyTex,
-        hasPendingRiggedAttachments = localId in pendingRiggedAttachmentOwners,
-        isJellyDolled = isJelly,
-        mode = auroraSettings.avatarLoadingSilhouetteMode,
-        batterySaverEnabled = effectiveBatterySaver,
-        governorTier = governorTier,
-    )
-
-    val dynamicSortCenter = if (d.hasLocalPosedCenter) d.localPosedCenter else null
-
-    if (revealSnap.phase == AvatarLoadPhase.LOADING) {
-        d.hasTransparentFace = true
-        for (i in d.faces.indices) {
-            if (faceHidden[i]) continue
-            val buf = d.faces[i]
-            val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
-            val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
-            val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
-            val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
-            val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
-            val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
-            val itemDistSq =
-                computeGlesDrawItemDistSq(
-                    modelMatrix = d.tx,
-                    camX = fogEye.x,
-                    camY = fogEye.y,
-                    camZ = fogEye.z,
-                    localSortCenterX = localSortCenterX,
-                    localSortCenterY = localSortCenterY,
-                    localSortCenterZ = localSortCenterZ,
-                    dynamicLocalSortCenter = dynamicSortCenter,
-                )
-            d.appliedShaderPath[i] = GlesShaderProgramId.AVATAR_SILHOUETTE.programName
-            outItems +=
-                GlesDrawItem(
-                    localId = localId,
-                    mesh = buf,
-                    modelMatrix = d.tx,
-                    textureGlId = tex.whiteTextureId,
-                    colorR = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_R,
-                    colorG = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_G,
-                    colorB = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_B,
-                    colorA = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_A,
-                    isTransparent = true,
-                    isRigged = canDrawRigged,
-                    boneMatrices = if (canDrawRigged) faceBones else null,
-                    boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = itemDistSq,
-                    skeletonGroupKey = if (canDrawRigged) localId else 0L,
-                    worldBoundingRadius = radMeters,
-                    isSilhouette = true,
-                    silhouetteRevealHeight = SharedAvatarRevealCoordinator.NO_CLIP_REVEAL_Z,
-                    silhouetteLightweight = revealSnap.useLightweightFallback,
-                    silhouettePulsePhase = revealSnap.pulsePhase,
-                    silhouetteNormalOffset = 0f,
-                    diffuseTextureId = faceTexIds[i],
-                    localSortCenterX = localSortCenterX,
-                    localSortCenterY = localSortCenterY,
-                    localSortCenterZ = localSortCenterZ,
-                    dynamicLocalSortCenter = dynamicSortCenter,
-                    reflectionOnly = faceReflectionOnly[i],
-                )
-        }
-        return true
-    }
-
-    if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
-        anyPending = true
-        d.hasTransparentFace = true
-    }
-
-    for (i in d.faces.indices) {
-        if (faceHidden[i]) continue
-        val buf = d.faces[i]
-        val glesTex = faceTextures[i]
-        val useAlphaMask = !isJelly && glesTex != null && glesTex.hasAlpha && !glesTex.isFullyTransparent
-        val alphaCutoff = if (useAlphaMask) 0.5f else 0f
-        val (r, g, b) =
-            when {
-                isJelly -> {
-                    val rgba = AvatarComplexity.jellyDollColor(o.fullId ?: UUID(0, localId))
-                    Triple(rgba[0], rgba[1], rgba[2])
-                }
-
-                glesTex != null -> Triple(1f, 1f, 1f)
-
-                else -> Triple(0.84f, 0.70f, 0.60f)
-            }
-        val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
-        val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
-        val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
-        val shadowRadius =
-            if (canDrawRigged) radMeters else radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
-        val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
-        val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
-        val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
-        val itemDistSq =
-            computeGlesDrawItemDistSq(
-                modelMatrix = d.tx,
-                camX = fogEye.x,
-                camY = fogEye.y,
-                camZ = fogEye.z,
-                localSortCenterX = localSortCenterX,
-                localSortCenterY = localSortCenterY,
-                localSortCenterZ = localSortCenterZ,
-                dynamicLocalSortCenter = dynamicSortCenter,
-            )
-        d.appliedShaderPath[i] = if (canDrawRigged) "gles_rigged_mesh" else "gles_prim_lit"
-        outItems +=
-            GlesDrawItem(
-                localId = localId,
-                mesh = buf,
-                modelMatrix = d.tx,
-                textureGlId = glesTex?.glId ?: tex.whiteTextureId,
-                colorR = r,
-                colorG = g,
-                colorB = b,
-                colorA = 1f,
-                repeatU = 1f,
-                repeatV = 1f,
-                offsetU = 0f,
-                offsetV = 0f,
-                cosRot = 1f,
-                sinRot = 0f,
-                alphaCutoff = alphaCutoff,
-                glow = 0f,
-                fullbright = false,
-                isTransparent = false,
-                isRigged = canDrawRigged,
-                boneMatrices = if (canDrawRigged) faceBones else null,
-                boneCount = if (canDrawRigged) faceBoneCount else 0,
-                distSq = itemDistSq,
-                skeletonGroupKey = if (canDrawRigged) localId else 0L,
-                avatarSkinSubsurface = !isJelly && isClassicAvatarSkinFace(buf.faceIndex),
-                textureFlipY = glesTex?.isTopDown == true,
-                textureIsSrgb = glesTex?.isSrgb == true,
-                worldBoundingRadius = shadowRadius,
-                diffuseTextureId = faceTexIds[i],
-                diffuseAlphaPolicy = if (!isJelly) GlesDiffuseAlphaPolicy.AVATAR_MASK_ON_ALPHA else GlesDiffuseAlphaPolicy.FIXED,
-                usesAvatarPlaceholderTint = !isJelly && glesTex == null,
-                localSortCenterX = localSortCenterX,
-                localSortCenterY = localSortCenterY,
-                localSortCenterZ = localSortCenterZ,
-                dynamicLocalSortCenter = dynamicSortCenter,
-                reflectionOnly = faceReflectionOnly[i],
-            )
-        if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
-            outItems +=
-                GlesDrawItem(
-                    localId = localId,
-                    mesh = buf,
-                    modelMatrix = d.tx,
-                    textureGlId = tex.whiteTextureId,
-                    colorR = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_R,
-                    colorG = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_G,
-                    colorB = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_B,
-                    colorA = AvatarSilhouetteBindingLogic.DEFAULT_SILHOUETTE_A,
-                    isTransparent = true,
-                    isRigged = canDrawRigged,
-                    boneMatrices = if (canDrawRigged) faceBones else null,
-                    boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = itemDistSq,
-                    skeletonGroupKey = if (canDrawRigged) localId else 0L,
-                    worldBoundingRadius = radMeters,
-                    isSilhouette = true,
-                    silhouetteRevealHeight = revealSnap.revealWorldZ,
-                    silhouetteLightweight = false,
-                    silhouettePulsePhase = revealSnap.pulsePhase,
-                    silhouetteNormalOffset = SharedAvatarRevealCoordinator.REVEAL_NORMAL_OFFSET_M,
-                    localSortCenterX = localSortCenterX,
-                    localSortCenterY = localSortCenterY,
-                    localSortCenterZ = localSortCenterZ,
-                    dynamicLocalSortCenter = dynamicSortCenter,
-                    reflectionOnly = faceReflectionOnly[i],
-                )
-        }
-    }
-    return anyPending
-}
 
 internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
     scratchDrawItems.clear()
@@ -391,8 +107,12 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
     maxDim: Int,
     highlightTransparent: Boolean,
     outItems: MutableList<GlesDrawItem<GlesMeshBuffer>>,
+    regionHandle: Long = 0L,
+    sourceScene: SceneStore = session.scene,
 ): Boolean {
-    pendingTextureIndex.clearObject(localId)
+    val objectKey = RegionObjectKey(regionHandle, localId)
+    val isRootRegion = regionHandle == 0L
+    pendingTextureIndex.clearObject(objectKey)
     var anyPendingTextures = false
     d.hasTransparentFace = false
     val dx = d.worldCenterPos.x - fogEye.x
@@ -402,9 +122,9 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
     val distMeters = sqrt(distSq)
     val radMeters = d.worldHalfExtents.length().coerceAtLeast(0.5f)
     val isJelly = d.appliedJellyDoll
-    val avatarAppState = if (o.isAvatar) session.scene.avatarAppearance(o.fullId) else null
-    val ownerAv = if (!o.isAvatar) d.ownerAvatarLocalId?.let { session.scene.get(it) } else null
-    val ownerAppState = ownerAv?.fullId?.let { session.scene.avatarAppearance(it) }
+    val avatarAppState = if (o.isAvatar) sourceScene.avatarAppearance(o.fullId) else null
+    val ownerAv = if (!o.isAvatar) d.ownerAvatarLocalId?.let { sourceScene.get(it) } else null
+    val ownerAppState = ownerAv?.fullId?.let { sourceScene.avatarAppearance(it) }
     val isAvatarOrAtt = o.isAvatar || ownerAv != null
     val targetDim = computeGlesTextureTargetDimension(
         d = d,
@@ -436,12 +156,14 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             prioTier = prioTier,
             governorTier = budget.tier,
             outItems = outItems,
+            regionHandle = regionHandle,
         )
     }
 
     val dynamicSortCenter = if (d.hasLocalPosedCenter) d.localPosedCenter else null
 
-    val isRiggedAttachmentGated = d.isRiggedAttachment &&
+    val isRiggedAttachmentGated = isRootRegion &&
+        d.isRiggedAttachment &&
         ownerAv != null &&
         renderDebugFilter.isolatedLocalId != localId &&
         avatarRevealCoordinator.isAttachmentDisplayGated(ownerAv.localId)
@@ -463,7 +185,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val rawAlpha = rgba.getOrElse(3) { 1f }
 
         val matId = o.materialIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-        val matOverride = session.scene.overridesFor(o.localId)?.get(buf.faceIndex)
+        val matOverride = sourceScene.overridesFor(o.localId)?.get(buf.faceIndex)
         val pbr =
             if (pbrAllowed && (matId != null || matOverride != null)) {
                 val fetched =
@@ -487,7 +209,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         d.appliedPbrAlphaMode[i] = pbr?.alphaMode?.name
 
         val legacyMatId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
-        val localLegacyMat = session.scene.localLegacyMaterialsFor(o.localId)?.get(buf.faceIndex)
+        val localLegacyMat = sourceScene.localLegacyMaterialsFor(o.localId)?.get(buf.faceIndex)
         val legacyMat =
             if (localLegacyMat != null) {
                 localLegacyMat
@@ -516,7 +238,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val rawTexId = if (app?.hasTexture == true) app.textureId else null
         val mediaId = o.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val rawEffectiveId = effectiveBaseColorTexture(pbr, rawTexId, mediaId)
-        val ownerBomOverride: ((Int) -> UUID?)? = if (ownerAv != null && ownerAv.fullId == session.selfId) {
+        val ownerBomOverride: ((Int) -> UUID?)? = if (isRootRegion && ownerAv != null && ownerAv.fullId == session.selfId) {
             session.localTextures::resolveBomOverride
         } else {
             null
@@ -561,7 +283,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             usage = usage,
             onPendingTexture = {
                 anyPendingTextures = true
-                if (slotTexId != null) pendingTextureIndex.record(slotTexId, localId)
+                if (slotTexId != null) pendingTextureIndex.record(slotTexId, objectKey)
             },
         )
 
@@ -580,7 +302,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 colorSpace = TextureColorSpace.SRGB,
                 onPendingTexture = {
                     anyPendingTextures = true
-                    if (effectiveTexId != null) pendingTextureIndex.record(effectiveTexId, localId)
+                    if (effectiveTexId != null) pendingTextureIndex.record(effectiveTexId, objectKey)
                 },
             )
         val hidden =
@@ -1330,7 +1052,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             !tex.failed(effectiveTexId)
         ) {
             anyPendingTextures = true
-            pendingTextureIndex.record(effectiveTexId, localId)
+            pendingTextureIndex.record(effectiveTexId, objectKey)
         }
         if (textureDestroyEpoch != destroyEpochBeforeFace) {
             val hadDiffuse = glesTex != null
@@ -1678,6 +1400,8 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     localSortCenterY = localSortCenterY,
                     localSortCenterZ = localSortCenterZ,
                     dynamicLocalSortCenter = dynamicSortCenter,
+                    castShadows = isRootRegion,
+                    regionHandle = regionHandle,
                 )
             } else {
                 GlesDrawItem(
@@ -1834,11 +1558,13 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     sheenTextureId = pendingSheenTextureId,
                     anisotropyTextureId = anisotropyId,
                     diffuseAlphaPolicy = diffuseAlphaPolicy,
-                    isMirror = o.reflectionProbe?.isMirror == true,
+                    isMirror = isRootRegion && o.reflectionProbe?.isMirror == true,
                     localSortCenterX = localSortCenterX,
                     localSortCenterY = localSortCenterY,
                     localSortCenterZ = localSortCenterZ,
                     dynamicLocalSortCenter = dynamicSortCenter,
+                    castShadows = isRootRegion,
+                    regionHandle = regionHandle,
                 )
             }
         d.appliedShaderPath[i] = if (highlightFace) "gles_highlight_transparent" else GlesDrawListPlanner.resolveShaderPathLabel(drawItem)
@@ -1896,34 +1622,27 @@ internal fun GlesWorldRenderer.resolveResidentTextureBinding(
     )
 }
 
-private fun GlesWorldRenderer.buildPredictivePreloadPolicy(): PredictivePreloadPolicy {
-    val avatarQuality = resolveAvatarQualityPolicy()
-    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-    val jellyDolledIds = HashSet<Long>()
-    for (av in session.scene.avatars()) {
-        if (avatarTracker.isJellyDolled(av.localId)) {
-            jellyDolledIds += av.localId
-        }
-    }
-    val friends = friendAvatarIds
-    return PredictivePreloadPolicy(
-        worldPbrEnabled = pbrMaterialsEnabled,
-        worldSecondaryMapsAllowed = tierPolicy.allowSecondaryMaterialMaps && currentBudget.allowSecondaryMaterialMaps,
-        avatarPbrEnabled = avatarQuality.avatarPbrEnabled,
-        avatarSecondaryMapsAllowed = avatarQuality.avatarSecondaryMapsAllowed,
-        avatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
-        friendAvatarIds = if (friends.isEmpty()) emptySet() else HashSet(friends),
-        jellyDolledAvatarLocalIds = if (jellyDolledIds.isEmpty()) emptySet() else jellyDolledIds,
-    )
-}
+private fun GlesWorldRenderer.buildPredictivePreloadPolicy(
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+): PredictivePreloadPolicy = SharedPredictivePreloadCoordinator.buildPolicy(
+    scene = session.scene,
+    tierPolicy = RenderTierPolicy.forTier(deviceTier),
+    budget = budget,
+    avatarQuality = resolveAvatarQualityPolicy(budget),
+    worldPbrEnabled = pbrMaterialsEnabled,
+    renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+    friendAvatarIds = friendAvatarIds,
+    isAvatarJellyDolled = avatarTracker::isJellyDolled,
+)
 
 internal fun GlesWorldRenderer.schedulePredictiveTexturePreloadAsync(
     tex: GlesTextureCache,
     nowNanos: Long,
 ) {
-    val allowed = currentBudget.predictivePreloadsAllowed
+    val budget = currentBudget
+    val allowed = budget.predictivePreloadsAllowed
     val enabled = predictiveTexturePreloadingEnabled
+    val policy = if (allowed && enabled) buildPredictivePreloadPolicy(budget) else PredictivePreloadPolicy()
     predictivePreloadCoordinator.scheduleAsync(
         nowNanos = nowNanos,
         allowed = allowed,
@@ -1934,7 +1653,7 @@ internal fun GlesWorldRenderer.schedulePredictiveTexturePreloadAsync(
         drawDistanceMeters = effectiveDrawDistanceMeters(),
         batterySaver = effectiveBatterySaver,
         isResidentFull = tex::isResidentFull,
-        policy = if (allowed && enabled) buildPredictivePreloadPolicy() else PredictivePreloadPolicy(),
+        policy = policy,
     )
 }
 
@@ -1942,8 +1661,10 @@ internal fun GlesWorldRenderer.runPredictiveTexturePreload(
     tex: GlesTextureCache,
     nowNanos: Long,
 ) {
-    val allowed = currentBudget.predictivePreloadsAllowed
+    val budget = currentBudget
+    val allowed = budget.predictivePreloadsAllowed
     val enabled = predictiveTexturePreloadingEnabled
+    val policy = if (allowed && enabled) buildPredictivePreloadPolicy(budget) else PredictivePreloadPolicy()
     val warmed =
         predictivePreloadCoordinator.run(
             nowNanos = nowNanos,
@@ -1960,14 +1681,20 @@ internal fun GlesWorldRenderer.runPredictiveTexturePreload(
             isResident = { tex.peekResident(it) != null },
             recordPrefetchUsageHint = tex::recordPrefetchHint,
             warmPreviewMipWithUsageHint = tex::warmPreviewMip,
-            policy = if (allowed && enabled) buildPredictivePreloadPolicy() else PredictivePreloadPolicy(),
+            policy = policy,
         )
     if (warmed > 0 &&
         hasPendingDrawTextures &&
         retainedDrawCache.rebindPendingResidentTextures(
             whiteTextureId = tex.whiteTextureId,
             resolveBinding = { id, slot -> resolveResidentTextureBinding(tex, id, slot) },
-            onItemBecameTransparent = { id -> drawn[id]?.hasTransparentFace = true },
+            onRegionItemBecameTransparent = { regionHandle, localId ->
+                if (regionHandle == 0L) {
+                    drawn[localId]?.hasTransparentFace = true
+                } else {
+                    neighborDrawn[RegionObjectKey(regionHandle, localId)]?.hasTransparentFace = true
+                }
+            },
         )
     ) {
         retainedDrawCache.invalidate()

@@ -46,6 +46,7 @@ import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
@@ -881,6 +882,7 @@ internal fun GlesWorldRenderer.syncAnisotropy(tex: GlesTextureCache) {
     val _ = splitSpecularGpuCache.setAnisotropy(targetAnisotropy)
     val _ = splitClearcoatGpuCache.setAnisotropy(targetAnisotropy)
     val _ = splitSheenGpuCache.setAnisotropy(targetAnisotropy)
+    val _ = envPasses?.setAnisotropy(targetAnisotropy)
 }
 
 internal fun GlesWorldRenderer.resolveEffectsBudget(): ResolvedEffectsBudget = SharedEffectsBudgetResolver.resolve(
@@ -1329,7 +1331,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             removed.destroy()
         }
         dynamicDrawnIndex.remove(id)
-        pendingTextureIndex.clearObject(id)
+        pendingTextureIndex.clearObject(RegionObjectKey(0L, id))
         avatarRevealCoordinator.remove(id)
         readyAttachmentsVersion++
         drawSetMutated = true

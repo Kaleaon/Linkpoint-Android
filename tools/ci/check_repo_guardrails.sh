@@ -80,6 +80,10 @@
 #      .github/actions/*/action.yml run: blocks that assign a shell variable inside
 #      the subshell and reference it in the parent shell after the pipe (which
 #      silently drops non-zero exit codes updated inside the subshell).
+#  22. Validates all .github/workflows/*.yml and .github/actions/*/action.yml files
+#      for duplicate mapping keys inside the same YAML mapping block via Psych AST
+#      parsing (ignoring block-scalar run: scripts) so bad conflict merges fail
+#      Repo Guardrails before merge.
 
 set -euo pipefail
 
@@ -946,6 +950,7 @@ run_scanners_parallel(
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
+        ("check_canonical_workload_workflows.py", ["--repo-root", repo_root_str]),
         ("sort_string_catalogs.py", ["--check"]),
         ("check_xml_localization_guardrails.py", xml_localization_args),
     )
@@ -2482,6 +2487,41 @@ expected_sdk_cache_keys = [
 ]
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
+action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.yml")).sort
+
+# 3a. Reject duplicate YAML mapping keys inside the same mapping block across all workflows and composite actions.
+check_yaml_duplicate_keys = lambda do |node, rel_path|
+  next if node.nil?
+
+  if node.is_a?(Psych::Nodes::Mapping)
+    seen_keys = {}
+    Array(node.children).each_slice(2) do |key_node, val_node|
+      if key_node.is_a?(Psych::Nodes::Scalar)
+        key = key_node.value
+        line = key_node.start_line + 1
+        if seen_keys.key?(key)
+          errors << "#{rel_path}: duplicate YAML mapping key #{key.inspect} (first defined at line #{seen_keys[key]}, duplicated at line #{line})"
+        else
+          seen_keys[key] = line
+        end
+      end
+      check_yaml_duplicate_keys.call(key_node, rel_path)
+      check_yaml_duplicate_keys.call(val_node, rel_path)
+    end
+  elsif node.respond_to?(:children) && node.children
+    node.children.each { |child| check_yaml_duplicate_keys.call(child, rel_path) }
+  end
+end
+
+(workflow_paths + action_paths).sort.each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  begin
+    ast = Psych.parse_stream(File.read(file_path, encoding: "UTF-8"), filename: rel_path)
+    check_yaml_duplicate_keys.call(ast, rel_path)
+  rescue Psych::SyntaxError => e
+    errors << "#{rel_path}: invalid YAML syntax (#{e.message})"
+  end
+end
 
 step_output_encodes_run_attempt = lambda do |preceding_steps, step_id, output_key|
   producer = preceding_steps.find { |s| s.is_a?(Hash) && s["id"].to_s == step_id }
@@ -4444,7 +4484,6 @@ end
 
 # 8. Enforce one uniform 40-character commit SHA across all actions/cache* references.
 cache_shas = Hash.new { |h, k| h[k] = [] }
-action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.yml")).sort
 (workflow_paths + action_paths).each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
   doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)

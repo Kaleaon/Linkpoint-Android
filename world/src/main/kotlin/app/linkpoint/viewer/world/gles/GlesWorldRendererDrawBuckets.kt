@@ -650,12 +650,12 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
         }
         val mirrorParamsLoc = prog.uMirrorParamsLoc
         if (mirrorParamsLoc >= 0) {
-            val mirrorState = if (!offscreenReflectionPassActive && item.isMirror) {
+            val mirrorState = if (!offscreenReflectionPassActive && item.regionHandle == 0L && item.isMirror) {
                 planarMirrorPass?.bindingState
             } else {
                 null
             }
-            if (mirrorState != null && mirrorState.isActiveFor(item.localId)) {
+            if (item.regionHandle == 0L && mirrorState != null && mirrorState.isActiveFor(item.localId)) {
                 GLES20.glUniform4f(
                     mirrorParamsLoc,
                     1f,
@@ -890,7 +890,11 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
         }
         resolveLiveGlesSilhouetteUniforms(
             item = item,
-            liveSnapshot = avatarRevealCoordinator.snapshotFor(item.localId),
+            liveSnapshot = if (item.regionHandle == 0L) {
+                avatarRevealCoordinator.snapshotFor(item.localId)
+            } else {
+                SharedAvatarRevealCoordinator.READY_SNAPSHOT
+            },
             outParams = silhouetteUniformScratch,
         )
         val silParamsLoc = prog.uSilhouetteParamsLoc

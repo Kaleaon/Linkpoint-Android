@@ -365,6 +365,12 @@ data class GlesDrawItem<T>(
      * reflection, and local reflection probe passes.
      */
     val reflectionOnly: Boolean = false,
+    /**
+     * 64-bit simulator region handle for multi-region scoping (`0L` = active root region;
+     * non-zero simulator handle = neighboring region). Stored as a primitive `Long` to avoid
+     * per-frame allocations on steady-state draw passes.
+     */
+    val regionHandle: Long = 0L,
 ) {
     /**
      * Last evaluated animated UV transform and precomputed `cos`/`sin` rotation for skipped
@@ -698,7 +704,7 @@ internal fun <T> filterDrawItemsForMainPass(
     out.clear()
     for (i in items.indices) {
         val item = items[i]
-        if (!item.reflectionOnly && item.localId !in reflectionOnlyLocalIds) {
+        if (!item.reflectionOnly && (item.regionHandle != 0L || item.localId !in reflectionOnlyLocalIds)) {
             out += item
         }
     }
@@ -922,7 +928,7 @@ private fun <T> filterDrawItemsForReflectionPass(
     out.clear()
     for (i in items.indices) {
         val item = items[i]
-        if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+        if (item.regionHandle == 0L && allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
             if (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) {
                 out += item
             }
