@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -404,9 +405,11 @@ internal fun ShellBodyWithOverlayInsets(
                         applySafeAreaPadding = true,
                         startEdgeCovered = worldOverlayStart > 0.dp || useStartRail,
                         endEdgeCovered = worldOverlayEnd > 0.dp,
-                        onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
+                        onSizeChanged = {
+                            parcelAudioOverlayBottomPx = it.height
+                            parcelAudioOverlayWidthPx = it.width
+                        },
                     )
-                        .onSizeChanged { parcelAudioOverlayWidthPx = it.width }
                         .padding(
                             top = parcelAudioTopOffset,
                             end = if (leadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
@@ -690,6 +693,65 @@ internal fun RootDestinationBody(
 
 // rememberImeVisible and keyboardSafeScaffoldBody live in :viewer-ui-components.
 
+internal fun hasActiveTopOverlayItem(
+    host: ViewerHost,
+    privacyShield: PrivacyShieldState,
+    dismissedRestartId: String?,
+    regionRestartState: app.linkpoint.core.model.RegionRestartState? = host.session.regionRestartState.value,
+    hasActiveAlertToasts: Boolean = host.activeAlertToasts.value.isNotEmpty(),
+    hasActiveQuickReplyToasts: Boolean = host.quickReplyToasts.items.value.isNotEmpty(),
+): Boolean {
+    val activeRestartBanner = regionRestartState?.takeIf {
+        it.notificationId != dismissedRestartId
+    }
+    val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
+    return hasActiveAlertToasts ||
+        hasActiveQuickReplyToasts ||
+        showScreenshotBanner ||
+        activeRestartBanner != null
+}
+
+/**
+ * Dismisses the topmost active top-overlay item in deterministic order:
+ * 1. Alert toast
+ * 2. Quick-reply toast
+ * 3. Privacy shield screenshot banner
+ * 4. Dismissible region restart banner
+ *
+ * Returns `true` when an overlay item was dismissed, or `false` when no active overlay existed.
+ */
+internal fun dismissTopmostOverlayItem(
+    host: ViewerHost,
+    privacyShield: PrivacyShieldState,
+    dismissedRestartId: String?,
+    onDismissRestartId: (String) -> Unit,
+    regionRestartState: app.linkpoint.core.model.RegionRestartState? = host.session.regionRestartState.value,
+): Boolean {
+    val topAlert = host.activeAlertToasts.value.firstOrNull()
+    if (topAlert != null) {
+        host.dismissAlertToast(topAlert.id)
+        return true
+    }
+    val topQuickReply = host.quickReplyToasts.items.value.firstOrNull()
+    if (topQuickReply != null) {
+        val _ = host.quickReplyToasts.dismiss(topQuickReply.coalesceKey)
+        return true
+    }
+    if (privacyShield.screenshotNoticeVisible && !privacyShield.isActive) {
+        host.dismissPrivacyShieldScreenshotNotice()
+        return true
+    }
+    val activeRestartBanner = regionRestartState?.takeIf {
+        it.notificationId != dismissedRestartId
+    }
+    if (activeRestartBanner != null) {
+        onDismissRestartId(activeRestartBanner.notificationId)
+        host.session.dismissNotification(activeRestartBanner.notificationId)
+        return true
+    }
+    return false
+}
+
 /**
  * Shared top-center overlay container that applies safe-area and IME inset padding once,
  * enables vertical scrolling when stacked overlays overflow the safe viewport, and stacks
@@ -704,15 +766,31 @@ internal fun TopOverlayStack(
     topChromeInsetDp: Dp = 0.dp,
     topLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
     maxHeightDp: Dp = Dp.Unspecified,
+    dismissedRestartId: String? = null,
+    onDismissRestartId: ((String) -> Unit)? = null,
+    regionRestartStateOverride: app.linkpoint.core.model.RegionRestartState? = null,
 ) {
-    val regionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
+    val collectedRegionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
+    val regionRestartState = regionRestartStateOverride ?: collectedRegionRestartState
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    var dismissedRestartId by rememberSaveable { mutableStateOf<String?>(null) }
-    val activeRestartBanner = regionRestartState?.takeIf { it.notificationId != dismissedRestartId }
+    var localDismissedRestartId by rememberSaveable { mutableStateOf<String?>(null) }
+    val effectiveDismissedRestartId = if (onDismissRestartId != null) {
+        dismissedRestartId
+    } else {
+        localDismissedRestartId
+    }
+    val markRestartDismissed: (String) -> Unit = { notificationId ->
+        if (onDismissRestartId != null) {
+            onDismissRestartId(notificationId)
+        } else {
+            localDismissedRestartId = notificationId
+        }
+    }
+    val activeRestartBanner = regionRestartState?.takeIf { it.notificationId != effectiveDismissedRestartId }
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
     if (
         activeRestartBanner == null &&
@@ -739,12 +817,36 @@ internal fun TopOverlayStack(
         }
     }
 
+    val windowWidthDp = rememberWindowWidthDp()
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val safeAreaInsets = safeAreaChromeInsets()
+    val safeStartDp = with(density) {
+        (
+            if (layoutDirection == LayoutDirection.Rtl) {
+                safeAreaInsets.getRight(this, layoutDirection)
+            } else {
+                safeAreaInsets.getLeft(this, layoutDirection)
+            }
+            ).toDp()
+    }
+    val safeEndDp = with(density) {
+        (
+            if (layoutDirection == LayoutDirection.Rtl) {
+                safeAreaInsets.getLeft(this, layoutDirection)
+            } else {
+                safeAreaInsets.getRight(this, layoutDirection)
+            }
+            ).toDp()
+    }
     val topOverlayMaxWidth = 460.dp
     val intersectsLeadingClearance = topLeadingClearance.isActive &&
         doesCenteredOverlayIntersectLeadingClearance(
-            containerWidthDp = rememberWindowWidthDp(),
+            containerWidthDp = windowWidthDp,
             centeredWidthDp = topOverlayMaxWidth,
             occupiedLeadingWidthDp = topLeadingClearance.occupiedWidthDp,
+            startPaddingDp = safeStartDp,
+            endPaddingDp = safeEndDp,
         )
     val effectiveTopChromeInsetDp = if (intersectsLeadingClearance) {
         maxOf(topChromeInsetDp, topLeadingClearance.heightDp)
@@ -755,7 +857,7 @@ internal fun TopOverlayStack(
     Column(
         modifier = modifier
             .then(
-                if (maxHeightDp != Dp.Unspecified) {
+                if (maxHeightDp != Dp.Unspecified && maxHeightDp.isFinite && maxHeightDp > 0.dp) {
                     Modifier.heightIn(max = maxHeightDp)
                 } else {
                     Modifier
@@ -785,16 +887,16 @@ internal fun TopOverlayStack(
                 isConnected = connectionState == app.linkpoint.core.model.ConnectionState.CONNECTED,
                 onTeleportHome = {
                     if (runConnectedSessionAction(host.session) { host.session.teleportHome() }) {
-                        dismissedRestartId = activeRestartBanner.notificationId
+                        markRestartDismissed(activeRestartBanner.notificationId)
                         host.session.markNotificationRead(activeRestartBanner.notificationId)
                     }
                 },
                 onStay = {
-                    dismissedRestartId = activeRestartBanner.notificationId
+                    markRestartDismissed(activeRestartBanner.notificationId)
                     host.session.markNotificationRead(activeRestartBanner.notificationId)
                 },
                 onDismiss = {
-                    dismissedRestartId = activeRestartBanner.notificationId
+                    markRestartDismissed(activeRestartBanner.notificationId)
                     host.session.dismissNotification(activeRestartBanner.notificationId)
                 },
             )
@@ -993,6 +1095,8 @@ internal fun ShellHeaderRow(
     subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     subtitleFontWeight: FontWeight? = null,
+    subtitleMaxLines: Int = 1,
+    subtitleMaxWidth: Dp = Dp.Unspecified,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
@@ -1046,11 +1150,12 @@ internal fun ShellHeaderRow(
     }
     val effectiveTrailingActions: @Composable () -> Unit = {
         subscreenHeader?.extraActions?.invoke()
-        if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+        val returnToTabLabel = subscreenHeader?.returnToTabLabel
+        val onReturnToTab = subscreenHeader?.onReturnToTab
+        if (returnToTabLabel != null && onReturnToTab != null) {
             ThemedChip(
-                onClick = subscreenHeader.onReturnToTab,
-                label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                respectLookChips = true,
+                onClick = onReturnToTab,
+                label = { Text(returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier
                     .widthIn(max = 176.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1096,13 +1201,19 @@ internal fun ShellHeaderRow(
                 semanticText = if (subscreenHeader != null) null else titleSemanticText,
             )
             if (!compactHeight && effectiveSubtitleText.isNotBlank()) {
+                val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
                 Text(
                     text = effectiveSubtitleText,
+                    modifier = if (subtitleMaxWidth != Dp.Unspecified) {
+                        Modifier.widthIn(max = subtitleMaxWidth)
+                    } else {
+                        Modifier
+                    },
                     style = subtitleStyle,
                     color = subtitleColor,
                     fontWeight = subtitleFontWeight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = resolvedSubtitleMaxLines,
+                    overflow = if (resolvedSubtitleMaxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
             }
         }

@@ -1024,11 +1024,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         EXPECTED_CONFIG_CACHE_RESTORE_GATES[job_id],
                         f"{job_id}: unexpected config-cache restore gate",
                     )
-                elif job_id == "app-checks":
-                    self.assertEqual(
-                        config_restores[0].get("if"),
-                        "needs.detect-changes.outputs.app == 'true'",
-                    )
                 else:
                     self.assertNotIn("if", config_restores[0], f"{job_id}: unexpected config-cache restore gate")
 
@@ -1125,8 +1120,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     )
                     self.assertIn("! -name '*.lock'", run_script)
                     self.assertIn("! -name 'gc.properties'", run_script)
-                if job_id == "app-checks":
-                    self.assertIn("needs.detect-changes.outputs.app == 'true'", config_save_if)
 
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_or_dispatch(self) -> None:
         ci_wf = _load_workflow(CI_YML)
@@ -1146,7 +1139,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
         guardrails_conc = (ci_wf["jobs"]["main-static-guardrails"]).get("concurrency") or {}
-        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        guardrails_group = str(guardrails_conc.get("group") or "").strip()
+        self.assertEqual(guardrails_group, "ci-main-static-guardrails-${{ github.ref }}")
+        self.assertNotIn("github.run_id", guardrails_group)
+        self.assertNotEqual(guardrails_group, " ".join(str(ci_concurrency.get("group") or "").split()))
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         self.assertNotIn(
             "prune-superseded-caches",
@@ -1178,6 +1174,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "prune-actions-caches.yml must use non-cancelling concurrency",
         )
         prune_job = prune_wf["jobs"]["prune-superseded-caches"]
+        self.assertEqual(
+            " ".join(str(prune_job.get("if") or "").split()),
+            "github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')",
+        )
         self.assertEqual(
             prune_job.get("permissions"),
             {"contents": "read", "actions": "write"},
@@ -1798,7 +1798,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(checks_job.get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(
             checks_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}",
+            "needs.detect-changes.outputs.app == 'true'",
         )
         checks_steps = checks_job["steps"]
         checks_by_id = {
@@ -1808,7 +1808,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         checks_idx, checks_step = checks_by_id["app-checks"]
         checks_run = str(checks_step.get("run") or "")
         for task in (
-            ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
             ":app:testNativeOcclusion",
             ":app:testNativeJ2k",
@@ -1859,7 +1858,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         warmup_if = str(warmup_step.get("if") or "")
         self.assertEqual(
             warmup_if,
-            "needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request'",
+            "github.event_name != 'pull_request'",
         )
         self.assertTrue(_excludes_pull_request(warmup_if))
         warmup_run = str(warmup_step.get("run") or "")
@@ -1914,13 +1913,33 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             save_config_idx,
             "Consolidated app-checks step must run before saving app-checks Gradle configuration cache",
         )
-        self.assertEqual(isolated_step.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertNotIn("if", isolated_step)
         self.assertFalse(
             any(
                 isinstance(s, dict) and s.get("name") == "Verify Gradle Project Isolation"
                 for s in checks_steps
             ),
             "app-checks must not launch a redundant Verify Gradle Project Isolation step",
+        )
+        for step in checks_steps:
+            if not isinstance(step, dict):
+                continue
+            step_if = str(step.get("if") or "")
+            self.assertNotIn(
+                "needs.detect-changes.outputs.app == 'true'",
+                step_if,
+                f"app-checks step {step.get('name')!r} should not repeat job-level app gate",
+            )
+            self.assertNotIn(
+                "filament_matc",
+                str(step),
+                f"app-checks step {step.get('name')!r} must not reference filament_matc",
+            )
+        verify_gate_steps = self._jobs["verify-gate"]["steps"]
+        verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
+        self.assertEqual(
+            verify_gate_env.get("RUN_APP_CHECKS"),
+            "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertNotIn(":app:verifyRoborazziDebug", checks_run)
         self.assertNotIn(":app:lintDebug", checks_run)
@@ -1948,18 +1967,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 ":world:testDebugUnitTest",
                 ":viewer-contracts:testDebugUnitTest",
                 ":viewer-theme:testDebugUnitTest",
+                ":feature-world-tools:testDebugUnitTest",
             ),
             "1": (
                 ":viewer-host:testDebugUnitTest",
                 ":viewer-host-ui:testDebugUnitTest",
                 ":feature-build-studio:testDebugUnitTest",
                 ":feature-settings:testDebugUnitTest",
+                ":feature-inventory:testDebugUnitTest",
             ),
             "2": (
                 ":viewer-data:testDebugUnitTest",
                 ":media-audio:testDebugUnitTest",
                 ":viewer-ui-components:testDebugUnitTest",
                 ":viewer-ui-state:testDebugUnitTest",
+                ":feature-social:testDebugUnitTest",
             ),
         }
         all_assigned_lib_tasks: list[str] = []
@@ -1974,8 +1996,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             shard_tasks = case_match.group(1).split()
             self.assertEqual(tuple(shard_tasks), expected_tasks)
             all_assigned_lib_tasks.extend(shard_tasks)
-        self.assertEqual(len(all_assigned_lib_tasks), 11)
-        self.assertEqual(len(set(all_assigned_lib_tasks)), 11)
+        self.assertEqual(len(all_assigned_lib_tasks), 14)
+        self.assertEqual(len(set(all_assigned_lib_tasks)), 14)
         for flag in (
             "-Plinkpoint.enableSpotless=false",
             "-Plinkpoint.skipNativeBuild=true",
@@ -1995,8 +2017,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.lib-unit-tests.outcome != 'skipped'", str(lib_junit_steps[0].get("if") or ""))
         self.assertEqual(
             len(_extract_junit_results_dirs(lib_unit_job)),
-            11,
-            "lib-unit-tests must report JUnit results for all 11 Android library modules",
+            14,
+            "lib-unit-tests must report JUnit results for all 14 Android library modules",
         )
 
         dex_job = self._jobs["app-benchmark-dex-check"]
@@ -2054,13 +2076,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             s for s in unit_steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")
         ]
         self.assertEqual(len(unit_junit_steps), 1)
+        self.assertEqual(unit_junit_steps[0].get("id"), "publish-app-junit")
         self.assertIn("!cancelled()", str(unit_junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-unit-tests.outcome != 'skipped'", str(unit_junit_steps[0].get("if") or ""))
         unit_junit_run = str(unit_junit_steps[0].get("run") or "")
         self.assertIn("--write-shard-timings", unit_junit_run)
+        self.assertIn("--passing-classes-only", unit_junit_run)
         self.assertIn("--provenance-workflow", unit_junit_run)
         self.assertIn("--provenance-run-id", unit_junit_run)
         self.assertIn("--shard-count 4", unit_junit_run)
+        self.assertIn("-name '*.xml'", unit_junit_run)
+        self.assertIn("has_shard_timings=true", unit_junit_run)
+        self.assertNotIn('[ "${STEP_OUTCOME}" = "success" ]', unit_junit_run)
 
         unit_timing_upload_steps = [
             s
@@ -2070,8 +2097,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(unit_timing_upload_steps), 1)
         timing_upload_if = str(unit_timing_upload_steps[0].get("if") or "")
+        self.assertIn("!cancelled()", timing_upload_if)
         self.assertIn("refs/heads/main", timing_upload_if)
-        self.assertIn("steps.app-unit-tests.outcome == 'success'", timing_upload_if)
+        self.assertIn("steps.app-unit-tests.outcome != 'skipped'", timing_upload_if)
+        self.assertIn("steps.publish-app-junit.outputs.has_shard_timings == 'true'", timing_upload_if)
+        self.assertNotIn("steps.app-unit-tests.outcome == 'success'", timing_upload_if)
         self.assertEqual(
             (unit_timing_upload_steps[0].get("with") or {}).get("retention-days"),
             14,
@@ -3086,14 +3116,49 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         run_env = run_step.get("env", {})
         self.assertEqual(run_env.get("SHARD_INDEX"), "${{ matrix.shard_index }}")
         self.assertEqual(str(run_env.get("SHARD_COUNT")), str(len(shard_indices)))
+        self.assertEqual(
+            run_env.get("TIMINGS_MANIFEST_PATH"),
+            "${{ runner.temp }}/helper-test-timings-shard-${{ matrix.shard_index }}.json",
+        )
+        self.assertEqual(run_env.get("RUN_WORKFLOW"), "${{ github.workflow }}")
+        self.assertEqual(run_env.get("RUN_ID"), "${{ github.run_id }}")
+        self.assertEqual(run_env.get("RUN_SHA"), "${{ github.sha }}")
         helper_runs = str(run_step.get("run") or "")
         self.assertIn("python3 tools/ci/run_helper_tests.py", helper_runs)
         self.assertIn('--shard-index "${SHARD_INDEX}"', helper_runs)
         self.assertIn('--shard-count "${SHARD_COUNT}"', helper_runs)
+        self.assertIn('--write-timings-manifest "${TIMINGS_MANIFEST_PATH}"', helper_runs)
+        self.assertIn('--provenance-workflow "${RUN_WORKFLOW}"', helper_runs)
+        self.assertIn('--provenance-run-id "${RUN_ID}"', helper_runs)
+        self.assertIn('--commit-sha "${RUN_SHA}"', helper_runs)
         self.assertNotIn("${{", helper_runs, "ci-helper-tests run block must not interpolate expressions directly")
         self.assertIn("::stop-commands::", helper_runs)
         self.assertIn("trap cleanup EXIT", helper_runs)
         self.assertIn("::(error|warning|notice)", helper_runs)
+
+        upload_steps = [
+            step
+            for step in helper_steps
+            if isinstance(step, dict)
+            and str(step.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(
+            len(upload_steps),
+            1,
+            "ci-helper-tests must upload per-shard timing manifests via actions/upload-artifact",
+        )
+        upload_step = upload_steps[0]
+        self.assertEqual(upload_step.get("if"), "success()")
+        upload_with = upload_step.get("with", {})
+        self.assertEqual(
+            upload_with.get("name"),
+            "helper-test-timings-shard-${{ matrix.shard_index }}-of-4-${{ github.run_attempt }}",
+        )
+        self.assertEqual(
+            upload_with.get("path"),
+            "${{ runner.temp }}/helper-test-timings-shard-${{ matrix.shard_index }}.json",
+        )
+        self.assertEqual(upload_with.get("if-no-files-found"), "error")
 
         verify_gate = self._jobs["verify-gate"]
         self.assertIn("ci-helper-tests", verify_gate.get("needs", []))
@@ -6187,7 +6252,7 @@ fi
 
         # 4. ci.yml verify job cancel-in-progress cancels superseded PR and merge-group
         # runs; main pushes and manual workflow_dispatch finish without cancellation,
-        # while main-static-guardrails runs in its own per-run concurrency group.
+        # while main-static-guardrails runs in its own ref-scoped concurrency group.
         ci_wf = _load_workflow(CI_YML)
         self.assertNotIn("concurrency", ci_wf)
         ci_cancel_expr = str((ci_wf["jobs"]["verify"].get("concurrency") or {}).get("cancel-in-progress") or "")
@@ -6498,7 +6563,6 @@ fi
         self.assertIsInstance(outputs, dict)
         assert isinstance(outputs, dict)
         self.assertIn("duplicate_pr", outputs)
-        self.assertIn("sensitive_categories", outputs)
         self.assertGreater(len(outputs), 2)
 
         for key, raw_value in outputs.items():
@@ -6517,15 +6581,6 @@ fi
                     self.assertEqual(
                         value,
                         "${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}",
-                    )
-                elif key == "sensitive_categories":
-                    self.assertTrue(
-                        inner.endswith("|| ''"),
-                        f"detect-changes output 'sensitive_categories' must default to '': {value!r}",
-                    )
-                    self.assertEqual(
-                        value,
-                        "${{ steps.changes.outputs.sensitive_categories || '' }}",
                     )
                 else:
                     self.assertEqual(

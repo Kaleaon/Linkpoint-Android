@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.Companion.AT_LINK
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
@@ -686,6 +685,59 @@ internal fun ViewerSession.requireNotCurrentOutfitFolder(
     }
 }
 
+internal enum class CreationDestinationRejection {
+    LIBRARY,
+    TRASH,
+    CURRENT_OUTFIT,
+}
+
+/**
+ * Shared destination validator for inventory item creation and asset upload entry points.
+ * Enforces Library, Trash, Current Outfit subtree, and RLVa destination folder locks in a fixed
+ * order before any UDP packet, capability request, or synthetic pending item registration runs.
+ */
+internal fun ViewerSession.requireCreationDestinationAllowed(
+    folderId: UUID,
+    kind: InventoryCreationKind,
+    libraryMessage: String,
+    trashMessage: String,
+    currentOutfitMessage: String,
+    onBlocked: (rejection: CreationDestinationRejection, message: String) -> Nothing = { _, message ->
+        throw IllegalArgumentException(message)
+    },
+) {
+    val state = _inventory.value
+    if (state.isLibraryFolder(folderId)) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = libraryMessage,
+                typedReason = SessionNoticeReason.CannotCreateInLibrary(kind),
+            ),
+        )
+        onBlocked(CreationDestinationRejection.LIBRARY, libraryMessage)
+    }
+    val trashId = state.trashFolderId()
+    if ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId)) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = trashMessage,
+                typedReason = SessionNoticeReason.CannotCreateInTrash(kind),
+            ),
+        )
+        onBlocked(CreationDestinationRejection.TRASH, trashMessage)
+    }
+    if (state.isCurrentOutfitFolder(folderId)) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = currentOutfitMessage,
+                typedReason = SessionNoticeReason.CannotCreateInCurrentOutfit,
+            ),
+        )
+        onBlocked(CreationDestinationRejection.CURRENT_OUTFIT, currentOutfitMessage)
+    }
+    requireRlvaDestinationAllowed(folderId)
+}
+
 internal fun ViewerSession.requireItemNotInCurrentOutfit(item: InventoryItem, message: String, typedReason: SessionNoticeReason) {
     if (_inventory.value.isItemInCurrentOutfit(item)) {
         _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))
@@ -731,46 +783,10 @@ internal fun ViewerSession.requireItemNotActivelyWorn(
 ) {
     val state = _inventory.value
     if (itemId in activeWornItemIds(state)) {
-        val cleanName = item?.name?.takeIf { it.isNotBlank() }
-        val (msg, typedReason) = when (action) {
-            WornItemBlockedAction.TRASH -> {
-                val text = if (cleanName != null) {
-                    "\"$cleanName\" is currently worn and cannot be moved to Trash. Take off or detach it first."
-                } else {
-                    "Worn items cannot be moved to Trash. Take off or detach the worn item first."
-                }
-                text to SessionNoticeReason.WornItemCannotTrash(cleanName)
-            }
-
-            WornItemBlockedAction.DELETE,
-            WornItemBlockedAction.EMPTY,
-            -> {
-                val text = if (cleanName != null) {
-                    "\"$cleanName\" is currently worn and cannot be deleted. Take off or detach it first."
-                } else {
-                    "Worn items cannot be deleted. Take off or detach the worn item first."
-                }
-                text to SessionNoticeReason.WornItemCannotDelete(cleanName)
-            }
-
-            WornItemBlockedAction.SHARE -> {
-                val text = if (cleanName != null) {
-                    "\"$cleanName\" is currently worn and cannot be shared without copy permission. Take off or detach it first."
-                } else {
-                    "Worn no-copy items cannot be shared. Take off or detach the worn item first."
-                }
-                text to SessionNoticeReason.WornItemCannotShare(cleanName)
-            }
-
-            WornItemBlockedAction.ADD_TO_OBJECT -> {
-                val text = if (cleanName != null) {
-                    "\"$cleanName\" is currently worn and cannot be added to an object without copy permission. Take off or detach it first."
-                } else {
-                    "Worn no-copy items cannot be added to an object. Take off or detach the worn item first."
-                }
-                text to SessionNoticeReason.WornItemCannotAddToObject(cleanName)
-            }
-        }
+        val (msg, typedReason) = formatActivelyWornItemBlockedNotice(
+            item = item,
+            action = action,
+        )
         val _ = _notices.tryEmit(
             ViewerNotice.Error(
                 text = msg,
@@ -787,7 +803,11 @@ internal fun ViewerSession.requireFolderHasNoWornDescendant(
 ) {
     val state = _inventory.value
     val activeWorn = activeWornItemIds(state)
-    val wornDescendant = if (action == WornItemBlockedAction.SHARE || action == WornItemBlockedAction.ADD_TO_OBJECT) {
+    val wornDescendant = if (
+        action == WornItemBlockedAction.SHARE ||
+        action == WornItemBlockedAction.ADD_TO_OBJECT ||
+        action == WornItemBlockedAction.REZ
+    ) {
         state.firstWornNoCopyDescendantItem(folder.id, activeWorn)
     } else {
         state.firstWornDescendantItem(folder.id, activeWorn)
@@ -799,6 +819,7 @@ internal fun ViewerSession.requireFolderHasNoWornDescendant(
             WornItemBlockedAction.EMPTY -> "emptied"
             WornItemBlockedAction.SHARE -> "shared"
             WornItemBlockedAction.ADD_TO_OBJECT -> "added to an object"
+            WornItemBlockedAction.REZ -> "rezzed"
         }
         val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be $verb. Take off or detach it first."
         val typedReason = SessionNoticeReason.AncestorContainsWornItem(

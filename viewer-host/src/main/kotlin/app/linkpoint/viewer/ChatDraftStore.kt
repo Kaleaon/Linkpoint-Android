@@ -37,6 +37,7 @@ class ChatDraftStore(
     private val lru = LinkedHashMap<ChatDraftKey, String>(16, 0.75f, false)
     private val keyFlows = HashMap<ChatDraftKey, KeyEntry>()
     private var draftsCollectorCount = 0
+    private var _clearRevision = 0L
 
     private val _drafts = MutableStateFlow<Map<ChatDraftKey, String>>(emptyMap())
 
@@ -83,6 +84,13 @@ class ChatDraftStore(
 
     fun draftFor(key: ChatDraftKey): String = synchronized(lock) { lru[key].orEmpty() }
 
+    /**
+     * Monotonic counter incremented whenever a draft is cleared via [clear], [clearAll], or an
+     * account switch. Used by composers to detect synchronous clear-on-send even if [draftFlow]
+     * conflated a non-empty edit back to empty before collection caught up.
+     */
+    fun clearRevision(): Long = synchronized(lock) { _clearRevision }
+
     fun setDraft(key: ChatDraftKey, text: String) {
         if (text.isBlank()) {
             clear(key)
@@ -116,6 +124,7 @@ class ChatDraftStore(
 
     fun clear(key: ChatDraftKey) {
         synchronized(lock) {
+            _clearRevision++
             val removed = lru.remove(key)
             keyFlows[key]?.let { entry ->
                 entry.flow.value = ""
@@ -155,6 +164,7 @@ class ChatDraftStore(
     }
 
     private fun clearAllEntriesLocked() {
+        _clearRevision++
         if (lru.isEmpty() && keyFlows.isEmpty()) return
         lru.clear()
         val iterator = keyFlows.entries.iterator()

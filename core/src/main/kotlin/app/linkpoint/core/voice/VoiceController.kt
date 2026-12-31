@@ -474,11 +474,13 @@ class VoiceController(
     fun onDisconnected(preserveIntent: Boolean = false) {
         regionGeneration.incrementAndGet()
         sessionGeneration.incrementAndGet()
-        synchronized(offlineRecoveryLock) {
+        val parkedSpec = synchronized(offlineRecoveryLock) {
+            val spec = pendingOfflineRecovery?.spec
             pendingOfflineRecovery = null
+            spec
         }
         if (preserveIntent) {
-            when (val current = activeSpec) {
+            when (val current = activeSpec ?: parkedSpec) {
                 is VoiceChannelSpec.Multiagent -> {
                     pendingMultiagentForRejoin = current
                     spatialJoinDesired = false
@@ -504,6 +506,11 @@ class VoiceController(
         _pttActive.value = false
         _microphoneMuted.value = if (_pttEnabled.value) true else openMicMuted
         val (disconnectedSession, jobsToCancel) = detachActiveSession(clearSpatialIntent = !preserveIntent, currentJob = null)
+        if (preserveIntent) {
+            synchronized(sessionStateLock) {
+                _voiceContinuityActive.value = spatialJoinDesired || pendingMultiagentForRejoin != null
+            }
+        }
         if (disconnectedSession != null || jobsToCancel.isNotEmpty()) {
             scope.launch {
                 withContext(NonCancellable) {

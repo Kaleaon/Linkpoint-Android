@@ -85,7 +85,7 @@ enum class GamepadPreset(
     ),
     SL_CAMERA_ORBIT(
         label = "SL Camera & Flycam",
-        summary = "Left stick Move & Turn, D-Pad Camera Orbit, LT/RT Zoom, LB Sit/Stand, RB Mouselook, R3 Reset Camera",
+        summary = "Left stick Move & Turn / Flycam dolly & truck, Right stick look, D-Pad Orbit, LT/RT Zoom, LB Sit/Stand, RB Mouselook, L3 Toggle Flycam, R3 Reset Camera",
         bindings = mapOf(
             WorldAction.JUMP_FLY_UP to KeyEvent.KEYCODE_BUTTON_A,
             WorldAction.CROUCH_FLY_DOWN to KeyEvent.KEYCODE_BUTTON_B,
@@ -95,7 +95,7 @@ enum class GamepadPreset(
             WorldAction.TOGGLE_MOUSELOOK to KeyEvent.KEYCODE_BUTTON_R1,
             WorldAction.ZOOM_OUT to KeyEvent.KEYCODE_BUTTON_L2,
             WorldAction.ZOOM_IN to KeyEvent.KEYCODE_BUTTON_R2,
-            WorldAction.TOGGLE_RUN to KeyEvent.KEYCODE_BUTTON_THUMBL,
+            WorldAction.TOGGLE_FLYCAM to KeyEvent.KEYCODE_BUTTON_THUMBL,
             WorldAction.RESET_CAMERA to KeyEvent.KEYCODE_BUTTON_THUMBR,
             WorldAction.ORBIT_UP to KeyEvent.KEYCODE_DPAD_UP,
             WorldAction.ORBIT_DOWN to KeyEvent.KEYCODE_DPAD_DOWN,
@@ -372,7 +372,7 @@ class WorldInputController(
     private val _textInputFocusedState = MutableStateFlow(false)
 
     /** Observable state mirror of [textInputFocused] for Compose effects such as pointer-capture gating. */
-    val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
+    override val textInputFocusedState: StateFlow<Boolean> = _textInputFocusedState.asStateFlow()
 
     private val _overlayOpenState = MutableStateFlow(false)
 

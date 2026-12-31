@@ -11,30 +11,45 @@ data class SoftKeyAction(
     val enabled: Boolean = true,
     val legendOnly: Boolean = false,
     val sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
-    val allowDuringTextInput: Boolean = true,
+    val allowDuringTextInput: Boolean = false,
     val onInvoke: () -> Unit = {},
 )
 
 /**
- * Soft-key bar configuration pushed onto [SoftKeyHost] by a screen, sheet, or modal dialog.
+ * Priority tier for a [SoftKeyEntry] registered with [SoftKeyHost].
  *
- * The top-most entry in [SoftKeyHost] owns hardware [KeyEvent.KEYCODE_SOFT_LEFT],
- * [KeyEvent.KEYCODE_SOFT_RIGHT], and [KeyEvent.KEYCODE_MENU] dispatch and drives [SoftKeyBar].
+ * Higher-priority tiers always win over lower-priority tiers regardless of registration order;
+ * within the same tier, entries resolve in LIFO order.
+ */
+enum class SoftKeyPriority {
+    SCREEN,
+    TOP_OVERLAY,
+    MODAL,
+}
+
+/**
+ * Soft-key bar configuration pushed onto [SoftKeyHost] by a screen, overlay, sheet, or modal dialog.
+ *
+ * The active entry in [SoftKeyHost] (highest [priority], then LIFO within the same tier) owns
+ * hardware [KeyEvent.KEYCODE_SOFT_LEFT], [KeyEvent.KEYCODE_SOFT_RIGHT], and [KeyEvent.KEYCODE_MENU]
+ * dispatch and drives [SoftKeyBar].
  */
 data class SoftKeyEntry(
     val id: String,
     val left: SoftKeyAction? = null,
     val center: SoftKeyAction? = null,
     val right: SoftKeyAction? = null,
+    val priority: SoftKeyPriority = SoftKeyPriority.SCREEN,
 )
 
 /**
- * LIFO registry coordinating context-aware soft-key hints and hardware soft-key dispatch
- * across primary screens, sheets, and modal dialogs.
+ * Priority-layered LIFO registry coordinating context-aware soft-key hints and hardware soft-key
+ * dispatch across primary screens, top overlays, sheets, and modal dialogs.
  */
 class SoftKeyHost(
     private val isInterceptBlocked: () -> Boolean = { false },
     private val isExternalTextInputFocused: () -> Boolean = { false },
+    private val externalTextInputFocusedFlowProvider: () -> StateFlow<Boolean>? = { null },
 ) {
     private val lock = Any()
     private val stack = ArrayDeque<SoftKeyEntry>()
@@ -43,15 +58,19 @@ class SoftKeyHost(
     private val _isTextInputFocused = MutableStateFlow(false)
     private var textInputFocusCount = 0
 
-    /** Currently active (top-of-stack) soft-key entry, or `null` when the stack is empty. */
+    /** Currently active (highest-priority, then LIFO) soft-key entry, or `null` when empty. */
     val activeEntry: StateFlow<SoftKeyEntry?> = _activeEntry.asStateFlow()
 
-    /** Number of registered entries currently on the LIFO stack. */
+    /** Number of registered entries currently on the stack. */
     val depth: Int
         get() = synchronized(lock) { stack.size }
 
     /** Observable state indicating whether one or more Compose text inputs registered with this host hold focus. */
     val isTextInputFocused: StateFlow<Boolean> = _isTextInputFocused.asStateFlow()
+
+    /** Observable external text-input focus flow (e.g. `TextInputFocusController.textInputFocusedState`), when wired. */
+    val externalTextInputFocusedState: StateFlow<Boolean>?
+        get() = externalTextInputFocusedFlowProvider()
 
     /** Increments the active text-input focus reference count while a Compose text input holds focus. */
     fun acquireTextInputFocus() {
@@ -70,8 +89,8 @@ class SoftKeyHost(
     }
 
     /**
-     * Pushes [entry] onto the top of the LIFO stack, or updates it in place if an entry with
-     * the same [SoftKeyEntry.id] is already present so recompositions keep stack ordering intact.
+     * Pushes [entry] onto the stack, or updates it in place if an entry with the same
+     * [SoftKeyEntry.id] is already present so recompositions keep stack ordering intact.
      */
     fun pushOrUpdate(entry: SoftKeyEntry) {
         synchronized(lock) {
@@ -86,16 +105,30 @@ class SoftKeyHost(
     }
 
     /**
-     * Publishes the top entry to [activeEntry] only when its visible state changed.
+     * Resolves the active entry by highest [SoftKeyEntry.priority] first, breaking ties in LIFO
+     * order (latest pushed entry within the winning tier). Caller must hold [lock].
+     */
+    private fun topEntryLocked(): SoftKeyEntry? {
+        var best: SoftKeyEntry? = null
+        for (entry in stack) {
+            if (best == null || entry.priority.ordinal >= best.priority.ordinal) {
+                best = entry
+            }
+        }
+        return best
+    }
+
+    /**
+     * Publishes the active entry to [activeEntry] only when its visible state changed.
      *
      * `RegisterSoftKeys` rebuilds its entry (with fresh lambdas, so never equal) on every
-     * recomposition; republishing an identical-looking top entry would recompose
+     * recomposition; republishing an identical-looking active entry would recompose
      * `SoftKeyBar` for no visible reason. The stack itself is always updated first, so
      * [dispatchKeyEvent] still invokes the latest action even when nothing is republished.
      * Caller must hold [lock].
      */
     private fun publishActiveEntryLocked() {
-        val top = stack.lastOrNull()
+        val top = topEntryLocked()
         if (!hasSameVisibleState(_activeEntry.value, top)) {
             _activeEntry.value = top
         }
@@ -108,6 +141,7 @@ class SoftKeyHost(
         if (current === next) return true
         if (current == null || next == null) return false
         if (current.id != next.id) return false
+        if (current.priority != next.priority) return false
         return hasSameVisibleState(current.left, next.left) &&
             hasSameVisibleState(current.center, next.center) &&
             hasSameVisibleState(current.right, next.right)
@@ -126,7 +160,7 @@ class SoftKeyHost(
             current.allowDuringTextInput == next.allowDuringTextInput
     }
 
-    /** Removes the entry with [id] from the stack and restores the previous top entry. */
+    /** Removes the entry with [id] from the stack and restores the next active entry. */
     fun pop(id: String) {
         synchronized(lock) {
             val existingIndex = stack.indexOfFirst { it.id == id }
@@ -148,7 +182,7 @@ class SoftKeyHost(
 
     /**
      * Dispatches a hardware soft-key event (`KEYCODE_SOFT_LEFT`, `KEYCODE_SOFT_RIGHT`,
-     * or `KEYCODE_MENU`) to the active top-of-stack entry.
+     * or `KEYCODE_MENU`) to the active entry.
      *
      * Returns `true` when a matching enabled action exists and handled/consumed the event.
      */
@@ -171,7 +205,7 @@ class SoftKeyHost(
         }
         if (isInterceptBlocked() || isImeVisible) return false
         val targetAction = synchronized(lock) {
-            val top = stack.lastOrNull() ?: return false
+            val top = topEntryLocked() ?: return false
             when (keyCode) {
                 KeyEvent.KEYCODE_SOFT_LEFT,
                 KeyEvent.KEYCODE_MENU,
@@ -218,7 +252,7 @@ fun shouldInterceptSoftKeyEvent(
     rebindCaptureActive: Boolean,
     isTextEditorFocused: Boolean,
     isImeVisible: Boolean = false,
-    allowDuringTextInput: Boolean = true,
+    allowDuringTextInput: Boolean = false,
 ): Boolean {
     if (!isSoftKeyCode(keyCode)) return false
     if (rebindCaptureActive || isImeVisible) return false

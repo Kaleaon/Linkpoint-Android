@@ -84,7 +84,6 @@ import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
-import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
@@ -424,12 +423,11 @@ internal class WorldScreenState(
     var buildFaceDropperPreviousDetent by mutableStateOf<DockedViewportDetent?>(null)
     var buildFaceDropperStatus by mutableStateOf<Pair<Int, BuildStudioStatus>?>(null)
     var gizmoMode by mutableStateOf(GizmoMode.TRANSLATE)
-    var gizmoCoordFrame by mutableStateOf(GizmoCoordFrame.WORLD)
-    var gizmoSnapEnabled by mutableStateOf(false)
+    var buildReferenceLocalId by mutableStateOf<Long?>(null)
     var measurePointA by mutableStateOf<Vec3?>(null)
     var measurePointB by mutableStateOf<Vec3?>(null)
     var measureShowAvatarSilhouette by mutableStateOf(false)
-    var measureAvatarHeightMeters by mutableStateOf(
+    var measureAvatarHeightMeters by mutableFloatStateOf(
         app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
     )
     var terrainSculptAction by mutableStateOf(app.linkpoint.core.model.TerraformAction.RAISE)

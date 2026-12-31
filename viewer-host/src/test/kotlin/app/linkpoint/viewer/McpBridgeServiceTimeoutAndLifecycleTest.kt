@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpExecutionResult
@@ -24,7 +25,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.concurrent.CountDownLatch
@@ -753,7 +753,7 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
         assertNotNull(onTimeoutApi35)
         assertNotNull(onTimeoutApi34)
 
-        val sourceFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt")
+        val sourceFile = KotlinPackageSourceLookup.resolveAppSourceFile("src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt")
         assertTrue("McpBridgeService.kt must exist", sourceFile.exists())
         val source = sourceFile.readText()
         assertFalse("McpBridgeService must not return START_STICKY", source.contains("return START_STICKY"))
@@ -761,7 +761,7 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
 
     @Test
     fun `AndroidManifest declares McpBridgeService with dataSync type and stopWithTask true`() {
-        val manifestFile = resolveAppManifestFile()
+        val manifestFile = KotlinPackageSourceLookup.resolveAppManifestFile()
         assertTrue("AndroidManifest.xml must exist", manifestFile.exists())
 
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
@@ -779,14 +779,6 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
         }
         assertTrue("AndroidManifest.xml must declare .McpBridgeService", found)
     }
-
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
-
-    private fun resolveAppManifestFile(): File = listOf(
-        File("../app/src/main/AndroidManifest.xml"),
-        File("app/src/main/AndroidManifest.xml"),
-        File("src/main/AndroidManifest.xml"),
-    ).firstOrNull { it.exists() } ?: File("app/src/main/AndroidManifest.xml")
 
     @Test
     fun `createAndStartServer and createRelayClient pass resolved DeviceTier`() {

@@ -40,12 +40,14 @@ import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -157,265 +159,264 @@ internal fun OfflineCompanionHubScreen(
 
     val density = LocalLinkpointLook.current.densityTokens
     val widthMode = selectedTab.widthMode()
-    ResponsiveScreenContainer(
+    HingeSafeModalFrame(
         modifier = modifier.fillMaxSize(),
-        maxWidth = widthMode.maxWidth,
-        respectLookMeasure = widthMode.respectLookMeasure,
-        widthPolicy = widthMode.widthPolicy,
-        contentModifier = Modifier.testTag("offline_hub_screen"),
+        fillWindowWhenUnconstrained = true,
+        paneTestTag = "hinge_safe_offline_hub_pane",
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useCompactUnifiedHubScroll =
-                (LocalWindowLayoutClass.current.isCompactHeight || maxHeight < COMPACT_HEIGHT_MIN_DP.dp) &&
-                    selectedTab != OfflineHubTab.BUILD_STUDIO
-            val hubHeader: @Composable () -> Unit = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    Row(
+        ResponsiveScreenContainer(
+            modifier = Modifier.fillMaxSize(),
+            maxWidth = widthMode.maxWidth,
+            respectLookMeasure = widthMode.respectLookMeasure,
+            widthPolicy = widthMode.widthPolicy,
+            contentModifier = Modifier.testTag("offline_hub_screen"),
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useCompactUnifiedHubScroll =
+                    (LocalWindowLayoutClass.current.isCompactHeight || maxHeight < COMPACT_HEIGHT_MIN_DP.dp) &&
+                        selectedTab != OfflineHubTab.BUILD_STUDIO
+                val hubHeader = rememberMovableHeaderSlot(transitionKey = useCompactUnifiedHubScroll) {
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.CloudOffline,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = if (pendingOutboxCount > 0) {
-                                pluralStringResource(
-                                    R.plurals.offline_hub_status_offline_queued,
-                                    pendingOutboxCount,
-                                    pendingOutboxCount,
-                                )
-                            } else {
-                                stringResource(R.string.offline_hub_status_offline_empty)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("offline_hub_status_badge"),
-                        )
-                    }
-
-                    if (accountOptions.isNotEmpty() && selectedAccount != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.CloudOffline,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
                             Text(
-                                text = stringResource(R.string.offline_hub_accounts_label),
+                                text = if (pendingOutboxCount > 0) {
+                                    pluralStringResource(
+                                        R.plurals.offline_hub_status_offline_queued,
+                                        pendingOutboxCount,
+                                        pendingOutboxCount,
+                                    )
+                                } else {
+                                    stringResource(R.string.offline_hub_status_offline_empty)
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("offline_hub_status_badge"),
                             )
-                            ThemedFlowActionRow(
-                                modifier = Modifier
-                                    .selectableGroup()
-                                    .testTag("offline_hub_account_selector"),
-                                horizontalSpacing = 8.dp,
-                            ) {
-                                for (account in accountOptions) {
-                                    ThemedChip(
-                                        label = account.displayLabel,
-                                        icon = LinkpointIcons.Avatar.SwitchAccount,
-                                        selected = account.canonicalScope == selectedAccount.canonicalScope,
-                                        role = Role.Tab,
-                                        onClick = { selectedScope = account.canonicalScope },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
-                                    )
+                        }
+
+                        if (accountOptions.isNotEmpty() && selectedAccount != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                                Text(
+                                    text = stringResource(R.string.offline_hub_accounts_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                ThemedFlowActionRow(
+                                    modifier = Modifier
+                                        .selectableGroup()
+                                        .testTag("offline_hub_account_selector"),
+                                    horizontalSpacing = 8.dp,
+                                ) {
+                                    for (account in accountOptions) {
+                                        ThemedChip(
+                                            label = account.displayLabel,
+                                            icon = LinkpointIcons.Avatar.SwitchAccount,
+                                            selected = account.canonicalScope == selectedAccount.canonicalScope,
+                                            role = Role.Tab,
+                                            onClick = { selectedScope = account.canonicalScope },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("offline_hub_account_${account.gridKey}_${account.residentName}"),
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    val chatLogsTabLabel = stringResource(R.string.offline_hub_tab_chat_logs)
-                    val landmarksTabLabel = stringResource(R.string.offline_hub_tab_landmarks)
-                    val outfitsTabLabel = stringResource(R.string.offline_hub_tab_outfits)
-                    val inventoryTabLabel = stringResource(R.string.offline_hub_tab_inventory)
-                    val journalTabLabel = stringResource(R.string.offline_hub_tab_journal)
-                    val outboxTabLabel = if (pendingOutboxCount > 0) {
-                        stringResource(R.string.offline_hub_tab_outbox_count, pendingOutboxCount)
-                    } else {
-                        stringResource(R.string.offline_hub_tab_outbox)
-                    }
-                    val buildStudioTabLabel = stringResource(R.string.offline_hub_tab_build_studio)
-                    val hubTabEntries = remember(
-                        chatLogsTabLabel,
-                        landmarksTabLabel,
-                        outfitsTabLabel,
-                        inventoryTabLabel,
-                        journalTabLabel,
-                        outboxTabLabel,
-                        buildStudioTabLabel,
-                    ) {
-                        listOf(
-                            SubViewEntry(id = "chat_logs", label = chatLogsTabLabel),
-                            SubViewEntry(id = "landmarks", label = landmarksTabLabel),
-                            SubViewEntry(id = "outfits", label = outfitsTabLabel),
-                            SubViewEntry(id = "inventory", label = inventoryTabLabel),
-                            SubViewEntry(id = "journal", label = journalTabLabel),
-                            SubViewEntry(id = "outbox", label = outboxTabLabel),
-                            SubViewEntry(id = "build_studio", label = buildStudioTabLabel),
-                        )
-                    }
-                    ThemedSegmentedSubViewBar(
-                        entries = hubTabEntries,
-                        selectedId = selectedTab.name.lowercase(),
-                        onSelect = { id ->
-                            OfflineHubTab.entries.firstOrNull { it.name.lowercase() == id }?.let { selectedTab = it }
-                        },
-                        hideOnLcars = false,
-                        rowTestTag = "offline_hub_tabs",
-                        testTagProvider = { entry -> "offline_hub_tab_${entry.id}" },
-                    )
-
-                    ThemedHorizontalDivider()
-                }
-            }
-            val movableChatLogsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                selectedAccount?.let { account ->
-                    OfflineChatLogsTab(
-                        host = host,
-                        account = account,
-                        hubHeaderContent = headerContent,
-                    )
-                }
-            }
-            val movableLandmarksTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                selectedAccount?.let { account ->
-                    OfflineLandmarksTab(
-                        host = host,
-                        account = account,
-                        onConnectAndTeleport = { item ->
-                            onConnectAndTeleport(account, item)
-                        },
-                        hubHeaderContent = headerContent,
-                    )
-                }
-            }
-            val movableOutfitsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                selectedAccount?.let { account ->
-                    OfflineOutfitsTab(
-                        host = host,
-                        account = account,
-                        hubHeaderContent = headerContent,
-                    )
-                }
-            }
-            val movableInventoryTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                selectedAccount?.let { account ->
-                    OfflineInventoryTab(
-                        host = host,
-                        account = account,
-                        onConnectAndTeleport = { item ->
-                            onConnectAndTeleport(account, item)
-                        },
-                        hubHeaderContent = headerContent,
-                    )
-                }
-            }
-            val movableJournalTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                selectedAccount?.let { account ->
-                    OfflineTravelJournalTab(
-                        host = host,
-                        account = account,
-                        onConnectAndTeleport = { item ->
-                            onConnectAndTeleport(account, item)
-                        },
-                        hubHeaderContent = headerContent,
-                    )
-                }
-            }
-            val movableOutboxTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
-                selectedAccount?.let { account ->
-                    OfflineOutboxTab(
-                        host = host,
-                        account = account,
-                        hubHeaderContent = headerContent,
-                    )
-                }
-            }
-
-            if (useCompactUnifiedHubScroll && accountOptions.isNotEmpty() && selectedAccount != null) {
-                when (selectedTab) {
-                    OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(hubHeader)
-                    OfflineHubTab.LANDMARKS -> movableLandmarksTab(hubHeader)
-                    OfflineHubTab.OUTFITS -> movableOutfitsTab(hubHeader)
-                    OfflineHubTab.INVENTORY -> movableInventoryTab(hubHeader)
-                    OfflineHubTab.JOURNAL -> movableJournalTab(hubHeader)
-                    OfflineHubTab.OUTBOX -> movableOutboxTab(hubHeader)
-                    OfflineHubTab.BUILD_STUDIO -> Unit
-                }
-            } else if (useCompactUnifiedHubScroll && (accountOptions.isEmpty() || selectedAccount == null)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    hubHeader()
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            )
-                            .testTag("offline_hub_no_accounts"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.offline_hub_no_account_selected),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    hubHeader()
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                    ) {
-                        if (selectedTab == OfflineHubTab.BUILD_STUDIO) {
-                            val buildStudioGridKey = selectedAccount?.gridCacheKey
-                                ?: host.prefs.canonicalGridCacheKey(currentGridKey, customGrids)
-                            OfflineBuildStudioScreen(
-                                controller = host.offlineBuildStudio,
-                                textureStore = host.studioLocalAssetStore,
-                                host = host,
-                                gridKey = buildStudioGridKey,
-                                accountScope = selectedAccount?.canonicalScope,
-                                onRequestExit = onRequestExit,
-                            )
-                        } else if (accountOptions.isEmpty() || selectedAccount == null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("offline_hub_no_accounts"),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.offline_hub_no_account_selected),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
+                        val chatLogsTabLabel = stringResource(R.string.offline_hub_tab_chat_logs)
+                        val landmarksTabLabel = stringResource(R.string.offline_hub_tab_landmarks)
+                        val outfitsTabLabel = stringResource(R.string.offline_hub_tab_outfits)
+                        val inventoryTabLabel = stringResource(R.string.offline_hub_tab_inventory)
+                        val journalTabLabel = stringResource(R.string.offline_hub_tab_journal)
+                        val outboxTabLabel = if (pendingOutboxCount > 0) {
+                            stringResource(R.string.offline_hub_tab_outbox_count, pendingOutboxCount)
                         } else {
-                            when (selectedTab) {
-                                OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(null)
-                                OfflineHubTab.LANDMARKS -> movableLandmarksTab(null)
-                                OfflineHubTab.OUTFITS -> movableOutfitsTab(null)
-                                OfflineHubTab.INVENTORY -> movableInventoryTab(null)
-                                OfflineHubTab.JOURNAL -> movableJournalTab(null)
-                                OfflineHubTab.OUTBOX -> movableOutboxTab(null)
-                                OfflineHubTab.BUILD_STUDIO -> Unit
+                            stringResource(R.string.offline_hub_tab_outbox)
+                        }
+                        val buildStudioTabLabel = stringResource(R.string.offline_hub_tab_build_studio)
+                        val hubTabEntries = remember(
+                            chatLogsTabLabel,
+                            landmarksTabLabel,
+                            outfitsTabLabel,
+                            inventoryTabLabel,
+                            journalTabLabel,
+                            outboxTabLabel,
+                            buildStudioTabLabel,
+                        ) {
+                            listOf(
+                                SubViewEntry(id = "chat_logs", label = chatLogsTabLabel),
+                                SubViewEntry(id = "landmarks", label = landmarksTabLabel),
+                                SubViewEntry(id = "outfits", label = outfitsTabLabel),
+                                SubViewEntry(id = "inventory", label = inventoryTabLabel),
+                                SubViewEntry(id = "journal", label = journalTabLabel),
+                                SubViewEntry(id = "outbox", label = outboxTabLabel),
+                                SubViewEntry(id = "build_studio", label = buildStudioTabLabel),
+                            )
+                        }
+                        ThemedSegmentedSubViewBar(
+                            entries = hubTabEntries,
+                            selectedId = selectedTab.name.lowercase(),
+                            onSelect = { id ->
+                                OfflineHubTab.entries.firstOrNull { it.name.lowercase() == id }?.let { selectedTab = it }
+                            },
+                            hideOnLcars = false,
+                            rowTestTag = "offline_hub_tabs",
+                            testTagProvider = { entry -> "offline_hub_tab_${entry.id}" },
+                        )
+
+                        ThemedHorizontalDivider()
+                    }
+                }
+                val movableChatLogsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                    selectedAccount?.let { account ->
+                        OfflineChatLogsTab(
+                            host = host,
+                            account = account,
+                            hubHeaderContent = headerContent,
+                        )
+                    }
+                }
+                val movableLandmarksTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                    selectedAccount?.let { account ->
+                        OfflineLandmarksTab(
+                            host = host,
+                            account = account,
+                            onConnectAndTeleport = { item ->
+                                onConnectAndTeleport(account, item)
+                            },
+                            hubHeaderContent = headerContent,
+                        )
+                    }
+                }
+                val movableOutfitsTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                    selectedAccount?.let { account ->
+                        OfflineOutfitsTab(
+                            host = host,
+                            account = account,
+                            hubHeaderContent = headerContent,
+                        )
+                    }
+                }
+                val movableInventoryTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                    selectedAccount?.let { account ->
+                        OfflineInventoryTab(
+                            host = host,
+                            account = account,
+                            onConnectAndTeleport = { item ->
+                                onConnectAndTeleport(account, item)
+                            },
+                            hubHeaderContent = headerContent,
+                        )
+                    }
+                }
+                val movableJournalTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                    selectedAccount?.let { account ->
+                        OfflineTravelJournalTab(
+                            host = host,
+                            account = account,
+                            onConnectAndTeleport = { item ->
+                                onConnectAndTeleport(account, item)
+                            },
+                            hubHeaderContent = headerContent,
+                        )
+                    }
+                }
+                val movableOutboxTab = rememberMovableSlot<(@Composable () -> Unit)?> { headerContent ->
+                    selectedAccount?.let { account ->
+                        OfflineOutboxTab(
+                            host = host,
+                            account = account,
+                            hubHeaderContent = headerContent,
+                        )
+                    }
+                }
+
+                if (useCompactUnifiedHubScroll && (accountOptions.isEmpty() || selectedAccount == null)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        hubHeader()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                )
+                                .testTag("offline_hub_no_accounts"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.offline_hub_no_account_selected),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        if (!useCompactUnifiedHubScroll) {
+                            hubHeader()
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        ) {
+                            if (selectedTab == OfflineHubTab.BUILD_STUDIO) {
+                                val buildStudioGridKey = selectedAccount?.gridCacheKey
+                                    ?: host.prefs.canonicalGridCacheKey(currentGridKey, customGrids)
+                                OfflineBuildStudioScreen(
+                                    controller = host.offlineBuildStudio,
+                                    textureStore = host.studioLocalAssetStore,
+                                    host = host,
+                                    gridKey = buildStudioGridKey,
+                                    accountScope = selectedAccount?.canonicalScope,
+                                    onRequestExit = onRequestExit,
+                                )
+                            } else if (accountOptions.isEmpty() || selectedAccount == null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("offline_hub_no_accounts"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.offline_hub_no_account_selected),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            } else {
+                                val foldedHeader = if (useCompactUnifiedHubScroll) hubHeader else null
+                                when (selectedTab) {
+                                    OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(foldedHeader)
+                                    OfflineHubTab.LANDMARKS -> movableLandmarksTab(foldedHeader)
+                                    OfflineHubTab.OUTFITS -> movableOutfitsTab(foldedHeader)
+                                    OfflineHubTab.INVENTORY -> movableInventoryTab(foldedHeader)
+                                    OfflineHubTab.JOURNAL -> movableJournalTab(foldedHeader)
+                                    OfflineHubTab.OUTBOX -> movableOutboxTab(foldedHeader)
+                                    OfflineHubTab.BUILD_STUDIO -> Unit
+                                }
                             }
                         }
                     }

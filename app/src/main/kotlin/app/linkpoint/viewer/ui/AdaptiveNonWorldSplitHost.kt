@@ -50,16 +50,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.MetallicEffect
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.ArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -74,12 +79,15 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedChromeSurfaceDecoration
+import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -118,6 +126,25 @@ internal fun resolveNonWorldSplitHingeSpacerColor(
     Color.Transparent
 } else {
     Color.Unspecified
+}
+
+internal fun resolveNonWorldSplitArtDecoStyle(
+    navChrome: NavChrome,
+    metallic: MetallicEffect?,
+    fallbackAccent: Color,
+    surfaceBackground: Color,
+    reducedMotion: Boolean = false,
+    highContrast: Boolean = false,
+): ArtDecoMetallicStyle? = if (navChrome == NavChrome.LEFT_RAIL) {
+    resolveArtDecoMetallicStyle(
+        metallic = metallic,
+        fallbackAccent = fallbackAccent,
+        reducedMotion = reducedMotion,
+        highContrast = highContrast,
+        surfaceBackground = surfaceBackground,
+    )
+} else {
+    null
 }
 
 /**
@@ -175,16 +202,24 @@ internal fun NavDestination.isDetailSplitDestination(): Boolean = this in NON_WO
 
 /**
  * Resolves the effective split destination for [destination], mapping detail-aware
- * [NavDestination.MORE] subscreens to their canonical detail destination so [NonWorldSplitHost]
- * mounts the matching [NonWorldDetailSidePane] inspector.
+ * [NavDestination.MORE] subscreens to their canonical detail destination and mapping the People
+ * hub Nearby tab ([NavDestination.FRIENDS] + [PeopleHubTab.NEARBY]) to [NavDestination.RADAR] so
+ * [NonWorldSplitHost] mounts the matching [NonWorldDetailSidePane] inspector or Map-only side pane.
  *
- * The More hub (`activeMoreSubscreen == null`) and all non-detail More subscreens resolve back
- * to [NavDestination.MORE] so they continue rendering [PersistentRadarMapPane].
+ * The More hub (`activeMoreSubscreen == null`), all non-detail More subscreens, and all non-Nearby
+ * People hub tabs resolve back to their base destination so they continue rendering
+ * [PersistentRadarMapPane].
  */
 internal fun resolveEffectiveSplitDestination(
     destination: NavDestination,
     activeMoreSubscreen: String?,
+    activePeopleHubTab: String? = null,
 ): NavDestination {
+    if (destination == NavDestination.FRIENDS &&
+        PeopleHubTab.NEARBY.name.equals(activePeopleHubTab, ignoreCase = true)
+    ) {
+        return NavDestination.RADAR
+    }
     if (destination != NavDestination.MORE) return destination
     val normalized = MoreScreen.entries.firstOrNull { it.name.equals(activeMoreSubscreen, ignoreCase = true) }
     return when (normalized) {
@@ -330,6 +365,85 @@ internal fun isSwitchableSecondaryPaneVisible(
     ) != SplitCockpitMode.NONE
 
 /**
+ * Returns `true` when the persistent Radar/Map side pane is visible and cycleable via keyboard
+ * shortcuts (e.g. Ctrl+K) for [destination], after resolving detail-aware More subscreens and the
+ * People hub Nearby tab.
+ */
+internal fun isPersistentRadarMapPaneVisible(
+    destination: NavDestination,
+    postRailSplitState: RootPostRailSplitState,
+    sidePaneVisible: Boolean,
+    activeMoreSubscreen: String? = null,
+    activePeopleHubTab: String? = null,
+): Boolean {
+    val effectiveDestination = resolveEffectiveSplitDestination(
+        destination = destination,
+        activeMoreSubscreen = activeMoreSubscreen,
+        activePeopleHubTab = activePeopleHubTab,
+    )
+    return !effectiveDestination.isDetailSplitDestination() &&
+        allowedSidePaneModesFor(effectiveDestination).size > 1 &&
+        isSwitchableSecondaryPaneVisible(
+            destination = effectiveDestination,
+            windowClass = postRailSplitState.windowClass,
+            containerWidthDp = postRailSplitState.containerWidthDp,
+            sidePaneVisible = sidePaneVisible,
+        )
+}
+
+/** Result of cycling the persistent side-pane mode for a non-world split destination. */
+internal data class PersistentSidePaneCycleResult(
+    val paneMode: PersistentSidePaneMode,
+    val explicitSidePaneModeDestination: NavDestination?,
+)
+
+/**
+ * Advances or reverses [paneMode] across [allowedSidePaneModesFor] the resolved effective split
+ * destination. When the effective destination permits at most one mode (such as [NavDestination.RADAR]
+ * or People hub Nearby), returns [paneMode] and [explicitSidePaneModeDestination] unchanged.
+ */
+internal fun cyclePersistentSidePane(
+    destination: NavDestination,
+    paneMode: PersistentSidePaneMode,
+    explicitSidePaneModeDestination: NavDestination?,
+    reverse: Boolean = false,
+    activeMoreSubscreen: String? = null,
+    activePeopleHubTab: String? = null,
+): PersistentSidePaneCycleResult {
+    val effectiveDestination = resolveEffectiveSplitDestination(
+        destination = destination,
+        activeMoreSubscreen = activeMoreSubscreen,
+        activePeopleHubTab = activePeopleHubTab,
+    )
+    if (allowedSidePaneModesFor(effectiveDestination).size <= 1) {
+        return PersistentSidePaneCycleResult(
+            paneMode = paneMode,
+            explicitSidePaneModeDestination = explicitSidePaneModeDestination,
+        )
+    }
+    val currentEffectiveMode = resolveEffectiveSidePaneMode(
+        destination = effectiveDestination,
+        paneMode = paneMode,
+        hasExplicitModeForDestination = explicitSidePaneModeDestination == effectiveDestination,
+    )
+    val nextMode = if (reverse) {
+        previousAllowedSidePaneMode(
+            destination = effectiveDestination,
+            currentMode = currentEffectiveMode,
+        )
+    } else {
+        nextAllowedSidePaneMode(
+            destination = effectiveDestination,
+            currentMode = currentEffectiveMode,
+        )
+    }
+    return PersistentSidePaneCycleResult(
+        paneMode = nextMode,
+        explicitSidePaneModeDestination = effectiveDestination,
+    )
+}
+
+/**
  * Resolves the active split mode for non-world destinations.
  *
  * Tabletop-posture foldables activate a vertical hinge-aligned split; book-posture foldables
@@ -377,11 +491,14 @@ internal fun NonWorldSplitHost(
     selectionState: NonWorldSplitSelectionState = remember { NonWorldSplitSelectionState() },
     hasExplicitPaneMode: Boolean? = null,
     activeMoreSubscreen: String? = null,
+    activePeopleHubTab: String? = null,
     primaryContent: @Composable () -> Unit,
 ) {
+    val observedActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val effectiveDestination = resolveEffectiveSplitDestination(
         destination = destination,
         activeMoreSubscreen = activeMoreSubscreen,
+        activePeopleHubTab = activePeopleHubTab ?: observedActivePeopleHubTab,
     )
     val dualPaneInventoryEnabled by host.inventoryPaneCoordinator.dualPaneEnabled.collectAsStateWithLifecycle()
     val isDualPaneInventoryActive = splitMode != SplitCockpitMode.NONE &&
@@ -458,9 +575,12 @@ internal fun NonWorldSplitHost(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
     val useFrostedChrome = resolveFrostedSplitChrome(
         pack = pack,
         glassEnabled = glassEnabled,
@@ -471,6 +591,7 @@ internal fun NonWorldSplitHost(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -485,6 +606,14 @@ internal fun NonWorldSplitHost(
     } else {
         null
     }
+    val artDecoStyle = resolveNonWorldSplitArtDecoStyle(
+        navChrome = pack.navChrome,
+        metallic = lp.metallic,
+        fallbackAccent = cs.primary,
+        surfaceBackground = look.panelSurface,
+        reducedMotion = reducedMotion,
+        highContrast = look.highContrast,
+    )
     var localExplicitMode by remember(effectiveDestination) { mutableStateOf(false) }
     var lastObservedPaneMode by remember(effectiveDestination) { mutableStateOf(paneMode) }
     if (hasExplicitPaneMode == null && paneMode != lastObservedPaneMode) {
@@ -525,7 +654,7 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleRail: @Composable () -> Unit = {
-        val railBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val railBackground = if (isStargate || isCyberpunk || isArtDeco) look.panelSurface else cs.surfaceContainerLow
         val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
         val toggleShape = toggleFrameStyle.shape
         val railSurfaceModifier = if (useFrostedChrome) {
@@ -561,6 +690,8 @@ internal fun NonWorldSplitHost(
                 showTopEdgeTicks = false,
                 highContrast = look.highContrast,
             )
+
+            artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
 
             else -> Modifier
         }
@@ -624,7 +755,10 @@ internal fun NonWorldSplitHost(
                         tint = if (useFrostedChrome) {
                             LocalContentColor.current
                         } else {
-                            stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: contentCs.onSurfaceVariant
+                            stargateColors?.labelColor
+                                ?: cyberpunkColors?.labelColor
+                                ?: artDecoStyle?.solidColor
+                                ?: contentCs.onSurfaceVariant
                         },
                     )
                 }
@@ -633,7 +767,7 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleBar: @Composable () -> Unit = {
-        val barBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val barBackground = if (isStargate || isCyberpunk || isArtDeco) look.panelSurface else cs.surfaceContainerLow
         val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
         val toggleShape = toggleFrameStyle.shape
         val barSurfaceModifier = if (useFrostedChrome) {
@@ -669,6 +803,8 @@ internal fun NonWorldSplitHost(
                 showTopEdgeTicks = false,
                 highContrast = look.highContrast,
             )
+
+            artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
 
             else -> Modifier
         }
@@ -732,7 +868,10 @@ internal fun NonWorldSplitHost(
                         tint = if (useFrostedChrome) {
                             LocalContentColor.current
                         } else {
-                            stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: frostedCs.onSurfaceVariant
+                            stargateColors?.labelColor
+                                ?: cyberpunkColors?.labelColor
+                                ?: artDecoStyle?.solidColor
+                                ?: frostedCs.onSurfaceVariant
                         },
                     )
                 }
@@ -740,8 +879,9 @@ internal fun NonWorldSplitHost(
         }
     }
 
-    val verticalBorderColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: Color.Unspecified
-    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: cs.outlineVariant
+    val artDecoDividerColor = artDecoStyle?.perimeterColor ?: artDecoStyle?.solidColor
+    val verticalBorderColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: artDecoDividerColor ?: Color.Unspecified
+    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: artDecoDividerColor ?: Color.Unspecified
     val hingeSpacerModifier = when {
         stargateColors != null -> Modifier.stargateTacticalFrame(
             borderColor = stargateColors.border,
@@ -758,6 +898,8 @@ internal fun NonWorldSplitHost(
             showTopEdgeTicks = false,
             highContrast = look.highContrast,
         )
+
+        artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
 
         else -> Modifier
     }
@@ -950,6 +1092,15 @@ internal fun NonWorldDetailSidePane(
         snackbarHostState = snackbarHostState,
         scope = coordinatorScope,
     )
+    val attachConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = { status ->
+            actionCoordinator.showOutcome(
+                message = status.text,
+                isError = status.isError,
+            )
+        },
+    )
     val region by host.session.region.collectAsStateWithLifecycle()
     val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
@@ -961,6 +1112,8 @@ internal fun NonWorldDetailSidePane(
 
     LaunchedEffect(destination) {
         actionCoordinator.onDestinationChanged()
+        attachConflictCoordinator.dismissPendingAttachConflict()
+        attachConflictCoordinator.dismissAttachPicker()
     }
     LaunchedEffect(activeSelectionKey) {
         actionCoordinator.onSelectionChanged(activeSelectionKey)
@@ -978,7 +1131,7 @@ internal fun NonWorldDetailSidePane(
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
-            stringResource(R.string.tab_chat),
+            stringResource(R.string.split_detail_chat_thread_context_title),
             region?.name ?: "—",
             nearbySummary,
         )
@@ -1150,6 +1303,7 @@ internal fun NonWorldDetailSidePane(
                                             host = host,
                                             selectionState = selectionState,
                                             actionCoordinator = actionCoordinator,
+                                            attachConflictCoordinator = attachConflictCoordinator,
                                             modifier = Modifier.fillMaxSize(),
                                         )
 
@@ -1173,6 +1327,7 @@ internal fun NonWorldDetailSidePane(
                                             host = host,
                                             selectionState = selectionState,
                                             actionCoordinator = actionCoordinator,
+                                            attachConflictCoordinator = attachConflictCoordinator,
                                             modifier = Modifier.fillMaxSize(),
                                         )
 
@@ -1211,8 +1366,50 @@ internal fun NonWorldDetailSidePane(
                 }
             }
             DetailInspectorConfirmationDialogHost(coordinator = actionCoordinator)
+            NonWorldDetailAttachmentConflictHost(
+                host = host,
+                coordinator = attachConflictCoordinator,
+                onStatus = { status ->
+                    actionCoordinator.showOutcome(
+                        message = status.text,
+                        isError = status.isError,
+                    )
+                },
+            )
         }
     }
+}
+
+@Composable
+private fun NonWorldDetailAttachmentConflictHost(
+    host: ViewerHost,
+    coordinator: AttachmentConflictCoordinator,
+    onStatus: (OutfitStatusMessage) -> Unit,
+) {
+    if (coordinator.attachPickerItem == null && coordinator.pendingAttachConflict == null) return
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    LaunchedEffect(inventoryLocked, coordinator) {
+        if (inventoryLocked) {
+            coordinator.dismissPendingAttachConflict()
+            coordinator.dismissAttachPicker()
+        }
+    }
+    if (inventoryLocked) return
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val isOutfitMutationBusy = InventoryActionLogic.isOutfitMutationBusy(
+        isSessionOutfitMutationBusy = isSessionOutfitMutationBusy,
+        activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+    )
+    AttachmentConflictCoordinatorHost(
+        host = host,
+        coordinator = coordinator,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        onStatus = onStatus,
+    )
 }
 
 /**

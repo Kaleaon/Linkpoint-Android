@@ -7,20 +7,33 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.Friend
@@ -32,10 +45,15 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,6 +64,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ContactSetsComposeRobolectricTest {
@@ -89,6 +108,97 @@ class ContactSetsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("contact_sets_filter_staff").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("contact_sets_filter_staff").performClick()
         assertEquals("staff", selectedId)
+
+        val _ = composeRule.onNodeWithTag("contact_sets_manage_button").performClick()
+        assertTrue(managerOpened)
+    }
+
+    @Test
+    fun metroFilterBarRendersHairlineTabsWithContrastedUnderlineAndPreservesSelectionSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val metroPack = CanonicalLayoutPacks.METRO
+        for (palette in listOf(Palettes.ALL.first(), Palettes.ALL.last())) {
+            val cs = buildLinkpointColorScheme(palette, metroPack)
+            val extra = buildLinkpointExtraColors(palette, metroPack)
+            val look = LookResolver.resolve(metroPack, cs, extra)
+            assertFalse("${palette.key}: Metro must disable boxed chips", look.chipsEnabled)
+
+            for (rawSwatch in listOf(Color(0xFFF5F5F5), Color(0xFF101010), Color(0xFF1565C0))) {
+                val contrasted = ColorContrast.ensureMinContrast(rawSwatch, cs.surface, look.chromeFloor)
+                val selectedTokens = resolveHairlineChipTabTokens(
+                    selected = true,
+                    enabled = true,
+                    look = look,
+                    colorScheme = cs,
+                    accent = contrasted,
+                )
+                val unselectedTokens = resolveHairlineChipTabTokens(
+                    selected = false,
+                    enabled = true,
+                    look = look,
+                    colorScheme = cs,
+                    accent = contrasted,
+                )
+                assertEquals(Color.Transparent, selectedTokens.containerColor)
+                assertEquals(RectangleShape, selectedTokens.shape)
+                assertEquals(contrasted, selectedTokens.underlineColor)
+                assertNull(unselectedTokens.underlineColor)
+                assertTrue(
+                    "Contrasted underline accent must meet chromeFloor on ${palette.key}",
+                    ColorContrast.contrastRatio(contrasted, cs.surface) >= look.chromeFloor - 0.05,
+                )
+            }
+        }
+
+        val staffSet = ContactSet(
+            id = "staff",
+            name = "Club Staff",
+            colorArgb = 0xFF1565C0L,
+            memberIds = listOf(aliceId.toString(), bobId.toString()),
+            notifyPresence = false,
+        )
+        val friends = listOf(
+            Friend(id = aliceId, name = "Alice", rightsGiven = 0, rightsHas = 0, online = true),
+            Friend(id = bobId, name = "Bob", rightsGiven = 0, rightsHas = 0, online = false),
+        )
+        var selectedId by mutableStateOf<String?>(null)
+        var managerOpened = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                ContactSetFilterBar(
+                    sets = listOf(staffSet),
+                    selectedSetId = selectedId,
+                    friends = friends,
+                    onSelectSet = { selectedId = it },
+                    onOpenManager = { managerOpened = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("contact_sets_filter_all").assertIsDisplayed()
+        val staffNode = composeRule.onNodeWithTag("contact_sets_filter_staff")
+        val _ = staffNode
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assertIsNotSelected()
+        val _ = composeRule.onNodeWithText("Club Staff (2)", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithContentDescription(
+            app.getString(FeatureSocialR.string.social_contact_sets_alerts_muted),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val _ = staffNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals("staff", selectedId)
+        val _ = staffNode.assertIsSelected()
+
+        val _ = staffNode.performClick()
+        composeRule.waitForIdle()
+        assertNull(selectedId)
+        val _ = staffNode.assertIsNotSelected()
 
         val _ = composeRule.onNodeWithTag("contact_sets_manage_button").performClick()
         assertTrue(managerOpened)

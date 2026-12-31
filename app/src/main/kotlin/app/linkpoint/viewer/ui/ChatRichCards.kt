@@ -49,9 +49,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
@@ -63,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 
@@ -72,7 +75,7 @@ private fun LandmarkMapFallbackPanel(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val hatchColor = cs.outlineVariant.copy(alpha = 0.22f)
+    val hatchColor = cs.themedBorderTint(cs.outlineVariant, alpha = 0.22f)
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -158,6 +161,10 @@ internal fun LandmarkCard(
             .testTag("chat_landmark_card"),
     ) {
         val cs = MaterialTheme.colorScheme
+        val dividerStyle = resolveThemedDividerStyle(
+            look = look,
+            highContrast = LocalHighContrastEnabled.current,
+        )
         Layout(
             modifier = Modifier.fillMaxWidth(),
             content = {
@@ -181,7 +188,9 @@ internal fun LandmarkCard(
                     }
                 }
                 Box(
-                    modifier = Modifier.background(cs.outlineVariant),
+                    modifier = Modifier
+                        .background(dividerStyle.color)
+                        .testTag("landmark_card_divider"),
                 )
                 Column(
                     modifier = Modifier.padding(look.densityTokens.cardPadding),
@@ -309,6 +318,7 @@ internal fun LandmarkCard(
                 measurables = measurables,
                 constraints = constraints,
                 fontScale = fontScale,
+                dividerThickness = dividerStyle.thickness,
             )
         }
     }

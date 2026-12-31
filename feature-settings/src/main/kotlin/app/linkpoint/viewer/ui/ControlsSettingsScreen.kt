@@ -81,15 +81,16 @@ import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private enum class ControlsSectionFilter(
     val label: String,
     @param:StringRes val labelRes: Int,
 ) {
-    ALL("All", labelRes = ViewerResourceBridge.stringResByName("enum_controls_section_filter_all", "All")),
-    CONTROLLER("Visual Controller", labelRes = ViewerResourceBridge.stringResByName("enum_controls_section_filter_controller", "Visual Controller")),
-    TUNING("Sensitivity & Axes", labelRes = ViewerResourceBridge.stringResByName("enum_controls_section_filter_tuning", "Sensitivity & Axes")),
-    BINDINGS("Action List", labelRes = ViewerResourceBridge.stringResByName("enum_controls_section_filter_bindings", "Action List")),
+    ALL("All", labelRes = FeatureSettingsR.string.enum_controls_section_filter_all),
+    CONTROLLER("Visual Controller", labelRes = FeatureSettingsR.string.enum_controls_section_filter_controller),
+    TUNING("Sensitivity & Axes", labelRes = FeatureSettingsR.string.enum_controls_section_filter_tuning),
+    BINDINGS("Action List", labelRes = FeatureSettingsR.string.enum_controls_section_filter_bindings),
 }
 
 private sealed class CaptureTarget {
@@ -256,14 +257,13 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
             item(key = "controls_device_status") {
                 ThemedToolPanel(
-                    title = viewerStringResource("settings_controls_hardware_input_title", "Hardware Input"),
+                    title = stringResource(FeatureSettingsR.string.settings_controls_hardware_input_title),
                     subtitle =
                     if (gamepads.isEmpty()) {
-                        viewerStringResource("settings_controls_hardware_input_no_gamepad", "Keyboard ready · No physical game controller connected")
+                        stringResource(FeatureSettingsR.string.settings_controls_hardware_input_no_gamepad)
                     } else {
-                        viewerStringResource(
-                            "settings_controls_hardware_input_connected",
-                            "Connected: %1\$s",
+                        stringResource(
+                            FeatureSettingsR.string.settings_controls_hardware_input_connected,
                             gamepads.joinToString(", "),
                         )
                     },
@@ -275,14 +275,14 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("controls_refresh_gamepads"),
                         ) {
-                            Icon(LinkpointIcons.Action.Refresh, contentDescription = viewerStringResource("settings_controls_scan_controllers_cd", "Scan for controllers"))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(FeatureSettingsR.string.settings_controls_scan_controllers_cd))
                         }
                     },
                 ) {
                     val onOffState = viewerStringResource("world_always_run_state_on", "On") to viewerStringResource("world_always_run_state_off", "Off")
                     ThemedSwitchRow(
-                        title = viewerStringResource("settings_controls_settings_hardware_keyboard_sl_standard", "Hardware Keyboard (SL Standard)"),
-                        summary = viewerStringResource("settings_controls_settings_wasd_arrows_move_shift_a", "WASD / Arrows move, Shift+A/D strafe, E/C jump/crouch, F fly, M mouselook"),
+                        title = stringResource(FeatureSettingsR.string.settings_controls_settings_hardware_keyboard_sl_standard),
+                        summary = stringResource(FeatureSettingsR.string.settings_controls_settings_wasd_arrows_move_shift_a),
                         checked = config.keyboardEnabled,
                         onCheckedChange = { host.updateInputConfig(config.copy(keyboardEnabled = it)) },
                         leadingContent = {
@@ -296,8 +296,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                     ThemedSwitchRow(
-                        title = viewerStringResource("settings_controls_settings_game_controller_second_life_twin", "Game Controller (Second Life Twin-Stick)"),
-                        summary = viewerStringResource("settings_controls_settings_left_stick_moves_right_stick", "Left stick moves, Right stick rotates camera, A jump, B crouch, Y fly, LT/RT zoom"),
+                        title = stringResource(FeatureSettingsR.string.settings_controls_settings_game_controller_second_life_twin),
+                        summary = stringResource(FeatureSettingsR.string.settings_controls_settings_left_stick_moves_right_stick),
                         checked = config.gamepadEnabled,
                         onCheckedChange = { host.updateInputConfig(config.copy(gamepadEnabled = it)) },
                         leadingContent = {
@@ -349,7 +349,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             item(key = "controls_double_tap_land") {
                 ThemedToolPanel(
                     title = viewerStringResource("world_quick_prefs_double_tap_land_section", "Double-Tap on Land"),
-                    subtitle = viewerStringResource("world_quick_prefs_double_tap_land_summary", "Double-tap open terrain or surfaces in the 3D viewport to walk or teleport locally"),
+                    subtitle = stringResource(FeatureSettingsR.string.world_quick_prefs_double_tap_land_summary),
                 ) {
                     ThemedFlowActionRow(
                         modifier =
@@ -387,7 +387,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             host.updateInputConfig(
                                 config.copy(gamepadBindings = WorldAction.entries.associateWith { 0 }),
                             )
-                            val msg = ctx.getString(ViewerResourceBridge.stringResByName("settings_controls_clear_pad_undo", "Cleared all gamepad bindings"))
+                            val msg = ctx.getString(FeatureSettingsR.string.settings_controls_clear_pad_undo)
                             val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
                             scope.launch {
                                 showUndoSnackbar(snack, msg, undoLabel) {
@@ -401,16 +401,16 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
             if (showTuning) {
                 item(key = "controls_tuning") {
-                    ThemedToolPanel(title = viewerStringResource("settings_controls_sensitivity_axes_title", "Sensitivity & Axes")) {
+                    ThemedToolPanel(title = stringResource(FeatureSettingsR.string.settings_controls_sensitivity_axes_title)) {
                         val deadzonePct = (config.stickDeadzone * 100f).roundToInt()
                         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
-                                viewerStringResource("settings_controls_settings_stick_deadzone", "Stick Deadzone: %1\$s%%", deadzonePct),
+                                stringResource(FeatureSettingsR.string.settings_controls_settings_stick_deadzone, deadzonePct),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             ThemedLabeledSlider(
-                                label = viewerStringResource("settings_controls_stick_deadzone", "Stick Deadzone"),
+                                label = stringResource(FeatureSettingsR.string.settings_controls_stick_deadzone),
                                 value = config.stickDeadzone,
                                 onValueChange = { host.updateInputConfig(config.copy(stickDeadzone = it)) },
                                 valueRange = 0.04f..0.40f,
@@ -423,16 +423,15 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         val sensitivityFormatted = viewerStringResource("settings_controls_unit_multiplier", "%1\$s×", LocaleFormatters.formatDecimal(config.lookSensitivity, decimals = 2))
                         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
-                                viewerStringResource(
-                                    "settings_controls_settings_camera_look_sensitivity",
-                                    "Camera Look Sensitivity: %1\$s",
+                                stringResource(
+                                    FeatureSettingsR.string.settings_controls_settings_camera_look_sensitivity,
                                     sensitivityFormatted,
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             ThemedLabeledSlider(
-                                label = viewerStringResource("settings_controls_camera_look_sensitivity", "Camera Look Sensitivity"),
+                                label = stringResource(FeatureSettingsR.string.settings_controls_camera_look_sensitivity),
                                 value = config.lookSensitivity,
                                 onValueChange = { host.updateInputConfig(config.copy(lookSensitivity = it)) },
                                 valueRange = 0.25f..2.5f,
@@ -445,16 +444,15 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         val turnSpeedFormatted = viewerStringResource("settings_controls_unit_rad_per_sec", "%1\$s rad/s", LocaleFormatters.formatDecimal(config.turnSpeedRadPerSec, decimals = 1))
                         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
-                                viewerStringResource(
-                                    "settings_controls_settings_keyboard_stick_turn_speed",
-                                    "Keyboard / Stick Turn Speed: %1\$s",
+                                stringResource(
+                                    FeatureSettingsR.string.settings_controls_settings_keyboard_stick_turn_speed,
                                     turnSpeedFormatted,
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             ThemedLabeledSlider(
-                                label = viewerStringResource("settings_controls_keyboard_turn_speed", "Keyboard Turn Speed"),
+                                label = stringResource(FeatureSettingsR.string.settings_controls_keyboard_turn_speed),
                                 value = config.turnSpeedRadPerSec,
                                 onValueChange = { host.updateInputConfig(config.copy(turnSpeedRadPerSec = it)) },
                                 valueRange = 0.8f..4.0f,
@@ -466,7 +464,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 
                         val onOffState = viewerStringResource("world_always_run_state_on", "On") to viewerStringResource("world_always_run_state_off", "Off")
                         ThemedSwitchRow(
-                            title = viewerStringResource("settings_controls_settings_invert_look_y_pitch", "Invert Look Y (Pitch)"),
+                            title = stringResource(FeatureSettingsR.string.settings_controls_settings_invert_look_y_pitch),
                             checked = config.invertLookY,
                             onCheckedChange = { host.updateInputConfig(config.copy(invertLookY = it)) },
                             modifier = Modifier
@@ -475,7 +473,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         )
 
                         ThemedSwitchRow(
-                            title = viewerStringResource("settings_controls_settings_invert_look_x_yaw", "Invert Look X (Yaw)"),
+                            title = stringResource(FeatureSettingsR.string.settings_controls_settings_invert_look_x_yaw),
                             checked = config.invertLookX,
                             onCheckedChange = { host.updateInputConfig(config.copy(invertLookX = it)) },
                             modifier = Modifier
@@ -504,8 +502,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         ThemedHorizontalDivider()
 
                         ThemedSwitchRow(
-                            title = viewerStringResource("settings_show_huds_in_mouselook_title", "Show HUDs in mouselook"),
-                            summary = viewerStringResource("settings_show_huds_in_mouselook_summary", "Keep worn HUD attachments visible and interactive during first-person Mouselook unless blocked by RLVa."),
+                            title = stringResource(FeatureSettingsR.string.settings_show_huds_in_mouselook_title),
+                            summary = stringResource(FeatureSettingsR.string.settings_show_huds_in_mouselook_summary),
                             checked = showHudsInMouselook,
                             onCheckedChange = host::setShowHudsInMouselook,
                             modifier = Modifier
@@ -524,7 +522,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            viewerStringResource("settings_controls_settings_tap_any_key_or_controller", "Tap any key or controller button chip to rebind"),
+                            stringResource(FeatureSettingsR.string.settings_controls_settings_tap_any_key_or_controller),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                         )
@@ -532,7 +530,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             onClick = {
                                 val previousConfig = config
                                 host.updateInputConfig(InputConfig.DEFAULT)
-                                val msg = ctx.getString(ViewerResourceBridge.stringResByName("settings_controls_reset_defaults_undo", "Reset keyboard and gamepad bindings to defaults"))
+                                val msg = ctx.getString(FeatureSettingsR.string.settings_controls_reset_defaults_undo)
                                 val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
                                 scope.launch {
                                     showUndoSnackbar(snack, msg, undoLabel) {
@@ -547,15 +545,18 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(viewerStringResource("settings_controls_settings_reset_sl_defaults", "Reset SL Defaults"))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                            Text(stringResource(FeatureSettingsR.string.settings_controls_settings_reset_sl_defaults))
                         }
                     }
                 }
 
                 for (cat in ActionCategory.entries) {
                     item(key = "cat_${cat.name}") {
-                        ThemedSectionTitle(stringResource(cat.labelRes), modifier = Modifier.padding(top = 6.dp))
+                        ThemedSectionTitle(
+                            stringResource(cat.labelRes),
+                            modifier = Modifier.padding(top = LocalLinkpointDensity.current.compactSpacing),
+                        )
                     }
                     val actionsInCat = WorldAction.entries.filter { it.category == cat }
                     items(actionsInCat, key = { it.name }) { action ->
@@ -647,7 +648,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 },
             )
         ThemedDialog(
-            title = viewerStringResource("settings_controls_settings_rebind", "Rebind %1\$s", actionLabel),
+            title = stringResource(FeatureSettingsR.string.settings_controls_settings_rebind, actionLabel),
             onDismissRequest = { captureTarget = null },
             dismissButton = {
                 ThemedButton(
@@ -673,7 +674,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         .onFocusChanged { trackButtonFocus("clear", it.isFocused) }
                         .testTag("controls_capture_clear"),
                     variant = ThemedButtonVariant.TEXT,
-                ) { Text(viewerStringResource("settings_controls_settings_clear_binding", "Clear Binding")) }
+                ) { Text(stringResource(FeatureSettingsR.string.settings_controls_settings_clear_binding)) }
             },
             confirmButton = {
                 ThemedButton(
@@ -712,7 +713,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                 Text(prompt, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    viewerStringResource("settings_controls_settings_listening_for_hardware_input", "Listening for hardware input…"),
+                    stringResource(FeatureSettingsR.string.settings_controls_settings_listening_for_hardware_input),
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.primary,
                 )
@@ -735,7 +736,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .onFocusChanged { trackButtonFocus("bind_esc", it.isFocused) }
                                 .testTag("controls_capture_bind_esc"),
                             variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text(viewerStringResource("settings_controls_settings_bind_esc", "Bind Esc")) }
+                        ) { Text(stringResource(FeatureSettingsR.string.settings_controls_settings_bind_esc)) }
                         ThemedButton(
                             onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_TAB)) },
                             modifier =
@@ -744,7 +745,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .onFocusChanged { trackButtonFocus("bind_tab", it.isFocused) }
                                 .testTag("controls_capture_bind_tab"),
                             variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text(viewerStringResource("settings_controls_settings_bind_tab", "Bind Tab")) }
+                        ) { Text(stringResource(FeatureSettingsR.string.settings_controls_settings_bind_tab)) }
                     }
                 } else if (activeCapture is CaptureTarget.GamepadSlot) {
                     VisualGamepadButtonPickerGrid(
@@ -768,7 +769,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 is CapturedInput.Gamepad -> KeyChord.gamepadButtonLabel(c.buttonCode)
             }
         ThemedDialog(
-            title = viewerStringResource("settings_controls_settings_binding_conflict", "Binding Conflict"),
+            title = stringResource(FeatureSettingsR.string.settings_controls_settings_binding_conflict),
             onDismissRequest = { conflict = null },
             dismissButton = {
                 ThemedButton(
@@ -799,7 +800,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("controls_conflict_overwrite"),
-                ) { Text(viewerStringResource("settings_controls_settings_overwrite", "Overwrite")) }
+                ) { Text(stringResource(FeatureSettingsR.string.settings_controls_settings_overwrite)) }
             },
         ) {
             val frostedCs = MaterialTheme.colorScheme
@@ -807,9 +808,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 val conflictingAction = activeConflict.conflictingAction
                 if (conflictingAction != null) {
                     Text(
-                        viewerStringResource(
-                            "settings_controls_settings_is_already_assigned_to_reassign",
-                            "%1\$s is already assigned to “%2\$s”. Reassign it?",
+                        stringResource(
+                            FeatureSettingsR.string.settings_controls_settings_is_already_assigned_to_reassign,
                             inputDesc,
                             stringResource(conflictingAction.labelRes),
                         ),
@@ -819,9 +819,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 val conflictingDesktop = activeConflict.conflictingDesktopShortcut
                 if (conflictingDesktop != null) {
                     Text(
-                        viewerStringResource(
-                            "settings_controls_settings_desktop_shortcut_conflict",
-                            "%1\$s is reserved for the “%2\$s” desktop shortcut and will intercept it while the 3D viewport has focus. Bind anyway?",
+                        stringResource(
+                            FeatureSettingsR.string.settings_controls_settings_desktop_shortcut_conflict,
                             inputDesc,
                             stringResource(conflictingDesktop.labelRes),
                         ),
@@ -932,9 +931,8 @@ private fun BindingRow(
             if (desktopConflictPair != null) {
                 val (conflictChord, conflictEntry) = desktopConflictPair
                 Text(
-                    text = viewerStringResource(
-                        "settings_controls_settings_desktop_shortcut_conflict_inline",
-                        "Conflicts with desktop shortcut: %1\$s (%2\$s)",
+                    text = stringResource(
+                        FeatureSettingsR.string.settings_controls_settings_desktop_shortcut_conflict_inline,
                         conflictChord.displayLabel(),
                         stringResource(conflictEntry.labelRes),
                     ),
@@ -956,9 +954,9 @@ fun MouselookVisibilitySelector(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val summaryRes = when (selected) {
-        MouselookSelfVisibility.HIDE_ALL -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_summary_hide_all", "Hides your avatar body and all body attachments while in first-person Mouselook.")
-        MouselookSelfVisibility.HIDE_HEAD_ONLY -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_summary_hide_head_only", "Hides your classic head, eyes, and head-region attachments while keeping body and held attachments visible in Mouselook.")
-        MouselookSelfVisibility.SHOW_ALL -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_summary_show_all", "Renders your full avatar body and all body attachments during Mouselook.")
+        MouselookSelfVisibility.HIDE_ALL -> FeatureSettingsR.string.settings_mouselook_self_visibility_summary_hide_all
+        MouselookSelfVisibility.HIDE_HEAD_ONLY -> FeatureSettingsR.string.settings_mouselook_self_visibility_summary_hide_head_only
+        MouselookSelfVisibility.SHOW_ALL -> FeatureSettingsR.string.settings_mouselook_self_visibility_summary_show_all
     }
     Column(
         modifier = Modifier
@@ -967,7 +965,7 @@ fun MouselookVisibilitySelector(
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         Text(
-            text = viewerStringResource("settings_mouselook_self_visibility_title", "Mouselook Self Visibility"),
+            text = stringResource(FeatureSettingsR.string.settings_mouselook_self_visibility_title),
             style = MaterialTheme.typography.titleSmall,
             color = cs.onSurface,
         )
@@ -983,9 +981,9 @@ fun MouselookVisibilitySelector(
         ) {
             for (mode in MouselookSelfVisibility.entries) {
                 val labelRes = when (mode) {
-                    MouselookSelfVisibility.HIDE_ALL -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_hide_all", "Hide All")
-                    MouselookSelfVisibility.HIDE_HEAD_ONLY -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_hide_head_only", "Hide Head Only")
-                    MouselookSelfVisibility.SHOW_ALL -> ViewerResourceBridge.stringResByName("settings_mouselook_self_visibility_show_all", "Show All")
+                    MouselookSelfVisibility.HIDE_ALL -> FeatureSettingsR.string.settings_mouselook_self_visibility_hide_all
+                    MouselookSelfVisibility.HIDE_HEAD_ONLY -> FeatureSettingsR.string.settings_mouselook_self_visibility_hide_head_only
+                    MouselookSelfVisibility.SHOW_ALL -> FeatureSettingsR.string.settings_mouselook_self_visibility_show_all
                 }
                 ThemedChip(
                     selected = selected == mode,

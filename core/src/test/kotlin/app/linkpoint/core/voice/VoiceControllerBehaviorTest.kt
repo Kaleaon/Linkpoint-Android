@@ -806,6 +806,163 @@ class VoiceControllerBehaviorTest {
     }
 
     @Test
+    fun parkedOfflineMultiagentRecoverySurvivesInvoluntaryDisconnectAndRejoinsWhenOnline() = runBlocking {
+        val sc = newScope()
+        try {
+            var online = true
+            val provisionAttempt = AtomicInteger(0)
+            val http = FakeHttp { url, body ->
+                when {
+                    url == "https://sim/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc"))).toByteArray(),
+                    )
+
+                    url == "https://sim/provision" && body.contains("logout") ->
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
+                    url == "https://sim/provision" -> {
+                        provisionAttempt.incrementAndGet()
+                        HttpResponse(200, Llsd.toXml(answerReply).toByteArray())
+                    }
+
+                    url == "https://sim/signaling" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val engine = FakeEngine()
+            val controller = VoiceController(
+                http = http,
+                scope = sc,
+                isOnline = { online },
+                iceRetryBaseBackoffMs = 15L,
+                capabilities = { caps },
+            ).also { it.engine = engine }
+
+            controller.onRegionEntered("https://sim/seed")
+            controller.joinMultiagent("sip:group-offline-disconnect", "cred-offline-disconnect")
+            assertEquals(1, provisionAttempt.get())
+            assertTrue(controller.voiceContinuityActive.value)
+
+            // First involuntary disconnect retains multiagent intent; offline region entry parks it.
+            controller.onDisconnected(preserveIntent = true)
+            val _ = controller.state.awaitState(timeoutMs = 1_500L, what = "IDLE after first disconnect") { it == VoiceSessionState.IDLE }
+            online = false
+            controller.onRegionEntered(
+                seedUrl = "https://sim/seed",
+                prefetchedFeatures = mapOf("VoiceServerType" to "webrtc"),
+                seedAlreadyFetched = true,
+            )
+            assertFalse(controller.hasPendingMultiagentForRejoinForTesting())
+            assertTrue(controller.voiceContinuityActive.value)
+            assertEquals(1, provisionAttempt.get())
+
+            // Involuntary disconnect while recovery is parked offline must restore multiagent rejoin intent.
+            controller.onDisconnected(preserveIntent = true)
+            assertTrue(
+                "Parked offline multiagent recovery must be restored into pendingMultiagentForRejoin",
+                controller.hasPendingMultiagentForRejoinForTesting(),
+            )
+            assertTrue(
+                "voiceContinuityActive must remain true while restored multiagent rejoin intent exists",
+                controller.voiceContinuityActive.value,
+            )
+
+            // Repeated involuntary disconnect before region entry must preserve the restored intent.
+            controller.onDisconnected(preserveIntent = true)
+            assertTrue(controller.hasPendingMultiagentForRejoinForTesting())
+            assertTrue(controller.voiceContinuityActive.value)
+
+            // Subsequent online region entry must rejoin the multiagent call.
+            online = true
+            controller.onRegionEntered("https://sim/seed")
+            val _ = controller.state.awaitState(timeoutMs = 2_000L, what = "CONNECTED after online region entry") {
+                it == VoiceSessionState.CONNECTED
+            }
+            assertEquals(2, provisionAttempt.get())
+            assertTrue(controller.voiceContinuityActive.value)
+            assertFalse(controller.hasPendingMultiagentForRejoinForTesting())
+
+            controller.leave()
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun disconnectSynchronizesContinuityWithRemainingIntentAndClearsParkedRecoveryOnLogout() = runBlocking {
+        val sc = newScope()
+        try {
+            var online = true
+            val provisionAttempt = AtomicInteger(0)
+            val http = FakeHttp { url, body ->
+                when {
+                    url == "https://sim/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc"))).toByteArray(),
+                    )
+
+                    url == "https://sim/provision" && body.contains("logout") ->
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
+                    url == "https://sim/provision" -> {
+                        provisionAttempt.incrementAndGet()
+                        HttpResponse(200, Llsd.toXml(answerReply).toByteArray())
+                    }
+
+                    url == "https://sim/signaling" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val engine = FakeEngine()
+            val controller = VoiceController(
+                http = http,
+                scope = sc,
+                isOnline = { online },
+                iceRetryBaseBackoffMs = 15L,
+                capabilities = { caps },
+            ).also { it.engine = engine }
+
+            // 1. preserveIntent = true with no active spec, parked recovery, or rejoin intent clears continuity.
+            controller.onRegionEntered("https://sim/seed")
+            controller.onDisconnected(preserveIntent = true)
+            assertFalse(controller.voiceContinuityActive.value)
+            assertFalse(controller.hasPendingMultiagentForRejoinForTesting())
+
+            // 2. preserveIntent = false while recovery is parked offline clears parked recovery and continuity.
+            controller.onRegionEntered("https://sim/seed")
+            controller.joinMultiagent("sip:group-explicit-disconnect", "cred-explicit-disconnect")
+            assertEquals(1, provisionAttempt.get())
+            controller.onDisconnected(preserveIntent = true)
+            val _ = controller.state.awaitState(timeoutMs = 1_500L, what = "IDLE before parking") { it == VoiceSessionState.IDLE }
+            online = false
+            controller.onRegionEntered(
+                seedUrl = "https://sim/seed",
+                prefetchedFeatures = mapOf("VoiceServerType" to "webrtc"),
+                seedAlreadyFetched = true,
+            )
+            assertTrue(controller.voiceContinuityActive.value)
+
+            controller.onDisconnected(preserveIntent = false)
+            assertFalse(controller.voiceContinuityActive.value)
+            assertFalse(controller.hasPendingMultiagentForRejoinForTesting())
+
+            // Coming back online and handing over or entering a region must not resurrect the logged-out call.
+            online = true
+            controller.onNetworkHandover()
+            controller.onRegionEntered("https://sim/seed")
+            delay(80L)
+            assertEquals(VoiceSessionState.IDLE, controller.state.value)
+            assertFalse(controller.voiceContinuityActive.value)
+            assertEquals(1, provisionAttempt.get())
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
     fun regionEntryClearsContinuityWhenFeatureFetchExhaustsRetries() = runBlocking {
         val sc = newScope()
         try {

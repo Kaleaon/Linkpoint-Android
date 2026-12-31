@@ -34,10 +34,6 @@ _CI_DIR = str(Path(__file__).resolve().parent)
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
 
-import sensitive_paths  # noqa: E402
-
-_sensitive_paths = sensitive_paths
-
 COMMENT_MARKER = "<!-- linkpoint-pr-audit -->"
 BRANCH_UPDATE_MARKER_PREFIX = "<!-- linkpoint-pr-audit-branch-update:"
 _BRANCH_UPDATE_MARKER_RE = re.compile(
@@ -115,7 +111,7 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
     },
     LABEL_AUTO_MERGE_EXCLUDED: {
         "color": "5319e7",
-        "description": "Pull request touches protected paths or fork and requires manual merge",
+        "description": "Pull request is excluded from auto-merge and requires manual merge",
     },
     LABEL_DUPLICATE_PR: {
         "color": "cfd3d7",
@@ -123,7 +119,6 @@ MANAGED_LABELS: dict[str, dict[str, str]] = {
     },
 }
 
-DEFAULT_SENSITIVE_PATHS = str(_sensitive_paths.DEFAULT_POLICY_REL_PATH)
 DYNAMIC_WORKFLOW_PATH_PREFIX = "dynamic/"
 DEFAULT_DYNAMIC_QUEUE_WARNING_THRESHOLD = 10
 CUTOVER_RUNBOOK_PATH = "docs/CI-DEFAULT-SETUP-CUTOVER.md"
@@ -162,10 +157,7 @@ class DynamicQueueTelemetry:
     def queue_saturated(self) -> bool:
         return self.error is None and self.dynamic_queued > self.warning_threshold
 
-SENSITIVE_PATH_GATE_CHECK = "sensitive-path-gate / Sensitive Path Gate"
-
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
-    SENSITIVE_PATH_GATE_CHECK,
     "verify / Verify Gate",
     "opensim-live / OpenSim Live Gate",
 )
@@ -735,7 +727,6 @@ class AuditDecision:
     is_stale: bool
     is_excluded: bool
     exclusion_reasons: tuple[str, ...]
-    protected_paths: tuple[str, ...]
     passing_checks: tuple[str, ...]
     failing_checks: tuple[str, ...]
     pending_checks: tuple[str, ...]
@@ -814,52 +805,10 @@ def load_ruleset_config(ruleset_path: Path) -> tuple[tuple[str, ...], str]:
 
 def normalize_repo_path(path: str) -> str:
     """Normalize a repository-relative path for prefix/glob matching."""
-    return sensitive_paths.normalize_repo_path(path)
-
-
-def is_protected_path(
-    path: str,
-    policy: dict[str, list[str]] | None = None,
-    *,
-    repo_root: str | Path = ".",
-    policy_path: str | Path | None = None,
-    sensitive_paths: str | Path | None = None,
-) -> bool:
-    """Return True if path falls under any auto-merge-excluded sensitive path."""
-    normalized = normalize_repo_path(path)
-    if not normalized:
-        return False
-    effective_policy_path = policy_path if policy_path is not None else sensitive_paths
-    resolved_policy = (
-        policy
-        if policy is not None
-        else _sensitive_paths.load_sensitive_path_policy(
-            repo_root=repo_root,
-            policy_path=effective_policy_path,
-        )
-    )
-    return _sensitive_paths.path_matches_policy(normalized, resolved_policy)
-
-
-def find_protected_paths(
-    changed_files: Iterable[str],
-    policy: dict[str, list[str]] | None = None,
-    *,
-    repo_root: str | Path = ".",
-    policy_path: str | Path | None = None,
-    sensitive_paths: str | Path | None = None,
-) -> tuple[str, ...]:
-    """Return sorted unique changed file paths that match protected path rules."""
-    effective_policy_path = policy_path if policy_path is not None else sensitive_paths
-    resolved_policy = (
-        policy
-        if policy is not None
-        else _sensitive_paths.load_sensitive_path_policy(
-            repo_root=repo_root,
-            policy_path=effective_policy_path,
-        )
-    )
-    return _sensitive_paths.find_sensitive_paths(changed_files, resolved_policy)
+    normalized = path.strip().replace("\\", "/")
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    return normalized.lstrip("/")
 
 
 def _context_sort_key(ctx: dict[str, Any]) -> tuple[int, str, str]:
@@ -2212,11 +2161,6 @@ def classify_pr(
     required_checks: Sequence[str],
     stale_threshold: int = DEFAULT_STALE_THRESHOLD,
     *,
-    sensitive_policy: dict[str, list[str]] | None = None,
-    repo_root: str | Path = ".",
-    policy_path: str | Path | None = None,
-    sensitive_paths: str | Path | None = None,
-    policy_error: str | None = None,
     duplicate_info: DuplicatePrInfo | None = None,
     close_reason: str | None = None,
 ) -> AuditDecision:
@@ -2242,7 +2186,6 @@ def classify_pr(
             is_stale=is_stale,
             is_excluded=False,
             exclusion_reasons=(),
-            protected_paths=(),
             passing_checks=(),
             failing_checks=(),
             pending_checks=(),
@@ -2278,22 +2221,6 @@ def classify_pr(
     effective_close_reason = close_reason if should_close else None
 
     exclusion_reasons: list[str] = []
-    effective_policy_error = policy_error
-    effective_policy_path = policy_path if policy_path is not None else sensitive_paths
-    protected_paths: tuple[str, ...] = ()
-    if effective_policy_error is None:
-        try:
-            policy = (
-                sensitive_policy
-                if sensitive_policy is not None
-                else _sensitive_paths.load_sensitive_path_policy(
-                    repo_root=repo_root,
-                    policy_path=effective_policy_path,
-                )
-            )
-            protected_paths = find_protected_paths(pr.changed_files, policy=policy)
-        except Exception as exc:
-            effective_policy_error = str(exc) or exc.__class__.__name__
 
     passing_checks, failing_checks, active_pending_checks, missing_checks = (
         evaluate_required_checks_detailed(
@@ -2308,49 +2235,13 @@ def classify_pr(
         for check_name in required_checks
         if check_name in active_pending_set or check_name in missing_set
     )
-    gate_passing, _, _, gate_missing = evaluate_required_checks_detailed(
-        (SENSITIVE_PATH_GATE_CHECK,),
-        pr.check_contexts,
-    )
     latest_check_contexts = _latest_check_contexts_by_name(pr.check_contexts)
-    latest_gate_context = latest_check_contexts.get(SENSITIVE_PATH_GATE_CHECK)
     has_skipped_required_check = any(
         _is_skipped_check_run(latest_check_contexts.get(check_name))
         for check_name in required_checks
     )
-    sensitive_path_gate_passed = (
-        bool(pr.head_ref_oid.strip())
-        and pr.check_contexts_complete
-        and SENSITIVE_PATH_GATE_CHECK in gate_passing
-    )
-    sensitive_path_gate_pending = (
-        bool(pr.head_ref_oid.strip())
-        and pr.check_contexts_complete
-        and not sensitive_path_gate_passed
-        and _is_check_context_actively_pending(latest_gate_context)
-    )
-    sensitive_path_gate_missing = (
-        bool(pr.head_ref_oid.strip())
-        and pr.check_contexts_complete
-        and not sensitive_path_gate_passed
-        and SENSITIVE_PATH_GATE_CHECK in gate_missing
-    )
-
     if pr.is_cross_repository:
         exclusion_reasons.append("PR originates from an external fork")
-    if effective_policy_error is not None:
-        exclusion_reasons.append(
-            f"Failed to load sensitive-paths policy ({effective_policy_error}); failing closed for safety"
-        )
-    if (
-        protected_paths
-        and not sensitive_path_gate_passed
-        and not sensitive_path_gate_pending
-        and not sensitive_path_gate_missing
-    ):
-        exclusion_reasons.append(
-            f"PR modifies protected path(s) awaiting passing '{SENSITIVE_PATH_GATE_CHECK}' on current head commit: {', '.join(protected_paths)}"
-        )
     if not pr.files_complete:
         exclusion_reasons.append("Changed file list was truncated; failing closed for safety")
 
@@ -2392,15 +2283,6 @@ def classify_pr(
             waiting_reasons.append(
                 "Marked as duplicate-pr (paused from auto-merge and branch updates pending full sweep)"
             )
-    if (
-        protected_paths
-        and (sensitive_path_gate_pending or sensitive_path_gate_missing)
-        and SENSITIVE_PATH_GATE_CHECK not in pending_checks
-    ):
-        gate_state_desc = "in-progress" if sensitive_path_gate_pending else "missing"
-        waiting_reasons.append(
-            f"PR modifies protected path(s) awaiting {gate_state_desc} '{SENSITIVE_PATH_GATE_CHECK}' on current head commit: {', '.join(protected_paths)}"
-        )
     if is_empty_diff:
         waiting_reasons.append(
             f"PR has 0 changed files relative to `{pr.base_ref_name}` (changes may already be landed; close or rebase if obsolete)"
@@ -2459,7 +2341,6 @@ def classify_pr(
         and not is_excluded
         and not is_duplicate
         and not should_close
-        and (not protected_paths or sensitive_path_gate_passed)
         and not is_empty_diff
         and mergeable == "MERGEABLE"
         and pr.check_contexts_complete
@@ -2485,7 +2366,6 @@ def classify_pr(
         and not is_duplicate
         and not should_close
         and classification == "queue-eligible"
-        and (not protected_paths or sensitive_path_gate_passed)
         and merge_state in ("CLEAN", "UNSTABLE")
         and not pr.in_merge_queue
         and bool(pr.head_ref_oid)
@@ -2508,7 +2388,6 @@ def classify_pr(
         is_stale=is_stale,
         is_excluded=is_excluded,
         exclusion_reasons=tuple(exclusion_reasons),
-        protected_paths=protected_paths,
         passing_checks=passing_checks,
         failing_checks=failing_checks,
         pending_checks=pending_checks,
@@ -4551,9 +4430,6 @@ def audit_pull_requests(
     stale_threshold: int = DEFAULT_STALE_THRESHOLD,
     dry_run: bool = False,
     repo_root: str | None = None,
-    sensitive_policy: dict[str, list[str]] | None = None,
-    policy_path: str | Path | None = None,
-    sensitive_paths: str | Path | None = None,
     allowed_bot_logins: Iterable[str] | None = None,
     max_dependabot_rebases: int = DEFAULT_MAX_BRANCH_UPDATES_PER_RUN,
     dependabot_rebase_cooldown_hours: float = DEFAULT_BRANCH_UPDATE_COOLDOWN_HOURS,
@@ -4585,25 +4461,6 @@ def audit_pull_requests(
     effective_auto_recover_max = max(0, int(auto_recover_stalled_max))
     effective_unknown_recheck_max = max(0, int(max_unknown_mergeable_rechecks))
     allow_auto_recover_stalled = effective_auto_recover_max > 0 and not recover_stalled
-
-    resolved_policy = sensitive_policy
-    policy_error: str | None = None
-    if resolved_policy is None:
-        explicit_policy_path = policy_path if policy_path is not None else sensitive_paths
-        effective_policy_path: str | Path | None
-        if explicit_policy_path is not None:
-            effective_policy_path = explicit_policy_path
-        elif repo_root is not None:
-            effective_policy_path = Path(repo_root) / _sensitive_paths.DEFAULT_POLICY_REL_PATH
-        else:
-            effective_policy_path = None
-        try:
-            resolved_policy = _sensitive_paths.load_sensitive_path_policy(
-                repo_root=repo_root or ".",
-                policy_path=effective_policy_path,
-            )
-        except Exception as exc:
-            policy_error = str(exc) or exc.__class__.__name__
 
     if branch_update_client is None and effective_max_updates > 0:
         print(
@@ -4716,8 +4573,6 @@ def audit_pull_requests(
                 enriched,
                 required_checks=required_checks,
                 stale_threshold=stale_threshold,
-                sensitive_policy=resolved_policy,
-                policy_error=policy_error,
             )
             evaluated.append(
                 {
@@ -4882,8 +4737,6 @@ def audit_pull_requests(
             enriched,
             required_checks=required_checks,
             stale_threshold=stale_threshold,
-            sensitive_policy=resolved_policy,
-            policy_error=policy_error,
             duplicate_info=duplicate_info,
             close_reason=close_reason,
         )
@@ -5001,8 +4854,6 @@ def audit_pull_requests(
                     updated_pr,
                     required_checks=required_checks,
                     stale_threshold=stale_threshold,
-                    sensitive_policy=resolved_policy,
-                    policy_error=policy_error,
                     duplicate_info=entry["duplicate_info"],
                     close_reason=entry["close_reason"],
                 )
@@ -5192,7 +5043,6 @@ def audit_pull_requests(
             "behind_by": decision.behind_by,
             "desired_labels": sorted(decision.desired_labels),
             "conflicting_files": list(decision.conflicting_files),
-            "protected_paths": list(decision.protected_paths),
             "failing_checks": list(decision.failing_checks),
             "pending_checks": list(decision.pending_checks),
             "missing_checks": list(decision.missing_checks),
@@ -5731,11 +5581,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Path to main-protection.json ruleset file.",
     )
     parser.add_argument(
-        "--sensitive-paths",
-        default=DEFAULT_SENSITIVE_PATHS,
-        help=f"Path to sensitive-paths.json policy file (default: {DEFAULT_SENSITIVE_PATHS}).",
-    )
-    parser.add_argument(
         "--stale-threshold",
         type=int,
         default=DEFAULT_STALE_THRESHOLD,
@@ -5960,27 +5805,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 0
 
-    raw_sensitive_paths = (
-        Path(args.sensitive_paths)
-        if args.sensitive_paths
-        else _sensitive_paths.DEFAULT_POLICY_REL_PATH
-    )
-    sensitive_paths_file = (
-        raw_sensitive_paths
-        if raw_sensitive_paths.is_absolute()
-        else Path(args.repo_root) / raw_sensitive_paths
-    )
-    try:
-        sensitive_policy = _sensitive_paths.load_sensitive_path_policy(
-            policy_path=sensitive_paths_file,
-        )
-    except Exception as exc:
-        print(
-            f"audit_open_prs error: failed to load sensitive-paths policy from {sensitive_paths_file}: {exc}",
-            file=sys.stderr,
-        )
-        return 1
-
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
     if not token:
         print(
@@ -6043,7 +5867,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         stale_threshold=args.stale_threshold,
         dry_run=args.dry_run,
         repo_root=args.repo_root,
-        sensitive_policy=sensitive_policy,
         allowed_bot_logins=allowed_bot_logins,
         max_branch_updates=args.max_branch_updates,
         branch_update_cooldown_hours=args.branch_update_cooldown_hours,

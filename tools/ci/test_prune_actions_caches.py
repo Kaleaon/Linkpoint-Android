@@ -1656,6 +1656,19 @@ class PruneActionsCachesTest(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         self.assertIn("cron: '15 * * * *'", content)
         self.assertIn(
+            "if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')",
+            content,
+        )
+        ci_workflow_path = (
+            Path(__file__).resolve().parents[2]
+            / ".github"
+            / "workflows"
+            / "ci.yml"
+        )
+        ci_content = ci_workflow_path.read_text(encoding="utf-8")
+        self.assertIn("group: ci-main-static-guardrails-${{ github.ref }}", ci_content)
+        self.assertNotIn("ci-main-static-guardrails-${{ github.run_id }}", ci_content)
+        self.assertIn(
             "STRICT_LEGACY_DRIFT_CHECK: ${{ vars.STRICT_LEGACY_DRIFT_CHECK == 'true' && 'true' || 'false' }}",
             content,
         )

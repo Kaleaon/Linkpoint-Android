@@ -1,1 +1,0 @@
-dof_tap_focus_reticle_overlay|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='dof_tap_focus_prompt_pill'

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.login.AccountKey
-import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import java.util.Locale

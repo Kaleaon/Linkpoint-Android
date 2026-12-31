@@ -11,7 +11,6 @@ import android.database.MatrixCursor
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore

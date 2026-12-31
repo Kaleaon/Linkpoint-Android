@@ -2,7 +2,6 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
-import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceBlendshapeRetargeter

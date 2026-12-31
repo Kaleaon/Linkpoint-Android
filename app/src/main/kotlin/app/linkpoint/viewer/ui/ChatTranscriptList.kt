@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.chat.TranslationExclusionPolicy
@@ -49,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -65,6 +67,7 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
+import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import java.util.UUID
 
@@ -186,13 +189,22 @@ internal fun TranscriptList(
         }
     }
 
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+        lookMeasure = look.measure,
+    )
     val isUnifiedCompactScroll = LocalCompactChromeUnifiedScroll.current
     val isEmptyTranscript = messages.isEmpty() && queuedMessages.isEmpty() && lures.isEmpty()
     if (isEmptyTranscript && headerContent == null && footerContent == null) {
-        Box(modifier) {
+        Box(
+            modifier = modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             LinkpointStateBlock(
                 message = emptyMessage,
-                modifier = if (isUnifiedCompactScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                    .then(if (isUnifiedCompactScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()),
             )
         }
         return
@@ -358,7 +370,7 @@ internal fun TranscriptList(
             val accentBarColor = ColorContrast.ensureMinContrast(
                 fg = mirroredAccentRaw,
                 bg = mirroredBgOpaque,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
             baseSurfaceStyle.copy(
                 containerColor = mirroredContainer,
@@ -691,48 +703,54 @@ internal fun TranscriptList(
         val availableHeight = maxHeight
         val useNonLazyCompactColumn = isUnifiedCompactScroll || !constraints.hasBoundedHeight
         if (useNonLazyCompactColumn) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("chat_transcript_list")
-                    .padding(LocalLinkpointDensity.current.cardContentPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                headerContent?.invoke()
-                if (isEmptyTranscript) {
-                    LinkpointStateBlock(
-                        message = emptyMessage,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                messages.forEachIndexed { idx, msg ->
-                    key("${msg.mirroredReplyTarget?.keyTag ?: "local"}_${msg.id}") {
-                        renderMessageItem(idx, msg)
-                    }
-                }
-                queuedMessages.forEach { queued ->
-                    key("queued_${queued.clientId}") {
-                        QueuedChatBubble(
-                            queued = queued,
-                            onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
-                            chatFontSize = chatFontSize,
-                            showChatTimestamps = showChatTimestamps,
-                            showChatTimestampSeconds = showChatTimestampSeconds,
+                Column(
+                    modifier = Modifier
+                        .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                        .fillMaxWidth()
+                        .testTag("chat_transcript_list")
+                        .padding(LocalLinkpointDensity.current.cardContentPadding),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                ) {
+                    headerContent?.invoke()
+                    if (isEmptyTranscript) {
+                        LinkpointStateBlock(
+                            message = emptyMessage,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                }
-                lures.forEach { item ->
-                    key("lure_${item.id}") {
-                        LureCard(
-                            lure = item.lure,
-                            status = item.status,
-                            isConnected = isConnected,
-                            onAccept = { onAcceptLure?.invoke(item.lure) },
-                            onDecline = { onDeclineLure?.invoke(item.lure) },
-                        )
+                    messages.forEachIndexed { idx, msg ->
+                        key("${msg.mirroredReplyTarget?.keyTag ?: "local"}_${msg.id}") {
+                            renderMessageItem(idx, msg)
+                        }
                     }
+                    queuedMessages.forEach { queued ->
+                        key("queued_${queued.clientId}") {
+                            QueuedChatBubble(
+                                queued = queued,
+                                onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
+                                chatFontSize = chatFontSize,
+                                showChatTimestamps = showChatTimestamps,
+                                showChatTimestampSeconds = showChatTimestampSeconds,
+                            )
+                        }
+                    }
+                    lures.forEach { item ->
+                        key("lure_${item.id}") {
+                            LureCard(
+                                lure = item.lure,
+                                status = item.status,
+                                isConnected = isConnected,
+                                onAccept = { onAcceptLure?.invoke(item.lure) },
+                                onDecline = { onDeclineLure?.invoke(item.lure) },
+                            )
+                        }
+                    }
+                    footerContent?.invoke()
                 }
-                footerContent?.invoke()
             }
         } else {
             ResponsiveLazyColumn(

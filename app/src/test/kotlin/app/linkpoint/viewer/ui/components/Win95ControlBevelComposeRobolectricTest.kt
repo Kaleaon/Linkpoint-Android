@@ -86,6 +86,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -146,6 +147,7 @@ class Win95ControlBevelComposeRobolectricTest {
                 NavChrome.WIN95_CLASSIC -> {
                     assertTrue("WIN95_CLASSIC must enable retroControlBevel", tokens.enabled)
                     assertEquals("WIN95_CLASSIC bevel thickness must be 2dp", 2.dp, tokens.thickness)
+                    assertEquals("WIN95_CLASSIC compact bevel thickness must be 1dp", 1.dp, tokens.compactThickness)
                     assertTrue("WIN95_CLASSIC must use double bevel", tokens.doubleBevel)
                     assertTrue("WIN95_CLASSIC raised polarity must be true", tokens.raisedPolarity)
                     assertFalse("WIN95_CLASSIC sunken polarity must be false", tokens.sunkenPolarity)
@@ -158,6 +160,7 @@ class Win95ControlBevelComposeRobolectricTest {
                 NavChrome.WINAMP_CLASSIC -> {
                     assertTrue("WINAMP_CLASSIC must enable retroControlBevel", tokens.enabled)
                     assertEquals("WINAMP_CLASSIC bevel thickness must be 1.25dp", 1.25.dp, tokens.thickness)
+                    assertEquals("WINAMP_CLASSIC compact bevel thickness must be 1.25dp", 1.25.dp, tokens.compactThickness)
                     assertFalse("WINAMP_CLASSIC must use single bevel", tokens.doubleBevel)
                     assertTrue("WINAMP_CLASSIC raised polarity must be true", tokens.raisedPolarity)
                     assertFalse("WINAMP_CLASSIC sunken polarity must be false", tokens.sunkenPolarity)
@@ -168,6 +171,7 @@ class Win95ControlBevelComposeRobolectricTest {
                 else -> {
                     assertFalse("${pack.key} must not enable retroControlBevel", tokens.enabled)
                     assertEquals("${pack.key} retroControlBevel thickness must be 0dp", 0.dp, tokens.thickness)
+                    assertEquals("${pack.key} retroControlBevel compactThickness must be 0dp", 0.dp, tokens.compactThickness)
                     assertFalse("${pack.key} retroControlBevel doubleBevel must be false", tokens.doubleBevel)
                 }
             }
@@ -2050,6 +2054,7 @@ class Win95ControlBevelComposeRobolectricTest {
         var capturedNormalLabelColor by mutableStateOf<Color?>(null)
         var capturedErrorLabelColor by mutableStateOf<Color?>(null)
         var capturedDisabledLabelColor by mutableStateOf<Color?>(null)
+        var capturedDisabledErrorLabelColor by mutableStateOf<Color?>(null)
 
         composeRule.setContent {
             val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
@@ -2096,8 +2101,54 @@ class Win95ControlBevelComposeRobolectricTest {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("retro_disabled_field"),
                     )
+                    ThemedTextField(
+                        value = "Invalid locked preset",
+                        onValueChange = {},
+                        enabled = false,
+                        isError = true,
+                        label = {
+                            capturedDisabledErrorLabelColor = LocalContentColor.current
+                            Text("Locked Error", modifier = Modifier.testTag("retro_disabled_error_label"))
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("retro_disabled_error_field"),
+                    )
                 }
             }
+        }
+
+        fun assertRetroWellBevelWithoutOuterBorder(
+            packKey: String,
+            stateLabel: String,
+            fieldTag: String,
+            expectedDoubleBevel: Boolean,
+        ) {
+            val wellNode = composeRule.onNode(
+                hasTestTag(RETRO_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag(fieldTag)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            val wellBevels = wellNode.layoutInfo.getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals(
+                "$packKey $stateLabel inner well must apply exactly one Bevel3DFrameElement",
+                1,
+                wellBevels.size,
+            )
+            assertTrue("$packKey $stateLabel inner well bevel must be sunken", wellBevels.single().sunken)
+            assertEquals(
+                "$packKey $stateLabel inner well doubleBevel",
+                expectedDoubleBevel,
+                wellBevels.single().doubleBevel,
+            )
+            val outerBorders = countBorderModifiersOnChain(
+                startLayoutInfo = wellNode.layoutInfo,
+                stopAt = wellNode.layoutInfo,
+            )
+            assertEquals(
+                "$packKey $stateLabel inner well must not wrap sunkenWellBevel with flat Modifier.border",
+                0,
+                outerBorders,
+            )
         }
 
         for (packKey in listOf("winamp", "win95")) {
@@ -2106,6 +2157,12 @@ class Win95ControlBevelComposeRobolectricTest {
 
             val expectedColors = requireNotNull(capturedColors)
             val expectedDoubleBevel = packKey == "win95"
+            val expectedBevelInset = if (packKey == "win95") 3.dp else 1.25.dp
+            assertEquals(
+                "$packKey retro text field bevel inset must clear the resolved bevel rings",
+                expectedBevelInset,
+                resolveRetroTextFieldBevelInset(LookResolver.retroControlBevelFor(LayoutPacks.byKey(packKey))),
+            )
 
             // Verify String overload: external label above well, helper below well, bevel only on inner well
             val strFieldNode = composeRule.onNodeWithTag("retro_str_field").fetchSemanticsNode()
@@ -2117,11 +2174,12 @@ class Win95ControlBevelComposeRobolectricTest {
                 hasTestTag(RETRO_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag("retro_str_field")),
                 useUnmergedTree = true,
             )
-            val strWellBevels = strWellInteraction.fetchSemanticsNode().layoutInfo.getModifierInfo()
-                .mapNotNull { it.modifier as? Bevel3DFrameElement }
-            assertEquals("$packKey inner String well must apply exactly one Bevel3DFrameElement", 1, strWellBevels.size)
-            assertTrue("$packKey inner String well bevel must be sunken", strWellBevels.single().sunken)
-            assertEquals("$packKey inner String well doubleBevel", expectedDoubleBevel, strWellBevels.single().doubleBevel)
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "idle",
+                fieldTag = "retro_str_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
 
             val strLabelBounds = composeRule.onNodeWithTag("retro_str_label", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val strWellBounds = strWellInteraction.getUnclippedBoundsInRoot()
@@ -2135,10 +2193,28 @@ class Win95ControlBevelComposeRobolectricTest {
                 strHelperBounds.top >= strWellBounds.bottom,
             )
 
-            // Verify TextFieldValue overload with errorMessage: label above well, error below well
+            // Verify TextFieldValue overload with errorMessage: label above well, error below well, no outer border
             val tfvWellInteraction = composeRule.onNode(
                 hasTestTag(RETRO_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag("retro_tfv_field")),
                 useUnmergedTree = true,
+            )
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "error",
+                fieldTag = "retro_tfv_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "disabled",
+                fieldTag = "retro_disabled_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "disabled error",
+                fieldTag = "retro_disabled_error_field",
+                expectedDoubleBevel = expectedDoubleBevel,
             )
             val tfvLabelBounds = composeRule.onNodeWithTag("retro_tfv_label", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val tfvWellBounds = tfvWellInteraction.getUnclippedBoundsInRoot()
@@ -2160,6 +2236,11 @@ class Win95ControlBevelComposeRobolectricTest {
             assertEquals("$packKey unfocused label color", expectedColors.unfocusedLabelColor, capturedNormalLabelColor)
             assertEquals("$packKey error label color", expectedColors.errorLabelColor, capturedErrorLabelColor)
             assertEquals("$packKey disabled label color", expectedColors.disabledLabelColor, capturedDisabledLabelColor)
+            assertEquals(
+                "$packKey disabled error label color",
+                expectedColors.disabledLabelColor,
+                capturedDisabledErrorLabelColor,
+            )
 
             // Verify TalkBack semantics: merged label text + SemanticsProperties.Error + disabled state
             val strMergedTexts = strFieldNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
@@ -2179,15 +2260,30 @@ class Win95ControlBevelComposeRobolectricTest {
                 tfvFieldNode.config.getOrNull(SemanticsProperties.Error),
             )
             val _ = composeRule.onNodeWithTag("retro_disabled_field").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("retro_disabled_error_field").assertIsNotEnabled()
 
-            // Verify focus updates external label color to focusedLabelColor
+            // Verify focus updates external label color to focusedLabelColor without adding an outer flat border
             composeRule.onNodeWithTag("retro_str_field").requestFocus()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("retro_str_field").assertIsFocused()
             assertEquals("$packKey focused label color", expectedColors.focusedLabelColor, capturedNormalLabelColor)
-            // Clear focus back to error field so next pack iteration starts unfocused on retro_str_field
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "focused",
+                fieldTag = "retro_str_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
+            // Focus error field to verify focused+error keeps sunken bevel without outer border and clears focus from retro_str_field
             composeRule.onNodeWithTag("retro_tfv_field").requestFocus()
             composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("retro_tfv_field").assertIsFocused()
+            assertEquals("$packKey focused error label color", expectedColors.errorLabelColor, capturedErrorLabelColor)
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "focused error",
+                fieldTag = "retro_tfv_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
         }
 
         // Verify text input works on retro-bevel field
@@ -2287,7 +2383,7 @@ class Win95ControlBevelComposeRobolectricTest {
         assertEquals("WIN95 switch bevel thickness must be 2dp", 2.dp, switchUncheckedBevels.single().strokeWidth)
         assertTrue("WIN95 switch must use doubleBevel", switchUncheckedBevels.single().doubleBevel)
 
-        // Checkbox unchecked + enabled: 18dp sunken 2dp single bevel
+        // Checkbox unchecked + enabled: 18dp sunken compact 1dp double bevel (2dp per edge -> 14dp interior for 13dp checkmark)
         val checkboxNode = composeRule.onNodeWithTag("skin_checkbox_win95", useUnmergedTree = true)
             .assertIsDisplayed()
         val checkboxBounds = checkboxNode.getUnclippedBoundsInRoot()
@@ -2299,14 +2395,27 @@ class Win95ControlBevelComposeRobolectricTest {
             .mapNotNull { it.modifier as? Bevel3DFrameElement }
         assertEquals("WIN95 checkbox must apply exactly one Bevel3DFrameElement", 1, checkboxBevels.size)
         assertTrue("WIN95 checkbox bevel must be sunken", checkboxBevels.single().sunken)
-        assertEquals("WIN95 checkbox bevel thickness must be 2dp", 2.dp, checkboxBevels.single().strokeWidth)
-        assertFalse("WIN95 18dp checkbox must keep single bevel so 13dp checkmark stays clear", checkboxBevels.single().doubleBevel)
+        assertEquals("WIN95 checkbox compact bevel strokeWidth must be 1dp", 1.dp, checkboxBevels.single().strokeWidth)
+        assertTrue("WIN95 18dp checkbox must use compact double bevel leaving 14dp interior for 13dp checkmark", checkboxBevels.single().doubleBevel)
 
-        // Slider enabled
+        // Slider enabled: 12dp x 22dp thumb with raised compact 1dp double bevel
         val _ = composeRule.onNodeWithTag("win95_native_slider")
             .assertIsDisplayed()
             .assertIsEnabled()
             .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.5f, range = 0f..1f))
+        val sliderThumbNode = composeRule.onNodeWithTag("skin_slider_thumb_win95", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val sliderThumbBounds = sliderThumbNode.getUnclippedBoundsInRoot()
+        assertEquals("WIN95 slider thumb width must be 12dp", 12.dp, sliderThumbBounds.width)
+        assertEquals("WIN95 slider thumb height must be 22dp", 22.dp, sliderThumbBounds.height)
+        val sliderThumbBevels = sliderThumbNode.fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("WIN95 slider thumb must apply exactly one Bevel3DFrameElement", 1, sliderThumbBevels.size)
+        assertFalse("Idle WIN95 slider thumb bevel must be raised", sliderThumbBevels.single().sunken)
+        assertEquals("WIN95 slider thumb compact bevel strokeWidth must be 1dp", 1.dp, sliderThumbBevels.single().strokeWidth)
+        assertTrue("WIN95 slider thumb must use compact double bevel", sliderThumbBevels.single().doubleBevel)
 
         // Checked + enabled: switch bevel inverts to sunken while keeping 2dp double bevel
         checked = true
@@ -2339,7 +2448,8 @@ class Win95ControlBevelComposeRobolectricTest {
             .layoutInfo
             .getModifierInfo()
             .mapNotNull { it.modifier as? Bevel3DFrameElement }
-        assertEquals("Disabled WIN95 checkbox bevel thickness must remain 2dp", 2.dp, checkboxDisabledBevels.single().strokeWidth)
+        assertEquals("Disabled WIN95 checkbox compact bevel strokeWidth must remain 1dp", 1.dp, checkboxDisabledBevels.single().strokeWidth)
+        assertTrue("Disabled WIN95 checkbox must keep doubleBevel", checkboxDisabledBevels.single().doubleBevel)
         val _ = composeRule.onNodeWithTag("win95_native_slider")
             .assertIsDisplayed()
             .assertIsNotEnabled()
@@ -3658,5 +3768,207 @@ class Win95ControlBevelComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Disabled DesktopTaskbarToggleButton must fire zero clicks", 0, disabledToggleClicks)
         assertFalse("Disabled DesktopTaskbarToggleButton must remain raised after release", bevelOnTag("win95_desktop_toggle_disabled").sunken)
+    }
+
+    @Test
+    fun themedChipUsesDoubleBevelInWin95AndSingleBevelInWinamp() {
+        var activePackKey by mutableStateOf("win95")
+        var selected by mutableStateOf(false)
+
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    ThemedChip(
+                        onClick = { selected = !selected },
+                        label = { Text("Filter") },
+                        selected = selected,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("retro_chip_bevel_test"),
+                    )
+                }
+            }
+        }
+
+        fun chipBevel(): Bevel3DFrameElement {
+            val bevels = composeRule.onNodeWithTag("retro_chip_bevel_test", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("$activePackKey ThemedChip must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        composeRule.waitForIdle()
+        val win95Idle = chipBevel()
+        assertFalse("Unselected Win95 ThemedChip must be raised", win95Idle.sunken)
+        assertTrue("Win95 ThemedChip must use doubleBevel = true", win95Idle.doubleBevel)
+        assertEquals("Win95 ThemedChip must use 2dp strokeWidth", 2.dp, win95Idle.strokeWidth)
+
+        // Press inverts raised -> sunken, cancel restores raised
+        val chipNode = composeRule.onNodeWithTag("retro_chip_bevel_test")
+        val _ = chipNode.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        val win95Pressed = chipBevel()
+        assertTrue("Pressed Win95 ThemedChip must be sunken", win95Pressed.sunken)
+        assertTrue("Pressed Win95 ThemedChip must keep doubleBevel = true", win95Pressed.doubleBevel)
+
+        val _ = chipNode.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertFalse("Cancelled Win95 ThemedChip must return to raised", chipBevel().sunken)
+
+        // Click selects chip and keeps sunken 2dp double bevel
+        val _ = chipNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Click must toggle Win95 ThemedChip selected state", selected)
+        val win95Selected = chipBevel()
+        assertTrue("Selected Win95 ThemedChip must be sunken", win95Selected.sunken)
+        assertTrue("Selected Win95 ThemedChip must keep doubleBevel = true", win95Selected.doubleBevel)
+        assertEquals("Selected Win95 ThemedChip must keep 2dp strokeWidth", 2.dp, win95Selected.strokeWidth)
+
+        // Winamp Classic keeps single bevel (doubleBevel = false, strokeWidth = 1.25dp)
+        activePackKey = "winamp"
+        selected = false
+        composeRule.waitForIdle()
+        val winampIdle = chipBevel()
+        assertFalse("Unselected Winamp ThemedChip must be raised", winampIdle.sunken)
+        assertFalse("Winamp ThemedChip must keep doubleBevel = false", winampIdle.doubleBevel)
+        assertEquals("Winamp ThemedChip must use 1.25dp strokeWidth", 1.25.dp, winampIdle.strokeWidth)
+    }
+
+    @Test
+    fun win95SliderThumbInvertsBevelOnPressAndDragAndRestoresOnReleaseOrCancel() {
+        var sliderValue by mutableFloatStateOf(0.5f)
+        val interactionSource = MutableInteractionSource()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(modifier = Modifier.width(240.dp).padding(12.dp)) {
+                    SkinSlider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        interactionSource = interactionSource,
+                        modifier = Modifier.fillMaxWidth().testTag("win95_drag_slider"),
+                    )
+                }
+            }
+        }
+
+        fun thumbBevel(): Bevel3DFrameElement {
+            val bevels = composeRule.onNodeWithTag("skin_slider_thumb_win95", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals("WIN95 slider thumb must apply exactly one Bevel3DFrameElement", 1, bevels.size)
+            return bevels.single()
+        }
+
+        composeRule.waitForIdle()
+        val idle = thumbBevel()
+        assertFalse("Idle WIN95 slider thumb must be raised", idle.sunken)
+        assertTrue("WIN95 slider thumb must use doubleBevel = true", idle.doubleBevel)
+        assertEquals("WIN95 slider thumb must use compact 1dp strokeWidth", 1.dp, idle.strokeWidth)
+
+        // Press interaction -> sunken, release -> raised
+        val press = PressInteraction.Press(Offset.Zero)
+        assertTrue(interactionSource.tryEmit(press))
+        composeRule.waitForIdle()
+        assertTrue("Pressed WIN95 slider thumb must invert to sunken", thumbBevel().sunken)
+        assertTrue(interactionSource.tryEmit(PressInteraction.Release(press)))
+        composeRule.waitForIdle()
+        assertFalse("Released WIN95 slider thumb must return to raised", thumbBevel().sunken)
+
+        // Drag interaction -> sunken, stop -> raised
+        val dragStart = DragInteraction.Start()
+        assertTrue(interactionSource.tryEmit(dragStart))
+        composeRule.waitForIdle()
+        val dragged = thumbBevel()
+        assertTrue("Dragged WIN95 slider thumb must invert to sunken", dragged.sunken)
+        assertTrue("Dragged WIN95 slider thumb must keep doubleBevel = true", dragged.doubleBevel)
+        assertEquals("Dragged WIN95 slider thumb must keep compact 1dp strokeWidth", 1.dp, dragged.strokeWidth)
+        assertTrue(interactionSource.tryEmit(DragInteraction.Stop(dragStart)))
+        composeRule.waitForIdle()
+        assertFalse("Released drag on WIN95 slider thumb must return to raised", thumbBevel().sunken)
+
+        // Drag interaction -> cancel -> raised
+        val cancelledDrag = DragInteraction.Start()
+        assertTrue(interactionSource.tryEmit(cancelledDrag))
+        composeRule.waitForIdle()
+        assertTrue("Second drag on WIN95 slider thumb must invert to sunken", thumbBevel().sunken)
+        assertTrue(interactionSource.tryEmit(DragInteraction.Cancel(cancelledDrag)))
+        composeRule.waitForIdle()
+        assertFalse("Cancelled drag on WIN95 slider thumb must return to raised", thumbBevel().sunken)
+    }
+
+    @Test
+    fun sharpInsetSliderGrooveBevelScalesInHighContrastWithoutExceedingHalfTrackHeight() {
+        val palette = Palettes.byKey("win95_classic")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95)
+        val standardLook = LookResolver.resolve(LayoutPacks.WIN95, cs, extra, highContrast = false)
+        val highContrastLook = LookResolver.resolve(LayoutPacks.WIN95, cs, extra, highContrast = true)
+
+        val standardGrooveWidth = resolveSharpInsetSliderGrooveBevelWidth(
+            resolved = standardLook,
+            highContrast = false,
+            trackHeight = 6.dp,
+        )
+        val highContrastGrooveWidth = resolveSharpInsetSliderGrooveBevelWidth(
+            resolved = highContrastLook,
+            highContrast = true,
+            trackHeight = 6.dp,
+        )
+        val clampedGrooveWidth = resolveSharpInsetSliderGrooveBevelWidth(
+            resolved = highContrastLook.copy(controlBorderWidth = 8.dp),
+            highContrast = true,
+            trackHeight = 6.dp,
+        )
+
+        assertEquals("Standard Win95 sharp inset groove bevel must be 1dp", 1.dp, standardGrooveWidth)
+        assertTrue(
+            "High Contrast Win95 sharp inset groove bevel ($highContrastGrooveWidth) must exceed standard ($standardGrooveWidth)",
+            highContrastGrooveWidth > standardGrooveWidth,
+        )
+        assertTrue(
+            "High Contrast Win95 sharp inset groove bevel ($highContrastGrooveWidth) must be at least 2dp",
+            highContrastGrooveWidth >= 2.dp,
+        )
+        assertTrue(
+            "High Contrast Win95 sharp inset groove bevel ($highContrastGrooveWidth) must not exceed half of 6dp track height",
+            highContrastGrooveWidth <= 3.dp,
+        )
+        assertEquals("Oversized border width must clamp to half of 6dp track height (3dp)", 3.dp, clampedGrooveWidth)
+
+        // Verify SkinSlider renders cleanly in High Contrast mode with Win95 layout pack.
+        var sliderValue by mutableFloatStateOf(0.4f)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalHighContrastEnabled provides true) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.WIN95,
+                ) {
+                    Box(modifier = Modifier.width(240.dp).padding(12.dp)) {
+                        SkinSlider(
+                            value = sliderValue,
+                            onValueChange = { sliderValue = it },
+                            modifier = Modifier.fillMaxWidth().testTag("win95_hc_slider"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_hc_slider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_win95", useUnmergedTree = true).assertIsDisplayed()
     }
 }

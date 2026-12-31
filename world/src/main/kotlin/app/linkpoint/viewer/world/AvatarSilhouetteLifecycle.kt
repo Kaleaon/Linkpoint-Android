@@ -22,6 +22,29 @@ internal object AvatarSilhouetteLifecycle {
     }
 
     /**
+     * Handle silhouette cleanup when a JellyDolled avatar enters the static instancing branch.
+     *
+     * When no live [Drawn] renderable exists (`!hasExistingDrawn`), any cached silhouette
+     * resources are destroyed immediately to avoid leaking them. When a live [Drawn] entry still
+     * exists, teardown is deferred to renderable eviction (`finishDestroyDrawnBody`) after
+     * `rm.destroy` and `engine.destroyEntity` complete, so retention paths (`DEFER_OVER_BUDGET`,
+     * `DrawnRetentionPolicy.resolveStaticInstancingFaces`, deferred batch/singleton creation, and
+     * occlusion retention) never leave a live primitive referencing a destroyed `MaterialInstance`.
+     *
+     * @return `true` if [destroySilhouetteResources] was invoked immediately, `false` if deferred.
+     */
+    inline fun onStaticInstancingJellyDollEntry(
+        hasExistingDrawn: Boolean,
+        crossinline destroySilhouetteResources: () -> Unit,
+    ): Boolean {
+        if (!hasExistingDrawn) {
+            destroySilhouetteResources()
+            return true
+        }
+        return false
+    }
+
+    /**
      * Transition an avatar into JellyDoll rendering.
      *
      * Whenever JellyDoll has not yet been applied, or a loading silhouette material/face

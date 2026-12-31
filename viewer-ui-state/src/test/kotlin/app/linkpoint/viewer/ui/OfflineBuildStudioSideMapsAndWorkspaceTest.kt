@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.scene.BuildCoordinateFrame
-import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.SimObject
@@ -176,5 +175,27 @@ class OfflineBuildStudioSideMapsAndWorkspaceTest {
         state.restoreWorkspaceSettings(null)
         assertEquals(9, mutations)
         assertEquals(PfsWorkspaceSettings(), state.snapshotWorkspaceSettings())
+    }
+
+    @Test
+    fun selectReferenceLocalIdTracksSceneObjectsAndClearsMissingIds() {
+        val state = OfflineBuildStudioState()
+        val primA = state.createPrim()
+        val primB = state.createPrim()
+
+        state.selectReferenceLocalId(primB.localId)
+        assertEquals(primB.localId, state.referenceLocalId)
+
+        state.selectReferenceLocalId(primA.localId)
+        assertEquals(primA.localId, state.referenceLocalId)
+
+        // Missing or deleted object ID clears reference selection cleanly.
+        state.selectReferenceLocalId(999_999L)
+        assertNull(state.referenceLocalId)
+
+        state.selectReferenceLocalId(primB.localId)
+        assertEquals(primB.localId, state.referenceLocalId)
+        state.selectReferenceLocalId(null)
+        assertNull(state.referenceLocalId)
     }
 }

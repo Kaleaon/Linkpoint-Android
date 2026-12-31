@@ -426,4 +426,173 @@ class AvatarSilhouetteLifecycleTest {
         assertEquals(1L, revision)
         assertEquals(3, uploads)
     }
+
+    @Test
+    fun `static instancing JellyDoll entry destroys cached silhouette immediately when no Drawn exists`() {
+        var destroyed = false
+
+        val destroyedNow = AvatarSilhouetteLifecycle.onStaticInstancingJellyDollEntry(
+            hasExistingDrawn = false,
+            destroySilhouetteResources = { destroyed = true },
+        )
+
+        assertTrue("Cached silhouette material must be freed immediately when drawn[id] == null", destroyedNow)
+        assertTrue(destroyed)
+    }
+
+    @Test
+    fun `static instancing JellyDoll transition under DEFER_OVER_BUDGET defers silhouette teardown until eviction`() {
+        val events = mutableListOf<String>()
+        var hasDrawn = true
+        var hasSilhouetteMaterial = true
+        val keep = HashSet<Long>()
+        val avatarLocalId = 42L
+
+        // Sync 1: Avatar enters static instancing branch while over creation budget -> DEFER_OVER_BUDGET.
+        val destroyedAtEntry = AvatarSilhouetteLifecycle.onStaticInstancingJellyDollEntry(
+            hasExistingDrawn = hasDrawn,
+            destroySilhouetteResources = {
+                hasSilhouetteMaterial = false
+                events += "destroy_silhouette"
+            },
+        )
+        assertFalse("Must not destroy silhouette material while Drawn renderable exists", destroyedAtEntry)
+
+        val decision = StaticInstancingPolicy.resolveStaticCandidatePrepDecision(
+            hasValidCachedCandidate = false,
+            created = 8,
+            maxCreatePerSync = 8,
+        )
+        assertEquals(StaticCandidatePrepDecision.DEFER_OVER_BUDGET, decision)
+        if (hasDrawn) {
+            keep += avatarLocalId
+        }
+        assertTrue("Retained Drawn renderable must stay in keep", avatarLocalId in keep)
+        assertTrue("Silhouette material must remain alive while Drawn is retained", hasSilhouetteMaterial)
+        assertTrue(events.isEmpty())
+
+        // Sync 2: Budget frees up, avatar moves to static instancing and is evicted from drawn.
+        keep.clear()
+        val destroyedAtSecondEntry = AvatarSilhouetteLifecycle.onStaticInstancingJellyDollEntry(
+            hasExistingDrawn = hasDrawn,
+            destroySilhouetteResources = {
+                hasSilhouetteMaterial = false
+                events += "destroy_silhouette_entry"
+            },
+        )
+        assertFalse(destroyedAtSecondEntry)
+        assertTrue("Silhouette material must still be alive before entity teardown", hasSilhouetteMaterial)
+
+        // Eviction flushes rm.destroy + engine.destroyEntity before finishDestroyDrawnBody.
+        hasDrawn = false
+        events += "rm_destroy"
+        events += "engine_destroy_entity"
+        hasSilhouetteMaterial = false
+        events += "finish_destroy_drawn_silhouette"
+
+        assertFalse(hasSilhouetteMaterial)
+        assertEquals(
+            listOf("rm_destroy", "engine_destroy_entity", "finish_destroy_drawn_silhouette"),
+            events,
+        )
+    }
+
+    @Test
+    fun `static instancing JellyDoll transition under fallback face retention defers silhouette teardown until eviction`() {
+        val events = mutableListOf<String>()
+        var hasDrawn = true
+        var hasSilhouetteMaterial = true
+        val keep = HashSet<Long>()
+        val avatarLocalId = 77L
+
+        val destroyedAtEntry = AvatarSilhouetteLifecycle.onStaticInstancingJellyDollEntry(
+            hasExistingDrawn = hasDrawn,
+            destroySilhouetteResources = {
+                hasSilhouetteMaterial = false
+                events += "destroy_silhouette_entry"
+            },
+        )
+        assertFalse(destroyedAtEntry)
+
+        val resolvedFaces: List<String>? = DrawnRetentionPolicy.resolveStaticInstancingFaces(
+            requestedFaces = null,
+            requestedMeshLod = null,
+            currentMeshLod = null,
+            hasExistingDrawn = hasDrawn,
+            onRequestedMissing = { events += "requested_missing" },
+            facesForFallbackLod = { null },
+            onFallbackResolved = { events += "fallback_resolved:$it" },
+            onKeepExistingDrawn = {
+                keep += avatarLocalId
+                events += "keep_existing_drawn"
+            },
+        )
+        assertEquals(null, resolvedFaces)
+        assertTrue("Fallback retention must keep existing Drawn alive", avatarLocalId in keep)
+        assertTrue("Silhouette material must stay alive during fallback face retention", hasSilhouetteMaterial)
+
+        // Subsequent eviction destroys entity before silhouette teardown.
+        keep.clear()
+        hasDrawn = false
+        events += "rm_destroy"
+        events += "engine_destroy_entity"
+        hasSilhouetteMaterial = false
+        events += "finish_destroy_drawn_silhouette"
+
+        assertFalse(hasSilhouetteMaterial)
+        assertEquals(
+            listOf(
+                "requested_missing",
+                "keep_existing_drawn",
+                "rm_destroy",
+                "engine_destroy_entity",
+                "finish_destroy_drawn_silhouette",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun `static instancing JellyDoll transition under occlusion retention keeps silhouette alive until final eviction`() {
+        val events = mutableListOf<String>()
+        var hasDrawn = true
+        var hasSilhouetteMaterial = true
+        var occludedFramesRetained = 0
+
+        // Avatar enters static instancing while Drawn is still present and occluded.
+        val destroyedAtEntry = AvatarSilhouetteLifecycle.onStaticInstancingJellyDollEntry(
+            hasExistingDrawn = hasDrawn,
+            destroySilhouetteResources = {
+                hasSilhouetteMaterial = false
+                events += "destroy_silhouette_entry"
+            },
+        )
+        assertFalse(destroyedAtEntry)
+
+        // Simulate OCCLUSION_BUFFER_RETENTION_FRAMES frames where avatar is not in keep but is occluded.
+        repeat(WorldRenderer.OCCLUSION_BUFFER_RETENTION_FRAMES) {
+            assertTrue(occludedFramesRetained < WorldRenderer.OCCLUSION_BUFFER_RETENTION_FRAMES)
+            occludedFramesRetained++
+            assertTrue("Drawn must remain alive during occlusion retention frame $occludedFramesRetained", hasDrawn)
+            assertTrue(
+                "Silhouette material must remain alive during occlusion retention frame $occludedFramesRetained",
+                hasSilhouetteMaterial,
+            )
+        }
+        assertTrue(events.isEmpty())
+
+        // Final frame exceeds OCCLUSION_BUFFER_RETENTION_FRAMES -> evict Drawn, destroy entity, then destroy silhouette.
+        assertFalse(occludedFramesRetained < WorldRenderer.OCCLUSION_BUFFER_RETENTION_FRAMES)
+        hasDrawn = false
+        events += "rm_destroy"
+        events += "engine_destroy_entity"
+        hasSilhouetteMaterial = false
+        events += "finish_destroy_drawn_silhouette"
+
+        assertFalse(hasSilhouetteMaterial)
+        assertEquals(
+            listOf("rm_destroy", "engine_destroy_entity", "finish_destroy_drawn_silhouette"),
+            events,
+        )
+    }
 }

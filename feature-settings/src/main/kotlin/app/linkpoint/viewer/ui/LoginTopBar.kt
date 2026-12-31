@@ -85,7 +85,7 @@ fun LoginTopBar(
                 tint = cs.primary,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(
                 text = languagePillCode,
                 style = MaterialTheme.typography.labelMedium,
@@ -106,7 +106,7 @@ fun LoginTopBar(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.System.ThemeStudio, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(
                 text = "${LayoutPacks.byKey(layoutKey).localizedName()} · ${Palettes.byKey(paletteKey).localizedName()}",
                 style = MaterialTheme.typography.labelMedium,
@@ -137,7 +137,7 @@ fun LoginTopBar(
                 tint = if (proxyConfig.isAnyProxyEnabled) cs.primary else cs.onSurface,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(
                 text = viewerStringResource("shell_login_proxy", "Proxy"),
                 style = MaterialTheme.typography.labelMedium,
@@ -158,7 +158,7 @@ fun LoginTopBar(
             variant = ThemedButtonVariant.TONAL,
         ) {
             Icon(LinkpointIcons.Nav.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(
                 text = viewerStringResource("shell_login_settings", "Settings"),
                 style = MaterialTheme.typography.labelMedium,

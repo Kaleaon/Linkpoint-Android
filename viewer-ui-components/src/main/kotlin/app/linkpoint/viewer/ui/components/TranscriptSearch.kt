@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -57,6 +59,7 @@ import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.TextInputFocusController
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -65,6 +68,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class TranscriptSearchField {
     SENDER,
@@ -456,12 +460,10 @@ fun InlineTranscriptSearchBar(
     val statusAnnouncement = when {
         !visible || !hasQuery -> ""
 
-        !hasMatches -> viewerStringResource("chat_inline_search_no_matches_announcement", "No matches found")
+        !hasMatches -> stringResource(UiComponentsR.string.chat_inline_search_no_matches_announcement)
 
-        else -> viewerPluralStringResource(
-            "chat_inline_search_match_announcement",
-            "Match %1\$d of %2\$d",
-            "Match %1\$d of %2\$d",
+        else -> pluralStringResource(
+            UiComponentsR.plurals.chat_inline_search_match_announcement,
             totalMatches,
             activeMatchIndex + 1,
             totalMatches,
@@ -519,53 +521,67 @@ fun InlineTranscriptSearchBar(
                             } else {
                                 Modifier
                                     .clip(inputShape)
-                                    .background(inputCs.surfaceContainerHigh)
+                                    .background(
+                                        resolveLinkpointInlineTextFieldContainerColor(
+                                            look = inputLook,
+                                            colorScheme = inputCs,
+                                            explicitContainerColor = if (inputLook.look.card == CardStyle.TONAL) {
+                                                null
+                                            } else {
+                                                inputCs.surfaceContainerHigh
+                                            },
+                                        ),
+                                    )
                                     .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
                                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = 2.dp)
                             },
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BasicTextField(
-                        value = queryValue,
-                        onValueChange = { currentOnQueryChange.value(it) },
-                        singleLine = true,
-                        interactionSource = searchInteractionSource,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
-                        cursorBrush = SolidColor(inputCs.secondary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                if (currentHasMatches.value) currentOnPrevious.value()
-                            },
-                        ),
-                        decorationBox = { innerTextField ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                if (queryValue.isEmpty()) {
-                                    Text(
-                                        text = placeholderText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = inputCs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                    CompositionLocalProvider(
+                        LocalWorldInputController provides (LocalWorldInputController.current ?: currentWorldInput.value),
+                    ) {
+                        BasicTextField(
+                            value = queryValue,
+                            onValueChange = { currentOnQueryChange.value(it) },
+                            singleLine = true,
+                            interactionSource = searchInteractionSource,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
+                            cursorBrush = SolidColor(inputCs.secondary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    if (currentHasMatches.value) currentOnPrevious.value()
+                                },
+                            ),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (queryValue.isEmpty()) {
+                                        Text(
+                                            text = placeholderText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = inputCs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
                                 }
-                                innerTextField()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .linkpointFieldLabel(placeholderText)
-                            .focusRequester(focusRequester)
-                            .worldTextInputFocus(currentWorldInput.value)
-                            .testTag("${currentTestTagPrefix.value}_search_input"),
-                    )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .linkpointFieldLabel(placeholderText)
+                                .focusRequester(focusRequester)
+                                .autoWorldTextInputFocus()
+                                .testTag("${currentTestTagPrefix.value}_search_input"),
+                        )
+                    }
                     if (queryValue.isNotEmpty()) {
                         ThemedIconButton(
                             onClick = { currentOnQueryChange.value("") },
@@ -575,7 +591,7 @@ fun InlineTranscriptSearchBar(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = viewerStringResource("chat_inline_search_clear_cd", "Clear search query"),
+                                contentDescription = stringResource(UiComponentsR.string.chat_inline_search_clear_cd),
                                 tint = inputCs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -713,7 +729,7 @@ fun InlineTranscriptSearchBar(
                                     .testTag("${testTagPrefix}_search_older_logs"),
                             ) {
                                 Text(
-                                    text = viewerStringResource("chat_inline_search_older_logs", "Search older logs"),
+                                    text = stringResource(UiComponentsR.string.chat_inline_search_older_logs),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = contentCs.primary,
                                 )
@@ -746,7 +762,7 @@ private fun InlineTranscriptSearchNavigationButtons(
     ) {
         Icon(
             imageVector = LinkpointIcons.Nav.ChevronUp,
-            contentDescription = viewerStringResource("chat_inline_search_prev_cd", "Previous match"),
+            contentDescription = stringResource(UiComponentsR.string.chat_inline_search_prev_cd),
         )
     }
 
@@ -759,7 +775,7 @@ private fun InlineTranscriptSearchNavigationButtons(
     ) {
         Icon(
             imageVector = LinkpointIcons.Nav.ChevronDown,
-            contentDescription = viewerStringResource("chat_inline_search_next_cd", "Next match"),
+            contentDescription = stringResource(UiComponentsR.string.chat_inline_search_next_cd),
         )
     }
 
@@ -850,7 +866,7 @@ fun ImInboxFilterBar(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.ClearInput,
-                        contentDescription = viewerStringResource("chat_im_inbox_filter_clear_cd", "Clear conversation filter"),
+                        contentDescription = stringResource(UiComponentsR.string.chat_im_inbox_filter_clear_cd),
                     )
                 }
             }
@@ -882,7 +898,7 @@ fun ImInboxEmptyFilterState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = viewerStringResource("chat_im_inbox_filter_empty", "No conversations match \"%1\$s\".", query.trim()),
+            text = stringResource(UiComponentsR.string.chat_im_inbox_filter_empty, query.trim()),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -894,7 +910,7 @@ fun ImInboxEmptyFilterState(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("im_inbox_filter_reset_button"),
         ) {
-            Text(viewerStringResource("chat_im_inbox_filter_reset", "Clear filter"))
+            Text(stringResource(UiComponentsR.string.chat_im_inbox_filter_reset))
         }
     }
 }

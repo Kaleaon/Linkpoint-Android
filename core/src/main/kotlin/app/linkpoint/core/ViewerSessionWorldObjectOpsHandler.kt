@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.Quat

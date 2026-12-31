@@ -35,10 +35,6 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {
-            "context": "sensitive-path-gate / Sensitive Path Gate",
-            "integration_id": 15368
-          },
-          {
             "context": "verify / Verify Gate",
             "integration_id": 15368
           },

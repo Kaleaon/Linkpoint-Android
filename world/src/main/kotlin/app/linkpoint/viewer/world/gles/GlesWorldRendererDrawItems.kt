@@ -35,9 +35,12 @@ import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.SplitClearcoatKey
 import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
+import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
 import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoat
 import app.linkpoint.viewer.world.shared.resolveProgressiveSheen
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
@@ -476,6 +479,8 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         var specularMode = SpecularChannelMode.NONE
         var splitSpecKey: SplitSpecularKey? = null
         var splitSpecEntry: GlesSplitSpecularCache.Entry? = null
+        var splitTransThickKey: SplitTransmissionThicknessKey? = null
+        var splitTransThickEntry: GlesSplitTransmissionThicknessCache.Entry? = null
         var splitClearcoatKey: SplitClearcoatKey? = null
         var splitClearcoatEntry: GlesSplitClearcoatCache.Entry? = null
         var splitSheenKey: SplitSheenKey? = null
@@ -741,6 +746,28 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                         packed = packedCpu,
                         useSrgbInternalFormat = es3Pipeline,
                     )
+                }
+            }
+            if (pbr != null && transmissionId != null && thicknessId != null && transmissionId != thicknessId) {
+                val key = SplitTransmissionThicknessKey(
+                    transmissionTextureId = transmissionId,
+                    transmissionTransform = pbr.transmissionTextureTransform,
+                    thicknessTextureId = thicknessId,
+                    thicknessTransform = pbr.thicknessTextureTransform,
+                    targetMaxDimension = secTargetDim,
+                )
+                if (!key.hasDisallowedTextureId() && !key.hasUnsupportedTransforms()) {
+                    splitTransThickKey = key
+                    val packedCpu = splitTransmissionThicknessPackCache.getOrEnqueue(
+                        key = key,
+                        fetchUncompressed = { id, dim -> textureFetcher.awaitTexture(id, dim) },
+                    )
+                    if (packedCpu != null) {
+                        splitTransThickEntry = splitTransmissionThicknessGpuCache.getOrUpload(
+                            key = key,
+                            packed = packedCpu,
+                        )
+                    }
                 }
             }
             clearcoatTex = loadSlotTexture(
@@ -1159,15 +1186,17 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             packedTexture = liveSplitSpecEntry?.let { GlesSpecularBinding(it.glId, it.isTopDown, it.isSrgb) },
             packedTransform = liveSplitSpecEntry?.outputTransform,
         )
+        val liveSplitTransThickEntry =
+            splitTransThickKey?.let { splitTransmissionThicknessGpuCache.peek(it) } ?: splitTransThickEntry
         val effectiveTransSel = resolveProgressiveTransmissionThickness(
             transmissionTextureId = transmissionId,
             transmissionTransform = pbr?.transmissionTextureTransform ?: TextureTransform(),
             thicknessTextureId = thicknessId,
             thicknessTransform = pbr?.thicknessTextureTransform ?: TextureTransform(),
-            transmissionTexture = transmissionTex,
-            thicknessTexture = thicknessTex,
-            packedTexture = null,
-            packedTransform = null,
+            transmissionTexture = transmissionTex?.let { GlesTransmissionThicknessBinding(it.glId, it.isTopDown) },
+            thicknessTexture = thicknessTex?.let { GlesTransmissionThicknessBinding(it.glId, it.isTopDown) },
+            packedTexture = liveSplitTransThickEntry?.let { GlesTransmissionThicknessBinding(it.glId, it.isTopDown) },
+            packedTransform = liveSplitTransThickEntry?.outputTransform,
         )
         val liveSplitClearcoatEntry = splitClearcoatKey?.let { splitClearcoatGpuCache.peek(it) } ?: splitClearcoatEntry
         val effectiveClearcoatSel = resolveProgressiveClearcoat(
@@ -1279,9 +1308,16 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
 
                 else -> resolvedFaceMat.specularKhr
             }
-        val pendingTransmissionThicknessTextureId = transmissionId ?: thicknessId
+        val pendingTransmissionThicknessTextureId =
+            if (effectiveTransSel.usingPackedRg) {
+                null
+            } else {
+                transmissionId ?: thicknessId
+            }
         val pendingTransmissionThicknessChannelMask =
             when {
+                pendingTransmissionThicknessTextureId == null -> effectiveTransSel.channelMask
+
                 transmissionId != null && thicknessId != null && transmissionId == thicknessId ->
                     TransmissionThicknessChannelMask.TRANSMISSION_AND_THICKNESS
 

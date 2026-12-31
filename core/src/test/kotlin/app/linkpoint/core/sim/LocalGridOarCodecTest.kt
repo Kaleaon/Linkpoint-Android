@@ -1589,6 +1589,167 @@ class LocalGridOarCodecTest {
         assertEquals(255, decoded!!.burstPartCount)
     }
 
+    @Test
+    fun exportAndImportOarPreservesFoliageStateAndIgnoresNonFoliageState() {
+        val prims = listOf(
+            LocalScenePrim(1L, "Pine Zero", 10f, 10f, 20f, 2f, 2f, 5f, pcode = PCode.TREE, treeSpecies = 0),
+            LocalScenePrim(2L, "Oak Tree", 12f, 10f, 20f, 2f, 2f, 6f, pcode = PCode.NEW_TREE, treeSpecies = 14),
+            LocalScenePrim(3L, "Tall Grass", 14f, 10f, 20f, 3f, 3f, 1f, pcode = PCode.GRASS, treeSpecies = 3),
+            LocalScenePrim(4L, "Regular Prim", 16f, 10f, 20f, 1f, 1f, 1f, pcode = PCode.PRIM, treeSpecies = 9),
+        )
+        val out = ByteArrayOutputStream()
+        LocalGridOarCodec.exportOar("Foliage Region", prims, out)
+        val oarBytes = out.toByteArray()
+
+        val objectEntries = listTarEntryNames(oarBytes).filter { it.startsWith("objects/") && it.endsWith(".xml") }
+        assertEquals(4, objectEntries.size)
+        val xmlByName = objectEntries.associate { entry ->
+            val xml = String(readTarEntryBytes(oarBytes, entry)!!, Charsets.UTF_8)
+            val doc = XmlSupport.parseDocument(xml.toByteArray(Charsets.UTF_8))
+            val part = XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(doc.documentElement, "RootPart"), "SceneObjectPart")!!
+            val name = XmlSupport.firstChildByTag(part, "Name")!!.textContent
+            name to xml
+        }
+        assertTrue(xmlByName.getValue("Pine Zero").contains("<State>0</State>"))
+        assertTrue(xmlByName.getValue("Oak Tree").contains("<State>14</State>"))
+        assertTrue(xmlByName.getValue("Tall Grass").contains("<State>3</State>"))
+        assertTrue(xmlByName.getValue("Regular Prim").contains("<State>0</State>"))
+
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
+        val byName = imported.prims.associateBy { it.name }
+        assertEquals(PCode.TREE, byName.getValue("Pine Zero").pcode)
+        assertEquals(0, byName.getValue("Pine Zero").treeSpecies)
+        assertEquals(PCode.NEW_TREE, byName.getValue("Oak Tree").pcode)
+        assertEquals(14, byName.getValue("Oak Tree").treeSpecies)
+        assertEquals(PCode.GRASS, byName.getValue("Tall Grass").pcode)
+        assertEquals(3, byName.getValue("Tall Grass").treeSpecies)
+        assertEquals(PCode.PRIM, byName.getValue("Regular Prim").pcode)
+        assertNull(byName.getValue("Regular Prim").treeSpecies)
+    }
+
+    @Test
+    fun importOarParsesFoliageStateFallbackAndIgnoresNonFoliageState() {
+        val partFallbackTreeXml = """
+            <SceneObjectGroup><RootPart><SceneObjectPart>
+              <Name>Part State Tree</Name>
+              <State>261</State>
+              <Shape><PCode>${PCode.TREE}</PCode></Shape>
+            </SceneObjectPart></RootPart></SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val missingStateGrassXml = """
+            <SceneObjectGroup><RootPart><SceneObjectPart>
+              <Name>Missing State Grass</Name>
+              <Shape><PCode>${PCode.GRASS}</PCode></Shape>
+            </SceneObjectPart></RootPart></SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val nonFoliageStateXml = """
+            <SceneObjectGroup><RootPart><SceneObjectPart>
+              <Name>Attached Prim</Name>
+              <Shape><PCode>${PCode.PRIM}</PCode><State>7</State></Shape>
+            </SceneObjectPart></RootPart></SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val oarBytes = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/part_tree.xml", partFallbackTreeXml)
+            writeTarEntry(tar, "objects/missing_grass.xml", missingStateGrassXml)
+            writeTarEntry(tar, "objects/attached_prim.xml", nonFoliageStateXml)
+        }
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
+        val byName = imported.prims.associateBy { it.name }
+        assertEquals(5, byName.getValue("Part State Tree").treeSpecies)
+        assertNull(byName.getValue("Missing State Grass").treeSpecies)
+        assertNull(byName.getValue("Attached Prim").treeSpecies)
+    }
+
+    @Test
+    fun exportAndImportOarPreservesAllFourHollowShapes() {
+        val cases = listOf(
+            Triple("Hollow Same", 0x01, "Same"),
+            Triple("Hollow Circle", 0x11, "Circle"),
+            Triple("Hollow Square", 0x20, "Square"),
+            Triple("Hollow Triangle", 0x35, "Triangle"),
+        )
+        val prims = cases.mapIndexed { idx, (name, profileCurve, _) ->
+            LocalScenePrim(
+                localId = (idx + 1).toLong(),
+                name = name,
+                x = 20f + idx * 2f,
+                y = 20f,
+                z = 22f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+                params = PrimParams(profileCurve = profileCurve, profileHollow = 0.5f),
+            )
+        }
+        val out = ByteArrayOutputStream()
+        LocalGridOarCodec.exportOar("Hollow Region", prims, out)
+        val oarBytes = out.toByteArray()
+
+        val objectEntries = listTarEntryNames(oarBytes).filter { it.startsWith("objects/") && it.endsWith(".xml") }
+        val xmlByName = objectEntries.associate { entry ->
+            val xml = String(readTarEntryBytes(oarBytes, entry)!!, Charsets.UTF_8)
+            val doc = XmlSupport.parseDocument(xml.toByteArray(Charsets.UTF_8))
+            val part = XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(doc.documentElement, "RootPart"), "SceneObjectPart")!!
+            XmlSupport.firstChildByTag(part, "Name")!!.textContent to xml
+        }
+        for ((name, profileCurve, hollowName) in cases) {
+            val xml = xmlByName.getValue(name)
+            assertTrue("Expected <ProfileCurve>$profileCurve</ProfileCurve> for $name", xml.contains("<ProfileCurve>$profileCurve</ProfileCurve>"))
+            assertTrue("Expected <HollowShape>$hollowName</HollowShape> for $name", xml.contains("<HollowShape>$hollowName</HollowShape>"))
+        }
+
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
+        val byName = imported.prims.associateBy { it.name }
+        for ((name, profileCurve, _) in cases) {
+            assertEquals(profileCurve, byName.getValue(name).params.profileCurve)
+        }
+    }
+
+    @Test
+    fun importOarAppliesExternalHollowShapeAndProfileShapeOverridesCaseInsensitively() {
+        val overrideXml = """
+            <SceneObjectGroup><RootPart><SceneObjectPart>
+              <Name>External Override</Name>
+              <Shape>
+                <ProfileCurve>1</ProfileCurve>
+                <ProfileShape>halfCircle</ProfileShape>
+                <HollowShape>TRIANGLE</HollowShape>
+              </Shape>
+            </SceneObjectPart></RootPart></SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val sameResetXml = """
+            <SceneObjectGroup><RootPart><SceneObjectPart>
+              <Name>Same Reset</Name>
+              <Shape>
+                <ProfileCurve>${0x22}</ProfileCurve>
+                <HollowShape>same</HollowShape>
+              </Shape>
+            </SceneObjectPart></RootPart></SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val unknownNoOpXml = """
+            <SceneObjectGroup><RootPart><SceneObjectPart>
+              <Name>Unknown NoOp</Name>
+              <Shape>
+                <ProfileCurve>${0x24}</ProfileCurve>
+                <ProfileShape>FuturePolygon</ProfileShape>
+                <HollowShape>StarShaped</HollowShape>
+              </Shape>
+            </SceneObjectPart></RootPart></SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val oarBytes = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/override.xml", overrideXml)
+            writeTarEntry(tar, "objects/same_reset.xml", sameResetXml)
+            writeTarEntry(tar, "objects/unknown_noop.xml", unknownNoOpXml)
+        }
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
+        val byName = imported.prims.associateBy { it.name }
+        assertEquals(0x35, byName.getValue("External Override").params.profileCurve)
+        assertEquals(0x02, byName.getValue("Same Reset").params.profileCurve)
+        assertEquals(0x24, byName.getValue("Unknown NoOp").params.profileCurve)
+    }
+
     private fun listTarEntryNames(oarBytes: ByteArray): List<String> {
         val tarBytes = GZIPInputStream(ByteArrayInputStream(oarBytes)).use { it.readBytes() }
         val names = ArrayList<String>()

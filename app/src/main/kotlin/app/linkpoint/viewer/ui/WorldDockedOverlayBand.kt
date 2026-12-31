@@ -192,11 +192,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
         with(metrics) {
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
-                horizontalAnchor = if (dockedTrailingDrawerActive) {
-                    HingeSafeOverlayHorizontalAnchor.LEADING
-                } else {
-                    HingeSafeOverlayHorizontalAnchor.TRAILING
-                },
+                horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
                 paneContentAlignment = Alignment.BottomCenter,
                 paneTestTag = "world_docked_bottom_center_hinge_pane",
                 modifier = Modifier.fillMaxSize(),

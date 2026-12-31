@@ -87,6 +87,7 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.createViewportTouchController
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
@@ -109,6 +110,7 @@ import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
 import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shouldAllowStereoPreviewForRenderer
@@ -171,6 +173,13 @@ class GlesWorldRenderer(
         maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
         stagingPool = sharedPool.textureStagingPool,
     )
+    internal val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache
+        get() = sharedPool.splitTransmissionThicknessPackCache
+    internal val splitTransmissionThicknessGpuCache = GlesSplitTransmissionThicknessCache(
+        maxEntries = memoryBudgetProfile.gpuSplitTransmissionThicknessCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitTransmissionThicknessCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
     internal val splitClearcoatPackCache: SplitClearcoatPackCache
         get() = sharedPool.splitClearcoatPackCache
     internal val splitClearcoatGpuCache = GlesSplitClearcoatCache(
@@ -220,6 +229,7 @@ class GlesWorldRenderer(
     internal val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = GlesArrayGhostOverlayRenderer()
+    internal val parcelHighlightOverlayRenderer = GlesParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
     internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
 
@@ -269,6 +279,8 @@ class GlesWorldRenderer(
     )
     internal val drawn = HashMap<Long, GlesDrawnObject>()
     internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, GlesDrawnObject>()
+    internal val neighborTrimCooldown = app.linkpoint.viewer.world.shared.NeighborTrimCooldown()
+    internal val neighborSceneStructuralVersions = HashMap<Long, Long>()
     internal val dynamicDrawnIndex = GlesDynamicDrawnIndex()
     internal val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
     internal val flexDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.flexDrawnIds
@@ -719,6 +731,14 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile override var parcelHighlightedLocalIds: Set<Long> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = if (value.isEmpty()) emptySet() else HashSet(value)
+                forceSync = true
+            }
+        }
+
     internal val lastVisibleCandidateIds = HashSet<Long>()
 
     @Volatile internal var lastSelfAvatarLocalId: Long? = null
@@ -874,6 +894,7 @@ class GlesWorldRenderer(
     internal var lastLegacyMaterialCompletionVersion: Long = -1L
     internal var lastBomMaterialVersion: Long = -1L
     internal var lastSplitSpecularReadyGeneration: Long = -1L
+    internal var lastSplitTransmissionThicknessReadyGeneration: Long = -1L
     internal var lastSplitClearcoatReadyGeneration: Long = -1L
     internal var lastSplitSheenReadyGeneration: Long = -1L
     internal val renderScaleController = GlesRenderScaleController()
@@ -1215,7 +1236,7 @@ class GlesWorldRenderer(
         sv.virtualNodesProvider = { w, h -> buildVirtualAccessibilityNodes(w, h) }
         sv.virtualNodeClickHandler = { node, w, h -> handleVirtualNodeClick(node, w, h) }
         activeTouchController?.dispatchCancel()
-        val touchController = createTouchController().apply {
+        val touchController = createViewportTouchController(context).apply {
             setTouchInputSuppressed(viewportTouchSuppressed)
         }
         activeTouchController = touchController
@@ -1632,6 +1653,12 @@ class GlesWorldRenderer(
                     )
                 }
                 val tierResult = framePacing.updateDeviceTier(tier)
+                SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                    dirty = tierResult.workerConcurrencyDirty,
+                    maxBackgroundWorkers = tierResult.maxBackgroundWorkers,
+                    powerConstrained = tierResult.workerConcurrencyConstrained,
+                    sharedPool = sharedPool,
+                )
                 var effectiveArcChanged = false
                 lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                     previousEffectiveCeiling = previousEffectiveArc,

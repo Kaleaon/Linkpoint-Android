@@ -944,12 +944,7 @@ internal fun ViewerSession.createAttachmentStateReconciler(): AttachmentStateRec
     optimisticCofDedupWindowMs = OPTIMISTIC_COF_DEDUP_WINDOW_MS,
     worldAttachMatchWindowMs = WORLD_ATTACH_MATCH_WINDOW_MS,
     onBeforePublishTransitionPrune = { rlvaReleaseIds ->
-        for (id in rlvaReleaseIds) {
-            rlva.releaseObject(id)
-        }
-        if (rlva.enabled) {
-            publishRlvaRestrictionsState()
-        }
+        releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
     },
 )
 

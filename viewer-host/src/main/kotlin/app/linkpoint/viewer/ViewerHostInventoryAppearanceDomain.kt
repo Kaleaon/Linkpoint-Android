@@ -7,7 +7,6 @@ import app.linkpoint.core.cancelAllGesturePlayback
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.inventory.BrokenLinkScope
-import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -57,7 +56,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
@@ -576,6 +574,16 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             }
             val _ = job.start()
             return job
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun awaitPendingLookbookWriteJobsForTesting() {
+        val snapshot = synchronized(lookbookWriteJobsLock) {
+            pendingLookbookWriteJobsByAccount.values.flatten()
+        }
+        for (job in snapshot) {
+            job.join()
         }
     }
 

@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -479,7 +480,7 @@ class RuleAndRailShellHeaderRobolectricTest {
     fun portrait360dpAtLargeFontScales_collapsesHeaderTightensTrackingAndKeepsTitlesReadable() {
         val decoPalette = Palettes.byKey("deco")
         val ruleRailLayout = LayoutPacks.RULE_RAIL
-        var fontScale by mutableStateOf(1.5f)
+        var fontScale by mutableFloatStateOf(1.5f)
         var activeSubscreen by mutableStateOf<ShellSubscreenHeader?>(null)
 
         composeRule.setContent {

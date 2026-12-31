@@ -232,6 +232,7 @@ internal fun WorldScreenState.WorldMacroAndDesktopCameraClusters(
         camMode = camMode,
         placement = placement,
         resolvedBounds = hoistedResolvedBounds,
+        extraHudPadH = base.extraHudPadH,
         hudScale = hudOverlayLayout.desktopCameraHudScale,
         onAction = onDesktopCameraHudAction,
         onClose = {

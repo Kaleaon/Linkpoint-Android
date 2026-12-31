@@ -29,12 +29,12 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Compact inline Grid & Frame bar placed at the top of [BuildStudioObjectTab]:
@@ -80,9 +81,9 @@ fun BuildStudioGridFrameBar(
         maxDecimals = 3,
     )
     val snapLabel = if (settings.snapEnabled) {
-        viewerStringResource("world_build_studio_grid_snap_on", "Snap: %1\$sm", formattedStep)
+        stringResource(BuildStudioR.string.world_build_studio_grid_snap_on, formattedStep)
     } else {
-        viewerStringResource("world_build_studio_grid_snap_off", "Snap")
+        stringResource(BuildStudioR.string.world_build_studio_grid_snap_off)
     }
 
     ThemedSurface(
@@ -101,7 +102,7 @@ fun BuildStudioGridFrameBar(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = viewerStringResource("world_build_studio_grid_frame_title", "Grid & Frame"),
+                text = stringResource(BuildStudioR.string.world_build_studio_grid_frame_title),
                 style = MaterialTheme.typography.labelLarge,
                 color = contentCs.onSurface,
                 maxLines = 1,
@@ -114,9 +115,9 @@ fun BuildStudioGridFrameBar(
             ) {
                 BuildCoordinateFrame.entries.forEach { frame ->
                     val labelRes = when (frame) {
-                        BuildCoordinateFrame.WORLD -> ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_world", "World")
-                        BuildCoordinateFrame.LOCAL -> ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_local", "Local")
-                        BuildCoordinateFrame.REFERENCE -> ViewerResourceBridge.stringResByName("world_build_studio_grid_frame_reference", "Reference")
+                        BuildCoordinateFrame.WORLD -> BuildStudioR.string.world_build_studio_grid_frame_world
+                        BuildCoordinateFrame.LOCAL -> BuildStudioR.string.world_build_studio_grid_frame_local
+                        BuildCoordinateFrame.REFERENCE -> BuildStudioR.string.world_build_studio_grid_frame_reference
                     }
                     val tag = when (frame) {
                         BuildCoordinateFrame.WORLD -> "build_grid_frame_world"
@@ -145,7 +146,9 @@ fun BuildStudioGridFrameBar(
             }
 
             val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-            val stackGridActionControls = currentEffectiveFontScale() >= 1.5f
+            val hingePaneMetrics = LocalHingeSafeModalPaneMetrics.current
+            val stackGridActionControls = currentEffectiveFontScale() >= 1.5f ||
+                (hingePaneMetrics != null && hingePaneMetrics.isConstrained && hingePaneMetrics.paneWidthDp < 320.dp)
             val snapChip: @Composable (Modifier) -> Unit = { chipModifier ->
                 ThemedChip(
                     selected = settings.snapEnabled,
@@ -188,10 +191,10 @@ fun BuildStudioGridFrameBar(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = viewerStringResource("world_build_studio_grid_options", "Grid Options"),
+                        text = stringResource(BuildStudioR.string.world_build_studio_grid_options),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
             }
@@ -217,7 +220,7 @@ fun BuildStudioGridFrameBar(
                 val activeCandidate = referenceCandidates.firstOrNull { it.localId == selectedReferenceLocalId }
                     ?: referenceCandidates.lastOrNull()
                 val selectorText = activeCandidate?.label
-                    ?: viewerStringResource("world_build_studio_grid_reference_none", "Select a prim to use as reference")
+                    ?: stringResource(BuildStudioR.string.world_build_studio_grid_reference_none)
                 Box(modifier = Modifier.fillMaxWidth()) {
                     ThemedButton(
                         onClick = { referenceMenuExpanded = true },
@@ -234,7 +237,7 @@ fun BuildStudioGridFrameBar(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "${viewerStringResource("world_build_studio_grid_reference_label", "Reference object")}: $selectorText",
+                                text = "${stringResource(BuildStudioR.string.world_build_studio_grid_reference_label)}: $selectorText",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -298,7 +301,7 @@ fun BuildStudioSizeStretchToggles(
             },
             label = {
                 Text(
-                    text = viewerStringResource("world_build_studio_size_stretch_both_sides", "Both Sides"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_size_stretch_both_sides),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -316,7 +319,7 @@ fun BuildStudioSizeStretchToggles(
             },
             label = {
                 Text(
-                    text = viewerStringResource("world_build_studio_size_stretch_textures", "Stretch Tex"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_size_stretch_textures),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -392,12 +395,12 @@ fun BuildStudioGridOptionsDialog(
     var rotStepError by remember { mutableStateOf<String?>(null) }
     var maxDistError by remember { mutableStateOf<String?>(null) }
 
-    val unitsRangeError = viewerStringResource("world_build_studio_grid_units_range_error", "Enter a value between 0.01 and 5.0")
-    val rotRangeError = viewerStringResource("world_build_studio_grid_rotation_step_range_error", "Enter a value between 0.01 and 359.99")
-    val maxDistRangeError = viewerStringResource("world_build_studio_max_select_distance_range_error", "Enter a value between 1 and 256")
+    val unitsRangeError = stringResource(BuildStudioR.string.world_build_studio_grid_units_range_error)
+    val rotRangeError = stringResource(BuildStudioR.string.world_build_studio_grid_rotation_step_range_error)
+    val maxDistRangeError = stringResource(BuildStudioR.string.world_build_studio_max_select_distance_range_error)
 
     ThemedDialog(
-        title = viewerStringResource("world_build_studio_grid_options_title", "Grid & Selection Options"),
+        title = stringResource(BuildStudioR.string.world_build_studio_grid_options_title),
         onDismissRequest = onDismiss,
         equalWidthButtons = true,
         dismissButton = {
@@ -472,7 +475,7 @@ fun BuildStudioGridOptionsDialog(
                 .testTag("build_grid_options_dialog"),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            ThemedSectionTitle(viewerStringResource("world_build_studio_grid_section_title", "Grid"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_grid_section_title))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -484,7 +487,7 @@ fun BuildStudioGridOptionsDialog(
                         unitsText = it
                         unitsError = null
                     },
-                    label = { Text(viewerStringResource("world_build_studio_grid_units_label", "Units (m)")) },
+                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_grid_units_label)) },
                     isError = unitsError != null,
                     errorMessage = unitsError,
                     singleLine = true,
@@ -500,7 +503,7 @@ fun BuildStudioGridOptionsDialog(
                         rotationStepText = it
                         rotStepError = null
                     },
-                    label = { Text(viewerStringResource("world_build_studio_grid_rotation_step_label", "Rotation step (°)")) },
+                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_grid_rotation_step_label)) },
                     isError = rotStepError != null,
                     errorMessage = rotStepError,
                     singleLine = true,
@@ -513,7 +516,7 @@ fun BuildStudioGridOptionsDialog(
             }
 
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_grid_sub_units_label", "Snap to sub-units"),
+                title = stringResource(BuildStudioR.string.world_build_studio_grid_sub_units_label),
                 checked = snapSubUnits,
                 onCheckedChange = { snapSubUnits = it },
                 modifier = Modifier.testTag("build_grid_opt_sub_units"),
@@ -525,7 +528,7 @@ fun BuildStudioGridOptionsDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("world_build_studio_grid_decimal_precision_label", "Decimal precision"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_grid_decimal_precision_label),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -547,7 +550,7 @@ fun BuildStudioGridOptionsDialog(
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Decrease,
-                            contentDescription = viewerStringResource("world_build_studio_grid_precision_dec_cd", "Decrease decimal precision"),
+                            contentDescription = stringResource(BuildStudioR.string.world_build_studio_grid_precision_dec_cd),
                         )
                     }
                     Text(
@@ -569,7 +572,7 @@ fun BuildStudioGridOptionsDialog(
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Add,
-                            contentDescription = viewerStringResource("world_build_studio_grid_precision_inc_cd", "Increase decimal precision"),
+                            contentDescription = stringResource(BuildStudioR.string.world_build_studio_grid_precision_inc_cd),
                         )
                     }
                 }
@@ -577,26 +580,26 @@ fun BuildStudioGridOptionsDialog(
 
             ThemedHorizontalDivider()
 
-            ThemedSectionTitle(viewerStringResource("world_build_studio_selection_filters_section_title", "Selection Filters"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_selection_filters_section_title))
 
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_select_owned_only_label", "Select Only My Objects"),
-                summary = viewerStringResource("world_build_studio_select_owned_only_summary", "Ignore prims owned by other residents"),
+                title = stringResource(BuildStudioR.string.world_build_studio_select_owned_only_label),
+                summary = stringResource(BuildStudioR.string.world_build_studio_select_owned_only_summary),
                 checked = selectOwnedOnly,
                 onCheckedChange = { selectOwnedOnly = it },
                 modifier = Modifier.testTag("build_grid_opt_select_owned_only"),
             )
 
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_select_movable_only_label", "Select Only Movable Objects"),
-                summary = viewerStringResource("world_build_studio_select_movable_only_summary", "Skip locked or non-movable objects"),
+                title = stringResource(BuildStudioR.string.world_build_studio_select_movable_only_label),
+                summary = stringResource(BuildStudioR.string.world_build_studio_select_movable_only_summary),
                 checked = selectMovableOnly,
                 onCheckedChange = { selectMovableOnly = it },
                 modifier = Modifier.testTag("build_grid_opt_select_movable_only"),
             )
 
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_limit_select_distance_label", "Limit Select Distance"),
+                title = stringResource(BuildStudioR.string.world_build_studio_limit_select_distance_label),
                 checked = limitSelectDistance,
                 onCheckedChange = {
                     limitSelectDistance = it
@@ -612,9 +615,9 @@ fun BuildStudioGridOptionsDialog(
                     maxDistError = null
                 },
                 enabled = limitSelectDistance,
-                label = { Text(viewerStringResource("world_build_studio_max_select_distance_label", "Max select distance (m)")) },
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_max_select_distance_label)) },
                 supportingText = {
-                    Text(viewerStringResource("world_build_studio_max_select_distance_range_hint", "Range: 1 to 256 m from avatar"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_max_select_distance_range_hint))
                 },
                 isError = maxDistError != null,
                 errorMessage = maxDistError,
@@ -628,25 +631,19 @@ fun BuildStudioGridOptionsDialog(
 
             ThemedHorizontalDivider()
 
-            ThemedSectionTitle(viewerStringResource("world_build_studio_display_overlays_section_title", "Display Overlays"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_display_overlays_section_title))
 
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_show_light_radius_label", "Show Light Radius for Selection"),
-                summary = viewerStringResource(
-                    "world_build_studio_show_light_radius_summary",
-                    "Preview 3D point-light reach around selected lights",
-                ),
+                title = stringResource(BuildStudioR.string.world_build_studio_show_light_radius_label),
+                summary = stringResource(BuildStudioR.string.world_build_studio_show_light_radius_summary),
                 checked = showLightRadius,
                 onCheckedChange = { showLightRadius = it },
                 modifier = Modifier.testTag("build_grid_opt_show_light_radius"),
             )
 
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_show_hidden_selection_label", "Show Hidden Selection"),
-                summary = viewerStringResource(
-                    "world_build_studio_show_hidden_selection_summary",
-                    "Draw selected object outlines through walls and geometry",
-                ),
+                title = stringResource(BuildStudioR.string.world_build_studio_show_hidden_selection_label),
+                summary = stringResource(BuildStudioR.string.world_build_studio_show_hidden_selection_summary),
                 checked = showHiddenSelection,
                 onCheckedChange = { showHiddenSelection = it },
                 modifier = Modifier.testTag("build_grid_opt_show_hidden_selection"),

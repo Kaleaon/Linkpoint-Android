@@ -442,6 +442,25 @@ internal class ViewerSessionInventoryDelegate(
         ownerId: UUID?,
         assetId: UUID?,
     ): ParsedNotecard = with(session) { fetchTaskNotecardImpl(taskId, itemId, ownerId, assetId) }
+    override suspend fun saveTaskNotecard(
+        taskId: UUID,
+        itemId: UUID,
+        plainText: String,
+        embeddedItemsBlock: ByteArray?,
+        preserveExistingEmbeddedItems: Boolean,
+        ownerId: UUID?,
+        assetId: UUID?,
+    ): UUID? = with(session) {
+        saveTaskNotecardImpl(
+            taskId = taskId,
+            itemId = itemId,
+            plainText = plainText,
+            embeddedItemsBlock = embeddedItemsBlock,
+            preserveExistingEmbeddedItems = preserveExistingEmbeddedItems,
+            ownerId = ownerId,
+            assetId = assetId,
+        )
+    }
     override fun requestRegionMapItems(
         regionHandle: Long,
         itemTypes: List<Int>,

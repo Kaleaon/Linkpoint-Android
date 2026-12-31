@@ -243,10 +243,25 @@ def discover_kotlin_test_keys(test_src_dir, *, exclude_roborazzi=False):
     return keys
 
 
-def aggregate_junit_class_timings(results_paths):
-    """Aggregate per-class total JUnit execution durations (in seconds) keyed by canonical shard key."""
+def _parse_non_negative_int(raw_value):
+    if raw_value is None:
+        return 0
+    try:
+        val = int(str(raw_value).strip())
+    except (ValueError, TypeError):
+        return 0
+    return val if val > 0 else 0
+
+
+def aggregate_junit_class_timings(results_paths, *, passing_only=False):
+    """Aggregate per-class total JUnit execution durations (in seconds) keyed by canonical shard key.
+
+    When ``passing_only`` is True, any test class (canonical shard key) that has one or more
+    failures or errors is excluded from the returned mapping.
+    """
     xml_files = discover_junit_files(results_paths)
     class_timings = {}
+    failed_keys = set()
     for path in xml_files:
         try:
             tree = ET.parse(path)
@@ -256,21 +271,37 @@ def aggregate_junit_class_timings(results_paths):
         for suite in root.iter("testsuite"):
             cases = suite.findall("testcase")
             suite_has_case_times = False
+            suite_case_keys = set()
+            suite_has_case_failures = False
             for case in cases:
                 classname = case.attrib.get("classname") or suite.attrib.get("name") or ""
                 key = canonical_test_shard_key(classname)
                 if not key:
                     continue
+                suite_case_keys.add(key)
+                if case.find("failure") is not None or case.find("error") is not None:
+                    failed_keys.add(key)
+                    suite_has_case_failures = True
                 seconds = _parse_testcase_time_seconds(case)
                 if seconds is not None:
                     suite_has_case_times = True
                     class_timings[key] = class_timings.get(key, 0.0) + seconds
+            suite_key = canonical_test_shard_key(suite.attrib.get("name") or "")
+            suite_failures = _parse_non_negative_int(suite.attrib.get("failures"))
+            suite_errors = _parse_non_negative_int(suite.attrib.get("errors"))
+            if (suite_failures > 0 or suite_errors > 0) and not suite_has_case_failures:
+                if suite_key:
+                    failed_keys.add(suite_key)
+                failed_keys.update(suite_case_keys)
             if not suite_has_case_times:
-                suite_key = canonical_test_shard_key(suite.attrib.get("name") or "")
                 suite_seconds = _parse_testcase_time_seconds(suite)
                 if suite_key and suite_seconds is not None:
                     class_timings[suite_key] = class_timings.get(suite_key, 0.0) + suite_seconds
-    return {k: round(v, 3) for k, v in sorted(class_timings.items())}
+    return {
+        k: round(v, 3)
+        for k, v in sorted(class_timings.items())
+        if not (passing_only and k in failed_keys)
+    }
 
 
 def aggregate_shard_timing_manifests(input_paths):
@@ -2963,6 +2994,11 @@ def build_arg_parser():
         action="store_true",
         help="When used with --write-shard-timings, retain Roborazzi snapshot classes instead of excluding them.",
     )
+    ap.add_argument(
+        "--passing-classes-only",
+        action="store_true",
+        help="When used with --write-shard-timings, record timings only for test classes with zero failures and zero errors.",
+    )
     return ap
 
 
@@ -3011,7 +3047,10 @@ def main(argv=None):
     result_inputs = list(args.results) + list(args.paths)
     if args.write_shard_timings:
         try:
-            class_timings = aggregate_junit_class_timings(result_inputs)
+            class_timings = aggregate_junit_class_timings(
+                result_inputs,
+                passing_only=args.passing_classes_only,
+            )
             if args.shard_timings_inputs:
                 manifest_timings = aggregate_shard_timing_manifests(args.shard_timings_inputs)
                 for key, val in manifest_timings.items():

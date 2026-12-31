@@ -2,6 +2,7 @@ package app.linkpoint.viewer.audio
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -29,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -243,6 +245,66 @@ class ParcelAudioMediaLibraryServiceLocaleRefreshTest {
             assertFalse(player.playWhenReady)
         } finally {
             val _ = controller.destroy()
+        }
+    }
+
+    @Test
+    fun api29To32OnConfigurationChangedAndRefreshActiveLocaleWrapContextBeforeCachingActiveLocale() {
+        val originalSdk = Build.VERSION.SDK_INT
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", Build.VERSION_CODES.S)
+        try {
+            val appContext = ApplicationProvider.getApplicationContext<Context>()
+            val enContext = contextForLocale(appContext, Locale.US)
+            val jaContext = contextForLocale(appContext, Locale.JAPANESE)
+            val esContext = contextForLocale(appContext, Locale.forLanguageTag("es"))
+            val expectedJaTitle = jaContext.getString(android.R.string.copy)
+            val expectedEsTitle = esContext.getString(android.R.string.copy)
+            assertNotEquals(enContext.getString(android.R.string.copy), expectedJaTitle)
+            assertNotEquals(expectedJaTitle, expectedEsTitle)
+
+            var activeWrappedLocale: Locale = Locale.JAPANESE
+            val briefing = FakeBriefingController(
+                CommuteBriefingBridgeState(
+                    isActive = true,
+                    isPlaying = false,
+                    activeSubtitle = "Paused summary",
+                ),
+            )
+            MediaAudioHostBridge.install(
+                resourceProvider = frameworkLocalizedResources,
+                wrapLocalizedContext = { ctx -> contextForLocale(ctx, activeWrappedLocale) },
+                getCommuteBriefingController = { briefing },
+            )
+
+            val controller = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java).create()
+            try {
+                val service = controller.get()
+                val player = requireNotNull(service.bridgePlayer)
+
+                // System configuration change carries English system locale, but service must wrap
+                // with MediaAudioHostBridge.wrapLocalizedContext and cache Japanese in activeLocaleConfiguration.
+                val enDarkModeConfig = Configuration(appContext.resources.configuration).apply {
+                    setLocale(Locale.US)
+                    uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+                }
+                service.onConfigurationChanged(enDarkModeConfig)
+                shadowOf(Looper.getMainLooper()).idle()
+
+                assertEquals("ja", service.activeLocaleConfiguration?.locales?.get(0)?.language)
+                assertEquals(expectedJaTitle, player.mediaMetadata.title?.toString())
+
+                // refreshActiveLocale with an unwrapped English context must also wrap and cache Spanish.
+                activeWrappedLocale = Locale.forLanguageTag("es")
+                ParcelAudioMediaLibraryService.refreshActiveLocale(enContext)
+                shadowOf(Looper.getMainLooper()).idle()
+
+                assertEquals("es", service.activeLocaleConfiguration?.locales?.get(0)?.language)
+                assertEquals(expectedEsTitle, player.mediaMetadata.title?.toString())
+            } finally {
+                val _ = controller.destroy()
+            }
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", originalSdk)
         }
     }
 

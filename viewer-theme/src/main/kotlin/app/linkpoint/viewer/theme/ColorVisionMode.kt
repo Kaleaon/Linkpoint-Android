@@ -32,35 +32,35 @@ enum class ColorVisionMode(val storageKey: String) {
 /**
  * Okabe-Ito-inspired semantic color anchors and linear-sRGB CVD simulation helpers.
  *
- * - **Protanopia & Deuteranopia** (red-green CVD):
- *   - `ok` -> Blue / Sky Blue (`#0072B2` light, `#56B4E9` dark)
- *   - `error` -> Vermilion (`#C84B00` light, `#FF7A33` dark)
- *   - `warn` -> Amber / Yellow (`#9A6500` light, `#F0E442` dark)
+ * - **Protanopia & Deuteranopia** (red-green CVD; surviving blue-yellow + lightness plane):
+ *   - `ok` -> Cerulean / Sky Blue (`#0052CC` light, `#5CC2FF` dark)
+ *   - `warn` -> Golden Ochre / Vivid Yellow (`#7A5C00` light, `#F5E642` dark)
+ *   - `error` -> Crimson-Magenta / Vermilion (`#A61248` light, `#FF5E3A` dark)
  *   - `info` -> Reddish Purple (`#882255` light, `#D88BB8` dark)
- * - **Tritanopia** (blue-yellow CVD):
- *   - `ok` -> Bluish Green / Teal (`#007F6B` light, `#2CE0B8` dark)
- *   - `error` -> Crimson (`#C41E3A` light, `#FF6B7E` dark)
- *   - `warn` -> Deep Magenta / Rose (`#9E2A6B` light, `#F29BD4` dark)
- *   - `info` -> Steel Cyan (`#006B8F` light, `#66D4F5` dark)
+ * - **Tritanopia** (blue-yellow CVD; surviving cyan-red + lightness plane):
+ *   - `ok` -> Deep Teal / Mint-Cyan (`#007366` light, `#26E6CC` dark)
+ *   - `warn` -> Dark Warm Amber / Bright Cream-Yellow (`#664C00` light, `#FFE966` dark)
+ *   - `error` -> Deep Crimson / Vivid Coral-Crimson (`#BD1428` light, `#FF4D5E` dark)
+ *   - `info` -> Steel Cyan (`#00698C` light, `#6AD4F5` dark)
  */
 object ColorVisionPalette {
-    // Protanopia & Deuteranopia (Okabe-Ito blue / vermilion / yellow / reddish-purple)
-    private val RG_OK_LIGHT = Color(0xFF00649E)
-    private val RG_OK_DARK = Color(0xFF56B4E9)
-    private val RG_ERROR_LIGHT = Color(0xFFC24600)
-    private val RG_ERROR_DARK = Color(0xFFFF8040)
-    private val RG_WARN_LIGHT = Color(0xFF8A5A00)
-    private val RG_WARN_DARK = Color(0xFFF0E442)
+    // Protanopia & Deuteranopia (orthogonal blue / yellow-ochre / crimson-vermilion / reddish-purple)
+    private val RG_OK_LIGHT = Color(0xFF0052CC)
+    private val RG_OK_DARK = Color(0xFF5CC2FF)
+    private val RG_ERROR_LIGHT = Color(0xFFA61248)
+    private val RG_ERROR_DARK = Color(0xFFFF5E3A)
+    private val RG_WARN_LIGHT = Color(0xFF7A5C00)
+    private val RG_WARN_DARK = Color(0xFFF5E642)
     private val RG_INFO_LIGHT = Color(0xFF882255)
     private val RG_INFO_DARK = Color(0xFFD88BB8)
 
-    // Tritanopia (teal / crimson / rose-magenta / steel-cyan)
-    private val TRITAN_OK_LIGHT = Color(0xFF007864)
-    private val TRITAN_OK_DARK = Color(0xFF33E0BE)
-    private val TRITAN_ERROR_LIGHT = Color(0xFFC41E3A)
-    private val TRITAN_ERROR_DARK = Color(0xFFFF6B7E)
-    private val TRITAN_WARN_LIGHT = Color(0xFF9C2768)
-    private val TRITAN_WARN_DARK = Color(0xFFF49AD4)
+    // Tritanopia (orthogonal teal-cyan / dark-amber & cream-yellow / crimson / steel-cyan)
+    private val TRITAN_OK_LIGHT = Color(0xFF007366)
+    private val TRITAN_OK_DARK = Color(0xFF26E6CC)
+    private val TRITAN_ERROR_LIGHT = Color(0xFFBD1428)
+    private val TRITAN_ERROR_DARK = Color(0xFFFF4D5E)
+    private val TRITAN_WARN_LIGHT = Color(0xFF664C00)
+    private val TRITAN_WARN_DARK = Color(0xFFFFE966)
     private val TRITAN_INFO_LIGHT = Color(0xFF00698C)
     private val TRITAN_INFO_DARK = Color(0xFF6AD4F5)
 

@@ -2,7 +2,6 @@ package app.linkpoint.core.image
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd

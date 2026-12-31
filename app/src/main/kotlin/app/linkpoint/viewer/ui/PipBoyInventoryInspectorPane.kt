@@ -87,6 +87,17 @@ internal fun computePipBoyCompactInspectorBudget(
         maxFieldsHeight = maxFieldsHeight,
     )
 }
+
+internal fun shouldShowPipBoyCompactInspectorDock(
+    isSplitHostActive: Boolean,
+    imeOpen: Boolean,
+    compactHeaderFolded: Boolean,
+    canExpand: Boolean,
+): Boolean {
+    if (isSplitHostActive || imeOpen) return false
+    if (compactHeaderFolded && !canExpand) return false
+    return true
+}
 internal fun resolveLiveFocusedTarget(
     focusedTarget: InventoryTarget?,
     inv: InventoryState,

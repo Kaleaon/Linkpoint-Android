@@ -35,9 +35,9 @@ import app.linkpoint.viewer.world.shared.SharedWornHudTracker
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -516,7 +516,7 @@ class SharedWorldHelpersTest {
         val worker = BackgroundFramePrepWorker("test-shared-preload")
         val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val pool = SharedRenderResourcePool()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -668,7 +668,7 @@ class SharedWorldHelpersTest {
         val worker = BackgroundFramePrepWorker("test-shared-preload-hints")
         val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val pool = SharedRenderResourcePool()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -776,7 +776,7 @@ class SharedWorldHelpersTest {
         val worker = BackgroundFramePrepWorker("test-shared-preload-policy")
         val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val pool = SharedRenderResourcePool()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         val http = object : Http {
             override suspend fun get(
                 url: String,
@@ -1071,7 +1071,7 @@ class SharedWorldHelpersTest {
         val filamentWorker = BackgroundFramePrepWorker("test-filament-preload-hints")
         val filamentPreloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val filamentPool = SharedRenderResourcePool()
-        val filamentScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val filamentScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         try {
             val fetcher = TextureFetcher(http, filamentScope, { "https://sim.test/GetTexture" }, maxDimension = 64)
             val filamentUploads = ArrayList<Triple<UUID, TextureColorSpace, Boolean>>()
@@ -1170,7 +1170,7 @@ class SharedWorldHelpersTest {
         val glesWorker = BackgroundFramePrepWorker("test-gles-preload-hints")
         val glesPreloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val glesPool = SharedRenderResourcePool()
-        val glesScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val glesScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         try {
             val fetcher = TextureFetcher(http, glesScope, { "https://sim.test/GetTexture" }, maxDimension = 64)
             val glesUploads = ArrayList<Triple<UUID, TextureColorSpace, Boolean>>()
@@ -1258,7 +1258,7 @@ class SharedWorldHelpersTest {
         val resWorker = BackgroundFramePrepWorker("test-srgb-residency-check")
         val resPreloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val resPool = SharedRenderResourcePool()
-        val resScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val resScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         try {
             val fetcher = TextureFetcher(http, resScope, { "https://sim.test/GetTexture" }, maxDimension = 64)
             val uploads = ArrayList<Triple<UUID, TextureColorSpace, Boolean>>()
@@ -1352,7 +1352,7 @@ class SharedWorldHelpersTest {
         val worker = BackgroundFramePrepWorker("test-shared-preload-build-policy")
         val preloader = PredictiveTexturePreloader(minIntervalMs = 0L)
         val pool = SharedRenderResourcePool()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         val http = object : Http {
             override suspend fun get(
                 url: String,

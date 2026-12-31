@@ -303,10 +303,11 @@ internal fun syncMediaNotificationImpl(
     metadata: ParcelMediaDisplayMetadata?,
     isPlaying: Boolean,
     masterMuted: Boolean,
+    backgroundMuted: Boolean = false,
     sleepTimerRemainingText: String? = null,
 ) {
     val nm = context.getSystemService(NotificationManager::class.java) ?: return
-    if (mediaSession == null || metadata == null || masterMuted || ViewerService.activeInstance?.isMediaPlaybackTimedOut() == true) {
+    if (mediaSession == null || metadata == null || masterMuted || backgroundMuted || ViewerService.activeInstance?.isMediaPlaybackTimedOut() == true) {
         lastMediaNotificationSyncState = null
         val _ = runCatching { nm.cancel(ViewerService.MEDIA_NOTIFICATION_ID) }
         return
