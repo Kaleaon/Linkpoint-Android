@@ -326,9 +326,13 @@ internal fun PhototoolsEnvironmentTabContent(
                 BloomStrengthSummaryKey.ENABLED -> null
             },
             value = auroraSettings.bloomStrength,
-            onValueChange = host::setAuroraBloomStrength,
+            onValueChange = {
+                if (!envLockedByRlva) {
+                    host.setAuroraBloomStrength(it)
+                }
+            },
             valueRange = 0f..1.5f,
-            enabled = controlCap.isBloomStrengthEnabled(glowOn),
+            enabled = controlCap.isBloomStrengthEnabled(glowOn) && !envLockedByRlva,
             unit = SliderValueUnit.MULTIPLIER,
             sliderModifier = Modifier.testTag("phototools_bloom_strength"),
             titleAccessory = phototoolsBloomBadgeLabel?.let { badgeLabel ->
@@ -341,8 +345,12 @@ internal fun PhototoolsEnvironmentTabContent(
             title = stringResource(R.string.world_phototools_bloom_lens_flare),
             summary = stringResource(R.string.world_phototools_bloom_lens_flare_summary),
             checked = controlCap.effectiveBloomLensFlareChecked(glowOn, cinematicLook.bloomLensFlare),
-            onCheckedChange = { host.auroraWeather.updateCinematicLook(cinematicLook.copy(bloomLensFlare = it)) },
-            enabled = filamentBloomEnabled,
+            onCheckedChange = {
+                if (!envLockedByRlva) {
+                    host.auroraWeather.updateCinematicLook(cinematicLook.copy(bloomLensFlare = it))
+                }
+            },
+            enabled = filamentBloomEnabled && !envLockedByRlva,
             titleAccessory = filamentBloomBadgeLabel?.let { badgeLabel ->
                 { BackendCapabilityBadge(badgeLabel) }
             },

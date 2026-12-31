@@ -115,6 +115,61 @@ internal class TerrainMaterialOwnership<T : Any>(
             destroyInstance(unlit)
         }
     }
+
+    inline fun retire(
+        retireLit: (T) -> Unit,
+        retireUnlit: (T) -> Unit,
+    ) {
+        retireLit(litInstance)
+        dedicatedUnlitInstance?.let { unlit ->
+            retireUnlit(unlit)
+        }
+    }
+}
+
+/**
+ * Pure-Kotlin teardown orchestrator for [TerrainRenderer] separating live neighbor eviction
+ * (`deferGpuResources = true`) from flushed full renderer teardown (`deferGpuResources = false`).
+ *
+ * Chunk entities and mesh buffers are always detached/destroyed immediately so evicted terrain
+ * disappears on the current frame. In live mode, owned `MaterialInstance`s are retired via
+ * [retireMaterials] and all owned textures (`composition`, allocated PBR arrays, and the four
+ * `default*Array` fallbacks) are enqueued via [retireTexture] instead of destroyed synchronously.
+ */
+internal fun <TEX : Any> teardownTerrainResources(
+    deferGpuResources: Boolean,
+    compositionTexture: TEX?,
+    defaultDetailArray: TEX,
+    defaultNormalArray: TEX,
+    defaultMrArray: TEX,
+    defaultEmissiveArray: TEX,
+    resetChunksAndBuffers: () -> Unit,
+    retireMaterials: () -> Unit,
+    destroyMaterialsImmediately: () -> Unit,
+    destroyPbrArrays: ((TEX) -> Unit) -> Unit,
+    retireTexture: (TEX) -> Unit,
+    destroyTextureImmediately: (TEX) -> Unit,
+    clearCpuCaches: () -> Unit,
+) {
+    resetChunksAndBuffers()
+    if (deferGpuResources) {
+        retireMaterials()
+        compositionTexture?.let(retireTexture)
+        destroyPbrArrays(retireTexture)
+        retireTexture(defaultDetailArray)
+        retireTexture(defaultNormalArray)
+        retireTexture(defaultMrArray)
+        retireTexture(defaultEmissiveArray)
+    } else {
+        destroyMaterialsImmediately()
+        compositionTexture?.let(destroyTextureImmediately)
+        destroyPbrArrays(destroyTextureImmediately)
+        destroyTextureImmediately(defaultDetailArray)
+        destroyTextureImmediately(defaultNormalArray)
+        destroyTextureImmediately(defaultMrArray)
+        destroyTextureImmediately(defaultEmissiveArray)
+    }
+    clearCpuCaches()
 }
 
 internal const val DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS = 64f
@@ -488,6 +543,7 @@ class TerrainRenderer(
         throttle = rebuildThrottle,
     )
     private var visible = true
+    private var destroyed = false
     private var triplanarEnabled = false
     private var triplanarFadeStartMeters = 0f
     private var triplanarFadeEndMeters = 0f
@@ -674,9 +730,7 @@ class TerrainRenderer(
             defaultMrArray = defaultMrArray,
             emissiveArray = pbrArrayUploader.emissiveArrayTex,
             defaultEmissiveArray = defaultEmissiveArray,
-            isTextureAlive = {
-                safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
-            },
+            isTextureAlive = ::isTextureBindable,
             triplanarEnabled = triplanarEnabled,
             triplanarFadeStartMeters = triplanarFadeStartMeters,
             triplanarFadeEndMeters = triplanarFadeEndMeters,
@@ -797,9 +851,19 @@ class TerrainRenderer(
         return tex
     }
 
+    private fun isTextureBindable(tex: Texture): Boolean = safeTextureNativeObject(tex) != 0L && textureDestroyer?.isPendingDestroy(tex) != true
+
     private fun retireTexture(tex: Texture) {
         if (textureDestroyer != null) {
             textureDestroyer.enqueue(tex)
+        } else if (safeTextureNativeObject(tex) != 0L) {
+            engine.destroyTexture(tex)
+        }
+    }
+
+    private fun destroyTextureImmediately(tex: Texture) {
+        if (textureDestroyer != null) {
+            textureDestroyer.destroyImmediately(tex)
         } else if (safeTextureNativeObject(tex) != 0L) {
             engine.destroyTexture(tex)
         }
@@ -815,22 +879,22 @@ class TerrainRenderer(
             mrArray = detached.mr,
             emissiveArray = detached.emissive,
             rebindDetailDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultDetailArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultDetailArray)) {
                     instance.setParameter("uDetailArray", defaultDetailArray, materials.sampler)
                 }
             },
             rebindNormalDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultNormalArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultNormalArray)) {
                     instance.setParameter("uNormalArray", defaultNormalArray, materials.sampler)
                 }
             },
             rebindMrDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultMrArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultMrArray)) {
                     instance.setParameter("uMrArray", defaultMrArray, materials.sampler)
                 }
             },
             rebindEmissiveDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultEmissiveArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultEmissiveArray)) {
                     instance.setParameter("uEmissiveArray", defaultEmissiveArray, materials.sampler)
                 }
             },
@@ -872,17 +936,17 @@ class TerrainRenderer(
             uploader = pbrArrayUploader,
             pbrEnabled = false,
             rebindNormalDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultNormalArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultNormalArray)) {
                     instance.setParameter("uNormalArray", defaultNormalArray, materials.sampler)
                 }
             },
             rebindMrDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultMrArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultMrArray)) {
                     instance.setParameter("uMrArray", defaultMrArray, materials.sampler)
                 }
             },
             rebindEmissiveDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultEmissiveArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultEmissiveArray)) {
                     instance.setParameter("uEmissiveArray", defaultEmissiveArray, materials.sampler)
                 }
             },
@@ -1176,17 +1240,17 @@ class TerrainRenderer(
             uploader = pbrArrayUploader,
             pbrEnabled = pbrEnabled && allowSecondaryMaps && !shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, isHud = false),
             rebindNormalDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultNormalArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultNormalArray)) {
                     instance.setParameter("uNormalArray", defaultNormalArray, materials.sampler)
                 }
             },
             rebindMrDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultMrArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultMrArray)) {
                     instance.setParameter("uMrArray", defaultMrArray, materials.sampler)
                 }
             },
             rebindEmissiveDefault = {
-                if (aliveInstance && safeTextureNativeObject(defaultEmissiveArray) != 0L) {
+                if (aliveInstance && isTextureBindable(defaultEmissiveArray)) {
                     instance.setParameter("uEmissiveArray", defaultEmissiveArray, materials.sampler)
                 }
             },
@@ -1227,9 +1291,7 @@ class TerrainRenderer(
             defaultMrArray = defaultMrArray,
             emissiveArray = pbrArrayUploader.emissiveArrayTex,
             defaultEmissiveArray = defaultEmissiveArray,
-            isTextureAlive = {
-                safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
-            },
+            isTextureAlive = ::isTextureBindable,
             bindSampler = { paramName, tex ->
                 instance.setParameter(paramName, tex, materials.sampler)
             },
@@ -1346,6 +1408,8 @@ class TerrainRenderer(
     }
 
     override fun destroy() {
+        if (destroyed) return
+        destroyed = true
         chunkController.reset()
         estimatedGeometryBytes = 0L
         compositionValues = null
@@ -1360,12 +1424,52 @@ class TerrainRenderer(
         composition = null
         secondaryTrimCooldown.clear()
         pbrArrayUploader.destroy()
-        engine.destroyTexture(defaultDetailArray)
-        engine.destroyTexture(defaultNormalArray)
-        engine.destroyTexture(defaultMrArray)
-        engine.destroyTexture(defaultEmissiveArray)
+        destroyTextureImmediately(defaultDetailArray)
+        destroyTextureImmediately(defaultNormalArray)
+        destroyTextureImmediately(defaultMrArray)
+        destroyTextureImmediately(defaultEmissiveArray)
         sliceCache.clear()
         lastTextureCapabilityUrl = null
         pbrState.clearAll { textures.touch(it) }
+    }
+
+    override fun destroyDeferred() {
+        if (destroyed) return
+        destroyed = true
+        val activeComposition = composition
+        composition = null
+        teardownTerrainResources(
+            deferGpuResources = true,
+            compositionTexture = activeComposition,
+            defaultDetailArray = defaultDetailArray,
+            defaultNormalArray = defaultNormalArray,
+            defaultMrArray = defaultMrArray,
+            defaultEmissiveArray = defaultEmissiveArray,
+            resetChunksAndBuffers = {
+                chunkController.reset()
+                estimatedGeometryBytes = 0L
+                compositionValues = null
+                compositionBytes = null
+                compositionUploadBuffers.clear()
+            },
+            retireMaterials = {
+                materialOwnership.retire(
+                    retireLit = { materials.retireTerrainInstance(it) },
+                    retireUnlit = { materials.retireUnlitTerrainInstance(it) },
+                )
+            },
+            destroyMaterialsImmediately = {},
+            destroyPbrArrays = { releaseTexture ->
+                pbrArrayUploader.destroy(onDestroyTexture = releaseTexture)
+            },
+            retireTexture = ::retireTexture,
+            destroyTextureImmediately = ::destroyTextureImmediately,
+            clearCpuCaches = {
+                secondaryTrimCooldown.clear()
+                sliceCache.clear()
+                lastTextureCapabilityUrl = null
+                pbrState.clearAll { textures.touch(it) }
+            },
+        )
     }
 }

@@ -152,6 +152,7 @@ enum class ViewerHostStringKey(
     ENUM_WORLD_ACTION_STRAFE_LEFT("Strafe Left"),
     ENUM_WORLD_ACTION_STRAFE_RIGHT("Strafe Right"),
     ENUM_WORLD_ACTION_TOGGLE_FLY("Toggle Fly"),
+    ENUM_WORLD_ACTION_TOGGLE_FLYCAM("Toggle Flycam"),
     ENUM_WORLD_ACTION_TOGGLE_MASTER_MUTE("Mute / Unmute All Audio"),
     ENUM_WORLD_ACTION_TOGGLE_MOUSELOOK("Toggle Mouselook"),
     ENUM_WORLD_ACTION_TOGGLE_RUN("Toggle Always Run"),

@@ -70,16 +70,38 @@ fun resolvePipBoyRadialPieSliceColors(
         ColorContrast.compositeOver(activeFill, ColorContrast.BLACK),
         ColorContrast.compositeOver(activeFill, ColorContrast.WHITE),
     )
+    val inactiveBackdrops = sliceBackdrops.subList(0, 3)
+    val activeBackdrops = sliceBackdrops.subList(3, 6)
     val activeStroke = ColorContrast.ensureMinContrastAgainstAll(
         fg = pipBoyTokens.outgoingLiveRowBorder,
         backgrounds = sliceBackdrops,
         minRatio = chromeFloor,
-    )
+    ).let { candidate ->
+        if (activeBackdrops.all { bg -> ColorContrast.contrastRatio(candidate, bg) >= chromeFloor }) {
+            candidate
+        } else {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = pipBoyTokens.outgoingLiveRowBorder,
+                backgrounds = activeBackdrops,
+                minRatio = chromeFloor,
+            )
+        }
+    }
     val inactiveStroke = ColorContrast.ensureMinContrastAgainstAll(
         fg = pipBoyTokens.inactiveBorder,
         backgrounds = sliceBackdrops,
         minRatio = chromeFloor,
-    )
+    ).let { candidate ->
+        if (inactiveBackdrops.all { bg -> ColorContrast.contrastRatio(candidate, bg) >= chromeFloor }) {
+            candidate
+        } else {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = pipBoyTokens.inactiveBorder,
+                backgrounds = inactiveBackdrops,
+                minRatio = chromeFloor,
+            )
+        }
+    }
     return RadialPieSliceColors(
         activeFill = activeFill,
         activeStroke = activeStroke,

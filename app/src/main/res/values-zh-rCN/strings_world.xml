@@ -76,6 +76,32 @@
     <string name="automation_add_step_button">添加到例程</string>
     <string name="automation_add_step_section_title">添加步骤</string>
     <string name="automation_back_cd">返回</string>
+    <string name="automation_banner_fallback_parcel">地块</string>
+    <string name="automation_banner_fallback_region">区域</string>
+    <string name="automation_banner_trigger_app_background">应用切入后台时已运行 %1$s</string>
+    <string name="automation_banner_trigger_battery_saver">省电模式开启时已运行 %1$s</string>
+    <string name="automation_banner_trigger_bt_connected">蓝牙音频连接时已运行 %1$s</string>
+    <string name="automation_banner_trigger_bt_connected_device">蓝牙音频（%2$s）连接时已运行 %1$s</string>
+    <string name="automation_banner_trigger_bt_disconnected">蓝牙音频断开时已运行 %1$s</string>
+    <string name="automation_banner_trigger_car_connected">Android Auto 连接时已运行 %1$s</string>
+    <string name="automation_banner_trigger_car_disconnected">Android Auto 断开时已运行 %1$s</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="other">附近人群达到 %2$d 位化身时已运行 %1$s</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="other">附近人群降至 %2$d 位化身时已运行 %1$s</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">匹配的好友到达附近时已运行 %1$s</string>
+    <string name="automation_banner_trigger_friend_online">匹配的好友上线时已运行 %1$s</string>
+    <string name="automation_banner_trigger_network_cellular">切换至移动数据时已运行 %1$s</string>
+    <string name="automation_banner_trigger_network_wifi">连接至 Wi-Fi 时已运行 %1$s</string>
+    <string name="automation_banner_trigger_parcel_enter">进入 %2$s 时已运行 %1$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">因省电模式已运行 %1$s</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">因温控降频已运行 %1$s</string>
+    <string name="automation_banner_trigger_region_enter">抵达 %2$s 时已运行 %1$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">进入 %2$s 区域时已运行 %1$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">在计划时段 %2$s 已运行 %1$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">因温控降频已运行 %1$s</string>
     <string name="automation_builder_edit_title">编辑例程</string>
     <string name="automation_builder_new_title">新建例程</string>
     <string name="automation_builtin_routines_heading">内置例程</string>
@@ -163,7 +189,10 @@
     <string name="automation_maturity_any">任意分级</string>
     <string name="automation_maturity_general">通用</string>
     <string name="automation_maturity_moderate">适中</string>
+    <string name="automation_maturity_offline">离线</string>
     <string name="automation_maturity_tiers_label">区域分级</string>
+    <string name="automation_maturity_unknown">未知</string>
+    <string name="automation_maturity_water">水域</string>
     <string name="automation_move_down_cd">下移</string>
     <string name="automation_move_up_cd">上移</string>
     <string name="automation_new_button">新建</string>
@@ -383,6 +412,7 @@
     <string name="enum_build_studio_tab_permissions">环数</string>
     <string name="enum_build_studio_tab_shape">形状</string>
     <string name="enum_build_studio_tab_texture">纹理</string>
+    <string name="enum_camera_mode_flycam">飞行相机</string>
     <string name="enum_camera_mode_focus">自由轨道</string>
     <string name="enum_camera_mode_free_pan">相机平移</string>
     <string name="enum_camera_mode_mouselook">鼠标外观</string>
@@ -1204,7 +1234,9 @@
     <string name="unpack_verifying_progress">正在验证已复制的项目（%1$d/%2$d）…</string>
     <string name="venue_profile_auto_revert_summary">离开时恢复您之前的设置</string>
     <string name="venue_profile_auto_revert_title">离开地块时自动还原</string>
+    <string name="venue_profile_banner_applied">已为 %1$s 应用场地配置</string>
     <string name="venue_profile_banner_keep">保留</string>
+    <string name="venue_profile_banner_reverted">离开 %1$s 后已恢复设置</string>
     <string name="venue_profile_close_cd">关闭场地配置</string>
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">无限制</string>
@@ -2395,6 +2427,10 @@
     <string name="world_build_studio_flag_physical">物理</string>
     <string name="world_build_studio_flag_shadows">阴影</string>
     <string name="world_build_studio_flag_temporary">临时</string>
+    <string name="world_build_studio_flip_h">水平翻转</string>
+    <string name="world_build_studio_flip_h_cd">水平翻转纹理</string>
+    <string name="world_build_studio_flip_v">垂直翻转</string>
+    <string name="world_build_studio_flip_v_cd">垂直翻转纹理</string>
     <string name="world_build_studio_fullbright">全亮</string>
     <string name="world_build_studio_glossiness">光泽度</string>
     <string name="world_build_studio_glow">发光</string>
@@ -3000,6 +3036,7 @@
     <string name="world_cam_pitch_down_cd">把相机放下来</string>
     <string name="world_cam_pitch_up_cd">把相机打开</string>
     <string name="world_cam_reset_pill_cd">%1$s，将镜头恢复至化身背后</string>
+    <string name="world_cam_reset_pill_flycam">飞行相机 · 重置</string>
     <string name="world_cam_reset_pill_following">跟随 %1$s · 重置</string>
     <string name="world_cam_reset_pill_orbit">自由环绕 · 重置</string>
     <string name="world_cam_reset_pill_pan">镜头平移 · 重置</string>
@@ -3009,6 +3046,7 @@
     <string name="world_cam_section_presets">角度预设</string>
     <string name="world_cam_sheet_close_cd">关闭相机控制</string>
     <string name="world_cam_sheet_title">相机高频( H)</string>
+    <string name="world_cam_state_flycam">飞行相机已启用</string>
     <string name="world_cam_state_following">正在跟随 %1$s</string>
     <string name="world_cam_state_orbit">自由环绕已启用</string>
     <string name="world_cam_state_pan">镜头平移已启用</string>
@@ -4656,6 +4694,10 @@
     <string name="world_phototools_dof_track_subject_cd">追踪对焦主体</string>
     <string name="world_phototools_dof_unlock_focus">解锁</string>
     <string name="world_phototools_exposure_label">曝光</string>
+    <string name="world_phototools_flycam_auto_level_summary">飞行时平滑回正相机横滚角</string>
+    <string name="world_phototools_flycam_auto_level_title">自动水平校准</string>
+    <string name="world_phototools_flycam_feathering">飞行相机阻尼</string>
+    <string name="world_phototools_flycam_speed">飞行相机速度</string>
     <string name="world_phototools_focus_distance_label">对焦距离</string>
     <string name="world_phototools_fog_density">雾密度</string>
     <string name="world_phototools_force_sky_aurora_preview">强制天平奥罗拉预览</string>
@@ -5063,6 +5105,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">禁用相机限制</string>
     <string name="world_quick_prefs_double_tap_land_section">双击地面</string>
     <string name="world_quick_prefs_double_tap_land_summary">双击 3D 视口中的空旷地形或表面以步行或本地传送</string>
+    <string name="world_quick_prefs_flycam_enabled_title">飞行相机模式</string>
+    <string name="world_quick_prefs_flycam_feathering_title">飞行相机阻尼</string>
+    <string name="world_quick_prefs_flycam_speed_title">飞行相机速度</string>
     <string name="world_quick_prefs_graphics_advanced_section">画质、复杂度与功耗</string>
     <string name="world_quick_prefs_graphics_perf">图形与性能</string>
     <string name="world_quick_prefs_gyro_look_summary">在手持模式下倾斜手机环顾四周</string>
