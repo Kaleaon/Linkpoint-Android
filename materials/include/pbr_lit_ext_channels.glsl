@@ -23,6 +23,7 @@
             material.anisotropyDirection = vec3(1.0, 0.0, 0.0);
             material.diffuseTransmission = 0.0;
             material.diffuseTransmissionColor = vec3(0.0);
+            material.iridescence = 0.0;
         } else {
             float packedOcc = 1.0;
             if (materialParams.uUseMetallicRoughnessMap > 0.5) {
@@ -61,30 +62,17 @@
                     specColorFactor *= specTex.rgb;
                 }
             }
-            float iridFactor = clamp(materialParams.uIridescenceFactor, 0.0, 1.0);
-            float iridThickness = max(materialParams.uIridescenceThickness, 0.0);
-            if (iridFactor > 0.001 && iridThickness > 0.0) {
-                vec3 iridN = getWorldNormalVector();
-                vec3 iridV = normalize(getWorldCameraPosition() - getWorldPosition());
-                float iridCosTheta = clamp(abs(dot(iridN, iridV)), 0.0, 1.0);
-                vec3 iridFresnel = evalThinFilmIridescenceFresnel(
-                    materialParams.uIridescenceIor,
-                    iridThickness,
-                    clampedIor,
-                    iridCosTheta
-                );
-                float iridBaseF0 = max(iorRatio * iorRatio, 0.04);
-                vec3 iridF0Scale = clamp(iridFresnel / iridBaseF0, vec3(0.0), vec3(1.0 / iridBaseF0));
-                specColorFactor = mix(specColorFactor, iridF0Scale, iridFactor);
-            }
             material.specularFactor = specFactor;
             material.specularColorFactor = specColorFactor;
             // KHR_materials_clearcoat: bit 0 = R -> clearCoat, bit 1 = G -> clearCoatRoughness.
             float ccFactor = clamp(materialParams.uClearCoat, 0.0, 1.0);
             float ccRoughness = clamp(materialParams.uClearCoatRoughness, 0.0, 1.0);
+            vec4 ccTex = vec4(1.0);
+            bool hasCcSample = false;
             if (materialParams.uUseClearcoatMap > 0.5 && materialParams.uClearcoatChannelMask > 0.5) {
                 vec2 ccUv = khrUv(uv, materialParams.uKhrClearcoatXform, materialParams.uKhrClearcoatRotation);
-                vec4 ccTex = texture(materialParams_uClearcoatMap, ccUv);
+                ccTex = texture(materialParams_uClearcoatMap, ccUv);
+                hasCcSample = true;
                 float ccMask = floor(materialParams.uClearcoatChannelMask + 0.5);
                 if (mod(ccMask, 2.0) > 0.5) {
                     ccFactor *= ccTex.r;
@@ -95,6 +83,37 @@
             }
             material.clearCoat = clamp(ccFactor, 0.0, 1.0);
             material.clearCoatRoughness = clamp(ccRoughness, 0.0, 1.0);
+            // KHR_materials_iridescence: native Filament inputs with optional linear maps packed
+            // into uClearcoatMap (bit 0 = factor, bit 1 = thickness, bit 2 = BA channels from
+            // RGBA8 clearcoat+iridescence repack; otherwise RG channels).
+            float iridFactor = clamp(materialParams.uIridescenceFactor, 0.0, 1.0);
+            float iridThickness = max(materialParams.uIridescenceThickness, 0.0);
+            if (materialParams.uUseClearcoatMap > 0.5 && materialParams.uIridescenceChannelMask > 0.5) {
+                float iridMask = floor(materialParams.uIridescenceChannelMask + 0.5);
+                bool iridInBa = iridMask >= 3.5;
+                float iridChannelBits = iridInBa ? (iridMask - 4.0) : iridMask;
+                bool useIridFactor = mod(iridChannelBits, 2.0) > 0.5;
+                bool useIridThickness = iridChannelBits >= 1.5;
+                vec4 iridTex;
+                if (iridInBa && hasCcSample) {
+                    iridTex = ccTex;
+                } else {
+                    vec2 iridUv = khrUv(uv, materialParams.uKhrIridescenceXform, materialParams.uKhrIridescenceRotation);
+                    iridTex = texture(materialParams_uClearcoatMap, iridUv);
+                }
+                float factorSample = iridInBa ? iridTex.b : iridTex.r;
+                float thicknessSample = iridInBa ? iridTex.a : iridTex.g;
+                if (useIridFactor) {
+                    iridFactor *= factorSample;
+                }
+                if (useIridThickness) {
+                    float iridThicknessMin = max(materialParams.uIridescenceThicknessMin, 0.0);
+                    iridThickness = mix(iridThicknessMin, iridThickness, thicknessSample);
+                }
+            }
+            material.iridescence = clamp(iridFactor, 0.0, 1.0);
+            material.iridescenceIor = max(materialParams.uIridescenceIor, 1.0);
+            material.iridescenceThickness = max(iridThickness, 0.0);
             // KHR_materials_sheen: bit 0 = sRGB RGB -> sheenColor, bit 1 = linear A -> sheenRoughness.
             vec3 shColor = clamp(materialParams.uSheenColor, vec3(0.0), vec3(1.0));
             float shRoughness = clamp(materialParams.uSheenRoughness, 0.0, 1.0);

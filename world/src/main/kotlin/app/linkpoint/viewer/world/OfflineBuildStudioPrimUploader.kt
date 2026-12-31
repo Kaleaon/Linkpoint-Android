@@ -466,6 +466,8 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             sheenTextureRequiresShaderSrgbDecode = extendedPbr.sheenTextureRequiresShaderSrgbDecode,
             anisotropyTexture = extendedPbr.anisotropyTexture,
             anisotropyKhr = extendedPbr.anisotropyKhr,
+            iridescenceKhr = extendedPbr.iridescenceKhr,
+            iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
@@ -497,6 +499,8 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             sheenTextureRequiresShaderSrgbDecode = extendedPbr.sheenTextureRequiresShaderSrgbDecode,
             anisotropyTexture = extendedPbr.anisotropyTexture,
             anisotropyKhr = extendedPbr.anisotropyKhr,
+            iridescenceKhr = extendedPbr.iridescenceKhr,
+            iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
@@ -568,6 +572,8 @@ internal fun OfflineBuildStudioRenderer.buildMaterialInstance(
             sheenTextureRequiresShaderSrgbDecode = extendedPbr.sheenTextureRequiresShaderSrgbDecode,
             anisotropyTexture = extendedPbr.anisotropyTexture,
             anisotropyKhr = extendedPbr.anisotropyKhr,
+            iridescenceKhr = extendedPbr.iridescenceKhr,
+            iridescenceChannelMask = extendedPbr.iridescenceChannelMask,
         )
 
     WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,

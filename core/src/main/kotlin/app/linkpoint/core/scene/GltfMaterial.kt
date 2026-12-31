@@ -1388,14 +1388,16 @@ data class ResolvedPbr(
     val diffuseTransmissionColorFactor: FloatArray = floatArrayOf(1f, 1f, 1f),
     val dispersion: Float = 0f,
 ) {
-    /** True when any extended PBR texture slot (clearcoat, sheen, or anisotropy) is present. */
+    /** True when any extended PBR texture slot (clearcoat, sheen, anisotropy, or iridescence) is present. */
     val hasExtendedPbrTextures: Boolean
         get() = TextureSlot.CLEARCOAT in textures ||
             TextureSlot.CLEARCOAT_ROUGHNESS in textures ||
             TextureSlot.CLEARCOAT_NORMAL in textures ||
             TextureSlot.SHEEN_COLOR in textures ||
             TextureSlot.SHEEN_ROUGHNESS in textures ||
-            TextureSlot.ANISOTROPY in textures
+            TextureSlot.ANISOTROPY in textures ||
+            TextureSlot.IRIDESCENCE in textures ||
+            TextureSlot.IRIDESCENCE_THICKNESS in textures
 
     /**
      * Computes Beer-Lambert linear RGB absorption coefficients (`-ln(clamp(attenuationColor, 1e-5, 1.0)) / attenuationDistance`)

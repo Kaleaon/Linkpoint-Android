@@ -215,6 +215,8 @@ internal fun Materials.faceLitImpl(
     sheenTextureRequiresShaderSrgbDecode: Boolean,
     anisotropyTexture: Texture?,
     anisotropyKhr: TextureTransform?,
+    iridescenceKhr: TextureTransform?,
+    iridescenceChannelMask: Float,
     stripTint: Boolean,
     localProbeId: Long,
 ): MaterialInstance = resolveLitFaceInstance(
@@ -258,6 +260,8 @@ internal fun Materials.faceLitImpl(
     sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
     anisotropyTexture = anisotropyTexture,
     anisotropyKhr = anisotropyKhr,
+    iridescenceKhr = iridescenceKhr,
+    iridescenceChannelMask = iridescenceChannelMask,
     stripTint = stripTint,
     localProbeId = localProbeId,
 )
@@ -298,6 +302,8 @@ internal fun Materials.faceLitMaskedImpl(
     sheenTextureRequiresShaderSrgbDecode: Boolean,
     anisotropyTexture: Texture?,
     anisotropyKhr: TextureTransform?,
+    iridescenceKhr: TextureTransform?,
+    iridescenceChannelMask: Float,
     stripTint: Boolean,
     localProbeId: Long,
 ): MaterialInstance = resolveLitFaceInstance(
@@ -341,6 +347,8 @@ internal fun Materials.faceLitMaskedImpl(
     sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
     anisotropyTexture = anisotropyTexture,
     anisotropyKhr = anisotropyKhr,
+    iridescenceKhr = iridescenceKhr,
+    iridescenceChannelMask = iridescenceChannelMask,
     cutoff = cutoff,
     stripTint = stripTint,
     localProbeId = localProbeId,

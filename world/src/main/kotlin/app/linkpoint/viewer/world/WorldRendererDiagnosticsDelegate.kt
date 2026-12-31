@@ -131,6 +131,9 @@ internal class WorldRendererDiagnosticsDelegate(
             if (ormRepackGpuCacheLazy.isInitialized()) {
                 ormRepackGpuCache.trimMemory(aggressive)
             }
+            if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
+                clearcoatIridescenceGpuCache.trimMemory(aggressive)
+            }
             terrainCoordinator.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
@@ -439,6 +442,12 @@ internal class WorldRendererDiagnosticsDelegate(
                     newMaxBytes = budget.gpuOrmRepackCacheBytes,
                 )
             }
+            if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
+                clearcoatIridescenceGpuCache.resize(
+                    newMaxEntries = budget.gpuOrmRepackCacheEntries,
+                    newMaxBytes = budget.gpuOrmRepackCacheBytes,
+                )
+            }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
             materials.resizeCaches(
                 maxUnlit = minOf(budget.maxUnlitMaterials, tierPolicy.maxUnlitMaterialInstances),
@@ -574,6 +583,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (ormRepackGpuCacheLazy.isInitialized()) {
                     ormRepackGpuCache.clear()
                 }
+                if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
+                    clearcoatIridescenceGpuCache.clear()
+                }
                 terrainCoordinator.resetPbrCaches()
                 terrainCoordinator.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
@@ -631,6 +643,9 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (ormRepackGpuCacheLazy.isInitialized()) {
                 ormRepackGpuCache.clear()
+            }
+            if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
+                clearcoatIridescenceGpuCache.clear()
             }
             val activeFaces = collectActiveGpuFaces()
             val activeMorphBuffers = collectActiveMorphTargetBuffers()
@@ -696,6 +711,8 @@ internal class WorldRendererDiagnosticsDelegate(
                 for (id in d.appliedClearcoatNormal) if (id != null) active += id
                 for (id in d.appliedSheen) if (id != null) active += id
                 for (id in d.appliedAnisotropy) if (id != null) active += id
+                for (id in d.appliedIridescence) if (id != null) active += id
+                for (id in d.appliedIridescenceThickness) if (id != null) active += id
                 for (id in d.appliedTransmission) if (id != null) active += id
                 for (id in d.appliedThickness) if (id != null) active += id
             }
