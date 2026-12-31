@@ -573,6 +573,7 @@ class BackgroundNotificationManager constructor(
 
     /** Called when [MainActivity.onStart] brings Linkpoint back to the foreground. */
     fun onAppForegrounded() {
+        flushOverdueOpenBubbleGroupDigests(clock())
         clearAllPendingGroupDigests()
         foregroundCleanup.schedule()
     }
@@ -724,42 +725,92 @@ class BackgroundNotificationManager constructor(
      * subsequent eligible events.
      */
     fun flushPendingGroupDigests(nowMs: Long = clock()) {
-        val groupIds = synchronized(pendingGroupDigestsLock) {
-            pendingGroupDigests.keys.toList()
-        }
-        for (groupId in groupIds) {
-            flushPendingGroupDigest(groupId, nowMs)
+        val _ = flushPendingGroupDigestsInternal(nowMs)
+    }
+
+    /**
+     * Flushes all due batched group digests and suspends until [notificationIpcQueue] finishes
+     * posting them when at least one bucket drained. Safe to call under bounded wake locks
+     * (keepalive heartbeats and Doze exit recovery); performs only a fast lock check and skips
+     * [awaitPendingIpc] when no bucket drains.
+     */
+    suspend fun flushPendingGroupDigestsAndAwaitIpc(nowMs: Long = clock()) {
+        if (flushPendingGroupDigestsInternal(nowMs)) {
+            awaitPendingIpc()
         }
     }
 
+    private fun flushOverdueOpenBubbleGroupDigests(nowMs: Long) {
+        val groupIds = synchronized(pendingGroupDigestsLock) {
+            if (pendingGroupDigests.isEmpty()) return
+            pendingGroupDigests.keys.toList()
+        }
+        for (groupId in groupIds) {
+            if (isConversationOpenInBubble(groupChatKey(groupId))) {
+                val _ = flushPendingGroupDigestInternal(
+                    groupId = groupId,
+                    nowMs = nowMs,
+                    allowForegroundOpenBubble = true,
+                    rescheduleIfNotDue = false,
+                )
+            }
+        }
+    }
+
+    private fun flushPendingGroupDigestsInternal(nowMs: Long): Boolean {
+        val groupIds = synchronized(pendingGroupDigestsLock) {
+            if (pendingGroupDigests.isEmpty()) return false
+            pendingGroupDigests.keys.toList()
+        }
+        var anyDrained = false
+        for (groupId in groupIds) {
+            if (flushPendingGroupDigestInternal(groupId, nowMs)) {
+                anyDrained = true
+            }
+        }
+        return anyDrained
+    }
+
     internal fun flushPendingGroupDigest(groupId: UUID, nowMs: Long = clock()) {
+        val _ = flushPendingGroupDigestInternal(groupId, nowMs)
+    }
+
+    private fun flushPendingGroupDigestInternal(
+        groupId: UUID,
+        nowMs: Long,
+        allowForegroundOpenBubble: Boolean = false,
+        rescheduleIfNotDue: Boolean = true,
+    ): Boolean {
         when (sessionStateFlow.value) {
             ConnectionState.DISCONNECTED,
             ConnectionState.LOGGING_OUT,
             -> {
                 clearPendingGroupDigest(groupId)
-                return
+                return false
             }
 
             ConnectionState.CONNECTING,
             ConnectionState.RECONNECTING,
-            -> return
+            -> return false
 
             ConnectionState.CONNECTED -> Unit
         }
-        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) {
+        val convoKey = groupChatKey(groupId)
+        val currentlyOpenInBubble = isConversationOpenInBubble(convoKey)
+        val blockedByForeground = appInForeground.value && !(allowForegroundOpenBubble && currentlyOpenInBubble)
+        if (blockedByForeground || session.doNotDisturb.value || !notifyGroupChat.value) {
             clearPendingGroupDigest(groupId)
-            return
+            return false
         }
         val rule = groupNotificationRuleProvider(groupId)
         if (isGroupMuted(groupId) || isGroupUntilRelogSnoozed(groupId) || rule.isSnoozedAt(nowMs) ||
             rule.deliveryMode == GroupNotificationDeliveryMode.MUTED
         ) {
             clearPendingGroupDigest(groupId)
-            return
+            return false
         }
         val drained: List<PendingGroupDigestEntry> = synchronized(pendingGroupDigestsLock) {
-            val bucket = pendingGroupDigests[groupId] ?: return
+            val bucket = pendingGroupDigests[groupId] ?: return false
             val remainingDelay = GroupNotificationPolicyEvaluator.computeNextDigestFlushDelayMs(
                 rule = rule,
                 firstQueuedAtMs = bucket.firstQueuedAtMs,
@@ -767,21 +818,22 @@ class BackgroundNotificationManager constructor(
                 localTime = localTimeProvider(nowMs),
             )
             if (remainingDelay > 0L) {
-                pendingGroupDigestFlushJobs.remove(groupId)?.cancel()
-                pendingGroupDigestFlushJobs[groupId] = scope.launch {
-                    delay(remainingDelay)
-                    flushPendingGroupDigest(groupId, clock())
+                if (rescheduleIfNotDue) {
+                    pendingGroupDigestFlushJobs.remove(groupId)?.cancel()
+                    pendingGroupDigestFlushJobs[groupId] = scope.launch {
+                        delay(remainingDelay)
+                        flushPendingGroupDigest(groupId, clock())
+                    }
                 }
-                return
+                return false
             }
             val _ = pendingGroupDigests.remove(groupId)
-            val _ = pendingGroupDigestFlushJobs.remove(groupId)
+            pendingGroupDigestFlushJobs.remove(groupId)?.cancel()
             bucket.entries.toList()
         }
-        if (drained.isEmpty()) return
-        val convoKey = groupChatKey(groupId)
+        if (drained.isEmpty()) return false
         var latestSnapshot: UnreadConversationSnapshot? = null
-        var anyOpenInBubble = false
+        var anyOpenInBubble = currentlyOpenInBubble
         for (item in drained) {
             if (item.isOpenInBubble) anyOpenInBubble = true
             val snapshot = store.appendMessage(
@@ -794,13 +846,13 @@ class BackgroundNotificationManager constructor(
                 deepLink = item.deepLink,
                 entryKey = item.entryKey,
                 senderName = item.senderName,
-                countAsUnread = !item.isOpenInBubble,
+                countAsUnread = !(item.isOpenInBubble || currentlyOpenInBubble),
             )
             if (snapshot != null) {
                 latestSnapshot = snapshot
             }
         }
-        val finalSnapshot = latestSnapshot ?: return
+        val finalSnapshot = latestSnapshot ?: return false
         val lastItem = drained.last()
         val postSnapshot = finalSnapshot.copy(
             suppressBubbleNotification = anyOpenInBubble || finalSnapshot.suppressBubbleNotification,
@@ -812,6 +864,7 @@ class BackgroundNotificationManager constructor(
             suppressForOpenBubble = anyOpenInBubble,
         )
         syncSummary()
+        return true
     }
 
     fun clearLocalChat() {

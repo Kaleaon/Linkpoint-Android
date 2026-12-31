@@ -703,7 +703,7 @@ private fun BuildStudioLegacyCopyPasteRow(
             )
             Text(
                 text = viewerStringResource("world_build_studio_copy_face", "Copy Face"),
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
             )
         }
         ThemedButton(
@@ -726,7 +726,7 @@ private fun BuildStudioLegacyCopyPasteRow(
             )
             Text(
                 text = viewerStringResource("world_build_studio_paste_face", "Paste Face"),
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = LocalLinkpointLook.current.densityTokens.compactSpacing),
             )
         }
     }

@@ -412,6 +412,7 @@
     <string name="enum_build_studio_tab_permissions">パーム</string>
     <string name="enum_build_studio_tab_shape">形状</string>
     <string name="enum_build_studio_tab_texture">テクスチャ</string>
+    <string name="enum_camera_mode_flycam">フライカム</string>
     <string name="enum_camera_mode_focus">フリーオービット</string>
     <string name="enum_camera_mode_free_pan">カメラパン</string>
     <string name="enum_camera_mode_mouselook">マウスルック</string>
@@ -1162,6 +1163,7 @@
         <item quantity="other">%2$d 件中上位 %1$d 件のテクスチャを表示中</item>
     </plurals>
     <string name="texture_console_vram_summary">ビデオメモリ %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">試着を開始する前に、クラウドダイエットから衣装を復元してください。</string>
     <string name="unpack_banner_done_title">%1$sを開封しました</string>
     <string name="unpack_banner_error_title">%1$sを開封できませんでした</string>
     <string name="unpack_banner_unconfirmed_title">コピー未確認 — ボックスはワールドに残っています</string>
@@ -2156,6 +2158,9 @@
         <item quantity="other">%1$d 個のプリムでメディアの更新に失敗しました。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">未完了の更新を再試行するには、もう一度同期を実行してください。</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="other">%1$d 個のプリムで物理・一時フラグの適用をスキップしました。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">別のルートにリンクされたままのプリムがあるため、%1$d 個のリンクセットをスキップしました。</item>
     </plurals>
@@ -3034,6 +3039,7 @@
     <string name="world_cam_pitch_down_cd">ピッチカメラダウン</string>
     <string name="world_cam_pitch_up_cd">ピッチカメラアップ</string>
     <string name="world_cam_reset_pill_cd">%1$s、カメラをアバターの後ろに戻す</string>
+    <string name="world_cam_reset_pill_flycam">フライカム · リセット</string>
     <string name="world_cam_reset_pill_following">%1$sを追従中 · リセット</string>
     <string name="world_cam_reset_pill_orbit">フリー軌道 · リセット</string>
     <string name="world_cam_reset_pill_pan">カメラパン · リセット</string>
@@ -3043,6 +3049,7 @@
     <string name="world_cam_section_presets">角度プリセット</string>
     <string name="world_cam_sheet_close_cd">カメラのコントロールを閉じる</string>
     <string name="world_cam_sheet_title">カメラとホバー</string>
+    <string name="world_cam_state_flycam">フライカム有効</string>
     <string name="world_cam_state_following">%1$sを追従中</string>
     <string name="world_cam_state_orbit">フリー軌道が有効</string>
     <string name="world_cam_state_pan">カメラパンが有効</string>
@@ -4690,6 +4697,10 @@
     <string name="world_phototools_dof_track_subject_cd">フォーカス対象の被写体を追尾</string>
     <string name="world_phototools_dof_unlock_focus">解除</string>
     <string name="world_phototools_exposure_label">露出</string>
+    <string name="world_phototools_flycam_auto_level_summary">飛行中にカメラの傾きを滑らかに水平へ戻します</string>
+    <string name="world_phototools_flycam_auto_level_title">水平の自動補正</string>
+    <string name="world_phototools_flycam_feathering">フライカムフェザリング</string>
+    <string name="world_phototools_flycam_speed">フライカム速度</string>
     <string name="world_phototools_focus_distance_label">焦点距離</string>
     <string name="world_phototools_fog_density">霧密度</string>
     <string name="world_phototools_force_sky_aurora_preview">強制空オーロラプレビュー</string>
@@ -5097,6 +5108,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">カメラ制限を無効化</string>
     <string name="world_quick_prefs_double_tap_land_section">地面のダブルタップ</string>
     <string name="world_quick_prefs_double_tap_land_summary">3Dビューポートの開けた地形や面をダブルタップして歩行またはローカルテレポートします</string>
+    <string name="world_quick_prefs_flycam_enabled_title">フライカムモード</string>
+    <string name="world_quick_prefs_flycam_feathering_title">フライカムフェザリング</string>
+    <string name="world_quick_prefs_flycam_speed_title">フライカム速度</string>
     <string name="world_quick_prefs_graphics_advanced_section">品質・複雑度・省電力</string>
     <string name="world_quick_prefs_graphics_perf">グラフィックスとパフォーマンス</string>
     <string name="world_quick_prefs_gyro_look_summary">ハンドヘルドモードで端末を傾けて周囲を見渡す</string>

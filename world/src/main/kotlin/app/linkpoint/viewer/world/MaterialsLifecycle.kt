@@ -98,7 +98,9 @@ internal fun Materials.unregisterTerrainInstanceImpl(mi: MaterialInstance) {
 
 internal fun Materials.retireTerrainInstanceImpl(mi: MaterialInstance) {
     unregisterTerrainInstance(mi)
+    unbindShadowOnRetiredInstance(mi)
     val _ = retiredInstances.add(mi)
+    val _ = retiredTerrainInstances.add(mi)
 }
 
 internal fun Materials.registerUnlitTerrainInstanceImpl(mi: MaterialInstance) {
@@ -111,6 +113,12 @@ internal fun Materials.unregisterUnlitTerrainInstanceImpl(mi: MaterialInstance) 
     if (unlitTerrainInstance === mi) {
         unlitTerrainInstance = null
     }
+}
+
+internal fun Materials.retireUnlitTerrainInstanceImpl(mi: MaterialInstance) {
+    unregisterUnlitTerrainInstance(mi)
+    val _ = retiredInstances.add(mi)
+    val _ = retiredTerrainInstances.add(mi)
 }
 
 internal fun Materials.registerParticleInstanceImpl(mi: MaterialInstance) {
