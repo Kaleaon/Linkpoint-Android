@@ -25,6 +25,7 @@ import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.ui.OfflineBuildStudioState
 import app.linkpoint.viewer.ui.bakeEditableMeshesForProject
+import app.linkpoint.viewer.ui.canonicalBakedMeshName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
+import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
@@ -129,6 +131,11 @@ class OfflineBuildStudioController(
     private data class JournalDrainResult(
         val capturedWatermarkSequence: Long,
         val firstPostCaptureSequence: Long?,
+    )
+
+    private data class StagedJournalMesh(
+        val assetId: UUID,
+        val sidecarFileName: String,
     )
 
     private data class AutosaveCapture(
@@ -582,7 +589,7 @@ class OfflineBuildStudioController(
             lastJournaledEditableMeshes = editableMeshes
                 .filterKeys { it in primsById }
                 .mapValues { (localId, mesh) ->
-                    val meshName = primsById[localId]?.name?.takeIf { it.isNotBlank() } ?: "prim_$localId"
+                    val meshName = canonicalBakedMeshName(primsById[localId]?.name)
                     mesh to meshName
                 }
             lastJournaledTaskAssetTexts = HashMap(taskAssetTexts)
@@ -598,7 +605,7 @@ class OfflineBuildStudioController(
         val currentEditableWithNames = LinkedHashMap<Long, Pair<EditableStudioMesh, String>>(currentEditableMeshes.size)
         for ((localId, mesh) in currentEditableMeshes) {
             val prim = currentPrims[localId] ?: continue
-            val meshName = prim.name.takeIf { it.isNotBlank() } ?: "prim_$localId"
+            val meshName = canonicalBakedMeshName(prim.name)
             currentEditableWithNames[localId] = mesh to meshName
         }
         val currentTaskAssetTexts = state.taskAssetTextsSnapshot()
@@ -792,6 +799,7 @@ class OfflineBuildStudioController(
             lastDrainedJournalSequence
         }
         var firstPostCaptureSequence: Long? = null
+        val stagedMeshes = IdentityHashMap<EditableStudioMesh, HashMap<String, StagedJournalMesh>>()
         while (true) {
             val pending = pendingJournalEntries.peek() ?: break
             // Keep a failed append queued rather than silently discarding the edit.
@@ -799,12 +807,19 @@ class OfflineBuildStudioController(
                 is PendingJournalWork.ReadyEntry -> store.appendJournalEntryAssigningSequence(pending.entry)
 
                 is PendingJournalWork.MeshBake -> {
-                    val llMeshBytes = pending.editableMesh.encodeToLlMesh(name = pending.meshName)
-                    val assetId = UUID.nameUUIDFromBytes(llMeshBytes)
-                    val sidecarFileName = store.stageJournalAsset(
-                        bytes = llMeshBytes,
-                        extension = PfsAssetKind.MESH.defaultExtension,
-                    )
+                    val byName = stagedMeshes.getOrPut(pending.editableMesh) { HashMap() }
+                    val staged = byName.getOrPut(pending.meshName) {
+                        val llMeshBytes = pending.editableMesh.encodeToLlMesh(name = pending.meshName)
+                        val assetId = UUID.nameUUIDFromBytes(llMeshBytes)
+                        val sidecarFileName = store.stageJournalAsset(
+                            bytes = llMeshBytes,
+                            extension = PfsAssetKind.MESH.defaultExtension,
+                        )
+                        StagedJournalMesh(
+                            assetId = assetId,
+                            sidecarFileName = sidecarFileName,
+                        )
+                    }
                     val entry = StudioJournalEntry(
                         sequence = 0L,
                         localId = pending.localId,
@@ -813,16 +828,16 @@ class OfflineBuildStudioController(
                         afterJson = "",
                         sessionId = sessionId,
                         recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
-                        assetId = assetId.toString(),
+                        assetId = staged.assetId.toString(),
                         assetKind = PfsAssetKind.MESH.name,
                         assetExtension = PfsAssetKind.MESH.defaultExtension,
-                        sidecarFileName = sidecarFileName,
+                        sidecarFileName = staged.sidecarFileName,
                         sculptType = StudioProjectStore.DEFAULT_MESH_SCULPT_TYPE,
                     )
                     val appended = store.appendJournalEntryAssigningSequence(entry)
                     synchronized(journalStateLock) {
                         activeBakedSculptByLocalId[pending.localId] = SculptInfo(
-                            assetId = assetId,
+                            assetId = staged.assetId,
                             type = StudioProjectStore.DEFAULT_MESH_SCULPT_TYPE,
                         )
                     }

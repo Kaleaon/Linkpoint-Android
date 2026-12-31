@@ -167,6 +167,13 @@ internal fun ViewerSession.enableChild(
                     }
                 }
 
+                is Incoming.GenericStreaming -> {
+                    val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
+                    if (onGenericStreaming(m, entry.scene)) {
+                        worldRegions.notifyUpdated()
+                    }
+                }
+
                 else -> Unit
             }
         }

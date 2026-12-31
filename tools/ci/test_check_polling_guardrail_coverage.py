@@ -19,7 +19,6 @@ def _write_file(path: Path, content: str) -> None:
 
 class CheckPollingGuardrailCoverageTest(unittest.TestCase):
     def _create_minimal_repo(self, root: Path) -> None:
-        _write_file(root / "tools/ci/wall_clock_polling_baseline.txt", "# baseline\n")
         _write_file(root / "tools/ci/real_dispatcher_test_baseline.txt", "# baseline\n")
         _write_file(
             root / "core/src/test/kotlin/app/linkpoint/core/NoWallClockPollingGuardrailTest.kt",
@@ -30,7 +29,7 @@ import org.junit.Test
 class NoWallClockPollingGuardrailTest {
     @Test
     fun coreGuardrail() {
-        WallClockPollingScanner.verifyModuleAgainstBaseline(moduleName = "core")
+        WallClockPollingScanner.verifyNoWallClockPolling(moduleName = "core")
         WallClockPollingScanner.verifyRealDispatcherBaseline(moduleName = "core")
     }
 }
@@ -52,7 +51,7 @@ class NoWallClockPollingGuardrailTest {
             errors = checker.check_polling_guardrail_coverage(root)
             self.assertEqual(len(errors), 2)
             self.assertTrue(
-                any("new-module" in err and "verifyModuleAgainstBaseline" in err for err in errors),
+                any("new-module" in err and "verifyNoWallClockPolling" in err for err in errors),
                 errors,
             )
             self.assertTrue(
@@ -72,7 +71,7 @@ import org.junit.Test
 class NoWallClockPollingGuardrailTest {
     @Test
     fun check() {
-        WallClockPollingScanner.verifyModuleAgainstBaseline(moduleName = "mockgrid")
+        WallClockPollingScanner.verifyNoWallClockPolling(moduleName = "mockgrid")
     }
 }
 """,
@@ -95,9 +94,9 @@ import org.junit.Test
 class NoWallClockPollingGuardrailTest {
     @Test
     fun coreGuardrail() {
-        WallClockPollingScanner.verifyModuleAgainstBaseline(moduleName = "core")
+        WallClockPollingScanner.verifyNoWallClockPolling(moduleName = "core")
         WallClockPollingScanner.verifyRealDispatcherBaseline(moduleName = "core")
-        WallClockPollingScanner.verifyModuleAgainstBaseline(moduleName = "wear-contract")
+        WallClockPollingScanner.verifyNoWallClockPolling(moduleName = "wear-contract")
         WallClockPollingScanner.verifyRealDispatcherBaseline(moduleName = "wear-contract")
     }
 }
@@ -123,7 +122,7 @@ import org.junit.Test
 class NoWallClockPollingGuardrailTest {
     @Test
     fun check() {
-        // WallClockPollingScanner.verifyModuleAgainstBaseline(moduleName = "wear")
+        // WallClockPollingScanner.verifyNoWallClockPolling(moduleName = "wear")
         // WallClockPollingScanner.verifyRealDispatcherBaseline(moduleName = "wear")
     }
 }
