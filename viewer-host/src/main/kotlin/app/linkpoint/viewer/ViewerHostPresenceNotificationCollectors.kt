@@ -223,6 +223,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     }
     // Persist group chat transcripts into the same per-account app-private log store.
     lindenLedger.bindAccount(activeAccountKey())
+    merchantReplyTemplates.bindAccount(activeAccountKey())
     performanceDeckController.bindAccount(activeAccountKey())
     hopItineraryController.bindAccount(activeAccountKey())
     regionTrackerController.bindAccount(activeAccountKey())

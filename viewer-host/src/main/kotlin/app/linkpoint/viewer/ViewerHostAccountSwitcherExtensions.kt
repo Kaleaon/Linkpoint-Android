@@ -103,6 +103,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
     val _ = offlineOutboxStore.clearAccount(removedScope)
     lindenLedger.evictAccountInMemory(removedScope)
+    merchantReplyTemplates.clearAccount(removedScope)
     performanceDeckController.clearAccount(removedScope)
     val evictedWatchdogLeases = landWatchdog.evictAccountInMemory(removedScope)
     notecardDraftStore.clearAccount(removedScope)

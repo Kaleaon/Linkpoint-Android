@@ -470,12 +470,14 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_share_picker_folder_fallback" -> R.string.inventory_share_picker_folder_fallback
     "inventory_share_picker_item_confirm_body" -> R.string.inventory_share_picker_item_confirm_body
     "inventory_share_picker_title" -> R.string.inventory_share_picker_title
+    "inventory_share_quick_access_heading" -> R.string.inventory_share_quick_access_heading
     "inventory_share_subtree_load_failed" -> R.string.inventory_share_subtree_load_failed
     "inventory_share_success" -> R.string.inventory_share_success
     "inventory_share_verifying_subfolders" -> R.string.inventory_share_verifying_subfolders
     "inventory_sheet_edit_script" -> R.string.inventory_sheet_edit_script
     "inventory_sheet_view_script" -> R.string.inventory_sheet_view_script
     "inventory_tab_library" -> R.string.inventory_tab_library
+    "inventory_tab_marketplace" -> R.string.inventory_tab_marketplace
     "inventory_takeoff_failed" -> R.string.inventory_takeoff_failed
     "inventory_undo_action_move" -> R.string.inventory_undo_action_move
     "inventory_undo_action_rename" -> R.string.inventory_undo_action_rename

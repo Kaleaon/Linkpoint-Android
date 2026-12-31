@@ -420,6 +420,35 @@
     <string name="hud_toolbar_button_style_label">按钮样式</string>
     <string name="hud_toolbar_style_icons_and_labels">图标和标签</string>
     <string name="hud_toolbar_style_icons_only">仅图标</string>
+    <string name="im_merchant_context_collapse_cd">收起买家购买记录</string>
+    <string name="im_merchant_context_expand_cd">展开买家购买记录</string>
+    <string name="im_merchant_purchase_fallback_description">已收到付款</string>
+    <string name="im_merchant_purchases_show_all">显示全部 (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">收起部分</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="other">%1$d 笔购买 · 最近 %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">重新发货</string>
+    <string name="im_merchant_redeliver_cd">重新发货 %1$s</string>
+    <string name="im_merchant_template_body_hint">回复内容</string>
+    <string name="im_merchant_template_delete_cd">删除模板 %1$s</string>
+    <string name="im_merchant_template_edit_cd">编辑模板 %1$s</string>
+    <string name="im_merchant_template_insert_cd">插入模板 %1$s</string>
+    <string name="im_merchant_template_item_fallback">您的商品</string>
+    <string name="im_merchant_template_label_hint">模板名称</string>
+    <string name="im_merchant_template_move_down_cd">下移模板 %1$s</string>
+    <string name="im_merchant_template_move_up_cd">上移模板 %1$s</string>
+    <string name="im_merchant_template_placeholders_hint">点击插入占位符：{buyer}、{item}、{amount}</string>
+    <string name="im_merchant_templates_add_action">添加模板</string>
+    <string name="im_merchant_templates_close_cd">关闭回复模板</string>
+    <string name="im_merchant_templates_edit_heading">编辑回复模板</string>
+    <string name="im_merchant_templates_empty_hint">暂无保存的回复模板。</string>
+    <string name="im_merchant_templates_heading">回复模板</string>
+    <string name="im_merchant_templates_manage_action">管理</string>
+    <string name="im_merchant_templates_manager_title">商家回复模板</string>
+    <string name="im_merchant_templates_new_heading">新建回复模板</string>
+    <string name="im_merchant_templates_toggle_cd">切换商家回复模板</string>
+    <string name="im_merchant_templates_update_action">保存更改</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">已跳过 %1$d 张超过 %2$d MB 的图片。</item>
     </plurals>
@@ -710,6 +739,7 @@
     <string name="inventory_share_picker_item_confirm_body">要将“%1$s”发送给 %2$s 吗？</string>
     <string name="inventory_share_picker_open_cd">向 %1$s 分享库存</string>
     <string name="inventory_share_picker_title">分享给 %1$s</string>
+    <string name="inventory_share_quick_access_heading">快速访问</string>
     <string name="inventory_share_search_placeholder">过滤朋友或附近…</string>
     <string name="inventory_share_subtree_load_failed">无法加载所有子文件夹内容。请在分享前重试。</string>
     <string name="inventory_share_success">为%2$s提供\"%1$s\".</string>

@@ -108,6 +108,8 @@ interface ViewerHostChatDomain {
     val chatLogStore: app.linkpoint.viewer.data.ChatLogStore
     val notecardDraftStore: app.linkpoint.viewer.data.NotecardDraftStore
     val groupNoticeComposerStore: app.linkpoint.viewer.data.GroupNoticeComposerStore
+    val merchantReplyTemplateStore: app.linkpoint.viewer.data.MerchantReplyTemplateStore
+    val merchantReplyTemplates: MerchantReplyTemplateController
     val pendingSpatialPinImport: MutableStateFlow<PendingSpatialPinImport?>
     val localChatRange: StateFlow<LocalChatRange>
     val aoRuntime: MutableStateFlow<AoRuntimeState>
@@ -667,6 +669,17 @@ internal class ViewerHostChatDomainImpl(
     override val groupNoticeComposerStore = GroupNoticeComposerStore(
         rootDir = File(app.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
     ).also { runtime.groupNoticeComposerStoreRef = it }
+
+    /** Grid- and account-scoped persistent store for reusable merchant IM support reply templates. */
+    override val merchantReplyTemplateStore = MerchantReplyTemplateStore(
+        rootDir = MerchantReplyTemplateStore.defaultRootDir(app),
+    )
+
+    override val merchantReplyTemplates = MerchantReplyTemplateController(
+        store = merchantReplyTemplateStore,
+        scope = scope,
+        ioDispatcher = runtime.persistenceIoDispatcher,
+    )
 
     override val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
 
