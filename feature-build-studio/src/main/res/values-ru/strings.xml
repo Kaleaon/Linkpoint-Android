@@ -387,6 +387,8 @@
     <string name="world_build_studio_bulk_content_perms_short">Массовые права</string>
     <string name="world_build_studio_bulk_content_perms_summary">Обновлено %1$d · Пропущено %2$d · Ошибок %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Отменено · Обновлено %1$d · Пропущено %2$d · Ошибок %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">Отменено · Обновлено %1$d · Пропущено %2$d · Ошибок %3$d · Пропущено примов %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">Обновлено %1$d · Пропущено %2$d · Ошибок %3$d · Пропущено примов %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">Настроить права содержимого</string>
     <string name="world_build_studio_bumpiness">Рельефность</string>
     <string name="world_build_studio_bumpiness_custom">Особый (%1$d)</string>

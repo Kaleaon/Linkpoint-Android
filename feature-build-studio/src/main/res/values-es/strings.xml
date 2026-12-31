@@ -384,6 +384,8 @@
     <string name="world_build_studio_bulk_content_perms_short">Permisos en lote</string>
     <string name="world_build_studio_bulk_content_perms_summary">Actualizados %1$d · Omitidos %2$d · Fallidos %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Cancelado · Actualizados %1$d · Omitidos %2$d · Fallidos %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">Cancelado · Actualizados %1$d · Omitidos %2$d · Fallidos %3$d · Prims omitidos %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">Actualizados %1$d · Omitidos %2$d · Fallidos %3$d · Prims omitidos %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">Ajustar permisos de contenido</string>
     <string name="world_build_studio_bumpiness">Relieve</string>
     <string name="world_build_studio_bumpiness_custom">Personalizado (%1$d)</string>

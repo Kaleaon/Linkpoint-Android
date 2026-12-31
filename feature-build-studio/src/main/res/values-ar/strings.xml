@@ -393,6 +393,8 @@
     <string name="world_build_studio_bulk_content_perms_short">صلاحيات جماعية</string>
     <string name="world_build_studio_bulk_content_perms_summary">تم تحديث %1$d · تم تخطي %2$d · فشل %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">تم الإلغاء · تم تحديث %1$d · تم تخطي %2$d · فشل %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">تم الإلغاء · تم تحديث %1$d · تم تخطي %2$d · فشل %3$d · تم تخطي %4$d عناصر</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">تم تحديث %1$d · تم تخطي %2$d · فشل %3$d · تم تخطي %4$d عناصر</string>
     <string name="world_build_studio_bulk_content_perms_title">ضبط صلاحيات المحتوى</string>
     <string name="world_build_studio_bumpiness">الخشونة</string>
     <string name="world_build_studio_bumpiness_custom">مخصص (%1$d)</string>

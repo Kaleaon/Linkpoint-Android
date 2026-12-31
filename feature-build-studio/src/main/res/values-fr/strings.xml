@@ -384,6 +384,8 @@
     <string name="world_build_studio_bulk_content_perms_short">Permissions en lot</string>
     <string name="world_build_studio_bulk_content_perms_summary">Mis à jour %1$d · Ignorés %2$d · Échecs %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Annulé · Mis à jour %1$d · Ignorés %2$d · Échecs %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">Annulé · Mis à jour %1$d · Ignorés %2$d · Échecs %3$d · Prims ignorés %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">Mis à jour %1$d · Ignorés %2$d · Échecs %3$d · Prims ignorés %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">Ajuster les permissions du contenu</string>
     <string name="world_build_studio_bumpiness">Relief</string>
     <string name="world_build_studio_bumpiness_custom">Personnalisé (%1$d)</string>

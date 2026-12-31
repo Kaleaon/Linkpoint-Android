@@ -384,6 +384,8 @@
     <string name="world_build_studio_bulk_content_perms_short">Bulk Perms</string>
     <string name="world_build_studio_bulk_content_perms_summary">Updated %1$d · Skipped %2$d · Failed %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Cancelled · Updated %1$d · Skipped %2$d · Failed %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">Cancelled · Updated %1$d · Skipped %2$d · Failed %3$d · Skipped prims %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">Updated %1$d · Skipped %2$d · Failed %3$d · Skipped prims %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">Adjust Content Permissions</string>
     <string name="world_build_studio_bumpiness">Bumpiness</string>
     <string name="world_build_studio_bumpiness_custom">Custom (%1$d)</string>
