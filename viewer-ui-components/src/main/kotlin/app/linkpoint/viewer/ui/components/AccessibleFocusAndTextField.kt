@@ -80,6 +80,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -605,7 +606,12 @@ fun Modifier.linkpointDpadCapture(
         }
     }
 
-    BackHandlerWithSoftKey(enabled = captured, softKeyRightSound = null, onBack = exitCaptureWithAudio)
+    BackHandlerWithSoftKey(
+        enabled = captured,
+        softKeyRightSound = null,
+        priority = SoftKeyPriority.MODAL,
+        onBack = exitCaptureWithAudio,
+    )
 
     return this
         .drawWithContent {
