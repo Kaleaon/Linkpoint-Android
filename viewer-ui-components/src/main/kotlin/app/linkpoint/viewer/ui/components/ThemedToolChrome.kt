@@ -844,54 +844,48 @@ fun PanelSpineContainer(
             null
         }
         CompositionLocalProvider(LocalPanelSpineHeaderHeightReporter provides reportHeaderHeight) {
-            if (fillHeight) {
-                Row(modifier = modifier.fillMaxSize()) {
+            // Single persistent Layout across fillHeight toggles avoids IntrinsicSize.Min crashes
+            // on SubcomposeLayout descendants and prevents unmounting panelColumn / detaching focus.
+            val lcars = LocalLinkpointLook.current.lcars
+            val spineWidthDp = when (spine) {
+                PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
+                PanelSpineStyle.ART_DECO_RULE -> 3.dp
+                PanelSpineStyle.NONE -> 0.dp
+            }
+            Layout(
+                modifier = if (fillHeight) modifier.fillMaxSize() else modifier.fillMaxWidth(),
+                content = {
                     PanelSpineDecoration(
                         spine = spine,
                         accentColor = accentColor,
                         topSweepBarHeight = topSweepBarHeight,
                     )
-                    content(Modifier.weight(1f).fillMaxHeight())
+                    content(Modifier)
+                },
+            ) { measurables, constraints ->
+                val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
+                val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
+                val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
+                val contentMinHeight = if (fillHeight && constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
+                val contentConstraints = constraints.copy(
+                    minWidth = contentMinWidth,
+                    maxWidth = contentMaxWidth,
+                    minHeight = contentMinHeight,
+                )
+                val contentPlaceable = measurables[1].measure(contentConstraints)
+                val totalHeight = if (fillHeight && constraints.hasBoundedHeight) {
+                    constraints.maxHeight
+                } else {
+                    contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
                 }
-            } else {
-                // Measure panel content first and size the spine decoration to match its measured
-                // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
-                // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
-                val lcars = LocalLinkpointLook.current.lcars
-                val spineWidthDp = when (spine) {
-                    PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
-                    PanelSpineStyle.ART_DECO_RULE -> 3.dp
-                    PanelSpineStyle.NONE -> 0.dp
-                }
-                Layout(
-                    modifier = modifier.fillMaxWidth(),
-                    content = {
-                        PanelSpineDecoration(
-                            spine = spine,
-                            accentColor = accentColor,
-                            topSweepBarHeight = topSweepBarHeight,
-                        )
-                        content(Modifier)
-                    },
-                ) { measurables, constraints ->
-                    val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
-                    val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
-                    val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
-                    val contentConstraints = constraints.copy(
-                        minWidth = contentMinWidth,
-                        maxWidth = contentMaxWidth,
-                    )
-                    val contentPlaceable = measurables[1].measure(contentConstraints)
-                    val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-                    val spinePlaceable = measurables[0].measure(
-                        Constraints.fixed(width = spineWidthPx, height = totalHeight),
-                    )
-                    val totalWidth = (spinePlaceable.width + contentPlaceable.width)
-                        .coerceIn(constraints.minWidth, constraints.maxWidth)
-                    layout(totalWidth, totalHeight) {
-                        spinePlaceable.placeRelative(0, 0)
-                        contentPlaceable.placeRelative(spinePlaceable.width, 0)
-                    }
+                val spinePlaceable = measurables[0].measure(
+                    Constraints.fixed(width = spineWidthPx, height = totalHeight),
+                )
+                val totalWidth = (spinePlaceable.width + contentPlaceable.width)
+                    .coerceIn(constraints.minWidth, constraints.maxWidth)
+                layout(totalWidth, totalHeight) {
+                    spinePlaceable.placeRelative(0, 0)
+                    contentPlaceable.placeRelative(spinePlaceable.width, 0)
                 }
             }
         }
@@ -1210,14 +1204,14 @@ fun ThemedToolPanel(
         }
         val movableFooterSlot = remember { movableContentOf { currentMeasuredFooterSlot?.invoke() } }
         val renderAdaptiveLayout: @Composable (Modifier, Boolean, Boolean) -> Unit = { layoutModifier, unifiedScroll, enableBoundedScroll ->
-            if (fillHeight || collapsible) {
+            if (collapsible) {
                 Column(
                     modifier = layoutModifier
                         .then(if (unifiedScroll && fillHeight) Modifier.fillMaxHeight() else Modifier)
                         .then(if (unifiedScroll) Modifier.verticalScroll(unifiedScrollState) else Modifier),
                 ) {
-                    measuredHeaderSlot()
-                    if (collapsible && !fillHeight) {
+                    movableHeaderSlot()
+                    if (!fillHeight) {
                         val themeMotion = LocalLinkpointMotion.current
                         val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
                             themeMotion.collapsed()
@@ -1229,12 +1223,7 @@ fun ThemedToolPanel(
                             enter = effectiveMotion.expandEnterTransition(),
                             exit = effectiveMotion.shrinkExitTransition(),
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                bodyInnerContent(enableBoundedScroll)
-                            }
+                            movableBodySlot(enableBoundedScroll)
                         }
                     } else if (effectiveShowBody) {
                         Box(
@@ -1243,21 +1232,20 @@ fun ThemedToolPanel(
                                 .then(if (!unifiedScroll) Modifier.weight(1f) else Modifier),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            bodyInnerContent(enableBoundedScroll)
+                            movableBodySlot(enableBoundedScroll)
                         }
                     }
                     if (hasFooter && measuredFooterSlot != null) {
-                        measuredFooterSlot()
+                        movableFooterSlot()
                     }
                 }
             } else {
-                // Measure header (and optional pinned footer) first and cap body height to remaining
-                // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
-                // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
-                // Keeping a single persistent Layout with conditional verticalScroll avoids
-                // reparenting LayoutNodes (which detaches FocusTargetNode) across compact transitions.
+                // Single persistent Layout across fillHeight and unified-scroll transitions avoids
+                // reparenting LayoutNodes (which detaches FocusTargetNode) and never collapses to
+                // 0dp inside unbounded scroll containers.
                 Layout(
                     modifier = layoutModifier
+                        .then(if (unifiedScroll && fillHeight) Modifier.fillMaxHeight() else Modifier)
                         .then(if (unifiedScroll) Modifier.verticalScroll(unifiedScrollState) else Modifier),
                     content = {
                         movableHeaderSlot()
@@ -1288,9 +1276,10 @@ fun ThemedToolPanel(
                     } else {
                         Constraints.Infinity
                     }
+                    val bodyMinHeight = if (fillHeight && !unifiedScroll && constraints.hasBoundedHeight) bodyMaxHeight else 0
                     val bodyPlaceable = if (effectiveShowBody) {
                         measurables.getOrNull(1)?.measure(
-                            constraints.copy(minHeight = 0, maxHeight = bodyMaxHeight),
+                            constraints.copy(minHeight = bodyMinHeight, maxHeight = bodyMaxHeight),
                         )
                     } else {
                         null
