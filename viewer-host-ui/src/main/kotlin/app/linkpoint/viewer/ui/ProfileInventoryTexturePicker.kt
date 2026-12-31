@@ -544,8 +544,12 @@ fun EditDisplayNameDialog(
     currentAvatarName: AvatarName?,
     onUpdated: (String) -> Unit,
     onDismiss: () -> Unit,
+    submitDisplayName: suspend (String) -> SetDisplayNameResult = { name ->
+        host.session.setDisplayName(name)
+    },
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentDisplayName = currentAvatarName?.displayName
     var input by remember(currentDisplayName) {
@@ -583,6 +587,12 @@ fun EditDisplayNameDialog(
 
     val unavailableMsg = stringResource(UiComponentsR.string.social_profile_display_name_unavailable)
     val cooldownHint = stringResource(UiComponentsR.string.social_profile_display_name_cooldown_hint)
+    val disconnectedMsg = stringResource(
+        ViewerResourceBridge.stringResByName(
+            "shell_reconnecting_action_unavailable",
+            "Reconnecting to simulator. Please wait until connected.",
+        ),
+    )
 
     ThemedDialog(
         title = stringResource(UiComponentsR.string.social_profile_display_name_dialog_title),
@@ -640,24 +650,45 @@ fun EditDisplayNameDialog(
                     scope.launch {
                         submitting = true
                         serverError = null
-                        when (val result = host.session.setDisplayName(input)) {
-                            is SetDisplayNameResult.Accepted -> {
-                                onUpdated(result.avatarName.displayName)
+                        try {
+                            var result: SetDisplayNameResult? = null
+                            val dispatched = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { serverError = it },
+                                onFailure = { failure ->
+                                    serverError = failure.toUserFacingError(
+                                        context = context,
+                                        logTag = "EditDisplayName",
+                                    )
+                                },
+                            ) {
+                                result = submitDisplayName(input)
                             }
+                            if (dispatched) {
+                                when (val resolved = result) {
+                                    is SetDisplayNameResult.Accepted -> {
+                                        onUpdated(resolved.avatarName.displayName)
+                                    }
 
-                            is SetDisplayNameResult.Cooldown -> {
-                                serverError = result.reason.ifBlank { cooldownHint }
-                            }
+                                    is SetDisplayNameResult.Cooldown -> {
+                                        serverError = resolved.reason.ifBlank { cooldownHint }
+                                    }
 
-                            is SetDisplayNameResult.Rejected -> {
-                                serverError = result.reason
-                            }
+                                    is SetDisplayNameResult.Rejected -> {
+                                        serverError = resolved.reason
+                                    }
 
-                            SetDisplayNameResult.CapabilityUnavailable -> {
-                                serverError = unavailableMsg
+                                    SetDisplayNameResult.CapabilityUnavailable -> {
+                                        serverError = unavailableMsg
+                                    }
+
+                                    null -> Unit
+                                }
                             }
+                        } finally {
+                            submitting = false
                         }
-                        submitting = false
                     }
                 },
                 enabled = !submitting && validation is DisplayNameValidationResult.Valid,
