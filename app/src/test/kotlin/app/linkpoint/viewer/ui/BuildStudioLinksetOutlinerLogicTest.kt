@@ -8,6 +8,12 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -278,5 +284,55 @@ class BuildStudioLinksetOutlinerLogicTest {
         assertTrue(parts.first().isRoot)
         assertEquals(LinksetRules.MAX_LINKSET_PRIMS, parts.last().linkIndex)
         assertTrue(parts.last().isChildInLinkset)
+    }
+
+    @Test
+    fun resolveBuildStudioOutlinerRowColorsEnforcesOpaqueContrastSafeBrutalistSelectionAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        for (highContrast in listOf(false, true)) {
+            val expectedFloor = ColorContrast.textFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.BRUTALIST, cs, extra, highContrast = highContrast)
+                val selected = resolveBuildStudioOutlinerRowColors(
+                    isSelected = true,
+                    colorScheme = cs,
+                    look = look,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    "Brutalist outliner selected row must be opaque for ${palette.key} (hc=$highContrast)",
+                    1f,
+                    selected.background.alpha,
+                    0.0001f,
+                )
+                val textRatio = ColorContrast.contrastRatio(selected.textColor, selected.background)
+                assertTrue(
+                    "Brutalist outliner text contrast $textRatio < $expectedFloor for ${palette.key} (hc=$highContrast)",
+                    textRatio >= expectedFloor - 0.01,
+                )
+                val indexRatio = ColorContrast.contrastRatio(selected.indexColor, selected.background)
+                assertTrue(
+                    "Brutalist outliner index contrast $indexRatio < $expectedFloor for ${palette.key} (hc=$highContrast)",
+                    indexRatio >= expectedFloor - 0.01,
+                )
+            }
+        }
+
+        val defaultPalette = Palettes.ALL.first()
+        val stdCs = buildLinkpointColorScheme(defaultPalette, LayoutPacks.DEFAULT, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(defaultPalette, LayoutPacks.DEFAULT, highContrast = false)
+        val stdLook = LookResolver.resolve(LayoutPacks.DEFAULT, stdCs, stdExtra, highContrast = false)
+        val stdSelected = resolveBuildStudioOutlinerRowColors(
+            isSelected = true,
+            colorScheme = stdCs,
+            look = stdLook,
+            highContrast = false,
+        )
+        assertTrue(
+            "Non-Brutalist outliner selected row must remain translucent (got alpha=${stdSelected.background.alpha})",
+            stdSelected.background.alpha > 0f && stdSelected.background.alpha < 1f,
+        )
     }
 }

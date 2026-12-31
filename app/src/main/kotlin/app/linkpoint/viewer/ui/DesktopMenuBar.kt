@@ -147,6 +147,7 @@ internal fun DesktopMenuBar(
         showLcarsSweep = showLcarsSweep,
         isSharpBevel = isSharpBevel,
         isGlossTreatment = isGlossTreatment,
+        isAquaPorcelain = isAquaPorcelain,
         useFrostedGlass = useFrostedGlass,
         isPressEditorial = isPressEditorial,
         isMenuBar = true,
