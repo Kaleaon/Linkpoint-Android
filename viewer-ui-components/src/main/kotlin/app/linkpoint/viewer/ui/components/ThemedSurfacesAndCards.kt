@@ -880,10 +880,27 @@ fun ThemedSurface(
     } else {
         null
     }
+    val glossedSurfaceSpec = if (
+        effectiveSurfaceTreatment &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        resolvedTreatmentContainer != Color.Transparent
+    ) {
+        val glossBase = resolveFrutigerAeroGlossBase(resolvedTreatmentContainer, glassEnabled)
+        resolveGlossedSurfaceTreatment(
+            resolvedContainer = glossBase,
+            colorScheme = cs,
+            specularHighlight = ColorContrast.specularHighlightFor(cs, lp),
+            rawContentColor = effectiveContentColor,
+            containerAlpha = glossBase.alpha,
+            minTextContrast = look.textFloor,
+        )
+    } else {
+        null
+    }
     val resolvedSurfaceColors = resolveThemedSurfaceColorsForBackdrop(
         enabled = enabled,
         surfaceColor = surfacePolicy.surfaceColor,
-        contentColor = frostedSurfaceSpec?.contentColor ?: effectiveContentColor,
+        contentColor = frostedSurfaceSpec?.contentColor ?: glossedSurfaceSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
         highContrast = highContrast,
         resolvedTreatmentContainer = resolvedTreatmentContainer,
@@ -950,46 +967,48 @@ fun ThemedSurface(
             propagateMinConstraints = true,
         ) {
             FrostedSurfaceContentTheme(frostedSpec = frostedSurfaceSpec, colorScheme = cs) {
-                val containerBackgroundColor = if (containerContrastColor != null) style.containerColor else null
-                val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
-                    containerColor = resolvedTreatmentContainer,
-                    parentBackdropColor = effectiveParentHostBackdrop,
-                    fallbackSurface = cs.surface,
-                )
-                when {
-                    becomesFrostedHost -> {
-                        CompositionLocalProvider(
-                            LocalFrostedBackdropHost provides true,
-                            LocalContentColor provides resolvedSurfaceColors.contentColor,
-                            LocalThemedContainerContrastColor provides containerContrastColor,
-                            LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                            LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                            LocalTonalContainerTier provides childTonalTier,
-                        ) {
-                            content()
+                GlossedSurfaceContentTheme(glossedSpec = glossedSurfaceSpec, colorScheme = cs) {
+                    val containerBackgroundColor = if (containerContrastColor != null) style.containerColor else null
+                    val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
+                        containerColor = resolvedTreatmentContainer,
+                        parentBackdropColor = effectiveParentHostBackdrop,
+                        fallbackSurface = cs.surface,
+                    )
+                    when {
+                        becomesFrostedHost -> {
+                            CompositionLocalProvider(
+                                LocalFrostedBackdropHost provides true,
+                                LocalContentColor provides resolvedSurfaceColors.contentColor,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
                         }
-                    }
 
-                    becomesAeroGlossHost -> {
-                        CompositionLocalProvider(
-                            LocalAeroGlossHost provides true,
-                            LocalThemedContainerContrastColor provides containerContrastColor,
-                            LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                            LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                            LocalTonalContainerTier provides childTonalTier,
-                        ) {
-                            content()
+                        becomesAeroGlossHost -> {
+                            CompositionLocalProvider(
+                                LocalAeroGlossHost provides true,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
                         }
-                    }
 
-                    else -> {
-                        CompositionLocalProvider(
-                            LocalThemedContainerContrastColor provides containerContrastColor,
-                            LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                            LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                            LocalTonalContainerTier provides childTonalTier,
-                        ) {
-                            content()
+                        else -> {
+                            CompositionLocalProvider(
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
                         }
                     }
                 }
@@ -1424,7 +1443,23 @@ fun ThemedCard(
     } else {
         null
     }
-    val effectiveCardContent = frostedCardSpec?.contentColor ?: resolvedContent
+    val glossedCardSpec = if (
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        resolvedContainer != Color.Transparent
+    ) {
+        val glossBase = resolveFrutigerAeroGlossBase(resolvedContainer, glassEnabled)
+        resolveGlossedSurfaceTreatment(
+            resolvedContainer = glossBase,
+            colorScheme = cs,
+            specularHighlight = ColorContrast.specularHighlightFor(cs, lp),
+            rawContentColor = resolvedContent,
+            containerAlpha = glossBase.alpha,
+            minTextContrast = look.textFloor,
+        )
+    } else {
+        null
+    }
+    val effectiveCardContent = frostedCardSpec?.contentColor ?: glossedCardSpec?.contentColor ?: resolvedContent
     val clickInteractionSource = if (onClick != null) {
         remember { MutableInteractionSource() }
     } else {
@@ -1536,48 +1571,50 @@ fun ThemedCard(
 
     val body: @Composable () -> Unit = {
         FrostedSurfaceContentTheme(frostedSpec = frostedCardSpec, colorScheme = cs) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(cardTreatmentModifier)
-                    .then(decorationModifier)
-                    .padding(start = effectiveAccentWidth)
-                    .padding(resolvedContentPadding),
-            ) {
-                when {
-                    becomesFrostedHost -> {
-                        CompositionLocalProvider(
-                            LocalFrostedBackdropHost provides true,
-                            LocalContentColor provides effectiveCardContent,
-                            LocalThemedContainerContrastColor provides containerContrastColor,
-                            LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                            LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                            LocalTonalContainerTier provides childTonalTier,
-                        ) {
-                            content()
+            GlossedSurfaceContentTheme(glossedSpec = glossedCardSpec, colorScheme = cs) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(cardTreatmentModifier)
+                        .then(decorationModifier)
+                        .padding(start = effectiveAccentWidth)
+                        .padding(resolvedContentPadding),
+                ) {
+                    when {
+                        becomesFrostedHost -> {
+                            CompositionLocalProvider(
+                                LocalFrostedBackdropHost provides true,
+                                LocalContentColor provides effectiveCardContent,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
                         }
-                    }
 
-                    becomesAeroGlossHost -> {
-                        CompositionLocalProvider(
-                            LocalAeroGlossHost provides true,
-                            LocalThemedContainerContrastColor provides containerContrastColor,
-                            LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                            LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                            LocalTonalContainerTier provides childTonalTier,
-                        ) {
-                            content()
+                        becomesAeroGlossHost -> {
+                            CompositionLocalProvider(
+                                LocalAeroGlossHost provides true,
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
                         }
-                    }
 
-                    else -> {
-                        CompositionLocalProvider(
-                            LocalThemedContainerContrastColor provides containerContrastColor,
-                            LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                            LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                            LocalTonalContainerTier provides childTonalTier,
-                        ) {
-                            content()
+                        else -> {
+                            CompositionLocalProvider(
+                                LocalThemedContainerContrastColor provides containerContrastColor,
+                                LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                LocalTonalContainerTier provides childTonalTier,
+                            ) {
+                                content()
+                            }
                         }
                     }
                 }
@@ -1772,10 +1809,27 @@ fun ThemedClickableSurface(
     } else {
         null
     }
+    val glossedClickableSpec = if (
+        applySurfaceTreatment &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        resolvedTreatmentContainer != Color.Transparent
+    ) {
+        val glossBase = resolveFrutigerAeroGlossBase(resolvedTreatmentContainer, glassEnabled)
+        resolveGlossedSurfaceTreatment(
+            resolvedContainer = glossBase,
+            colorScheme = cs,
+            specularHighlight = ColorContrast.specularHighlightFor(cs, lp),
+            rawContentColor = effectiveContentColor,
+            containerAlpha = glossBase.alpha,
+            minTextContrast = look.textFloor,
+        )
+    } else {
+        null
+    }
     val resolvedSurfaceColors = resolveThemedSurfaceColorsForBackdrop(
         enabled = enabled,
         surfaceColor = surfacePolicy.surfaceColor,
-        contentColor = frostedClickableSpec?.contentColor ?: effectiveContentColor,
+        contentColor = frostedClickableSpec?.contentColor ?: glossedClickableSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
         highContrast = highContrast,
         resolvedTreatmentContainer = resolvedTreatmentContainer,
@@ -1865,48 +1919,50 @@ fun ThemedClickableSurface(
                     propagateMinConstraints = true,
                 ) {
                     FrostedSurfaceContentTheme(frostedSpec = frostedClickableSpec, colorScheme = cs) {
-                        val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
-                            containerColor = resolvedTreatmentContainer,
-                            parentBackdropColor = parentHostBackdrop,
-                            fallbackSurface = cs.surface,
-                        )
-                        when {
-                            becomesFrostedHost -> {
-                                CompositionLocalProvider(
-                                    LocalFrostedBackdropHost provides true,
-                                    LocalContentColor provides resolvedSurfaceColors.contentColor,
-                                    LocalFocusRingShape provides look.tileShape,
-                                    LocalThemedContainerContrastColor provides containerContrastColor,
-                                    LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                                    LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                                    LocalTonalContainerTier provides childTonalTier,
-                                ) {
-                                    content()
+                        GlossedSurfaceContentTheme(glossedSpec = glossedClickableSpec, colorScheme = cs) {
+                            val effectiveHostBackdrop = resolveEffectiveHostBackdropColor(
+                                containerColor = resolvedTreatmentContainer,
+                                parentBackdropColor = parentHostBackdrop,
+                                fallbackSurface = cs.surface,
+                            )
+                            when {
+                                becomesFrostedHost -> {
+                                    CompositionLocalProvider(
+                                        LocalFrostedBackdropHost provides true,
+                                        LocalContentColor provides resolvedSurfaceColors.contentColor,
+                                        LocalFocusRingShape provides look.tileShape,
+                                        LocalThemedContainerContrastColor provides containerContrastColor,
+                                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                        LocalTonalContainerTier provides childTonalTier,
+                                    ) {
+                                        content()
+                                    }
                                 }
-                            }
 
-                            becomesAeroGlossHost -> {
-                                CompositionLocalProvider(
-                                    LocalAeroGlossHost provides true,
-                                    LocalFocusRingShape provides look.tileShape,
-                                    LocalThemedContainerContrastColor provides containerContrastColor,
-                                    LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                                    LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                                    LocalTonalContainerTier provides childTonalTier,
-                                ) {
-                                    content()
+                                becomesAeroGlossHost -> {
+                                    CompositionLocalProvider(
+                                        LocalAeroGlossHost provides true,
+                                        LocalFocusRingShape provides look.tileShape,
+                                        LocalThemedContainerContrastColor provides containerContrastColor,
+                                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                        LocalTonalContainerTier provides childTonalTier,
+                                    ) {
+                                        content()
+                                    }
                                 }
-                            }
 
-                            else -> {
-                                CompositionLocalProvider(
-                                    LocalFocusRingShape provides look.tileShape,
-                                    LocalThemedContainerContrastColor provides containerContrastColor,
-                                    LocalThemedContainerBackgroundColor provides containerBackgroundColor,
-                                    LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
-                                    LocalTonalContainerTier provides childTonalTier,
-                                ) {
-                                    content()
+                                else -> {
+                                    CompositionLocalProvider(
+                                        LocalFocusRingShape provides look.tileShape,
+                                        LocalThemedContainerContrastColor provides containerContrastColor,
+                                        LocalThemedContainerBackgroundColor provides containerBackgroundColor,
+                                        LocalThemedSurfaceBackdropColor provides effectiveHostBackdrop,
+                                        LocalTonalContainerTier provides childTonalTier,
+                                    ) {
+                                        content()
+                                    }
                                 }
                             }
                         }
