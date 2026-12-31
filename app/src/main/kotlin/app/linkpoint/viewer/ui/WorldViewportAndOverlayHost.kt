@@ -10,11 +10,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -217,10 +220,33 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         )
     }
 
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    val windowContainerWidthPx = LocalWindowInfo.current.containerSize.width
+    val effectiveViewportWidthDp = with(density) {
+        (if (viewportWidthPx > 0) viewportWidthPx else windowContainerWidthPx).toDp()
+    }
+    val dockedTrailingDrawerActive = effectiveViewportWidthDp >= HUD_COMPACT_PHONE_MAX_WIDTH &&
+        shouldShowDockedViewportHost(
+            zenMode = zenMode,
+            hasSelectedPick = selectedPick != null,
+            showSnapshotPreview = showSnapshotPreview,
+            isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+            capturing360 = capturing360,
+            hud2dEditLayoutMode = hud2dEditLayoutMode,
+            activeTool = activeTool,
+            camControlsExpanded = camControlsExpanded,
+        )
+    val overlayHorizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive)
+
     Box(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { dragAndStylusState.viewportOriginInRoot = it.positionInRoot() }
+            .onGloballyPositioned {
+                dragAndStylusState.viewportOriginInRoot = it.positionInRoot()
+                if (it.size.width > 0 && it.size.width != viewportWidthPx) {
+                    viewportWidthPx = it.size.width
+                }
+            }
             .dragAndDropTarget(
                 shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
                 target = worldDropTarget,
@@ -234,7 +260,10 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
             val isolationState = viewportOverlayIsolationState
-            WorldViewportLabelsAndReticle(boxScope = this)
+            WorldViewportLabelsAndReticle(
+                boxScope = this,
+                dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+            )
             if (shouldShowDofTapFocusReticleOverlay(
                     activeTool = activeTool,
                     dofEnabled = cinematicLook.dofEnabled,
@@ -276,6 +305,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     },
                     safeAreaInsets = WindowInsets.safeDrawing,
                     shellOverlayInsets = shellOverlayInsets,
+                    horizontalAnchor = overlayHorizontalAnchor,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -294,6 +324,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     boxSelectEnabled = buildBoxSelectMode,
                     copySelectionEnabled = buildCopySelectionMode,
                     selectedCount = marqueeSelectedCount,
+                    horizontalAnchor = overlayHorizontalAnchor,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

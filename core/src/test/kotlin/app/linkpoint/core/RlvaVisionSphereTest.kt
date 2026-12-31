@@ -110,4 +110,225 @@ class RlvaVisionSphereTest {
         // Inactive sphere remains 0f even in Mouselook.
         assertEquals(0.0f, RlvaVisionSphereState.INACTIVE.computeOverlayAlpha(0.0f, isMouselook = true), 1e-5f)
     }
+
+    @Test
+    fun strictestBoundsRetainedWhenLooserSetSphereAndCamDrawRulesAddedAndRemoved() {
+        val engine = RlvaEngine().apply { enabled = true }
+        val hoodId = UUID.fromString("00000000-0000-0000-0000-000000000011")
+
+        // Strict bounds first, then looser bounds: active sphere must not weaken.
+        val _ = engine.processCommand(
+            hoodId,
+            "Hood",
+            "@setsphere=n,setsphere_distmin:1.0=n,setsphere_distmax:2.0=n,setsphere_valuemin:0.6=n,setsphere_valuemax:0.9=n",
+        )
+        val _ = engine.processCommand(
+            hoodId,
+            "Hood",
+            "@setsphere_distmin:3.0=n,setsphere_distmax:8.0=n,setsphere_valuemin:0.2=n,setsphere_valuemax:0.4=n",
+        )
+        val afterLooserAdd = engine.visionSphereState()
+        assertTrue(afterLooserAdd.active)
+        assertEquals(1.0f, afterLooserAdd.distMinMeters, 1e-5f)
+        assertEquals(2.0f, afterLooserAdd.distMaxMeters, 1e-5f)
+        assertEquals(0.6f, afterLooserAdd.valueMin, 1e-5f)
+        assertEquals(0.9f, afterLooserAdd.valueMax, 1e-5f)
+
+        // Removing the looser rules must keep the exact same strict bounds with no jump.
+        val _ = engine.processCommand(
+            hoodId,
+            "Hood",
+            "@setsphere_distmin:3.0=y,setsphere_distmax:8.0=y,setsphere_valuemin:0.2=y,setsphere_valuemax:0.4=y",
+        )
+        val afterLooserRemove = engine.visionSphereState()
+        assertEquals(1.0f, afterLooserRemove.distMinMeters, 1e-5f)
+        assertEquals(2.0f, afterLooserRemove.distMaxMeters, 1e-5f)
+        assertEquals(0.6f, afterLooserRemove.valueMin, 1e-5f)
+        assertEquals(0.9f, afterLooserRemove.valueMax, 1e-5f)
+
+        // Inline @setsphere:min/max=n with looser values must not overwrite stricter active bounds.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere:4.0/12.0=n")
+        val afterLooserInline = engine.visionSphereState()
+        assertEquals(1.0f, afterLooserInline.distMinMeters, 1e-5f)
+        assertEquals(2.0f, afterLooserInline.distMaxMeters, 1e-5f)
+
+        // Stricter inline @setsphere:min/max=n tightens and is not weakened by a later looser inline command.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere:0.5/1.5=n")
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere:2.5/9.0=n")
+        val afterStricterInline = engine.visionSphereState()
+        assertEquals(0.5f, afterStricterInline.distMinMeters, 1e-5f)
+        assertEquals(1.5f, afterStricterInline.distMaxMeters, 1e-5f)
+
+        val _ = engine.processCommand(hoodId, "Hood", "@clear")
+        assertFalse(engine.visionSphereState().active)
+
+        // Legacy @camdraw* commands also retain strictest bounds when looser rules arrive and clear.
+        val camId = UUID.fromString("00000000-0000-0000-0000-000000000012")
+        val _ = engine.processCommand(
+            camId,
+            "CamBlindfold",
+            "@camdrawmin:1.0=n,camdrawmax:3.0=n,camdrawalphamin:0.5=n,camdrawalphamax:0.8=n",
+        )
+        val _ = engine.processCommand(
+            camId,
+            "CamBlindfold",
+            "@camdrawmin:4.0=n,camdrawmax:9.0=n,camdrawalphamin:0.1=n,camdrawalphamax:0.3=n",
+        )
+        val camAfterLooser = engine.visionSphereState()
+        assertTrue(camAfterLooser.active)
+        assertEquals(1.0f, camAfterLooser.distMinMeters, 1e-5f)
+        assertEquals(3.0f, camAfterLooser.distMaxMeters, 1e-5f)
+        assertEquals(0.5f, camAfterLooser.valueMin, 1e-5f)
+        assertEquals(0.8f, camAfterLooser.valueMax, 1e-5f)
+
+        val _ = engine.processCommand(
+            camId,
+            "CamBlindfold",
+            "@camdrawmin:4.0=y,camdrawmax:9.0=y,camdrawalphamin:0.1=y,camdrawalphamax:0.3=y",
+        )
+        val camAfterRemove = engine.visionSphereState()
+        assertEquals(1.0f, camAfterRemove.distMinMeters, 1e-5f)
+        assertEquals(3.0f, camAfterRemove.distMaxMeters, 1e-5f)
+        assertEquals(0.5f, camAfterRemove.valueMin, 1e-5f)
+        assertEquals(0.8f, camAfterRemove.valueMax, 1e-5f)
+    }
+
+    @Test
+    fun crossObjectModifiersMergeWithoutDefaultClobbering() {
+        val engine = RlvaEngine().apply { enabled = true }
+        val objA = UUID.fromString("00000000-0000-0000-0000-000000000021")
+        val objB = UUID.fromString("00000000-0000-0000-0000-000000000022")
+
+        // Secondary object with only modifiers and no activation key must stay inactive.
+        val _ = engine.processCommand(
+            objB,
+            "TintRelay",
+            "@setsphere_distmin:1.5=n,setsphere_valuemin:0.3=n,setsphere_valuemax:0.7=n,setsphere_tint:1/0/0=n",
+        )
+        assertFalse(engine.visionSphereState().active)
+
+        // Primary object activates @setsphere=n with distmax=3; defaults on objA must not clobber objB's explicit bounds.
+        val _ = engine.processCommand(objA, "PrimaryHood", "@setsphere=n,setsphere_distmax:3.0=n")
+        val merged = engine.visionSphereState()
+        assertTrue(merged.active)
+        assertEquals(1.5f, merged.distMinMeters, 1e-5f)
+        assertEquals(3.0f, merged.distMaxMeters, 1e-5f)
+        assertEquals(0.3f, merged.valueMin, 1e-5f)
+        assertEquals(0.7f, merged.valueMax, 1e-5f)
+        assertEquals(1.0f, merged.tintRed, 1e-5f)
+        assertEquals(0.0f, merged.tintGreen, 1e-5f)
+        assertEquals(0.0f, merged.tintBlue, 1e-5f)
+
+        // Secondary object adding a stricter distmax merges cleanly with objA.
+        val _ = engine.processCommand(objB, "TintRelay", "@setsphere_distmax:2.0=n")
+        assertEquals(2.0f, engine.visionSphereState().distMaxMeters, 1e-5f)
+
+        // Releasing objA's activation deactivates the sphere even while objB still holds modifiers.
+        val _ = engine.processCommand(objA, "PrimaryHood", "@setsphere=y")
+        assertFalse(engine.visionSphereState().active)
+    }
+
+    @Test
+    fun slashWrappedOptionsNormalizeForStoreAndStateAndForceDoesNotLeak() {
+        val engine = RlvaEngine().apply { enabled = true }
+        val activeObj = UUID.fromString("00000000-0000-0000-0000-000000000031")
+        val untrackedObj = UUID.fromString("00000000-0000-0000-0000-000000000032")
+
+        val _ = engine.processCommand(
+            activeObj,
+            "Hood",
+            "@setsphere=n,setsphere_distmax:/2.5/=n,setsphere_valuemin:/0.4/=n,setsphere_tint:/0.2/0.5/0.8/=n",
+        )
+        val state = engine.visionSphereState()
+        assertTrue(state.active)
+        assertEquals(2.5f, state.distMaxMeters, 1e-5f)
+        assertEquals(0.4f, state.valueMin, 1e-5f)
+        assertEquals(0.2f, state.tintRed, 1e-5f)
+        assertEquals(0.5f, state.tintGreen, 1e-5f)
+        assertEquals(0.8f, state.tintBlue, 1e-5f)
+
+        val statusReply = engine.processCommand(activeObj, "Hood", "@getstatus=77")
+            .filterIsInstance<RlvaEffect.ReplyOnChannel>()
+            .single()
+        assertTrue("Expected normalized distmax in status: ${statusReply.message}", statusReply.message.contains("setsphere_distmax:2.5"))
+        assertTrue("Expected normalized valuemin in status: ${statusReply.message}", statusReply.message.contains("setsphere_valuemin:0.4"))
+
+        // Releasing with slash-wrapped option clears the normalized store key and falls back to default.
+        val _ = engine.processCommand(activeObj, "Hood", "@setsphere_distmax:/2.5/=y")
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, engine.visionSphereState().distMaxMeters, 1e-5f)
+
+        // =force on an object with no sphere keys must not leak state or affect the active sphere.
+        val _ = engine.processCommand(untrackedObj, "StrayPrim", "@setsphere_distmax:1.0=force,setsphere_tint:1/1/1=force")
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, engine.visionSphereState().distMaxMeters, 1e-5f)
+        assertEquals(0.2f, engine.visionSphereState().tintRed, 1e-5f)
+
+        // =force on an existing active sphere object still updates its bounds using normalized options.
+        val _ = engine.processCommand(activeObj, "Hood", "@setsphere_distmax:/1.5/=force")
+        assertEquals(1.5f, engine.visionSphereState().distMaxMeters, 1e-5f)
+
+        // Clearing activeObj and later activating @setsphere=n on untrackedObj confirms no leaked =force params exist.
+        val _ = engine.processCommand(activeObj, "Hood", "@clear")
+        assertFalse(engine.visionSphereState().active)
+        val _ = engine.processCommand(untrackedObj, "StrayPrim", "@setsphere=n")
+        val freshUntracked = engine.visionSphereState()
+        assertTrue(freshUntracked.active)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, freshUntracked.distMaxMeters, 1e-5f)
+        assertEquals(0.0f, freshUntracked.tintRed, 1e-5f)
+        assertEquals(0.0f, freshUntracked.tintGreen, 1e-5f)
+        assertEquals(0.0f, freshUntracked.tintBlue, 1e-5f)
+    }
+
+    @Test
+    fun visionSphereCommandsEmitNotifyOnlyWhenStateChanges() {
+        val engine = RlvaEngine(enabled = true)
+        val relayId = UUID.randomUUID()
+        val hoodId = UUID.randomUUID()
+
+        val _ = engine.processCommand(relayId, "Relay", "@notify:7100=add")
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere=n")),
+            engine.processCommand(hoodId, "Hood", "@setsphere=n"),
+        )
+        assertTrue(
+            "Repeated identical @setsphere=n must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere=n").isEmpty(),
+        )
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere:2/8=n")),
+            engine.processCommand(hoodId, "Hood", "@setsphere:2/8=n"),
+        )
+        assertTrue(
+            "Repeated identical @setsphere:2/8=n must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere:2/8=n").isEmpty(),
+        )
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere_distmax:4=n")),
+            engine.processCommand(hoodId, "Hood", "@setsphere_distmax:4=n"),
+        )
+        assertTrue(
+            "Repeated identical @setsphere_distmax:4=n must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere_distmax:4=n").isEmpty(),
+        )
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere_distmax:4=y")),
+            engine.processCommand(hoodId, "Hood", "@setsphere_distmax:4=y"),
+        )
+        assertTrue(
+            "Repeated @setsphere_distmax:4=y on unchanged state must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere_distmax:4=y").isEmpty(),
+        )
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere=y")),
+            engine.processCommand(hoodId, "Hood", "@setsphere=y"),
+        )
+        assertTrue(
+            "Repeated @setsphere=y when already inactive must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere=y").isEmpty(),
+        )
+    }
 }
