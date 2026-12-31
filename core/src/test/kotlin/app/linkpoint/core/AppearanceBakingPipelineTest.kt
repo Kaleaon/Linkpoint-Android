@@ -60,6 +60,7 @@ import java.net.InetAddress
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -7858,8 +7859,18 @@ class AppearanceBakingPipelineTest {
             }
         }
 
-        // Deliberately do NOT reply to AgentCachedTexture to verify forced full rebake never blocks for LEGACY_CACHE_WAIT_MS.
-        BakingFakeSim(onCachedTexture = { _, _, _ -> }).use { sim ->
+        val observeForcedRebake = AtomicBoolean(false)
+        val forcedRebakeRegisteredCacheWait = AtomicBoolean(false)
+        var sessionRef: ViewerSession? = null
+
+        // Deliberately do NOT reply to AgentCachedTexture to verify forced full rebake never registers a cache wait.
+        BakingFakeSim(
+            onCachedTexture = { _, serial, _ ->
+                if (observeForcedRebake.get() && sessionRef?.cachedTextureWaits?.containsKey(serial) == true) {
+                    forcedRebakeRegisteredCacheWait.set(true)
+                }
+            },
+        ).use { sim ->
             val scope = liveIoTestScope()
             val session = ViewerSession(
                 http,
@@ -7867,6 +7878,7 @@ class AppearanceBakingPipelineTest {
                 appearanceBakeDebounceMs = 10L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
+            sessionRef = session
             try {
                 session.connect(loginResult(sim, rootId, cofId))
                 awaitInitialWearablesSynced(sim, session)
@@ -7893,8 +7905,11 @@ class AppearanceBakingPipelineTest {
                         true,
                     ),
                 )
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial wearables AgentSetAppearance") {
+                    sim.appearancePackets.isNotEmpty()
+                }
                 val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "initial wearables bake finished") {
-                    !it.isActive && sim.appearancePackets.isNotEmpty()
+                    !it.isActive
                 }
                 session.clearAppearanceSyncStatus()
                 sharedTextureFetches.set(0)
@@ -7902,12 +7917,14 @@ class AppearanceBakingPipelineTest {
                 val cachedQueriesBefore = sim.cachedTextureQueries.size
                 val appearancePacketsBefore = sim.appearancePackets.size
 
-                val startNs = System.nanoTime()
+                observeForcedRebake.set(true)
                 session.rebakeAvatarTextures()
                 val result = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "forced full rebake succeeded") {
                     it is AppearanceSyncState.Succeeded || it is AppearanceSyncState.Failed
                 }
-                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "forced full rebake AgentSetAppearance") {
+                    sim.appearancePackets.size > appearancePacketsBefore
+                }
 
                 assertTrue("Expected AppearanceSyncState.Succeeded, got $result", result is AppearanceSyncState.Succeeded)
                 assertEquals(
@@ -7920,9 +7937,9 @@ class AppearanceBakingPipelineTest {
                     appearancePacketsBefore + 1,
                     sim.appearancePackets.size,
                 )
-                assertTrue(
-                    "Forced full rebake must not block for LEGACY_CACHE_WAIT_MS ($LEGACY_CACHE_WAIT_MS ms), took ${elapsedMs}ms",
-                    elapsedMs < LEGACY_CACHE_WAIT_MS,
+                assertFalse(
+                    "Forced full rebake must not register a cachedTextureWaits entry or block for LEGACY_CACHE_WAIT_MS",
+                    forcedRebakeRegisteredCacheWait.get(),
                 )
                 assertEquals(
                     "Shared skin texture across HEAD/UPPER/LOWER must be fetched once",
