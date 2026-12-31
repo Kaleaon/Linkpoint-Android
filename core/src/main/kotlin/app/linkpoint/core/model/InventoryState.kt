@@ -365,7 +365,9 @@ data class InventoryState(
 
     fun resolveStarterOutfitsRootId(): UUID? = resolveStarterOutfitsRootIdHelper()
 
-    fun collectStarterOutfitEntries(): Pair<UUID?, List<StarterOutfitEntry>> = collectStarterOutfitEntriesHelper()
+    fun collectStarterOutfitEntries(
+        requireLoadedLeaves: Boolean = false,
+    ): Pair<UUID?, List<StarterOutfitEntry>> = collectStarterOutfitEntriesHelper(requireLoadedLeaves)
 
     fun resolveCharacterTestStarterFolder(gender: CharacterTestGender): InventoryFolder? = resolveCharacterTestStarterFolderHelper(gender)
 

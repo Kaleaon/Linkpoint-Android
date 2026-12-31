@@ -1,3 +1,0 @@
-quick_prefs_drawer|overlay_catalog_foldable_book_600dp|horizontal_overflow|node#1 (child='quick_routines_section', ancestor='world_quick_prefs_drawer')
-quick_prefs_drawer|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='tool_panel_chrome_header'
-quick_prefs_drawer|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|node#1 (child='quick_routines_section', ancestor='world_quick_prefs_drawer')

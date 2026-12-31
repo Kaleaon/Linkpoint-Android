@@ -14,16 +14,17 @@ import androidx.compose.ui.unit.sp
  * inline status banners (`LinkpointInlineStatusBanner`), and notification cards
  * (`resolveNotificationCardSurfaceStyle`).
  *
- * Pure JVM-testable (no Android framework calls). In [ChromeProfile.BRUTALIST], enforces:
- * - Opaque 1dp (`look.controlBorderWidth`, `alpha == 1.0f`) card borders meeting WCAG 2.2 AA
+ * Pure JVM-testable (no Android framework calls). When [ResolvedLook.usesWireframeChromePolicy]
+ * is active ([ChromeProfile.BRUTALIST] and [ChromeProfile.TERMINAL_CRT]), enforces:
+ * - Opaque (`look.controlBorderWidth`, `alpha == 1.0f`) card borders meeting WCAG 2.2 AA
  *   contrast (`>= 3.0:1`, `>= 4.5:1` in high-contrast mode).
- * - Opaque flat icon-box surface fill with an opaque 1dp border ([iconBoxBorder]) and
+ * - Opaque flat icon-box surface fill with an opaque framed border ([iconBoxBorder]) and
  *   WCAG AA contrasting [iconTint] (`>= 4.5:1`, `>= 7.0:1` in high-contrast mode).
  * - Uppercase monospace header typography (`look.monoFontFamily`, `look.headerLetterSpacing`)
- *   matching `ThemedToolChrome.kt` Brutalist header conventions.
+ *   matching wireframe header conventions.
  *
  * Metro ([CardStyle.FLAT]) applies lowercase [FontWeight.Light] header typography with
- * `look.headerLetterSpacing`. Other non-Brutalist layout packs preserve their existing subtle
+ * `look.headerLetterSpacing`. Other non-wireframe layout packs preserve their existing subtle
  * icon-box fills, border policies, and unmodified title typography.
  */
 @Immutable
@@ -54,16 +55,17 @@ fun resolveFeedbackCardChrome(
     requireCardBorder: Boolean = true,
     baseTitleStyle: TextStyle = TextStyle.Default,
 ): FeedbackCardChrome {
-    if (look.chromeProfile == ChromeProfile.BRUTALIST) {
+    if (look.usesWireframeChromePolicy) {
+        val inactiveBorderColor = look.wireframeInactiveBorderColor(colorScheme).copy(alpha = 1f)
         val opaqueAccent = if (accentColor == Color.Transparent || accentColor == Color.Unspecified) {
-            colorScheme.outlineVariant.copy(alpha = 1f)
+            inactiveBorderColor
         } else {
             accentColor.copy(alpha = 1f)
         }
         val rawBorderColor = if (isActive) {
             opaqueAccent
         } else {
-            colorScheme.outlineVariant.copy(alpha = 1f)
+            inactiveBorderColor
         }
         val border = look.borderStroke(
             color = rawBorderColor,

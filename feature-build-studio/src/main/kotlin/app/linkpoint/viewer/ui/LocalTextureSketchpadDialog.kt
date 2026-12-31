@@ -1072,7 +1072,7 @@ fun LocalTextureSketchpadDialog(
                     val checkTint = ColorContrast.ensureMinContrast(
                         fg = contentCs.onPrimary,
                         bg = swatchColor,
-                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                        minRatio = LocalLinkpointLook.current.textFloor,
                     )
                     val swatchShape = LocalLinkpointLook.current.badgeShape
                     Box(

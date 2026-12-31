@@ -29,7 +29,6 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -198,8 +198,13 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("more_item_notices_badge", useUnmergedTree = true)
             .assertIsDisplayed()
-            .onChild()
-            .assertTextEquals("3")
+        assertEquals(
+            app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 3, 3),
+            composeRule.onNodeWithTag("more_item_notices")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
 
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_groups"))
         val _ = composeRule.onNodeWithTag("more_item_groups")
@@ -208,8 +213,13 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("more_item_groups_badge", useUnmergedTree = true)
             .assertIsDisplayed()
-            .onChild()
-            .assertTextEquals("4")
+        assertEquals(
+            app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 4, 4),
+            composeRule.onNodeWithTag("more_item_groups")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
 
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_transactions"))
         val _ = composeRule.onNodeWithTag("more_item_transactions")
@@ -226,8 +236,12 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("more_item_offline_outbox_badge", useUnmergedTree = true)
             .assertIsDisplayed()
-            .onChild()
-            .assertTextEquals("1")
+        assertNull(
+            composeRule.onNodeWithTag("more_item_offline_outbox")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
 
         // All section toggle headers meet >= 48.dp touch target floor.
         listOf(
@@ -533,18 +547,27 @@ class MetroMoreLiveTilesComposeRobolectricTest {
                 .assertTextContains("Cyberpunk Jacket", substring = true)
             val _ = composeRule.onNodeWithTag("more_item_outfits_badge", useUnmergedTree = true)
                 .assertIsDisplayed()
-                .onChild()
-                .assertTextEquals("2")
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.outfits_folder_outfit_count, 2, 2),
+                composeRule.onNodeWithTag("more_item_outfits")
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(SemanticsProperties.StateDescription),
+            )
 
-            // Live BLOCKED telemetry: muted count subtitle + badge.
+            // Live BLOCKED telemetry: muted count subtitle + badge (subtitle already speaks count).
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_blocked"))
             val _ = composeRule.onNodeWithTag("more_item_blocked")
                 .assertIsDisplayed()
                 .assertTextContains("2", substring = true)
             val _ = composeRule.onNodeWithTag("more_item_blocked_badge", useUnmergedTree = true)
                 .assertIsDisplayed()
-                .onChild()
-                .assertTextEquals("2")
+            assertNull(
+                composeRule.onNodeWithTag("more_item_blocked")
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(SemanticsProperties.StateDescription),
+            )
 
             // Live CACHE telemetry: formatted enforced global byte usage (grids + shared external storage).
             val _ = composeRule
@@ -560,10 +583,12 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             // Live INVENTORY tile model & empty fallback.
             assertEquals(4, populatedInventoryModel.badgeCount)
             assertEquals("more_item_inventory_badge", populatedInventoryModel.badgeTag)
+            assertNull(populatedInventoryModel.badgeContentDescription)
             assertTrue(populatedInventoryModel.subtitle.contains("4"))
             assertEquals(app.getString(R.string.more_inventory_subtitle), emptyInventoryModel.subtitle)
             assertEquals(0, emptyInventoryModel.badgeCount)
             assertNull(emptyInventoryModel.badgeTag)
+            assertNull(emptyInventoryModel.badgeContentDescription)
 
             // Clear live data and verify graceful static subtitle fallback & hidden badges.
             setSessionFlow(host.session, "_inventory", InventoryState())
@@ -1050,18 +1075,19 @@ class MetroMoreLiveTilesComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun metroMoreHubStepsDownToSingleColumnUnderComfortableDensityAt360dp() {
+    fun metroMoreHubKeepsTwoColumnsUnderComfortableDensityAt360dpAndStepsDownOnExtremePadding() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setPrivacyShieldManualEnabled(false)
         val comfortableTokens = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)
+        var activeTokens by mutableStateOf(comfortableTokens)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
-                val updatedLook = LocalLinkpointLook.current.copy(densityTokens = comfortableTokens)
+                val updatedLook = LocalLinkpointLook.current.copy(densityTokens = activeTokens)
                 CompositionLocalProvider(
                     LocalLinkpointLook provides updatedLook,
-                    LocalLinkpointDensity provides comfortableTokens,
+                    LocalLinkpointDensity provides activeTokens,
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         MoreScreen(host = host)
@@ -1083,15 +1109,312 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             .getUnclippedBoundsInRoot()
 
         assertTrue(
-            "Expected 1-column step-down under COMFORTABLE density at 360dp: " +
-                "places top (${placesBounds.top.value}) >= outfits bottom (${outfitsBounds.bottom.value})",
-            placesBounds.top.value >= outfitsBounds.bottom.value - 1f,
+            "Expected 2-column row under COMFORTABLE density at 360dp: " +
+                "places top (${placesBounds.top.value}) should match outfits top (${outfitsBounds.top.value})",
+            abs(placesBounds.top.value - outfitsBounds.top.value) <= 2f,
         )
         assertTrue(
-            "Expected aligned left edges under COMFORTABLE density step-down " +
-                "(${outfitsBounds.left.value} vs ${placesBounds.left.value})",
-            abs(outfitsBounds.left.value - placesBounds.left.value) <= 2f,
+            "Expected places (${placesBounds.left.value}) to the right of outfits (${outfitsBounds.right.value}) " +
+                "in 2-column COMFORTABLE layout at 360dp",
+            placesBounds.left.value >= outfitsBounds.right.value - 1f,
         )
+
+        // Extreme padding tokens still step down to 1 column when remaining text width falls below 80dp.
+        composeRule.runOnUiThread {
+            activeTokens = comfortableTokens.copy(cardPadding = 40.dp)
+        }
+        composeRule.waitForIdle()
+
+        val stackedOutfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val stackedPlacesBounds = composeRule.onNodeWithTag("more_item_places")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected 1-column step-down under extreme padding at 360dp: " +
+                "places top (${stackedPlacesBounds.top.value}) >= outfits bottom (${stackedOutfitsBounds.bottom.value})",
+            stackedPlacesBounds.top.value >= stackedOutfitsBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "Expected aligned left edges under extreme padding step-down " +
+                "(${stackedOutfitsBounds.left.value} vs ${stackedPlacesBounds.left.value})",
+            abs(stackedOutfitsBounds.left.value - stackedPlacesBounds.left.value) <= 2f,
+        )
+    }
+
+    @Test
+    fun metroMoreLiveTilesExposeSemanticBadgeStateDescriptionsWithoutBareNumericMerging() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousInventory = host.session.inventory.value
+        val previousMuteList = host.session.muteList.value
+        val previousNotifications = host.session.notifications.value
+        val previousUnreadNoticeCount = host.session.unreadNoticeCount.value
+        val previousOutbox = host.pendingOutboxItems.value
+
+        try {
+            host.setPrivacyShieldManualEnabled(false)
+            host.prefs.gridKey = Grid.AGNI.key
+            host.prefs.rememberedName = "Alice Resident"
+            val scope = host.activeAccountKey()
+            val outboxItem =
+                (host.offlineOutboxStore.enqueueNotecardDraft(scope, "Sync Note", "", "Pending body") as OfflineOutboxResult.Ok).value
+            host.pendingOutboxItems.value = listOf(outboxItem)
+
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val outfitOneId = UUID.randomUUID()
+            val outfitTwoId = UUID.randomUUID()
+            val objectsFolderId = UUID.randomUUID()
+
+            val inventoryWithSavedOutfits = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                    cofId to InventoryFolder(id = cofId, parentId = rootId, name = "Current Outfit", typeDefault = 46, version = 1),
+                    myOutfitsId to InventoryFolder(id = myOutfitsId, parentId = rootId, name = "My Outfits", typeDefault = 48, version = 1),
+                    outfitOneId to InventoryFolder(id = outfitOneId, parentId = myOutfitsId, name = "Cyberpunk Jacket", typeDefault = 47, version = 1),
+                    outfitTwoId to InventoryFolder(id = outfitTwoId, parentId = myOutfitsId, name = "Evening Suit", typeDefault = 47, version = 1),
+                    objectsFolderId to InventoryFolder(id = objectsFolderId, parentId = rootId, name = "Objects", typeDefault = 6, version = 1),
+                ),
+                items = mapOf(
+                    cofId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = cofId,
+                            name = "Cyberpunk Jacket",
+                            assetType = 25,
+                            invType = 8,
+                            description = "",
+                            assetId = outfitOneId,
+                        ),
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = cofId,
+                            name = "Leather Boots",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = null,
+                        ),
+                    ),
+                    objectsFolderId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = objectsFolderId,
+                            name = "Camera HUD",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = null,
+                        ),
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = objectsFolderId,
+                            name = "Hoverboard",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = null,
+                        ),
+                    ),
+                ),
+                loaded = setOf(cofId, myOutfitsId, objectsFolderId),
+            )
+            val inventoryWithWornItemsOnly = InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                    cofId to InventoryFolder(id = cofId, parentId = rootId, name = "Current Outfit", typeDefault = 46, version = 1),
+                ),
+                items = mapOf(
+                    cofId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = cofId,
+                            name = "Leather Boots",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = null,
+                        ),
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = cofId,
+                            name = "Trench Coat",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = null,
+                        ),
+                    ),
+                ),
+                loaded = setOf(cofId),
+            )
+
+            setSessionFlow(host.session, "_inventory", inventoryWithSavedOutfits)
+            setSessionFlow(
+                host.session,
+                "_muteList",
+                listOf(
+                    MuteEntry(type = MuteType.AGENT, id = UUID.randomUUID(), name = "Spammer One"),
+                    MuteEntry(type = MuteType.OBJECT, id = UUID.randomUUID(), name = "Noisy Greeter"),
+                ),
+            )
+            setSessionFlow(host.session, "_unreadNoticeCount", 120)
+            setSessionFlow(
+                host.session,
+                "_notifications",
+                (1..3).map { idx ->
+                    NotificationRecord(
+                        id = "sem-n-$idx",
+                        category = NotificationCategory.ALERTS,
+                        kind = NotificationKind.SIMULATOR_ALERT,
+                        title = "Alert $idx",
+                        body = "Body $idx",
+                        timestampMs = 1_700_000_000_000L + idx,
+                        status = NotificationStatus.UNREAD,
+                    )
+                },
+            )
+
+            // Hide INVENTORY and CHAT from visible nav destinations so MoreScreen.INVENTORY and
+            // hidden primary NavDestination.CHAT render in Metro sections.
+            val visibleWithoutInventoryOrChat = listOf(NavDestination.WORLD, NavDestination.FRIENDS, NavDestination.MORE)
+            var destinationBadges by mutableStateOf(mapOf(NavDestination.CHAT to 7))
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(
+                            host = host,
+                            visibleNavDestinations = visibleWithoutInventoryOrChat,
+                            destinationBadges = destinationBadges,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            fun tileMergedText(tag: String): List<String> = composeRule.onNodeWithTag(tag)
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Text)
+                ?.map { it.text }
+                .orEmpty()
+
+            fun tileStateDescription(tag: String): String? = composeRule.onNodeWithTag(tag)
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription)
+
+            // Outfits with saved outfits announces localized outfit count via stateDescription and excludes bare "2".
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_outfits"))
+            val _ = composeRule.onNodeWithTag("more_item_outfits_badge", useUnmergedTree = true).assertIsDisplayed()
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.outfits_folder_outfit_count, 2, 2),
+                tileStateDescription("more_item_outfits"),
+            )
+            assertFalse(
+                "Expected Outfits merged text not to include bare badge count '2'",
+                "2" in tileMergedText("more_item_outfits"),
+            )
+
+            // Inventory subtitle already speaks item count -> no stateDescription and no bare "4".
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_inventory"))
+            val _ = composeRule.onNodeWithTag("more_item_inventory_badge", useUnmergedTree = true).assertIsDisplayed()
+            assertNull(tileStateDescription("more_item_inventory"))
+            assertFalse(
+                "Expected Inventory merged text not to include bare badge count '4'",
+                "4" in tileMergedText("more_item_inventory"),
+            )
+
+            // Groups (> 99 badge) displays visual badge while announcing full 120 count via stateDescription.
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_groups"))
+            val _ = composeRule.onNodeWithTag("more_item_groups_badge", useUnmergedTree = true).assertIsDisplayed()
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 120, 120),
+                tileStateDescription("more_item_groups"),
+            )
+            assertFalse(
+                "Expected Groups merged text not to include bare '99+' badge text",
+                "99+" in tileMergedText("more_item_groups"),
+            )
+
+            // Notices announces localized unread count via stateDescription and excludes bare "3".
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_notices"))
+            val _ = composeRule.onNodeWithTag("more_item_notices_badge", useUnmergedTree = true).assertIsDisplayed()
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 3, 3),
+                tileStateDescription("more_item_notices"),
+            )
+            assertFalse(
+                "Expected Notices merged text not to include bare badge count '3'",
+                "3" in tileMergedText("more_item_notices"),
+            )
+
+            // Blocked subtitle already speaks muted count -> no stateDescription and no bare "2".
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_blocked"))
+            val _ = composeRule.onNodeWithTag("more_item_blocked_badge", useUnmergedTree = true).assertIsDisplayed()
+            assertNull(tileStateDescription("more_item_blocked"))
+            assertFalse(
+                "Expected Blocked merged text not to include bare badge count '2'",
+                "2" in tileMergedText("more_item_blocked"),
+            )
+
+            // Offline Outbox subtitle already speaks pending count -> no stateDescription and no bare "1".
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_offline_outbox"))
+            val _ = composeRule.onNodeWithTag("more_item_offline_outbox_badge", useUnmergedTree = true).assertIsDisplayed()
+            assertNull(tileStateDescription("more_item_offline_outbox"))
+            assertFalse(
+                "Expected Offline Outbox merged text not to include bare badge count '1'",
+                "1" in tileMergedText("more_item_offline_outbox"),
+            )
+
+            // Hidden primary destination (CHAT) announces localized unread count via stateDescription and excludes bare "7".
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_nav_chat"))
+            val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertIsDisplayed()
+            assertEquals(
+                app.resources.getQuantityString(R.plurals.shell_badge_unread_cd, 7, 7),
+                tileStateDescription("more_item_nav_chat"),
+            )
+            assertFalse(
+                "Expected hidden primary Chat merged text not to include bare badge count '7'",
+                "7" in tileMergedText("more_item_nav_chat"),
+            )
+
+            // Outfits with 0 saved outfits and worn items repeats wornItemCount in subtitle -> omit stateDescription.
+            // Notices with 0 unread and hidden primary CHAT with 0 unread -> omit stateDescription.
+            setSessionFlow(host.session, "_inventory", inventoryWithWornItemsOnly)
+            setSessionFlow(host.session, "_notifications", emptyList<NotificationRecord>())
+            composeRule.runOnUiThread { destinationBadges = emptyMap() }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_outfits"))
+            val _ = composeRule.onNodeWithTag("more_item_outfits_badge", useUnmergedTree = true).assertIsDisplayed()
+            assertNull(tileStateDescription("more_item_outfits"))
+            assertFalse(
+                "Expected Outfits worn-only merged text not to include bare badge count '2'",
+                "2" in tileMergedText("more_item_outfits"),
+            )
+
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_nav_chat"))
+            composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertDoesNotExist()
+            assertNull(tileStateDescription("more_item_nav_chat"))
+
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_notices"))
+            composeRule.onNodeWithTag("more_item_notices_badge", useUnmergedTree = true).assertDoesNotExist()
+            assertNull(tileStateDescription("more_item_notices"))
+        } finally {
+            setSessionFlow(host.session, "_inventory", previousInventory)
+            setSessionFlow(host.session, "_muteList", previousMuteList)
+            setSessionFlow(host.session, "_notifications", previousNotifications)
+            setSessionFlow(host.session, "_unreadNoticeCount", previousUnreadNoticeCount)
+            host.pendingOutboxItems.value = previousOutbox
+        }
     }
 
     private fun captureNodeBitmap(

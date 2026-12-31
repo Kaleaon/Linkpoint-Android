@@ -31,8 +31,14 @@ internal fun InventoryState.resolveStarterOutfitsRootIdHelper(): UUID? {
 /**
  * Collects read-only starter avatar outfit folders under `Library/Clothing/Initial Outfits`,
  * deriving each entry's [StarterAvatarCategory] from nested Library category subfolders.
+ *
+ * When [requireLoadedLeaves] is `true`, non-outfit folders (`typeDefault != 47`) with zero
+ * cached subfolders that are not yet in [InventoryState.loaded] are skipped so unloaded category
+ * folders are not misclassified as leaf outfits.
  */
-internal fun InventoryState.collectStarterOutfitEntriesHelper(): Pair<UUID?, List<StarterOutfitEntry>> {
+internal fun InventoryState.collectStarterOutfitEntriesHelper(
+    requireLoadedLeaves: Boolean = false,
+): Pair<UUID?, List<StarterOutfitEntry>> {
     val starterRootId = resolveStarterOutfitsRootId() ?: return null to emptyList()
     if (!isLibraryFolder(starterRootId)) return null to emptyList()
     val entries = ArrayList<StarterOutfitEntry>()
@@ -48,6 +54,7 @@ internal fun InventoryState.collectStarterOutfitEntriesHelper(): Pair<UUID?, Lis
                 val nextCategoryName = inheritedCategoryName ?: child.name.trim().takeIf { it.isNotEmpty() }
                 walk(child.id, nextCategoryName, depth + 1)
             } else {
+                if (requireLoadedLeaves && child.typeDefault != 47 && child.id !in loaded) continue
                 val category = classifyStarterAvatarCategory(inheritedCategoryName, child.name)
                 val label = when (category) {
                     StarterAvatarCategory.MESH -> "Mesh"
@@ -78,7 +85,7 @@ internal fun InventoryState.collectStarterOutfitEntriesHelper(): Pair<UUID?, Lis
  * starter folders for OpenSim grids, returning `null` if no suitable starter folder exists.
  */
 internal fun InventoryState.resolveCharacterTestStarterFolderHelper(gender: CharacterTestGender): InventoryFolder? {
-    val (_, entries) = collectStarterOutfitEntries()
+    val (_, entries) = collectStarterOutfitEntries(requireLoadedLeaves = true)
     if (entries.isEmpty()) return null
     val exactName = when (gender) {
         CharacterTestGender.MALE -> "Male Shape & Outfit"
