@@ -37,10 +37,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -813,28 +815,37 @@ private fun PersonaCard(
                 }
             }
 
-            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            val metadataItems = buildList {
                 persona.outfitFolderId?.let {
                     val outfitName = persona.outfitFolderName ?: it.toString().take(8)
-                    PersonaMetadataChip(
-                        text = stringResource(R.string.roleplay_persona_chip_outfit, outfitName),
-                        highlighted = false,
-                    )
+                    add(stringResource(R.string.roleplay_persona_chip_outfit, outfitName) to false)
                 }
                 persona.aoSetId?.let {
                     val aoName = persona.aoSetName ?: it
-                    PersonaMetadataChip(
-                        text = stringResource(R.string.roleplay_persona_chip_ao, aoName),
-                        highlighted = false,
-                    )
+                    add(stringResource(R.string.roleplay_persona_chip_ao, aoName) to false)
                 }
                 val titlerSummary = if (persona.titlerChannel != null && !persona.titlerCommand.isNullOrBlank()) {
                     stringResource(R.string.roleplay_persona_chip_titler_range, persona.titlerChannel!!, rangeLabel)
                 } else {
                     rangeLabel
                 }
-                PersonaMetadataChip(text = titlerSummary, highlighted = isActive)
-                PersonaMetadataChip(text = persona.oocBracketStyle.displayLabel, highlighted = false)
+                add(titlerSummary to isActive)
+                add(persona.oocBracketStyle.displayLabel to false)
+            }
+            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                metadataItems.forEachIndexed { index, (label, highlighted) ->
+                    if (!look.chipsEnabled && index > 0) {
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.outlineVariant,
+                            modifier = Modifier.clearAndSetSemantics {
+                                testTag = "persona_metadata_separator_${persona.id}_${index - 1}"
+                            },
+                        )
+                    }
+                    PersonaMetadataChip(text = label, highlighted = highlighted)
+                }
             }
 
             Row(
@@ -926,18 +937,19 @@ private fun PersonaEditorForm(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
 
-    var displayName by remember(initial?.id) { mutableStateOf(initial?.displayName.orEmpty()) }
-    var selectedOutfitId by remember(initial?.id) { mutableStateOf(initial?.outfitFolderId) }
-    var selectedOutfitName by remember(initial?.id) { mutableStateOf(initial?.outfitFolderName) }
-    var selectedAoId by remember(initial?.id) { mutableStateOf(initial?.aoSetId) }
-    var selectedAoName by remember(initial?.id) { mutableStateOf(initial?.aoSetName) }
-    var titlerChannelText by remember(initial?.id) { mutableStateOf(initial?.titlerChannel?.toString().orEmpty()) }
-    var titlerCommand by remember(initial?.id) { mutableStateOf(initial?.titlerCommand.orEmpty()) }
-    var chatRange by remember(initial?.id) { mutableStateOf(initial?.defaultChatRange ?: PersonaChatRange.SAY) }
-    var oocStyle by remember(initial?.id) { mutableStateOf(initial?.oocBracketStyle ?: OocBracketStyle.DOUBLE_PAREN) }
-    var nameError by remember(initial?.id) { mutableStateOf<String?>(null) }
-    var titlerChannelError by remember(initial?.id) { mutableStateOf<String?>(null) }
-    var validationError by remember(initial?.id) { mutableStateOf<String?>(null) }
+    val initialPersonaId = initial?.id
+    var displayName by remember(initialPersonaId) { mutableStateOf(initial?.displayName.orEmpty()) }
+    var selectedOutfitId by remember(initialPersonaId) { mutableStateOf(initial?.outfitFolderId) }
+    var selectedOutfitName by remember(initialPersonaId) { mutableStateOf(initial?.outfitFolderName) }
+    var selectedAoId by remember(initialPersonaId) { mutableStateOf(initial?.aoSetId) }
+    var selectedAoName by remember(initialPersonaId) { mutableStateOf(initial?.aoSetName) }
+    var titlerChannelText by remember(initialPersonaId) { mutableStateOf(initial?.titlerChannel?.toString().orEmpty()) }
+    var titlerCommand by remember(initialPersonaId) { mutableStateOf(initial?.titlerCommand.orEmpty()) }
+    var chatRange by remember(initialPersonaId) { mutableStateOf(initial?.defaultChatRange ?: PersonaChatRange.SAY) }
+    var oocStyle by remember(initialPersonaId) { mutableStateOf(initial?.oocBracketStyle ?: OocBracketStyle.DOUBLE_PAREN) }
+    var nameError by remember(initialPersonaId) { mutableStateOf<String?>(null) }
+    var titlerChannelError by remember(initialPersonaId) { mutableStateOf<String?>(null) }
+    var validationError by remember(initialPersonaId) { mutableStateOf<String?>(null) }
     var showOutfitPicker by remember { mutableStateOf(false) }
     var showAoPicker by remember { mutableStateOf(false) }
     val isUltraCompact = rememberIsUltraCompactWidth()

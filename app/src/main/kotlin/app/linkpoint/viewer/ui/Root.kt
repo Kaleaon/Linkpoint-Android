@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
@@ -302,7 +303,7 @@ fun LinkpointApp(
                                 pending = mcpPending.first(),
                                 queueCount = mcpPending.size,
                                 onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
-                                onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
+                                onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.GLOBAL_APP_OVERLAY) },
                                 onExtend = { id -> host.extendMcpApproval(id) },
                                 modifier = Modifier.widthIn(max = 460.dp),
                             )
@@ -405,6 +406,7 @@ internal fun ConnectingScreen(
         ),
         right = SoftKeyAction(
             label = cancelSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = { host.cancelLogin() },
         ),
     )
@@ -947,8 +949,16 @@ internal fun Main(
         )
     }
 
+    var dismissedTopOverlayRestartId by rememberSaveable { mutableStateOf<String?>(null) }
+
     val handleShellPreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         val persistentRadarMapVisible = isPersistentRadarMapPaneVisible(destination, activePostRailSplitState)
+        val currentPrivacyShield = host.privacyShieldState.value
+        val hasActiveTopOverlay = !isInPictureInPictureMode && hasActiveTopOverlayItem(
+            host = host,
+            privacyShield = currentPrivacyShield,
+            dismissedRestartId = dismissedTopOverlayRestartId,
+        )
         dispatchRootPreviewKeyEvent(
             key = keyEvent.key,
             type = keyEvent.type,
@@ -963,9 +973,18 @@ internal fun Main(
             isDesktopFloatersMode = isDesktopFloatersMode(),
             isDesktopModeEnabled = isDesktopMenuBarActive(),
             repeatCount = keyEvent.nativeKeyEvent.repeatCount,
+            hasActiveTopOverlay = hasActiveTopOverlay,
             performUiAudio = currentPerformUiAudio,
             onCyclePersistentPane = { cyclePersistentSidePane(destination, false) },
             onDispatchDesktopMenuAction = dispatchDesktopMenuAction,
+            onDismissTopOverlay = {
+                dismissTopmostOverlayItem(
+                    host = host,
+                    privacyShield = currentPrivacyShield,
+                    dismissedRestartId = dismissedTopOverlayRestartId,
+                    onDismissRestartId = { dismissedTopOverlayRestartId = it },
+                )
+            },
         )
     }
 
@@ -1158,6 +1177,8 @@ internal fun Main(
                     zenMode = zenMode,
                     shellTopOverlayInsetDp = shellTopOverlayInsetDp,
                     shellTopLeadingClearance = shellTopLeadingClearance,
+                    dismissedRestartId = dismissedTopOverlayRestartId,
+                    onDismissRestartId = { dismissedTopOverlayRestartId = it },
                 )
             }
         }

@@ -23,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -565,6 +566,327 @@ class TeleportEventQueueRecoveryTest {
             } finally {
                 s.logout()
                 sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun teleportToNewEventQueueUrlResetsPriorEventQueueTelemetry(): Unit = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Destination", 2000, 2001).use { target ->
+                val sc = scope()
+                val originEqPolls = AtomicInteger(0)
+                val originMetricsReady = CompletableDeferred<Unit>()
+                val proceedToTeleport = CompletableDeferred<Unit>()
+                val targetEqStarted = CompletableDeferred<Unit>()
+                val http = FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/origin/seed") -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/origin/eq")).toByteArray(),
+                        )
+
+                        url.endsWith("/origin/eq") -> when (originEqPolls.incrementAndGet()) {
+                            1 -> HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        "id" to 1,
+                                        "events" to listOf(mapOf("message" to "NoopEvent", "body" to emptyMap<String, Any>())),
+                                    ),
+                                ).toByteArray(),
+                            )
+
+                            2 -> HttpResponse(499, ByteArray(0))
+
+                            3 -> HttpResponse(500, ByteArray(0))
+
+                            4 -> {
+                                val _ = originMetricsReady.complete(Unit)
+                                proceedToTeleport.await()
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "id" to 2,
+                                            "events" to listOf(
+                                                mapOf(
+                                                    "message" to "TeleportFinish",
+                                                    "body" to mapOf(
+                                                        "Info" to listOf(
+                                                            mapOf(
+                                                                "SimIP" to loopback,
+                                                                "SimPort" to target.socket.localPort,
+                                                                "SeedCapability" to "https://caps.test/target/seed",
+                                                            ),
+                                                        ),
+                                                    ),
+                                                ),
+                                            ),
+                                        ),
+                                    ).toByteArray(),
+                                )
+                            }
+
+                            else -> awaitCancellation()
+                        }
+
+                        url.endsWith("/target/seed") -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/target/eq")).toByteArray(),
+                        )
+
+                        url.endsWith("/target/eq") -> {
+                            val _ = targetEqStarted.complete(Unit)
+                            awaitCancellation()
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+                val s = ViewerSession(
+                    http = http,
+                    scope = sc,
+                    eventQueueBaseBackoffMs = 1L,
+                    eventQueueMinHeldPollMs = 0L,
+                    teleportTimeoutMs = 5_000L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, "https://caps.test/origin/seed"))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+                    withTimeout(5_000) { originMetricsReady.await() }
+
+                    assertTrue("Expected origin poll count > 0", s.eventQueueTelemetry.pollCountForTest() > 0L)
+                    assertTrue("Expected origin idle timeout count > 0", s.eventQueueTelemetry.idleTimeoutCountForTest() > 0L)
+                    assertTrue("Expected origin error poll count > 0", s.eventQueueTelemetry.errorPollCountForTest() > 0L)
+                    assertNotNull("Expected origin EventQueue latency", s.eventQueueLatencyMs)
+
+                    val _ = proceedToTeleport.complete(Unit)
+                    val _ = s.region.awaitStateValue(what = "Destination region") { it?.takeIf { r -> r.name == "Destination" } }
+                    val _ = s.capabilities.awaitStateValue(what = "target EventQueueGet") {
+                        it["EventQueueGet"]?.takeIf { eq -> eq == "https://caps.test/target/eq" }
+                    }
+                    withTimeout(5_000) { targetEqStarted.await() }
+
+                    assertEquals(0L, s.eventQueueTelemetry.pollCountForTest())
+                    assertEquals(0L, s.eventQueueTelemetry.totalMsForTest())
+                    assertEquals(-1L, s.eventQueueTelemetry.lastMsForTest())
+                    assertEquals(-1L, s.eventQueueTelemetry.maxMsForTest())
+                    assertEquals(0L, s.eventQueueTelemetry.idleTimeoutCountForTest())
+                    assertEquals(0L, s.eventQueueTelemetry.errorPollCountForTest())
+                    assertNull(s.eventQueueLatencyMs)
+
+                    val telemetry = s.networkTelemetrySnapshot()
+                    assertEquals(0L, telemetry?.eventQueuePollCount ?: 0L)
+                    assertNull(telemetry?.eventQueueLastPollMs)
+                    assertNull(telemetry?.eventQueueAvgPollMs)
+                    assertNull(telemetry?.eventQueueMaxPollMs)
+                    assertEquals(0L, telemetry?.eventQueueIdleTimeouts ?: 0L)
+                    assertEquals(0L, telemetry?.eventQueueErrorPollCount ?: 0L)
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun rebindAgainstSameEventQueueUrlPreservesEventQueueTelemetry(): Unit = runBlocking {
+        FakeSim("Clove", 1000, 1001).use { clove ->
+            val sc = scope()
+            val eqPolls = AtomicInteger(0)
+            val stalledPollStarted = CompletableDeferred<Unit>()
+            val restartedPollStarted = CompletableDeferred<Unit>()
+            val http = FakeHttp { url, _ ->
+                when {
+                    url.endsWith("/clove/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/clove/eq")).toByteArray(),
+                    )
+
+                    url.endsWith("/clove/eq") -> when (eqPolls.incrementAndGet()) {
+                        1 -> HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "id" to 1,
+                                    "events" to listOf(mapOf("message" to "NoopEvent", "body" to emptyMap<String, Any>())),
+                                ),
+                            ).toByteArray(),
+                        )
+
+                        2 -> HttpResponse(499, ByteArray(0))
+
+                        3 -> HttpResponse(500, ByteArray(0))
+
+                        4 -> {
+                            val _ = stalledPollStarted.complete(Unit)
+                            awaitCancellation()
+                        }
+
+                        else -> {
+                            val _ = restartedPollStarted.complete(Unit)
+                            awaitCancellation()
+                        }
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val s = ViewerSession(
+                http = http,
+                scope = sc,
+                eventQueueBaseBackoffMs = 1L,
+                eventQueueMinHeldPollMs = 0L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                s.connect(login(clove, "https://caps.test/clove/seed"))
+                val _ = s.region.awaitStateValue(what = "Clove region") { it?.takeIf { r -> r.name == "Clove" } }
+                withTimeout(5_000) { stalledPollStarted.await() }
+
+                val pollCountBefore = s.eventQueueTelemetry.pollCountForTest()
+                val idleTimeoutsBefore = s.eventQueueTelemetry.idleTimeoutCountForTest()
+                val errorPollsBefore = s.eventQueueTelemetry.errorPollCountForTest()
+                val latencyBefore = s.eventQueueLatencyMs
+                assertEquals(1L, pollCountBefore)
+                assertEquals(1L, idleTimeoutsBefore)
+                assertEquals(1L, errorPollsBefore)
+                assertNotNull(latencyBefore)
+
+                assertTrue(s.rebindActiveTransport())
+                withTimeout(5_000) { restartedPollStarted.await() }
+
+                assertEquals(pollCountBefore, s.eventQueueTelemetry.pollCountForTest())
+                assertEquals(idleTimeoutsBefore, s.eventQueueTelemetry.idleTimeoutCountForTest())
+                assertEquals(errorPollsBefore, s.eventQueueTelemetry.errorPollCountForTest())
+                assertEquals(latencyBefore, s.eventQueueLatencyMs)
+
+                val telemetry = s.networkTelemetrySnapshot()
+                assertNotNull(telemetry)
+                assertEquals(pollCountBefore, telemetry!!.eventQueuePollCount)
+                assertEquals(idleTimeoutsBefore, telemetry.eventQueueIdleTimeouts)
+                assertEquals(errorPollsBefore, telemetry.eventQueueErrorPollCount)
+                assertEquals(latencyBefore, telemetry.eventQueueLastPollMs)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun enteringRegionWithoutEventQueueGetClearsStaleEventQueueTelemetry(): Unit = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("NoEventQueue", 2000, 2001).use { noEqTarget ->
+                val sc = scope()
+                val originEqPolls = AtomicInteger(0)
+                val originMetricsReady = CompletableDeferred<Unit>()
+                val proceedToTeleport = CompletableDeferred<Unit>()
+                val noEqSeedFetched = CompletableDeferred<Unit>()
+                val http = FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/origin/seed") -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("EventQueueGet" to "https://caps.test/origin/eq")).toByteArray(),
+                        )
+
+                        url.endsWith("/origin/eq") -> when (originEqPolls.incrementAndGet()) {
+                            1 -> HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        "id" to 1,
+                                        "events" to listOf(mapOf("message" to "NoopEvent", "body" to emptyMap<String, Any>())),
+                                    ),
+                                ).toByteArray(),
+                            )
+
+                            2 -> HttpResponse(499, ByteArray(0))
+
+                            3 -> HttpResponse(500, ByteArray(0))
+
+                            4 -> {
+                                val _ = originMetricsReady.complete(Unit)
+                                proceedToTeleport.await()
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "id" to 2,
+                                            "events" to listOf(
+                                                mapOf(
+                                                    "message" to "TeleportFinish",
+                                                    "body" to mapOf(
+                                                        "Info" to listOf(
+                                                            mapOf(
+                                                                "SimIP" to loopback,
+                                                                "SimPort" to noEqTarget.socket.localPort,
+                                                                "SeedCapability" to "https://caps.test/noeq/seed",
+                                                            ),
+                                                        ),
+                                                    ),
+                                                ),
+                                            ),
+                                        ),
+                                    ).toByteArray(),
+                                )
+                            }
+
+                            else -> awaitCancellation()
+                        }
+
+                        url.endsWith("/noeq/seed") -> {
+                            val _ = noEqSeedFetched.complete(Unit)
+                            HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+                val s = ViewerSession(
+                    http = http,
+                    scope = sc,
+                    eventQueueBaseBackoffMs = 1L,
+                    eventQueueMinHeldPollMs = 0L,
+                    teleportTimeoutMs = 5_000L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, "https://caps.test/origin/seed"))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+                    withTimeout(5_000) { originMetricsReady.await() }
+
+                    assertTrue("Expected origin poll count > 0", s.eventQueueTelemetry.pollCountForTest() > 0L)
+                    assertTrue("Expected origin idle timeout count > 0", s.eventQueueTelemetry.idleTimeoutCountForTest() > 0L)
+                    assertTrue("Expected origin error poll count > 0", s.eventQueueTelemetry.errorPollCountForTest() > 0L)
+
+                    val _ = proceedToTeleport.complete(Unit)
+                    val _ = s.region.awaitStateValue(what = "NoEventQueue region") { it?.takeIf { r -> r.name == "NoEventQueue" } }
+                    withTimeout(5_000) { noEqSeedFetched.await() }
+                    val _ = s.capabilitiesSettled.awaitState(timeoutMs = 5_000, what = "capabilities settled") { it }
+
+                    assertEquals(0L, s.eventQueueTelemetry.pollCountForTest())
+                    assertEquals(0L, s.eventQueueTelemetry.totalMsForTest())
+                    assertEquals(-1L, s.eventQueueTelemetry.lastMsForTest())
+                    assertEquals(-1L, s.eventQueueTelemetry.maxMsForTest())
+                    assertEquals(0L, s.eventQueueTelemetry.idleTimeoutCountForTest())
+                    assertEquals(0L, s.eventQueueTelemetry.errorPollCountForTest())
+                    assertNull(s.eventQueueLatencyMs)
+
+                    val telemetry = s.networkTelemetrySnapshot()
+                    assertEquals(0L, telemetry?.eventQueuePollCount ?: 0L)
+                    assertNull(telemetry?.eventQueueLastPollMs)
+                    assertNull(telemetry?.eventQueueAvgPollMs)
+                    assertNull(telemetry?.eventQueueMaxPollMs)
+                    assertEquals(0L, telemetry?.eventQueueIdleTimeouts ?: 0L)
+                    assertEquals(0L, telemetry?.eventQueueErrorPollCount ?: 0L)
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
             }
         }
     }
