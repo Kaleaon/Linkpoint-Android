@@ -1024,6 +1024,20 @@ private fun Messages.parseIncomingPrimaryOrNull(id: Int, r: WireReader): Incomin
         Incoming.ParcelObjectOwnersReply(owners)
     }
 
+    Msg.ForceObjectSelect -> {
+        val resetList = if (r.remaining >= 1) r.bool() else true
+        val n = if (r.remaining >= 1) r.u8() else 0
+        val ids = ArrayList<Long>(n)
+        repeat(n) {
+            if (r.remaining < 4) return@repeat
+            val localId = r.u32()
+            if (localId > 0L) {
+                ids += localId
+            }
+        }
+        Incoming.ForceObjectSelect(resetList = resetList, objectLocalIds = ids)
+    }
+
     Msg.ParcelDwellReply -> {
         r.uuid() // AgentID
         val localId = r.s32()

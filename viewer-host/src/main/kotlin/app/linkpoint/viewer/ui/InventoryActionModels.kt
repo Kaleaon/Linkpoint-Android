@@ -35,6 +35,18 @@ enum class InventoryShareBlockedReason(
     RLVA_RESTRICTED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_RLVA)),
 }
 
+/** Typed, `@StringRes`-backed reasons why an inventory item cannot be attached to a group notice. */
+enum class GroupNoticeAttachmentBlockedReason(
+    @param:StringRes val messageResId: Int,
+) {
+    RLVA_RESTRICTED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_RLVA)),
+    LIBRARY_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LIBRARY_ITEM)),
+    CURRENT_OUTFIT_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_CURRENT_OUTFIT_ITEM)),
+    TRASH_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_TRASH_ITEM)),
+    LINK_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LINK_ITEM)),
+    MISSING_COPY_OR_TRANSFER(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_COPY_TRANSFER_REQUIRED)),
+}
+
 /** Typed user-facing outfit action feedback that can be tested on JVM or resolved via Android [Context]. */
 sealed interface OutfitActionFeedback {
     data class Text(val message: String) : OutfitActionFeedback

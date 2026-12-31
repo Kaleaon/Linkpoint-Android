@@ -88,6 +88,8 @@ fun BuildStudioSheet(
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
     includePanelChrome: Boolean = true,
+    selectedReferenceLocalId: Long? = null,
+    onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
     val state = rememberBuildStudioSheetState(
         host = host,
@@ -165,6 +167,8 @@ fun BuildStudioSheet(
                 onStartFaceDropper = onStartFaceDropper,
                 selectionModes = selectionModes,
                 onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+                selectedReferenceLocalId = selectedReferenceLocalId,
+                onSelectReferenceLocalId = onSelectReferenceLocalId,
             )
         }
 
@@ -426,6 +430,8 @@ private fun BuildStudioActiveTabContent(
     onStartFaceDropper: (() -> Unit)?,
     selectionModes: BuildStudioSelectionModes,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
+    selectedReferenceLocalId: Long? = null,
+    onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
     val host = state.host
     val session = host.session
@@ -482,6 +488,8 @@ private fun BuildStudioActiveTabContent(
                     host = host,
                     rlvaAllowsEdit = state.rlvaAllowsEdit,
                     onBufferedMetadataDirtyChange = { state.hasBufferedObjectMetadataEdits = it },
+                    selectedReferenceLocalId = selectedReferenceLocalId,
+                    onSelectReferenceLocalId = onSelectReferenceLocalId,
                 )
             }
         }

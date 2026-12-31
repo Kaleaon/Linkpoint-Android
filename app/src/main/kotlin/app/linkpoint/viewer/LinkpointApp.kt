@@ -258,10 +258,15 @@ open class LinkpointApp : Application() {
         val prefs = if (::appPrefs.isInitialized) appPrefs else Prefs(this, deviceTierDefaults)
         val syncedTag = AppLocaleController.syncFromPlatform(this, prefs)
         hostOrNull?.syncAppLanguageTagFromPlatform(syncedTag)
-        val refreshContext = if (!newConfig.locales.isEmpty && newConfig.locales != resources.configuration.locales) {
+        val baseRefreshContext = if (!newConfig.locales.isEmpty && newConfig.locales != resources.configuration.locales) {
             createConfigurationContext(newConfig)
         } else {
             this
+        }
+        val refreshContext = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            AppLocaleController.createTargetLocaleContext(baseRefreshContext, syncedTag)
+        } else {
+            baseRefreshContext
         }
         val currentTag = LocalizedContextProvider.activeLocaleTag(refreshContext)
         val pendingRefresh = AppLocaleController.consumePendingConfigRefresh()
