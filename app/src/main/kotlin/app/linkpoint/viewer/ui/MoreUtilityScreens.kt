@@ -267,11 +267,20 @@ internal fun MoreProfileCard(
                 )
             }
 
+            PreviewCardChrome.CRT_TERMINAL -> {
+                Modifier.moreHubCornerFrame(
+                    look = look,
+                    role = MoreHubCornerFrameRole.PROFILE,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
+                    fallbackBackground = cs.background,
+                )
+            }
+
             PreviewCardChrome.PSP_XMB_FROSTED,
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.BRUTALIST_FRAME,
             PreviewCardChrome.LCARS_CAP,
-            PreviewCardChrome.CRT_TERMINAL,
             PreviewCardChrome.METRO_FLAT,
             -> Modifier
 

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -8,7 +9,10 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 
 data class MoreHubChromeConfig(
@@ -118,3 +122,87 @@ fun resolveMoreHubTileArtDecoSurfaceBackground(
 ): Color = tileSurfaceColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
     ?: sectionSurfaceColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
     ?: fallbackBackground
+
+/**
+ * Semantic hierarchy for More Hub corner-frame ornaments so outer containers (`PROFILE`, `SECTION`)
+ * use standard Pip-Boy bracket proportions while nested `TILE` surfaces use compact arms and a
+ * lighter stroke to keep nested framing clean and legible.
+ */
+enum class MoreHubCornerFrameRole(
+    val armLength: Dp,
+    val strokeWidth: Dp,
+) {
+    PROFILE(armLength = 10.dp, strokeWidth = 2.dp),
+    SECTION(armLength = 10.dp, strokeWidth = 2.dp),
+    TILE(armLength = 6.dp, strokeWidth = 1.5.dp),
+}
+
+data class MoreHubCornerFrameSpec(
+    val cornerFrame: SurfaceCornerFrame,
+    val accentColor: Color,
+    val armLength: Dp,
+    val strokeWidth: Dp,
+)
+
+/**
+ * Resolves the corner-frame ornament spec for a More Hub surface from
+ * [ResolvedLook.toolPanelChrome] so `MoreProfileCard`, `MoreSection`, and `MoreHubTile` share
+ * one source of truth for Pip-Boy CRT corner brackets and WCAG 2.1 non-text contrast.
+ */
+fun resolveMoreHubCornerFrameSpec(
+    look: ResolvedLook,
+    role: MoreHubCornerFrameRole,
+    accentColor: Color,
+    surfaceBackground: Color,
+    fallbackBackground: Color,
+): MoreHubCornerFrameSpec? {
+    val cornerFrame = look.toolPanelChrome.surfaceCornerFrame
+    if (cornerFrame != SurfaceCornerFrame.PIP_BOY_BRACKETS) return null
+    val opaqueSurface = surfaceBackground.takeIf { it != Color.Unspecified && it.alpha > 0f }
+        ?: fallbackBackground.takeIf { it != Color.Unspecified && it.alpha > 0f }
+        ?: surfaceBackground
+    val resolvedAccent = resolvePipBoyTacticalAccentColor(
+        accentColor = accentColor,
+        surfaceBackground = opaqueSurface.copy(alpha = 1f),
+        highContrast = look.highContrast,
+    )
+    return MoreHubCornerFrameSpec(
+        cornerFrame = cornerFrame,
+        accentColor = resolvedAccent,
+        armLength = role.armLength,
+        strokeWidth = role.strokeWidth,
+    )
+}
+
+/**
+ * Applies the shared More Hub corner-frame ornament when [ResolvedLook.toolPanelChrome] requests
+ * [SurfaceCornerFrame.PIP_BOY_BRACKETS], without altering layout bounds.
+ */
+fun Modifier.moreHubCornerFrame(
+    look: ResolvedLook,
+    role: MoreHubCornerFrameRole,
+    accentColor: Color,
+    surfaceBackground: Color,
+    fallbackBackground: Color,
+): Modifier {
+    val spec = resolveMoreHubCornerFrameSpec(
+        look = look,
+        role = role,
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+        fallbackBackground = fallbackBackground,
+    ) ?: return this
+    return when (spec.cornerFrame) {
+        SurfaceCornerFrame.PIP_BOY_BRACKETS -> pipBoyCornerBrackets(
+            color = spec.accentColor,
+            armLength = spec.armLength,
+            strokeWidth = spec.strokeWidth,
+        )
+
+        SurfaceCornerFrame.NONE,
+        SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+        SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
+        SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
+        -> this
+    }
+}

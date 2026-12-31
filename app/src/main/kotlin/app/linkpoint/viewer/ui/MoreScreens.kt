@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
@@ -841,6 +842,16 @@ fun MoreScreen(
                                                     cornerRadius = layout.cornerMedium,
                                                     raised = true,
                                                     drawRim = false,
+                                                )
+                                            }
+
+                                            look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.PIP_BOY_BRACKETS -> {
+                                                Modifier.moreHubCornerFrame(
+                                                    look = look,
+                                                    role = MoreHubCornerFrameRole.SECTION,
+                                                    accentColor = cs.primary,
+                                                    surfaceBackground = sectionSurfaceColor,
+                                                    fallbackBackground = cs.background,
                                                 )
                                             }
 
