@@ -530,7 +530,7 @@ class McpServerAndPolicyTest {
         policy.applyPermissionProfile(app.linkpoint.core.mcp.McpPermissionProfile.FULL_APP_TEST)
 
         assertEquals(McpToolPermission.ALLOW, policy.permissionFor("navigate_app"))
-        assertEquals(McpToolPermission.ALLOW, policy.permissionFor("manage_session"))
+        assertEquals(McpToolPermission.ASK, policy.permissionFor("manage_session"))
         assertEquals(McpToolPermission.ALLOW, policy.permissionFor("run_app_test_suite"))
         // World Building confirmation floor must remain clamped to ASK even in full test mode
         assertEquals(McpToolPermission.ASK, policy.permissionFor("rez_prim"))
@@ -539,16 +539,25 @@ class McpServerAndPolicyTest {
         // Verify password arguments are redacted in audit summaries
         runBlocking {
             val bridge = FakeBridge()
-            policy.authorizeAndExecuteTool(
-                clientName = "QA",
-                toolName = "manage_session",
-                arguments =
-                kotlinx.serialization.json.buildJsonObject {
-                    put("action", kotlinx.serialization.json.JsonPrimitive("login_credentials"))
-                    put("password", kotlinx.serialization.json.JsonPrimitive("SuperSecretPassword123"))
-                },
-                bridge = bridge,
-            )
+            val execution = async {
+                policy.authorizeAndExecuteTool(
+                    clientName = "QA",
+                    toolName = "manage_session",
+                    arguments =
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("action", kotlinx.serialization.json.JsonPrimitive("login_credentials"))
+                        put("password", kotlinx.serialization.json.JsonPrimitive("SuperSecretPassword123"))
+                    },
+                    bridge = bridge,
+                )
+            }
+            val pending = withTimeout(5_000L) {
+                policy.pendingApprovals.first { list -> list.any { it.toolName == "manage_session" } }
+                    .first { it.toolName == "manage_session" }
+            }
+            assertFalse("manage_session must not allow session-wide approval", pending.canApproveForSession)
+            assertTrue(policy.resolveApproval(pending.id, McpApprovalChoice.APPROVE_ONCE))
+            val _ = execution.await()
             val entry = policy.auditLog.value.first { it.action == "manage_session" }
             assertFalse("Password leaked in audit log!", entry.summary.contains("SuperSecretPassword123"))
             assertTrue(entry.summary.contains("password=[REDACTED]"))

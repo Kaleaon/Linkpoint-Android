@@ -1000,6 +1000,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV-Textur-Zeichenfläche</string>
     <string name="sketchpad_canvas_state">Zoom %1$d %%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom %1$d %%, %2$s, Schwenkmodus</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom %1$d %%, %2$s, Stift unten</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom %1$d %%, %2$s, Stift oben</string>
     <string name="sketchpad_clear_cd">Skizzenblock-Leinwand leeren</string>
     <string name="sketchpad_clear_undo_action">Rückgängig</string>
     <string name="sketchpad_cleared_undo_banner">Leinwand geleert</string>
@@ -1014,6 +1017,8 @@
     <string name="sketchpad_color_teal">Petrol</string>
     <string name="sketchpad_color_violet">Violett</string>
     <string name="sketchpad_color_warm_terracotta">Warmes Terrakotta</string>
+    <string name="sketchpad_mode_draw">Zeichnen</string>
+    <string name="sketchpad_mode_pan">Schwenken</string>
     <string name="sketchpad_opacity_label">Deckkraft</string>
     <string name="sketchpad_promote_action">Hochladen</string>
     <string name="sketchpad_redo_cd">Strich wiederholen</string>
@@ -1021,7 +1026,7 @@
     <string name="sketchpad_reload_retry_action">Erneut versuchen</string>
     <string name="sketchpad_reset_view_cd">Zoom und Ansicht zurücksetzen</string>
     <string name="sketchpad_resolution_status">Leinwand: %1$d×%2$d px (Stufenlimit %3$d px) · L$0 Live-Reload</string>
-    <string name="sketchpad_status_finger_fallback">Tippen zeichnet · 2 Finger schwenken/zoomen · Live-Reloads: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Tippen oder Steuerkreuz zeichnet · 2 Finger oder Schwenkmodus schwenken · Live-Reloads: %1$d</string>
     <string name="sketchpad_status_stylus_active">Eingabestift aktiv (Handballen ignoriert, Finger schwenkt/zoomt) · Live-Reloads: %1$d</string>
     <string name="sketchpad_title">UV-Textur-Skizzenblock</string>
     <string name="sketchpad_tool_brush">Pinsel</string>

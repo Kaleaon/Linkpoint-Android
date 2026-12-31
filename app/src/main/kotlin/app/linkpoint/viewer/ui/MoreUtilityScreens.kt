@@ -228,6 +228,7 @@ internal fun MoreProfileCard(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.profileSurfaceColor,
+                    highContrast = look.highContrast,
                 )
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
