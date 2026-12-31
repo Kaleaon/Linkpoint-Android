@@ -2766,6 +2766,10 @@
     <string name="world_build_studio_flag_physical">Физический</string>
     <string name="world_build_studio_flag_shadows">Тени</string>
     <string name="world_build_studio_flag_temporary">Временный</string>
+    <string name="world_build_studio_flip_h">Отразить H</string>
+    <string name="world_build_studio_flip_h_cd">Отразить текстуру по горизонтали</string>
+    <string name="world_build_studio_flip_v">Отразить V</string>
+    <string name="world_build_studio_flip_v_cd">Отразить текстуру по вертикали</string>
     <string name="world_build_studio_fullbright">Полная яркость</string>
     <string name="world_build_studio_glossiness">Глянец</string>
     <string name="world_build_studio_glow">Свечение</string>
