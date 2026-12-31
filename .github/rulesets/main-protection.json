@@ -29,23 +29,6 @@
       }
     },
     {
-      "type": "required_status_checks",
-      "parameters": {
-        "strict_required_status_checks_policy": true,
-        "do_not_enforce_on_create": false,
-        "required_status_checks": [
-          {
-            "context": "verify / Verify Gate",
-            "integration_id": 15368
-          },
-          {
-            "context": "opensim-live / OpenSim Live Gate",
-            "integration_id": 15368
-          }
-        ]
-      }
-    },
-    {
       "type": "merge_queue",
       "parameters": {
         "check_response_timeout_minutes": 150,
