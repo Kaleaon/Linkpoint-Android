@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
-import android.view.View
-import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,7 +11,7 @@ data class SoftKeyAction(
     val enabled: Boolean = true,
     val legendOnly: Boolean = false,
     val sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
-    val allowDuringTextInput: Boolean = true,
+    val allowDuringTextInput: Boolean = false,
     val onInvoke: () -> Unit = {},
 )
 
@@ -37,6 +35,7 @@ data class SoftKeyEntry(
 class SoftKeyHost(
     private val isInterceptBlocked: () -> Boolean = { false },
     private val isExternalTextInputFocused: () -> Boolean = { false },
+    private val externalTextInputFocusedFlowProvider: () -> StateFlow<Boolean>? = { null },
 ) {
     private val lock = Any()
     private val stack = ArrayDeque<SoftKeyEntry>()
@@ -54,6 +53,10 @@ class SoftKeyHost(
 
     /** Observable state indicating whether one or more Compose text inputs registered with this host hold focus. */
     val isTextInputFocused: StateFlow<Boolean> = _isTextInputFocused.asStateFlow()
+
+    /** Observable external text-input focus flow (e.g. `TextInputFocusController.textInputFocusedState`), when wired. */
+    val externalTextInputFocusedState: StateFlow<Boolean>?
+        get() = externalTextInputFocusedFlowProvider()
 
     /** Increments the active text-input focus reference count while a Compose text input holds focus. */
     fun acquireTextInputFocus() {
@@ -212,7 +215,7 @@ fun isSoftKeyCode(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_SOFT_LEFT
 
 /**
  * Pure guard ensuring soft-key interception never steals events from active IME composition,
- * key-rebind capture in [WorldInputController], or actions that opt out during text-input focus.
+ * key-rebind capture, or actions that opt out during text-input focus.
  */
 fun shouldInterceptSoftKeyEvent(
     keyCode: Int,
@@ -220,38 +223,10 @@ fun shouldInterceptSoftKeyEvent(
     rebindCaptureActive: Boolean,
     isTextEditorFocused: Boolean,
     isImeVisible: Boolean = false,
-    allowDuringTextInput: Boolean = true,
+    allowDuringTextInput: Boolean = false,
 ): Boolean {
     if (!isSoftKeyCode(keyCode)) return false
     if (rebindCaptureActive || isImeVisible) return false
     if ((textInputFocused || isTextEditorFocused) && !allowDuringTextInput) return false
     return true
-}
-
-/**
- * Activity-level soft-key dispatch helper invoked from `MainActivity`'s `Window.Callback`.
- */
-fun dispatchSoftKeyIfEligible(
-    event: KeyEvent,
-    softKeyHost: SoftKeyHost,
-    worldInput: WorldInputController,
-    currentFocus: View?,
-    isImeVisible: Boolean = false,
-): Boolean {
-    val isTextEditorFocused = currentFocus?.onCheckIsTextEditor() == true
-    val eligible = shouldInterceptSoftKeyEvent(
-        keyCode = event.keyCode,
-        textInputFocused = worldInput.textInputFocused,
-        rebindCaptureActive = worldInput.captureListener != null,
-        isTextEditorFocused = isTextEditorFocused,
-        isImeVisible = isImeVisible,
-    )
-    if (!eligible) return false
-    return softKeyHost.dispatchKeyEvent(
-        keyCode = event.keyCode,
-        action = event.action,
-        repeatCount = event.repeatCount,
-        isTextEditorFocused = isTextEditorFocused,
-        isImeVisible = isImeVisible,
-    )
 }

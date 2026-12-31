@@ -106,6 +106,8 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
+import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
+import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
@@ -165,6 +167,20 @@ class GlesWorldRenderer(
     internal val splitSpecularPackCache: SplitSpecularPackCache
         get() = sharedPool.splitSpecularPackCache
     internal val splitSpecularGpuCache = GlesSplitSpecularCache(
+        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
+    internal val splitClearcoatPackCache: SplitClearcoatPackCache
+        get() = sharedPool.splitClearcoatPackCache
+    internal val splitClearcoatGpuCache = GlesSplitClearcoatCache(
+        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
+    internal val splitSheenPackCache: SplitSheenPackCache
+        get() = sharedPool.splitSheenPackCache
+    internal val splitSheenGpuCache = GlesSplitSheenCache(
         maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
         maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
         stagingPool = sharedPool.textureStagingPool,
@@ -733,6 +749,7 @@ class GlesWorldRenderer(
     internal var frameAvatarSkinPhaseNs: Long = 0L
     internal var frameUiPhaseNs: Long = 0L
     internal val frameCounters = GlesFrameCounters()
+    internal val offscreenFrameCounters = GlesFrameCounters()
     internal val lastPostPassTelemetry = GlesPostPassTelemetrySnapshot()
     internal val skipFrameStats = GlesSkipFrameStatsTracker()
     internal val gpuMemoryBreakdown = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
@@ -831,7 +848,7 @@ class GlesWorldRenderer(
     internal val silhouetteUniformScratch = FloatArray(3)
     internal val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     internal val scratchObjectDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(16)
-    internal val scratchAffectedObjectIds = HashSet<Long>()
+    internal val scratchAffectedObjectIds = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
     internal val scratchRevealAvatarIds = ArrayList<Long>()
     internal val pendingTextureIndex = GlesPendingTextureIndex()
     internal val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
@@ -857,6 +874,8 @@ class GlesWorldRenderer(
     internal var lastLegacyMaterialCompletionVersion: Long = -1L
     internal var lastBomMaterialVersion: Long = -1L
     internal var lastSplitSpecularReadyGeneration: Long = -1L
+    internal var lastSplitClearcoatReadyGeneration: Long = -1L
+    internal var lastSplitSheenReadyGeneration: Long = -1L
     internal val renderScaleController = GlesRenderScaleController()
 
     @Volatile internal var renderScaleDirty = true
@@ -894,6 +913,13 @@ class GlesWorldRenderer(
         deviceTier = deviceTier,
     )
 
+    internal fun effectiveTerrainMaxTextureDimension(
+        caps: GlesSoftwareRendererCapabilities = softwareRendererCaps,
+    ): Int = minOf(
+        caps.maxTerrainArrayDimension.coerceAtLeast(1),
+        textureFetcher.maxDimension.coerceAtLeast(1),
+    )
+
     internal fun appliedRenderScalePercent(): Int = (appliedRenderScale * 100f).roundToInt().coerceIn(50, 100)
 
     internal val bgPrepWorker = BackgroundFramePrepWorker(
@@ -916,7 +942,7 @@ class GlesWorldRenderer(
     internal val lightColorIntBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
     internal val colorUniformBuf = FloatArray(4)
     internal val emissiveUniformBuf = FloatArray(3)
-    internal val bucketBoundTextures = IntArray(7) { -1 }
+    internal val bucketBoundTextures = IntArray(11) { -1 }
 
     internal val sharedTexturePooledListener: (UUID, app.linkpoint.viewer.world.shared.SharedTextureEntry) -> Unit = {
             id,
@@ -1364,6 +1390,7 @@ class GlesWorldRenderer(
         targetFps: Int = currentVSyncDecision.targetFps.roundToInt(),
         tex: GlesTextureCache? = textures,
     ) {
+        val memBreakdown = computeGpuMemoryBreakdown()
         stats = buildGles1HzWorldStats(
             currentStats = stats,
             frameCount = frameCount,
@@ -1381,7 +1408,8 @@ class GlesWorldRenderer(
             textureFetcher = textureFetcher,
             previewMipCount = tex?.previewMipCount ?: 0,
             upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
-            texBytesUsed = computeGpuMemoryBreakdown().textureBytes,
+            texBytesUsed = memBreakdown.textureBytes,
+            gpuMemoryBreakdown = memBreakdown,
             gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
             gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
             skipFrameIdleCount = skipFrameStats.idleCount,
@@ -1635,7 +1663,10 @@ class GlesWorldRenderer(
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()
-                envPasses?.updateDeviceTier(tier)
+                envPasses?.updateDeviceTier(
+                    tier = tier,
+                    maxTextureDimension = effectiveTerrainMaxTextureDimension(),
+                )
                 shaders?.updateWarmupPolicy(deviceTier = tier, shadowDetail = shadowDetail)
                 textures?.updateDeviceTier(tier)
                 skyIblManager?.updateDeviceTier(tier)
@@ -1649,6 +1680,7 @@ class GlesWorldRenderer(
                         planarMirrorPass?.releaseTargets()
                         envPasses?.releaseShadowTargets()
                         envPasses?.releaseTerrainPbrArrays()
+                        envPasses?.releaseWaterRippleField()
                         refreshGpuMemoryStatsAfterTrim()
                         refreshStatsAfterTrim()
                     }
@@ -1669,7 +1701,8 @@ class GlesWorldRenderer(
         localProbeCapturePass?.hasAllocatedTargets == true ||
         planarMirrorPass?.hasAllocatedTargets == true ||
         envPasses?.hasAllocatedShadowTargets == true ||
-        envPasses?.hasAllocatedTerrainPbrArrays == true
+        envPasses?.hasAllocatedTerrainPbrArrays == true ||
+        envPasses?.hasAllocatedWaterRippleField == true
 
     internal fun resetLocalProbeBindingState() {
         activeLocalProbeTexId = 0

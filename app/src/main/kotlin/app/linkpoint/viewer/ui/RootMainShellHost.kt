@@ -71,6 +71,7 @@ internal fun RootMainZenShellHost(
         ),
         right = SoftKeyAction(
             label = zenBackSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = onExitZenMode,
         ),
     )
@@ -141,6 +142,7 @@ internal fun RootMainChromeShellHost(
     onSetDesktopTaskbarActive: (Boolean) -> Unit,
     onSetDesktopShellActive: (Boolean) -> Unit,
     onSetShellTopOverlayInsetDp: (Dp) -> Unit,
+    onSetShellTopLeadingClearance: (ShellTopLeadingClearance) -> Unit = {},
     onOpenBalanceDialog: () -> Unit,
     onOpenAppearanceSheet: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
@@ -401,6 +403,12 @@ internal fun RootMainChromeShellHost(
                 content = { activeContent(destination, false, onToggleZenMode) },
             )
         }
+        val homeDestination = remember(navLayout, renderedNavChromeMode) {
+            resolveHomeDestination(
+                navLayout = navLayout,
+                chromeMode = renderedNavChromeMode,
+            )
+        }
         val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
         val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
         val softKeyBackLabel = stringResource(R.string.shell_soft_key_back)
@@ -419,10 +427,11 @@ internal fun RootMainChromeShellHost(
                 label = softKeySelectLabel,
                 legendOnly = true,
             ),
-            right = if (destination != NavDestination.CHAT) {
+            right = if (destination != homeDestination) {
                 SoftKeyAction(
                     label = softKeyBackLabel,
-                    onInvoke = { onSelectDestination(NavDestination.CHAT) },
+                    allowDuringTextInput = true,
+                    onInvoke = { onSelectDestination(homeDestination) },
                 )
             } else {
                 null
@@ -438,6 +447,7 @@ internal fun RootMainChromeShellHost(
             }
         CompositionLocalProvider(
             LocalShellTopOverlayInsetReporter provides onSetShellTopOverlayInsetDp,
+            LocalShellTopLeadingClearanceReporter provides onSetShellTopLeadingClearance,
             LocalShellSubscreenHeaderController provides if (hostMoreHeaderInShell) subscreenHeaderController else null,
             LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
             LocalShellCompactHeightPolicy provides compactPolicy,
@@ -458,6 +468,7 @@ internal fun RootMainTopOverlayHost(
     privacyShield: PrivacyShieldState,
     zenMode: Boolean,
     shellTopOverlayInsetDp: Dp,
+    shellTopLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
 ) {
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
@@ -469,6 +480,7 @@ internal fun RootMainTopOverlayHost(
             host = host,
             privacyShield = privacyShield,
             topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
+            topLeadingClearance = if (!zenMode) shellTopLeadingClearance else ShellTopLeadingClearance.Zero,
             maxHeightDp = if (
                 overlayMetrics.isConstrained &&
                 overlayMetrics.postureKind == DevicePostureKind.TABLETOP

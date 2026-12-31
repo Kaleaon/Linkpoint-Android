@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
+import app.linkpoint.core.mcp.McpAuditActor
+import app.linkpoint.core.mcp.McpRoutineTriggerSource
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NotificationCategory
@@ -1093,13 +1095,22 @@ internal fun ViewerHost.confirmPendingRoutineTriggerImpl() {
         languageTag = appLanguageTag.value,
         forceTarget = false,
     )
+    val localizedTriggerSource = LocalizedQuickRoutines.localizedTriggerSource(
+        context = localizedContext,
+        source = pending.triggerSource,
+    )
+    val routineActor = when (pending.triggerSource) {
+        TriggerSource.Nfc -> McpAuditActor.RoutineTrigger(McpRoutineTriggerSource.NFC)
+        TriggerSource.Uri -> McpAuditActor.RoutineTrigger(McpRoutineTriggerSource.URI)
+        TriggerSource.VoiceAssistant -> McpAuditActor.RoutineTrigger(McpRoutineTriggerSource.VOICE_ASSISTANT)
+        is TriggerSource.Qr -> McpAuditActor.RoutineTrigger(McpRoutineTriggerSource.URI)
+        is TriggerSource.Custom -> McpAuditActor.fromClientName(localizedTriggerSource)
+    }
     val _ = runRoutineFromTrigger(
         routineId = pending.routineId,
-        triggerSource = LocalizedQuickRoutines.localizedTriggerSource(
-            context = localizedContext,
-            source = pending.triggerSource,
-        ),
+        triggerSource = localizedTriggerSource,
         userInitiated = true,
+        actor = routineActor,
     )
 }
 

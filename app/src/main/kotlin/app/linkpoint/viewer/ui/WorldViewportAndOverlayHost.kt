@@ -108,6 +108,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = {
                 haltWorldInputs()
                 onFocusChat()
@@ -132,6 +133,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { chatMiniFeedExpanded = false },
         ),
         enabled = isActive && !isInPip && !zenMode && chatMiniFeedExpanded,
@@ -145,6 +147,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { hudEditLayoutMode = false },
         ),
         enabled = isActive && !isInPip && !zenMode && hudEditLayoutMode,
@@ -158,6 +161,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         ),
         right = SoftKeyAction(
             label = worldSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { exitHud2dEditLayoutMode() },
         ),
         enabled = isActive && !isInPip && !zenMode && hud2dEditLayoutMode,
@@ -297,7 +301,10 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 modifier = hudInsetModifier,
                 keypadActive = keypadActive,
             )
-            WorldRadialAndCaptureOverlays(boxScope = this)
+            WorldRadialAndCaptureOverlays(
+                boxScope = this,
+                shellOverlayInsets = shellOverlayInsets,
+            )
             if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode) {
                 HudPrecisionLoupeOverlay(
                     snapshotBitmap = hudLoupeSnapshotBitmap,
@@ -469,6 +476,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             minimapTopClearance = desktopMinimapClearance.minimapTopClearance,
             minimapBudget = desktopMinimapClearance.minimapBudget,
             extraHorizontalInsetDp = extraHudPadH,
+            minimapEndPadding = densityTokens.listSpacing,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         )
     } else {

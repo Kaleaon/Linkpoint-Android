@@ -970,7 +970,12 @@ class AssetUploadFlowTest {
                 val pkg = MeshUploadEncoder.encodeMultiLodPackage(model)
 
                 // 1. uploadMeshModel without explicit assetResources builds default LLSD XML map
-                val _ = session.uploadMeshModel(name = "DefaultMesh", llMeshBytes = pkg.llMeshBytes)
+                val _ = session.uploadMeshModel(
+                    name = "DefaultMesh",
+                    llMeshBytes = pkg.llMeshBytes,
+                    syncFolder = false,
+                    refreshBalanceAfter = false,
+                )
                 val (ct1, body1) = step2Records[0]
                 assertEquals("application/llsd+xml", ct1)
                 val parsed1 = Llsd.parseXml(body1).asLlsdMap()!!
@@ -985,6 +990,8 @@ class AssetUploadFlowTest {
                     name = "ExplicitMesh",
                     llMeshBytes = pkg.llMeshBytes,
                     assetResources = explicitResources,
+                    syncFolder = false,
+                    refreshBalanceAfter = false,
                 )
                 val (ct2, body2) = step2Records[1]
                 assertEquals("application/llsd+xml", ct2)

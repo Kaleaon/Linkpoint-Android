@@ -1262,7 +1262,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
     <string name="venue_profile_delete_cd">Excluir perfil do local</string>
-    <string name="venue_profile_device_caps_note">Os limites ativos de dados, bateria ou temperatura do dispositivo continuam aplicados como tetos.</string>
+    <string name="venue_profile_device_caps_note">Os limites ativos de nível de hardware, dados, bateria ou temperatura do dispositivo continuam aplicados como tetos.</string>
     <string name="venue_profile_graphics_custom">Personalizado</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m desenho</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -2642,6 +2642,10 @@
     <string name="world_build_studio_flag_physical">Físico</string>
     <string name="world_build_studio_flag_shadows">Sombras</string>
     <string name="world_build_studio_flag_temporary">Temporário</string>
+    <string name="world_build_studio_flip_h">Inverter H</string>
+    <string name="world_build_studio_flip_h_cd">Inverter textura horizontalmente</string>
+    <string name="world_build_studio_flip_v">Inverter V</string>
+    <string name="world_build_studio_flip_v_cd">Inverter textura verticalmente</string>
     <string name="world_build_studio_fullbright">Brilho total</string>
     <string name="world_build_studio_glossiness">Brilho especular</string>
     <string name="world_build_studio_glow">Brilho</string>
@@ -2983,6 +2987,11 @@
     <string name="world_build_studio_remove_from_object_title">Remover do objeto?</string>
     <string name="world_build_studio_repeat_u">Repita U.</string>
     <string name="world_build_studio_repeat_v">Repito, V.</string>
+    <string name="world_build_studio_repeats_per_meter">Repetições por metro</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Todas as faces · dimensões por face</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Aplicar</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Face de %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Digite um valor entre 0,01 e 100</string>
     <string name="world_build_studio_revolutions">Voltas</string>
     <string name="world_build_studio_rgb_channels">V %1$d  Vd %2$d  A %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
@@ -5403,7 +5412,9 @@
     <string name="world_poser_reset_all_avatars_undo">Todas as poses e deslocamentos de avatares foram limpos</string>
     <string name="world_poser_reset_all_undo">Reset todos os ossos avatar posados</string>
     <string name="world_poser_reset_joint_chip">Redefinir articulação</string>
+    <string name="world_poser_reset_joint_undo">Articulação %1$s redefinida</string>
     <string name="world_poser_reset_target">Redefinir alvo</string>
+    <string name="world_poser_reset_target_undo">Pose e deslocamento do avatar alvo redefinidos</string>
     <string name="world_poser_save">Salvar</string>
     <string name="world_poser_save_group_preset_name">Nome da predefinição de grupo</string>
     <string name="world_poser_save_pose_name">Salvar o Nome da Pose</string>
@@ -5425,6 +5436,7 @@
     <string name="world_poser_target_self">Eu (Próprio)</string>
     <string name="world_poser_timeline_add_keyframe">Adicionar quadro-chave</string>
     <string name="world_poser_timeline_delete_keyframe">Excluir</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Quadro-chave excluído</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicar</string>
     <string name="world_poser_timeline_empty_hint">Adicione quadros-chave ou grave um clipe de câmera para criar uma animação do Second Life (até 60 s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>
@@ -5623,7 +5635,9 @@
     <string name="world_script_debug_command_placeholder">Comando no canal %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copiado para a área de transferência</string>
-    <string name="world_script_debug_copy_line_cd">Copiar linha de erro</string>
+    <string name="world_script_debug_copy_entry_cd">Copiar %1$s de %2$s às %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copiar %1$s às %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copiar comando enviado no canal %1$d às %2$s</string>
     <string name="world_script_debug_empty_body">Erros de execução LSL e avisos de DEBUG_CHANNEL aparecem aqui em vez do chat local.</string>
     <string name="world_script_debug_empty_filtered_body">Nenhuma mensagem corresponde ao filtro selecionado.</string>
     <string name="world_script_debug_empty_title">Nenhum erro de script</string>
@@ -5658,6 +5672,8 @@
     <string name="world_script_debug_tag_error">[Erro]</string>
     <string name="world_script_debug_tag_object">[Objeto]</string>
     <string name="world_script_debug_tag_owner_say">[Proprietário]</string>
+    <string name="world_script_debug_tag_runtime_error">[Erro de execução]</string>
+    <string name="world_script_debug_title">Depuração de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte (limite)</item>
         <item quantity="many">%1$d / %2$d bytes (limite)</item>

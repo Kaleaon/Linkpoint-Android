@@ -7,8 +7,12 @@ import app.linkpoint.viewer.world.AvatarSilhouetteBindingLogic
 import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
 import app.linkpoint.viewer.world.ThermalHeadroomTier
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
+import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
+import kotlin.math.cos
+import kotlin.math.sin
 
 internal fun GlesWorldRenderer.activateBucketProgram(
     prog: GlesProgram,
@@ -49,6 +53,10 @@ internal fun GlesWorldRenderer.activateBucketProgram(
         }
     }
     if (isEs3 && isLitProg) {
+        // Units 9, 12, 14, and 15 are shared between base lit (mirror/specular/refract/transmission)
+        // and extended lit (clearcoat/clearcoat-normal/sheen/anisotropy). Invalidate their cached
+        // GL bindings whenever a lit program activates so program switches never leave stale textures.
+        bucketBoundTextures.fill(-1, 5, bucketBoundTextures.size)
         bindGlesLitEs3MapsShadowAndProjectors(
             program = prog,
             shadowActive = shadowActive,
@@ -232,26 +240,149 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, occGlId)
             bucketBoundTextures[4] = occGlId
         }
-        val useSpecularMap = !item.legacySpecularMode && item.hasSpecularMap && item.specularTexGlId != 0
-        val specGlId = if (useSpecularMap) item.specularTexGlId else tex.whiteTextureId
-        if (specGlId != bucketBoundTextures[5]) {
-            if (drawShadowState.shouldActivateTextureUnit(12)) {
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE12)
-            }
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, specGlId)
-            bucketBoundTextures[5] = specGlId
-        }
+        val isExtLitProg =
+            prog.id == GlesShaderProgramId.PRIM_LIT_EXT || prog.id == GlesShaderProgramId.RIGGED_MESH_EXT
+        val allowLayeredPbr = isGlesClearcoatSheenAllowed(
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = currentBudget.tier,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+        )
+        val useSpecularMap = !isExtLitProg && !item.legacySpecularMode && item.hasSpecularMap && item.specularTexGlId != 0
         val useTransmissionThicknessMap =
-            !item.legacySpecularMode &&
+            !isExtLitProg &&
+                !item.legacySpecularMode &&
                 item.hasTransmissionThicknessMap &&
                 item.transmissionThicknessTexGlId != 0
-        val transThickGlId = if (useTransmissionThicknessMap) item.transmissionThicknessTexGlId else tex.whiteTextureId
-        if (transThickGlId != bucketBoundTextures[6]) {
-            if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT)) {
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT)
+        if (isExtLitProg) {
+            val useClearcoatMap =
+                allowLayeredPbr && !item.legacySpecularMode && item.hasClearcoatMap && item.clearcoatTexGlId != 0
+            val ccGlId = if (useClearcoatMap) item.clearcoatTexGlId else tex.whiteTextureId
+            if (ccGlId != bucketBoundTextures[7]) {
+                if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_EXT_CLEARCOAT_TEXTURE_UNIT)) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_EXT_CLEARCOAT_TEXTURE_UNIT)
+                }
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ccGlId)
+                bucketBoundTextures[7] = ccGlId
             }
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, transThickGlId)
-            bucketBoundTextures[6] = transThickGlId
+            val useClearcoatNormalMap =
+                allowLayeredPbr && !item.legacySpecularMode && item.hasClearcoatNormalMap && item.clearcoatNormalTexGlId != 0
+            val ccNormGlId = if (useClearcoatNormalMap) item.clearcoatNormalTexGlId else tex.whiteTextureId
+            if (ccNormGlId != bucketBoundTextures[8]) {
+                if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_EXT_CLEARCOAT_NORMAL_TEXTURE_UNIT)) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_EXT_CLEARCOAT_NORMAL_TEXTURE_UNIT)
+                }
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ccNormGlId)
+                bucketBoundTextures[8] = ccNormGlId
+            }
+            val useSheenMap =
+                allowLayeredPbr && !item.legacySpecularMode && item.hasSheenMap && item.sheenTexGlId != 0
+            val sheenGlId = if (useSheenMap) item.sheenTexGlId else tex.whiteTextureId
+            if (sheenGlId != bucketBoundTextures[9]) {
+                if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_EXT_SHEEN_TEXTURE_UNIT)) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_EXT_SHEEN_TEXTURE_UNIT)
+                }
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sheenGlId)
+                bucketBoundTextures[9] = sheenGlId
+            }
+            val useAnisotropyMap =
+                allowLayeredPbr && !item.legacySpecularMode && item.hasAnisotropyMap && item.anisotropyTexGlId != 0
+            val anisoGlId = if (useAnisotropyMap) item.anisotropyTexGlId else tex.whiteTextureId
+            if (anisoGlId != bucketBoundTextures[10]) {
+                if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_EXT_ANISOTROPY_TEXTURE_UNIT)) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_EXT_ANISOTROPY_TEXTURE_UNIT)
+                }
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, anisoGlId)
+                bucketBoundTextures[10] = anisoGlId
+            }
+            val ccFlag = if (useClearcoatMap) 1f else 0f
+            val ccNormFlag = if (useClearcoatNormalMap) 1f else 0f
+            val sheenFlag = when {
+                !useSheenMap -> 0f
+                !item.sheenTexIsSrgb -> 2f
+                else -> 1f
+            }
+            val anisoFlag = if (useAnisotropyMap) 1f else 0f
+            val extMapFlagsLoc = prog.uExtMapFlagsLoc
+            if (drawShadowState.shouldUploadExtMapFlags(extMapFlagsLoc, ccFlag, ccNormFlag, sheenFlag, anisoFlag)) {
+                GLES20.glUniform4f(extMapFlagsLoc, ccFlag, ccNormFlag, sheenFlag, anisoFlag)
+            }
+            val ccFlip = useClearcoatMap && item.clearcoatTexFlipY
+            val ccNormFlip = useClearcoatNormalMap && item.clearcoatNormalTexFlipY
+            val sheenFlip = useSheenMap && item.sheenTexFlipY
+            val anisoFlip = useAnisotropyMap && item.anisotropyTexFlipY
+            val extMapFlipLoc = prog.uExtMapFlipYLoc
+            if (drawShadowState.shouldUploadExtMapFlipY(extMapFlipLoc, ccFlip, ccNormFlip, sheenFlip, anisoFlip)) {
+                GLES20.glUniform4f(
+                    extMapFlipLoc,
+                    if (ccFlip) 1f else 0f,
+                    if (ccNormFlip) 1f else 0f,
+                    if (sheenFlip) 1f else 0f,
+                    if (anisoFlip) 1f else 0f,
+                )
+            }
+            val ccMask = if (useClearcoatMap) item.clearcoatChannelMask else ClearcoatChannelMask.NONE
+            val shMask = if (useSheenMap) item.sheenChannelMask else SheenChannelMask.NONE
+            val ccNormScale = if (allowLayeredPbr) item.clearcoatNormalScale else 1f
+            val extChanLoc = prog.uExtChannelParamsLoc
+            if (drawShadowState.shouldUploadExtChannelParams(extChanLoc, ccMask, shMask, ccNormScale)) {
+                GLES20.glUniform4f(extChanLoc, ccMask, shMask, ccNormScale, 0f)
+            }
+            val effAnisoStrength = if (allowLayeredPbr && !item.legacySpecularMode) item.anisotropyStrength else 0f
+            val cosAniso = if (effAnisoStrength > 0f && item.anisotropyRotation != 0f) cos(item.anisotropyRotation) else 1f
+            val sinAniso = if (effAnisoStrength > 0f && item.anisotropyRotation != 0f) sin(item.anisotropyRotation) else 0f
+            val anisoLoc = prog.uAnisotropyParamsLoc
+            if (drawShadowState.shouldUploadAnisotropyParams(anisoLoc, effAnisoStrength, cosAniso, sinAniso)) {
+                GLES20.glUniform4f(anisoLoc, effAnisoStrength, cosAniso, sinAniso, 0f)
+            }
+            val effIridFactor = if (allowLayeredPbr && !item.legacySpecularMode) item.iridescenceFactor else 0f
+            val effIridIor = if (effIridFactor > 0f) item.iridescenceIor else 1.3f
+            val effIridThickness = if (effIridFactor > 0f) item.iridescenceThickness else 0f
+            val iridLoc = prog.uIridescenceParamsLoc
+            if (drawShadowState.shouldUploadIridescenceParams(iridLoc, effIridFactor, effIridIor, effIridThickness)) {
+                GLES20.glUniform4f(iridLoc, effIridFactor, effIridIor, effIridThickness, 0f)
+            }
+            uploadKhrUniform(
+                GlesDrawShadowState.KHR_SLOT_CLEARCOAT,
+                prog.uKhrClearcoatXformLoc,
+                prog.uKhrClearcoatRotLoc,
+                item.clearcoatKhr,
+            )
+            uploadKhrUniform(
+                GlesDrawShadowState.KHR_SLOT_CLEARCOAT_NORMAL,
+                prog.uKhrClearcoatNormalXformLoc,
+                prog.uKhrClearcoatNormalRotLoc,
+                item.clearcoatNormalKhr,
+            )
+            uploadKhrUniform(
+                GlesDrawShadowState.KHR_SLOT_SHEEN,
+                prog.uKhrSheenXformLoc,
+                prog.uKhrSheenRotLoc,
+                item.sheenKhr,
+            )
+            uploadKhrUniform(
+                GlesDrawShadowState.KHR_SLOT_ANISOTROPY,
+                prog.uKhrAnisotropyXformLoc,
+                prog.uKhrAnisotropyRotLoc,
+                item.anisotropyKhr,
+            )
+        } else {
+            val specGlId = if (useSpecularMap) item.specularTexGlId else tex.whiteTextureId
+            if (specGlId != bucketBoundTextures[5]) {
+                if (drawShadowState.shouldActivateTextureUnit(12)) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE12)
+                }
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, specGlId)
+                bucketBoundTextures[5] = specGlId
+            }
+            val transThickGlId = if (useTransmissionThicknessMap) item.transmissionThicknessTexGlId else tex.whiteTextureId
+            if (transThickGlId != bucketBoundTextures[6]) {
+                if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT)) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_TRANSMISSION_THICKNESS_TEXTURE_UNIT)
+                }
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, transThickGlId)
+                bucketBoundTextures[6] = transThickGlId
+            }
         }
         val pbrParamsLoc = prog.uPbrParamsLoc
         val isPbrFlag = if (item.isPbr) 1f else 0f
@@ -349,12 +480,6 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
                 item.specularFactor,
             )
         }
-        val allowLayeredPbr = isGlesClearcoatSheenAllowed(
-            deviceTier = deviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            budgetTier = currentBudget.tier,
-            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
-        )
         uploadGlesClearcoatSheenUniforms(
             drawShadowState = drawShadowState,
             clearCoatLoc = prog.uClearCoatParamsLoc,
@@ -525,12 +650,12 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
         }
         val mirrorParamsLoc = prog.uMirrorParamsLoc
         if (mirrorParamsLoc >= 0) {
-            val mirrorState = if (!offscreenReflectionPassActive && item.isMirror) {
+            val mirrorState = if (!offscreenReflectionPassActive && item.regionHandle == 0L && item.isMirror) {
                 planarMirrorPass?.bindingState
             } else {
                 null
             }
-            if (mirrorState != null && mirrorState.isActiveFor(item.localId)) {
+            if (item.regionHandle == 0L && mirrorState != null && mirrorState.isActiveFor(item.localId)) {
                 GLES20.glUniform4f(
                     mirrorParamsLoc,
                     1f,
@@ -689,8 +814,14 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
     suppressUnderwaterCamFog: Boolean = false,
     refractColorTexId: Int = 0,
 ): GlesProgram? {
-    val progId = GlesDrawListPlanner.resolveProgramId(item)
-    val prog = lib[progId] ?: return activeProg
+    val allowExtendedPbr = isEs3 && lib.shaderProfile == GlesShaderProfile.STANDARD
+    val requestedProgId = GlesDrawListPlanner.resolveProgramId(item, allowExtendedPbr = allowExtendedPbr)
+    val fallbackProgId = GlesDrawListPlanner.resolveFallbackProgramId(requestedProgId)
+    val prog =
+        lib[requestedProgId]
+            ?: (if (fallbackProgId != requestedProgId) lib[fallbackProgId] else null)
+            ?: return activeProg
+    val progId = prog.id
     val isSilhouetteProg = progId == GlesShaderProgramId.AVATAR_SILHOUETTE
     val isLitProg = progId != GlesShaderProgramId.PRIM_UNLIT && !isSilhouetteProg
     var currentProg = activeProg
@@ -759,7 +890,11 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
         }
         resolveLiveGlesSilhouetteUniforms(
             item = item,
-            liveSnapshot = avatarRevealCoordinator.snapshotFor(item.localId),
+            liveSnapshot = if (item.regionHandle == 0L) {
+                avatarRevealCoordinator.snapshotFor(item.localId)
+            } else {
+                SharedAvatarRevealCoordinator.READY_SNAPSHOT
+            },
             outParams = silhouetteUniformScratch,
         )
         val silParamsLoc = prog.uSilhouetteParamsLoc
@@ -857,19 +992,28 @@ internal fun GlesWorldRenderer.drawBucket(
     val shadowActive = isEs3 && env.shadowActiveThisFrame && env.shadowMapTexId != 0
     val shadowTexel = if (env.shadowMapSize > 0) 1f / env.shadowMapSize.toFloat() else 0.001f
 
+    val allowExtendedPbr = isEs3 && lib.shaderProfile == GlesShaderProfile.STANDARD
     if (!isTransparentPass && batches.isNotEmpty()) {
         for (b in batches.indices) {
             val batch = batches[b]
             val batchItems = batch.items
             val rep = batch.representative
+            val effectiveBatchProgId =
+                if (!allowExtendedPbr) {
+                    GlesDrawListPlanner.resolveFallbackProgramId(batch.programId)
+                } else {
+                    batch.programId
+                }
+            val fallbackBatchProgId = GlesDrawListPlanner.resolveFallbackProgramId(effectiveBatchProgId)
             val instProg =
                 if (instanceUboReady && batch.isInstanced && rep.mesh.vao != 0) {
-                    lib.getInstanced(batch.programId)
+                    lib.getInstanced(effectiveBatchProgId)
+                        ?: (if (fallbackBatchProgId != effectiveBatchProgId) lib.getInstanced(fallbackBatchProgId) else null)
                 } else {
                     null
                 }
             if (instProg != null && instProg.usesInstanceUbo) {
-                val isLitProg = batch.programId != GlesShaderProgramId.PRIM_UNLIT
+                val isLitProg = instProg.id != GlesShaderProgramId.PRIM_UNLIT
                 if (instProg !== activeProg) {
                     activateBucketProgram(
                         prog = instProg,

@@ -357,6 +357,8 @@
         <item quantity="other">+%1$d queued</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">Kill Switch</string>
+    <string name="mcp_bridge_error_background_start">Unable to start MCP bridge from the background; open Linkpoint and retry.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Unable to start MCP bridge foreground service.</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">No Wi-Fi IPv4 address found. Connect to Wi-Fi or use Device Only / WSS Relay mode.</string>
     <string name="mcp_bridge_error_session_not_initialized">Viewer session is not initialized yet.</string>
     <string name="mcp_bridge_error_start_failed">Could not start MCP server</string>

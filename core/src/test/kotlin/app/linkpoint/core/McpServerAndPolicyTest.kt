@@ -5,6 +5,7 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpCatalog
 import app.linkpoint.core.mcp.McpExecutionResult
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpPolicyController
@@ -347,7 +348,7 @@ class McpServerAndPolicyTest {
                     }
                 }
                 assertTrue(policy.pendingApprovals.value.isNotEmpty())
-                policy.triggerKillSwitch("UnitTest") { bridge.onKillSwitchTriggered() }
+                policy.triggerKillSwitch(McpKillSwitchSource.USER) { bridge.onKillSwitchTriggered() }
 
                 val killedResp = future.get(3, TimeUnit.SECONDS)
                 assertEquals(200, killedResp.statusCode)
@@ -1144,7 +1145,7 @@ class McpServerAndPolicyTest {
             // 4. resetSessionState with clearAuditLog = false preserves audit log and engaged Kill Switch
             val auditCountBeforeDisconnect = policy.auditLog.value.size
             assertTrue(auditCountBeforeDisconnect > 0)
-            policy.triggerKillSwitch("UnitTest")
+            policy.triggerKillSwitch(McpKillSwitchSource.USER)
             assertTrue(policy.killSwitchEngaged.value)
             policy.resetSessionState(reason = "disconnect_reconnecting", clearAuditLog = false)
             assertEquals(2L, policy.currentSessionEpoch())
@@ -1503,7 +1504,7 @@ class McpServerAndPolicyTest {
         policy.applyPermissionProfile(McpPermissionProfile.FULL_CONTROL)
         assertTrue(policy.fullControlActive.value)
 
-        policy.triggerKillSwitch("UnitTest")
+        policy.triggerKillSwitch(McpKillSwitchSource.USER)
 
         assertTrue(policy.killSwitchEngaged.value)
         assertFalse("Kill Switch ends Full Control", policy.fullControlActive.value)
