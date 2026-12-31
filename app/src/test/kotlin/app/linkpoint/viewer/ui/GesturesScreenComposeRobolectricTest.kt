@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -677,7 +678,7 @@ class GesturesScreenComposeRobolectricTest {
             )
             val invItem = inv[1].copy(name = "Quiet Clap Inventory Gesture With Long Label")
             var viewportWidth by mutableStateOf(560.dp)
-            var testFontScale by mutableStateOf(1.0f)
+            var testFontScale by mutableFloatStateOf(1.0f)
 
             composeRule.setContent {
                 val baseDensity = LocalDensity.current

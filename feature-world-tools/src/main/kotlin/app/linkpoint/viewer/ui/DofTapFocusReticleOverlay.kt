@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -543,9 +545,14 @@ fun DofTapFocusReticleOverlay(
                     parentContainerColor = promptPillColors.containerColor,
                     glassEnabled = glassEnabled,
                 )
+                val promptPillShape = if (currentEffectiveFontScale() >= 1.5f) {
+                    look.cardShape
+                } else {
+                    look.badgeShape
+                }
                 ThemedSurface(
                     role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                    shape = look.badgeShape,
+                    shape = promptPillShape,
                     containerColor = promptPillColors.containerColor,
                     contentColor = promptPillColors.contentColor,
                     borderColor = promptPillColors.borderColor,
@@ -556,9 +563,10 @@ fun DofTapFocusReticleOverlay(
                         .then(constrainedWidthModifier)
                         .testTag("dof_tap_focus_prompt_pill"),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(
                             start = densityTokens.screenPadding,
                             end = densityTokens.microSpacing,
@@ -574,9 +582,8 @@ fun DofTapFocusReticleOverlay(
                         Text(
                             text = stringResource(promptRes),
                             style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
                         )
                         ThemedSurface(
                             onClick = onDoneTapFocus,
@@ -588,7 +595,10 @@ fun DofTapFocusReticleOverlay(
                             tonalElevation = 0.dp,
                             shadowElevation = 0.dp,
                             modifier = Modifier
-                                .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                                .defaultMinSize(
+                                    minWidth = densityTokens.minTouchTarget,
+                                    minHeight = densityTokens.minTouchTarget,
+                                )
                                 .testTag("dof_tap_focus_done_button"),
                         ) {
                             Box(

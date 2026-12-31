@@ -238,6 +238,7 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_redo_kind_applied" -> R.string.world_build_redo_kind_applied
     "world_build_refresh_contents_cd" -> R.string.world_build_refresh_contents_cd
     "world_build_remove_item_cd" -> R.string.world_build_remove_item_cd
+    "world_build_rez_studio_plan_advisory_li_delta_label" -> R.string.world_build_rez_studio_plan_advisory_li_delta_label
     "world_build_rez_studio_plan_advisory_li_label" -> R.string.world_build_rez_studio_plan_advisory_li_label
     "automation_banner_fallback_parcel" -> UiComponentsR.string.automation_banner_fallback_parcel
     "automation_banner_fallback_region" -> UiComponentsR.string.automation_banner_fallback_region

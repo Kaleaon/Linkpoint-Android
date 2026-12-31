@@ -51,7 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -409,32 +409,28 @@ internal fun GriefGuardQuarantineTraySheet(
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedSectionTitle(
-                title = stringResource(
-                    R.string.world_grief_guard_incidents_header,
-                    griefGuardState.incidents.size,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            ThemedButton(
-                onClick = onUnblockAll,
-                enabled = griefGuardState.activeIncidentCount > 0,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("grief_guard_unblock_all_button"),
-            ) {
-                Text(
-                    text = stringResource(R.string.world_grief_guard_action_unblock_all),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
+        ThemedSectionHeaderRow(
+            title = stringResource(
+                R.string.world_grief_guard_incidents_header,
+                griefGuardState.incidents.size,
+            ),
+            horizontalSpacing = density.listSpacing,
+            trailingAction = {
+                ThemedButton(
+                    onClick = onUnblockAll,
+                    enabled = griefGuardState.activeIncidentCount > 0,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grief_guard_unblock_all_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.world_grief_guard_action_unblock_all),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            },
+        )
 
         if (griefGuardState.incidents.isEmpty()) {
             ThemedCard(

@@ -8,6 +8,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -181,7 +182,7 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
 
     @Test
     fun budgetMeterShowsNormalWarningAndFullCounts() {
-        var wornCount by mutableStateOf(12)
+        var wornCount by mutableIntStateOf(12)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -965,7 +966,7 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
             ),
         )
 
-        var wornCount by mutableStateOf(12)
+        var wornCount by mutableIntStateOf(12)
         var capturedCs: ColorScheme? = null
         var capturedLook: ResolvedLook? = null
         var capturedOccupiedBg: Color? = null
@@ -1362,7 +1363,7 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
 
     @Test
     fun budgetMeterExposesDeterminateProgressPoliteWarningAndNoClipAt200PercentFontScale() {
-        var wornCount by mutableStateOf(12)
+        var wornCount by mutableIntStateOf(12)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current

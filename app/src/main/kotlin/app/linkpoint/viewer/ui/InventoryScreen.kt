@@ -867,9 +867,16 @@ fun InventoryScreen(
 
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         var scrollStickyToolbarInsideList by remember { mutableStateOf(false) }
+        var pipBoyFoldedCommandBar by remember { mutableStateOf(false) }
+        var pipBoyFoldedTopThumbTabs by remember { mutableStateOf(false) }
         if (isPipBoyTerminal) {
             SideEffect {
                 scrollStickyToolbarInsideList = false
+            }
+        } else {
+            SideEffect {
+                pipBoyFoldedCommandBar = false
+                pipBoyFoldedTopThumbTabs = false
             }
         }
         val unpackProgressState by host.unpackProgress.collectAsStateWithLifecycle()
@@ -901,6 +908,10 @@ fun InventoryScreen(
 
             isPipBoyTerminal -> pipBoyInventoryLeadingHeaderItemCount(
                 hasQuickRecents = quickRecentItems.isNotEmpty(),
+                hasTopThumbTabs = pipBoyFoldedTopThumbTabs,
+                hasFoldedCommandBar = pipBoyFoldedCommandBar,
+                hasSmartCollections = uiState.smartCollections.isNotEmpty() && !isLibraryTab,
+                hasStatusBanners = hasStatusBanners,
             )
 
             else -> classicInventoryLeadingHeaderItemCount(
@@ -1042,6 +1053,10 @@ fun InventoryScreen(
                 showOutfitNotice = ::showOutfitNotice,
                 showOutfitError = ::showOutfitError,
                 onScrollableHeaderChange = { scrollStickyToolbarInsideList = it },
+                onPipBoyLeadingHeaderStateChange = { foldedCommandBar, foldedTopThumbTabs ->
+                    pipBoyFoldedCommandBar = foldedCommandBar
+                    pipBoyFoldedTopThumbTabs = foldedTopThumbTabs
+                },
                 effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
                 onToggleSmartCollection = { currentToggleSmartCollection(it) },
                 onManageSmartCollection = { preset -> managingSmartCollection = preset },
@@ -1483,6 +1498,7 @@ private fun InventoryScreenBodyHost(
     showOutfitNotice: (String) -> Unit,
     showOutfitError: (String) -> Unit,
     onScrollableHeaderChange: (Boolean) -> Unit,
+    onPipBoyLeadingHeaderStateChange: (Boolean, Boolean) -> Unit,
     effectiveActiveSmartCollectionId: String?,
     onToggleSmartCollection: (InventorySmartCollection) -> Unit,
     onManageSmartCollection: (InventorySmartCollection) -> Unit,
@@ -1561,6 +1577,8 @@ private fun InventoryScreenBodyHost(
                 handlePrimaryItemTap = handlePrimaryItemTap,
                 showOutfitNotice = showOutfitNotice,
                 showOutfitError = showOutfitError,
+                hasStatusBanners = hasStatusBanners,
+                onLeadingHeaderStateChange = onPipBoyLeadingHeaderStateChange,
                 effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
                 onToggleSmartCollection = onToggleSmartCollection,
                 onManageSmartCollection = onManageSmartCollection,

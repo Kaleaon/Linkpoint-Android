@@ -93,6 +93,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -1502,6 +1503,36 @@ private fun CommandActionRow(
     val stateTokens = rememberThemedControlStateTokens()
     val entry = match.entry
     val isOff = permission == McpToolPermission.OFF
+    val stackBadgeBelow = currentEffectiveFontScale() >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+    val shortcutLabel = entry.shortcutLabel
+    val hasTrailingBadge = isOff || entry.requireConfirmationFloor || !shortcutLabel.isNullOrBlank()
+    val badgeContent: @Composable () -> Unit = {
+        when {
+            isOff || entry.requireConfirmationFloor -> {
+                GuardBadge(
+                    entryId = entry.id,
+                    isOff = isOff,
+                    requiresConfirm = entry.requireConfirmationFloor,
+                )
+            }
+
+            !shortcutLabel.isNullOrBlank() -> {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = cs.surfaceContainerHigh,
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Text(
+                        text = shortcutLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1532,7 +1563,10 @@ private fun CommandActionRow(
                 modifier = Modifier.size(20.dp),
             )
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
@@ -1543,41 +1577,19 @@ private fun CommandActionRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = if (disabled) stateTokens.listRowDisabledIconColor else cs.onSurfaceVariant,
             )
+            if (stackBadgeBelow && hasTrailingBadge) {
+                badgeContent()
+            }
         }
-        val shortcutLabel = entry.shortcutLabel
-        when {
-            isOff || entry.requireConfirmationFloor -> {
-                GuardBadge(
-                    entryId = entry.id,
-                    isOff = isOff,
-                    requiresConfirm = entry.requireConfirmationFloor,
-                )
-            }
-
-            !shortcutLabel.isNullOrBlank() -> {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = look.badgeShape,
-                    containerColor = cs.surfaceContainerHigh,
-                ) {
-                    val contentCs = MaterialTheme.colorScheme
-                    Text(
-                        text = shortcutLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
-                    )
-                }
-            }
-
-            else -> {
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronRight,
-                    contentDescription = null,
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+        if (!stackBadgeBelow && hasTrailingBadge) {
+            badgeContent()
+        } else {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronRight,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

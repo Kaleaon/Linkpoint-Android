@@ -6098,7 +6098,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
     fun loginTopBarWrapsAt360dpAndLargeFontScaleWithoutClippingTouchTargets() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var barWidth by mutableStateOf(360.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current

@@ -37,13 +37,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.inventory.BrokenLinkEntry
 import app.linkpoint.core.inventory.BrokenLinkReason
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkReplacementBatch
@@ -54,13 +52,11 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.DuplicateAssetGroup
 import app.linkpoint.viewer.data.EmptyFolderEntry
-import app.linkpoint.viewer.data.FolderBloatEntry
 import app.linkpoint.viewer.data.InventoryHygieneReport
 import app.linkpoint.viewer.data.InventoryHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -71,7 +67,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
@@ -81,7 +76,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -93,7 +87,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
-internal enum class InventoryHygieneTab(
+enum class InventoryHygieneTab(
     @param:StringRes val labelRes: Int,
     val testTag: String,
 ) {
@@ -113,7 +107,7 @@ private val HygieneUuidSetSaver = listSaver<Set<UUID>, String>(
     },
 )
 
-internal data class DuplicateLinkRetargetBatch(
+data class DuplicateLinkRetargetBatch(
     val links: List<InventoryItem>,
     val replacementTarget: InventoryItem,
 )
@@ -147,7 +141,7 @@ private sealed interface PendingHygieneAction {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun InventoryHygieneSheet(
+fun InventoryHygieneSheet(
     host: ViewerHost,
     inv: InventoryState,
     crawlProgress: InventoryCrawlProgress,
@@ -220,7 +214,7 @@ internal fun InventoryHygieneSheet(
 }
 
 @Composable
-internal fun InventoryHygieneSheetContent(
+fun InventoryHygieneSheetContent(
     inv: InventoryState,
     crawlProgress: InventoryCrawlProgress,
     activeWornItemIds: Set<UUID>,
@@ -980,7 +974,7 @@ internal fun InventoryHygieneSheetContent(
     }
 }
 
-internal fun sanitizeDuplicateSelection(
+fun sanitizeDuplicateSelection(
     groups: List<DuplicateAssetGroup>,
     selectedIds: Set<UUID>,
 ): Set<UUID> {
@@ -1013,7 +1007,7 @@ internal fun sanitizeDuplicateSelection(
     return sanitized
 }
 
-internal fun filterDuplicateSelectionWithSurvivingCopies(
+fun filterDuplicateSelectionWithSurvivingCopies(
     groups: List<DuplicateAssetGroup>,
     selectedIds: Set<UUID>,
 ): Set<UUID> {
@@ -1031,7 +1025,7 @@ internal fun filterDuplicateSelectionWithSurvivingCopies(
     return filtered
 }
 
-internal fun buildDuplicateRetargetBatches(
+fun buildDuplicateRetargetBatches(
     inv: InventoryState,
     groups: List<DuplicateAssetGroup>,
     selectedIds: Set<UUID>,
@@ -1282,157 +1276,6 @@ private fun EmptyFolderHygieneRow(
 }
 
 @Composable
-private fun FolderBloatRow(
-    rank: Int,
-    entry: FolderBloatEntry,
-    onClick: () -> Unit,
-) {
-    val density = LocalLinkpointDensity.current
-
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("inventory_hygiene_bloat_row_${entry.folder.id}"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .themedAudioClickable(role = Role.Button, onClick = onClick),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Text(
-                text = stringResource(UiComponentsR.string.inventory_hygiene_bloat_rank, rank),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = contentCs.primary,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.folder.name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(
-                        UiComponentsR.string.inventory_hygiene_bloat_counts,
-                        pluralStringResource(
-                            UiComponentsR.plurals.inventory_hygiene_item_count,
-                            entry.totalDescendantItemCount,
-                            entry.totalDescendantItemCount,
-                        ),
-                        pluralStringResource(
-                            UiComponentsR.plurals.inventory_hygiene_subfolder_count,
-                            entry.totalDescendantFolderCount,
-                            entry.totalDescendantFolderCount,
-                        ),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
-            Icon(
-                imageVector = LinkpointIcons.Nav.ChevronRight,
-                contentDescription = null,
-                tint = contentCs.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun BrokenLinkHygieneRow(
-    entry: BrokenLinkEntry,
-    selected: Boolean,
-    onToggle: () -> Unit,
-    onJump: () -> Unit,
-) {
-    val density = LocalLinkpointDensity.current
-
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("inventory_hygiene_broken_row_${entry.linkItem.id}"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
-            if (entry.isDeletableInBulk) {
-                val selectLabel = stringResource(UiComponentsR.string.settings_parcel_bounds_select_mode)
-                val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
-                    action = selectLabel,
-                    entity = entry.linkItem.name,
-                    fallbackEntity = entry.folderBreadcrumb,
-                )
-                ThemedCheckbox(
-                    checked = selected,
-                    onCheckedChange = { onToggle() },
-                    modifier = Modifier.semantics {
-                        contentDescription = checkboxContentDescription
-                    },
-                )
-            } else {
-                Icon(
-                    imageVector = LinkpointIcons.System.Locked,
-                    contentDescription = stringResource(UiComponentsR.string.inventory_hygiene_locked_cd),
-                    tint = contentCs.secondary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.linkItem.name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = brokenLinkReasonLabel(entry.reason),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.secondary,
-                )
-            }
-            ThemedEntityIconButton(
-                icon = LinkpointIcons.Nav.ChevronRight,
-                actionLabel = stringResource(UiComponentsR.string.inventory_hygiene_jump_to_item_cd),
-                entityName = entry.linkItem.name,
-                fallbackEntity = entry.folderBreadcrumb,
-                onClick = onJump,
-                tint = contentCs.onSurfaceVariant,
-                modifier = Modifier.testTag("inventory_hygiene_broken_jump_${entry.linkItem.id}"),
-            )
-        }
-    }
-}
-
-@Composable
 private fun HygieneEmptyState(
     message: String,
     testTag: String,
@@ -1483,7 +1326,7 @@ private fun assetTypeDisplayName(assetType: Int): String = when (assetType) {
 }
 
 @Composable
-private fun brokenLinkReasonLabel(reason: BrokenLinkReason): String = when (reason) {
+internal fun brokenLinkReasonLabel(reason: BrokenLinkReason): String = when (reason) {
     BrokenLinkReason.TARGET_MISSING -> stringResource(UiComponentsR.string.inventory_hygiene_broken_target_missing)
     BrokenLinkReason.NULL_OR_ZERO_TARGET -> stringResource(UiComponentsR.string.inventory_hygiene_broken_null_target)
     BrokenLinkReason.SELF_OR_CYCLE -> stringResource(UiComponentsR.string.inventory_hygiene_broken_cycle)

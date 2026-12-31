@@ -558,6 +558,7 @@
     <string name="world_build_refresh_contents_cd">Inhalte aktualisieren</string>
     <string name="world_build_remove_item_cd">Element entfernen</string>
     <string name="world_build_rez_platform_chip">Plattform rezzen (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Geschätzte Netto-Differenz (Land Impact): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Geschätzter Land Impact (Hinweis): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Nur unverbindliche Schätzung; bei Verbindung ist GetObjectCost des Simulators maßgeblich.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Hinweis-Gewichte — Download: %1$s · Physik: %2$s · Server: %3$s</string>

@@ -47,7 +47,7 @@ import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
-internal fun WorldMapFloatingSearchBar(
+fun WorldMapFloatingSearchBar(
     destination: String,
     onDestinationChange: (String) -> Unit,
     parsedDestination: SlurlDestination?,
@@ -138,7 +138,7 @@ internal fun WorldMapFloatingSearchBar(
 }
 
 @Composable
-internal fun WorldMapFloatingSearchResultsOverlay(
+fun WorldMapFloatingSearchResultsOverlay(
     isSearching: Boolean,
     searchError: String?,
     searchResults: List<MapBlockInfo>,
@@ -265,7 +265,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
 }
 
 @Composable
-internal fun WorldMapAdaptiveZoomStack(
+fun WorldMapAdaptiveZoomStack(
     layout: MapScreenAccessibility.MapZoomStackLayout,
     modifier: Modifier = Modifier,
     showControlsSheet: Boolean = false,
@@ -370,7 +370,7 @@ internal fun WorldMapAdaptiveZoomStack(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WorldMapControlsSheet(
+fun WorldMapControlsSheet(
     mapBlocksLoading: Boolean,
     onRefresh: () -> Unit,
     onJumpToGrid: () -> Unit,
@@ -386,6 +386,7 @@ internal fun WorldMapControlsSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        scrollableBody = true,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         paneTitleText = stringResource(UiComponentsR.string.world_map_controls_title),
     ) {
@@ -472,7 +473,7 @@ internal fun WorldMapControlsSheet(
 }
 
 @Composable
-internal fun WorldMapDirectionalPanBar(
+fun WorldMapDirectionalPanBar(
     onPanWest: () -> Unit,
     onPanNorth: () -> Unit,
     onPanSouth: () -> Unit,
@@ -529,7 +530,7 @@ internal fun WorldMapDirectionalPanBar(
 private val MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH = 420.dp
 private const val MAP_DESTINATION_BAR_STACK_FONT_SCALE = 1.3f
 
-internal fun shouldStackMapDestinationBar(
+fun shouldStackMapDestinationBar(
     maxWidth: Dp,
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
@@ -537,7 +538,7 @@ internal fun shouldStackMapDestinationBar(
     effectiveFontScale(fontScale, largeTypeEnabled) >= MAP_DESTINATION_BAR_STACK_FONT_SCALE
 
 @Composable
-internal fun MapDestinationBar(
+fun MapDestinationBar(
     destination: String,
     onDestinationChange: (String) -> Unit,
     parsedDestination: SlurlDestination?,

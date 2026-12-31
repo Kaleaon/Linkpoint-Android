@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -86,7 +88,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -489,6 +494,7 @@ fun PoseCaptureDialog(
             onDismiss()
         },
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         confirmButton = {
             if (isLive) {
                 if (actionMode == PoseCaptureActionMode.RECORD && canRecordClip) {
@@ -593,226 +599,269 @@ fun PoseCaptureDialog(
         },
     ) {
         val density = LocalLinkpointLook.current.densityTokens
+        val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val useTwoPane = twoColumn && isLive
+        val previewScrollState = rememberScrollState()
+        val controlsScrollState = rememberScrollState()
+        val singleColumnScrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("poser_capture_dialog_body"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Text(
-                text = stringResource(WorldToolsR.string.world_poser_capture_dialog_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            CaptureModeAndCameraRow(
-                captureMode = captureMode,
-                showFaceMode = onFaceCaptured != null,
-                useFrontCamera = useFrontCamera,
-                onSelectMode = { nextMode ->
-                    if (isRecording) {
-                        mocapRecorder.cancel()
-                        isRecordingState.value = false
-                    }
-                    captureModeState.value = nextMode
-                    useFrontCameraState.value = (nextMode == PoseCaptureMode.FACE)
-                    statusMessage.value = null
-                    latestLiveLandmarks.value = emptyMap()
-                    latestLiveFace.value = liveFaceFrameOverride
+            MovableTwoPaneContainer(
+                useTwoPane = useTwoPane,
+                twoPaneModifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                stackedModifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
                 },
-                onToggleCamera = {
-                    if (!isRecording) {
-                        useFrontCameraState.value = !useFrontCameraState.value
-                    }
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(previewScrollState)
                 },
-            )
-
-            if (canRecordClip) {
-                ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalSpacing = density.listSpacing,
-                    verticalSpacing = 6.dp,
-                ) {
-                    ThemedChip(
-                        selected = actionMode == PoseCaptureActionMode.SNAPSHOT,
-                        onClick = {
-                            if (isRecording) {
-                                mocapRecorder.cancel()
-                                isRecordingState.value = false
+                secondaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(controlsScrollState)
+                },
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                verticalArrangement = if (isLive) Arrangement.spacedBy(density.listSpacing) else Arrangement.Top,
+                primaryContent = { paneModifier ->
+                    if (isLive) {
+                        Box(modifier = paneModifier.testTag("poser_capture_preview_pane")) {
+                            if (liveCameraPreviewOverride != null) {
+                                liveCameraPreviewOverride(captureMode, useFrontCamera)
+                            } else {
+                                key(captureMode, useFrontCamera, deviceTier) {
+                                    LiveCameraCapturePreview(
+                                        captureMode = captureMode,
+                                        useFrontCamera = useFrontCamera,
+                                        onLandmarksDetected = handleLiveLandmarks,
+                                        onFaceDetected = handleLiveFace,
+                                        onDetectionError = handleDetectionError,
+                                        onCameraError = { err ->
+                                            liveCameraActive.value = false
+                                            mocapRecorder.cancel()
+                                            isRecordingState.value = false
+                                            statusMessage.value = if (err.isPoseModelUnavailable()) {
+                                                modelMissingText
+                                            } else {
+                                                err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
+                                            }
+                                        },
+                                        deviceTier = deviceTier,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 260.dp)
+                                            .testTag("poser_capture_camera_preview"),
+                                    )
+                                }
                             }
-                            actionModeState.value = PoseCaptureActionMode.SNAPSHOT
-                        },
-                        label = { Text(stringResource(WorldToolsR.string.world_poser_capture_action_snapshot)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("poser_capture_action_snapshot"),
-                    )
-                    ThemedChip(
-                        selected = actionMode == PoseCaptureActionMode.RECORD,
-                        onClick = { actionModeState.value = PoseCaptureActionMode.RECORD },
-                        label = { Text(stringResource(WorldToolsR.string.world_poser_capture_action_record)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("poser_capture_action_record"),
-                    )
-                }
-            }
-
-            if (isLive) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    if (liveCameraPreviewOverride != null) {
-                        liveCameraPreviewOverride(captureMode, useFrontCamera)
-                    } else {
-                        key(captureMode, useFrontCamera, deviceTier) {
-                            LiveCameraCapturePreview(
-                                captureMode = captureMode,
-                                useFrontCamera = useFrontCamera,
-                                onLandmarksDetected = handleLiveLandmarks,
-                                onFaceDetected = handleLiveFace,
-                                onDetectionError = handleDetectionError,
-                                onCameraError = { err ->
-                                    liveCameraActive.value = false
-                                    mocapRecorder.cancel()
-                                    isRecordingState.value = false
-                                    statusMessage.value = if (err.isPoseModelUnavailable()) {
-                                        modelMissingText
-                                    } else {
-                                        err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
-                                    }
-                                },
-                                deviceTier = deviceTier,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 260.dp)
-                                    .testTag("poser_capture_camera_preview"),
-                            )
+                            if (captureMode == PoseCaptureMode.BODY && liveLandmarks.isNotEmpty()) {
+                                LiveSkeletonOverlay(
+                                    landmarks = liveLandmarks,
+                                    mirrorX = mirrorCamera,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 260.dp)
+                                        .testTag("poser_capture_skeleton_overlay"),
+                                )
+                            }
                         }
                     }
-                    if (captureMode == PoseCaptureMode.BODY && liveLandmarks.isNotEmpty()) {
-                        LiveSkeletonOverlay(
-                            landmarks = liveLandmarks,
-                            mirrorX = mirrorCamera,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 260.dp)
-                                .testTag("poser_capture_skeleton_overlay"),
-                        )
-                    }
-                }
-                if (actionMode == PoseCaptureActionMode.RECORD && canRecordClip) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("poser_capture_record_status_row"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                },
+                secondaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("poser_capture_controls_pane"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
-                            text = stringResource(
-                                WorldToolsR.string.world_poser_capture_record_timer,
-                                LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag("poser_capture_record_timer"),
-                        )
-                        Text(
-                            text = pluralStringResource(
-                                WorldToolsR.plurals.world_poser_capture_record_frames,
-                                recordedFrameCountState.intValue,
-                                recordedFrameCountState.intValue,
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
+                            text = stringResource(WorldToolsR.string.world_poser_capture_dialog_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("poser_capture_record_frames"),
                         )
+
+                        CaptureModeAndCameraRow(
+                            captureMode = captureMode,
+                            showFaceMode = onFaceCaptured != null,
+                            useFrontCamera = useFrontCamera,
+                            onSelectMode = { nextMode ->
+                                if (isRecording) {
+                                    mocapRecorder.cancel()
+                                    isRecordingState.value = false
+                                }
+                                captureModeState.value = nextMode
+                                useFrontCameraState.value = (nextMode == PoseCaptureMode.FACE)
+                                statusMessage.value = null
+                                latestLiveLandmarks.value = emptyMap()
+                                latestLiveFace.value = liveFaceFrameOverride
+                            },
+                            onToggleCamera = {
+                                if (!isRecording) {
+                                    useFrontCameraState.value = !useFrontCameraState.value
+                                }
+                            },
+                        )
+
+                        if (canRecordClip) {
+                            ThemedFlowActionRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalSpacing = density.listSpacing,
+                                verticalSpacing = 6.dp,
+                            ) {
+                                ThemedChip(
+                                    selected = actionMode == PoseCaptureActionMode.SNAPSHOT,
+                                    onClick = {
+                                        if (isRecording) {
+                                            mocapRecorder.cancel()
+                                            isRecordingState.value = false
+                                        }
+                                        actionModeState.value = PoseCaptureActionMode.SNAPSHOT
+                                    },
+                                    label = { Text(stringResource(WorldToolsR.string.world_poser_capture_action_snapshot)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("poser_capture_action_snapshot"),
+                                )
+                                ThemedChip(
+                                    selected = actionMode == PoseCaptureActionMode.RECORD,
+                                    onClick = { actionModeState.value = PoseCaptureActionMode.RECORD },
+                                    label = { Text(stringResource(WorldToolsR.string.world_poser_capture_action_record)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("poser_capture_action_record"),
+                                )
+                            }
+                        }
+
+                        if (isLive) {
+                            if (actionMode == PoseCaptureActionMode.RECORD && canRecordClip) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("poser_capture_record_status_row"),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            WorldToolsR.string.world_poser_capture_record_timer,
+                                            LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("poser_capture_record_timer"),
+                                    )
+                                    Text(
+                                        text = pluralStringResource(
+                                            WorldToolsR.plurals.world_poser_capture_record_frames,
+                                            recordedFrameCountState.intValue,
+                                            recordedFrameCountState.intValue,
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.testTag("poser_capture_record_frames"),
+                                    )
+                                }
+                                ThemedSwitchRow(
+                                    title = stringResource(WorldToolsR.string.world_poser_capture_record_seamless_loop),
+                                    summary = stringResource(WorldToolsR.string.world_poser_capture_record_seamless_loop_summary),
+                                    checked = seamlessLoopState.value,
+                                    onCheckedChange = { seamlessLoopState.value = it },
+                                    modifier = Modifier.testTag("poser_capture_record_seamless_switch"),
+                                )
+                            }
+                            LiveCaptureHintText(
+                                captureMode = captureMode,
+                                liveLandmarksCount = liveLandmarks.size,
+                                liveFace = liveFace,
+                            )
+                        }
+
+                        if (isProcessing) {
+                            LinkpointLoadingState(
+                                layout = LinkpointLoadingLayout.Inline,
+                                size = 18.dp,
+                                label = stringResource(
+                                    if (captureMode == PoseCaptureMode.FACE) {
+                                        WorldToolsR.string.world_poser_capture_face_processing
+                                    } else {
+                                        WorldToolsR.string.world_poser_capture_processing
+                                    },
+                                ),
+                                labelStyle = MaterialTheme.typography.bodySmall,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
+                                modifier = Modifier.testTag("poser_capture_processing_indicator"),
+                            )
+                        }
+
+                        currentStatus?.let { msg ->
+                            ThemedInlineStatusBanner(
+                                message = msg,
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                                modifier = Modifier.testTag("poser_capture_status_message"),
+                            )
+                        }
+
+                        AdaptiveActionButtonGroup(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalSpacing = density.listSpacing,
+                        ) { itemModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    if (!hasCameraHardware) {
+                                        statusMessage.value = cameraUnavailableText
+                                    } else {
+                                        cameraPermissionRequester.request()
+                                    }
+                                },
+                                enabled = !isProcessing,
+                                variant = if (isLive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
+                                selected = isLive,
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("poser_capture_live_camera_button"),
+                            ) {
+                                Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(WorldToolsR.string.world_poser_capture_camera_live))
+                            }
+                            ThemedButton(
+                                onClick = {
+                                    liveCameraActive.value = false
+                                    val _ = photoPickerLauncher.safeLaunch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    ) {
+                                        statusMessage.value = photoPickerUnavailableText
+                                    }
+                                },
+                                enabled = !isProcessing,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("poser_capture_pick_photo_button"),
+                            ) {
+                                Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(WorldToolsR.string.world_poser_capture_pick_photo))
+                            }
+                        }
                     }
-                    ThemedSwitchRow(
-                        title = stringResource(WorldToolsR.string.world_poser_capture_record_seamless_loop),
-                        summary = stringResource(WorldToolsR.string.world_poser_capture_record_seamless_loop_summary),
-                        checked = seamlessLoopState.value,
-                        onCheckedChange = { seamlessLoopState.value = it },
-                        modifier = Modifier.testTag("poser_capture_record_seamless_switch"),
-                    )
-                }
-                LiveCaptureHintText(
-                    captureMode = captureMode,
-                    liveLandmarksCount = liveLandmarks.size,
-                    liveFace = liveFace,
-                )
-            }
-
-            if (isProcessing) {
-                LinkpointLoadingState(
-                    layout = LinkpointLoadingLayout.Inline,
-                    size = 18.dp,
-                    label = stringResource(
-                        if (captureMode == PoseCaptureMode.FACE) {
-                            WorldToolsR.string.world_poser_capture_face_processing
-                        } else {
-                            WorldToolsR.string.world_poser_capture_processing
-                        },
-                    ),
-                    labelStyle = MaterialTheme.typography.bodySmall,
-                    labelColor = MaterialTheme.colorScheme.onSurface,
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
-                    modifier = Modifier.testTag("poser_capture_processing_indicator"),
-                )
-            }
-
-            currentStatus?.let { msg ->
-                ThemedInlineStatusBanner(
-                    message = msg,
-                    tone = StatusBadgeTone.ERROR,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    modifier = Modifier.testTag("poser_capture_status_message"),
-                )
-            }
-
-            AdaptiveActionButtonGroup(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalSpacing = density.listSpacing,
-            ) { itemModifier ->
-                ThemedButton(
-                    onClick = {
-                        if (!hasCameraHardware) {
-                            statusMessage.value = cameraUnavailableText
-                        } else {
-                            cameraPermissionRequester.request()
-                        }
-                    },
-                    enabled = !isProcessing,
-                    variant = if (isLive) ThemedButtonVariant.OUTLINED else ThemedButtonVariant.PRIMARY,
-                    selected = isLive,
-                    modifier = itemModifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("poser_capture_live_camera_button"),
-                ) {
-                    Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(WorldToolsR.string.world_poser_capture_camera_live))
-                }
-                ThemedButton(
-                    onClick = {
-                        liveCameraActive.value = false
-                        val _ = photoPickerLauncher.safeLaunch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        ) {
-                            statusMessage.value = photoPickerUnavailableText
-                        }
-                    },
-                    enabled = !isProcessing,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = itemModifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("poser_capture_pick_photo_button"),
-                ) {
-                    Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(WorldToolsR.string.world_poser_capture_pick_photo))
-                }
-            }
+                },
+            )
         }
     }
 }

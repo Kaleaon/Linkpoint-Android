@@ -1352,7 +1352,7 @@ class LocalTextureSketchpadComposeRobolectricTest {
                 .performScrollTo()
                 .assertTextEquals(app.getString(R.string.sketchpad_status_finger_fallback, 0))
 
-            val brushLabel = app.getString(R.string.sketchpad_tool_brush)
+            val brushLabel = app.getString(BuildStudioR.string.sketchpad_tool_brush)
             val canvas = composeRule.onNodeWithTag("sketchpad_canvas")
             val _ = canvas.performScrollTo().requestFocus()
             composeRule.waitForIdle()
@@ -1445,7 +1445,7 @@ class LocalTextureSketchpadComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val brushLabel = app.getString(R.string.sketchpad_tool_brush)
+            val brushLabel = app.getString(BuildStudioR.string.sketchpad_tool_brush)
             composeRule.onNodeWithTag("sketchpad_zoom_in_btn").performClick()
             composeRule.waitForIdle()
 

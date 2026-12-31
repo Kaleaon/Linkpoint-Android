@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -117,23 +115,15 @@ fun MyEnvironmentsPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(WorldToolsR.string.my_environments_title),
+        compactBodyHeaderReserve = 260.dp,
         modifier = Modifier.testTag("my_environments_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
-        val localCompactScroll = !hostUnifiedScroll && rememberImeVisible()
-        val unifiedScroll = hostUnifiedScroll || localCompactScroll
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (localCompactScroll) {
-                        Modifier.verticalScroll(rememberScrollState())
-                    } else {
-                        Modifier
-                    },
-                )
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
                 .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

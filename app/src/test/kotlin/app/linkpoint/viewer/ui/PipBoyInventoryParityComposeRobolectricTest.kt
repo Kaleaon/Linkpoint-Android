@@ -175,6 +175,76 @@ class PipBoyInventoryParityComposeRobolectricTest {
     fun pipBoyInventoryLeadingHeaderItemCountTracksQuickRecentsPresence() {
         assertEquals(0, pipBoyInventoryLeadingHeaderItemCount(hasQuickRecents = false))
         assertEquals(1, pipBoyInventoryLeadingHeaderItemCount(hasQuickRecents = true))
+        assertEquals(
+            2,
+            pipBoyInventoryLeadingHeaderItemCount(
+                hasQuickRecents = false,
+                hasTopThumbTabs = true,
+                hasFoldedCommandBar = true,
+            ),
+        )
+        assertEquals(
+            5,
+            pipBoyInventoryLeadingHeaderItemCount(
+                hasQuickRecents = true,
+                hasTopThumbTabs = true,
+                hasFoldedCommandBar = true,
+                hasSmartCollections = true,
+                hasStatusBanners = true,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldShowPipBoyCompactInspectorDockHidesOnImeOrUnexpandableCompactHeader() {
+        assertTrue(
+            shouldShowPipBoyCompactInspectorDock(
+                isSplitHostActive = false,
+                imeOpen = false,
+                compactHeaderFolded = false,
+                canExpand = true,
+            ),
+        )
+        assertTrue(
+            shouldShowPipBoyCompactInspectorDock(
+                isSplitHostActive = false,
+                imeOpen = false,
+                compactHeaderFolded = false,
+                canExpand = false,
+            ),
+        )
+        assertTrue(
+            shouldShowPipBoyCompactInspectorDock(
+                isSplitHostActive = false,
+                imeOpen = false,
+                compactHeaderFolded = true,
+                canExpand = true,
+            ),
+        )
+        assertFalse(
+            shouldShowPipBoyCompactInspectorDock(
+                isSplitHostActive = false,
+                imeOpen = false,
+                compactHeaderFolded = true,
+                canExpand = false,
+            ),
+        )
+        assertFalse(
+            shouldShowPipBoyCompactInspectorDock(
+                isSplitHostActive = false,
+                imeOpen = true,
+                compactHeaderFolded = false,
+                canExpand = true,
+            ),
+        )
+        assertFalse(
+            shouldShowPipBoyCompactInspectorDock(
+                isSplitHostActive = true,
+                imeOpen = false,
+                compactHeaderFolded = false,
+                canExpand = true,
+            ),
+        )
     }
 
     @Test

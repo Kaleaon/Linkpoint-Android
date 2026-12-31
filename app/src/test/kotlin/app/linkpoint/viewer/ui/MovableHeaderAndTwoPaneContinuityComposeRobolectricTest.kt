@@ -434,7 +434,7 @@ class MovableHeaderAndTwoPaneContinuityComposeRobolectricTest {
                     palette = Palettes.ALL.first(),
                     layout = LayoutPacks.PIP_BOY,
                 ) {
-                    Box(Modifier.requiredSize(width = containerWidth, height = 260.dp)) {
+                    Box(Modifier.requiredSize(width = containerWidth, height = 350.dp)) {
                         InventoryScreen(host = host)
                     }
                 }

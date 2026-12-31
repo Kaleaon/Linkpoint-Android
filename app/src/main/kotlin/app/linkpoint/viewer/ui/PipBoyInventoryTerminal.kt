@@ -28,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +71,7 @@ import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
+import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -78,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.CancellationException
@@ -316,6 +319,8 @@ internal fun PipBoyInventoryTerminalBody(
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     showOutfitNotice: (String) -> Unit,
     showOutfitError: (String) -> Unit,
+    hasStatusBanners: Boolean = false,
+    onLeadingHeaderStateChange: (foldedCommandBar: Boolean, foldedTopThumbTabs: Boolean) -> Unit = { _, _ -> },
     quickRecentItems: List<InventoryItem> = emptyList(),
     effectiveActiveSmartCollectionId: String? = null,
     onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
@@ -467,6 +472,29 @@ internal fun PipBoyInventoryTerminalBody(
                 .testTag("inventory_screen_content"),
         ) {
             val isWidePipBoy = LocalWindowLayoutClass.current.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection)
+            val keypadActive = LocalKeypadMode.current.isKeypadActive
+            val scrollChromeInsideList = !isWidePipBoy &&
+                filterState.tab != InventoryTab.MARKETPLACE &&
+                (maxHeight < INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT || imeOpen || keypadActive)
+            val foldTopThumbTabsIntoList = scrollChromeInsideList &&
+                !dockInventoryThumbTabsAtBottom &&
+                !imeOpen &&
+                pipBoySubEntries.isNotEmpty()
+            val isGridMode = uiState.layoutMode == InventoryLayoutMode.GRID
+            PreserveScrollTopOnFold(
+                folded = scrollChromeInsideList,
+                isAtTop = {
+                    if (isGridMode) {
+                        gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+                    } else {
+                        listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                    }
+                },
+                requestScrollToTop = { if (isGridMode) gridState.requestScrollToItem(0) else listState.requestScrollToItem(0) },
+            )
+            SideEffect {
+                onLeadingHeaderStateChange(scrollChromeInsideList, foldTopThumbTabsIntoList)
+            }
             LaunchedEffect(imeOpen, isWidePipBoy) {
                 if (imeOpen && !isWidePipBoy) {
                     pipBoyInspectorExpanded = false
@@ -478,7 +506,7 @@ internal fun PipBoyInventoryTerminalBody(
                 }
             }
             Column(Modifier.fillMaxSize()) {
-                if (!dockInventoryThumbTabsAtBottom) {
+                if (!dockInventoryThumbTabsAtBottom && !imeOpen && !foldTopThumbTabsIntoList) {
                     PipBoyInventoryThumbTabs(
                         entries = pipBoySubEntries,
                         activeSubId = effectiveActiveSubId,
@@ -501,213 +529,183 @@ internal fun PipBoyInventoryTerminalBody(
                         MarketplaceListingsView(host, inv, isConnected, filterQuery, onFilterQueryChange, uiScope, snack)
                     }
                 } else {
-                    if (selectionState.isMultiSelectMode) {
-                        InventoryHeaderAndBreadcrumbs(
-                            uiState = uiState,
-                            inv = inv,
-                            crawlProgress = crawlProgress,
-                            path = path,
-                            libraryPath = libraryPath,
-                            onPathChange = onPathChange,
-                            onLibraryPathChange = onLibraryPathChange,
-                            filterQuery = filterQuery,
-                            isLibraryTab = isLibraryTab,
-                            filterState = filterState,
-                            hasActiveSearch = hasActiveSearch,
-                            clearActiveSelection = clearActiveSelection,
-                            clearSearchAndFilters = clearSearchAndFilters,
-                            activePath = activePath,
-                            libraryMissing = libraryMissing,
-                            current = current,
-                            currentFolder = currentFolder,
-                            visible = visible,
-                            tabContext = tabContext,
-                            folders = folders,
-                            items = items,
-                            totalCount = totalCount,
-                            indexedCount = indexedCount,
-                            isLoaded = isLoaded,
-                            isConnected = isConnected,
-                            canGoBack = canGoBack,
-                            canGoForward = canGoForward,
-                            onNavigateBack = onNavigateBack,
-                            onNavigateForward = onNavigateForward,
-                            canUndo = canUndo,
-                            canRedo = canRedo,
-                            onUndo = onUndo,
-                            onRedo = onRedo,
-                            triggerManualRefresh = triggerManualRefresh,
-                        )
-                    } else {
-                        PipBoyInventoryCommandBar(
-                            host = host,
-                            inv = inv,
-                            crawlProgress = crawlProgress,
-                            current = current,
-                            currentFolder = currentFolder,
-                            activePath = activePath,
-                            libraryMissing = libraryMissing,
-                            isLibraryTab = isLibraryTab,
-                            filterState = filterState,
-                            baseFilterState = baseFilterState,
-                            selectedAssetTypes = selectedAssetTypes,
-                            recentWindow = recentWindow,
-                            sortOrder = sortOrder,
-                            layoutMode = layoutMode,
-                            filterQuery = filterQuery,
-                            hasActiveSearch = hasActiveSearch,
-                            visible = visible,
-                            tabContext = tabContext,
-                            folders = folders,
-                            items = items,
-                            wornWearables = wornWearables,
-                            wornAttachmentIds = wornAttachmentIds,
-                            totalCount = totalCount,
-                            indexedCount = indexedCount,
-                            isLoaded = isLoaded,
-                            isConnected = isConnected,
-                            loading = loading,
-                            mutationBusy = mutationBusy,
-                            searchExpanded = pipBoySearchExpanded,
-                            filtersExpanded = pipBoyFiltersExpanded,
-                            folderActionsMenuExpanded = folderActionsMenuExpanded,
-                            onToggleSearch = {
-                                if (pipBoySearchExpanded && filterQuery.isNotBlank()) {
-                                    onFilterQueryChange("")
-                                    pipBoySearchExpanded = false
-                                } else {
-                                    pipBoySearchExpanded = !pipBoySearchExpanded
-                                }
-                            },
-                            onToggleFilters = { pipBoyFiltersExpanded = !pipBoyFiltersExpanded },
-                            onToggleSort = {
-                                sortOrder = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
-                                    InventorySortOrder.NAME_ASC
-                                } else {
-                                    InventorySortOrder.NEWEST_FIRST
-                                }
-                            },
-                            onNavigateBack = {
-                                if (hasActiveSearch) {
+                    val movableCommandHeader = rememberMovableHeaderSlot(
+                        transitionKey = scrollChromeInsideList,
+                    ) {
+                        if (selectionState.isMultiSelectMode) {
+                            InventoryHeaderAndBreadcrumbs(
+                                uiState = uiState,
+                                inv = inv,
+                                crawlProgress = crawlProgress,
+                                path = path,
+                                libraryPath = libraryPath,
+                                onPathChange = onPathChange,
+                                onLibraryPathChange = onLibraryPathChange,
+                                filterQuery = filterQuery,
+                                isLibraryTab = isLibraryTab,
+                                filterState = filterState,
+                                hasActiveSearch = hasActiveSearch,
+                                clearActiveSelection = clearActiveSelection,
+                                clearSearchAndFilters = clearSearchAndFilters,
+                                activePath = activePath,
+                                libraryMissing = libraryMissing,
+                                current = current,
+                                currentFolder = currentFolder,
+                                visible = visible,
+                                tabContext = tabContext,
+                                folders = folders,
+                                items = items,
+                                totalCount = totalCount,
+                                indexedCount = indexedCount,
+                                isLoaded = isLoaded,
+                                isConnected = isConnected,
+                                canGoBack = canGoBack,
+                                canGoForward = canGoForward,
+                                onNavigateBack = onNavigateBack,
+                                onNavigateForward = onNavigateForward,
+                                canUndo = canUndo,
+                                canRedo = canRedo,
+                                onUndo = onUndo,
+                                onRedo = onRedo,
+                                triggerManualRefresh = triggerManualRefresh,
+                            )
+                        } else {
+                            PipBoyInventoryCommandBar(
+                                host = host,
+                                inv = inv,
+                                crawlProgress = crawlProgress,
+                                current = current,
+                                currentFolder = currentFolder,
+                                activePath = activePath,
+                                libraryMissing = libraryMissing,
+                                isLibraryTab = isLibraryTab,
+                                filterState = filterState,
+                                baseFilterState = baseFilterState,
+                                selectedAssetTypes = selectedAssetTypes,
+                                recentWindow = recentWindow,
+                                sortOrder = sortOrder,
+                                layoutMode = layoutMode,
+                                filterQuery = filterQuery,
+                                hasActiveSearch = hasActiveSearch,
+                                visible = visible,
+                                tabContext = tabContext,
+                                folders = folders,
+                                items = items,
+                                wornWearables = wornWearables,
+                                wornAttachmentIds = wornAttachmentIds,
+                                totalCount = totalCount,
+                                indexedCount = indexedCount,
+                                isLoaded = isLoaded,
+                                isConnected = isConnected,
+                                loading = loading,
+                                mutationBusy = mutationBusy,
+                                searchExpanded = pipBoySearchExpanded,
+                                filtersExpanded = pipBoyFiltersExpanded,
+                                folderActionsMenuExpanded = folderActionsMenuExpanded,
+                                onToggleSearch = {
+                                    if (pipBoySearchExpanded && filterQuery.isNotBlank()) {
+                                        onFilterQueryChange("")
+                                        pipBoySearchExpanded = false
+                                    } else {
+                                        pipBoySearchExpanded = !pipBoySearchExpanded
+                                    }
+                                },
+                                onToggleFilters = { pipBoyFiltersExpanded = !pipBoyFiltersExpanded },
+                                onToggleSort = {
+                                    sortOrder = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
+                                        InventorySortOrder.NAME_ASC
+                                    } else {
+                                        InventorySortOrder.NEWEST_FIRST
+                                    }
+                                },
+                                onNavigateBack = {
+                                    if (hasActiveSearch) {
+                                        clearSearchAndFilters()
+                                        pipBoySearchExpanded = false
+                                    } else if (isLibraryTab) {
+                                        clearActiveSelection()
+                                        onLibraryPathChange(libraryPath.dropLast(1))
+                                    } else {
+                                        clearActiveSelection()
+                                        onPathChange(path.dropLast(1))
+                                    }
+                                },
+                                canGoBack = canGoBack,
+                                canGoForward = canGoForward,
+                                onHistoryBack = onNavigateBack,
+                                onHistoryForward = onNavigateForward,
+                                canUndo = canUndo,
+                                canRedo = canRedo,
+                                onUndo = onUndo,
+                                onRedo = onRedo,
+                                onFilterQueryChange = {
+                                    clearActiveSelection()
+                                    onFilterQueryChange(it)
+                                },
+                                onRecentWindowChange = { window ->
+                                    clearActiveSelection()
+                                    recentWindow = window
+                                },
+                                onToggleDemosOnly = {
+                                    clearActiveSelection()
+                                    val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                                        .toggleDemosOnly()
+                                    baseFilterState = next.filterState
+                                    selectedAssetTypes = next.selectedAssetTypes
+                                },
+                                onRequestDemoTrash = { plan -> pendingDemoTrashPlan = plan },
+                                onOpenFilterSheet = { showFilterSheet = true },
+                                onClearSearchAndFilters = {
                                     clearSearchAndFilters()
                                     pipBoySearchExpanded = false
-                                } else if (isLibraryTab) {
-                                    clearActiveSelection()
-                                    onLibraryPathChange(libraryPath.dropLast(1))
-                                } else {
-                                    clearActiveSelection()
-                                    onPathChange(path.dropLast(1))
-                                }
-                            },
-                            canGoBack = canGoBack,
-                            canGoForward = canGoForward,
-                            onHistoryBack = onNavigateBack,
-                            onHistoryForward = onNavigateForward,
-                            canUndo = canUndo,
-                            canRedo = canRedo,
-                            onUndo = onUndo,
-                            onRedo = onRedo,
-                            onFilterQueryChange = {
-                                clearActiveSelection()
-                                onFilterQueryChange(it)
-                            },
-                            onRecentWindowChange = { window ->
-                                clearActiveSelection()
-                                recentWindow = window
-                            },
-                            onToggleDemosOnly = {
-                                clearActiveSelection()
-                                val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
-                                    .toggleDemosOnly()
-                                baseFilterState = next.filterState
-                                selectedAssetTypes = next.selectedAssetTypes
-                            },
-                            onRequestDemoTrash = { plan -> pendingDemoTrashPlan = plan },
-                            onOpenFilterSheet = { showFilterSheet = true },
-                            onClearSearchAndFilters = {
-                                clearSearchAndFilters()
-                                pipBoySearchExpanded = false
-                            },
-                            onFolderActionsMenuExpandedChange = { folderActionsMenuExpanded = it },
-                            onEnterMultiSelect = { selectionState = selectionState.enterMultiSelect() },
-                            onToggleLayoutMode = {
-                                layoutMode = if (layoutMode == InventoryLayoutMode.GRID) {
-                                    InventoryLayoutMode.LIST
-                                } else {
-                                    InventoryLayoutMode.GRID
-                                }
-                            },
-                            onNewFolder = { folderId ->
-                                newFolderName = ""
-                                createFolderParentId = folderId
-                            },
-                            onOpenCreateMenu = { folderId ->
-                                createMenuStateHolder.value = InventoryCreateMenuState(
-                                    folderId = folderId,
-                                    initialPage = InventoryCreateMenuPage.ROOT,
-                                )
-                            },
-                            onNewNotecard = { folderId ->
-                                notecardEditorMode = NotecardEditMode.Create(folderId)
-                            },
-                            onUploadAsset = { folderId ->
-                                uploadTargetFolderId = folderId
-                                showAssetUpload = true
-                            },
-                            onCleanupBrokenLinks = {
-                                linkManagerRequest = LinkManagerLaunchRequest(
-                                    initialTab = LinkManagerTab.BROKEN_LINKS,
-                                    source = null,
-                                )
-                            },
-                            onEmptyTrash = { confirmEmptyTrash = true },
-                            onEmptyLostAndFound = { confirmEmptyLostAndFound = true },
-                            onManualRefresh = triggerManualRefresh,
-                            onOpenProtectedFolders = { showProtectedFoldersSheet = true },
-                            onOpenHygiene = { showInventoryHygieneSheet = true },
-                            canOpenNewWindow = inventoryHostContext.canOpenNewWindow,
-                            hasMultipleWindows = inventoryHostContext.hasMultipleWindows,
-                            onOpenNewWindow = inventoryHostContext.onOpenNewWindow,
-                            onCloseAllWindows = inventoryHostContext.onCloseAllWindows,
-                        )
+                                },
+                                onFolderActionsMenuExpandedChange = { folderActionsMenuExpanded = it },
+                                onEnterMultiSelect = { selectionState = selectionState.enterMultiSelect() },
+                                onToggleLayoutMode = {
+                                    layoutMode = if (layoutMode == InventoryLayoutMode.GRID) {
+                                        InventoryLayoutMode.LIST
+                                    } else {
+                                        InventoryLayoutMode.GRID
+                                    }
+                                },
+                                onNewFolder = { folderId ->
+                                    newFolderName = ""
+                                    createFolderParentId = folderId
+                                },
+                                onOpenCreateMenu = { folderId ->
+                                    createMenuStateHolder.value = InventoryCreateMenuState(
+                                        folderId = folderId,
+                                        initialPage = InventoryCreateMenuPage.ROOT,
+                                    )
+                                },
+                                onNewNotecard = { folderId ->
+                                    notecardEditorMode = NotecardEditMode.Create(folderId)
+                                },
+                                onUploadAsset = { folderId ->
+                                    uploadTargetFolderId = folderId
+                                    showAssetUpload = true
+                                },
+                                onCleanupBrokenLinks = {
+                                    linkManagerRequest = LinkManagerLaunchRequest(
+                                        initialTab = LinkManagerTab.BROKEN_LINKS,
+                                        source = null,
+                                    )
+                                },
+                                onEmptyTrash = { confirmEmptyTrash = true },
+                                onEmptyLostAndFound = { confirmEmptyLostAndFound = true },
+                                onManualRefresh = triggerManualRefresh,
+                                onOpenProtectedFolders = { showProtectedFoldersSheet = true },
+                                onOpenHygiene = { showInventoryHygieneSheet = true },
+                                canOpenNewWindow = inventoryHostContext.canOpenNewWindow,
+                                hasMultipleWindows = inventoryHostContext.hasMultipleWindows,
+                                onOpenNewWindow = inventoryHostContext.onOpenNewWindow,
+                                onCloseAllWindows = inventoryHostContext.onCloseAllWindows,
+                            )
+                        }
                     }
-                    if (uiState.smartCollections.isNotEmpty() && !isLibraryTab) {
-                        InventorySmartCollectionsStrip(
-                            presets = uiState.smartCollections,
-                            activePresetId = effectiveActiveSmartCollectionId,
-                            enabled = !uiState.mutationBusy,
-                            horizontalPadding = LocalLinkpointDensity.current.listSpacing,
-                            onTogglePreset = onToggleSmartCollection,
-                            onManagePreset = onManageSmartCollection,
-                            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.microSpacing),
-                        )
+                    if (!scrollChromeInsideList) {
+                        movableCommandHeader()
                     }
-                    InventorySearchAndStatusSection(
-                        host = host,
-                        ctx = ctx,
-                        uiState = uiState,
-                        inv = inv,
-                        activeOutfitOperationFolderId = activeOutfitOperationFolderId,
-                        isOutfitSwapBusy = isOutfitSwapBusy,
-                        isConnected = isConnected,
-                        crawlProgress = crawlProgress,
-                        uiScope = uiScope,
-                        filterQuery = filterQuery,
-                        onFilterQueryChange = onFilterQueryChange,
-                        filterState = filterState,
-                        clearActiveSelection = clearActiveSelection,
-                        clearSearchAndFilters = clearSearchAndFilters,
-                        visible = visible,
-                        tabContext = tabContext,
-                        items = items,
-                        inventoryClipboard = inventoryClipboard,
-                        onPasteClipboard = onPasteClipboard,
-                        onPasteClipboardAsLink = onPasteClipboardAsLink,
-                        onClearClipboard = onClearClipboard,
-                        onRetryInventoryLoad = onRetryInventoryLoad,
-                        triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
-                        showSearchAndUtility = false,
-                    )
                     val focusedEntryId = when (val t = liveFocusedTarget) {
                         is InventoryTarget.Folder -> t.folder.id
                         is InventoryTarget.Item -> t.item.id
@@ -718,15 +716,7 @@ internal fun PipBoyInventoryTerminalBody(
                     val onPipBoyFolderFocus: (InventoryFolder) -> Unit = { folder ->
                         focusedTarget = InventoryTarget.Folder(folder)
                     }
-                    val onPipBoyItemFocus: (InventoryItem) -> Unit = { tapped ->
-                        focusedTarget = InventoryTarget.Item(tapped)
-                        if (isSplitHostActive) {
-                            handlePrimaryItemTap(tapped)
-                        } else if (!isWidePipBoy && !imeOpen) {
-                            pipBoyInspectorExpanded = true
-                        }
-                    }
-                    val leadingHeaderItems = pipBoyQuickRecentsLeadingHeaderItems(
+                    val quickRecentsHeaderItems = pipBoyQuickRecentsLeadingHeaderItems(
                         host = host,
                         inv = inv,
                         tab = filterState.tab,
@@ -736,6 +726,78 @@ internal fun PipBoyInventoryTerminalBody(
                         busy = mutationBusy,
                         onToggleCollapsed = { recentsStripCollapsed = !recentsStripCollapsed },
                         onItemTap = handlePrimaryItemTap,
+                    )
+                    val topThumbTabsHeader: (@Composable () -> Unit)? = if (foldTopThumbTabsIntoList) {
+                        {
+                            PipBoyInventoryThumbTabs(
+                                entries = pipBoySubEntries,
+                                activeSubId = effectiveActiveSubId,
+                                inboxCount = pipBoyInboxCount,
+                                onSelect = { selectedSubId ->
+                                    onSelectSubView(selectedSubId, true)
+                                },
+                                dockedAtTop = true,
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                    val smartCollectionsHeader: (@Composable () -> Unit)? =
+                        if (uiState.smartCollections.isNotEmpty() && !isLibraryTab) {
+                            {
+                                InventorySmartCollectionsStrip(
+                                    presets = uiState.smartCollections,
+                                    activePresetId = effectiveActiveSmartCollectionId,
+                                    enabled = !uiState.mutationBusy,
+                                    horizontalPadding = LocalLinkpointDensity.current.listSpacing,
+                                    onTogglePreset = onToggleSmartCollection,
+                                    onManagePreset = onManageSmartCollection,
+                                    modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.microSpacing),
+                                )
+                            }
+                        } else {
+                            null
+                        }
+                    val statusBannersHeader: (@Composable () -> Unit)? = if (hasStatusBanners) {
+                        {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                InventorySearchAndStatusSection(
+                                    host = host,
+                                    ctx = ctx,
+                                    uiState = uiState,
+                                    inv = inv,
+                                    activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+                                    isOutfitSwapBusy = isOutfitSwapBusy,
+                                    isConnected = isConnected,
+                                    crawlProgress = crawlProgress,
+                                    uiScope = uiScope,
+                                    filterQuery = filterQuery,
+                                    onFilterQueryChange = onFilterQueryChange,
+                                    filterState = filterState,
+                                    clearActiveSelection = clearActiveSelection,
+                                    clearSearchAndFilters = clearSearchAndFilters,
+                                    visible = visible,
+                                    tabContext = tabContext,
+                                    items = items,
+                                    inventoryClipboard = inventoryClipboard,
+                                    onPasteClipboard = onPasteClipboard,
+                                    onPasteClipboardAsLink = onPasteClipboardAsLink,
+                                    onClearClipboard = onClearClipboard,
+                                    onRetryInventoryLoad = onRetryInventoryLoad,
+                                    triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
+                                    showSearchAndUtility = false,
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                    val leadingHeaderItems = pipBoyInventoryLeadingHeaderItems(
+                        topThumbTabsContent = topThumbTabsHeader,
+                        foldedCommandBarContent = if (scrollChromeInsideList) movableCommandHeader else null,
+                        smartCollectionsContent = smartCollectionsHeader,
+                        statusBannersContent = statusBannersHeader,
+                        quickRecentsHeaderItems = quickRecentsHeaderItems,
                     )
                     val onApplySettingsLocallyFromInspector: (InventoryItem) -> Unit = { resolved ->
                         applyPipBoyInventorySettingsLocally(
@@ -756,10 +818,28 @@ internal fun PipBoyInventoryTerminalBody(
                             availableHeight = maxHeight,
                             reservedSiblingHeight = bulkBarHeight,
                         )
+                        val showCompactInspectorDock = shouldShowPipBoyCompactInspectorDock(
+                            isSplitHostActive = isSplitHostActive,
+                            imeOpen = imeOpen,
+                            compactHeaderFolded = scrollChromeInsideList,
+                            canExpand = inspectorBudget.canExpand,
+                        )
                         val effectiveInspectorExpanded = if (isWidePipBoy) {
                             true
                         } else {
-                            pipBoyInspectorExpanded && !imeOpen && inspectorBudget.canExpand
+                            showCompactInspectorDock && pipBoyInspectorExpanded && !imeOpen && inspectorBudget.canExpand
+                        }
+                        val onPipBoyItemFocus: (InventoryItem) -> Unit = { tapped ->
+                            focusedTarget = InventoryTarget.Item(tapped)
+                            if (isSplitHostActive) {
+                                handlePrimaryItemTap(tapped)
+                            } else if (!isWidePipBoy) {
+                                if (!showCompactInspectorDock) {
+                                    activeSheetTarget = InventoryTarget.Item(tapped)
+                                } else if (!imeOpen) {
+                                    pipBoyInspectorExpanded = true
+                                }
+                            }
                         }
                         MovableTwoPaneLayout(
                             primaryContent = { paneModifier ->
@@ -869,7 +949,7 @@ internal fun PipBoyInventoryTerminalBody(
                                             .weight(1f)
                                             .fillMaxWidth(),
                                     )
-                                    if (!isSplitHostActive) {
+                                    if (showCompactInspectorDock) {
                                         movableInspectorPane(
                                             if (effectiveInspectorExpanded) {
                                                 Modifier

@@ -826,7 +826,7 @@ internal fun WorldMapCanvasPanel(
     }
 }
 
-internal fun selectWorldMapPoint(
+fun selectWorldMapPoint(
     xPx: Float,
     yPx: Float,
     widthPx: Float,
@@ -870,7 +870,7 @@ internal fun selectWorldMapPoint(
 }
 
 @Composable
-internal fun WorldMapReticleOverlay(
+fun WorldMapReticleOverlay(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme

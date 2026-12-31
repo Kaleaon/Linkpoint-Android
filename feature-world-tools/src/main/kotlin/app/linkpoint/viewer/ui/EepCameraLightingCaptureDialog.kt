@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +46,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -219,6 +224,7 @@ fun EepCameraLightingCaptureDialog(
         },
         canDismiss = !captureBusy,
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         dismissButton = {
             ThemedButton(
                 enabled = !captureBusy,
@@ -273,87 +279,132 @@ fun EepCameraLightingCaptureDialog(
         },
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val previewScrollState = rememberScrollState()
+        val controlsScrollState = rememberScrollState()
+        val singleColumnScrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("eep_camera_match_dialog"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Text(
-                text = stringResource(WorldToolsR.string.world_eep_match_camera_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = contentCs.onSurfaceVariant,
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .viewportBoundedAspectRatio(
-                        ratio = 4f / 3f,
-                        compactHeightFraction = EEP_CAMERA_VIEWFINDER_COMPACT_HEIGHT_FRACTION,
-                        minHeight = 140.dp,
-                    )
-                    .clip(LocalLinkpointLook.current.cardShape)
-                    .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
-                    .testTag("eep_camera_match_viewfinder"),
-            ) {
-                DialogCameraPreview(
-                    onPreviewViewCreated = { previewView = it },
-                    onPreviewViewReleased = { releasedView ->
-                        if (previewView === releasedView) {
-                            previewView = null
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                ThemedButton(
-                    enabled = !captureBusy,
-                    onClick = { useFrontCamera = !useFrontCamera },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("eep_camera_match_flip_btn"),
-                ) {
-                    Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(WorldToolsR.string.upload_camera_flip))
-                }
-            }
-            cameraError?.let { err ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = err,
-                        color = contentCs.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("eep_camera_match_error"),
-                    )
-                    ThemedButton(
-                        enabled = !captureBusy,
-                        onClick = {
-                            cameraError = null
-                            bindRetryNonce++
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("eep_camera_match_retry_btn"),
+            MovableTwoPaneContainer(
+                useTwoPane = twoColumn,
+                twoPaneModifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                stackedModifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(previewScrollState)
+                },
+                secondaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(controlsScrollState)
+                },
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                primaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("eep_camera_match_preview_pane"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(WorldToolsR.string.upload_camera_retry))
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .viewportBoundedAspectRatio(
+                                    ratio = 4f / 3f,
+                                    compactHeightFraction = EEP_CAMERA_VIEWFINDER_COMPACT_HEIGHT_FRACTION,
+                                    minHeight = 140.dp,
+                                )
+                                .clip(LocalLinkpointLook.current.cardShape)
+                                .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
+                                .testTag("eep_camera_match_viewfinder"),
+                        ) {
+                            DialogCameraPreview(
+                                onPreviewViewCreated = { previewView = it },
+                                onPreviewViewReleased = { releasedView ->
+                                    if (previewView === releasedView) {
+                                        previewView = null
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
-                }
-            }
+                },
+                secondaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("eep_camera_match_controls_pane"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(WorldToolsR.string.world_eep_match_camera_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (twoColumn) Arrangement.Start else Arrangement.End,
+                        ) {
+                            ThemedButton(
+                                enabled = !captureBusy,
+                                onClick = { useFrontCamera = !useFrontCamera },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("eep_camera_match_flip_btn"),
+                            ) {
+                                Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(WorldToolsR.string.upload_camera_flip))
+                            }
+                        }
+                        cameraError?.let { err ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = err,
+                                    color = contentCs.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("eep_camera_match_error"),
+                                )
+                                ThemedButton(
+                                    enabled = !captureBusy,
+                                    onClick = {
+                                        cameraError = null
+                                        bindRetryNonce++
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("eep_camera_match_retry_btn"),
+                                ) {
+                                    Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(WorldToolsR.string.upload_camera_retry))
+                                }
+                            }
+                        }
+                    }
+                },
+            )
         }
     }
 }

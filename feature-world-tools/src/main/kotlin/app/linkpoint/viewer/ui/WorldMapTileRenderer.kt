@@ -48,7 +48,7 @@ import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Immutable
-internal data class WorldMapTileSpec(
+data class WorldMapTileSpec(
     val gx: Int,
     val gy: Int,
     val topLeftX: Int,
@@ -62,7 +62,7 @@ internal data class WorldMapTileSpec(
 )
 
 @Composable
-internal fun WorldMapTileLayer(
+fun WorldMapTileLayer(
     viewport: WorldMapViewport,
     canvasSize: IntSize,
     region: RegionInfo,
@@ -217,7 +217,7 @@ internal fun WorldMapTileLayer(
     }
 }
 
-internal fun resolveWorldMapTileBorderWidth(
+fun resolveWorldMapTileBorderWidth(
     look: ResolvedLook,
     isCurrent: Boolean,
 ): Dp = when {
@@ -227,7 +227,7 @@ internal fun resolveWorldMapTileBorderWidth(
 }
 
 @Composable
-internal fun WorldMapTile(
+fun WorldMapTile(
     spec: WorldMapTileSpec,
     tileDp: Dp,
     tileSizePx: Float,

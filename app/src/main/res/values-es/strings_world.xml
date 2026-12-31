@@ -588,6 +588,7 @@
     <string name="world_build_refresh_contents_cd">Actualizar contenidos</string>
     <string name="world_build_remove_item_cd">Eliminar elemento</string>
     <string name="world_build_rez_platform_chip">Crear plataforma (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Diferencia neta orientativa de impacto en terreno: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Impacto en terreno est. (orientativo): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Solo estimación orientativa; GetObjectCost del simulador es oficial al conectarse.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Pesos orientativos — Descarga: %1$s · Física: %2$s · Servidor: %3$s</string>

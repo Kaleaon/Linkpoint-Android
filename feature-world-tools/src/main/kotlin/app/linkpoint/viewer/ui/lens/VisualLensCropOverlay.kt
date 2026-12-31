@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
@@ -90,6 +91,8 @@ const val CROP_NUDGE_STEP: Float = 0.04f
 const val CROP_RESIZE_STEP: Float = 0.04f
 val CROP_CORNER_EXCLUSION_MAX_HALF_HEIGHT = 48.dp
 private val CROP_OVERLAY_COMPACT_STACK_HEIGHT_THRESHOLD = 340.dp
+private val CROP_OVERLAY_COMPACT_STACK_MAX_WIDTH = 360.dp
+private val CROP_OVERLAY_COMPACT_STACK_LARGE_FONT_HEIGHT_THRESHOLD = 720.dp
 
 enum class CropDragHandle {
     NONE,
@@ -662,7 +665,11 @@ fun VisualLensCropOverlay(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            if (maxHeight < CROP_OVERLAY_COMPACT_STACK_HEIGHT_THRESHOLD) {
+            val fontScale = currentEffectiveFontScale()
+            val useCompactStack = maxHeight < CROP_OVERLAY_COMPACT_STACK_HEIGHT_THRESHOLD ||
+                (fontScale >= 1.5f && maxWidth <= CROP_OVERLAY_COMPACT_STACK_MAX_WIDTH) ||
+                (fontScale >= 1.8f && maxHeight < CROP_OVERLAY_COMPACT_STACK_LARGE_FONT_HEIGHT_THRESHOLD)
+            if (useCompactStack) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()

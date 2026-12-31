@@ -31,7 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
-private val INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT = 460.dp
+internal val INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT = 460.dp
 
 @Composable
 internal fun rememberQuickRecentItems(

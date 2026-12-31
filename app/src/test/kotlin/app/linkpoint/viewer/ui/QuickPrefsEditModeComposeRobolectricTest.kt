@@ -909,7 +909,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
                 .performScrollTo()
                 .assertIsNotEnabled()
                 .assertIsOff()
-                .assertTextContains("Filament only", substring = true)
+                .assertTextContains("ES 3.0+", substring = true)
             val _ = composeRule.onNodeWithTag("quick_prefs_pinned_ssr_enabled")
                 .performScrollTo()
                 .assertIsNotEnabled()

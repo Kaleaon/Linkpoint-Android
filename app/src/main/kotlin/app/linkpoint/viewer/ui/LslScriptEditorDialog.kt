@@ -74,10 +74,10 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
-import app.linkpoint.viewer.ui.components.ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -693,9 +693,10 @@ private fun LslScriptEditorDialogContent(
     ) {
         val frostedCs = MaterialTheme.colorScheme
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+            val adaptiveDialogSpec = LocalAdaptiveDialogSpec.current
             val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val useTwoColumnLayout = shouldUseTwoColumnScriptEditorLayout(
-                availableWidth = maxWidth,
+                adaptiveDialogTwoColumn = adaptiveDialogSpec.twoColumn,
                 availableHeight = maxHeight,
                 hostUnifiedScroll = hostUnifiedScroll,
             )
@@ -1335,18 +1336,16 @@ private fun LslScriptEditorCodePane(
  * its two-column tablet/desktop layout (code editor + assistant bars on the left, compiler log and
  * lint diagnostics pane on the right).
  *
- * Requires available dialog body width at least [ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP] (`600.dp`)
- * and neither compact body scroll nor host unified scroll active.
+ * Delegates width, compact-height, and foldable pane clamping to [LocalAdaptiveDialogSpec] via
+ * [adaptiveDialogTwoColumn] while preserving the local compact body height and host unified scroll
+ * guards.
  */
 internal fun shouldUseTwoColumnScriptEditorLayout(
-    availableWidth: Dp,
+    adaptiveDialogTwoColumn: Boolean,
     availableHeight: Dp,
     hostUnifiedScroll: Boolean = false,
 ): Boolean {
-    if (hostUnifiedScroll) return false
-    if (availableWidth == Dp.Unspecified || availableWidth < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP) {
-        return false
-    }
+    if (!adaptiveDialogTwoColumn || hostUnifiedScroll) return false
     if (availableHeight != Dp.Unspecified && shouldUseCompactScriptEditorBodyScroll(availableHeight)) {
         return false
     }
