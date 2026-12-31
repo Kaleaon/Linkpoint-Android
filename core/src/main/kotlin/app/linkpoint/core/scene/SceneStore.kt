@@ -223,6 +223,16 @@ class SceneStore(
         for (obj in objects.values) action(obj)
     }
 
+    /**
+     * Iterate live scene objects without allocating a snapshot list copy, stopping early as soon
+     * as [predicate] returns `false`.
+     */
+    fun forEachObjectWhile(predicate: (SimObject) -> Boolean) {
+        for (obj in objects.values) {
+            if (!predicate(obj)) return
+        }
+    }
+
     /** Objects that currently have a sound, without copying the whole scene ($O(\text{sounds})$). */
     fun withSound(): List<SimObject> {
         if (soundIds.isEmpty()) return emptyList()
