@@ -1668,6 +1668,20 @@
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">제어 중인 입력</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">초기화 전에 내 의상에 저장합니다</string>
+    <string name="world_avatar_health_character_test_backup_title">먼저 현재 의상 백업 저장</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">캐릭터 테스트를 실행하기 전에 크라우드 다이어트를 복원하세요.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">캐릭터 테스트를 실행하기 전에 착용 체험을 완료하거나 되돌리세요.</string>
+    <string name="world_avatar_health_character_test_cancel_button">취소</string>
+    <string name="world_avatar_health_character_test_confirm_button">아바타 초기화</string>
+    <string name="world_avatar_health_character_test_description">현재 의상을 라이브러리의 기본 스타터 아바타로 교체해 구름 상태를 복구합니다.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">현재 의상 폴더와 착용 중인 부착물을 라이브러리의 기본 여성 스타터 아바타로 교체합니다.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">현재 의상 폴더와 착용 중인 부착물을 라이브러리의 기본 남성 스타터 아바타로 교체합니다.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">기본 여성 아바타로 초기화할까요?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">기본 남성 아바타로 초기화할까요?</string>
+    <string name="world_avatar_health_character_test_female_button">여성 테스트</string>
+    <string name="world_avatar_health_character_test_male_button">남성 테스트</string>
+    <string name="world_avatar_health_character_test_title">캐릭터 테스트 (기본 아바타)</string>
     <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
     <string name="world_avatar_health_complexity_detach">분리</string>
     <string name="world_avatar_health_complexity_empty">착용 중인 신체 부착물이 감지되지 않았습니다.</string>
@@ -1922,6 +1936,7 @@
     <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
     <string name="world_build_refresh_contents_cd">콘텐츠 새로고침</string>
     <string name="world_build_remove_item_cd">항목 제거</string>
+    <string name="world_build_rez_platform_chip">플랫폼 레즈 (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">참고 가중치 — 다운로드: %1$s · 물리: %2$s · 서버: %3$s</string>
@@ -2873,6 +2888,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없음</string>
     <string name="world_build_studio_status_removed_item">%1$s 제거됨</string>
     <string name="world_build_studio_status_rezzed_foliage">%1$s 생성됨</string>
+    <string name="world_build_studio_status_rezzed_platform">아바타 발아래에 %1$sm 플랫폼을 레즈했습니다</string>
     <string name="world_build_studio_status_rezzed_preset">전방 2m에 %1$s 레즈됨</string>
     <string name="world_build_studio_status_rezzed_random_grass">무작위 풀 생성됨</string>
     <string name="world_build_studio_status_rezzed_random_tree">무작위 나무 생성됨</string>
@@ -3006,6 +3022,7 @@
     <string name="world_chat_error_invalid_slash_command">잘못된 슬래시 명령: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">\"%1$s\"와(과) 일치하는 근처 주민이 없습니다</string>
     <string name="world_chat_error_region_lookup_failed">지역 조회에 실패했습니다</string>
+    <string name="world_chat_error_rez_platform_failed">플랫폼을 레즈할 수 없습니다</string>
     <string name="world_chat_error_teleport_altitude_not_started">고도 텔레포트를 시작할 수 없습니다</string>
     <string name="world_chat_error_teleport_camera_not_started">카메라 텔레포트를 시작할 수 없습니다</string>
     <string name="world_chat_error_teleport_ground_not_started">지면 텔레포트를 시작할 수 없습니다</string>
@@ -3027,6 +3044,7 @@
     <string name="world_chat_error_usage_mapto">사용법: %1$smapto &lt;지역&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">/%1$s 뒤에 메시지를 입력하세요</string>
     <string name="world_chat_error_usage_message_command">사용법: /%1$s &lt;메시지&gt;</string>
+    <string name="world_chat_error_usage_rezplat">사용법: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">사용법: /roll [private] &lt;NdS[+/-M]&gt; (예: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">사용법: /tp x y [z] 또는 /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">사용법: %1$stp2 &lt;주민 이름&gt;</string>
@@ -3048,6 +3066,7 @@
     <string name="world_chat_status_landmark_created">랜드마크를 만들었습니다</string>
     <string name="world_chat_status_landmark_created_named">랜드마크 \"%1$s\"을(를) 만들었습니다</string>
     <string name="world_chat_status_looking_at">%1$s 보는 중</string>
+    <string name="world_chat_status_rez_platform">아바타 발아래에 %1$sm 플랫폼을 레즈했습니다</string>
     <string name="world_chat_status_teleport_altitude">고도 %1$d m로 텔레포트 중</string>
     <string name="world_chat_status_teleport_camera">카메라 (%1$d, %2$d, %3$d)로 텔레포트 중</string>
     <string name="world_chat_status_teleport_coords">%1$d, %2$d, %3$d(으)로 텔레포트 중</string>
@@ -3564,11 +3583,13 @@
     <string name="world_inline_cam_orbit">궤도</string>
     <string name="world_inline_cam_orbit_cd">카메라를 궤도 모드로 전환</string>
     <string name="world_inline_gfx_battery_cd">배터리 모드: %1$s. 탭하여 전환합니다.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">배터리 모드: %1$s. %2$s에 의해 관리됩니다.</string>
     <string name="world_inline_gfx_battery_full">일반</string>
     <string name="world_inline_gfx_battery_full_simple">최대 성능</string>
     <string name="world_inline_gfx_battery_label">배터리</string>
     <string name="world_inline_gfx_battery_saver">절전</string>
     <string name="world_inline_gfx_battery_saver_simple">절전 모드</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. 현재 사용할 수 없습니다.</string>
     <string name="world_inline_gfx_draw_cd">그리기 거리: %1$s. 탭하여 변경합니다.</string>
     <string name="world_inline_gfx_draw_cd_simple">시야 거리: %1$s. 탭하여 변경합니다.</string>
     <string name="world_inline_gfx_draw_label">거리</string>
@@ -3577,12 +3598,14 @@
     <string name="world_inline_gfx_fps_cd_simple">프레임 속도: %1$s. 탭하여 변경합니다.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">프레임 속도</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s %2$s에 의해 제한됩니다.</string>
     <string name="world_inline_gfx_quality_cd">그래픽 품질: %1$s. 탭하여 변경합니다.</string>
     <string name="world_inline_gfx_quality_label">품질</string>
     <string name="world_inline_gfx_quality_label_simple">그래픽</string>
     <string name="world_inline_gfx_shadows_all">전체</string>
     <string name="world_inline_gfx_shadows_all_simple">전체</string>
     <string name="world_inline_gfx_shadows_cd">그림자: %1$s. 탭하여 변경합니다.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">그림자: %1$s. %2$s로 인해 사용할 수 없습니다.</string>
     <string name="world_inline_gfx_shadows_label">그림자</string>
     <string name="world_inline_gfx_shadows_off">끄기</string>
     <string name="world_inline_gfx_shadows_off_simple">사용 안 함</string>

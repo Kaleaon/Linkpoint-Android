@@ -726,6 +726,7 @@ PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
 OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"
+APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-0}"
 
 JVM_BENCHMARK_STRICT="$JVM_BENCHMARK_STRICT" \
 EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
@@ -736,6 +737,7 @@ THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
 PHYSICAL_THERMAL_STABILITY_STRICT="$PHYSICAL_THERMAL_STABILITY_STRICT" \
 OPENSIM_WORKLOAD_STRICT="$OPENSIM_WORKLOAD_STRICT" \
 OPENSIM_LIVE_LATENCY_STRICT="$OPENSIM_LIVE_LATENCY_STRICT" \
+APP_TEST_SHARD_TIMINGS_STRICT="$APP_TEST_SHARD_TIMINGS_STRICT" \
 python3 - "$REPO_ROOT" <<'PY'
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
@@ -825,6 +827,9 @@ def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
     if kind == "commit_provenance":
         commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
         return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId"))
+
+    if kind == "shard_timings":
+        return "provenance" in data and data.get("provenance") is not None
 
     provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
     return any(bool(str(provenance.get(k) or "").strip()) for k in ("workflow", "runId"))
@@ -918,6 +923,12 @@ def run_scanners_parallel(scanners: tuple[tuple[str, list[str]], ...]) -> None:
     sys.stderr.flush()
 
 
+app_test_shard_timings_args = ["--repo-root", repo_root_str]
+if os.environ.get("APP_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/app_test_shard_timings.json", "shard_timings"
+):
+    app_test_shard_timings_args.extend(["--require-provenance", "--reject-synthetic"])
+
 run_scanners_parallel(
     (
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
@@ -930,7 +941,7 @@ run_scanners_parallel(
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
-        ("check_test_shard_timings_manifest.py", ["--repo-root", repo_root_str]),
+        ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
@@ -2824,6 +2835,85 @@ else
     end
   end
 
+  lib_unit_tests_job = reusable_jobs["lib-unit-tests"]
+  if !lib_unit_tests_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a lib-unit-tests job"
+  else
+    lib_unit_needs = Array(lib_unit_tests_job["needs"])
+    if lib_unit_needs != ["detect-changes", "app-compile-debug"]
+      errors << "reusable-verify.yml (job lib-unit-tests): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{lib_unit_needs.inspect})"
+    end
+    lib_unit_if = lib_unit_tests_job["if"].to_s
+    unless lib_unit_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job lib-unit-tests): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{lib_unit_if.inspect})"
+    end
+    lib_unit_strategy = lib_unit_tests_job["strategy"]
+    lib_unit_matrix = lib_unit_strategy.is_a?(Hash) ? lib_unit_strategy["matrix"] : nil
+    lib_unit_shards = lib_unit_matrix.is_a?(Hash) ? lib_unit_matrix["shard_index"] : nil
+    unless lib_unit_strategy.is_a?(Hash) && lib_unit_strategy["fail-fast"] == false
+      errors << "reusable-verify.yml (job lib-unit-tests): strategy.fail-fast must be false so all library unit test shards report failures"
+    end
+    if lib_unit_shards != [0, 1, 2]
+      errors << "reusable-verify.yml (job lib-unit-tests): strategy.matrix.shard_index must be [0, 1, 2] (got #{lib_unit_shards.inspect})"
+    end
+    lib_unit_steps = lib_unit_tests_job["steps"].is_a?(Array) ? lib_unit_tests_job["steps"] : []
+    lib_unit_step = lib_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "lib-unit-tests" }
+    if lib_unit_step.nil?
+      errors << "reusable-verify.yml (job lib-unit-tests): must define a lib-unit-tests step"
+    else
+      lib_unit_run = lib_unit_step["run"].to_s
+      %w[
+        :world:testDebugUnitTest
+        :viewer-contracts:testDebugUnitTest
+        :viewer-theme:testDebugUnitTest
+        :viewer-host:testDebugUnitTest
+        :feature-build-studio:testDebugUnitTest
+        :feature-settings:testDebugUnitTest
+        :viewer-data:testDebugUnitTest
+        :media-audio:testDebugUnitTest
+        :viewer-ui-components:testDebugUnitTest
+        :viewer-ui-state:testDebugUnitTest
+      ].each do |task|
+        unless lib_unit_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job lib-unit-tests, step lib-unit-tests): must run #{task}"
+        end
+      end
+      unless lib_unit_run.include?("-Plinkpoint.maxConcurrentTestModules=2")
+        errors << "reusable-verify.yml (job lib-unit-tests, step lib-unit-tests): must pass -Plinkpoint.maxConcurrentTestModules=2"
+      end
+      unless lib_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job lib-unit-tests, step lib-unit-tests): must pass --continue"
+      end
+    end
+  end
+
+  app_benchmark_dex_job = reusable_jobs["app-benchmark-dex-check"]
+  if !app_benchmark_dex_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-benchmark-dex-check job"
+  else
+    dex_needs = Array(app_benchmark_dex_job["needs"])
+    if dex_needs != ["detect-changes", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{dex_needs.inspect})"
+    end
+    dex_if = app_benchmark_dex_job["if"].to_s
+    unless dex_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{dex_if.inspect})"
+    end
+    dex_steps = app_benchmark_dex_job["steps"].is_a?(Array) ? app_benchmark_dex_job["steps"] : []
+    dex_step = dex_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-benchmark-dex-check" }
+    if dex_step.nil?
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): must define an app-benchmark-dex-check step"
+    else
+      dex_run = dex_step["run"].to_s
+      unless dex_run.match?(/(?:^|\s):app:mergeDexBenchmark(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-benchmark-dex-check, step app-benchmark-dex-check): must run :app:mergeDexBenchmark"
+      end
+      unless dex_run.match?(/(?:^|\s)--dependency-verification=strict(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-benchmark-dex-check, step app-benchmark-dex-check): must pass --dependency-verification=strict"
+      end
+    end
+  end
+
   app_unit_tests_job = reusable_jobs["app-unit-tests"]
   if !app_unit_tests_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define an app-unit-tests job"
@@ -2929,7 +3019,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |lib_task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |lib_task|
         if lint_run.match?(/(?:^|\s)#{Regexp.escape(lib_task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): library task #{lib_task} must run in lib-lint-debug, not app-lint-debug"
         end
@@ -2973,7 +3063,7 @@ else
       errors << "reusable-verify.yml (job lib-lint-debug): must run library :lintDebug tasks"
     else
       lib_lint_run = lib_lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |task|
         unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
         end
@@ -3000,6 +3090,7 @@ else
         upload_path.include?("viewer-theme/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-ui-state/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-ui-components/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-host-ui/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-build-studio/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-settings/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
@@ -3014,6 +3105,8 @@ else
     android-spotless
     app-compile-debug
     app-checks
+    lib-unit-tests
+    app-benchmark-dex-check
     app-unit-tests
     app-roborazzi
     app-lint-debug
@@ -3132,6 +3225,7 @@ required_ci_baseline_tasks = %w[
   :viewer-theme:testDebugUnitTest
   :viewer-ui-state:testDebugUnitTest
   :viewer-ui-components:testDebugUnitTest
+  :viewer-host-ui:testDebugUnitTest
   :feature-build-studio:testDebugUnitTest
   :feature-settings:testDebugUnitTest
   :app:verifyRoborazziDebug
@@ -3145,6 +3239,7 @@ required_ci_baseline_tasks = %w[
   :viewer-theme:lintDebug
   :viewer-ui-state:lintDebug
   :viewer-ui-components:lintDebug
+  :viewer-host-ui:lintDebug
   :feature-build-studio:lintDebug
   :feature-settings:lintDebug
   :app:lintDebug
@@ -3156,6 +3251,7 @@ required_ci_baseline_tasks = %w[
   :viewer-theme:lintRelease
   :viewer-ui-state:lintRelease
   :viewer-ui-components:lintRelease
+  :viewer-host-ui:lintRelease
   :feature-build-studio:lintRelease
   :feature-settings:lintRelease
   :app:lintRelease
@@ -3169,6 +3265,8 @@ end
 active_verification_job_ids = %w[
   core-and-mockgrid
   app-checks
+  lib-unit-tests
+  app-benchmark-dex-check
   app-roborazzi
   app-lint-debug
   lib-lint-debug
@@ -3444,11 +3542,14 @@ required_common_verification_tasks = %w[
   :viewer-theme:compileDebugUnitTestKotlin
   :viewer-theme:compileReleaseKotlin
   :viewer-ui-state:compileDebugUnitTestKotlin
+  :viewer-ui-state:compileDebugTestFixturesKotlin
   :viewer-ui-components:compileDebugUnitTestKotlin
+  :viewer-host-ui:compileDebugUnitTestKotlin
   :feature-build-studio:compileDebugUnitTestKotlin
   :feature-settings:compileDebugUnitTestKotlin
   :viewer-ui-state:compileReleaseKotlin
   :viewer-ui-components:compileReleaseKotlin
+  :viewer-host-ui:compileReleaseKotlin
   :feature-build-studio:compileReleaseKotlin
   :feature-settings:compileReleaseKotlin
   :app:verifyDesignTokensParity
@@ -3863,7 +3964,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -6526,11 +6627,19 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 )
             else:
                 compose_stripped = strip_gradle_comments(compose_plugin_file.read_text(encoding="utf-8"))
-                if "\"linkpoint.android-library-robolectric\"" not in compose_stripped:
+                if "\"linkpoint.android-library\"" not in compose_stripped:
                     errors.append(
-                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library-robolectric plugin."
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: missing required linkpoint.android-library plugin."
                     )
-        if (uses_robolectric_library_convention or uses_compose_library_convention) and not robolectric_convention_plugin_checked:
+                if "\"linkpoint.android-library-robolectric\"" in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: Compose library convention plugin must not apply linkpoint.android-library-robolectric unconditionally."
+                    )
+                if "\"linkpoint.robolectric-test-limiter\"" in compose_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {compose_convention_plugin_rel}: Compose library convention plugin must not apply linkpoint.robolectric-test-limiter unconditionally."
+                    )
+        if uses_robolectric_library_convention and not robolectric_convention_plugin_checked:
             robolectric_convention_plugin_checked = True
             robo_plugin_file = repo_root / robolectric_convention_plugin_rel
             if not robo_plugin_file.is_file():
@@ -6593,14 +6702,14 @@ for build_file in sorted(repo_root.glob("*/build.gradle.kts")):
     has_base_convention = bool(android_library_base_convention_re.search(stripped_module))
     has_robolectric_convention = bool(android_library_robolectric_convention_re.search(stripped_module))
     has_compose_convention = bool(android_compose_library_convention_re.search(stripped_module))
-    if has_base_convention and not has_robolectric_convention and not has_compose_convention:
+    if (has_base_convention or has_compose_convention) and not has_robolectric_convention:
         if has_direct_limiter:
             errors.append(
                 f"check_repo_guardrails error: {rel_build}: pure-JVM Android library should not apply id(\"linkpoint.robolectric-test-limiter\") directly; opt into id(\"linkpoint.android-library-robolectric\") if Robolectric is required."
             )
         verified_pure_jvm_modules.append(f":{module_dir.name}")
         continue
-    if has_robolectric_convention or has_compose_convention:
+    if has_robolectric_convention:
         robo_plugin_file = repo_root / robolectric_convention_plugin_rel
         if not robo_plugin_file.is_file():
             errors.append(
