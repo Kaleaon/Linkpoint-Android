@@ -36,6 +36,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1546,6 +1547,131 @@ class PrimforgeProjectCodecTest {
         assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(anisotropyStrength = 0.75f)))
         assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(attenuationDistance = 1.0f)))
         assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(attenuationColor = floatArrayOf(0.9f, 0.6f, 0.9f))))
+    }
+
+    @Test
+    fun roundTripPfsArchiveAndPrimJsonPreserveFoliageTreeSpeciesAndOmitNullKey() {
+        val treePrim = LocalScenePrim(
+            localId = 701L,
+            name = "Cypress Tree",
+            x = 120f,
+            y = 128f,
+            z = 25f,
+            sx = 3f,
+            sy = 3f,
+            sz = 6f,
+            pcode = PCode.TREE,
+            treeSpecies = 7,
+        )
+        val grassPrim = LocalScenePrim(
+            localId = 702L,
+            name = "Fern Patch",
+            x = 124f,
+            y = 128f,
+            z = 25f,
+            sx = 2f,
+            sy = 2f,
+            sz = 1f,
+            pcode = PCode.GRASS,
+            treeSpecies = 3,
+        )
+        val standardPrim = LocalScenePrim(
+            localId = 703L,
+            name = "Standard Box",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            pcode = PCode.PRIM,
+        )
+
+        val out = ByteArrayOutputStream()
+        val exportResult = PrimforgeProjectCodec.write(
+            project = PrimforgeProject(
+                manifest = PfsManifest(projectName = "Foliage Scene"),
+                regionName = "Foliage Scene",
+                prims = listOf(treePrim, grassPrim, standardPrim),
+            ),
+            output = out,
+        )
+        assertEquals(3, exportResult.primCount)
+
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(out.toByteArray()))
+        val byId = imported.project.prims.associateBy { it.localId }
+        assertEquals(PCode.TREE, byId.getValue(701L).pcode)
+        assertEquals(7, byId.getValue(701L).treeSpecies)
+        assertEquals(PCode.GRASS, byId.getValue(702L).pcode)
+        assertEquals(3, byId.getValue(702L).treeSpecies)
+        assertEquals(PCode.PRIM, byId.getValue(703L).pcode)
+        assertNull(byId.getValue(703L).treeSpecies)
+
+        val encodedTree = PrimforgeProjectCodec.encodePrimJson(treePrim)
+        assertTrue(encodedTree.contains("\"treeSpecies\":7"))
+        val decodedTree = PrimforgeProjectCodec.decodePrimJson(encodedTree)
+        assertNotNull(decodedTree)
+        assertEquals(PCode.TREE, decodedTree!!.pcode)
+        assertEquals(7, decodedTree.treeSpecies)
+
+        val encodedStandard = PrimforgeProjectCodec.encodePrimJson(standardPrim)
+        assertFalse(encodedStandard.contains("treeSpecies"))
+        val decodedStandard = PrimforgeProjectCodec.decodePrimJson(encodedStandard)
+        assertNotNull(decodedStandard)
+        assertNull(decodedStandard!!.treeSpecies)
+    }
+
+    @Test
+    fun legacyArchiveAndPrimJsonWithoutTreeSpeciesDecodeToNull() {
+        val manifestJson = """
+            {
+              "schemaVersion": 4,
+              "projectName": "Legacy Foliage Archive",
+              "createdAtMillis": 1700000000000,
+              "modifiedAtMillis": 1700000000000
+            }
+        """.trimIndent()
+        val sceneJson = """
+            {
+              "regionName": "Legacy Region",
+              "prims": [
+                {
+                  "localId": 801,
+                  "name": "Legacy Tree",
+                  "pcode": ${PCode.TREE},
+                  "position": {"x": 128.0, "y": 128.0, "z": 25.0},
+                  "rotation": {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0},
+                  "scale": {"x": 2.0, "y": 2.0, "z": 5.0}
+                }
+              ]
+            }
+        """.trimIndent()
+        val legacyZip = buildZip(
+            PrimforgeProjectCodec.MANIFEST_ENTRY to manifestJson.toByteArray(Charsets.UTF_8),
+            PrimforgeProjectCodec.SCENE_ENTRY to sceneJson.toByteArray(Charsets.UTF_8),
+        )
+
+        val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(legacyZip))
+        val prim = imported.project.prims.single()
+        assertEquals(801L, prim.localId)
+        assertEquals(PCode.TREE, prim.pcode)
+        assertNull(prim.treeSpecies)
+
+        val legacyPrimJson = """
+            {
+              "localId": 802,
+              "name": "Legacy Journal Grass",
+              "pcode": ${PCode.GRASS},
+              "position": {"x": 130.0, "y": 128.0, "z": 25.0},
+              "rotation": {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0},
+              "scale": {"x": 1.0, "y": 1.0, "z": 0.5}
+            }
+        """.trimIndent()
+        val decodedLegacy = PrimforgeProjectCodec.decodePrimJson(legacyPrimJson)
+        assertNotNull(decodedLegacy)
+        assertEquals(802L, decodedLegacy!!.localId)
+        assertEquals(PCode.GRASS, decodedLegacy.pcode)
+        assertNull(decodedLegacy.treeSpecies)
     }
 
     @Test

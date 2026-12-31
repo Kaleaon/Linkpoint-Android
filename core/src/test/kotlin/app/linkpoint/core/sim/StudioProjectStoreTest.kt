@@ -2,6 +2,7 @@ package app.linkpoint.core.sim
 
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptInfo
@@ -658,6 +659,82 @@ class StudioProjectStoreTest {
             sortedRunsReplay.appliedEntries.map { it.sessionId to it.sequence },
         )
         assertEquals(400f, sortedRunsReplay.project!!.prims.single().x, 1e-4f)
+    }
+
+    @Test
+    fun journalReplayAndRecoveryPreserveFoliageTreeSpecies() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-foliage-journal"))
+        val _ = store.saveAtomic(sampleProject("Foliage Base", x = 128f))
+
+        val createdTree = LocalScenePrim(
+            localId = 20L,
+            name = "Oak Tree",
+            x = 132f,
+            y = 128f,
+            z = 25f,
+            sx = 3f,
+            sy = 3f,
+            sz = 6f,
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+        )
+        val updatedTree = createdTree.copy(treeSpecies = 5, z = 26f)
+        val createdGrass = LocalScenePrim(
+            localId = 21L,
+            name = "Grass Patch",
+            x = 135f,
+            y = 128f,
+            z = 25f,
+            sx = 2f,
+            sy = 2f,
+            sz = 1f,
+            pcode = PCode.GRASS,
+            treeSpecies = 2,
+        )
+
+        store.appendJournalEntry(
+            StudioJournalEntry(
+                sequence = 1L,
+                localId = 20L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodePrimJson(createdTree),
+                sessionId = "foliage-session",
+            ),
+        )
+        store.appendJournalEntry(
+            StudioJournalEntry(
+                sequence = 2L,
+                localId = 20L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(createdTree),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(updatedTree),
+                sessionId = "foliage-session",
+            ),
+        )
+        store.appendJournalEntry(
+            StudioJournalEntry(
+                sequence = 3L,
+                localId = 21L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodePrimJson(createdGrass),
+                sessionId = "foliage-session",
+            ),
+        )
+
+        val recovered = store.openWithRecovery()
+        val replayed = StudioProjectStore.replayJournalEntries(
+            project = recovered.project,
+            entries = recovered.replayedJournalEntries,
+        )
+        val primsById = replayed.project!!.prims.associateBy { it.localId }
+        assertNull(primsById.getValue(1L).treeSpecies)
+        assertEquals(PCode.TREE, primsById.getValue(20L).pcode)
+        assertEquals(5, primsById.getValue(20L).treeSpecies)
+        assertEquals(26f, primsById.getValue(20L).z, 1e-4f)
+        assertEquals(PCode.GRASS, primsById.getValue(21L).pcode)
+        assertEquals(2, primsById.getValue(21L).treeSpecies)
     }
 
     @Test

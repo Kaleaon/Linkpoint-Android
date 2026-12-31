@@ -627,7 +627,7 @@ internal fun spotProjectorDiffuseHelperSnippet(
     val subsurfaceHoist = if (includeSubsurface) {
         "\n" +
             """
-            bool hasSss = uSubsurfaceParams.x > 0.001;
+            bool hasSss = uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001;
             float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
             float sssPower = max(uSubsurfaceParams.y, 1.0);
             vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
@@ -738,7 +738,7 @@ internal fun spotProjectorPbrHelperSnippet(
     val subsurfaceHoist = if (includeSubsurface) {
         "\n" +
             """
-            bool hasSss = uSubsurfaceParams.x > 0.001;
+            bool hasSss = uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001;
             float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
             float sssPower = max(uSubsurfaceParams.y, 1.0);
             vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));

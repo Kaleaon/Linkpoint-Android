@@ -634,6 +634,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">为受支持的耳机启用头部追踪空间音频</string>
     <string name="settings_audio_voice_master_note">控制世界音效、音乐和地块媒体音量。</string>
     <string name="settings_audio_voice_master_volume_label">主音量</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">切换应用时静音 3D 世界音效、地块音乐和地块媒体</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">最小化时静音</string>
     <string name="settings_audio_voice_open_mixer_button">打开实时混音器</string>
     <string name="settings_audio_voice_open_ui_sounds_button">打开界面音效与预览</string>
     <string name="settings_audio_voice_open_voice_button">打开语音混音与路由</string>
@@ -959,7 +961,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">将超过 1,023 字节的消息按词边界拆分为有序数据包</string>
     <string name="settings_chat_auto_split_long_messages_title">自动拆分长消息</string>
     <string name="settings_chat_bar_command_line_summary_off">聊天命令需要前导斜杠；普通词语将发送到本地聊天</string>
-    <string name="settings_chat_bar_command_line_summary_on">无需前导斜杠即可运行 Firestorm 命令（gth、gtp、flr、tp2cam、dd、cao、calc）</string>
+    <string name="settings_chat_bar_command_line_summary_on">无需前导斜杠即可运行 Firestorm 命令（gth、gtp、flr、tp2cam、rezplat、dd、cao、calc）</string>
     <string name="settings_chat_bar_command_line_title">聊天栏命令行</string>
     <string name="settings_chat_behavior_panel_title">聊天行为与输入</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">自动替换</string>
@@ -990,6 +992,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">关闭 — 在本地聊天输入时，虚拟形象保持当前姿势</string>
     <string name="settings_chat_play_typing_animation_summary_on">开启 — 在本地聊天输入时播放虚拟形象打字动画</string>
     <string name="settings_chat_play_typing_animation_title">播放打字动画</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat 和 Build Studio 使用的默认宽度（米）</string>
+    <string name="settings_chat_rez_platform_size_title">默认平台尺寸</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">关闭 — 在一对一私聊期间隐藏你的输入状态指示</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">开启 — 在一对一私聊输入时通知对方居民</string>
     <string name="settings_chat_send_im_typing_indicators_title">发送私聊输入通知</string>
@@ -1090,11 +1094,6 @@
     <string name="settings_compact_density_summary_off">布局默认间距 — 开启后可在所有布局中使用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_summary_on">已开启 — 在保持 48dp 触控目标的同时，对所有布局应用更紧凑的边距和列表间距</string>
     <string name="settings_compact_density_title">紧凑密度模式</string>
-    <string name="settings_compact_groups_pin_summary_off">保持默认 6 项紧凑底部栏不变。</string>
-    <string name="settings_compact_groups_pin_summary_on">群组将替换 6 项紧凑底部栏中的“%1$s”。</string>
-    <string name="settings_compact_groups_pin_title">将群组固定到紧凑底部栏</string>
-    <string name="settings_compact_groups_slot_label">要替换为群组的紧凑栏槽位</string>
-    <string name="settings_compact_groups_slot_replace">替换%1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">关闭——一个中断的连接会一直被记录到再次注册为止</string>
     <string name="settings_connection_auto_reconnect_summary_on">活动 —— 如果连接下降或切换网络, Linkpoint 日志会自动返回您的最后一个位置</string>
     <string name="settings_connection_auto_reconnect_title">网络更改后自动重新连接</string>
@@ -1217,6 +1216,8 @@
     <string name="settings_controller_stick_deflection_right">向右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">向上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
+    <string name="settings_controls_automatic_fly_summary">在地面长按跳跃开始飞行，或在飞行时长按下蹲降落</string>
+    <string name="settings_controls_automatic_fly_title">长按跳跃或下蹲以飞行</string>
     <string name="settings_controls_binding_add_alt">+ 备选</string>
     <string name="settings_controls_binding_bound">已绑定</string>
     <string name="settings_controls_binding_pad_none">手柄 —</string>
@@ -1267,6 +1268,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 手柄</string>
     <string name="settings_controls_subtitle_haptics_active">触觉振动已开启 · %1$s SL 控制</string>
     <string name="settings_controls_subtitle_haptics_off">触觉振动已关闭 · %1$s SL 控制</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">在键盘或手柄上双击并按住前进键以临时冲刺</string>
+    <string name="settings_controls_tap_tap_hold_run_title">双击并按住以奔跑</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">在 1440dp 及更宽屏幕上使用双栏分屏驾驶舱</string>
@@ -3249,7 +3252,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">打开渠道设置</string>
     <string name="sound_notif_dnd_rotation_guard_title">忽略勿扰模式将被重置</string>
     <string name="sound_notif_os_settings">系统设置</string>
-    <string name="sound_notif_panel_subtitle">5 个统一的 Android 渠道</string>
+    <string name="sound_notif_panel_subtitle">15 个统一的 Android 渠道</string>
     <string name="sound_notif_panel_title">通知提醒与提示音</string>
     <string name="sound_notif_picker_title">为 %1$s 选择提示音</string>
     <string name="sound_notif_preview">试听</string>
@@ -3325,7 +3328,6 @@
     <string name="sound_ui_preview_teleport">传送</string>
     <string name="sound_ui_reset_button">重置</string>
     <string name="sound_ui_source_android_tone">系统提示音</string>
-    <string name="sound_ui_source_android_tone_silent">系统提示音 · 静音</string>
     <string name="sound_ui_source_custom">自定义 SL 音效</string>
     <string name="sound_ui_source_custom_named">自定义 SL 音效 · %1$s</string>
     <string name="sound_ui_source_default_chime">默认提示音</string>

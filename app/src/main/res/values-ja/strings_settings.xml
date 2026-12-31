@@ -634,6 +634,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">対応ヘッドセットでヘッドトラッキング空間オーディオを有効化</string>
     <string name="settings_audio_voice_master_note">ワールド音声、音楽、土地メディアの音量を調整します。</string>
     <string name="settings_audio_voice_master_volume_label">マスター音量</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">アプリ切り替え時に3Dワールド音声、土地の音楽、土地メディアをミュートします</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">最小化時にオーディオをミュート</string>
     <string name="settings_audio_voice_open_mixer_button">ライブサウンドミキサーを開く</string>
     <string name="settings_audio_voice_open_ui_sounds_button">UIサウンドとプレビューを開く</string>
     <string name="settings_audio_voice_open_voice_button">ボイスミキサーとルーティングを開く</string>
@@ -959,7 +961,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">1,023 バイトを超えるメッセージを単語境界で順序付きパケットに分割します</string>
     <string name="settings_chat_auto_split_long_messages_title">長いメッセージを自動分割</string>
     <string name="settings_chat_bar_command_line_summary_off">チャットコマンドに先頭のスラッシュを必須にし、通常の語句はローカルチャットに送信します</string>
-    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、dd、cao、calc）を実行します</string>
+    <string name="settings_chat_bar_command_line_summary_on">先頭のスラッシュなしで Firestorm コマンド（gth、gtp、flr、tp2cam、rezplat、dd、cao、calc）を実行します</string>
     <string name="settings_chat_bar_command_line_title">チャットバーコマンドライン</string>
     <string name="settings_chat_behavior_panel_title">チャット動作と入力</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">自動置換</string>
@@ -990,6 +992,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">オフ — ローカルチャット入力中もアバターは現在のポーズを維持します</string>
     <string name="settings_chat_play_typing_animation_summary_on">オン — ローカルチャット入力中にアバターのタイピングアニメーションを再生します</string>
     <string name="settings_chat_play_typing_animation_title">タイピングアニメーションを再生</string>
+    <string name="settings_chat_rez_platform_size_summary">/rezplat と Build Studio で使用するデフォルト幅（メートル）</string>
+    <string name="settings_chat_rez_platform_size_title">デフォルトのプラットフォームサイズ</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">オフ — 1対1のIM中に入力中インジケーターを非表示にします</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">オン — 1対1のIMで入力中であることを相手に通知します</string>
     <string name="settings_chat_send_im_typing_indicators_title">IM入力通知を送信</string>
@@ -1090,11 +1094,6 @@
     <string name="settings_compact_density_summary_off">レイアウト標準の余白 — オンにするとすべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_summary_on">有効 — 48dpのタップ領域を維持したまま、すべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_title">コンパクト密度モード</string>
-    <string name="settings_compact_groups_pin_summary_off">既定の6項目のコンパクト下部バーを維持します。</string>
-    <string name="settings_compact_groups_pin_summary_on">6項目のコンパクト下部バーで「%1$s」をグループに置き換えます。</string>
-    <string name="settings_compact_groups_pin_title">コンパクト下部バーにグループを固定</string>
-    <string name="settings_compact_groups_slot_label">グループに置き換えるコンパクトバー枠</string>
-    <string name="settings_compact_groups_slot_replace">%1$sを置換</string>
     <string name="settings_connection_auto_reconnect_summary_off">オフ — ドロップされた接続は、再びサインインするまでログアウトされます。</string>
     <string name="settings_connection_auto_reconnect_summary_on">アクティブ — 接続がドロップするか、ネットワークを切り替える場合は、Linkpoint は、最後の場所に自動的にログをオンします。</string>
     <string name="settings_connection_auto_reconnect_title">ネットワーク変更後の自動再接続</string>
@@ -1217,6 +1216,8 @@
     <string name="settings_controller_stick_deflection_right">右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s、%2$s のサブキー</string>
+    <string name="settings_controls_automatic_fly_summary">地上でジャンプを長押しすると飛行開始、飛行中にしゃがみを長押しすると着地します</string>
+    <string name="settings_controls_automatic_fly_title">ジャンプまたはしゃがみ長押しで飛行</string>
     <string name="settings_controls_binding_add_alt">+ 代替</string>
     <string name="settings_controls_binding_bound">割り当て済み</string>
     <string name="settings_controls_binding_pad_none">パッド —</string>
@@ -1267,6 +1268,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$sゲームパッド</string>
     <string name="settings_controls_subtitle_haptics_active">触覚フィードバック有効 · %1$s SL操作</string>
     <string name="settings_controls_subtitle_haptics_off">触覚フィードバック無効 · %1$s SL操作</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">キーボードやコントローラーで前進を2回押して長押しすると一時的にダッシュします</string>
+    <string name="settings_controls_tap_tap_hold_run_title">2回押し長押しで走る</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">幅1440dp以上の画面で2ペイン分割コックピットを使用します</string>
@@ -3249,7 +3252,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">チャンネル設定を開く</string>
     <string name="sound_notif_dnd_rotation_guard_title">サイレントモードのオーバーライドがリセットされます</string>
     <string name="sound_notif_os_settings">OS設定</string>
-    <string name="sound_notif_panel_subtitle">5つの統合Androidチャンネル</string>
+    <string name="sound_notif_panel_subtitle">15個の統合Androidチャンネル</string>
     <string name="sound_notif_panel_title">通知アラートと通知音</string>
     <string name="sound_notif_picker_title">%1$sの通知音を選択</string>
     <string name="sound_notif_preview">試聴</string>
@@ -3325,7 +3328,6 @@
     <string name="sound_ui_preview_teleport">テレポート</string>
     <string name="sound_ui_reset_button">リセット</string>
     <string name="sound_ui_source_android_tone">Android通知音</string>
-    <string name="sound_ui_source_android_tone_silent">Android通知音 · サイレント</string>
     <string name="sound_ui_source_custom">カスタムSLサウンド</string>
     <string name="sound_ui_source_custom_named">カスタムSLサウンド · %1$s</string>
     <string name="sound_ui_source_default_chime">既定のチャイム</string>

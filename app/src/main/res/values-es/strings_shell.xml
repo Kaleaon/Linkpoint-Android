@@ -1818,6 +1818,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_custom_profile">— Perfil personalizado —</string>
     <string name="shell_login_custom_region_or_slurl">Región personalizada o SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // AUTENTICACIÓN DE RED</string>
+    <string name="shell_login_delete_active_custom_grid_error">Desconecta o cancela la reconexión antes de eliminar una cuadrícula personalizada activa.</string>
     <string name="shell_login_delete_grid_cd">Eliminar %1$s</string>
     <string name="shell_login_destination">Destino: %1$s</string>
     <string name="shell_login_edit_grid_cd">Editar %1$s</string>
@@ -1839,7 +1840,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — Inicio de sesión en red</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua — Iniciar sesión</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint es un visor de terceros de código abierto. No está hecho por, afiliado con, o respaldado por Linden Lab. Second Life es una marca comercial de Linden Lab.</string>
-    <string name="shell_login_linkpoint_os_sign_in">[SIGNO DE LINKPOINT OS // ENTRAR]</string>
+    <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // ENTRAR ]</string>
     <string name="shell_login_liquid_glass_grid_access">Vidrio líquido · Acceso a la plancha</string>
     <string name="shell_login_local_sim_failed">Error en el simulador local: %1$s</string>
     <string name="shell_login_local_sim_running_lan">Simulador local: En ejecución (Wi-Fi/LAN)</string>
@@ -1902,6 +1903,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_start_custom_placeholder">Región personalizada o SLurl</string>
     <string name="shell_login_start_favorites">Favoritos</string>
     <string name="shell_login_start_recent_locations">Ubicaciones recientes</string>
+    <string name="shell_login_start_region_prefix">Región: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · ACCESO GRID</string>
     <string name="shell_login_tab_sign_in">Iniciar sesión</string>
     <string name="shell_login_tab_splash_destinations">Portada y destinos</string>
@@ -2135,8 +2137,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_tp_back">TP atrás</string>
     <string name="shell_root_tp_forward">TP adelante</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">Voz (%1$s)</string>
-    <string name="shell_root_voice_status_cd">Controles de voz</string>
     <string name="shell_saf_open_destination_failed">No se pudo abrir el archivo de destino</string>
     <string name="shell_script_debug_clipboard_label">Depuración de scripts</string>
     <string name="shell_side_pane_hide">Ocultar panel lateral</string>
@@ -2241,10 +2241,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regiones desde las que te teletransportas o llegas aquí.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Región de búsqueda o coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Mostrar todo (%1$s)</string>
-    <string name="shell_topbar_account_hub">Centro de cuenta (%1$s)</string>
     <string name="shell_topbar_notifications_count">Notificaciones (%1$d)</string>
-    <string name="shell_topbar_teleport_back">Teletransportar atrás</string>
-    <string name="shell_topbar_teleport_forward">Teletransportar adelante</string>
     <string name="shell_undo_action">Deshacer</string>
     <string name="shell_update_available_body">Usted está en v%1$s. Las nuevas descargas de construcción de las versiones de GitHub del proyecto e instala sobre éste: sus ajustes se mantienen.</string>
     <string name="shell_update_available_title">Actualización disponible</string>
@@ -2302,8 +2299,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_action_pin">Fijar</string>
     <string name="split_detail_action_rez">Materializar</string>
     <string name="split_detail_action_unpin">Desfijar</string>
-    <string name="split_detail_chat_no_messages">No hay mensajes recientes en este hilo.</string>
-    <string name="split_detail_chat_reply_hint">Responder al hilo…</string>
     <string name="split_detail_empty_inventory">Selecciona un artículo del inventario para inspeccionar sus permisos y acciones.</string>
     <string name="split_detail_empty_mute_list">Selecciona un residente, objeto o sonido bloqueado para inspeccionar las reglas de silencio.</string>
     <string name="split_detail_empty_objects">Selecciona un objeto cercano para inspeccionar sus detalles y acciones.</string>
@@ -2386,4 +2381,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_transactions">Transacciones</string>
     <string name="tab_world">Mundo</string>
     <string name="tab_world_rail">Mundo 3D</string>
+    <string name="time_picker_switch_to_dial_cd">Cambiar al selector de reloj</string>
+    <string name="time_picker_switch_to_input_cd">Cambiar a entrada de texto</string>
 </resources>
