@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -1127,22 +1128,28 @@ private fun PbrParamSliderRow(
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-            )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            labelWeight = 0.55f,
+            valueWeight = 0.45f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            stackWidthThreshold = 260.dp,
+            label = { labelModifier ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = valueModifier,
+                )
+            },
+        )
         ThemedSlider(
             value = value,
             onValueChange = onValueChange,

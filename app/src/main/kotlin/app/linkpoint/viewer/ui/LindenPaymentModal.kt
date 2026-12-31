@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -638,23 +639,28 @@ private fun PaymentTargetRecipientHeader(
 
     if (target is PaymentTarget.InWorldObject) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.commerce_linden_payment_modal_owner),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                text = ownerDisplayName?.let { LocaleFormatters.isolateBidi(it) } ?: "—",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.testTag("payment_owner_name"),
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            labelWeight = 0.4f,
+            valueWeight = 0.6f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            stackWidthThreshold = 260.dp,
+            label = { labelModifier ->
+                Text(
+                    text = stringResource(R.string.commerce_linden_payment_modal_owner),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text = ownerDisplayName?.let { LocaleFormatters.isolateBidi(it) } ?: "—",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    modifier = valueModifier.testTag("payment_owner_name"),
+                )
+            },
+        )
     }
 }
 
@@ -684,26 +690,31 @@ private fun ConfirmationDetailRow(
     emphasize: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
-        Text(
-            text = value,
-            style = if (emphasize) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-            fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
-            color = if (emphasize) cs.primary else cs.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    ThemedAdaptiveKeyValueRow(
+        labelWeight = 0.42f,
+        valueWeight = 0.58f,
+        rowVerticalAlignment = Alignment.CenterVertically,
+        stackWidthThreshold = 260.dp,
+        label = { labelModifier ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = labelModifier,
+            )
+        },
+        value = { valueModifier ->
+            Text(
+                text = value,
+                style = if (emphasize) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+                fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
+                color = if (emphasize) cs.primary else cs.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = valueModifier,
+            )
+        },
+    )
 }
 
 @Composable
@@ -1255,26 +1266,30 @@ private fun BalanceGuardrailSummaryCard(
 
             if (dailyCap > 0) {
                 val ratio = (todayOutflow.toFloat() / dailyCap.toFloat()).coerceIn(0f, 1f)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.transactions_daily_budget_title),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCap),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = if (isOverBudget) contentCs.error else contentCs.onSurface,
-                        modifier = Modifier.testTag("balance_dialog_guardrails_progress"),
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.5f,
+                    valueWeight = 0.5f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    label = { labelModifier ->
+                        Text(
+                            text = stringResource(R.string.transactions_daily_budget_title),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCap),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = if (isOverBudget) contentCs.error else contentCs.onSurface,
+                            modifier = valueModifier.testTag("balance_dialog_guardrails_progress"),
+                        )
+                    },
+                )
                 ThemedLinearTrack(
                     progress = ratio,
                     fillColor = if (isOverBudget) contentCs.error else contentCs.primary,

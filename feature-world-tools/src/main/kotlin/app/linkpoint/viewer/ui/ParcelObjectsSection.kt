@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -106,28 +107,34 @@ fun ParcelObjectsSection(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text =
-                    stringResource(
-                        ViewerResourceBridge.stringResByName("parcel_prim_usage_label"),
-                        parcel.totalPrims?.toString() ?: "—",
-                        parcel.maxPrims?.toString() ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentCs.onSurface,
-                )
-                Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("parcel_area_sqm_label"), parcel.areaSqm.toString()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
+            ThemedAdaptiveKeyValueRow(
+                labelWeight = 0.6f,
+                valueWeight = 0.4f,
+                rowVerticalAlignment = Alignment.CenterVertically,
+                stackWidthThreshold = 260.dp,
+                label = { labelModifier ->
+                    Text(
+                        text =
+                        stringResource(
+                            ViewerResourceBridge.stringResByName("parcel_prim_usage_label"),
+                            parcel.totalPrims?.toString() ?: "—",
+                            parcel.maxPrims?.toString() ?: "—",
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentCs.onSurface,
+                        modifier = labelModifier,
+                    )
+                },
+                value = { valueModifier ->
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("parcel_area_sqm_label"), parcel.areaSqm.toString()),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = valueModifier,
+                    )
+                },
+            )
             val hasPrimCounts = parcel.totalPrims != null && parcel.maxPrims != null && (parcel.maxPrims ?: 0) > 0
             CapacitySegmentedMeter(
                 ratio = if (hasPrimCounts) primFraction else null,

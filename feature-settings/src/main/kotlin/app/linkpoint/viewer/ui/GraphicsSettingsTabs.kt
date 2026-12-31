@@ -1035,8 +1035,7 @@ private fun LocalAndAttachedLightsBlock(
                 },
                 sliderModifier = Modifier.testTag("settings_max_local_lights_slider"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(

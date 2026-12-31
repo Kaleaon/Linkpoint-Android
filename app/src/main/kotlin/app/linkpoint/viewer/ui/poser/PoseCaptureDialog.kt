@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -94,6 +93,7 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -745,33 +745,35 @@ fun PoseCaptureDialog(
 
                         if (isLive) {
                             if (actionMode == PoseCaptureActionMode.RECORD && canRecordClip) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("poser_capture_record_status_row"),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.world_poser_capture_record_timer,
-                                            LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.testTag("poser_capture_record_timer"),
-                                    )
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.world_poser_capture_record_frames,
-                                            recordedFrameCountState.intValue,
-                                            recordedFrameCountState.intValue,
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.testTag("poser_capture_record_frames"),
-                                    )
-                                }
+                                ThemedAdaptiveKeyValueRow(
+                                    modifier = Modifier.testTag("poser_capture_record_status_row"),
+                                    labelWeight = 0.5f,
+                                    valueWeight = 0.5f,
+                                    rowVerticalAlignment = Alignment.CenterVertically,
+                                    label = { labelModifier ->
+                                        Text(
+                                            text = stringResource(
+                                                R.string.world_poser_capture_record_timer,
+                                                LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
+                                            ),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                            modifier = labelModifier.testTag("poser_capture_record_timer"),
+                                        )
+                                    },
+                                    value = { valueModifier ->
+                                        Text(
+                                            text = pluralStringResource(
+                                                R.plurals.world_poser_capture_record_frames,
+                                                recordedFrameCountState.intValue,
+                                                recordedFrameCountState.intValue,
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = valueModifier.testTag("poser_capture_record_frames"),
+                                        )
+                                    },
+                                )
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.world_poser_capture_record_seamless_loop),
                                     summary = stringResource(R.string.world_poser_capture_record_seamless_loop_summary),
