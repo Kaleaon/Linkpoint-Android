@@ -2240,6 +2240,10 @@
         <item quantity="other">Medienaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Führe den Abgleich erneut aus, um unvollständige Aktualisierungen zu wiederholen.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Physik-/Temporär-Flags wurden bei %1$d Prim übersprungen.</item>
+        <item quantity="other">Physik-/Temporär-Flags wurden bei %1$d Prims übersprungen.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d Linkset wurde übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
         <item quantity="other">%1$d Linksets wurden übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>

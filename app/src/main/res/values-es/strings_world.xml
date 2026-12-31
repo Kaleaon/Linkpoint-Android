@@ -2355,6 +2355,11 @@
         <item quantity="other">Error al actualizar los medios en %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Ejecuta la conciliación de nuevo para reintentar las actualizaciones pendientes.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Se omitieron las marcas físicas/temporales en %1$d prim.</item>
+        <item quantity="many">Se omitieron las marcas físicas/temporales en %1$d prims.</item>
+        <item quantity="other">Se omitieron las marcas físicas/temporales en %1$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">Se omitió %1$d conjunto enlazado porque un prim sigue enlazado a otra raíz.</item>
         <item quantity="many">Se omitieron %1$d conjuntos enlazados porque un prim sigue enlazado a otra raíz.</item>

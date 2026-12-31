@@ -2355,6 +2355,11 @@
         <item quantity="other">Aggiornamento dei contenuti multimediali non riuscito su %1$d prim.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Esegui di nuovo la riconciliazione per riprovare gli aggiornamenti incompleti.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">I flag fisici/temporanei sono stati saltati su %1$d prim.</item>
+        <item quantity="many">I flag fisici/temporanei sono stati saltati su %1$d prim.</item>
+        <item quantity="other">I flag fisici/temporanei sono stati saltati su %1$d prim.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset è stato saltato perché un prim è ancora collegato a un\'altra radice.</item>
         <item quantity="many">%1$d linkset sono stati saltati perché un prim è ancora collegato a un\'altra radice.</item>

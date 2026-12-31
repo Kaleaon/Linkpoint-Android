@@ -2355,6 +2355,11 @@
         <item quantity="other">Les mises à jour des médias ont échoué sur %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Relancez la synchronisation pour réessayer les mises à jour incomplètes.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Les indicateurs physiques/temporaires ont été ignorés sur %1$d prim.</item>
+        <item quantity="many">Les indicateurs physiques/temporaires ont été ignorés sur %1$d prims.</item>
+        <item quantity="other">Les indicateurs physiques/temporaires ont été ignorés sur %1$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d ensemble lié a été ignoré car un prim est encore lié à une autre racine.</item>
         <item quantity="many">%1$d ensembles liés ont été ignorés car un prim est encore lié à une autre racine.</item>
