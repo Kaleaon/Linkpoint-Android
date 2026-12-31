@@ -3651,21 +3651,36 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertNotIn("- cron: '*/15 * * * *'", schedule_lines)
         self.assertNotIn("- cron: '0 * * * *'", schedule_lines)
 
-        # Concurrency block partitions by trigger scope/PR and does not cancel in-progress runs.
+        # Concurrency block partitions by trigger scope/PR and cancels superseded pull_request_review runs
+        # while keeping scheduled and manual sweep/dispatch runs non-canceling.
         concurrency = workflow.get("concurrency")
         self.assertIsInstance(concurrency, dict, "Expected top-level `concurrency:` mapping in pr-audit.yml")
         group_expr = str(concurrency.get("group") or "").strip()
         self.assertTrue(group_expr, f"Expected non-empty concurrency group in {concurrency!r}")
         self.assertNotIn("pr-audit-${{ github.workflow }}", workflow_text)
-        self.assertIs(concurrency.get("cancel-in-progress"), False)
+        cancel_expr = str(concurrency.get("cancel-in-progress") or "").strip()
+        self.assertEqual(cancel_expr, "${{ github.event_name == 'pull_request_review' }}")
+        self.assertEqual(
+            self._eval_gha_concurrency_group(cancel_expr, {"github": {"event_name": "pull_request_review"}}),
+            "True",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(cancel_expr, {"github": {"event_name": "schedule"}}),
+            "False",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(cancel_expr, {"github": {"event_name": "workflow_dispatch"}}),
+            "False",
+        )
 
         concurrency_lines = [
             line.strip()
             for line in self._extract_top_level_block(workflow_text, "concurrency")
             if line.strip() and not line.lstrip().startswith("#")
         ]
-        self.assertIn("cancel-in-progress: false", concurrency_lines)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request_review' }}", concurrency_lines)
         self.assertNotIn("cancel-in-progress: true", concurrency_lines)
+        self.assertNotIn("cancel-in-progress: false", concurrency_lines)
 
         # Verify partitioned routing across schedule, workflow_dispatch, and pull_request_review
         # (including non-qualifying runs isolated into per-run noop groups).
@@ -3806,8 +3821,30 @@ class WorkflowConfigTest(unittest.TestCase):
             ),
             "pr-audit-noop-1006",
         )
-        # Any unexpected/removed event type (such as workflow_run) falls through to a unique per-run noop group.
+        # Any unexpected/removed event type (such as workflow_run or pull_request) falls through to a unique per-run noop group.
         self.assertNotIn("workflow_run", group_expr)
+        self.assertNotIn("'pull_request'", group_expr)
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request",
+                        "run_id": 1008,
+                        "repository": base_repo,
+                        "event": {
+                            "pull_request": {
+                                "number": 42,
+                                "draft": False,
+                                "head": {"repo": {"full_name": base_repo}},
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-noop-1008",
+        )
         self.assertEqual(
             self._eval_gha_concurrency_group(
                 group_expr,
@@ -3852,8 +3889,9 @@ class WorkflowConfigTest(unittest.TestCase):
         # Never use pull_request_target.
         self.assertNotIn("pull_request_target", on_text)
 
-        # Required triggers: schedule, pull_request_review, workflow_dispatch (workflow_run removed to avoid skipped-run noise).
+        # Required triggers: schedule, pull_request_review, workflow_dispatch (pull_request and workflow_run removed).
         self.assertIn("schedule:", on_text)
+        self.assertNotIn("pull_request:", on_text)
         self.assertNotIn("workflow_run:", on_text)
         self.assertIn("pull_request_review:", on_text)
         self.assertIn("workflow_dispatch:", on_text)
@@ -8891,7 +8929,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             check=True,
         )
         wf = json.loads(ruby_extract.stdout)
-        self.assertIsNone(wf["jobs"]["pr-close-cleanup"].get("environment"))
+        self.assertNotIn("pr-close-cleanup", wf["jobs"])
         guard_job = wf["jobs"]["post-merge-push-guard"]
         self.assertEqual(guard_job.get("environment"), "pr-automation")
         steps = guard_job["steps"]
@@ -10197,8 +10235,9 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[2]
         pr_audit_text = (repo_root / ".github" / "workflows" / "pr-audit.yml").read_text(encoding="utf-8")
         self.assertNotIn("pull_request_target", pr_audit_text)
-        self.assertIn("pull_request:", pr_audit_text)
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", pr_audit_text)
+        self.assertNotIn("  pull_request:\n", pr_audit_text)
+        self.assertIn("  pull_request_review:\n", pr_audit_text)
+        self.assertIn("types: [submitted]", pr_audit_text)
         self.assertIn("--close-automated-duplicates", pr_audit_text)
 
         reusable_verify_text = (repo_root / ".github" / "workflows" / "reusable-verify.yml").read_text(

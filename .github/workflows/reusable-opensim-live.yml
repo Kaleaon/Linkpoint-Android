@@ -33,11 +33,13 @@ jobs:
           echo "::error::OpenSim Live Gate failed closed because this pull request carries the 'duplicate-pr' label. Remove 'duplicate-pr' after closing the canonical PR to re-run verification."
           exit 1
 
-      - name: Check out repository
+      - name: Check out CI change-detection helpers
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
+          filter: blob:none
+          sparse-checkout: tools/ci
 
       - name: Evaluate triggers and detect changed paths
         id: decision
@@ -90,6 +92,13 @@ jobs:
           else
             echo "OpenSim Live Gate: running OpenSim 0.9.3.0 live test suite (big_oar=${BIG_OAR})."
           fi
+
+      - name: Check out repository for OpenSim live tests
+        if: steps.decision.outputs.run_opensim == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
 
       - name: Verify executable permissions on gradlew
         if: steps.decision.outputs.run_opensim == 'true'
