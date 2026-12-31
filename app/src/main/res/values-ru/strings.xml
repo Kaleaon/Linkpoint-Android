@@ -1004,6 +1004,7 @@
     <string name="offline_grid_oar_preview_title">Предпросмотр архива OAR</string>
     <string name="offline_grid_oar_working">Обработка архива OAR…</string>
     <string name="offline_grid_password">Пароль</string>
+    <string name="offline_grid_pfs_working">Обработка проекта PFS…</string>
     <string name="offline_grid_recovery_attempt_badge">Попытка %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Попытка переподключения (%1$d из %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">ОТМЕНА</string>
