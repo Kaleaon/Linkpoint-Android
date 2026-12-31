@@ -2030,6 +2030,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Nach Erlebnisnamen suchen oder eine Erlebnis-UUID eingeben.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Gib eine Erlebnis-UUID ein, um sie zu dieser Liste hinzuzufügen.</string>
     <string name="settings_land_experiences_add_dialog_title">Erlebnis hinzufügen</string>
+    <string name="settings_land_experiences_add_failed">Diese Experience konnte nicht hinzugefügt werden. Bitte versuche es erneut.</string>
     <string name="settings_land_experiences_add_item_action">Hinzufügen</string>
     <string name="settings_land_experiences_already_in_list">Dieses Erlebnis befindet sich bereits in der ausgewählten Liste.</string>
     <string name="settings_land_experiences_chip_allowed">Erlaubt (%1$d)</string>
@@ -2050,7 +2051,11 @@
     <string name="settings_land_experiences_read_only_notice">Schreibgeschützte Ansicht. Nur der Landeigentümer oder ein berechtigter Verwalter kann Erlebnisse ändern.</string>
     <string name="settings_land_experiences_remove">Entfernen</string>
     <string name="settings_land_experiences_remove_cd">Erlebnis %1$s entfernen</string>
+    <string name="settings_land_experiences_remove_confirm_body">\"%1$s\" aus dieser Liste entfernen? Skripte dieser Experience verwenden diesen Listeneintrag dann nicht mehr.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Experience entfernen?</string>
+    <string name="settings_land_experiences_remove_failed">Diese Experience konnte nicht entfernt werden. Bitte versuche es erneut.</string>
     <string name="settings_land_experiences_search_empty">Keine Erlebnisse gefunden für \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Experiences konnten nicht durchsucht werden. Bitte versuche es erneut.</string>
     <string name="settings_land_experiences_search_label">Erlebnisname oder UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">Erlebnis-UUID</string>
     <string name="settings_land_experiences_searching">Erlebnisse werden gesucht…</string>

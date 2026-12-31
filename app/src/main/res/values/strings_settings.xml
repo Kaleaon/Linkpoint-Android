@@ -2036,6 +2036,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Search by Experience name or enter an Experience UUID.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Enter an Experience UUID to add to this list.</string>
     <string name="settings_land_experiences_add_dialog_title">Add Experience</string>
+    <string name="settings_land_experiences_add_failed">Could not add this Experience. Please try again.</string>
     <string name="settings_land_experiences_add_item_action">Add</string>
     <string name="settings_land_experiences_already_in_list">This Experience is already in the selected list.</string>
     <string name="settings_land_experiences_chip_allowed">Allowed (%1$d)</string>
@@ -2056,7 +2057,11 @@
     <string name="settings_land_experiences_read_only_notice">Read-only view. Only the land owner or an authorized manager can modify Experiences.</string>
     <string name="settings_land_experiences_remove">Remove</string>
     <string name="settings_land_experiences_remove_cd">Remove Experience %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">Remove \"%1$s\" from this list? Scripts belonging to this Experience will no longer use this list entry.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Remove Experience?</string>
+    <string name="settings_land_experiences_remove_failed">Could not remove this Experience. Please try again.</string>
     <string name="settings_land_experiences_search_empty">No Experiences found matching \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Could not search Experiences. Please try again.</string>
     <string name="settings_land_experiences_search_label">Experience name or UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">Experience UUID</string>
     <string name="settings_land_experiences_searching">Searching Experiences…</string>

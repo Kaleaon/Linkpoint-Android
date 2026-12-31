@@ -2074,6 +2074,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Cerca per nome esperienza o inserisci un UUID esperienza.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Inserisci un UUID esperienza da aggiungere a questo elenco.</string>
     <string name="settings_land_experiences_add_dialog_title">Aggiungi esperienza</string>
+    <string name="settings_land_experiences_add_failed">Impossibile aggiungere questa esperienza. Riprova.</string>
     <string name="settings_land_experiences_add_item_action">Aggiungi</string>
     <string name="settings_land_experiences_already_in_list">Questa esperienza è già presente nell\'elenco selezionato.</string>
     <string name="settings_land_experiences_chip_allowed">Consentite (%1$d)</string>
@@ -2094,7 +2095,11 @@
     <string name="settings_land_experiences_read_only_notice">Visualizzazione in sola lettura. Solo il proprietario del terreno o un gestore autorizzato può modificare le esperienze.</string>
     <string name="settings_land_experiences_remove">Rimuovi</string>
     <string name="settings_land_experiences_remove_cd">Rimuovi esperienza %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">Rimuovere \"%1$s\" da questo elenco? Gli script di questa esperienza non useranno più questa voce.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Rimuovere l\'esperienza?</string>
+    <string name="settings_land_experiences_remove_failed">Impossibile rimuovere questa esperienza. Riprova.</string>
     <string name="settings_land_experiences_search_empty">Nessuna esperienza trovata corrispondente a \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Impossibile cercare esperienze. Riprova.</string>
     <string name="settings_land_experiences_search_label">Nome esperienza o UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">UUID esperienza</string>
     <string name="settings_land_experiences_searching">Ricerca esperienze…</string>
