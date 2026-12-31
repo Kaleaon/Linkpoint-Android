@@ -935,10 +935,12 @@ fun ThemedHorizontalDivider(
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
 ) {
+    val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val resolvedStyle = resolveThemedDividerStyle(
-        look = LocalLinkpointLook.current,
+        look = look,
         style = style,
-        highContrast = LocalHighContrastEnabled.current,
+        highContrast = highContrast,
     )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
@@ -968,6 +970,8 @@ fun ThemedHorizontalDivider(
                 specularHighlight = lp.specularHighlight,
                 surfaceBright = cs.surfaceBright,
                 scrim = cs.scrim,
+                hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
+                highContrast = highContrast,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
             Column(modifier = modifier) {
@@ -1005,10 +1009,12 @@ fun ThemedVerticalDivider(
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
 ) {
+    val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val resolvedStyle = resolveThemedDividerStyle(
-        look = LocalLinkpointLook.current,
+        look = look,
         style = style,
-        highContrast = LocalHighContrastEnabled.current,
+        highContrast = highContrast,
     )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
@@ -1038,6 +1044,8 @@ fun ThemedVerticalDivider(
                 specularHighlight = lp.specularHighlight,
                 surfaceBright = cs.surfaceBright,
                 scrim = cs.scrim,
+                hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
+                highContrast = highContrast,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
             Row(modifier = modifier) {

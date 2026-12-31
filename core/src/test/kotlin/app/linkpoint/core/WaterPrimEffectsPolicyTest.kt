@@ -16,16 +16,39 @@ class WaterPrimEffectsPolicyTest {
     val timeout: Timeout = Timeout.seconds(30)
 
     @Test
-    fun disablesOnConstrainedLowPresetsBatteryThermalAndConserve() {
+    fun disablesOnConstrainedLowEffectsBudgetBatteryThermalAndConserve() {
+        // Runtime policies are decoupled from basePresetLevel (64cf7d9e): the low
+        // effects-budget tier is the guardrail that replaced low graphics presets.
         val guardedCases = listOf(
-            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.CONSTRAINED, presetLevel = 6),
-            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.HIGH_END, presetLevel = -1),
-            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.HIGH_END, presetLevel = 0),
-            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.HIGH_END, presetLevel = 1),
-            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.STANDARD, presetLevel = 1),
-            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.HIGH_END, presetLevel = 6, batterySaverEnabled = true),
-            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.HIGH_END, presetLevel = 6, thermalThrottling = true),
-            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.HIGH_END, presetLevel = 6, conserveMode = true),
+            WaterPrimEffectsPolicy.resolve(
+                5f,
+                true,
+                DeviceTier.CONSTRAINED,
+                effectsBudgetTier = EffectsQualityTier.ULTRA,
+            ),
+            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.HIGH_END, effectsBudgetTier = EffectsQualityTier.LOW),
+            WaterPrimEffectsPolicy.resolve(5f, true, DeviceTier.STANDARD, effectsBudgetTier = EffectsQualityTier.LOW),
+            WaterPrimEffectsPolicy.resolve(
+                5f,
+                true,
+                DeviceTier.HIGH_END,
+                effectsBudgetTier = EffectsQualityTier.ULTRA,
+                batterySaverEnabled = true,
+            ),
+            WaterPrimEffectsPolicy.resolve(
+                5f,
+                true,
+                DeviceTier.HIGH_END,
+                effectsBudgetTier = EffectsQualityTier.ULTRA,
+                thermalThrottling = true,
+            ),
+            WaterPrimEffectsPolicy.resolve(
+                5f,
+                true,
+                DeviceTier.HIGH_END,
+                effectsBudgetTier = EffectsQualityTier.ULTRA,
+                conserveMode = true,
+            ),
         )
         for (resolved in guardedCases) {
             assertEquals(WaterPrimEffects.DISABLED, resolved)
@@ -37,12 +60,12 @@ class WaterPrimEffectsPolicyTest {
     @Test
     fun preservesAuthoredValuesWhenAllGuardrailsClear() {
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
-            for (preset in 2..6) {
+            for (budgetTier in EffectsQualityTier.entries.filter { it != EffectsQualityTier.LOW }) {
                 val resolved = WaterPrimEffectsPolicy.resolve(
                     rawCaustics = 6.25f,
                     rawVolumetricLighting = true,
                     deviceTier = tier,
-                    presetLevel = preset,
+                    effectsBudgetTier = budgetTier,
                 )
                 assertEquals(6.25f, resolved.caustics, 1e-6f)
                 assertTrue(resolved.volumetricLighting)
@@ -51,7 +74,7 @@ class WaterPrimEffectsPolicyTest {
                     rawCaustics = 0f,
                     rawVolumetricLighting = false,
                     deviceTier = tier,
-                    presetLevel = preset,
+                    effectsBudgetTier = budgetTier,
                 )
                 assertEquals(0f, authoredOff.caustics, 0f)
                 assertFalse(authoredOff.volumetricLighting)
@@ -73,20 +96,20 @@ class WaterPrimEffectsPolicyTest {
     @Test
     fun matchesUnderwaterCausticsPolicyAcrossFullStateMatrix() {
         for (tier in DeviceTier.entries) {
-            for (preset in -1..7) {
+            for (budgetTier in EffectsQualityTier.entries) {
                 for (battery in listOf(false, true)) {
                     for (thermal in listOf(false, true)) {
                         for (conserve in listOf(false, true)) {
                             val regionConfig = UnderwaterCausticsPolicy.resolve(
                                 deviceTier = tier,
-                                presetLevel = preset,
+                                effectsBudgetTier = budgetTier,
                                 batterySaverEnabled = battery,
                                 thermalThrottling = thermal,
                                 conserveMode = conserve,
                             )
                             val primEnabled = WaterPrimEffectsPolicy.isEnabled(
                                 deviceTier = tier,
-                                presetLevel = preset,
+                                effectsBudgetTier = budgetTier,
                                 batterySaverEnabled = battery,
                                 thermalThrottling = thermal,
                                 conserveMode = conserve,
@@ -95,7 +118,7 @@ class WaterPrimEffectsPolicyTest {
                                 rawCaustics = 4.0f,
                                 rawVolumetricLighting = true,
                                 deviceTier = tier,
-                                presetLevel = preset,
+                                effectsBudgetTier = budgetTier,
                                 batterySaverEnabled = battery,
                                 thermalThrottling = thermal,
                                 conserveMode = conserve,

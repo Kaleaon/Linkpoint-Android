@@ -76,11 +76,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     }
     lastMaterialCompletionVersion = matVersion
     lastLegacyMaterialCompletionVersion = legacyMatVersion
-    val currentSplitSpecularReadyGeneration = splitSpecularPackCache.readyGeneration
-    if (currentSplitSpecularReadyGeneration != lastSplitSpecularReadyGeneration) {
-        lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
-        retainedDrawCache.invalidate()
-    }
+    syncSplitMaterialPackGenerations()
     syncRetainedDrawCacheRenderFlags()
     val drawListStartNs = System.nanoTime()
 
@@ -1327,7 +1323,6 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
                             val mirrorWaterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
                                 deviceTier = deviceTier,
-                                presetLevel = currentGraphicsPreset().level,
                                 batterySaverEnabled = effectiveBatterySaver,
                                 thermalThrottling = isThermalThrottling,
                                 conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
@@ -1545,7 +1540,6 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         val activeWaterCuller = if (cubemapPoseOverride != null) null else frustumCuller
         val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
             deviceTier = deviceTier,
-            presetLevel = currentGraphicsPreset().level,
             batterySaverEnabled = effectiveBatterySaver,
             thermalThrottling = isThermalThrottling,
             conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
