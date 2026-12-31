@@ -1493,6 +1493,218 @@ print(json.dumps(payloads[branch]))
         self.assertEqual(res_sync_env.returncode, 2)
         self.assertIn("--environment cannot be combined with --sync-branches-only", res_sync_env.stderr)
 
+    def test_environments_only_multi_environment_dry_run_apply_and_verify(self) -> None:
+        all_envs = ("production-release", "physical-device-lab", "pr-automation", "ruleset-admin")
+        env_args = [flag for name in all_envs for flag in ("--environment", name)]
+
+        res_dry = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--environments-only",
+            *env_args,
+            "--dry-run",
+        )
+        self.assertEqual(
+            res_dry.returncode,
+            0,
+            msg=f"Expected exit 0.\nstdout:\n{res_dry.stdout}\nstderr:\n{res_dry.stderr}",
+        )
+        for env_name in all_envs:
+            self.assertIn(f"Dry-run OK (scope=environments-only) for Kaleaon/Linkpoint-Android (environment '{env_name}'", res_dry.stdout)
+        self.assertNotIn("Protect main", res_dry.stdout)
+        self.assertNotIn("Protect shared branches", res_dry.stdout)
+        self.assertNotIn("Protect sync branches", res_dry.stdout)
+        self.assertNotIn("delete_branch_on_merge=true", res_dry.stdout)
+
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (state_dir / "live_repo.json").write_text(json.dumps({"delete_branch_on_merge": False}), encoding="utf-8")
+        (state_dir / "live_environment_pr-automation.json").write_text(
+            json.dumps(
+                {
+                    "id": 32462266638,
+                    "name": "pr-automation",
+                    "protection_rules": [],
+                    "deployment_branch_policy": None,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (state_dir / "live_branch_policies_pr-automation.json").write_text(
+            json.dumps({"total_count": 0, "branch_policies": []}),
+            encoding="utf-8",
+        )
+        (state_dir / "live_environment_ruleset-admin.json").write_text(
+            json.dumps(
+                {
+                    "id": 32801870210,
+                    "name": "ruleset-admin",
+                    "protection_rules": [
+                        {"id": 100, "type": "wait_timer", "wait_timer": 10},
+                        {
+                            "id": 101,
+                            "type": "required_reviewers",
+                            "prevent_self_review": False,
+                            "reviewers": [
+                                {"type": "User", "reviewer": {"id": 12345, "login": "Kaleaon"}},
+                            ],
+                        },
+                    ],
+                    "deployment_branch_policy": None,
+                }
+            ),
+            encoding="utf-8",
+        )
+        (state_dir / "live_branch_policies_ruleset-admin.json").write_text(
+            json.dumps(
+                {
+                    "total_count": 1,
+                    "branch_policies": [{"id": 31, "name": "develop", "type": "branch"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        bin_dir = self._make_fake_gh(state_dir)
+
+        res_apply = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--environments-only",
+            *env_args,
+            bin_dir=bin_dir,
+        )
+        self.assertEqual(
+            res_apply.returncode,
+            0,
+            msg=f"stdout:\n{res_apply.stdout}\nstderr:\n{res_apply.stderr}",
+        )
+        for env_name in all_envs:
+            self.assertIn(
+                f"Verified environment '{env_name}' deployment branch policy (main-only) on Kaleaon/Linkpoint-Android.",
+                res_apply.stdout,
+            )
+
+        # Existing reviewers and wait_timer on ruleset-admin are preserved.
+        ruleset_admin_put = json.loads((state_dir / "last_env_put_ruleset-admin.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            ruleset_admin_put,
+            {
+                "deployment_branch_policy": {
+                    "protected_branches": False,
+                    "custom_branch_policies": True,
+                },
+                "wait_timer": 10,
+                "prevent_self_review": False,
+                "reviewers": [{"type": "User", "id": 12345}],
+            },
+        )
+        pr_auto_put = json.loads((state_dir / "last_env_put_pr-automation.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            pr_auto_put,
+            {
+                "deployment_branch_policy": {
+                    "protected_branches": False,
+                    "custom_branch_policies": True,
+                },
+            },
+        )
+
+        for env_name in ("pr-automation", "ruleset-admin"):
+            final_policies = json.loads(
+                (state_dir / f"live_branch_policies_{env_name}.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                [{"name": p["name"], "type": p["type"]} for p in final_policies["branch_policies"]],
+                [{"name": "main", "type": "branch"}],
+            )
+
+        # Repository settings and rulesets remain untouched.
+        live_repo = json.loads((state_dir / "live_repo.json").read_text(encoding="utf-8"))
+        self.assertFalse(live_repo["delete_branch_on_merge"])
+        self.assertFalse((state_dir / "live_rulesets.json").exists())
+
+        for verify_flag in ("--verify", "--verify-effective"):
+            with self.subTest(verify_flag=verify_flag):
+                res_verify = self._run_apply(
+                    "--repo",
+                    "Kaleaon/Linkpoint-Android",
+                    "--environments-only",
+                    *env_args,
+                    verify_flag,
+                    bin_dir=bin_dir,
+                )
+                self.assertEqual(
+                    res_verify.returncode,
+                    0,
+                    msg=f"stdout:\n{res_verify.stdout}\nstderr:\n{res_verify.stderr}",
+                )
+                for env_name in all_envs:
+                    self.assertIn(
+                        f"Verified environment '{env_name}' deployment branch policy (main-only) on Kaleaon/Linkpoint-Android.",
+                        res_verify.stdout,
+                    )
+
+        calls = [
+            json.loads(line)
+            for line in (state_dir / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        self.assertTrue(len(calls) > 0)
+        allowed_prefixes = tuple(f"/repos/Kaleaon/Linkpoint-Android/environments/{name}" for name in all_envs)
+        for call in calls:
+            endpoint = call["endpoint"]
+            self.assertNotIn("/rulesets", endpoint, msg=f"Unexpected ruleset call: {call}")
+            self.assertNotIn("/rules/branches/", endpoint, msg=f"Unexpected branch rules call: {call}")
+            self.assertNotEqual(endpoint, "/repos/Kaleaon/Linkpoint-Android", msg=f"Unexpected repo settings call: {call}")
+            self.assertTrue(
+                endpoint.startswith(allowed_prefixes),
+                msg=f"Unexpected endpoint outside target environments: {call}",
+            )
+
+    def test_environments_only_multi_environment_verify_fails_when_any_environment_drifts(self) -> None:
+        all_envs = ("production-release", "physical-device-lab", "pr-automation", "ruleset-admin")
+        env_args = [flag for name in all_envs for flag in ("--environment", name)]
+
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (state_dir / "live_environment_ruleset-admin.json").write_text(
+            json.dumps(
+                {
+                    "id": 32801870210,
+                    "name": "ruleset-admin",
+                    "protection_rules": [],
+                    "deployment_branch_policy": None,
+                }
+            ),
+            encoding="utf-8",
+        )
+        bin_dir = self._make_fake_gh(state_dir)
+
+        res_drift = self._run_apply(
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--environments-only",
+            *env_args,
+            "--verify",
+            bin_dir=bin_dir,
+        )
+        self.assertEqual(res_drift.returncode, 1)
+        for ok_env in ("production-release", "physical-device-lab", "pr-automation"):
+            self.assertIn(
+                f"Verified environment '{ok_env}' deployment branch policy (main-only) on Kaleaon/Linkpoint-Android.",
+                res_drift.stdout,
+            )
+        self.assertIn("environment ruleset-admin", res_drift.stderr)
+        self.assertIn("deployment_branch_policy=nil", res_drift.stderr)
+        self.assertIn("--environments-only --environment ruleset-admin", res_drift.stderr)
+
+        calls = [
+            json.loads(line)
+            for line in (state_dir / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        for call in calls:
+            self.assertNotIn("/rulesets", call["endpoint"])
+            self.assertNotIn("/rules/branches/", call["endpoint"])
+
 
 def load_tests(
     loader: unittest.TestLoader,
