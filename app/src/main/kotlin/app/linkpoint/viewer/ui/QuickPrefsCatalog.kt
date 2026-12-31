@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.FlycamState
 import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.R
@@ -1273,6 +1274,57 @@ object QuickPrefsCatalog {
             control = simpleToggle(
                 read = { host -> host.disableCameraConstraints.collectAsStateWithLifecycle().value },
                 write = { host, on -> host.setDisableCameraConstraints(on) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "flycam_enabled",
+            titleRes = R.string.world_quick_prefs_flycam_enabled_title,
+            control = simpleToggle(
+                read = { host -> host.flycamEnabled.collectAsStateWithLifecycle().value },
+                write = { host, on -> host.setFlycamEnabled(on) },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "flycam_speed_mps",
+            titleRes = R.string.world_quick_prefs_flycam_speed_title,
+            control = QuickPrefsControlSpec.Slider(
+                defaultMin = FlycamState.MIN_SPEED_METERS_PER_SEC,
+                defaultMax = FlycamState.MAX_SPEED_METERS_PER_SEC,
+                defaultStep = 0.5f,
+                unit = SliderValueUnit.METERS,
+                readValue = { host ->
+                    val v by host.flycamSpeedMetersPerSec.collectAsStateWithLifecycle()
+                    v
+                },
+                writeValue = { host, value -> host.setFlycamSpeedMetersPerSec(value) },
+                valueFormatter = { value, locale ->
+                    String.format(locale, "%.1f m/s", value)
+                },
+                rangeFormatter = { min, max, locale ->
+                    "${String.format(locale, "%.1f", min)}–${String.format(locale, "%.1f", max)} m/s"
+                },
+            ),
+        ),
+        catalogEntry(
+            prefKey = "flycam_feathering",
+            titleRes = R.string.world_quick_prefs_flycam_feathering_title,
+            control = QuickPrefsControlSpec.Slider(
+                defaultMin = FlycamState.MIN_FEATHERING,
+                defaultMax = FlycamState.MAX_FEATHERING,
+                defaultStep = 0.05f,
+                unit = SliderValueUnit.PERCENT,
+                readValue = { host ->
+                    val v by host.flycamFeathering.collectAsStateWithLifecycle()
+                    v
+                },
+                writeValue = { host, value -> host.setFlycamFeathering(value) },
+                valueFormatter = { value, locale ->
+                    "${LocaleFormatters.formatInteger((value * 100f).roundToInt(), locale)}%"
+                },
+                rangeFormatter = { min, max, locale ->
+                    "${LocaleFormatters.formatInteger((min * 100f).roundToInt(), locale)}–" +
+                        "${LocaleFormatters.formatInteger((max * 100f).roundToInt(), locale)}%"
+                },
             ),
         ),
         catalogEntry(

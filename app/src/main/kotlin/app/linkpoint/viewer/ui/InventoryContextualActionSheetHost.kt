@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
@@ -161,6 +162,7 @@ internal fun InventoryContextualActionSheetHost(
         activeSheetTarget?.let { target ->
             val clipboard = LocalClipboard.current
             val ctx = LocalContext.current
+            val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
             val itemActionController = rememberInventoryItemActionController(host)
             val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
             val unresolvedLandmarkMsg = stringResource(R.string.world_places_landmark_unresolved)
@@ -170,6 +172,7 @@ internal fun InventoryContextualActionSheetHost(
                 inv = inv,
                 host = host,
                 mutationBusy = mutationBusy,
+                isCrowdDietActive = crowdDietState.active,
                 otherPaneTarget = otherPaneTarget,
                 onMoveToOtherPane = onMoveTargetToOtherPane?.let { handler ->
                     { targetToMove, dest ->
@@ -411,6 +414,10 @@ internal fun InventoryContextualActionSheetHost(
                     }
                 },
                 onTryOnFolderOutfit = { folder ->
+                    if (host.crowdDietState.value.active) {
+                        showOutfitError(ctx.getString(R.string.try_on_notice_crowd_diet_active))
+                        return@InventoryActionBottomSheet
+                    }
                     if (!InventoryActionLogic.canMutateOutfit(
                             isConnected = host.session.state.value == ConnectionState.CONNECTED,
                             isOutfitMutationBusy = isOutfitSwapBusy,
@@ -508,7 +515,9 @@ internal fun InventoryContextualActionSheetHost(
                     }
                 },
                 onUnpackAndTryOnBox = { item ->
-                    if (host.unpackProgress.value !is UnpackProgressState.Working) {
+                    if (host.crowdDietState.value.active) {
+                        showOutfitError(ctx.getString(R.string.try_on_notice_crowd_diet_active))
+                    } else if (host.unpackProgress.value !is UnpackProgressState.Working) {
                         activeSheetTarget = null
                         host.unpackBoxItem(item, alsoTryOn = true)
                     }
