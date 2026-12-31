@@ -4160,6 +4160,235 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
+    fun pspXmbLayoutWireframePreview_scalesByDisplayDensityThickensInHighContrastAndMeetsContrastFloor() {
+        val tileSizesDp = listOf(48f to 32f, 64f to 48f, 72f to 48f)
+        for ((widthDp, heightDp) in tileSizesDp) {
+            val base = computePspXmbWireframeGeometry(
+                widthPx = widthDp,
+                heightPx = heightDp,
+                density = 1f,
+                highContrast = false,
+            )
+            for (density in listOf(1f, 3f, 4f)) {
+                val widthPx = widthDp * density
+                val heightPx = heightDp * density
+                val standard = computePspXmbWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    highContrast = false,
+                )
+                val highContrast = computePspXmbWireframeGeometry(
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    density = density,
+                    highContrast = true,
+                )
+
+                assertEquals(base.waveStart.x * density, standard.waveStart.x, 0.01f)
+                assertEquals(base.waveStart.y * density, standard.waveStart.y, 0.01f)
+                assertEquals(base.waveControl1.x * density, standard.waveControl1.x, 0.01f)
+                assertEquals(base.waveControl1.y * density, standard.waveControl1.y, 0.01f)
+                assertEquals(base.waveControl2.x * density, standard.waveControl2.x, 0.01f)
+                assertEquals(base.waveControl2.y * density, standard.waveControl2.y, 0.01f)
+                assertEquals(base.waveEnd.x * density, standard.waveEnd.x, 0.01f)
+                assertEquals(base.waveEnd.y * density, standard.waveEnd.y, 0.01f)
+                assertEquals(2f * density, standard.waveStrokeWidth, 0.01f)
+                assertEquals(3f * density, highContrast.waveStrokeWidth, 0.01f)
+                assertTrue(
+                    "High contrast wave stroke (${highContrast.waveStrokeWidth}) must be thicker than standard (${standard.waveStrokeWidth})",
+                    highContrast.waveStrokeWidth > standard.waveStrokeWidth,
+                )
+
+                assertEquals(5, standard.pivotDots.size)
+                for (i in 0..4) {
+                    val baseDot = base.pivotDots[i]
+                    val scaledDot = standard.pivotDots[i]
+                    assertEquals(i == 2, scaledDot.isActive)
+                    assertEquals(baseDot.center.x * density, scaledDot.center.x, 0.01f)
+                    assertEquals(baseDot.center.y * density, scaledDot.center.y, 0.01f)
+                    assertEquals(baseDot.radius * density, scaledDot.radius, 0.01f)
+                }
+
+                assertEquals(base.dockTopLeft.x * density, standard.dockTopLeft.x, 0.01f)
+                assertEquals(base.dockTopLeft.y * density, standard.dockTopLeft.y, 0.01f)
+                assertEquals(base.dockSize.width * density, standard.dockSize.width, 0.01f)
+                assertEquals(base.dockSize.height * density, standard.dockSize.height, 0.01f)
+                assertEquals(3f * density, standard.dockCornerRadius.x, 0.01f)
+                assertEquals(3f * density, standard.dockCornerRadius.y, 0.01f)
+
+                assertEquals(base.activePillTopLeft.x * density, standard.activePillTopLeft.x, 0.01f)
+                assertEquals(base.activePillTopLeft.y * density, standard.activePillTopLeft.y, 0.01f)
+                assertEquals(base.activePillSize.width * density, standard.activePillSize.width, 0.01f)
+                assertEquals(base.activePillSize.height * density, standard.activePillSize.height, 0.01f)
+                assertEquals(2f * density, standard.activePillCornerRadius.x, 0.01f)
+                assertEquals(2f * density, standard.activePillCornerRadius.y, 0.01f)
+
+                // Active pill must remain centered within dock bounds on all tile sizes including 48x32 dp.
+                val dockCenterX = standard.dockTopLeft.x + standard.dockSize.width * 0.5f
+                val pillCenterX = standard.activePillTopLeft.x + standard.activePillSize.width * 0.5f
+                assertEquals(dockCenterX, pillCenterX, 0.01f)
+                assertTrue(
+                    "Active pill must stay inside dock horizontally",
+                    standard.activePillTopLeft.x >= standard.dockTopLeft.x &&
+                        standard.activePillTopLeft.x + standard.activePillSize.width <=
+                        standard.dockTopLeft.x + standard.dockSize.width + 0.01f,
+                )
+                assertTrue(
+                    "Active pill must stay inside dock vertically",
+                    standard.activePillTopLeft.y >= standard.dockTopLeft.y &&
+                        standard.activePillTopLeft.y + standard.activePillSize.height <=
+                        standard.dockTopLeft.y + standard.dockSize.height + 0.01f,
+                )
+            }
+        }
+
+        // Outer corner radius scales cleanly with display density and clamps non-positive densities to 0px.
+        assertEquals(CornerRadius(8f, 8f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = 1f))
+        assertEquals(CornerRadius(24f, 24f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = 3f))
+        assertEquals(CornerRadius(32f, 32f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = 4f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = 0f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.PSP_XMB, density = -2f))
+
+        // Contrast must meet chromeFloor across all 64 canonical palettes in standard and High Contrast modes.
+        val pspPack = LayoutPacks.PSP_XMB
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pspPack)
+            for (selected in listOf(true, false)) {
+                for (highContrast in listOf(false, true)) {
+                    val colors = pspXmbWireframeColors(
+                        colorScheme = cs,
+                        selected = selected,
+                        frameBg = cs.background,
+                        highContrast = highContrast,
+                    )
+                    val minFloor = ColorContrast.chromeFloor(highContrast)
+                    val waveRatio = ColorContrast.contrastRatio(colors.wave, cs.background)
+                    val activeDotRatio = ColorContrast.contrastRatio(colors.activeDot, cs.background)
+                    val inactiveDotRatio = ColorContrast.contrastRatio(colors.inactiveDot, cs.background)
+                    val dockRatio = ColorContrast.contrastRatio(colors.dock, cs.background)
+                    val activePillRatio = ColorContrast.contrastRatio(colors.activePill, colors.dock)
+                    assertTrue(
+                        "PSP XMB wave contrast ($waveRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        waveRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "PSP XMB activeDot contrast ($activeDotRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        activeDotRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "PSP XMB inactiveDot contrast ($inactiveDotRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        inactiveDotRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "PSP XMB dock contrast ($dockRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        dockRatio >= minFloor - 0.01,
+                    )
+                    assertTrue(
+                        "PSP XMB activePill vs dock contrast ($activePillRatio) must meet $minFloor for ${palette.key} (selected=$selected, hc=$highContrast)",
+                        activePillRatio >= minFloor - 0.01,
+                    )
+                }
+            }
+        }
+
+        // Degenerate zero, negative, or narrow canvases and non-positive densities must remain bounded and non-negative.
+        val edgeCases = listOf(
+            Triple(0f, 0f, 3f),
+            Triple(-10f, -5f, 4f),
+            Triple(4f, 4f, 3f),
+            Triple(10f, 10f, 3f),
+            Triple(48f, 32f, 0f),
+            Triple(48f, 32f, -2f),
+        )
+        for ((w, h, d) in edgeCases) {
+            val safeW = w.coerceAtLeast(0f)
+            val safeH = h.coerceAtLeast(0f)
+            for (highContrast in listOf(false, true)) {
+                val edge = computePspXmbWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = d,
+                    highContrast = highContrast,
+                )
+                assertTrue("Wave stroke width must be >= 0", edge.waveStrokeWidth >= 0f)
+                assertTrue("Wave start must stay in bounds", edge.waveStart.x in 0f..safeW && edge.waveStart.y in 0f..safeH)
+                assertTrue("Wave control1 must stay in bounds", edge.waveControl1.x in 0f..safeW && edge.waveControl1.y in 0f..safeH)
+                assertTrue("Wave control2 must stay in bounds", edge.waveControl2.x in 0f..safeW && edge.waveControl2.y in 0f..safeH)
+                assertTrue("Wave end must stay in bounds", edge.waveEnd.x in 0f..safeW && edge.waveEnd.y in 0f..safeH)
+                assertEquals(5, edge.pivotDots.size)
+                for (dot in edge.pivotDots) {
+                    assertTrue("Dot radius must be >= 0 and finite", dot.radius >= 0f && !dot.radius.isNaN())
+                    assertTrue("Dot center must stay in bounds", dot.center.x in 0f..safeW && dot.center.y in 0f..safeH)
+                }
+                assertTrue("Dock width must be >= 0", edge.dockSize.width >= 0f)
+                assertTrue("Dock height must be >= 0", edge.dockSize.height >= 0f)
+                assertTrue("Dock corner radius must be >= 0", edge.dockCornerRadius.x >= 0f && edge.dockCornerRadius.y >= 0f)
+                assertTrue(
+                    "Dock must stay in bounds",
+                    edge.dockTopLeft.x in 0f..safeW &&
+                        edge.dockTopLeft.y in 0f..safeH &&
+                        edge.dockTopLeft.x + edge.dockSize.width <= safeW + 0.01f &&
+                        edge.dockTopLeft.y + edge.dockSize.height <= safeH + 0.01f,
+                )
+                assertTrue("Active pill width must be >= 0", edge.activePillSize.width >= 0f)
+                assertTrue("Active pill height must be >= 0", edge.activePillSize.height >= 0f)
+                assertTrue("Active pill corner radius must be >= 0", edge.activePillCornerRadius.x >= 0f && edge.activePillCornerRadius.y >= 0f)
+                assertTrue(
+                    "Active pill must stay inside dock",
+                    edge.activePillTopLeft.x >= edge.dockTopLeft.x - 0.01f &&
+                        edge.activePillTopLeft.y >= edge.dockTopLeft.y - 0.01f &&
+                        edge.activePillTopLeft.x + edge.activePillSize.width <= edge.dockTopLeft.x + edge.dockSize.width + 0.01f &&
+                        edge.activePillTopLeft.y + edge.activePillSize.height <= edge.dockTopLeft.y + edge.dockSize.height + 0.01f,
+                )
+            }
+        }
+
+        // Compose rendering under high display densities (3x and 4x) and High Contrast mode.
+        var selected by mutableStateOf(true)
+        var previewDensity by mutableFloatStateOf(3f)
+        var highContrast by mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = previewDensity, fontScale = 1f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PSP_XMB,
+                    highContrastOverride = highContrast,
+                ) {
+                    LayoutWireframePreview(
+                        chrome = NavChrome.PSP_XMB,
+                        selected = selected,
+                        modifier = Modifier
+                            .size(width = 72.dp, height = 48.dp)
+                            .testTag("psp_xmb_wireframe_preview_hdpi"),
+                    )
+                }
+            }
+        }
+
+        for (d in listOf(3f, 4f)) {
+            for (hc in listOf(false, true)) {
+                for (isSelected in listOf(true, false)) {
+                    composeRule.runOnUiThread {
+                        previewDensity = d
+                        highContrast = hc
+                        selected = isSelected
+                    }
+                    composeRule.waitForIdle()
+                    val previewBounds = composeRule
+                        .onNodeWithTag("psp_xmb_wireframe_preview_hdpi")
+                        .assertIsDisplayed()
+                        .getUnclippedBoundsInRoot()
+                    assertEquals(72f, previewBounds.width.value, 0.5f)
+                    assertEquals(48f, previewBounds.height.value, 0.5f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun terminalLayoutWireframePreview_scalesGeometryByDisplayDensity() {
         val tileSizesDp = listOf(48f to 32f, 64f to 48f, 72f to 48f)
         for ((widthDp, heightDp) in tileSizesDp) {

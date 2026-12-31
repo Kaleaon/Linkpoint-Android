@@ -1538,6 +1538,7 @@ fun ThemedHudChip(
         )
     }
     val macAquaChipGel = if (!recessed && pack.navChrome == NavChrome.MAC_AQUA && isActive) {
+        val macAquaCornerRadius = resolveMacAquaHudChipCornerRadius(resolvedShape)
         resolveMacAquaHudChipGel(
             accent = accent,
             preferredForeground = fg,
@@ -1545,6 +1546,8 @@ fun ThemedHudChip(
             specularHighlight = lp.specularHighlight,
             enabled = enabled,
             highContrast = highContrast,
+            glassEnabled = glassEnabled,
+            cornerRadius = macAquaCornerRadius,
         )
     } else {
         null
@@ -1640,11 +1643,14 @@ fun ThemedHudChip(
                 )
         }
 
-        macAquaChipGel != null -> Modifier.macAquaGel(
-            base = macAquaChipGel.base,
-            highlight = macAquaChipGel.highlight,
-            cornerRadius = macAquaChipGel.cornerRadius,
-        )
+        macAquaChipGel != null ->
+            Modifier
+                .clip(resolvedShape)
+                .macAquaGel(
+                    base = macAquaChipGel.base,
+                    highlight = macAquaChipGel.highlight,
+                    cornerRadius = macAquaChipGel.cornerRadius,
+                )
 
         else -> Modifier
     }
