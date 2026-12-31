@@ -132,6 +132,44 @@ internal fun Texture.uploadImage(
 }
 
 /**
+ * Upload a pre-compressed 3D or 2D-array slice range ([zOffset] = starting layer index,
+ * [depth] = layer count) into mip [level] without invoking `generateMipmaps`.
+ */
+internal fun Texture.uploadCompressedImage(
+    engine: Engine,
+    level: Int,
+    xOffset: Int,
+    yOffset: Int,
+    zOffset: Int,
+    width: Int,
+    height: Int,
+    depth: Int,
+    buffer: ByteBuffer,
+    compressedType: Texture.CompressedType,
+    compressedSizeInBytes: Int,
+    callbackExecutor: Executor? = null,
+    callback: Runnable? = null,
+) {
+    setImage(
+        engine,
+        level,
+        xOffset,
+        yOffset,
+        zOffset,
+        width,
+        height,
+        depth,
+        compressedPixelBufferDescriptor(
+            buffer = buffer,
+            compressedType = compressedType,
+            compressedSizeInBytes = compressedSizeInBytes,
+            callbackExecutor = callbackExecutor,
+            callback = callback,
+        ),
+    )
+}
+
+/**
  * Asynchronously read pixels from [renderTarget] into [buffer] on the Filament driver thread.
  * Invokes [onComplete] on [callbackExecutor] once the GPU readback finishes without stalling
  * the render thread.

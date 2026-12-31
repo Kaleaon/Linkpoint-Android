@@ -69,6 +69,7 @@ internal enum class BenchmarkWorkload(val argValue: String) {
     CROWDED_AVATARS("crowded-avatars"),
     TELEPORT_CHURN("teleport-churn"),
     HEAVY_COMBINED("heavy-combined"),
+    REGION_CROSSING("region-crossing"),
     ;
 
     companion object {

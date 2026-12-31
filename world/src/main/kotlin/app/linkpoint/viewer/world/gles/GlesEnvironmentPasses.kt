@@ -38,6 +38,7 @@ import app.linkpoint.viewer.world.createTerrainPbrStagingPool
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
 import app.linkpoint.viewer.world.resolveTerrainPbrArrayDimension
 import app.linkpoint.viewer.world.resolveTerrainPbrSliceCacheMaxEntries
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -91,6 +92,7 @@ class GlesEnvironmentPasses(
     internal var terrainCompTex = 0
     internal var terrainCompTexSize = 0
     internal var terrainCompUploadBuffer: ByteBuffer? = null
+    internal var terrainCompositionGlOps: GlesTerrainCompositionGlOps = DefaultGlesTerrainCompositionGlOps
     internal val terrainUploadPool =
         NativeBufferPool(
             minSlabBytes = 4 * 1024,
@@ -329,8 +331,8 @@ class GlesEnvironmentPasses(
     /**
      * Resident GPU texture byte estimate for environment-owned textures: ES 3.0 4-layer terrain
      * PBR arrays (`terrainPbrUploader`), the 64x64 `GL_LUMINANCE` `waterTerrainHeightTex` (4 KiB),
-     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), and neighbor `GL_RGBA` `compTex` maps
-     * (4 Bpp). Zero-allocation when no neighbors are present and null-safe against
+     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), and neighbor `GL_LUMINANCE` `compTex` maps
+     * (1 Bpp). Zero-allocation when no neighbors are present and null-safe against
      * `Unsafe.allocateInstance` fixtures.
      */
     val estimatedGpuTextureBytes: Long
@@ -349,7 +351,7 @@ class GlesEnvironmentPasses(
                 for (nt in neighbors.values) {
                     if (nt.compTex != 0 && nt.compTexSize > 0) {
                         val dim = nt.compTexSize.toLong()
-                        total += dim * dim * 4L
+                        total += dim * dim
                     }
                 }
             }
@@ -714,6 +716,12 @@ class GlesEnvironmentPasses(
         structuralVersion: Long = 0L,
         hasDynamicSceneMotion: Boolean = false,
         counters: GlesFrameCounters? = null,
+        cameraPosX: Float = Float.NaN,
+        cameraPosY: Float = Float.NaN,
+        cameraPosZ: Float = Float.NaN,
+        textureAnimFrameIndex: Long = 0L,
+        textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+        maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
     ) = renderSunShadowMapImpl(
         depthProgram = depthProgram,
         riggedDepthProgram = riggedDepthProgram,
@@ -742,6 +750,12 @@ class GlesEnvironmentPasses(
         structuralVersion = structuralVersion,
         hasDynamicSceneMotion = hasDynamicSceneMotion,
         counters = counters,
+        cameraPosX = cameraPosX,
+        cameraPosY = cameraPosY,
+        cameraPosZ = cameraPosZ,
+        textureAnimFrameIndex = textureAnimFrameIndex,
+        textureAnimStepDivisor = textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
     )
 
     fun renderProjectorShadowMap(
@@ -770,6 +784,12 @@ class GlesEnvironmentPasses(
         structuralVersion: Long = 0L,
         hasDynamicSceneMotion: Boolean = false,
         counters: GlesFrameCounters? = null,
+        cameraPosX: Float = Float.NaN,
+        cameraPosY: Float = Float.NaN,
+        cameraPosZ: Float = Float.NaN,
+        textureAnimFrameIndex: Long = 0L,
+        textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+        maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
     ) = renderProjectorShadowMapImpl(
         depthProgram = depthProgram,
         riggedDepthProgram = riggedDepthProgram,
@@ -796,6 +816,12 @@ class GlesEnvironmentPasses(
         structuralVersion = structuralVersion,
         hasDynamicSceneMotion = hasDynamicSceneMotion,
         counters = counters,
+        cameraPosX = cameraPosX,
+        cameraPosY = cameraPosY,
+        cameraPosZ = cameraPosZ,
+        textureAnimFrameIndex = textureAnimFrameIndex,
+        textureAnimStepDivisor = textureAnimStepDivisor,
+        maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
     )
 
     fun updateWaterRipples(
@@ -837,6 +863,7 @@ class GlesEnvironmentPasses(
         regionDisplacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
         counters: GlesFrameCounters? = null,
         underwaterCameraZ: Float = cameraPos[2],
+        waterPrimEffectsEnabled: Boolean = true,
     ) = drawWaterImpl(
         program = program,
         viewProj = viewProj,
@@ -860,6 +887,7 @@ class GlesEnvironmentPasses(
         regionDisplacers = regionDisplacers,
         counters = counters,
         underwaterCameraZ = underwaterCameraZ,
+        waterPrimEffectsEnabled = waterPrimEffectsEnabled,
     )
 
     fun drawParticlesAndBeacon(
