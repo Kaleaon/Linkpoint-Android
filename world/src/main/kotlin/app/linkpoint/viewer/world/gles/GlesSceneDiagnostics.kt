@@ -656,6 +656,7 @@ internal fun runGlesStoppedTrimDrain(
 internal fun runGlesMemoryTrim(
     tier: MemoryTrimTier,
     protectActiveFrame: Boolean,
+    evictNeighbors: () -> Unit = {},
     trimTextures: (MemoryTrimTier, Boolean) -> Unit,
     clearSplitSpecularCache: () -> Unit = {},
     trimAndSweepGeometry: (Boolean) -> Unit,
@@ -671,6 +672,9 @@ internal fun runGlesMemoryTrim(
     refreshGpuMemoryStats: () -> Unit = {},
 ) {
     val aggressive = tier.isAggressive
+    if (aggressive) {
+        evictNeighbors()
+    }
     trimTextures(tier, protectActiveFrame)
     clearSplitSpecularCache()
     trimSplitSpecular(aggressive)

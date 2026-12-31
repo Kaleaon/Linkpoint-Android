@@ -79,6 +79,20 @@ object FeatureBuildStudioHostBridge {
         }
 
         @Composable
+        fun NotecardEditor(
+            host: ViewerHost,
+            taskId: UUID,
+            notecardItem: TaskInventoryItem,
+            initialText: String,
+            embeddedItemsBlock: ByteArray?,
+            embeddedItemCount: Int,
+            embeddedItems: List<NotecardEmbeddedItem>,
+            onSaved: (String) -> Unit,
+            onDismiss: () -> Unit,
+        ) {
+        }
+
+        @Composable
         fun TerrainTexturePicker(
             host: ViewerHost,
             titleOverride: String,
