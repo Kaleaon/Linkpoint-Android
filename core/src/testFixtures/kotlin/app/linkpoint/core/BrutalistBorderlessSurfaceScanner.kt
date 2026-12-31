@@ -35,7 +35,6 @@ object BrutalistBorderlessSurfaceScanner {
      * or a boolean expression) or supply a non-null `border` / `borderColor`.
      */
     val LEGACY_APP_FORCED_BORDER_ALLOWLIST: Map<String, Int> = linkedMapOf(
-        "app/linkpoint/viewer/ui/AttachmentOccupancyUi.kt" to 1,
         "app/linkpoint/viewer/ui/BomLayerCards.kt" to 1,
         "app/linkpoint/viewer/ui/ChatIntelligenceUi.kt" to 2,
         "app/linkpoint/viewer/ui/ChatLocalSection.kt" to 1,
@@ -59,7 +58,6 @@ object BrutalistBorderlessSurfaceScanner {
         "app/linkpoint/viewer/ui/NotificationCardActionRows.kt" to 2,
         "app/linkpoint/viewer/ui/NotificationCenterUi.kt" to 1,
         "app/linkpoint/viewer/ui/ObjectBuySheet.kt" to 1,
-        "app/linkpoint/viewer/ui/OutfitTagsUi.kt" to 1,
         "app/linkpoint/viewer/ui/ParcelAdminScreen.kt" to 1,
         "app/linkpoint/viewer/ui/ParcelAdminTabs.kt" to 1,
         "app/linkpoint/viewer/ui/PeopleScreens.kt" to 1,

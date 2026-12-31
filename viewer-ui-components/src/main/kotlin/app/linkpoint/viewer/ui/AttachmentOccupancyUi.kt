@@ -486,6 +486,7 @@ private fun HudAnchorsGridCard(
                                         containerColor = contentCs.surfaceContainerLowest,
                                         borderColor = null,
                                         useDefaultBorder = false,
+                                        allowBorderlessInBrutalist = false,
                                         modifier = Modifier
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 56.dp),

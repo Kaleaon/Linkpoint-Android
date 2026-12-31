@@ -175,6 +175,7 @@ fun OutfitTagBadgesRow(
                 containerColor = cs.secondaryContainer,
                 contentColor = cs.onSecondaryContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
             ) {
                 Text(
                     text = "$facetLabel: ${tag.value}",
