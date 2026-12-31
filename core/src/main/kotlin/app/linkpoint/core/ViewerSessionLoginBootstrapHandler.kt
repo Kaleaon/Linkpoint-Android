@@ -14,7 +14,7 @@ import java.util.UUID
 
 internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? = null, isAutoReconnect: Boolean = false) {
     check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
-    val _ = groupNoticeDigestConnectionGeneration.incrementAndGet()
+    val connectionGeneration = groupNoticeDigestConnectionGeneration.incrementAndGet()
     lastDisconnectWasKickBacking = false
     _state.value = ConnectionState.CONNECTING
     lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
@@ -110,6 +110,17 @@ internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? 
         val parsedSessionId = UUID.fromString(result.sessionId)
         agentIdBacking = parsedAgentId
         sessionIdBacking = parsedSessionId
+        val residentName = result.fullName.trim()
+        inventoryOriginScope = if (targetGridKey.isNotEmpty() && residentName.isNotEmpty()) {
+            SessionOriginScope(
+                gridKey = targetGridKey,
+                residentName = residentName,
+                agentId = parsedAgentId,
+                connectionGeneration = connectionGeneration,
+            )
+        } else {
+            null
+        }
         secureSessionId = runCatching { UUID.fromString(result.secureSessionId) }.getOrDefault(Messages.NULL_UUID)
         // U-10/U-62: the voice session needs our id to recognise a
         // moderator-mute aimed at us, and the current

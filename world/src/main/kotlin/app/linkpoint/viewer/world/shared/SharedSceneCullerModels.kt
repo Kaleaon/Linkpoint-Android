@@ -51,6 +51,70 @@ data class LocalProbeCullingVolume(
 }
 
 /**
+ * Active directional sun shadow culling volume used during scene culling so off-screen walls,
+ * roofs, foliage, and avatars inside the sun shadow caster bounds are retained for the sun
+ * shadow depth pass even when outside the main camera frustum or HZB-occluded.
+ */
+data class SunShadowCullingVolume(
+    val center: Vec3,
+    val radiusMeters: Float,
+    val tinyObjectRadiusMeters: Float = 0f,
+    val tinyObjectMaxDistanceMeters: Float = Float.POSITIVE_INFINITY,
+) {
+    /** Allocation-free sphere intersection test against this sun shadow volume. */
+    fun intersectsSphere(cx: Float, cy: Float, cz: Float, radius: Float): Boolean {
+        if (!radiusMeters.isFinite() || radiusMeters <= 0f) return false
+        val reach = radiusMeters + radius.coerceAtLeast(0f)
+        val dx = cx - center.x
+        val dy = cy - center.y
+        val dz = cz - center.z
+        return dx * dx + dy * dy + dz * dz <= reach * reach
+    }
+
+    fun intersectsSphere(pos: Vec3, radius: Float): Boolean = intersectsSphere(pos.x, pos.y, pos.z, radius)
+
+    /**
+     * Returns `true` when a static (non-rigged, non-avatar) object with bounding [rawRadius] at
+     * squared distance [distSqFromCamera] is too small and far to consume off-frustum sun shadow
+     * caster budget.
+     */
+    fun isTinyObjectRejected(rawRadius: Float, distSqFromCamera: Float): Boolean {
+        if (!tinyObjectRadiusMeters.isFinite() || tinyObjectRadiusMeters <= 0f) return false
+        if (!rawRadius.isFinite() || rawRadius < 0f || rawRadius >= tinyObjectRadiusMeters) return false
+        if (!tinyObjectMaxDistanceMeters.isFinite() || tinyObjectMaxDistanceMeters < 0f) return false
+        val maxDistSq = tinyObjectMaxDistanceMeters * tinyObjectMaxDistanceMeters
+        return distSqFromCamera.isFinite() && distSqFromCamera > maxDistSq
+    }
+
+    companion object {
+        /**
+         * Bounding-sphere expansion factor applied to the orthographic sun shadow half-extent so
+         * the spherical octree query covers the full square orthographic shadow box corners plus
+         * nearby off-axis occluders.
+         */
+        const val HALF_EXTENT_RADIUS_MULTIPLIER: Float = 1.5f
+
+        fun fromHalfExtent(
+            center: Vec3,
+            halfExtentMeters: Float,
+            drawDistanceMeters: Float,
+            tinyObjectRadiusMeters: Float = 0f,
+            tinyObjectMaxDistanceMeters: Float = Float.POSITIVE_INFINITY,
+        ): SunShadowCullingVolume {
+            val safeHalfExtent = if (halfExtentMeters.isFinite()) halfExtentMeters.coerceAtLeast(0f) else 0f
+            val safeDraw = if (drawDistanceMeters.isFinite()) drawDistanceMeters.coerceAtLeast(1f) else 1f
+            val radius = (safeHalfExtent * HALF_EXTENT_RADIUS_MULTIPLIER).coerceAtMost(safeDraw)
+            return SunShadowCullingVolume(
+                center = center,
+                radiusMeters = radius,
+                tinyObjectRadiusMeters = tinyObjectRadiusMeters,
+                tinyObjectMaxDistanceMeters = tinyObjectMaxDistanceMeters,
+            )
+        }
+    }
+}
+
+/**
  * Prioritized visible draw candidate produced by [SharedSceneCuller] for both Filament and
  * OpenGL ES backends.
  */
@@ -66,6 +130,25 @@ data class SceneDrawCandidate(
     val visibilityMask: Int = if (reflectionOnly) PASS_WATER_REFLECTION else PASS_MAIN,
     val mouselookSelfHidden: Boolean = false,
 ) {
+    /** True when this candidate is visible in the main camera pass. */
+    val isMainPass: Boolean
+        get() = (visibilityMask and PASS_MAIN) != 0
+
+    /** True when this candidate is tagged for any secondary reflection or local probe pass. */
+    val hasReflectionPass: Boolean
+        get() = (visibilityMask and PASS_SECONDARY_MASK) != 0
+
+    /** True when this candidate is tagged for sun or projector shadow depth passes. */
+    val hasShadowPass: Boolean
+        get() = (visibilityMask and PASS_SHADOW_MASK) != 0
+
+    /**
+     * True when this candidate is retained exclusively for shadow depth passes (excluded from
+     * the main color pass and all secondary reflection/probe passes).
+     */
+    val isShadowOnly: Boolean
+        get() = !isMainPass && !reflectionOnly && !hasReflectionPass && hasShadowPass
+
     companion object {
         /** Visible in the main camera frustum (eligible for main, shadow, and reflection passes). */
         const val PASS_MAIN: Int = 1 shl 0
@@ -79,8 +162,17 @@ data class SceneDrawCandidate(
         /** Off-frustum candidate retained for the oblique planar mirror reflection pass. */
         const val PASS_PLANAR_MIRROR: Int = 1 shl 3
 
+        /** Off-frustum or HZB-occluded candidate retained for the directional sun shadow pass. */
+        const val PASS_SUN_SHADOW: Int = 1 shl 4
+
+        /** Off-frustum or HZB-occluded candidate retained for the spotlight projector shadow pass. */
+        const val PASS_PROJECTOR_SHADOW: Int = 1 shl 5
+
         /** Bitmask of all off-frustum secondary reflection passes. */
         const val PASS_SECONDARY_MASK: Int = PASS_WATER_REFLECTION or PASS_LOCAL_PROBE or PASS_PLANAR_MIRROR
+
+        /** Bitmask of all off-frustum or occluded shadow-only depth passes. */
+        const val PASS_SHADOW_MASK: Int = PASS_SUN_SHADOW or PASS_PROJECTOR_SHADOW
     }
 }
 

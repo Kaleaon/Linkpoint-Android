@@ -4559,6 +4559,7 @@ class InventoryActionLogicTest {
             succeeded = 2,
             failed = 1,
             failedIds = setOf(itemB.id),
+            succeededIds = setOf(folderBId, itemA.id),
         )
         val partialUndo = buildHygieneTrashUndoCommand(snapshots, partialResult)
         assertEquals(
@@ -4577,6 +4578,31 @@ class InventoryActionLogicTest {
             failedIds = setOf(folderBId, itemA.id, itemB.id),
         )
         assertEquals(null, buildHygieneTrashUndoCommand(snapshots, allFailedResult))
+
+        // Failed parent with pruned descendant absent from both failedIds and succeededIds -> no undo recorded.
+        val failedParentPrunedDescendant = app.linkpoint.core.model.BulkInventoryResult(
+            succeeded = 0,
+            failed = 1,
+            failedIds = setOf(folderBId),
+            succeededIds = emptySet(),
+        )
+        assertEquals(null, buildHygieneTrashUndoCommand(snapshots, failedParentPrunedDescendant))
+
+        // Partial success with pruned descendant -> only succeeded top-level target enters undo command.
+        val partialPrunedDescendant = app.linkpoint.core.model.BulkInventoryResult(
+            succeeded = 1,
+            failed = 1,
+            failedIds = setOf(folderBId),
+            succeededIds = setOf(itemA.id),
+        )
+        assertEquals(
+            InventoryUndoCommand.Trash(
+                listOf(
+                    InventoryUndoCommand.TrashedEntry(itemA.id, isFolder = false, name = "Dup Shirt", previousParentId = folderAId),
+                ),
+            ),
+            buildHygieneTrashUndoCommand(snapshots, partialPrunedDescendant),
+        )
     }
 
     @Test
@@ -7478,7 +7504,7 @@ class InventoryActionLogicTest {
             moveTargetsBulk = { _, itemIds, destId, _ ->
                 assertEquals(createdId, destId)
                 assertEquals(listOf(itemA.id, itemB.id), itemIds)
-                BulkInventoryResult(succeeded = 2, failed = 0)
+                BulkInventoryResult(succeeded = 2, failed = 0, succeededIds = setOf(itemA.id, itemB.id))
             },
             trashFolder = { trashed += it },
         )
