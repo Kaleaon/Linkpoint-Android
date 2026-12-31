@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.KeywordAlertsUiTest.ShadowPreviewRingtone
 import app.linkpoint.viewer.ui.KeywordAlertsUiTest.ShadowPreviewRingtoneManager
 import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel
 import app.linkpoint.viewer.ui.NotificationsSettingsPanel
+import app.linkpoint.viewer.ui.SOUND_UI_SOUNDS_PANEL_KEY
 import app.linkpoint.viewer.ui.SoundScreen
 import app.linkpoint.viewer.ui.rememberResolvedNotificationToneTitle
 import app.linkpoint.viewer.writeDebugSetting
@@ -207,6 +208,7 @@ class RingtoneIpcAndPreviewRaceTest {
             host.audioFocusCoordinator.isTonePreviewFocusActive
         }
 
+        host.openSoundTargetKey.value = SOUND_UI_SOUNDS_PANEL_KEY
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 SoundScreen(host = host)
@@ -544,23 +546,23 @@ class RingtoneIpcAndPreviewRaceTest {
         }
 
         val _ = composeRule.onNodeWithTag("settings_notifications_panel").assertExists()
-        val _ = composeRule.onNodeWithText("14 of 14 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("15 of 15 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyIncomingVoiceCalls(false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("13 of 14 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("14 of 15 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyMissedVoiceCalls(false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("12 of 14 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("13 of 15 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyAppUpdates(false) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("11 of 14 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("12 of 15 channels active", substring = true).assertExists()
 
         composeRule.runOnUiThread { host.setNotifyAppUpdates(true) }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("12 of 14 channels active", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText("13 of 15 channels active", substring = true).assertExists()
         host.scope.cancel()
     }
 
