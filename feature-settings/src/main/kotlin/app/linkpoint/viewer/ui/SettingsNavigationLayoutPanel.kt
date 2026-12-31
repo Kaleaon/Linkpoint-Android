@@ -517,7 +517,7 @@ fun NavigationLayoutEditorContent(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.textButtonHorizontalPadding))
             Text(viewerStringResource("settings_nav_layout_reset_action", "Reset to Default"))
         }
     }
@@ -841,7 +841,7 @@ fun NavigationLayoutDestinationRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = density.cardPadding, vertical = density.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Row(

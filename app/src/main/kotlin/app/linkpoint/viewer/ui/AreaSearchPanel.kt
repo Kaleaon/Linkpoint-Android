@@ -914,6 +914,8 @@ fun AreaSearchPanel(
                 !filterDraft.onlyTemporary
             val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val look = LocalLinkpointLook.current
+            val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -932,22 +934,29 @@ fun AreaSearchPanel(
                 } else {
                     PaddingValues()
                 },
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
                 item(key = "area_search_query") {
-                    AreaSearchQueryField(
-                        queryText = queryText,
-                        onQueryChange = { queryText = it },
-                        host = host,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing),
+                    ) {
+                        AreaSearchQueryField(
+                            queryText = queryText,
+                            onQueryChange = { queryText = it },
+                            host = host,
+                        )
+                    }
                 }
 
                 item(key = "area_search_filters") {
                     FocusableHorizontalStrip(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing)
                             .testTag("area_search_filter_row"),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedChip(
@@ -1094,7 +1103,9 @@ fun AreaSearchPanel(
                 if (selectMode) {
                     item(key = "area_search_selection_controls") {
                         AdaptiveContentActionRow(
-                            modifier = Modifier.testTag("area_search_selection_controls"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("area_search_selection_controls"),
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                             content = {
                                 Text(
@@ -1145,7 +1156,10 @@ fun AreaSearchPanel(
                             active = true,
                             accent = cs.tertiary,
                             onClick = { host.setActiveBeacon(null) },
-                            modifier = Modifier.fillMaxWidth().testTag("area_search_clear_beacon"),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("area_search_clear_beacon"),
                         )
                     }
                 }
@@ -1158,7 +1172,9 @@ fun AreaSearchPanel(
                             tone = StatusBadgeTone.NEUTRAL,
                             textStyle = MaterialTheme.typography.labelSmall,
                             liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier.testTag("area_search_resolving_status"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("area_search_resolving_status"),
                         )
                     }
                 }
@@ -1174,7 +1190,9 @@ fun AreaSearchPanel(
                             tone = StatusBadgeTone.NEUTRAL,
                             textStyle = MaterialTheme.typography.labelSmall,
                             liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier.testTag("area_search_creator_hydrating_status"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("area_search_creator_hydrating_status"),
                         )
                     }
                 }
@@ -1186,7 +1204,9 @@ fun AreaSearchPanel(
                             tone = StatusBadgeTone.PRIMARY,
                             textStyle = MaterialTheme.typography.labelSmall,
                             liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier.testTag("area_search_bulk_status"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("area_search_bulk_status"),
                         )
                     }
                 }
@@ -1198,7 +1218,9 @@ fun AreaSearchPanel(
                             tone = StatusBadgeTone.PRIMARY,
                             textStyle = MaterialTheme.typography.labelSmall,
                             liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier.testTag("area_search_sit_stand_status"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("area_search_sit_stand_status"),
                         )
                     }
                 }
@@ -1210,7 +1232,9 @@ fun AreaSearchPanel(
                             tone = StatusBadgeTone.ERROR,
                             textStyle = MaterialTheme.typography.labelSmall,
                             liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier.testTag("area_search_teleport_status"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("area_search_teleport_status"),
                         )
                     }
                 }

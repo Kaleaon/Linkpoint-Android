@@ -10,6 +10,21 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
+ * Rendered-aware contrast audit result distinguishing true rendered contrast failures
+ * from user-edited raw color pairs that runtime clamping adjusts.
+ */
+data class ThemeContrastAuditResult(
+    val renderedWarnings: List<ThemeContrastWarning> = emptyList(),
+    val adjustedUserEditWarnings: List<ThemeContrastWarning> = emptyList(),
+) {
+    val allWarnings: List<ThemeContrastWarning>
+        get() = renderedWarnings + adjustedUserEditWarnings
+
+    val isEmpty: Boolean
+        get() = renderedWarnings.isEmpty() && adjustedUserEditWarnings.isEmpty()
+}
+
+/**
  * Compose/Palette extension layer over [CustomThemeJsonCodec].
  */
 object CustomThemeCodec {
@@ -41,7 +56,7 @@ object CustomThemeCodec {
             "ink",
             "surfaceContainerHigh",
         ),
-        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_PRIC), "ink", "priC"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_PRIC), "onpriC", "priC"),
         ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_BG), "ink2", "bg"),
         ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF), "ink2", "surf"),
         ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF2), "ink2", "surf2"),
@@ -473,6 +488,137 @@ object CustomThemeCodec {
             }
         }
         return warnings
+    }
+
+    /**
+     * Audits the rendered colors produced by [buildLinkpointColorScheme] and
+     * [buildLinkpointExtraColors] against [ColorContrast.textFloor] across all 34
+     * [CUSTOM_THEME_CONTRAST_PAIRS], while separately checking raw contrast for pairs
+     * touching user-edited tokens whose normalized hex differs from [fallbackColors].
+     *
+     * This eliminates false warnings on unmodified canonical palettes whose rendered
+     * surfaces and foregrounds are clamped at runtime, while preserving immediate live
+     * feedback when a user edits a token to a low-contrast color.
+     */
+    fun auditRenderedThemeContrast(
+        draftColors: Map<String, String>?,
+        basePalette: PaletteDef,
+        fallbackColors: Map<String, String> = fallbackColorsForPalette(basePalette),
+        layout: LayoutPack = LayoutPacks.DEFAULT,
+        highContrast: Boolean = false,
+    ): ThemeContrastAuditResult {
+        if (draftColors == null) return ThemeContrastAuditResult()
+        val minRatio = ColorContrast.textFloor(highContrast)
+
+        val editedKeys = LinkedHashSet<String>()
+        for ((key, rawHex) in draftColors) {
+            if (!isValidHexColor(rawHex)) continue
+            val normalizedDraft = normalizeHexColor(rawHex)
+            val fallbackHex = fallbackColors[key]?.takeIf(::isValidHexColor)?.let(::normalizeHexColor)
+            if (fallbackHex == null || normalizedDraft != fallbackHex) {
+                editedKeys += key
+            }
+        }
+
+        val effectivePalette = if (editedKeys.isEmpty()) {
+            basePalette
+        } else {
+            mergeWithPalette(
+                base = basePalette,
+                customTheme = CustomTheme(
+                    version = SCHEMA_VERSION,
+                    active = true,
+                    name = basePalette.name,
+                    colors = draftColors,
+                ),
+            )
+        }
+
+        val scheme = buildLinkpointColorScheme(
+            palette = effectivePalette,
+            layout = layout,
+            highContrast = highContrast,
+        )
+        val extra = buildLinkpointExtraColors(
+            palette = effectivePalette,
+            layout = layout,
+            scheme = scheme,
+            highContrast = highContrast,
+        )
+        val renderedTokens = mapOf(
+            "ink" to scheme.onSurface,
+            "onpriC" to scheme.onPrimaryContainer,
+            "ink2" to scheme.onSurfaceVariant,
+            "muted" to extra.mutedOnSurface,
+            "pri" to scheme.primary,
+            "sec" to scheme.secondary,
+            "sec2" to scheme.tertiary,
+            "ok" to extra.ok,
+            "warn" to extra.warn,
+            "err" to scheme.error,
+            "onok" to extra.onOk,
+            "onwarn" to extra.onWarn,
+            "onerr" to scheme.onError,
+            "bg" to scheme.background,
+            "surf" to scheme.surface,
+            "surf2" to scheme.surfaceContainerHigh,
+            "surfaceContainerLow" to scheme.surfaceContainerLow,
+            "surfaceContainer" to scheme.surfaceContainer,
+            "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+            "priC" to scheme.primaryContainer,
+        )
+
+        val renderedWarnings = mutableListOf<ThemeContrastWarning>()
+        val renderedPairKeys = HashSet<Pair<String, String>>()
+        for (pair in CUSTOM_THEME_CONTRAST_PAIRS) {
+            val fg = renderedTokens[pair.foregroundKey] ?: continue
+            val bg = renderedTokens[pair.backgroundKey] ?: continue
+            val ratio = ColorContrast.contrastRatio(fg, bg)
+            if (ratio < minRatio) {
+                renderedWarnings += ThemeContrastWarning(
+                    labelRes = pair.labelRes,
+                    foregroundKey = pair.foregroundKey,
+                    backgroundKey = pair.backgroundKey,
+                    ratio = ratio,
+                )
+                renderedPairKeys += (pair.foregroundKey to pair.backgroundKey)
+            }
+        }
+
+        if (editedKeys.isEmpty()) {
+            return ThemeContrastAuditResult(
+                renderedWarnings = renderedWarnings,
+                adjustedUserEditWarnings = emptyList(),
+            )
+        }
+
+        val touchedKeys = LinkedHashSet<String>(editedKeys)
+        if ("bg" in editedKeys || "surf" in editedKeys || "surf2" in editedKeys) {
+            touchedKeys += "surfaceContainerLow"
+            touchedKeys += "surfaceContainer"
+            touchedKeys += "surfaceContainerHigh"
+        }
+        if ("pri" in editedKeys || "surf" in editedKeys) {
+            touchedKeys += "priC"
+            touchedKeys += "onpriC"
+        }
+
+        val rawWarnings = auditCustomThemeContrast(
+            colors = draftColors,
+            fallbackColors = fallbackColors,
+            minRatio = minRatio,
+            useVoidBackground = layout.useVoidBackground,
+            fallbackLight = basePalette.light,
+        )
+        val adjustedUserEditWarnings = rawWarnings.filter { warning ->
+            (warning.foregroundKey in touchedKeys || warning.backgroundKey in touchedKeys) &&
+                (warning.foregroundKey to warning.backgroundKey) !in renderedPairKeys
+        }
+
+        return ThemeContrastAuditResult(
+            renderedWarnings = renderedWarnings,
+            adjustedUserEditWarnings = adjustedUserEditWarnings,
+        )
     }
 
     /**

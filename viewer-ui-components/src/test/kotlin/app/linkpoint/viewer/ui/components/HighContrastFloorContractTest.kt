@@ -176,17 +176,16 @@ class HighContrastFloorContractTest {
                 val hcStateTokens = ThemedControlStateTokens.resolve(
                     look = hcLook,
                     colorScheme = cs,
+                    highContrast = true,
                 )
                 val hcSoftKeyColors = resolveSoftKeyBarColors(
-                    containerColor = cs.surfaceContainerHigh,
-                    onSurface = cs.onSurface,
-                    onBackground = cs.onBackground,
-                    textFloor = hcLook.textFloor,
+                    colorScheme = cs,
                     stateTokens = hcStateTokens,
+                    highContrast = hcLook.highContrast,
                 )
                 assertTrue(
                     "${pack.key}/${palette.key}: HC SoftKeyBar foreground must meet >= 7.0:1",
-                    ColorContrast.contrastRatio(hcSoftKeyColors.foreground, cs.surfaceContainerHigh) >= 7.0 - epsilon,
+                    ColorContrast.contrastRatio(hcSoftKeyColors.foregroundColor, hcSoftKeyColors.containerColor) >= 7.0 - epsilon,
                 )
             }
         }
@@ -205,44 +204,48 @@ class HighContrastFloorContractTest {
         val stdTokens = ThemedControlStateTokens.resolve(
             look = stdLook,
             colorScheme = cs,
+            highContrast = false,
         )
         val hcTokens = ThemedControlStateTokens.resolve(
             look = hcLook,
             colorScheme = cs,
+            highContrast = true,
         )
 
         val stdColors = resolveSoftKeyBarColors(
-            containerColor = cs.surfaceContainerHigh,
-            onSurface = cs.onSurface,
-            onBackground = cs.onBackground,
-            textFloor = stdLook.textFloor,
+            colorScheme = cs,
             stateTokens = stdTokens,
+            highContrast = stdLook.highContrast,
         )
         val hcColors = resolveSoftKeyBarColors(
-            containerColor = cs.surfaceContainerHigh,
-            onSurface = cs.onSurface,
-            onBackground = cs.onBackground,
-            textFloor = hcLook.textFloor,
+            colorScheme = cs,
             stateTokens = hcTokens,
+            highContrast = hcLook.highContrast,
         )
 
         assertEquals(
-            "Standard SoftKeyBar disabled alpha must match ThemedControlStateTokens.disabledAlpha",
-            stdTokens.disabledAlpha,
-            stdColors.disabled.alpha,
-            0.001f,
+            "Standard SoftKeyBar disabled color must match ThemedControlStateTokens.listRowDisabledTitleColor",
+            stdTokens.listRowDisabledTitleColor,
+            stdColors.disabledColor,
         )
         assertEquals(
-            "High Contrast SoftKeyBar disabled alpha must match ThemedControlStateTokens.disabledAlpha",
-            hcTokens.disabledAlpha,
-            hcColors.disabled.alpha,
-            0.001f,
+            "High Contrast SoftKeyBar disabled color must match ThemedControlStateTokens.listRowDisabledTitleColor",
+            hcTokens.listRowDisabledTitleColor,
+            hcColors.disabledColor,
         )
-        assertNotEquals("Disabled alpha must not be hardcoded 0.5f in standard mode", 0.5f, stdColors.disabled.alpha, 0.001f)
-        assertNotEquals("Disabled alpha must not be hardcoded 0.5f in high-contrast mode", 0.5f, hcColors.disabled.alpha, 0.001f)
+        assertNotEquals(
+            "Disabled color must not be hardcoded foreground.copy(alpha = 0.5f) in standard mode",
+            stdColors.foregroundColor.copy(alpha = 0.5f),
+            stdColors.disabledColor,
+        )
+        assertNotEquals(
+            "Disabled color must not be hardcoded foreground.copy(alpha = 0.5f) in high-contrast mode",
+            hcColors.foregroundColor.copy(alpha = 0.5f),
+            hcColors.disabledColor,
+        )
         assertTrue(
-            "High Contrast disabled alpha (${hcColors.disabled.alpha}) must be strictly higher than standard (${stdColors.disabled.alpha})",
-            hcColors.disabled.alpha > stdColors.disabled.alpha,
+            "High Contrast disabled color must meet >= 4.5:1 against container",
+            ColorContrast.contrastRatio(hcColors.disabledColor, hcColors.containerColor) >= 4.5 - 0.01,
         )
     }
 }

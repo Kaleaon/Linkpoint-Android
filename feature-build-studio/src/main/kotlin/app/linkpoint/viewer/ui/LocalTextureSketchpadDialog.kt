@@ -641,7 +641,7 @@ fun LocalTextureSketchpadDialog(
                         .testTag("sketchpad_promote_btn"),
                 ) {
                     Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                     Text(viewerStringResource("sketchpad_promote_action", "Promote"))
                 }
             }
