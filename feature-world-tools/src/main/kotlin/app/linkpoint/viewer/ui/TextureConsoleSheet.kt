@@ -288,8 +288,6 @@ fun TextureConsoleSheet(
         copiedUuid = id
     }
 
-    val monoLabelMedium = MaterialTheme.typography.labelMedium.withTelemetryTabularMono()
-    val monoLabelSmall = MaterialTheme.typography.labelSmall.withTelemetryTabularMono()
     val fontScale = currentEffectiveFontScale()
     val compactHeaderReserve = if (fontScale >= 1.5f) 420.dp else 380.dp
 
@@ -300,6 +298,7 @@ fun TextureConsoleSheet(
         sheetState = sheetState,
         onClose = onDismiss,
         closeTestTag = "texture_console_close_button",
+        enableReaderTypographyToggle = true,
         scrollableBody = false,
         compactBodyHeaderReserve = compactHeaderReserve,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -352,6 +351,8 @@ fun TextureConsoleSheet(
         },
     ) {
         val frostedCs = MaterialTheme.colorScheme
+        val monoLabelMedium = MaterialTheme.typography.labelMedium.withTelemetryTabularMono()
+        val monoLabelSmall = MaterialTheme.typography.labelSmall.withTelemetryTabularMono()
         // Firestorm-style VRAM and cache summary strip
         TextureConsoleSummaryStrip(
             trackedGpuMb = displayedTrackedGpuMb,

@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.ConnectionSpec
 import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -741,6 +742,11 @@ class McpOkHttpRelayClient(
                 .dns(policyDns)
                 .socketFactory(policySocketFactory)
                 .addNetworkInterceptor(peerIpInterceptor)
+                .apply {
+                    if (!endpointPolicy.allowsLocal) {
+                        val _ = connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+                    }
+                }
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .pingInterval(pingIntervalSecondsFor(deviceTier), TimeUnit.SECONDS)

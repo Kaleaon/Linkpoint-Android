@@ -1082,11 +1082,14 @@ class GlesEngineTest {
             )
             assertTrue(
                 "${program.name} ES3 shadows must qualify uniforms and sampleShadowPcf in highp",
-                es3Fs.contains("uniform highp sampler2D uShadowMap;") &&
+                es3Fs.contains("uniform highp sampler2DShadow uShadowMap;") &&
                     es3Fs.contains("uniform highp mat4 uLightViewProj;") &&
+                    es3Fs.contains("uniform highp mat4 uLightViewProjFar;") &&
                     es3Fs.contains("uniform highp vec4 uShadowParams;") &&
-                    es3Fs.contains("float sampleShadowPcf(highp vec3 worldPos, float ndl)") &&
-                    es3Fs.contains("highp vec4 lightClip = uLightViewProj * vec4(worldPos, 1.0);") &&
+                    es3Fs.contains("uniform highp vec4 uShadowCascadeBounds;") &&
+                    es3Fs.contains("uniform highp vec4 uShadowBiasParams;") &&
+                    es3Fs.contains("float sampleShadowPcf(highp vec3 worldPos, vec3 worldNormal, float ndl)") &&
+                    es3Fs.contains("highp vec4 lightClip = lightViewProj * vec4(biasedPos, 1.0);") &&
                     es3Fs.contains("highp vec3 proj =") &&
                     es3Fs.contains("highp float bias ="),
             )
@@ -1123,9 +1126,12 @@ class GlesEngineTest {
                 assertTrue(
                     "ES3 TERRAIN must qualify shadow uniforms and sampleShadowPcf in highp",
                     terrainFs.contains("uniform highp mat4 uLightViewProj;") &&
-                        terrainFs.contains("uniform highp sampler2D uShadowMap;") &&
+                        terrainFs.contains("uniform highp mat4 uLightViewProjFar;") &&
+                        terrainFs.contains("uniform highp sampler2DShadow uShadowMap;") &&
                         terrainFs.contains("uniform highp vec4 uShadowParams;") &&
-                        terrainFs.contains("float sampleShadowPcf(highp vec3 worldPos, float ndl)"),
+                        terrainFs.contains("uniform highp vec4 uShadowCascadeBounds;") &&
+                        terrainFs.contains("uniform highp vec4 uShadowBiasParams;") &&
+                        terrainFs.contains("float sampleShadowPcf(highp vec3 worldPos, vec3 worldNormal, float ndl)"),
                 )
             } else {
                 val expectedEs2Uniforms = listOf(

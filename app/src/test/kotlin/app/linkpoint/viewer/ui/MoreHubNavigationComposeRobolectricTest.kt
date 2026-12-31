@@ -170,9 +170,9 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // Canonical taxonomy section headers rendered in order, with count badges and legacy headers removed.
         val canonicalHeaders = listOf(
-            Triple("World and Assets", "more_section_count_world_and_assets", "12"),
+            Triple("World and Assets", "more_section_count_world_and_assets", "13"),
             Triple("Social and Grid", "more_section_count_social_and_grid", "9"),
-            Triple("System and Account", "more_section_count_system_and_account", "8"),
+            Triple("System and Account", "more_section_count_system_and_account", "4"),
         )
         canonicalHeaders.forEach { (title, countTag, expectedCount) ->
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasText(title))
@@ -192,7 +192,8 @@ class MoreHubNavigationComposeRobolectricTest {
 
         // World and Assets + Social and Grid start expanded; System and Account starts collapsed.
         val defaultExpandedSectionTags = listOf(
-            // World and Assets (12; Inventory deduplicated, Teleport/Destinations folded into Places)
+            // World and Assets (13; Inventory surfaced under 5-slot default, Teleport/Destinations folded into Places)
+            "more_item_inventory",
             "more_item_outfits",
             "more_item_avatar_render_settings",
             "more_item_places",
@@ -242,21 +243,47 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule
             .onNodeWithTag(sysToggle)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
-        val systemAndAccountTags = listOf(
-            // System and Account (8)
+        val standardSystemAndAccountTags = listOf(
+            // System and Account (4 when developer mode is disabled)
             "more_item_settings",
             "more_item_cache",
-            "more_item_diagnostics",
             "more_item_offline_grid",
-            "more_item_grid_console",
-            "more_item_mcp_agent",
             "more_item_help_grid_status",
-            "more_item_developer_settings",
         )
-        systemAndAccountTags.forEach { tag ->
+        standardSystemAndAccountTags.forEach { tag ->
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
             val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         }
+        val developerOnlySystemAndAccountTags = listOf(
+            "more_item_diagnostics",
+            "more_item_grid_console",
+            "more_item_mcp_agent",
+            "more_item_developer_settings",
+        )
+        developerOnlySystemAndAccountTags.forEach { tag ->
+            composeRule.onNodeWithTag(tag).assertDoesNotExist()
+        }
+
+        // Enabling developer mode surfaces the 4 developer-gated tiles and updates the badge to 8.
+        try {
+            composeRule.runOnUiThread { host.setDeveloperModeEnabled(true) }
+            composeRule.waitForIdle()
+            assertEquals(
+                "8",
+                composeRule.onNodeWithTag("more_section_count_system_and_account", useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .config[androidx.compose.ui.semantics.SemanticsProperties.Text]
+                    .joinToString("") { it.text },
+            )
+            developerOnlySystemAndAccountTags.forEach { tag ->
+                val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
+                val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            }
+        } finally {
+            composeRule.runOnUiThread { host.setDeveloperModeEnabled(false) }
+            composeRule.waitForIdle()
+        }
+
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(sysToggle))
         val _ = composeRule.onNodeWithTag(sysToggle).performClick()
         composeRule.waitForIdle()
@@ -265,9 +292,8 @@ class MoreHubNavigationComposeRobolectricTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
         composeRule.onNodeWithTag("more_item_mcp_agent").assertDoesNotExist()
 
-        // Deduplicated Inventory (primary compact tab) and design-only Login remain omitted.
+        // Design-only Login remains omitted.
         val hiddenTags = listOf(
-            "more_item_inventory",
             "more_item_login",
         )
         hiddenTags.forEach { tag ->
@@ -291,10 +317,10 @@ class MoreHubNavigationComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val firstRowTags = listOf(
+            "more_item_inventory",
             "more_item_outfits",
             "more_item_places",
             "more_item_area_search",
-            "more_item_parcel",
         )
         val bounds = firstRowTags.map { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -329,7 +355,7 @@ class MoreHubNavigationComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val firstRowTags = listOf("more_item_outfits", "more_item_places", "more_item_area_search")
+        val firstRowTags = listOf("more_item_inventory", "more_item_outfits", "more_item_places")
         val bounds = firstRowTags.map { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
         }
@@ -346,9 +372,9 @@ class MoreHubNavigationComposeRobolectricTest {
                 )
             }
         }
-        val fourthBounds = composeRule.onNodeWithTag("more_item_parcel").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val fourthBounds = composeRule.onNodeWithTag("more_item_area_search").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected 4th tile (parcel) to wrap to second row on 720dp viewport (parcelTop=${fourthBounds.top}, firstBottom=${bounds.first().bottom})",
+            "Expected 4th tile (area_search) to wrap to second row on 720dp viewport (areaSearchTop=${fourthBounds.top}, firstBottom=${bounds.first().bottom})",
             fourthBounds.top >= bounds.first().bottom - 1.dp,
         )
     }
@@ -374,23 +400,28 @@ class MoreHubNavigationComposeRobolectricTest {
             }
         }
 
-        expandSystemAndAccountSection()
-        val subscreenRoutes = listOf(
-            "more_item_settings" to "SETTINGS",
-            "more_item_cache" to "CACHE",
-            "more_item_diagnostics" to "DIAGNOSTICS",
-            "more_item_mcp_agent" to "MCP_AGENT",
-            "more_item_offline_grid" to "OFFLINE_GRID",
-            "more_item_grid_console" to "GRID_CONSOLE",
-            "more_item_developer_settings" to "DEVELOPER_SETTINGS",
-        )
-        subscreenRoutes.forEach { (tag, expectedSubscreen) ->
-            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
-            val _ = composeRule.onNodeWithTag(tag).performClick()
-            composeRule.waitForIdle()
-            assertEquals("Expected tapping $tag to open $expectedSubscreen", expectedSubscreen, host.activeMoreSubscreen.value)
-            val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
-            composeRule.waitForIdle()
+        host.setDeveloperModeEnabled(true)
+        try {
+            expandSystemAndAccountSection()
+            val subscreenRoutes = listOf(
+                "more_item_settings" to "SETTINGS",
+                "more_item_cache" to "CACHE",
+                "more_item_diagnostics" to "DIAGNOSTICS",
+                "more_item_mcp_agent" to "MCP_AGENT",
+                "more_item_offline_grid" to "OFFLINE_GRID",
+                "more_item_grid_console" to "GRID_CONSOLE",
+                "more_item_developer_settings" to "DEVELOPER_SETTINGS",
+            )
+            subscreenRoutes.forEach { (tag, expectedSubscreen) ->
+                val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(tag))
+                val _ = composeRule.onNodeWithTag(tag).performClick()
+                composeRule.waitForIdle()
+                assertEquals("Expected tapping $tag to open $expectedSubscreen", expectedSubscreen, host.activeMoreSubscreen.value)
+                val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
+                composeRule.waitForIdle()
+            }
+        } finally {
+            host.setDeveloperModeEnabled(false)
         }
 
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_places"))
@@ -1106,7 +1137,7 @@ class MoreHubNavigationComposeRobolectricTest {
         )
 
         val firstRowTileLayoutInfo = composeRule
-            .onNodeWithTag("more_item_outfits")
+            .onNodeWithTag("more_item_inventory")
             .assertIsDisplayed()
             .fetchSemanticsNode()
             .layoutInfo
@@ -1116,7 +1147,7 @@ class MoreHubNavigationComposeRobolectricTest {
         )
 
         val secondRowTileLayoutInfo = composeRule
-            .onNodeWithTag("more_item_places")
+            .onNodeWithTag("more_item_outfits")
             .assertIsDisplayed()
             .fetchSemanticsNode()
             .layoutInfo
@@ -1134,12 +1165,12 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_section_card_world_and_assets").assertIsDisplayed()
         assertFalse(
             hasDrawWithContentModifier(
-                composeRule.onNodeWithTag("more_item_outfits").fetchSemanticsNode().layoutInfo,
+                composeRule.onNodeWithTag("more_item_inventory").fetchSemanticsNode().layoutInfo,
             ),
         )
         assertTrue(
             hasDrawWithContentModifier(
-                composeRule.onNodeWithTag("more_item_places").fetchSemanticsNode().layoutInfo,
+                composeRule.onNodeWithTag("more_item_outfits").fetchSemanticsNode().layoutInfo,
             ),
         )
     }
@@ -1163,10 +1194,10 @@ class MoreHubNavigationComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val firstRowTags = listOf(
+            "more_item_inventory",
             "more_item_outfits",
             "more_item_places",
             "more_item_area_search",
-            "more_item_parcel",
         )
         firstRowTags.forEach { tag ->
             val layoutInfo = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().layoutInfo
@@ -1177,12 +1208,12 @@ class MoreHubNavigationComposeRobolectricTest {
         }
 
         val secondRowLayoutInfo = composeRule
-            .onNodeWithTag("more_item_my_land")
+            .onNodeWithTag("more_item_parcel")
             .assertIsDisplayed()
             .fetchSemanticsNode()
             .layoutInfo
         assertTrue(
-            "Expected row 1 tile more_item_my_land to retain top hairline rule on wide Swiss grid",
+            "Expected row 1 tile more_item_parcel to retain top hairline rule on wide Swiss grid",
             hasDrawWithContentModifier(secondRowLayoutInfo),
         )
     }

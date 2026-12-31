@@ -186,8 +186,11 @@ object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uUseTriplanar",
             "uTriplanarFadeParams",
             "uLightViewProj",
+            "uLightViewProjFar",
             "uShadowMap",
             "uShadowParams",
+            "uShadowCascadeBounds",
+            "uShadowBiasParams",
             "uLinearOutput",
             "uProjCount",
             "uProjMap0",
@@ -209,8 +212,11 @@ object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uViewportNearFar",
             "uViewMatrix",
             "uLightViewProj",
+            "uLightViewProjFar",
             "uShadowMap",
             "uShadowParams",
+            "uShadowCascadeBounds",
+            "uShadowBiasParams",
         )
 
         GlesShaderProgramId.WEATHER_PRECIP -> listOf("uLinearOutput")
