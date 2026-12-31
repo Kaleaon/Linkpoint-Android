@@ -2384,6 +2384,7 @@
     <string name="shell_slurl_webview_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
     <string name="shell_soft_key_back">رجوع</string>
     <string name="shell_soft_key_close">إغلاق</string>
+    <string name="shell_soft_key_dismiss">تجاهل</string>
     <string name="shell_soft_key_options">خيارات</string>
     <string name="shell_soft_key_select">اختيار</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>

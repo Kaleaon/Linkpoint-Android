@@ -2168,6 +2168,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_slurl_webview_renderer_closed">Le moteur de l\'aperçu web s\'est fermé — touchez Recharger ou Ouvrir dans le navigateur.</string>
     <string name="shell_soft_key_back">Retour</string>
     <string name="shell_soft_key_close">Fermer</string>
+    <string name="shell_soft_key_dismiss">Ignorer</string>
     <string name="shell_soft_key_options">Options</string>
     <string name="shell_soft_key_select">Sélectionner</string>
     <string name="shell_split_cockpit_pane_search">Recherche</string>

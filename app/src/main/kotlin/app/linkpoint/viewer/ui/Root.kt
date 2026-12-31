@@ -1179,6 +1179,17 @@ internal fun Main(
                     shellTopLeadingClearance = shellTopLeadingClearance,
                     dismissedRestartId = dismissedTopOverlayRestartId,
                     onDismissRestartId = { dismissedTopOverlayRestartId = it },
+                    onOpenOptions = if (!zenMode) {
+                        {
+                            if (destination != NavDestination.MORE) {
+                                handleSelectDestination(NavDestination.MORE)
+                            } else {
+                                showAppearanceSheet = true
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }
