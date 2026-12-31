@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
@@ -71,6 +72,7 @@ internal class Drawn(
     var appliedAttachmentTransformSignature: Long = SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
     var appliedJellyDoll: Boolean = false
     val applied = arrayOfNulls<UUID>(faces.size)
+    val appliedMediaUvTransform = arrayOfNulls<TextureTransform>(faces.size)
     val appliedHidden = BooleanArray(faces.size)
     val appliedHighlightTransparent = BooleanArray(faces.size)
     val appliedIsBom = BooleanArray(faces.size)
@@ -100,8 +102,14 @@ internal class Drawn(
     val appliedSpecularChannelMask = FloatArray(faces.size)
     val appliedSpecularPacked = BooleanArray(faces.size)
     val appliedClearcoat = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatRoughness = arrayOfNulls<UUID>(faces.size)
+    val appliedClearcoatChannelMask = FloatArray(faces.size)
+    val appliedClearcoatPacked = BooleanArray(faces.size)
     val appliedClearcoatNormal = arrayOfNulls<UUID>(faces.size)
     val appliedSheen = arrayOfNulls<UUID>(faces.size)
+    val appliedSheenRoughness = arrayOfNulls<UUID>(faces.size)
+    val appliedSheenChannelMask = FloatArray(faces.size)
+    val appliedSheenPacked = BooleanArray(faces.size)
     val appliedAnisotropy = arrayOfNulls<UUID>(faces.size)
     val appliedIridescence = arrayOfNulls<UUID>(faces.size)
     val appliedIridescenceThickness = arrayOfNulls<UUID>(faces.size)

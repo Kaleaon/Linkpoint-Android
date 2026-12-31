@@ -36,6 +36,7 @@ class LindenLedgerController(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val onConfirmedOutgoingObjectPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
+    private val onReceivedIncomingPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
 ) {
     constructor(
         store: LindenLedgerStore,
@@ -43,6 +44,7 @@ class LindenLedgerController(
         scope: CoroutineScope,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         onConfirmedOutgoingObjectPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
+        onReceivedIncomingPayment: (String, PaymentNotice) -> Unit = { _, _ -> },
     ) : this(
         store = store,
         loadGuardrails = prefs::loadLindenSpendGuardrails,
@@ -50,6 +52,7 @@ class LindenLedgerController(
         scope = scope,
         ioDispatcher = ioDispatcher,
         onConfirmedOutgoingObjectPayment = onConfirmedOutgoingObjectPayment,
+        onReceivedIncomingPayment = onReceivedIncomingPayment,
     )
 
     private val lock = Any()
@@ -58,6 +61,7 @@ class LindenLedgerController(
     private val sessionNoticeToRecordKey = HashMap<Long, String>()
     private val lastPersistedByRecordKey = HashMap<String, LindenLedgerRecord>()
     private val notifiedConfirmedObjectPaymentKeys = HashSet<String>()
+    private val notifiedIncomingPaymentKeys = HashSet<String>()
     private val hydratedRecords = LinkedHashMap<String, LindenLedgerRecord>()
     private val historicalDisplayIds = HashMap<String, Long>()
     private var nextHistoricalDisplayId = -1L
@@ -223,6 +227,7 @@ class LindenLedgerController(
         val normalizedKey = accountKey.trim()
         val toPersist: List<LindenLedgerRecord>
         val newlyConfirmedObjectPayments: List<PaymentNotice>
+        val newlyReceivedIncomingPayments: List<PaymentNotice>
         synchronized(lock) {
             if (sessionNotices.isEmpty() && activeAccountKey.isEmpty()) {
                 return
@@ -242,6 +247,7 @@ class LindenLedgerController(
                     sessionRunId = UUID.randomUUID().toString()
                     sessionNoticeToRecordKey.clear()
                     notifiedConfirmedObjectPaymentKeys.clear()
+                    notifiedIncomingPaymentKeys.clear()
                     currentSessionNotices = emptyList()
                     _currentSessionNoticeIds.value = emptySet()
                     rebuildMergedStateLocked()
@@ -254,6 +260,7 @@ class LindenLedgerController(
 
             val changed = ArrayList<LindenLedgerRecord>()
             val confirmedObjects = ArrayList<PaymentNotice>()
+            val receivedIncoming = ArrayList<PaymentNotice>()
             for (notice in sessionNotices) {
                 val recordKey = sessionNoticeToRecordKey.getOrPut(notice.id) {
                     "${sessionRunId}_${notice.id}"
@@ -271,9 +278,16 @@ class LindenLedgerController(
                 ) {
                     val _ = confirmedObjects.add(notice)
                 }
+                if (notice.direction == PaymentDirection.INCOMING &&
+                    notice.status == PaymentStatus.RECEIVED &&
+                    notifiedIncomingPaymentKeys.add(recordKey)
+                ) {
+                    val _ = receivedIncoming.add(notice)
+                }
             }
             toPersist = changed
             newlyConfirmedObjectPayments = confirmedObjects
+            newlyReceivedIncomingPayments = receivedIncoming
             rebuildMergedStateLocked()
             ensureHydratedLocked()
         }
@@ -285,6 +299,9 @@ class LindenLedgerController(
         }
         for (payment in newlyConfirmedObjectPayments) {
             onConfirmedOutgoingObjectPayment(normalizedKey, payment)
+        }
+        for (payment in newlyReceivedIncomingPayments) {
+            onReceivedIncomingPayment(normalizedKey, payment)
         }
     }
 
@@ -390,6 +407,7 @@ class LindenLedgerController(
         sessionNoticeToRecordKey.clear()
         lastPersistedByRecordKey.clear()
         notifiedConfirmedObjectPaymentKeys.clear()
+        notifiedIncomingPaymentKeys.clear()
         hydratedRecords.clear()
         historicalDisplayIds.clear()
         nextHistoricalDisplayId = -1L

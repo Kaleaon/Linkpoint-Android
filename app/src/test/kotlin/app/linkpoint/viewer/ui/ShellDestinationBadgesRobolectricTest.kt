@@ -27,13 +27,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -67,6 +65,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -374,11 +373,41 @@ class ShellDestinationBadgesRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Standard hub layout
+        // Standard hub layout: visual badge uses clearAndSetSemantics while tile exposes localized stateDescription.
         val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertTextEquals("7")
-        val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertTextEquals("5")
+        assertEquals(
+            app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 7, 7),
+            composeRule.onNodeWithTag("more_item_nav_chat")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertFalse(
+            "Expected standard hidden Chat tile merged text not to include bare '7'",
+            "7" in composeRule.onNodeWithTag("more_item_nav_chat")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text },
+        )
+        val _ = composeRule.onNodeWithTag("more_item_nav_people_badge", useUnmergedTree = true).assertExists()
+        assertEquals(
+            app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 5, 5),
+            composeRule.onNodeWithTag("more_item_nav_people")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertFalse(
+            "Expected standard hidden Friends tile merged text not to include bare '5'",
+            "5" in composeRule.onNodeWithTag("more_item_nav_people")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text },
+        )
 
         // Metro layout: visual badge uses clearAndSetSemantics while tile exposes localized stateDescription.
         composeRule.runOnUiThread { useMetro = true }
@@ -391,10 +420,10 @@ class ShellDestinationBadgesRobolectricTest {
                 .config
                 .getOrNull(SemanticsProperties.StateDescription),
         )
-        val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("more_item_nav_people_badge", useUnmergedTree = true).assertExists()
         assertEquals(
             app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 5, 5),
-            composeRule.onNodeWithTag("more_item_nav_friends")
+            composeRule.onNodeWithTag("more_item_nav_people")
                 .fetchSemanticsNode()
                 .config
                 .getOrNull(SemanticsProperties.StateDescription),
@@ -404,7 +433,7 @@ class ShellDestinationBadgesRobolectricTest {
         composeRule.runOnUiThread { badges = emptyMap() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("more_item_nav_people_badge", useUnmergedTree = true).assertDoesNotExist()
         assertNull(
             composeRule.onNodeWithTag("more_item_nav_chat")
                 .fetchSemanticsNode()
@@ -412,7 +441,7 @@ class ShellDestinationBadgesRobolectricTest {
                 .getOrNull(SemanticsProperties.StateDescription),
         )
         assertNull(
-            composeRule.onNodeWithTag("more_item_nav_friends")
+            composeRule.onNodeWithTag("more_item_nav_people")
                 .fetchSemanticsNode()
                 .config
                 .getOrNull(SemanticsProperties.StateDescription),
@@ -1103,13 +1132,32 @@ class ShellDestinationBadgesRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_menu_list")
             .performScrollToNode(hasTestTag("more_item_nav_chat"))
         val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true)
-            .onChild()
-            .assertTextEquals("9")
+        assertEquals(
+            app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 9, 9),
+            composeRule.onNodeWithTag("more_item_nav_chat")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertFalse(
+            "Expected fallback hidden Chat tile merged text not to include bare '9'",
+            "9" in composeRule.onNodeWithTag("more_item_nav_chat")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text },
+        )
 
         composeRule.runOnUiThread { badges = emptyMap() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertDoesNotExist()
+        assertNull(
+            composeRule.onNodeWithTag("more_item_nav_chat")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
     }
 
     @Test

@@ -331,6 +331,7 @@ fun CellularDataSaverSettingsPanel(
                             shape = LocalLinkpointLook.current.tileShape,
                             modifier = Modifier.testTag("settings_cellular_breakdown_${subsystem.key}"),
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Text(
                                 text = stringResource(
                                     FeatureSettingsR.string.settings_cellular_data_saver_breakdown_item,
@@ -338,7 +339,7 @@ fun CellularDataSaverSettingsPanel(
                                     subsystemMbText,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier.padding(
                                     horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
                                     vertical = LocalLinkpointDensity.current.microSpacing,

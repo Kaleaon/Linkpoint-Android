@@ -8,11 +8,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -33,6 +35,8 @@ import app.linkpoint.viewer.data.loadVoiceProcessingSettings
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.SegmentedMeterTone
+import app.linkpoint.viewer.ui.components.resolveSegmentedMeterState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
@@ -120,21 +124,67 @@ class VoiceMicrophoneInputCardComposeRobolectricTest {
         assertEquals(1, fakeEngine.startCalls)
         val _ = composeRule.onNodeWithTag("voice_mic_check_toggle").assertTextContains("Stop Mic Check")
 
-        // Five-segment meter renders all 5 segments and exposes TalkBack clipping semantics.
-        for (i in 0 until MIC_METER_SEGMENT_COUNT) {
-            val _ = composeRule.onNodeWithTag("voice_mic_meter_segment_$i", useUnmergedTree = true).assertExists()
-        }
+        // Five-segment SegmentedMeter exposes stepped ProgressBarRangeInfo and TalkBack semantics.
+        val activeMeter = composeRule.onNodeWithTag("voice_mic_level_meter")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(
+                ProgressBarRangeInfo(
+                    current = 3f,
+                    range = 0f..MIC_METER_SEGMENT_COUNT.toFloat(),
+                    steps = MIC_METER_SEGMENT_COUNT,
+                ),
+            )
+        val activeNode = activeMeter.fetchSemanticsNode()
+        assertFalse(
+            "Expected non-empty contentDescription on live mic meter",
+            activeNode.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty(),
+        )
+        val nominalResolved = resolveSegmentedMeterState(
+            value = 3f,
+            min = 0f,
+            max = MIC_METER_SEGMENT_COUNT.toFloat(),
+            segments = MIC_METER_SEGMENT_COUNT,
+            isLive = true,
+            higherIsBetter = false,
+            criticalThreshold = (OVERDRIVEN_FIRST_SEGMENT_INDEX + 1).toFloat(),
+        )
+        assertEquals(3, nominalResolved.filledSegments)
+        assertEquals(SegmentedMeterTone.NOMINAL, nominalResolved.tone)
+
         fakeEngine.meter.value = LocalMicMeterState(
             level = 0.92f,
             clipping = true,
             tuningActive = true,
             capturing = true,
         )
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            app.host.session.voice.localMicMeter.value.clipping
+        }
         composeRule.waitForIdle()
-        val meterNode = composeRule.onNodeWithTag("voice_mic_level_meter").fetchSemanticsNode()
+        val clippingMeter = composeRule.onNodeWithTag("voice_mic_level_meter")
+            .assertRangeInfoEquals(
+                ProgressBarRangeInfo(
+                    current = 5f,
+                    range = 0f..MIC_METER_SEGMENT_COUNT.toFloat(),
+                    steps = MIC_METER_SEGMENT_COUNT,
+                ),
+            )
+        val meterNode = clippingMeter.fetchSemanticsNode()
         val stateDesc = meterNode.config.getOrNull(SemanticsProperties.StateDescription)
         assertNotNull("Expected TalkBack stateDescription on live mic meter", stateDesc)
         assertTrue("Expected clipping in meter stateDescription, got: $stateDesc", stateDesc!!.contains("Clipping", ignoreCase = true))
+        val clippingResolved = resolveSegmentedMeterState(
+            value = 5f,
+            min = 0f,
+            max = MIC_METER_SEGMENT_COUNT.toFloat(),
+            segments = MIC_METER_SEGMENT_COUNT,
+            isLive = true,
+            higherIsBetter = false,
+            criticalThreshold = (OVERDRIVEN_FIRST_SEGMENT_INDEX + 1).toFloat(),
+        )
+        assertEquals(5, clippingResolved.filledSegments)
+        assertEquals(SegmentedMeterTone.CRITICAL, clippingResolved.tone)
 
         // AGC helper note is visible when AGC is enabled.
         val _ = composeRule.onNodeWithTag("voice_mic_agc_helper_note")
@@ -181,7 +231,17 @@ class VoiceMicrophoneInputCardComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Permission hint is shown and meter stays flat when RECORD_AUDIO is denied.
+        // Permission hint is shown and meter stays flat with stepped range info when RECORD_AUDIO is denied.
+        val _ = composeRule.onNodeWithTag("voice_mic_level_meter")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(
+                ProgressBarRangeInfo(
+                    current = 0f,
+                    range = 0f..MIC_METER_SEGMENT_COUNT.toFloat(),
+                    steps = MIC_METER_SEGMENT_COUNT,
+                ),
+            )
         val _ = composeRule.onNodeWithTag("voice_mic_meter_caption")
             .performScrollTo()
             .assertIsDisplayed()

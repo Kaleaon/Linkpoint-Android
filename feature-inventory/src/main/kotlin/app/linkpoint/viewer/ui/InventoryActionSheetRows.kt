@@ -305,6 +305,7 @@ fun InventoryLinkedFolderOutfitActions(
 @Composable
 fun InventoryActionFolderCreateRows(
     folderId: UUID,
+    actionsEnabled: Boolean = true,
     onNewNotecard: (UUID) -> Unit,
     onNewScript: (UUID) -> Unit,
     onNewGesture: (UUID) -> Unit = {},
@@ -318,59 +319,87 @@ fun InventoryActionFolderCreateRows(
         headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_new_notecard_here)) },
         leadingContent = { Icon(LinkpointIcons.Inventory.NoteAdd, contentDescription = null) },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(actionsEnabled)
             .testTag("inventory_sheet_new_notecard"),
+        enabled = actionsEnabled,
         role = Role.Button,
-        onClick = { onNewNotecard(folderId) },
+        onClick = {
+            if (actionsEnabled) onNewNotecard(folderId)
+        },
     )
     SafeListItem(
         headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_create_new_script", "New Script"))) },
         leadingContent = { Icon(LinkpointIcons.Inventory.LslScript, contentDescription = null) },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(actionsEnabled)
             .testTag("inventory_sheet_new_script"),
+        enabled = actionsEnabled,
         role = Role.Button,
-        onClick = { onNewScript(folderId) },
+        onClick = {
+            if (actionsEnabled) onNewScript(folderId)
+        },
     )
     SafeListItem(
         headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_create_new_gesture", "New Gesture"))) },
         leadingContent = { Icon(LinkpointIcons.Avatar.GestureHand, contentDescription = null) },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(actionsEnabled)
             .testTag("inventory_sheet_new_gesture"),
+        enabled = actionsEnabled,
         role = Role.Button,
-        onClick = { onNewGesture(folderId) },
+        onClick = {
+            if (actionsEnabled) onNewGesture(folderId)
+        },
     )
     if (canCreateMaterial) {
         SafeListItem(
             headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_create_new_material", "New Material"))) },
             leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                .themedEnabledState(actionsEnabled)
                 .testTag("inventory_sheet_new_material"),
+            enabled = actionsEnabled,
             role = Role.Button,
-            onClick = { onNewMaterial(folderId) },
+            onClick = {
+                if (actionsEnabled) onNewMaterial(folderId)
+            },
         )
     }
     SafeListItem(
         headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_create_new_clothes", "New Clothes"))) },
         leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(actionsEnabled)
             .testTag("inventory_sheet_new_clothes"),
+        enabled = actionsEnabled,
         role = Role.Button,
-        onClick = { onNewClothes(folderId) },
+        onClick = {
+            if (actionsEnabled) onNewClothes(folderId)
+        },
     )
     SafeListItem(
         headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_create_new_body_parts", "New Body Parts"))) },
         leadingContent = { Icon(LinkpointIcons.Avatar.Face, contentDescription = null) },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(actionsEnabled)
             .testTag("inventory_sheet_new_body_parts"),
+        enabled = actionsEnabled,
         role = Role.Button,
-        onClick = { onNewBodyParts(folderId) },
+        onClick = {
+            if (actionsEnabled) onNewBodyParts(folderId)
+        },
     )
     SafeListItem(
         headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_create_new_settings", "New Settings"))) },
         leadingContent = { Icon(LinkpointIcons.World.EnvironmentSun, contentDescription = null) },
         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(actionsEnabled)
             .testTag("inventory_sheet_new_settings"),
+        enabled = actionsEnabled,
         role = Role.Button,
-        onClick = { onNewSettings(folderId) },
+        onClick = {
+            if (actionsEnabled) onNewSettings(folderId)
+        },
     )
 }
 

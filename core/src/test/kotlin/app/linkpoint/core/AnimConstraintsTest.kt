@@ -1591,6 +1591,335 @@ class AnimConstraintsTest {
         )
     }
 
+    @Test
+    fun shortHumanoidLimbConvergesAccurately() {
+        // Humanoid-scale 2-segment arm: 0.28 m upper arm + 0.28 m forearm (total 0.56 m).
+        // Unnormalized Verlet scales effective stiffness by segment length (~0.28x) and
+        // shrinks squared acceleration by ~0.08x, causing premature exit and poor convergence.
+        val joints = listOf(
+            AvatarRig.JointDef("R", null, Vec3.ZERO),
+            AvatarRig.JointDef("J1", "R", Vec3(0.28f, 0.03f, 0f)),
+            AvatarRig.JointDef("E", "J1", Vec3(0.28f, -0.03f, 0f)),
+            AvatarRig.JointDef("S", "E", Vec3.ZERO),
+        )
+        val offsets = Array(joints.size) { joints[it].pos }
+        val target = Vec3(0.28f, 0.30f, 0f)
+        val app = AnimConstraints.ConstraintApplication(
+            constraint(
+                chainLength = 2,
+                sourceVolume = "S",
+                targetVolume = "R",
+                targetOffset = target,
+            ),
+            sampleTimeSec = 5f,
+        )
+        val solved = solve(joints, offsets, emptyMap(), listOf(app))
+        val (finalPos, _) = fk(joints, offsets, solved.rotations, solved.positions)
+
+        val residual = dist(finalPos[3], target)
+        assertTrue("Short humanoid limb failed to converge to target: residual=$residual", residual < 0.015f)
+    }
+
+    @Test
+    fun longLimbConvergesWithoutOvershoot() {
+        // Long 2-segment limb (3.0 m per segment, total 6.0 m). Without vector normalization,
+        // len * JOINT_LENGTH_K = 2.1 > 2.0 causes explosive oscillation and divergence.
+        val joints = listOf(
+            AvatarRig.JointDef("R", null, Vec3.ZERO),
+            AvatarRig.JointDef("J1", "R", Vec3(3.0f, 0.3f, 0f)),
+            AvatarRig.JointDef("E", "J1", Vec3(3.0f, -0.3f, 0f)),
+            AvatarRig.JointDef("S", "E", Vec3.ZERO),
+        )
+        val offsets = Array(joints.size) { joints[it].pos }
+        val target = Vec3(3.0f, 3.0f, 0f)
+        val app = AnimConstraints.ConstraintApplication(
+            constraint(
+                chainLength = 2,
+                sourceVolume = "S",
+                targetVolume = "R",
+                targetOffset = target,
+            ),
+            sampleTimeSec = 5f,
+        )
+        val solved = solve(joints, offsets, emptyMap(), listOf(app))
+        val (finalPos, finalRot) = fk(joints, offsets, solved.rotations, solved.positions)
+
+        for (i in joints.indices) {
+            assertTrue("Joint ${joints[i].name} position must be finite", finalPos[i].x.isFinite() && finalPos[i].y.isFinite() && finalPos[i].z.isFinite())
+            assertTrue("Joint ${joints[i].name} rotation must be finite", finalRot[i].x.isFinite() && finalRot[i].y.isFinite() && finalRot[i].z.isFinite() && finalRot[i].w.isFinite())
+        }
+        val residual = dist(finalPos[3], target)
+        assertTrue("Long limb failed to converge smoothly without overshoot: residual=$residual", residual < 0.05f)
+    }
+
+    @Test
+    fun coincidentIntermediateJointDoesNotProduceNaN() {
+        // 3-segment chain where J1 is coincident with J2 (zero-length middle segment).
+        // The Verlet relaxation loop must skip segments with length <= 1e-6f without NaN.
+        val joints = listOf(
+            AvatarRig.JointDef("R", null, Vec3.ZERO),
+            AvatarRig.JointDef("J2", "R", Vec3(0.5f, 0.05f, 0f)),
+            AvatarRig.JointDef("J1", "J2", Vec3.ZERO),
+            AvatarRig.JointDef("E", "J1", Vec3(0.5f, -0.05f, 0f)),
+            AvatarRig.JointDef("S", "E", Vec3.ZERO),
+        )
+        val offsets = Array(joints.size) { joints[it].pos }
+        val target = Vec3(0.5f, 0.5f, 0f)
+        val app = AnimConstraints.ConstraintApplication(
+            constraint(
+                chainLength = 3,
+                sourceVolume = "S",
+                targetVolume = "R",
+                targetOffset = target,
+            ),
+            sampleTimeSec = 5f,
+        )
+        val solved = solve(joints, offsets, emptyMap(), listOf(app))
+        val (finalPos, finalRot) = fk(joints, offsets, solved.rotations, solved.positions)
+
+        for (i in joints.indices) {
+            assertTrue("Joint ${joints[i].name} pos must be finite", finalPos[i].x.isFinite() && finalPos[i].y.isFinite() && finalPos[i].z.isFinite())
+            assertTrue("Joint ${joints[i].name} rot must be finite", finalRot[i].x.isFinite() && finalRot[i].y.isFinite() && finalRot[i].z.isFinite() && finalRot[i].w.isFinite())
+        }
+        val residual = dist(finalPos[4], target)
+        assertTrue("Chain with coincident joint should still converge to target: residual=$residual", residual < 0.05f)
+    }
+
+    @Test
+    fun offsetEndEffectorReachabilityUsesTrueChainLengthInBothSolvers() {
+        // 1. Synthetic chain: R(0) -> J1(1) -> E(2) -> S(2) with sourceOffset=(1,0,0), so
+        // keyframeSourcePos=(3,0,0). jointLengths = [2.0, 1.0], true totalLength = 3.0
+        // (max reach with 0.95 slop = 3.0 / sqrt(0.95) ~= 3.078 m). Double-counting the
+        // 1.0 m end-effector offset inflated totalLength to 4.0 (max reach ~= 4.104 m).
+        val joints = listOf(
+            AvatarRig.JointDef("R", null, Vec3.ZERO),
+            AvatarRig.JointDef("J1", "R", Vec3(1.0f, 0f, 0f)),
+            AvatarRig.JointDef("E", "J1", Vec3(1.0f, 0f, 0f)),
+            AvatarRig.JointDef("S", "E", Vec3.ZERO),
+        )
+        val offsets = Array(joints.size) { joints[it].pos }
+        val outOfReachApp = AnimConstraints.ConstraintApplication(
+            constraint(
+                chainLength = 2,
+                sourceVolume = "S",
+                sourceOffset = Vec3(1.0f, 0f, 0f),
+                targetVolume = "R",
+                targetOffset = Vec3(3.5f, 0.2f, 0f), // dist ~= 3.506 m: > 3.078 m, < 4.104 m
+            ),
+            sampleTimeSec = 5f,
+        )
+        val rejected = solve(joints, offsets, emptyMap(), listOf(outOfReachApp))
+        assertTrue("Target beyond true chain length must be rejected", rejected.rotations.isEmpty())
+
+        val reachableApp = AnimConstraints.ConstraintApplication(
+            constraint(
+                chainLength = 2,
+                sourceVolume = "S",
+                sourceOffset = Vec3(1.0f, 0f, 0f),
+                targetVolume = "R",
+                targetOffset = Vec3(2.5f, 0.5f, 0f), // dist ~= 2.55 m < 3.078 m
+            ),
+            sampleTimeSec = 5f,
+        )
+        val accepted = solve(joints, offsets, emptyMap(), listOf(reachableApp))
+        assertTrue("Reachable target with offset end-effector must be applied", accepted.rotations.isNotEmpty())
+
+        // 2. Real AvatarRig: verify both apply() and applyInPlace() reject a target strictly
+        // between true reach and the old double-counted reach.
+        val sourceOffset = Vec3(0f, 0.30f, 0f)
+        val baseWs = AvatarPoseWorkspace()
+        val basePose = AvatarRig.computePoseInto(
+            workspace = baseWs,
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            phaseSeconds = 0f,
+        )
+        val shoulderPos = basePose.jointPosition("mShoulderLeft")
+        val elbowPos = basePose.jointPosition("mElbowLeft")
+        val wristPos = basePose.jointPosition("mWristLeft")
+        val handPos = basePose.jointPosition("L_HAND")
+        val handRot = basePose.jointRotation("L_HAND")
+        val keyframeSourcePos = handPos + handRot.rotate(sourceOffset)
+
+        val trueTotalLength = dist(elbowPos, keyframeSourcePos) + dist(elbowPos, shoulderPos)
+        val offsetLen = dist(keyframeSourcePos, wristPos)
+        assertTrue("L_HAND + sourceOffset must have non-zero offset from mWristLeft", offsetLen > 0.25f)
+
+        val trueMaxReach = trueTotalLength / sqrt(0.95f)
+        val inflatedMaxReach = (trueTotalLength + offsetLen) / sqrt(0.95f)
+        val probeDist = (trueMaxReach + inflatedMaxReach) * 0.5f
+        val shoulderRot = basePose.jointRotation("mShoulderLeft")
+        val probeWorldTarget = shoulderPos + Vec3(0f, probeDist, 0f)
+        val probeTargetOffset = shoulderRot.inverse().rotate(probeWorldTarget - shoulderPos)
+
+        val rigOutOfReach = constraint(
+            chainLength = 2,
+            sourceVolume = "L_HAND",
+            sourceOffset = sourceOffset,
+            targetVolume = "mShoulderLeft",
+            targetOffset = probeTargetOffset,
+        )
+        val rigApps = listOf(AnimConstraints.ConstraintApplication(rigOutOfReach, 5f))
+
+        // In-place path via AvatarRig.computePoseInto.
+        val inPlaceWs = AvatarPoseWorkspace()
+        val inPlacePose = AvatarRig.computePoseInto(
+            workspace = inPlaceWs,
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+            phaseSeconds = 0f,
+            blendedPose = BlendedPose(constraints = rigApps),
+        )
+        assertVec3Equals(basePose.jointPosition("L_HAND"), inPlacePose.jointPosition("L_HAND"), "applyInPlace must reject out-of-reach offset target")
+
+        // Reference apply() path.
+        val localOffsets = Array(AvatarRig.JOINTS.size) { i ->
+            Vec3(baseWs.localOffsets[i * 3], baseWs.localOffsets[i * 3 + 1], baseWs.localOffsets[i * 3 + 2])
+        }
+        val baseLocalRots = HashMap<String, Quat>(AvatarRig.JOINTS.size)
+        val worldPos = Array(AvatarRig.JOINTS.size) { i ->
+            Vec3(baseWs.worldPos[i * 3], baseWs.worldPos[i * 3 + 1], baseWs.worldPos[i * 3 + 2])
+        }
+        val worldRot = Array(AvatarRig.JOINTS.size) { i ->
+            baseLocalRots[AvatarRig.JOINTS[i].name] = Quat(
+                baseWs.localRot[i * 4],
+                baseWs.localRot[i * 4 + 1],
+                baseWs.localRot[i * 4 + 2],
+                baseWs.localRot[i * 4 + 3],
+            )
+            Quat(
+                baseWs.worldRot[i * 4],
+                baseWs.worldRot[i * 4 + 1],
+                baseWs.worldRot[i * 4 + 2],
+                baseWs.worldRot[i * 4 + 3],
+            )
+        }
+        val solvedApply = AnimConstraints.apply(
+            joints = AvatarRig.JOINTS,
+            localOffsets = localOffsets,
+            localRotations = baseLocalRots,
+            worldPositions = worldPos,
+            worldRotations = worldRot,
+            applications = rigApps,
+        ) { _, _ -> worldPos to worldRot }
+        assertEquals("apply() must reject out-of-reach offset target", baseLocalRots, solvedApply.rotations)
+    }
+
+    @Test
+    fun applyAndApplyInPlaceMatchAcrossShortLongAndOffsetChains() {
+        val scenarios = listOf(
+            Triple("short humanoid scale", 0.8f, Vec3.ZERO),
+            Triple("standard scale with offset", AvatarRig.REST_HEIGHT, Vec3(0.05f, 0.15f, -0.04f)),
+            Triple("long giant scale", 8.0f, Vec3(0.1f, 0.2f, 0f)),
+        )
+        for ((label, avatarScaleZ, sourceOffset) in scenarios) {
+            val id = UUID.randomUUID()
+            val anim = testClip(
+                basePriority = 4,
+                constraints = listOf(
+                    constraint(
+                        chainLength = 2,
+                        sourceVolume = "L_HAND",
+                        sourceOffset = sourceOffset,
+                        targetVolume = "CHEST",
+                        targetOffset = Vec3(0.05f, 0.08f, -0.03f) * (avatarScaleZ / AvatarRig.REST_HEIGHT),
+                        easeInStart = 0f,
+                        easeInStop = 1f,
+                        easeOutStart = 9f,
+                        easeOutStop = 10f,
+                    ),
+                ),
+            )
+            val resolve: (UUID) -> KeyframeAnim? = { if (it == id) anim else null }
+            val nowSec = 5.0f
+
+            val legacyPlayer = AnimationPlayer()
+            val flatPlayer = AnimationPlayer()
+            legacyPlayer.syncActive(listOf(id), 0f)
+            flatPlayer.syncActive(listOf(id), 0f)
+
+            val procedural = proceduralRotationsMap(AvatarMotionPose.STAND, nowSec)
+            val blended = legacyPlayer.evaluate(nowSec, baseRotations = procedural, resolve = resolve)
+
+            val baseWs = AvatarPoseWorkspace()
+            val _ = AvatarRig.computePoseInto(
+                workspace = baseWs,
+                avatarScaleZ = avatarScaleZ,
+                motion = AvatarMotionPose.STAND,
+                phaseSeconds = nowSec,
+                blendedPose = blended.copy(constraints = emptyList()),
+            )
+            val localOffsets = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(baseWs.localOffsets[i * 3], baseWs.localOffsets[i * 3 + 1], baseWs.localOffsets[i * 3 + 2])
+            }
+            val baseLocalRots = HashMap<String, Quat>(AvatarRig.JOINTS.size)
+            val worldPos = Array(AvatarRig.JOINTS.size) { i ->
+                Vec3(baseWs.worldPos[i * 3], baseWs.worldPos[i * 3 + 1], baseWs.worldPos[i * 3 + 2])
+            }
+            val worldRot = Array(AvatarRig.JOINTS.size) { i ->
+                baseLocalRots[AvatarRig.JOINTS[i].name] = Quat(
+                    baseWs.localRot[i * 4],
+                    baseWs.localRot[i * 4 + 1],
+                    baseWs.localRot[i * 4 + 2],
+                    baseWs.localRot[i * 4 + 3],
+                )
+                Quat(
+                    baseWs.worldRot[i * 4],
+                    baseWs.worldRot[i * 4 + 1],
+                    baseWs.worldRot[i * 4 + 2],
+                    baseWs.worldRot[i * 4 + 3],
+                )
+            }
+            val pelvisZ = baseWs.pose.pelvisZ
+            fun rigFk(rots: Map<String, Quat>, extras: Map<String, Vec3>): Pair<Array<Vec3>, Array<Quat>> {
+                val pos = Array(AvatarRig.JOINTS.size) { Vec3.ZERO }
+                val rot = Array(AvatarRig.JOINTS.size) { Quat.IDENTITY }
+                for ((i, j) in AvatarRig.JOINTS.withIndex()) {
+                    val lr = rots[j.name] ?: Quat.IDENTITY
+                    val extra = extras[j.name] ?: Vec3.ZERO
+                    val off = localOffsets[i] + extra
+                    val p = AvatarRig.PARENT_INDEX[i]
+                    if (p < 0) {
+                        pos[i] = Vec3(off.x, off.y, pelvisZ + off.z)
+                        rot[i] = lr
+                    } else {
+                        pos[i] = pos[p] + rot[p].rotate(off)
+                        rot[i] = (rot[p] * lr).normalized()
+                    }
+                }
+                return pos to rot
+            }
+            val solved = AnimConstraints.apply(
+                joints = AvatarRig.JOINTS,
+                localOffsets = localOffsets,
+                localRotations = baseLocalRots,
+                worldPositions = worldPos,
+                worldRotations = worldRot,
+                applications = blended.constraints,
+                jointPriorities = blended.jointPriorities,
+                jointWeights = blended.jointWeights,
+                forwardKinematics = ::rigFk,
+            )
+            val (refWorldPos, refWorldRot) = rigFk(solved.rotations, solved.positions)
+
+            val hotWs = AvatarPoseWorkspace()
+            AvatarRig.writeProceduralLocalRotationsInto(hotWs, AvatarMotionPose.STAND, nowSec)
+            val _ = flatPlayer.evaluateInto(nowSec, hotWs, resolve)
+            val hotPose = AvatarRig.computePoseInto(
+                workspace = hotWs,
+                avatarScaleZ = avatarScaleZ,
+                motion = AvatarMotionPose.STAND,
+                phaseSeconds = nowSec,
+                useWorkspaceAnim = true,
+            )
+
+            for ((i, j) in AvatarRig.JOINTS.withIndex()) {
+                assertVec3Equals(refWorldPos[i], hotPose.jointPosition(j.name), "$label parity pos ${j.name}", eps = 1e-4f)
+                assertQuatEquals(refWorldRot[i], hotPose.jointRotation(j.name), "$label parity rot ${j.name}", eps = 1e-4f)
+            }
+        }
+    }
+
     private fun proceduralRotationsMap(motion: AvatarMotionPose, phaseSeconds: Float): Map<String, Quat> {
         val ws = AvatarPoseWorkspace()
         AvatarRig.writeProceduralLocalRotationsInto(ws, motion, phaseSeconds)

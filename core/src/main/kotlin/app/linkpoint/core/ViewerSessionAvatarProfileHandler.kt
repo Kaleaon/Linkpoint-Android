@@ -1,5 +1,7 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
+import app.linkpoint.core.login.LoginEventNotification
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import kotlinx.coroutines.*
@@ -42,7 +44,7 @@ internal fun ViewerSession.updateOwnProfileImpl(
             profileUrl = profileUrl,
         ),
     )
-    system("Updated resident profile")
+    system(SystemChatReason.UpdatedResidentProfile)
 }
 
 internal suspend fun ViewerSession.requestAvatarPicksImpl(avatarId: UUID): List<AvatarPickSummary> {
@@ -95,14 +97,14 @@ internal fun ViewerSession.savePickImpl(
             posGlobalZ = gz,
         ),
     )
-    system("Saved pick \"${name.trim().ifBlank { "My Pick" }}\"")
+    system(SystemChatReason.SavedPick(name.trim().takeIf { it.isNotEmpty() }))
     return pickId
 }
 
 internal fun ViewerSession.deletePickImpl(pickId: UUID) {
     requireConnected()
     circuit!!.send(Messages.pickDelete(agentId, sessionId, pickId))
-    system("Deleted pick")
+    system(SystemChatReason.DeletedPick)
 }
 
 internal suspend fun ViewerSession.requestAvatarClassifiedsImpl(avatarId: UUID): List<AvatarClassifiedSummary> {
@@ -230,6 +232,69 @@ internal suspend fun ViewerSession.requestEventInfoImpl(eventId: Long): EventDir
     }
 }
 
+/** Subscribe to grid-synced notifications for a directory event (`EventNotificationAddRequest`, Low 181). */
+internal fun ViewerSession.subscribeEventNotificationImpl(
+    eventId: Long,
+    eventName: String = "",
+    eventDateUtc: Long = 0L,
+    eventDate: String = "",
+): Boolean {
+    if (eventId <= 0L) return false
+    val activeCircuit = circuit ?: return false
+    if (_state.value != ConnectionState.CONNECTED) return false
+    val aid = agentIdBacking ?: return false
+    val sid = sessionIdBacking ?: return false
+    activeCircuit.send(Messages.eventNotificationAddRequest(aid, sid, eventId))
+    _subscribedEventNotifications.update { current ->
+        val existing = current.firstOrNull { it.eventId == eventId }
+        val updated = LoginEventNotification(
+            eventId = eventId,
+            eventDateUtc = eventDateUtc.takeIf { it > 0L } ?: existing?.eventDateUtc ?: 0L,
+            eventDate = eventDate.trim().ifBlank { existing?.eventDate.orEmpty() },
+            eventName = eventName.trim().ifBlank { existing?.eventName.orEmpty() },
+        )
+        current.filterNot { it.eventId == eventId } + updated
+    }
+    return true
+}
+
+/** Unsubscribe from grid-synced notifications for a directory event (`EventNotificationRemoveRequest`, Low 182). */
+internal fun ViewerSession.unsubscribeEventNotificationImpl(eventId: Long): Boolean {
+    if (eventId <= 0L) return false
+    val activeCircuit = circuit ?: return false
+    if (_state.value != ConnectionState.CONNECTED) return false
+    val aid = agentIdBacking ?: return false
+    val sid = sessionIdBacking ?: return false
+    activeCircuit.send(Messages.eventNotificationRemoveRequest(aid, sid, eventId))
+    _subscribedEventNotifications.update { current -> current.filterNot { it.eventId == eventId } }
+    return true
+}
+
+/** Create a landmark inventory item for a directory event (`CreateLandmarkForEvent`, Low 306) in the Landmarks folder. */
+internal fun ViewerSession.createLandmarkForEventImpl(
+    eventId: Long,
+    name: String,
+    targetFolderId: UUID? = null,
+): Boolean {
+    if (eventId <= 0L) return false
+    val activeCircuit = circuit ?: return false
+    if (_state.value != ConnectionState.CONNECTED) return false
+    val aid = agentIdBacking ?: return false
+    val sid = sessionIdBacking ?: return false
+    val folderId = targetFolderId ?: landmarksFolderId() ?: defaultFolderForAssetType(FT_LANDMARK)
+    val safeName = name.trim().ifBlank { "Event #$eventId" }
+    activeCircuit.send(
+        Messages.createLandmarkForEvent(
+            agentId = aid,
+            sessionId = sid,
+            eventId = eventId,
+            folderId = folderId,
+            name = safeName,
+        ),
+    )
+    return true
+}
+
 internal fun ViewerSession.saveClassifiedImpl(
     name: String,
     description: String,
@@ -262,14 +327,14 @@ internal fun ViewerSession.saveClassifiedImpl(
             priceForListing = safePrice,
         ),
     )
-    system("Published classified \"${name.trim().ifBlank { "Classified Ad" }}\"")
+    system(SystemChatReason.PublishedClassified(name.trim().takeIf { it.isNotEmpty() }))
     return classifiedId
 }
 
 internal fun ViewerSession.deleteClassifiedImpl(classifiedId: UUID) {
     requireConnected()
     circuit!!.send(Messages.classifiedDelete(agentId, sessionId, classifiedId))
-    system("Deleted classified")
+    system(SystemChatReason.DeletedClassified)
 }
 
 internal suspend fun ViewerSession.requestAvatarNotesImpl(avatarId: UUID): String? {
@@ -287,5 +352,5 @@ internal suspend fun ViewerSession.requestAvatarNotesImpl(avatarId: UUID): Strin
 internal fun ViewerSession.updateAvatarNotesImpl(avatarId: UUID, notes: String) {
     requireConnected()
     circuit!!.send(Messages.avatarNotesUpdate(agentId, sessionId, avatarId, notes))
-    system("Saved private resident notes")
+    system(SystemChatReason.SavedPrivateResidentNotes)
 }
