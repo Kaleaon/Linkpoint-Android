@@ -183,6 +183,10 @@
     <string name="more_mcp_agent_subtitle">Local AI bridge, permissions &amp; kill switch</string>
     <string name="more_my_land_label">My Land</string>
     <string name="more_my_land_subtitle">Owned parcels, tier allowance &amp; group grants</string>
+    <string name="more_nav_chat_subtitle">Local chat, IMs &amp; group conversations</string>
+    <string name="more_nav_friends_subtitle">Online friends &amp; nearby residents</string>
+    <string name="more_nav_map_subtitle">World map, regions &amp; teleport</string>
+    <string name="more_nav_radar_subtitle">Nearby residents, distance &amp; alerts</string>
     <string name="more_offline_grid_label">Offline grid</string>
     <string name="more_offline_grid_subtitle">Host local single-region sandbox</string>
     <string name="more_outfits_label">Outfits, wear &amp; shape</string>

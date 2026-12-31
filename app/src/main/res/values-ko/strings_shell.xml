@@ -177,6 +177,10 @@
     <string name="more_mcp_agent_subtitle">로컬 AI 브리지, 권한 및 킬 스위치</string>
     <string name="more_my_land_label">내 토지</string>
     <string name="more_my_land_subtitle">소유 구획, 티어 한도 및 그룹 기부</string>
+    <string name="more_nav_chat_subtitle">로컬 채팅, IM 및 그룹 대화</string>
+    <string name="more_nav_friends_subtitle">온라인 친구 및 주변 주민</string>
+    <string name="more_nav_map_subtitle">월드 지도, 리전 및 텔레포트</string>
+    <string name="more_nav_radar_subtitle">주변 주민, 거리 및 알림</string>
     <string name="more_offline_grid_label">Offline 그리드</string>
     <string name="more_offline_grid_subtitle">로컬 단일 방향 샌드박스 호스팅</string>
     <string name="more_outfits_label">걸출한 착용 &amp; 모양</string>

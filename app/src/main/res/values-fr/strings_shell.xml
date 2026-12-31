@@ -189,6 +189,10 @@
     <string name="more_mcp_agent_subtitle">Pont AI local, permissions &amp; interrupteur de tuer</string>
     <string name="more_my_land_label">Mes terrains</string>
     <string name="more_my_land_subtitle">Parcelles possédées, quota et contributions de groupe</string>
+    <string name="more_nav_chat_subtitle">Chat local, MI et discussions de groupe</string>
+    <string name="more_nav_friends_subtitle">Amis en ligne et résidents à proximité</string>
+    <string name="more_nav_map_subtitle">Carte du monde, régions et téléportation</string>
+    <string name="more_nav_radar_subtitle">Résidents à proximité, distance et alertes</string>
     <string name="more_offline_grid_label">Grille hors ligne</string>
     <string name="more_offline_grid_subtitle">Hôter local une seule région bac à sable</string>
     <string name="more_outfits_label">Tenues, vêtements et forme</string>
