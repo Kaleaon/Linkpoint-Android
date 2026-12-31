@@ -8550,7 +8550,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "prune-actions-caches.yml",
                 "prune-superseded-caches",
-                "    if: github.ref == 'refs/heads/main'\n",
+                "    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')\n",
                 "",
             ),
             (
