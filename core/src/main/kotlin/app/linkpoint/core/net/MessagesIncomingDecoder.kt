@@ -18,6 +18,15 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
+interface IncomingMessageDecoder {
+    /** Decode a received message. Returns null for a start-ping/ack that the circuit handles itself. */
+    fun parse(id: Int, body: ByteArray): Incoming = try {
+        Messages.parseOrThrow(id, body)
+    } catch (e: IllegalArgumentException) {
+        Incoming.Unhandled(id)
+    }
+}
+
 internal fun Messages.parseOrThrow(id: Int, body: ByteArray): Incoming {
     val r = WireReader(body)
     return parseIncomingPrimaryOrNull(id, r)
