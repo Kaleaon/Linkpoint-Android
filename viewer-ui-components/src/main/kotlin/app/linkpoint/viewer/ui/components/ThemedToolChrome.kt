@@ -358,7 +358,11 @@ fun ThemedToolPanel(
         highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
     )
-    val baseSurfaceModifier = modifier.semantics { paneTitle = title }
+    val baseSurfaceModifier = if (embeddedInSheet || effectiveEmbeddedInFloater) {
+        modifier
+    } else {
+        modifier.semantics { paneTitle = title }
+    }
     // The caller [modifier] must land on the outermost layout node (the
     // HingeSafeModalFrame below), not on the inner surface: parent-data and
     // sizing modifiers (Row/Column weight, align, widthIn caps) buried inside
