@@ -81,6 +81,7 @@ internal object GlesLitShaders {
                 ${d.vOut} vec3 vNormal;
                 ${d.vOut} vec2 vUv;
                 ${d.vOut} vec2 vRawUv;
+                flat ${d.vOut} vec4 vInstanceColor;
                 ${transformNormalSnippet("                ")}
                 void main() {
                     highp mat4 model = uInstanceModels[gl_InstanceID];
@@ -89,10 +90,11 @@ internal object GlesLitShaders {
                     vNormal = transformNormal(model, aNormal);
                     ${uvTransformSnippet("                    ")}
                     vRawUv = aUv;
+                    vInstanceColor = uInstanceColors[gl_InstanceID];
                     gl_Position = uViewProj * wp;
                 }
             """.trimIndent(),
-            fragmentSource = litFragmentShader(isEs3 = true, profile = profile),
+            fragmentSource = litFragmentShader(isEs3 = true, profile = profile, instanced = true),
         )
     }
 
@@ -100,7 +102,6 @@ internal object GlesLitShaders {
         profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
     ): GlesShaderPair {
         val d = GlslDialect(isEs3 = true, profile = profile)
-        val base = primUnlitShader(isEs3 = true, profile = profile)
         return GlesShaderPair(
             glslVersionLabel = d.label,
             vertexSource =
@@ -116,15 +117,17 @@ internal object GlesLitShaders {
                 uniform vec2 uUvRot;
                 ${d.vOut} vec3 vWorldPos;
                 ${d.vOut} vec2 vUv;
+                flat ${d.vOut} vec4 vInstanceColor;
                 void main() {
                     highp mat4 model = uInstanceModels[gl_InstanceID];
                     vec4 wp = model * vec4(aPosition, 1.0);
                     vWorldPos = wp.xyz;
                     ${uvTransformSnippet("                    ")}
+                    vInstanceColor = uInstanceColors[gl_InstanceID];
                     gl_Position = uViewProj * wp;
                 }
             """.trimIndent(),
-            fragmentSource = base.fragmentSource,
+            fragmentSource = primUnlitFragmentShader(isEs3 = true, profile = profile, instanced = true),
         )
     }
 
@@ -133,8 +136,44 @@ internal object GlesLitShaders {
         profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
     ): GlesShaderPair {
         val d = GlslDialect(isEs3, profile)
-        val emitFragMaterial = isEs3 && profile == GlesShaderProfile.STANDARD
         val vsViewProjDecl = if (isEs3) frameUniformsBlock("                ") else "uniform mat4 uViewProj;"
+        return GlesShaderPair(
+            glslVersionLabel = d.label,
+            vertexSource =
+            """
+                ${d.header}
+                precision highp float;
+                ${d.attr} vec3 aPosition;
+                ${d.attr} vec3 aNormal;
+                ${d.attr} vec2 aUv;
+                $vsViewProjDecl
+                uniform mat4 uModel;
+                uniform vec4 uUvTransform;
+                uniform vec2 uUvRot;
+                ${d.vOut} vec3 vWorldPos;
+                ${d.vOut} vec2 vUv;
+                void main() {
+                    vec4 wp = uModel * vec4(aPosition, 1.0);
+                    vWorldPos = wp.xyz;
+                    ${uvTransformSnippet("                    ")}
+                    gl_Position = uViewProj * wp;
+                }
+            """.trimIndent(),
+            fragmentSource = primUnlitFragmentShader(isEs3 = isEs3, profile = profile, instanced = false),
+        )
+    }
+
+    private fun primUnlitFragmentShader(
+        isEs3: Boolean,
+        profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
+        instanced: Boolean = false,
+    ): String {
+        val d = GlslDialect(isEs3, profile)
+        val useInstanceColor = isEs3 && instanced
+        val colorVar = if (useInstanceColor) "vInstanceColor" else "uColor"
+        val instanceColorInDecl = if (useInstanceColor) "\n                flat ${d.vIn} vec4 vInstanceColor;" else ""
+        val colorUniformDecl = if (useInstanceColor) "" else "\n                uniform vec4 uColor;"
+        val emitFragMaterial = isEs3 && profile == GlesShaderProfile.STANDARD
         val fsFrameDecls =
             if (isEs3) {
                 frameUniformsBlock("                ")
@@ -175,10 +214,10 @@ internal object GlesLitShaders {
                     """
                     vec3 col;
                     if (uColorTexLinear.x > 0.5) {
-                        vec3 baseLin = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);
+                        vec3 baseLin = srgbToLinear(tex.rgb) * srgbToLinear($colorVar.rgb);
                         col = baseLin * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
                     } else {
-                        vec3 baseLin = tex.rgb * srgbToLinear(uColor.rgb);
+                        vec3 baseLin = tex.rgb * srgbToLinear($colorVar.rgb);
                         col = baseLin * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
                     }
                     if (vWorldPos.z <= uWaterHeight && uSuppressUnderwaterCamFog < 0.5) {
@@ -232,61 +271,36 @@ internal object GlesLitShaders {
                     "                    ",
                 )
             }
-        return GlesShaderPair(
-            glslVersionLabel = d.label,
-            vertexSource =
-            """
-                ${d.header}
-                precision highp float;
-                ${d.attr} vec3 aPosition;
-                ${d.attr} vec3 aNormal;
-                ${d.attr} vec2 aUv;
-                $vsViewProjDecl
-                uniform mat4 uModel;
-                uniform vec4 uUvTransform;
-                uniform vec2 uUvRot;
-                ${d.vOut} vec3 vWorldPos;
-                ${d.vOut} vec2 vUv;
-                void main() {
-                    vec4 wp = uModel * vec4(aPosition, 1.0);
-                    vWorldPos = wp.xyz;
-                    ${uvTransformSnippet("                    ")}
-                    gl_Position = uViewProj * wp;
-                }
-            """.trimIndent(),
-            fragmentSource =
-            """
+        return """
                 ${d.header}
                 ${d.fragPrecisionPreamble("                ")}
                 ${d.vIn} ${d.highp} vec3 vWorldPos;
-                ${d.vIn} vec2 vUv;
+                ${d.vIn} vec2 vUv;$instanceColorInDecl
                 $fsFrameDecls
                 uniform sampler2D uTex;
                 uniform float uTexFlipY;
-                ${if (isEs3) "uniform vec2 uColorTexLinear;" else ""}
-                uniform vec4 uColor;
+                ${if (isEs3) "uniform vec2 uColorTexLinear;" else ""}$colorUniformDecl
                 uniform float uAlphaCutoff;
                 uniform float uGlow;
                 uniform float uPremulAlpha;
                 ${
-                when {
-                    emitFragMaterial -> "layout(location = 0) out vec4 fragColor;\n                layout(location = 1) out vec2 fragMaterial;"
-                    isEs3 -> "layout(location = 0) out vec4 fragColor;"
-                    else -> d.outDecl
-                }
+            when {
+                emitFragMaterial -> "layout(location = 0) out vec4 fragColor;\n                layout(location = 1) out vec2 fragMaterial;"
+                isEs3 -> "layout(location = 0) out vec4 fragColor;"
+                else -> d.outDecl
             }
+        }
                 ${acesFilmSnippet("                ")}
                 $unlitColorHelpers
                 void main() {
                     vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
                     vec4 tex = ${d.texFn}(uTex, sampleUv);
                     ${if (isEs3) "if (vWorldPos.z < uWaterClipZ) discard;" else ""}
-                    vec4 base = tex * uColor;
+                    vec4 base = tex * $colorVar;
                     if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                     $unlitColorBody
                 }
-            """.trimIndent(),
-        )
+        """.trimIndent()
     }
 
     fun riggedMeshShader(
@@ -488,6 +502,7 @@ internal object GlesLitShaders {
     private fun litFragmentShader(
         isEs3: Boolean,
         profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
+        instanced: Boolean = false,
     ): String {
         val d = GlslDialect(isEs3, profile)
         if (!isEs3) {
@@ -1073,6 +1088,9 @@ internal object GlesLitShaders {
             } else {
                 "\n                fragMaterial = vec2(outRoughness, outMetallic);"
             }
+        val colorVar = if (instanced) "vInstanceColor" else "uColor"
+        val instanceColorInDecl = if (instanced) "\n            flat ${d.vIn} vec4 vInstanceColor;" else ""
+        val colorUniformDecl = if (instanced) "" else "\n            uniform vec4 uColor;"
         return """
             ${d.header}
             ${d.fragPrecisionPreamble("            ")}
@@ -1080,7 +1098,7 @@ internal object GlesLitShaders {
             ${d.vIn} ${d.highp} vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
-            ${d.vIn} vec2 vRawUv;
+            ${d.vIn} vec2 vRawUv;$instanceColorInDecl
             ${frameUniformsBlock("            ")}
             uniform sampler2D uTex;
             uniform float uTexFlipY;
@@ -1090,8 +1108,7 @@ internal object GlesLitShaders {
             uniform sampler2D uEmissiveMap;
             uniform sampler2D uOcclusionMap;
             uniform sampler2D uSpecularMap;
-            ${shadowUniformDeclsSnippet("            ")}
-            uniform vec4 uColor;
+            ${shadowUniformDeclsSnippet("            ")}$colorUniformDecl
             uniform float uAlphaCutoff;
             uniform float uGlow;
             uniform float uFullbright;
@@ -1182,7 +1199,7 @@ internal object GlesLitShaders {
                 vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                 vec4 tex = ${d.texFn}(uTex, baseSampleUv);
-                vec4 base = tex * uColor;
+                vec4 base = tex * $colorVar;
                 vec3 geomN = normalize(vNormal);
                 if (!gl_FrontFacing) geomN = -geomN;
                 vec3 n = geomN;
@@ -1253,7 +1270,7 @@ internal object GlesLitShaders {
                     float roughness = clamp(uPbrParams.y, 0.04, 1.0);
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
                     vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);
-                    vec3 albedoLin = texLin * uColor.rgb;
+                    vec3 albedoLin = texLin * $colorVar.rgb;
                     float clampedIor = max(uIor, 1.0);
                     float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
                     vec3 specularColorFactor = max(uGltfSpecular.rgb, vec3(0.0));
@@ -1333,9 +1350,9 @@ internal object GlesLitShaders {
                 } else {
                     gFogInscatterAlpha = 1.0;
                     if (uColorTexLinear.x > 0.5) {
-                        base.rgb = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);
+                        base.rgb = srgbToLinear(tex.rgb) * srgbToLinear($colorVar.rgb);
                     } else {
-                        base.rgb = tex.rgb * srgbToLinear(uColor.rgb);
+                        base.rgb = tex.rgb * srgbToLinear($colorVar.rgb);
                     }
                     if (uEmissiveMask > 0.5) {
                         emissive += base.rgb * tex.a;
