@@ -586,7 +586,6 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
                     ":core:compileBenchmarkTestKotlin",
                     ":core:compileLiveTestKotlin",
                     ":mockgrid:test",
-                    ":app:verifyDesignTokensParity",
                     ":app:testNativeTexcomp",
                     ":app:testNativeOcclusion",
                     ":app:testNativeJ2k",
