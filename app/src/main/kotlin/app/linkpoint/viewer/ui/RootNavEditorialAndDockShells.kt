@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +42,8 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+
+private const val EDITORIAL_SUBTITLE_MAX_WIDTH_CH_FACTOR = 46f * 0.55f
 
 /** 6. Press: editorial serif masthead framed by ink rules + clean ruled index strip. */
 @Composable
@@ -184,6 +187,16 @@ internal fun PressEditorialShell(
                     modifier = Modifier.background(cs.background),
                 ) {
                     val typography = MaterialTheme.typography
+                    val mastheadTitleStyle = LayoutPacks.editorialMastheadTitleStyle(state.layout, typography)
+                    val mastheadSubtitleStyle = LayoutPacks.editorialMastheadSubtitleStyle(state.layout, typography)
+                    val subtitleMaxWidth = with(LocalDensity.current) {
+                        val subtitleFontSizeDp = if (mastheadSubtitleStyle.fontSize.isSp) {
+                            mastheadSubtitleStyle.fontSize.toDp()
+                        } else {
+                            12.dp
+                        }
+                        subtitleFontSizeDp * EDITORIAL_SUBTITLE_MAX_WIDTH_CH_FACTOR
+                    }
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
                         rule = {
@@ -201,8 +214,10 @@ internal fun PressEditorialShell(
                                 top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                                 bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
-                            titleStyle = LayoutPacks.editorialMastheadTitleStyle(state.layout, typography),
-                            subtitleStyle = LayoutPacks.editorialMastheadSubtitleStyle(state.layout, typography),
+                            titleStyle = mastheadTitleStyle,
+                            subtitleStyle = mastheadSubtitleStyle,
+                            subtitleMaxLines = if (compactPolicy.collapseHeaderToSingleLine) 1 else 2,
+                            subtitleMaxWidth = subtitleMaxWidth,
                         )
                     }
                 }

@@ -2391,6 +2391,87 @@ class WindowPostureTest {
     }
 
     @Test
+    fun resolveAdaptiveTileColumnCount_scalesWideGridGalleriesUpToEightColumns() {
+        // Inventory wide grid: minColumnWidth = 136.dp, spacing = 8.dp, maxColumns = 8
+        assertEquals(
+            7,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1024.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 136.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 8,
+            ),
+        )
+        assertEquals(
+            8,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1280.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 136.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 8,
+            ),
+        )
+        assertEquals(
+            8,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1600.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 136.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 8,
+            ),
+        )
+
+        // Saved & offline outfits wide grid: minColumnWidth = 156.dp, spacing = 8.dp, maxColumns = 8
+        assertEquals(
+            6,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1024.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 156.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 8,
+            ),
+        )
+        assertEquals(
+            7,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1280.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 156.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 8,
+            ),
+        )
+
+        // Starters wide grid: minColumnWidth = 180.dp, spacing = 8.dp, maxColumns = 8
+        assertEquals(
+            6,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1280.dp,
+                effectiveFontScale = 1.0f,
+                minColumnWidth = 180.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 8,
+            ),
+        )
+
+        // Large font scale still collapses wide grids to a single column.
+        assertEquals(
+            1,
+            resolveAdaptiveTileColumnCount(
+                containerWidth = 1280.dp,
+                effectiveFontScale = 1.5f,
+                minColumnWidth = 136.dp,
+                horizontalSpacing = 8.dp,
+                maxColumns = 8,
+            ),
+        )
+    }
+
+    @Test
     fun resolveAdaptiveTileColumnCount_collapsesOnLargeFontScaleAndGuardsInvalidInputs() {
         // Collapses to 1 column at 1.5x and 2.0x font scale even on wide viewports.
         assertEquals(

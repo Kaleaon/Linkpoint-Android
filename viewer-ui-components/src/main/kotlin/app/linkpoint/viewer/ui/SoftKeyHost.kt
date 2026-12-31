@@ -74,12 +74,14 @@ fun RegisterSoftKeys(
     center: SoftKeyAction? = null,
     right: SoftKeyAction? = null,
     enabled: Boolean = true,
+    priority: SoftKeyPriority = SoftKeyPriority.SCREEN,
 ) {
     val registry = LocalSoftKeyRegistry.current ?: return
     val entryId = remember { UUID.randomUUID().toString() }
     val currentLeft by rememberUpdatedState(left)
     val currentCenter by rememberUpdatedState(center)
     val currentRight by rememberUpdatedState(right)
+    val currentPriority by rememberUpdatedState(priority)
     val currentPerformUiAudio by rememberUpdatedState(rememberUiAudioPerformer())
 
     fun wrapAction(
@@ -106,6 +108,7 @@ fun RegisterSoftKeys(
         left = currentLeft?.let { action -> wrapAction(action) { currentLeft } },
         center = currentCenter?.let { action -> wrapAction(action) { currentCenter } },
         right = currentRight?.let { action -> wrapAction(action) { currentRight } },
+        priority = currentPriority,
     )
 
     DisposableEffect(registry, entryId, enabled) {
@@ -137,6 +140,7 @@ fun BackHandlerWithSoftKey(
     softKeyCenter: SoftKeyAction? = null,
     softKeyRightLabel: String? = null,
     softKeyRightSound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    priority: SoftKeyPriority = SoftKeyPriority.SCREEN,
     onBack: () -> Unit,
 ) {
     val currentOnBack by rememberUpdatedState(onBack)
@@ -164,6 +168,7 @@ fun BackHandlerWithSoftKey(
             onInvoke = { currentOnBack() },
         ),
         enabled = enabled && registerSoftKeys,
+        priority = priority,
     )
 }
 
