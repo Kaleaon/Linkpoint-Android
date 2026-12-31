@@ -139,13 +139,31 @@ fun isChatVoiceSpeaking(
     moderatorMuted: Boolean,
     pttEnabled: Boolean,
     pttActive: Boolean,
-    participants: Map<UUID, VoiceParticipant>,
+    activeSpeakerCount: Int,
 ): Boolean {
-    if (participants.values.any { it.speaking }) return true
+    if (activeSpeakerCount > 0) return true
     if (listenOnly || moderatorMuted) return false
     if (pttEnabled) return pttActive
     return voiceState == VoiceSessionState.CONNECTED && !micMuted
 }
+
+fun isChatVoiceSpeaking(
+    voiceState: VoiceSessionState,
+    micMuted: Boolean,
+    listenOnly: Boolean,
+    moderatorMuted: Boolean,
+    pttEnabled: Boolean,
+    pttActive: Boolean,
+    participants: Map<UUID, VoiceParticipant>,
+): Boolean = isChatVoiceSpeaking(
+    voiceState = voiceState,
+    micMuted = micMuted,
+    listenOnly = listenOnly,
+    moderatorMuted = moderatorMuted,
+    pttEnabled = pttEnabled,
+    pttActive = pttActive,
+    activeSpeakerCount = participants.values.count { it.speaking },
+)
 
 private val VOICE_METER_IDLE_FRACTIONS = listOf(0.28f, 0.42f, 0.56f, 0.36f, 0.24f)
 private val VOICE_METER_ACTIVE_STATIC_FRACTIONS = listOf(0.46f, 0.78f, 1.0f, 0.64f, 0.38f)
@@ -244,7 +262,7 @@ fun ChatVoiceBar(
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
     val voiceState by voice.state.collectAsStateWithLifecycle()
-    val participants by voice.participants.collectAsStateWithLifecycle()
+    val activeSpeakerCount by voice.activeSpeakerCount.collectAsStateWithLifecycle()
     val micMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
     val listenOnly by voice.listenOnly.collectAsStateWithLifecycle()
     val moderatorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
@@ -365,7 +383,7 @@ fun ChatVoiceBar(
         moderatorMuted = moderatorMuted,
         pttEnabled = pttEnabled,
         pttActive = pttActive,
-        participants = participants,
+        activeSpeakerCount = activeSpeakerCount,
     )
     val useHoldToTalk = shouldUseChatBarHoldToTalk(
         pttEnabled = pttEnabled,

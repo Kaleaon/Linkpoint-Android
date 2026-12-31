@@ -314,7 +314,10 @@
     <string name="offline_grid_iar_limit_total_size">归档超出解压后总大小上限 (%1$s)</string>
     <string name="offline_grid_iar_malformed_path">归档包含不安全或格式错误的路径。</string>
     <string name="offline_grid_iar_open_failed">无法打开所选 .iar 归档。</string>
+    <string name="offline_grid_iar_select_all_btn">全选</string>
     <string name="offline_grid_iar_select_folders">选择要导入的文件夹</string>
+    <string name="offline_grid_iar_select_none_btn">全不选</string>
+    <string name="offline_grid_iar_selected_count">已选：%1$s / %2$s</string>
     <string name="offline_grid_iar_server_required">导入 .iar 归档前请先启动本地网格服务器。</string>
     <string name="offline_grid_iar_summary">版本 %1$s · 文件夹：%2$s · 物品：%3$s · 资源：%4$s</string>
     <string name="offline_grid_iar_working">正在读取 .iar 归档…</string>

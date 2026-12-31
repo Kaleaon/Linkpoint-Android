@@ -90,6 +90,40 @@ data class IarInspectResult(
     fun childFolders(folderId: UUID): List<IarArchiveFolder> = folders
         .filter { it.parentId == folderId }
         .sortedBy { it.name.lowercase(Locale.ROOT) }
+
+    /**
+     * Returns the recursive item count (direct items plus items in all descendant folders)
+     * for every folder in [folders], matching [LocalGridServer.importParsedIar] inclusion
+     * semantics while guarding against cyclic [IarArchiveFolder.parentId] references.
+     */
+    fun subtreeItemCounts(): Map<UUID, Int> {
+        if (folders.isEmpty()) return emptyMap()
+        val childrenByParent = HashMap<UUID, MutableList<UUID>>()
+        for (folder in folders) {
+            val parentId = folder.parentId ?: continue
+            childrenByParent.getOrPut(parentId) { ArrayList() }.add(folder.id)
+        }
+        val directCounts = items.groupingBy { it.parentFolderId }.eachCount()
+        val counts = LinkedHashMap<UUID, Int>(folders.size)
+        val visited = HashSet<UUID>()
+        val queue = ArrayDeque<UUID>()
+        for (folder in folders) {
+            if (folder.id in counts) continue
+            visited.clear()
+            queue.clear()
+            queue.add(folder.id)
+            var total = 0
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                if (visited.add(current)) {
+                    total += directCounts[current] ?: 0
+                    childrenByParent[current]?.forEach { childId -> queue.add(childId) }
+                }
+            }
+            counts[folder.id] = total
+        }
+        return counts
+    }
 }
 
 /** Summary returned when importing an `.iar` archive into [LocalGridServer]. */

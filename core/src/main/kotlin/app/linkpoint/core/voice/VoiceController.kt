@@ -115,6 +115,11 @@ class VoiceController(
     /** Participants of the active channel, with live speaking levels. */
     val participants: StateFlow<Map<UUID, VoiceParticipant>> = _participants
 
+    private val _activeSpeakerCount = MutableStateFlow(0)
+
+    /** Number of currently speaking participants in the active channel; stays quiet on level-only ticks. */
+    val activeSpeakerCount: StateFlow<Int> = _activeSpeakerCount
+
     private val _parcelVoice = MutableStateFlow<ParcelVoiceInfo?>(null)
 
     /** The current parcel's voice info, once asked (by a join or [refreshParcelVoice]). */
@@ -1061,11 +1066,25 @@ class VoiceController(
             s.participants.collect { current ->
                 if (session !== s) return@collect
                 _participants.value = current
+                _activeSpeakerCount.value = current.values.count { it.speaking }
                 val newlyJoined = synchronized(knownParticipantsLock) {
-                    val added = current.keys.filter { it !in knownSessionParticipants }
-                    knownSessionParticipants.clear()
-                    knownSessionParticipants.addAll(current.keys)
-                    added
+                    var allKnown = current.size == knownSessionParticipants.size
+                    if (allKnown) {
+                        for (key in current.keys) {
+                            if (key !in knownSessionParticipants) {
+                                allKnown = false
+                                break
+                            }
+                        }
+                    }
+                    if (allKnown) {
+                        emptyList()
+                    } else {
+                        val added = current.keys.filter { it !in knownSessionParticipants }
+                        knownSessionParticipants.clear()
+                        knownSessionParticipants.addAll(current.keys)
+                        added
+                    }
                 }
                 if (newlyJoined.isNotEmpty()) {
                     val overrides = _peerVolumes.value
@@ -1222,6 +1241,7 @@ class VoiceController(
             synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }
             _state.value = VoiceSessionState.IDLE
             _participants.value = emptyMap()
+            _activeSpeakerCount.value = 0
             return jobsToCancel
         }
     }
@@ -1270,6 +1290,7 @@ class VoiceController(
             if (s != null) {
                 _state.value = VoiceSessionState.IDLE
                 _participants.value = emptyMap()
+                _activeSpeakerCount.value = 0
                 if (clearSpatialIntent) {
                     _activeCallLabel.value = null
                 }
@@ -1293,6 +1314,7 @@ class VoiceController(
             if (session == null) {
                 _state.value = VoiceSessionState.IDLE
                 _participants.value = emptyMap()
+                _activeSpeakerCount.value = 0
                 if (clearSpatialIntent) {
                     _activeCallLabel.value = null
                 }

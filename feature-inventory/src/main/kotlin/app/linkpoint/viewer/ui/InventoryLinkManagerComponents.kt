@@ -43,7 +43,6 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -711,7 +710,7 @@ fun BrokenLinkRow(
                             .testTag("link_manager_replace_source_${entry.linkItem.id}"),
                     ) {
                         Icon(
-                            imageVector = ViewerExtendedIcons.SwapHoriz,
+                            imageVector = LinkpointIcons.Action.SwapHorizontal,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

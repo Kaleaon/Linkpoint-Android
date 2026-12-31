@@ -468,6 +468,22 @@ class ParcelObjectsAndScopedUpdateTest {
                     assertTrue(session.parcelHighlightedLocalIds.value.isEmpty())
                     assertEquals(null, session.parcelObjectHighlight.value)
 
+                    // Re-highlight and verify returnParcelObjects clears state
+                    assertTrue(session.selectParcelObjects(app.linkpoint.core.model.ParcelReturnType.OWNER, label = "Owner"))
+                    sim.inject(
+                        app.linkpoint.core.net.Outgoing(
+                            Msg.ForceObjectSelect,
+                            forceObjectSelectBody(resetList = true, localIds = listOf(151L, 152L)),
+                            true,
+                        ),
+                    )
+                    session.parcelHighlightedLocalIds.awaitStateValue(what = "owner highlight before return") { ids ->
+                        if (ids == setOf(151L, 152L)) ids else null
+                    }
+                    assertTrue(session.returnParcelObjects(app.linkpoint.core.model.ParcelReturnType.OWNER))
+                    assertTrue(session.parcelHighlightedLocalIds.value.isEmpty())
+                    assertEquals(null, session.parcelObjectHighlight.value)
+
                     // Re-highlight and verify region change clears state
                     assertTrue(session.selectParcelObjects(app.linkpoint.core.model.ParcelReturnType.OTHER, label = "Others"))
                     sim.inject(

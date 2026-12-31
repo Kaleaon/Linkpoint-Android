@@ -920,6 +920,10 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
                     lslBridge.onParcelScriptsChanged(parcelAllowsScripts)
                     val old = _parcelMedia.value
                     _parcelMedia.value = info.media
+                    val oldMediaId = old?.mediaId
+                    if (oldMediaId != null && (oldMediaId != info.media?.mediaId || old.url != info.media.url)) {
+                        requestParcelVideoEvictionImpl(oldMediaId)
+                    }
                     if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
                     // A new parcel (or a new environment version on this one)
                     // means a new environment — the viewer's parcel-change
