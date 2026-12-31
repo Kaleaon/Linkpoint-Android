@@ -739,7 +739,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
         try {
             if (!parcelAudio.state.value.isAnyStreamActive) {
                 withContext(Dispatchers.Main) {
-                    parcelAudio.releaseMediaSession()
+                    parcelAudio.stopInactivePlaybackForLogout()
                     ViewerService.syncMediaNotification(
                         context = app,
                         mediaSession = null,
