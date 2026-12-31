@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -408,37 +411,30 @@ fun EepEditorDialog(
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("eep_editor_dialog"),
     ) {
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-        ) {
-            EepTab.entries.forEach { tab ->
-                ThemedChip(
-                    label = stringResource(tab.labelRes),
-                    icon = when (tab) {
-                        EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
-                        EepTab.WATER -> LinkpointIcons.World.Water
-                        EepTab.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
-                    },
-                    selected = activeTab == tab,
-                    role = Role.Tab,
-                    onClick = { activeTab = tab },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("eep_tab_${tab.name.lowercase()}"),
-                )
+        val adaptiveSheetSpec = LocalAdaptiveSheetSpec.current
+        val renderTabSelector: @Composable () -> Unit = {
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+            ) {
+                EepTab.entries.forEach { tab ->
+                    ThemedChip(
+                        label = stringResource(tab.labelRes),
+                        icon = when (tab) {
+                            EepTab.SKY -> LinkpointIcons.World.EnvironmentSun
+                            EepTab.WATER -> LinkpointIcons.World.Water
+                            EepTab.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
+                        },
+                        selected = activeTab == tab,
+                        role = Role.Tab,
+                        onClick = { activeTab = tab },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("eep_tab_${tab.name.lowercase()}"),
+                    )
+                }
             }
         }
-
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .compactChromeAdaptiveVerticalScroll(columnScope = this, state = tabScrollState)
-                .padding(vertical = 4.dp)
-                .testTag("eep_tab_body"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
+        val renderTabBodyContent: @Composable () -> Unit = {
             when (activeTab) {
                 EepTab.SKY -> EepSkyTabContent(
                     draft = draft,
@@ -483,53 +479,99 @@ fun EepEditorDialog(
                 )
             }
         }
+        val renderStatusAndFooter: @Composable () -> Unit = {
+            if (working) {
+                LinkpointLoadingState(
+                    label = stringResource(FeatureWorldToolsR.string.world_eep_editor_syncing_loading),
+                    layout = LinkpointLoadingLayout.Inline,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                )
+            }
+            errorText?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                ThemedInlineStatusBanner(
+                    message = it,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("eep_editor_error"),
+                )
+            }
+            statusText?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                ThemedInlineStatusBanner(
+                    message = it,
+                    tone = StatusBadgeTone.PRIMARY,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("eep_editor_status"),
+                )
+            }
 
-        if (working) {
-            LinkpointLoadingState(
-                label = stringResource(FeatureWorldToolsR.string.world_eep_editor_syncing_loading),
-                layout = LinkpointLoadingLayout.Inline,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-            )
-        }
-        errorText?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            ThemedInlineStatusBanner(
-                message = it,
-                tone = StatusBadgeTone.ERROR,
-                textStyle = MaterialTheme.typography.bodySmall,
-                liveRegionMode = LiveRegionMode.Assertive,
-                modifier = Modifier.testTag("eep_editor_error"),
-            )
-        }
-        statusText?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            ThemedInlineStatusBanner(
-                message = it,
-                tone = StatusBadgeTone.PRIMARY,
-                textStyle = MaterialTheme.typography.bodySmall,
-                liveRegionMode = LiveRegionMode.Polite,
-                modifier = Modifier.testTag("eep_editor_status"),
+            ThemedHorizontalDivider()
+            EepEditorPinnedFooter(
+                working = working,
+                canApplyParcel = parcel != null,
+                onRequestApplyParcel = { pendingGridApply = GridApplyScope.PARCEL },
+                onRequestApplyRegion = { pendingGridApply = GridApplyScope.REGION },
+                onLoadInventory = { showMyEnvironments = true },
+                onOpenSaveDialog = {
+                    saveTargetIndex = saveTargetIndexForTab(activeTab)
+                    showSaveDialog = true
+                },
+                onRevert = {
+                    host.auroraWeather.useSharedEnvironment()
+                    val reverted = EepDraftState.fromEnvironment(host.session.environment.value)
+                    draft = reverted
+                    baselineDraft = reverted
+                    statusText = eepContext.getString(FeatureWorldToolsR.string.world_eep_status_reverted)
+                    errorText = null
+                },
             )
         }
 
-        ThemedHorizontalDivider()
-        EepEditorPinnedFooter(
-            working = working,
-            canApplyParcel = parcel != null,
-            onRequestApplyParcel = { pendingGridApply = GridApplyScope.PARCEL },
-            onRequestApplyRegion = { pendingGridApply = GridApplyScope.REGION },
-            onLoadInventory = { showMyEnvironments = true },
-            onOpenSaveDialog = {
-                saveTargetIndex = saveTargetIndexForTab(activeTab)
-                showSaveDialog = true
-            },
-            onRevert = {
-                host.auroraWeather.useSharedEnvironment()
-                val reverted = EepDraftState.fromEnvironment(host.session.environment.value)
-                draft = reverted
-                baselineDraft = reverted
-                statusText = eepContext.getString(FeatureWorldToolsR.string.world_eep_status_reverted)
-                errorText = null
-            },
-        )
+        if (adaptiveSheetSpec.twoColumn) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("eep_editor_two_column"),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Column(
+                    modifier = Modifier.weight(0.42f),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    renderTabSelector()
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    renderStatusAndFooter()
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .verticalScroll(tabScrollState)
+                        .padding(vertical = LocalLinkpointLook.current.densityTokens.microSpacing)
+                        .testTag("eep_tab_body"),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    renderTabBodyContent()
+                }
+            }
+        } else {
+            renderTabSelector()
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .compactChromeAdaptiveVerticalScroll(columnScope = this, state = tabScrollState)
+                    .padding(vertical = 4.dp)
+                    .testTag("eep_tab_body"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                renderTabBodyContent()
+            }
+
+            renderStatusAndFooter()
+        }
     }
 
     if (showSaveDialog) {

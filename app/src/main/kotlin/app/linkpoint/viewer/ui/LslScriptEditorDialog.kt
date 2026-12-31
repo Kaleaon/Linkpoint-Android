@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +23,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,7 +53,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
 import app.linkpoint.core.lsl.LslPreprocessorResult
@@ -74,14 +73,14 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
-import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
-import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
@@ -151,6 +150,7 @@ fun LslScriptEditorDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LslScriptEditorDialogContent(
     host: ViewerHost,
@@ -647,10 +647,11 @@ private fun LslScriptEditorDialogContent(
         stringResource(R.string.world_lsl_script_editor_status_inventory, vmLabel)
     }
 
-    ThemedDialog(
+    ThemedBottomSheet(
         title = scriptName,
         subtitle = scriptStatusLabel,
         onDismissRequest = requestDismiss,
+        onClose = requestDismiss,
         canDismiss = dismissAction == LslEditorDismissAction.DISMISS,
         onDismissBlocked = {
             if (dismissAction == LslEditorDismissAction.CONFIRM_DISCARD) {
@@ -658,15 +659,10 @@ private fun LslScriptEditorDialogContent(
             }
         },
         accentColor = if (!isTaskScript || running) cs.primary else cs.error,
-        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         compactHeightScrollAdaptive = false,
-        bodyHorizontalPadding = 0.dp,
         closeTestTag = "lsl_close_button",
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
         headerActions = {
             LslScriptEditorHeaderActions(
                 host = host,
@@ -690,11 +686,11 @@ private fun LslScriptEditorDialogContent(
         },
     ) {
         val frostedCs = MaterialTheme.colorScheme
-        BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-            val adaptiveDialogSpec = LocalAdaptiveDialogSpec.current
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val adaptiveSheetSpec = LocalAdaptiveSheetSpec.current
             val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val useTwoColumnLayout = shouldUseTwoColumnScriptEditorLayout(
-                adaptiveDialogTwoColumn = adaptiveDialogSpec.twoColumn,
+                adaptiveDialogTwoColumn = adaptiveSheetSpec.twoColumn,
                 availableHeight = maxHeight,
                 hostUnifiedScroll = hostUnifiedScroll,
             )
@@ -1334,7 +1330,7 @@ private fun LslScriptEditorCodePane(
  * its two-column tablet/desktop layout (code editor + assistant bars on the left, compiler log and
  * lint diagnostics pane on the right).
  *
- * Delegates width, compact-height, and foldable pane clamping to [LocalAdaptiveDialogSpec] via
+ * Delegates width, compact-height, and foldable pane clamping to [LocalAdaptiveSheetSpec] via
  * [adaptiveDialogTwoColumn] while preserving the local compact body height and host unified scroll
  * guards.
  */

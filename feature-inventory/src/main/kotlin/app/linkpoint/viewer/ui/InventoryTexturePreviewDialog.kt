@@ -47,13 +47,14 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -86,6 +87,7 @@ private val TEXTURE_PREVIEW_PORTRAIT_MAX_HEIGHT = 300.dp
  * 1x / 2x / 4x presets, pinch/pan zoom, transparency toggle, UUID copy, and full-permission
  * Save As PNG / TGA export via Android Storage Access Framework.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryTexturePreviewDialog(
     host: ViewerHost,
@@ -322,75 +324,83 @@ fun InventoryTexturePreviewDialog(
         return
     }
 
-    ThemedDialog(
-        title = item.name,
+    ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = item.name,
+        onClose = onDismiss,
+        enableReaderTypographyToggle = true,
+        scrollableBody = true,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("inventory_texture_preview_dialog"),
-        confirmButton = {
-            when {
-                error != null && !loading && assetId != null -> {
-                    ThemedButton(
-                        onClick = { reloadNonce++ },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("texture_preview_retry"),
-                    ) {
-                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_retry))
-                    }
-                }
-
-                canSaveAs && previewBitmap != null -> {
-                    ThemedButton(
-                        onClick = {
-                            if (!InventoryTextureExportLogic.canSaveAs(host.session.inventory.value, item)) {
-                                exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_not_permitted)
-                                exportStatusIsError = true
-                                return@ThemedButton
-                            }
-                            val suggestedName = InventoryTextureExportLogic.suggestedFileName(
-                                itemName = resolved.name,
-                                format = selectedFormat,
-                            )
-                            val launcher = when (selectedFormat) {
-                                TextureExportFormat.PNG -> savePngLauncher
-                                TextureExportFormat.TGA -> saveTgaLauncher
-                            }
-                            val _ = launcher.safeLaunch(suggestedName) {
-                                exportStatus = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
-                                exportStatusIsError = true
-                            }
-                        },
-                        enabled = !isExporting && assetId != null,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("texture_preview_save_as"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Save,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (selectedFormat == TextureExportFormat.PNG) {
-                                stringResource(FeatureInventoryR.string.commerce_inv_texture_save_as_png)
-                            } else {
-                                stringResource(FeatureInventoryR.string.commerce_inv_texture_save_as_tga)
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                variant = ThemedButtonVariant.TEXT,
+        footer = {
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_close", "Close")))
+                ThemedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.TEXT,
+                ) {
+                    Text(stringResource(ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_close", "Close")))
+                }
+                when {
+                    error != null && !loading && assetId != null -> {
+                        ThemedButton(
+                            onClick = { reloadNonce++ },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("texture_preview_retry"),
+                        ) {
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_retry))
+                        }
+                    }
+
+                    canSaveAs && previewBitmap != null -> {
+                        ThemedButton(
+                            onClick = {
+                                if (!InventoryTextureExportLogic.canSaveAs(host.session.inventory.value, item)) {
+                                    exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_not_permitted)
+                                    exportStatusIsError = true
+                                    return@ThemedButton
+                                }
+                                val suggestedName = InventoryTextureExportLogic.suggestedFileName(
+                                    itemName = resolved.name,
+                                    format = selectedFormat,
+                                )
+                                val launcher = when (selectedFormat) {
+                                    TextureExportFormat.PNG -> savePngLauncher
+                                    TextureExportFormat.TGA -> saveTgaLauncher
+                                }
+                                val _ = launcher.safeLaunch(suggestedName) {
+                                    exportStatus = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                    exportStatusIsError = true
+                                }
+                            },
+                            enabled = !isExporting && assetId != null,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("texture_preview_save_as"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Save,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (selectedFormat == TextureExportFormat.PNG) {
+                                    stringResource(FeatureInventoryR.string.commerce_inv_texture_save_as_png)
+                                } else {
+                                    stringResource(FeatureInventoryR.string.commerce_inv_texture_save_as_tga)
+                                },
+                            )
+                        }
+                    }
+                }
             }
         },
     ) {

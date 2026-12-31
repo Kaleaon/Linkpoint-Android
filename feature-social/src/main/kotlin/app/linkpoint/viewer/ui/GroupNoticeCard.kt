@@ -34,10 +34,12 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -549,5 +551,38 @@ fun GroupNoticeCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * Adaptive `content-reader-sheet` entrypoint hosting [GroupNoticeCard] inside [ThemedBottomSheet]
+ * with [AdaptiveSheetArchetype.CONTENT_READER] for focused reading and attachment claims.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GroupNoticeReaderSheet(
+    notice: GroupNotice,
+    host: ViewerHost,
+    exportScope: CoroutineScope,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    showGroupName: Boolean = true,
+) {
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = notice.subject.ifBlank { notice.groupName },
+        onClose = onDismiss,
+        closeTestTag = "group_notice_reader_close_button",
+        enableReaderTypographyToggle = true,
+        scrollableBody = true,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = modifier.testTag("group_notice_reader_sheet"),
+    ) {
+        GroupNoticeCard(
+            notice = notice,
+            host = host,
+            exportScope = exportScope,
+            showGroupName = showGroupName,
+        )
     }
 }
