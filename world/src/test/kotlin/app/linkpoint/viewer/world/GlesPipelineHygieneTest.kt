@@ -824,7 +824,7 @@ class GlesPipelineHygieneTest {
         assertTrue(rendererSrc.contains("uniformBuffers.resetAfterContextLoss()"))
         assertTrue(rendererSrc.contains("internal val viewCamPos = FloatArray(3)"))
         assertTrue(rendererSrc.contains("camPos = viewCamPos"))
-        assertTrue(rendererSrc.contains("GlesDrawListPlanner.resolveProgramId(item)"))
+        assertTrue(rendererSrc.contains("GlesDrawListPlanner.resolveProgramId(item"))
 
         // GL state restoration in weather, god rays, and texture uploads.
         assertTrue(envSrc.contains("GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)"))
@@ -849,7 +849,7 @@ class GlesPipelineHygieneTest {
         val setBlendLine =
             drawGodRaysLines.indexOfFirst { "GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)" in it }
         val drawQuadLine =
-            drawGodRaysLines.indexOfFirst { "drawQuad(program)" in it }
+            drawGodRaysLines.indexOfFirst { "drawQuad(program" in it }
         val restoreBlendLine =
             drawGodRaysLines.indexOfFirst {
                 "GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)" in it

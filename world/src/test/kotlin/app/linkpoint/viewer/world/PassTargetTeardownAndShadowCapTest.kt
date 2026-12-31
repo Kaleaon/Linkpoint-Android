@@ -1071,6 +1071,48 @@ class PassTargetTeardownAndShadowCapTest {
         assertFalse(env.shadowActiveThisFrame)
     }
 
+    @Test(timeout = 15_000L)
+    fun aggressiveOffscreenPassTeardownInvokesGodRaysAndWaterRippleCallbacksInOrder() {
+        val events = mutableListOf<String>()
+
+        runAggressiveOffscreenPassTeardown(
+            unbindAndReleaseProjectorShadow = { events += "projector" },
+            unbindAndReleaseProjectorGoboAtlas = { events += "gobo" },
+            unbindAndReleaseRefraction = { events += "refraction" },
+            unbindAndReleaseSceneDepth = { events += "scene_depth" },
+            unbindPlanarMirror = { events += "unbind_mirror" },
+            releasePlanarMirrorTarget = { events += "release_mirror" },
+            unbindWaterPlanarReflection = { events += "unbind_water_refl" },
+            releaseWaterPlanarReflectionTarget = { events += "release_water_refl" },
+            releaseGodRaysTarget = { events += "release_god_rays" },
+            releaseWaterRipples = { events += "release_water_ripples" },
+            hasActiveLocalProbe = true,
+            restoreOutdoorReflections = { events += "restore_ibl" },
+            hasAllocatedLocalProbeTargets = true,
+            releaseLocalProbeTargets = { events += "release_probe" },
+            teardownArCorePassthrough = { events += "arcore" },
+        )
+
+        assertEquals(
+            listOf(
+                "projector",
+                "gobo",
+                "refraction",
+                "scene_depth",
+                "unbind_mirror",
+                "release_mirror",
+                "unbind_water_refl",
+                "release_water_refl",
+                "release_god_rays",
+                "release_water_ripples",
+                "restore_ibl",
+                "release_probe",
+                "arcore",
+            ),
+            events,
+        )
+    }
+
     private fun withGlesEnvironmentPasses(block: (GlesEnvironmentPasses) -> Unit) {
         val stubHttp = object : Http {
             override suspend fun get(

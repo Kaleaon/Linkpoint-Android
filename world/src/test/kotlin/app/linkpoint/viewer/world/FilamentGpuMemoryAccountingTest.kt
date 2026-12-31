@@ -19,6 +19,7 @@ import app.linkpoint.viewer.world.shared.FilamentVertexLayout
 import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import com.google.android.filament.Engine
 import com.google.android.filament.MaterialInstance
+import com.google.android.filament.RenderTarget
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
@@ -699,5 +700,74 @@ class FilamentGpuMemoryAccountingTest {
         assertEquals(0L, clamped.geometryBytes)
         assertEquals(0L, clamped.passBufferBytes)
         assertEquals(0L, clamped.totalBytes)
+    }
+
+    @Test(timeout = 15_000L)
+    fun godRaysTargetBytesIncludedInBreakdownClampedAndGatedByIncludePassBuffers() {
+        val breakdown = GpuMemoryBreakdown()
+        val expectedGodRaysBytes = 540L * 1200L * 8L
+        val positive = GpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 0L,
+            mediaTextureBytes = 0L,
+            sharedGeometryCacheBytes = 0L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+            godRaysTargetBytes = expectedGodRaysBytes,
+        )
+        assertEquals(expectedGodRaysBytes, positive.passBufferBytes)
+        assertEquals(expectedGodRaysBytes, positive.totalBytes)
+
+        val clamped = GpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 0L,
+            mediaTextureBytes = 0L,
+            sharedGeometryCacheBytes = 0L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+            godRaysTargetBytes = -4_096L,
+        )
+        assertEquals(0L, clamped.passBufferBytes)
+
+        val unsafe = unsafeInstance()
+        val godRaysPass = unsafe.allocateInstance(GodRaysPass::class.java) as GodRaysPass
+        // Uninitialized target on Unsafe fixture must report 0L safely.
+        assertEquals(0L, godRaysPass.allocatedTargetBytes)
+
+        val target = unsafe.allocateInstance(OffscreenRenderTarget2D::class.java) as OffscreenRenderTarget2D
+        val fakeRt = unsafe.allocateInstance(RenderTarget::class.java) as RenderTarget
+        setField(target, "renderTarget", fakeRt)
+        setField(godRaysPass, "target", target)
+        setField(godRaysPass, "halfWidth", 540)
+        setField(godRaysPass, "halfHeight", 1200)
+        assertEquals(expectedGodRaysBytes, godRaysPass.allocatedTargetBytes)
+
+        val renderer = unsafe.allocateInstance(WorldRenderer::class.java) as WorldRenderer
+        setField(renderer, "godRaysPass", godRaysPass)
+
+        val withPassBuffers = renderer.computeGpuMemoryBreakdown(breakdown, includeShadowAndPassBuffers = true)
+        assertEquals(expectedGodRaysBytes, withPassBuffers.passBufferBytes)
+        assertEquals(expectedGodRaysBytes, withPassBuffers.totalBytes)
+
+        val withoutPassBuffers = renderer.computeGpuMemoryBreakdown(breakdown, includeShadowAndPassBuffers = false)
+        assertEquals(0L, withoutPassBuffers.passBufferBytes)
+
+        // Simulating releaseTarget() zeroes renderTarget and allocatedTargetBytes.
+        setField(target, "renderTarget", null)
+        assertEquals(0L, godRaysPass.allocatedTargetBytes)
+        val afterRelease = renderer.computeGpuMemoryBreakdown(breakdown, includeShadowAndPassBuffers = true)
+        assertEquals(0L, afterRelease.passBufferBytes)
     }
 }

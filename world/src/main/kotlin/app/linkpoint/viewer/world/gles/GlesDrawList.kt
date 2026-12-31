@@ -11,8 +11,10 @@ import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
+import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import java.util.UUID
 import kotlin.math.cos
@@ -27,6 +29,10 @@ enum class GlesTextureSlot {
     EMISSIVE,
     SPECULAR,
     TRANSMISSION_THICKNESS,
+    CLEARCOAT,
+    CLEARCOAT_NORMAL,
+    SHEEN,
+    ANISOTROPY,
 }
 
 /**
@@ -195,10 +201,16 @@ data class GlesDrawItem<T>(
     val specularColorB: Float = 1f,
     val clearcoatFactor: Float = 0f,
     val clearcoatRoughnessFactor: Float = 0f,
+    val clearcoatNormalScale: Float = 1f,
     val sheenColorR: Float = 0f,
     val sheenColorG: Float = 0f,
     val sheenColorB: Float = 0f,
     val sheenRoughnessFactor: Float = 0f,
+    val anisotropyStrength: Float = 0f,
+    val anisotropyRotation: Float = 0f,
+    val iridescenceFactor: Float = 0f,
+    val iridescenceIor: Float = 1.3f,
+    val iridescenceThickness: Float = 0f,
     /** True when this face is an eligible classic or non-PBR BoM avatar skin face for ES 3.0 subsurface shading. */
     val avatarSkinSubsurface: Boolean = false,
     /** True when this face is an eligible explicit glTF 2.0 PBR `KHR_materials_diffuse_transmission` face. */
@@ -223,12 +235,20 @@ data class GlesDrawItem<T>(
     val occlusionTexGlId: Int = 0,
     val specularTexGlId: Int = 0,
     val transmissionThicknessTexGlId: Int = 0,
+    val clearcoatTexGlId: Int = 0,
+    val clearcoatNormalTexGlId: Int = 0,
+    val sheenTexGlId: Int = 0,
+    val anisotropyTexGlId: Int = 0,
     val hasNormalMap: Boolean = false,
     val hasMrMap: Boolean = false,
     val hasEmissiveMap: Boolean = false,
     val hasOcclusionMap: Boolean = false,
     val hasSpecularMap: Boolean = false,
     val hasTransmissionThicknessMap: Boolean = false,
+    val hasClearcoatMap: Boolean = false,
+    val hasClearcoatNormalMap: Boolean = false,
+    val hasSheenMap: Boolean = false,
+    val hasAnisotropyMap: Boolean = false,
     val textureFlipY: Boolean = false,
     val normalTexFlipY: Boolean = false,
     val mrTexFlipY: Boolean = false,
@@ -236,9 +256,14 @@ data class GlesDrawItem<T>(
     val occlusionTexFlipY: Boolean = false,
     val specularTexFlipY: Boolean = false,
     val transmissionThicknessTexFlipY: Boolean = false,
+    val clearcoatTexFlipY: Boolean = false,
+    val clearcoatNormalTexFlipY: Boolean = false,
+    val sheenTexFlipY: Boolean = false,
+    val anisotropyTexFlipY: Boolean = false,
     val textureIsSrgb: Boolean = false,
     val emissiveTexIsSrgb: Boolean = false,
     val specularTexIsSrgb: Boolean = false,
+    val sheenTexIsSrgb: Boolean = false,
     /** Shader channel bitmask for `uSpecularMapParams.w` (`0f` none, `1f` alpha, `2f` RGB, `3f` RGBA). */
     val specularChannelMask: Float = if (hasSpecularMap) SpecularChannelMode.MASK_RGBA else SpecularChannelMode.MASK_NONE,
     /** Expected shader channel bitmask when a pending [specularTextureId] binds in place. */
@@ -247,6 +272,14 @@ data class GlesDrawItem<T>(
     val transmissionThicknessChannelMask: Float = TransmissionThicknessChannelMask.NONE,
     /** Expected shader channel bitmask when a pending [transmissionThicknessTextureId] binds in place. */
     val pendingTransmissionThicknessChannelMask: Float = transmissionThicknessChannelMask,
+    /** Shader channel bitmask for `uClearcoatChannelMask` (`0f` none, `1f` R clearcoat, `2f` G roughness, `3f` RG both). */
+    val clearcoatChannelMask: Float = ClearcoatChannelMask.NONE,
+    /** Expected shader channel bitmask when a pending [clearcoatTextureId] binds in place. */
+    val pendingClearcoatChannelMask: Float = clearcoatChannelMask,
+    /** Shader channel bitmask for `uSheenChannelMask` (`0f` none, `1f` RGB sheenColor, `2f` A roughness, `3f` RGBA both). */
+    val sheenChannelMask: Float = SheenChannelMask.NONE,
+    /** Expected shader channel bitmask when a pending [sheenTextureId] binds in place. */
+    val pendingSheenChannelMask: Float = sheenChannelMask,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
@@ -255,6 +288,10 @@ data class GlesDrawItem<T>(
     val specularKhr: TextureTransform? = null,
     val transmissionKhr: TextureTransform? = null,
     val thicknessKhr: TextureTransform? = null,
+    val clearcoatKhr: TextureTransform? = null,
+    val clearcoatNormalKhr: TextureTransform? = null,
+    val sheenKhr: TextureTransform? = null,
+    val anisotropyKhr: TextureTransform? = null,
     /** True when this face evaluates legacy RenderMaterials specular channels on ES 3.0. */
     val legacySpecularMode: Boolean = false,
     /** True when this face samples a legacy RenderMaterials NormMap with Second Life teUv math. */
@@ -298,6 +335,14 @@ data class GlesDrawItem<T>(
     val specularTextureId: UUID? = null,
     /** Asset UUID bound or pending for the PBR glTF transmission/thickness map slot, if any. */
     val transmissionThicknessTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF clearcoat / clearcoatRoughness map slot, if any. */
+    val clearcoatTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF clearcoat normal map slot, if any. */
+    val clearcoatNormalTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF sheenColor / sheenRoughness map slot, if any. */
+    val sheenTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF anisotropy map slot, if any. */
+    val anisotropyTextureId: UUID? = null,
     /** How newly uploaded diffuse texture alpha affects bucket membership or alpha masking. */
     val diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
     /** True when an avatar body face is currently tinted with the skin placeholder color until its baked texture arrives. */
@@ -320,6 +365,12 @@ data class GlesDrawItem<T>(
      * reflection, and local reflection probe passes.
      */
     val reflectionOnly: Boolean = false,
+    /**
+     * 64-bit simulator region handle for multi-region scoping (`0L` = active root region;
+     * non-zero simulator handle = neighboring region). Stored as a primitive `Long` to avoid
+     * per-frame allocations on steady-state draw passes.
+     */
+    val regionHandle: Long = 0L,
 ) {
     /**
      * Last evaluated animated UV transform and precomputed `cos`/`sin` rotation for skipped
@@ -653,7 +704,7 @@ internal fun <T> filterDrawItemsForMainPass(
     out.clear()
     for (i in items.indices) {
         val item = items[i]
-        if (!item.reflectionOnly && item.localId !in reflectionOnlyLocalIds) {
+        if (!item.reflectionOnly && (item.regionHandle != 0L || item.localId !in reflectionOnlyLocalIds)) {
             out += item
         }
     }
@@ -877,7 +928,7 @@ private fun <T> filterDrawItemsForReflectionPass(
     out.clear()
     for (i in items.indices) {
         val item = items[i]
-        if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+        if (item.regionHandle == 0L && allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
             if (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) {
                 out += item
             }

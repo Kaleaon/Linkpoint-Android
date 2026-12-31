@@ -6,11 +6,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -623,5 +627,180 @@ class ScriptDebugConsoleSheetRobolectricTest {
         assertEquals("Compact Ping", macros.single().label)
         assertEquals("ping_compact", macros.single().payload)
         assertEquals(-99, macros.single().channel)
+    }
+
+    @Test
+    fun logRowsRenderRuntimeErrorTagMergeMetadataSemanticsAndExposeDistinctCopyLabels() {
+        val doorId = UUID.randomUUID()
+        val kioskId = UUID.randomUUID()
+        val runtimeErrorEntry = ScriptDebugEntry(
+            id = 101L,
+            objectId = doorId,
+            objectName = "Door Controller",
+            ownerId = UUID.randomUUID(),
+            position = Vec3(128.2f, 144.4f, 24.1f),
+            message = "Script run-time error: Stack-Heap Collision",
+            timestampMs = 1_700_000_000_000L,
+            kind = ScriptDebugMessageKind.DEBUG_ERROR,
+            chatType = ChatType.DEBUG_MSG,
+        )
+        val nonRuntimeErrorEntry = ScriptDebugEntry(
+            id = 102L,
+            objectId = kioskId,
+            objectName = "Vendor Kiosk",
+            ownerId = UUID.randomUUID(),
+            position = Vec3(64.0f, 92.0f, 22.0f),
+            message = "Missing texture asset",
+            timestampMs = 1_700_000_005_000L,
+            kind = ScriptDebugMessageKind.DEBUG_ERROR,
+            chatType = ChatType.DEBUG_MSG,
+        )
+        val ownerSayEntry = ScriptDebugEntry(
+            id = 103L,
+            objectId = doorId,
+            objectName = "Door Controller",
+            ownerId = runtimeErrorEntry.ownerId,
+            position = runtimeErrorEntry.position,
+            message = "Calibration complete",
+            timestampMs = 1_700_000_010_000L,
+            kind = ScriptDebugMessageKind.OWNER_SAY,
+            chatType = ChatType.OWNER,
+        )
+        val objectChatEntry = ScriptDebugEntry(
+            id = 104L,
+            objectId = kioskId,
+            objectName = "Vendor Kiosk",
+            ownerId = nonRuntimeErrorEntry.ownerId,
+            position = nonRuntimeErrorEntry.position,
+            message = "Welcome traveler",
+            timestampMs = 1_700_000_015_000L,
+            kind = ScriptDebugMessageKind.OBJECT_CHAT,
+            chatType = ChatType.NORMAL,
+        )
+        val outboundEntry = ScriptDebugEntry(
+            id = 105L,
+            objectId = UUID(0L, 0L),
+            objectName = "You",
+            ownerId = null,
+            position = Vec3(0f, 0f, 0f),
+            message = "reset",
+            timestampMs = 1_700_000_020_000L,
+            kind = ScriptDebugMessageKind.OUTBOUND_COMMAND,
+            channel = -420,
+            chatType = ChatType.NORMAL,
+        )
+        val unnamedErrorEntry = ScriptDebugEntry(
+            id = 106L,
+            objectId = UUID.randomUUID(),
+            objectName = "   ",
+            ownerId = null,
+            position = Vec3(10.0f, 20.0f, 30.0f),
+            message = "Link message overflow",
+            timestampMs = 1_700_000_025_000L,
+            kind = ScriptDebugMessageKind.DEBUG_ERROR,
+            chatType = ChatType.DEBUG_MSG,
+        )
+
+        val entries = listOf(
+            runtimeErrorEntry,
+            nonRuntimeErrorEntry,
+            ownerSayEntry,
+            objectChatEntry,
+            outboundEntry,
+            unnamedErrorEntry,
+        )
+        val state = ScriptDebugState(
+            entries = entries,
+            groups = emptyList(),
+            unreadCount = entries.size,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScriptDebugConsoleSheet(
+                    state = state,
+                    selectedObjectId = null,
+                    onSelectObjectTab = {},
+                    canInspectObject = { false },
+                    onInspectObject = {},
+                    onMuteObject = { _, _ -> },
+                    onClearObject = {},
+                    onClearAll = {},
+                    mirrorToLocalChat = false,
+                    onToggleMirrorToLocalChat = {},
+                    clearOnClose = false,
+                    onToggleClearOnClose = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Runtime error renders [Runtime Error] and merges all row metadata into one semantic group.
+        val runtimeTs = formatScriptDebugTimestamp(runtimeErrorEntry.timestampMs)
+        composeRule.onNodeWithTag("script_debug_log_list").performScrollToKey(runtimeErrorEntry.id)
+        composeRule.waitForIdle()
+        val runtimeContentNode = composeRule
+            .onNodeWithTag("script_debug_entry_content_${runtimeErrorEntry.id}")
+            .fetchSemanticsNode()
+        val runtimeTexts = runtimeContentNode.config.getOrNull(SemanticsProperties.Text)
+            .orEmpty()
+            .map { it.text }
+        assertTrue(
+            "Expected merged runtime error node to have no unmerged child nodes, got ${runtimeContentNode.children.size}",
+            runtimeContentNode.children.isEmpty(),
+        )
+        assertTrue("Expected timestamp in merged node: $runtimeTexts", runtimeTs in runtimeTexts)
+        assertTrue("Expected [Runtime Error] tag in merged node: $runtimeTexts", "[Runtime Error]" in runtimeTexts)
+        assertTrue("Expected object name in merged node: $runtimeTexts", "Door Controller" in runtimeTexts)
+        assertTrue("Expected coordinates in merged node: $runtimeTexts", "(128, 144, 24)" in runtimeTexts)
+        assertTrue(
+            "Expected message in merged node: $runtimeTexts",
+            runtimeErrorEntry.message in runtimeTexts,
+        )
+
+        // 2. Non-runtime DEBUG_ERROR retains [Error] (not [Runtime Error]) and merges its metadata.
+        val nonRuntimeTs = formatScriptDebugTimestamp(nonRuntimeErrorEntry.timestampMs)
+        composeRule.onNodeWithTag("script_debug_log_list").performScrollToKey(nonRuntimeErrorEntry.id)
+        composeRule.waitForIdle()
+        val nonRuntimeContentNode = composeRule
+            .onNodeWithTag("script_debug_entry_content_${nonRuntimeErrorEntry.id}")
+            .fetchSemanticsNode()
+        val nonRuntimeTexts = nonRuntimeContentNode.config.getOrNull(SemanticsProperties.Text)
+            .orEmpty()
+            .map { it.text }
+        assertTrue(nonRuntimeContentNode.children.isEmpty())
+        assertTrue("Expected [Error] tag in merged node: $nonRuntimeTexts", "[Error]" in nonRuntimeTexts)
+        assertTrue("Non-runtime error must not render [Runtime Error]: $nonRuntimeTexts", "[Runtime Error]" !in nonRuntimeTexts)
+        assertTrue("Expected message in merged node: $nonRuntimeTexts", nonRuntimeErrorEntry.message in nonRuntimeTexts)
+
+        // 3. Copy buttons stay separate siblings with 48dp targets and distinct localized labels across all kinds.
+        val expectedCopyLabels = linkedMapOf(
+            runtimeErrorEntry.id to "Copy [Runtime Error] from Door Controller at $runtimeTs",
+            nonRuntimeErrorEntry.id to "Copy [Error] from Vendor Kiosk at $nonRuntimeTs",
+            ownerSayEntry.id to "Copy [OwnerSay] from Door Controller at ${formatScriptDebugTimestamp(ownerSayEntry.timestampMs)}",
+            objectChatEntry.id to "Copy [Object] from Vendor Kiosk at ${formatScriptDebugTimestamp(objectChatEntry.timestampMs)}",
+            outboundEntry.id to "Copy outbound command on channel -420 at ${formatScriptDebugTimestamp(outboundEntry.timestampMs)}",
+            unnamedErrorEntry.id to "Copy [Error] at ${formatScriptDebugTimestamp(unnamedErrorEntry.timestampMs)}",
+        )
+        assertEquals(expectedCopyLabels.size, expectedCopyLabels.values.toSet().size)
+
+        for ((entryId, expectedCd) in expectedCopyLabels) {
+            composeRule.onNodeWithTag("script_debug_log_list").performScrollToKey(entryId)
+            composeRule.waitForIdle()
+            val copyNode = composeRule.onNodeWithTag("script_debug_copy_entry_$entryId")
+            val _ = copyNode
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .assertContentDescriptionEquals(expectedCd)
+            // Verify copy button is outside the merged content node.
+            val rowNode = composeRule.onNodeWithTag("script_debug_entry_$entryId").fetchSemanticsNode()
+            assertEquals(
+                "Row $entryId should expose merged content and copy button as two distinct semantic children",
+                2,
+                rowNode.children.size,
+            )
+        }
     }
 }
