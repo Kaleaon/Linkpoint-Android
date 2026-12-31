@@ -377,11 +377,12 @@ fun resolveSurfaceAndBorderTokens(
 
         CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
     }
-    val panelSurface = if (highContrast) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
+    val chromeProfile = resolveChromeProfile(layout)
+    val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
+    val panelSurface = if (highContrast || isBrutalist) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
     // The renderer consumes this same treatment token: do not draw gloss or frosted
     // chrome after calculating contrast against their opaque, unglossed surfaces.
     val surfaceTreatment = LookResolver.effectiveSurfaceTreatment(layout, highContrast)
-    val chromeProfile = resolveChromeProfile(layout)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
     val isAquaPorcelain = surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
@@ -553,7 +554,7 @@ fun resolveSurfaceAndBorderTokens(
     } else {
         panelSurface
     }
-    val viewportOverlaySurface = if (highContrast) rawViewportOverlaySurface.copy(alpha = 1f) else rawViewportOverlaySurface
+    val viewportOverlaySurface = if (highContrast || isBrutalist) rawViewportOverlaySurface.copy(alpha = 1f) else rawViewportOverlaySurface
     val viewportOverlayBorder = if (look.card == CardStyle.FLAT) {
         val overlayBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
             fg = rawBorderColor,

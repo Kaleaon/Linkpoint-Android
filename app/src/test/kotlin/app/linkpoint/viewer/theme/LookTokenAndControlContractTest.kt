@@ -6695,9 +6695,27 @@ class LookTokenAndControlContractTest {
             assertEquals("brutalist tileSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.tileSurface)
             assertEquals("brutalist sectionSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.sectionSurface)
             assertEquals(
-                "brutalist panelSurface must remain surfaceContainer at 0.97 alpha for ${palette.key}",
-                brutalistCs.surfaceContainer.copy(alpha = 0.97f),
+                "brutalist panelSurface must remain opaque surfaceContainer for ${palette.key}",
+                brutalistCs.surfaceContainer.copy(alpha = 1f),
                 brutalistLook.panelSurface,
+            )
+            assertEquals(
+                "brutalist viewportOverlaySurface must remain opaque surfaceContainer for ${palette.key}",
+                brutalistCs.surfaceContainer.copy(alpha = 1f),
+                brutalistLook.viewportOverlaySurface,
+            )
+            val brutalistFloaterChrome = LookResolver.resolveFloaterChrome(
+                layout = LayoutPacks.BRUTALIST,
+                colorScheme = brutalistCs,
+                isActive = true,
+                isShaded = false,
+                highContrast = false,
+            )
+            assertEquals(
+                "brutalist floater actionButtonAlpha must be 1.0f for ${palette.key}",
+                1f,
+                brutalistFloaterChrome.actionButtonAlpha,
+                0.0001f,
             )
             val expectedBrutalistDivider = ColorContrast.ensureMinContrast(
                 brutalistCs.outlineVariant,
