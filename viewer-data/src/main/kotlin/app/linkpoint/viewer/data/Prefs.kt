@@ -223,6 +223,8 @@ class Prefs private constructor(
         const val KEY_CELLULAR_DATA_SAVER_MODE = "cellular_data_saver_mode"
         const val KEY_CELLULAR_DATA_SAVER_PRESET = "cellular_data_saver_preset"
         const val KEY_CELLULAR_DATA_BUDGET_MB = "cellular_data_budget_mb"
+        const val KEY_CELLULAR_HOURLY_DATA_BUDGET_MB = "cellular_hourly_data_budget_mb"
+        const val KEY_CELLULAR_THERMAL_COORDINATION_ENABLED = "cellular_thermal_coordination_enabled"
         const val KEY_VOICE_HANDHELD_SPEAKER_DEFAULT = "voice_handheld_speaker_default"
         const val KEY_VOICE_HARDWARE_PTT_BINDING = "voice_hardware_ptt_binding"
         const val KEY_PLAY_TYPING_ANIMATION = "play_typing_animation"

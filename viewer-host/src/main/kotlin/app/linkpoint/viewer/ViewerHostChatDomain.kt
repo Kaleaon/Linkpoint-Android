@@ -16,6 +16,7 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
@@ -1074,24 +1075,43 @@ internal class ViewerHostChatDomainImpl(
     }
 
     /**
-     * Re-evaluates runtime texture resolution caps and predictive preloader state from the active
-     * [cellularDataSaverMode], [cellularDataSaverPreset], and [isMeteredNetwork] without ever
-     * mutating saved user Wi-Fi preferences (`prefs.maxTextureDimension` or
-     * `prefs.predictiveTexturePreloading`).
+     * Re-evaluates runtime texture resolution caps, predictive preloader state, mesh streaming
+     * concurrency, parcel audio gating, and optional voice bitrate limits from the active
+     * [cellularDataSaverMode], [cellularDataSaverPreset], [isMeteredNetwork], and opt-in
+     * thermal-linked step-down without ever mutating saved user Wi-Fi preferences.
      */
     override fun syncCellularDataSaverRuntime() {
         with(host) {
-            val saverActive = CellularDataSaverPolicy.isActive(
+            val userSaverActive = CellularDataSaverPolicy.isActive(
                 mode = cellularDataSaverMode.value,
                 isMeteredNetwork = networkMonitor.isMetered.value,
             )
-            _cellularDataSaverActive.value = saverActive
-            val targetDimension = CellularDataSaverPolicy.effectiveMaxTextureDimension(
-                savedDimension = prefs.maxTextureDimension,
-                saverActive = saverActive,
-                preset = cellularDataSaverPreset.value,
+            val thermalState = runtime.thermalPresetCoordinator.evaluate(
+                telemetry = latestWorldStats.value.thermalGovernor,
+                nowMs = android.os.SystemClock.elapsedRealtime(),
+                thermalCoordinationEnabled = cellularThermalCoordinationEnabled.value,
+                userSaverActive = userSaverActive,
+                userPreset = cellularDataSaverPreset.value,
             )
-            applyRuntimeMaxTextureDimension(targetDimension)
+            runtime._thermalPresetState.value = thermalState
+            _cellularDataSaverActive.value = thermalState.effectiveSaverActive
+            runtime._effectiveCellularDataSaverPreset.value = thermalState.effectivePreset
+
+            val baseStreamingTier = AssetStreamingTier.fromDeviceTier(deviceTierState.value)
+            val resolved = CellularDataSaverPolicy.resolveRuntime(
+                savedMaxTextureDimension = prefs.maxTextureDimension,
+                savedPredictivePreloading = prefs.predictiveTexturePreloading,
+                baseMeshMaxConcurrent = baseStreamingTier.meshMaxConcurrent,
+                baseMeshMaxDecodeConcurrent = baseStreamingTier.meshMaxDecodeConcurrent,
+                saverActive = thermalState.effectiveSaverActive,
+                preset = thermalState.effectivePreset,
+            )
+            applyRuntimeMaxTextureDimension(resolved.maxTextureDimension)
+            meshes.updateRuntimeConcurrencyLimits(
+                maxConcurrent = resolved.meshMaxConcurrent,
+                maxDecodeConcurrent = resolved.meshMaxDecodeConcurrent,
+            )
+            voiceEngine.setMaxAudioBitrateBps(resolved.maxVoiceBitrateBps)
         }
     }
 

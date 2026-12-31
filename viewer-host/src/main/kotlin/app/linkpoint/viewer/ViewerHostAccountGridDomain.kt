@@ -921,11 +921,12 @@ internal class ViewerHostAccountGridDomainImpl(
         }
     }
 
-    /** Resets the per-session metered MB counter and clears any active budget warning. */
+    /** Resets the per-session metered MB counter, breakdown buckets, and clears any active budget warnings. */
     override fun resetMeteredSessionTraffic() {
         with(host) {
             meteredTrafficTracker.resetSession(isMeteredNow = networkMonitor.isMetered.value)
             _cellularBudgetWarningActive.value = false
+            _cellularHourlyBudgetWarningActive.value = false
         }
     }
 
