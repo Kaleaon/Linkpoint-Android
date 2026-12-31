@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.SheenChannelMask
 
 /**
  * Pure-Kotlin draw-list planner modeled on Lumiya's `DrawList` pipeline:
@@ -38,21 +40,64 @@ object GlesDrawListPlanner {
         item.baseKhr != null ||
         item.emissiveKhr != null
 
+    /**
+     * Returns `true` when [item] uses ES 3.0 `STANDARD`-profile extended PBR features
+     * (anisotropy, thin-film iridescence, or any of clearcoat/clearcoatNormal/sheen/anisotropy
+     * maps) on a non-refractive (`transmissionFactor <= 0`), non-mirror explicit PBR face.
+     */
+    fun <T> isExtendedPbrDrawItem(item: GlesDrawItem<T>): Boolean = item.isPbr &&
+        !item.legacySpecularMode &&
+        !item.isSilhouette &&
+        item.transmissionFactor <= 0f &&
+        !item.isMirror &&
+        (
+            item.anisotropyStrength > 0f ||
+                item.iridescenceFactor > 0f ||
+                (item.hasClearcoatMap && item.clearcoatTexGlId != 0 && item.clearcoatChannelMask > 0.5f) ||
+                (item.hasClearcoatNormalMap && item.clearcoatNormalTexGlId != 0) ||
+                (item.hasSheenMap && item.sheenTexGlId != 0 && item.sheenChannelMask > 0.5f) ||
+                (item.hasAnisotropyMap && item.anisotropyTexGlId != 0)
+            )
+
+    /**
+     * Resolve the base fallback program when an extended PBR shader ([GlesShaderProgramId.PRIM_LIT_EXT]
+     * or [GlesShaderProgramId.RIGGED_MESH_EXT]) is unavailable (ES 2.0, `CONSTRAINED`, or not yet compiled).
+     */
+    fun resolveFallbackProgramId(programId: GlesShaderProgramId): GlesShaderProgramId = when (programId) {
+        GlesShaderProgramId.PRIM_LIT_EXT -> GlesShaderProgramId.PRIM_LIT
+        GlesShaderProgramId.RIGGED_MESH_EXT -> GlesShaderProgramId.RIGGED_MESH
+        else -> programId
+    }
+
     /** Resolve the shader program for a draw item while preserving PBR/emissive fullbright faces. */
-    fun <T> resolveProgramId(item: GlesDrawItem<T>): GlesShaderProgramId = when {
+    fun <T> resolveProgramId(
+        item: GlesDrawItem<T>,
+        allowExtendedPbr: Boolean = true,
+    ): GlesShaderProgramId = when {
         item.isSilhouette -> GlesShaderProgramId.AVATAR_SILHOUETTE
-        item.isRigged && item.boneMatrices != null -> GlesShaderProgramId.RIGGED_MESH
+
+        item.isRigged && item.boneMatrices != null -> if (allowExtendedPbr && isExtendedPbrDrawItem(item)) {
+            GlesShaderProgramId.RIGGED_MESH_EXT
+        } else {
+            GlesShaderProgramId.RIGGED_MESH
+        }
+
         item.fullbright && !requiresLitFullbright(item) -> GlesShaderProgramId.PRIM_UNLIT
+
+        allowExtendedPbr && isExtendedPbrDrawItem(item) -> GlesShaderProgramId.PRIM_LIT_EXT
+
         else -> GlesShaderProgramId.PRIM_LIT
     }
 
     /** Stable opaque pass ordering for resolved draw-item shader programs. */
     private fun programSortOrder(programId: GlesShaderProgramId): Int = when (programId) {
         GlesShaderProgramId.PRIM_LIT -> 0
-        GlesShaderProgramId.PRIM_UNLIT -> 1
-        GlesShaderProgramId.RIGGED_MESH -> 2
-        GlesShaderProgramId.AVATAR_SILHOUETTE -> 3
-        else -> 4 + programId.ordinal
+        GlesShaderProgramId.PRIM_LIT_EXT -> 1
+        GlesShaderProgramId.PRIM_UNLIT -> 2
+        GlesShaderProgramId.RIGGED_MESH -> 3
+        GlesShaderProgramId.RIGGED_MESH_EXT -> 4
+        GlesShaderProgramId.AVATAR_SILHOUETTE -> 5
+        else -> 6 + programId.ordinal
     }
 
     /**
@@ -77,6 +122,8 @@ object GlesDrawListPlanner {
     fun <T> resolveShaderPathLabel(item: GlesDrawItem<T>): String = when (resolveProgramId(item)) {
         GlesShaderProgramId.AVATAR_SILHOUETTE -> GlesShaderProgramId.AVATAR_SILHOUETTE.programName
         GlesShaderProgramId.RIGGED_MESH -> GlesShaderProgramId.RIGGED_MESH.programName
+        GlesShaderProgramId.RIGGED_MESH_EXT -> GlesShaderProgramId.RIGGED_MESH_EXT.programName
+        GlesShaderProgramId.PRIM_LIT_EXT -> GlesShaderProgramId.PRIM_LIT_EXT.programName
         GlesShaderProgramId.PRIM_UNLIT -> GlesShaderProgramId.PRIM_UNLIT.programName
         else -> if (item.isPbr) "gles_prim_pbr" else GlesShaderProgramId.PRIM_LIT.programName
     }
@@ -179,7 +226,9 @@ object GlesDrawListPlanner {
             return false
         }
         val progId = resolveProgramId(item)
-        return progId == GlesShaderProgramId.PRIM_LIT || progId == GlesShaderProgramId.PRIM_UNLIT
+        return progId == GlesShaderProgramId.PRIM_LIT ||
+            progId == GlesShaderProgramId.PRIM_LIT_EXT ||
+            progId == GlesShaderProgramId.PRIM_UNLIT
     }
 
     private fun normalizeZero(v: Float): Float = if (v == 0f) 0f else v
@@ -220,10 +269,16 @@ object GlesDrawListPlanner {
         val specularColorB: Float,
         val clearcoatFactor: Float,
         val clearcoatRoughnessFactor: Float,
+        val clearcoatNormalScale: Float,
         val sheenColorR: Float,
         val sheenColorG: Float,
         val sheenColorB: Float,
         val sheenRoughnessFactor: Float,
+        val anisotropyStrength: Float,
+        val anisotropyRotation: Float,
+        val iridescenceFactor: Float,
+        val iridescenceIor: Float,
+        val iridescenceThickness: Float,
         val avatarSkinSubsurface: Boolean,
         val pbrDiffuseTransmissionSubsurface: Boolean,
         val subsurfaceThickness: Float,
@@ -249,12 +304,31 @@ object GlesDrawListPlanner {
         val specularTexFlipY: Boolean,
         val specularTexIsSrgb: Boolean,
         val specularChannelMask: Float,
+        val hasClearcoatMap: Boolean,
+        val clearcoatTexGlId: Int,
+        val clearcoatTexFlipY: Boolean,
+        val clearcoatChannelMask: Float,
+        val hasClearcoatNormalMap: Boolean,
+        val clearcoatNormalTexGlId: Int,
+        val clearcoatNormalTexFlipY: Boolean,
+        val hasSheenMap: Boolean,
+        val sheenTexGlId: Int,
+        val sheenTexFlipY: Boolean,
+        val sheenTexIsSrgb: Boolean,
+        val sheenChannelMask: Float,
+        val hasAnisotropyMap: Boolean,
+        val anisotropyTexGlId: Int,
+        val anisotropyTexFlipY: Boolean,
         val baseKhr: TextureTransform?,
         val normalKhr: TextureTransform?,
         val mrKhr: TextureTransform?,
         val emissiveKhr: TextureTransform?,
         val occlusionKhr: TextureTransform?,
         val specularKhr: TextureTransform?,
+        val clearcoatKhr: TextureTransform?,
+        val clearcoatNormalKhr: TextureTransform?,
+        val sheenKhr: TextureTransform?,
+        val anisotropyKhr: TextureTransform?,
         val legacyNormalUv: Boolean,
         val legacySpecularMode: Boolean,
         val specColorR: Float,
@@ -289,7 +363,8 @@ object GlesDrawListPlanner {
         programId: GlesShaderProgramId,
         item: GlesDrawItem<T>,
     ): ColorBatchKey<T> {
-        val isLit = programId == GlesShaderProgramId.PRIM_LIT
+        val isLit = programId == GlesShaderProgramId.PRIM_LIT || programId == GlesShaderProgramId.PRIM_LIT_EXT
+        val isExt = programId == GlesShaderProgramId.PRIM_LIT_EXT
         return ColorBatchKey(
             programId = programId,
             mesh = item.mesh,
@@ -326,10 +401,16 @@ object GlesDrawListPlanner {
             specularColorB = if (isLit) normalizeZero(item.specularColorB) else 0f,
             clearcoatFactor = if (isLit && !item.legacySpecularMode) normalizeZero(item.clearcoatFactor) else 0f,
             clearcoatRoughnessFactor = if (isLit && !item.legacySpecularMode) normalizeZero(item.clearcoatRoughnessFactor) else 0f,
+            clearcoatNormalScale = if (isExt && !item.legacySpecularMode) normalizeZero(item.clearcoatNormalScale) else 0f,
             sheenColorR = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenColorR) else 0f,
             sheenColorG = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenColorG) else 0f,
             sheenColorB = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenColorB) else 0f,
             sheenRoughnessFactor = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenRoughnessFactor) else 0f,
+            anisotropyStrength = if (isExt && !item.legacySpecularMode) normalizeZero(item.anisotropyStrength) else 0f,
+            anisotropyRotation = if (isExt && !item.legacySpecularMode) normalizeZero(item.anisotropyRotation) else 0f,
+            iridescenceFactor = if (isExt && !item.legacySpecularMode) normalizeZero(item.iridescenceFactor) else 0f,
+            iridescenceIor = if (isExt && !item.legacySpecularMode) normalizeZero(item.iridescenceIor) else 0f,
+            iridescenceThickness = if (isExt && !item.legacySpecularMode) normalizeZero(item.iridescenceThickness) else 0f,
             avatarSkinSubsurface = isLit && item.avatarSkinSubsurface && !item.isTransparent,
             pbrDiffuseTransmissionSubsurface = isLit && item.pbrDiffuseTransmissionSubsurface && !item.isTransparent,
             subsurfaceThickness = if (isLit && item.pbrDiffuseTransmissionSubsurface && !item.isTransparent) normalizeZero(item.subsurfaceThickness) else 0f,
@@ -355,12 +436,31 @@ object GlesDrawListPlanner {
             specularTexFlipY = isLit && item.hasSpecularMap && item.specularTexGlId != 0 && item.specularTexFlipY,
             specularTexIsSrgb = isLit && item.hasSpecularMap && item.specularTexIsSrgb,
             specularChannelMask = if (isLit && item.hasSpecularMap) item.specularChannelMask else SpecularChannelMode.MASK_NONE,
+            hasClearcoatMap = isExt && item.hasClearcoatMap,
+            clearcoatTexGlId = if (isExt && item.hasClearcoatMap) item.clearcoatTexGlId else 0,
+            clearcoatTexFlipY = isExt && item.hasClearcoatMap && item.clearcoatTexGlId != 0 && item.clearcoatTexFlipY,
+            clearcoatChannelMask = if (isExt && item.hasClearcoatMap) item.clearcoatChannelMask else ClearcoatChannelMask.NONE,
+            hasClearcoatNormalMap = isExt && item.hasClearcoatNormalMap,
+            clearcoatNormalTexGlId = if (isExt && item.hasClearcoatNormalMap) item.clearcoatNormalTexGlId else 0,
+            clearcoatNormalTexFlipY = isExt && item.hasClearcoatNormalMap && item.clearcoatNormalTexGlId != 0 && item.clearcoatNormalTexFlipY,
+            hasSheenMap = isExt && item.hasSheenMap,
+            sheenTexGlId = if (isExt && item.hasSheenMap) item.sheenTexGlId else 0,
+            sheenTexFlipY = isExt && item.hasSheenMap && item.sheenTexGlId != 0 && item.sheenTexFlipY,
+            sheenTexIsSrgb = isExt && item.hasSheenMap && item.sheenTexIsSrgb,
+            sheenChannelMask = if (isExt && item.hasSheenMap) item.sheenChannelMask else SheenChannelMask.NONE,
+            hasAnisotropyMap = isExt && item.hasAnisotropyMap,
+            anisotropyTexGlId = if (isExt && item.hasAnisotropyMap) item.anisotropyTexGlId else 0,
+            anisotropyTexFlipY = isExt && item.hasAnisotropyMap && item.anisotropyTexGlId != 0 && item.anisotropyTexFlipY,
             baseKhr = if (isLit) item.baseKhr else null,
             normalKhr = if (isLit) item.normalKhr else null,
             mrKhr = if (isLit) item.mrKhr else null,
             emissiveKhr = if (isLit) item.emissiveKhr else null,
             occlusionKhr = if (isLit) item.occlusionKhr else null,
             specularKhr = if (isLit) item.specularKhr else null,
+            clearcoatKhr = if (isExt) item.clearcoatKhr else null,
+            clearcoatNormalKhr = if (isExt) item.clearcoatNormalKhr else null,
+            sheenKhr = if (isExt) item.sheenKhr else null,
+            anisotropyKhr = if (isExt) item.anisotropyKhr else null,
             legacyNormalUv = isLit && item.legacyNormalUv,
             legacySpecularMode = isLit && item.legacySpecularMode,
             specColorR = if (isLit && item.legacySpecularMode) normalizeZero(item.specColorR) else 0f,

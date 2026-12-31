@@ -205,7 +205,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
             } else {
                 null
             }
-            val sig = signature(o, meshLod, ownerKey = 0L, isJellyDolled = o.isAvatar)
+            val sig = signature(o, meshLod, ownerKey = 0L, isJellyDolled = o.isAvatar, sceneStore = candidate.regionScene)
             val d: Drawn? = if (existing != null && existing.signature == sig) {
                 existing
             } else if (created >= maxCreatePerSync) {
@@ -230,6 +230,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
                         pendingSceneAdditions = sceneAddBatch,
                         morphTargetBuffer = null,
                         isJellyDolled = true,
+                        sceneStore = candidate.regionScene,
                     )
                 } else {
                     val faces = facesFor(o, dist, lodOverride = meshLod)
@@ -244,6 +245,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
                             meshLod = meshLod,
                             geometryKind = "NeighborPrim",
                             pendingSceneAdditions = sceneAddBatch,
+                            sceneStore = candidate.regionScene,
                         )
                     }
                 }
@@ -263,7 +265,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
             if (d == null) continue
             keep += key
             if (!o.isAvatar) {
-                refreshTextures(d, o, distMeters = dist)
+                refreshTextures(d, o, distMeters = dist, sceneStore = candidate.regionScene)
             }
             if (o.isAvatar) {
                 val yawRot = StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(candidate.worldRot)
@@ -327,7 +329,7 @@ internal fun WorldRendererSceneSyncDelegate.refreshNeighborDrawnTexturesForUploa
             val entry = session.worldRegions.get(key.regionHandle) ?: continue
             val o = entry.scene.get(key.localId) ?: continue
             if (!o.isAvatar) {
-                refreshTextures(d, o)
+                refreshTextures(d, o, sceneStore = entry.scene)
             }
         }
     }
