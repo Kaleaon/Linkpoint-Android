@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +49,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import java.util.UUID
 
 @StringRes
@@ -126,7 +124,7 @@ internal fun InventorySmartCollectionsStrip(
             } else {
                 null
             }
-            val chipContentColor = colors?.content ?: cs.onSurface
+            val contentColor = colors?.content ?: cs.onSurface
             val chipModifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioCombinedClickable(
@@ -146,7 +144,7 @@ internal fun InventorySmartCollectionsStrip(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = colors?.container ?: cs.surfaceContainerHigh,
-                contentColor = chipContentColor,
+                contentColor = contentColor,
                 borderColor = if (selected) cs.primary else null,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
@@ -186,8 +184,8 @@ internal fun InventorySmartCollectionsStrip(
                             Icon(
                                 imageVector = LinkpointIcons.System.Sliders,
                                 contentDescription = manageLabel,
-                                tint = chipContentColor,
-                                modifier = Modifier.size(16.dp),
+                                tint = contentColor,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }

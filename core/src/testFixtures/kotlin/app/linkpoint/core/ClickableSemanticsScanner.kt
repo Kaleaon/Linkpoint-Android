@@ -9,10 +9,10 @@ import java.io.File
  * 2. A non-null `onClickLabel = ...` parameter.
  * 3. A non-null `onLongClickLabel = ...` parameter whenever `onLongClick = ...` is provided and
  *    is not literally `null`.
- * 4. Whenever `onLongClick` is non-null, either `enableLongClickKeypadShortcut` /
- *    `keypadLongClickShortcutEnabled` remains enabled (omitted or literally `true`) or the call
- *    site explicitly declares a focusable companion control via a companion control comment on or
- *    immediately above the call.
+ * 4. Whenever `onLongClick` is non-null, either `enableLongClickKeypadShortcut` remains enabled
+ *    (omitted or literally `true`) or the call site explicitly declares a focusable companion
+ *    control via a `// focusable-companion-control: <control>` comment on or immediately above the
+ *    call.
  */
 object ClickableSemanticsScanner {
 
@@ -147,9 +147,9 @@ object ClickableSemanticsScanner {
                     }
                 }
 
-                val legacyKeypadShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
+                val keypadLongClickShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
                 val keypadShortcutDisabledOrConditional =
-                    legacyKeypadShortcutMatch != null && legacyKeypadShortcutMatch.groupValues[1].trim() != "true"
+                    keypadLongClickShortcutMatch != null && keypadLongClickShortcutMatch.groupValues[1].trim() != "true"
                 if (keypadShortcutDisabledOrConditional && !hasCompanionControlDeclaration(rawLines, lineNumber)) {
                     violations += Violation(
                         filePath = normalizedPath,

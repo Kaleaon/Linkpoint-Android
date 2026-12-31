@@ -59,7 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -146,7 +146,7 @@ fun ThemedLabeledSlider(
     precisionStep: Float? = null,
     defaultValue: Float? = null,
     allowDirectInput: Boolean = false,
-    worldInput: WorldInputController? = null,
+    worldInput: TextInputFocusController? = null,
     testTagPrefix: String? = null,
     numericInputConfig: SliderNumericInputConfig? = null,
     onResetToBaseline: (() -> Unit)? = null,
@@ -966,7 +966,7 @@ private fun SliderNumericEntryDialog(
     currentValue: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     inputScale: Float,
-    worldInput: WorldInputController?,
+    worldInput: TextInputFocusController?,
     testTagPrefix: String?,
     onDismiss: () -> Unit,
     onConfirm: (Float) -> Unit,

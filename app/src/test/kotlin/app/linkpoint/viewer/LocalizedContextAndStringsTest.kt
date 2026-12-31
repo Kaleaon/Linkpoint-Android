@@ -1141,6 +1141,7 @@ class LocalizedContextAndStringsTest {
             "ui/PeopleRadarTab.kt",
             "ui/PeopleRadarPlotCanvas.kt",
             "ui/PeopleRadarListSections.kt",
+            "ui/RadarAvatarModerationPanel.kt",
             "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
             "ui/ChatLogHistorySheet.kt",
