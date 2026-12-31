@@ -1944,6 +1944,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ),
             "1": (
                 ":viewer-host:testDebugUnitTest",
+                ":viewer-host-ui:testDebugUnitTest",
                 ":feature-build-studio:testDebugUnitTest",
                 ":feature-settings:testDebugUnitTest",
             ),
@@ -1966,8 +1967,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             shard_tasks = case_match.group(1).split()
             self.assertEqual(tuple(shard_tasks), expected_tasks)
             all_assigned_lib_tasks.extend(shard_tasks)
-        self.assertEqual(len(all_assigned_lib_tasks), 10)
-        self.assertEqual(len(set(all_assigned_lib_tasks)), 10)
+        self.assertEqual(len(all_assigned_lib_tasks), 11)
+        self.assertEqual(len(set(all_assigned_lib_tasks)), 11)
         for flag in (
             "-Plinkpoint.enableSpotless=false",
             "-Plinkpoint.skipNativeBuild=true",
@@ -1987,8 +1988,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("steps.lib-unit-tests.outcome != 'skipped'", str(lib_junit_steps[0].get("if") or ""))
         self.assertEqual(
             len(_extract_junit_results_dirs(lib_unit_job)),
-            10,
-            "lib-unit-tests must report JUnit results for all 10 Android library modules",
+            11,
+            "lib-unit-tests must report JUnit results for all 11 Android library modules",
         )
 
         dex_job = self._jobs["app-benchmark-dex-check"]
@@ -6238,8 +6239,8 @@ fi
             log_path,
             filament_method,
             gles_method,
-            filament_rc_method,
-            gles_rc_method,
+            filament_crossing_method,
+            gles_crossing_method,
         ) in (
             (
                 PSS_SOAK_BASELINE_REFRESH_YML,
@@ -6270,8 +6271,8 @@ fi
             self.assertIn("wipe_and_reinstall_gmd", run_script)
             self.assertIn(filament_method, run_script)
             self.assertIn(gles_method, run_script)
-            self.assertIn(filament_rc_method, run_script)
-            self.assertIn(gles_rc_method, run_script)
+            self.assertIn(filament_crossing_method, run_script)
+            self.assertIn(gles_crossing_method, run_script)
             self.assertIn(slice_dir, run_script)
             self.assertIn("preserve_slice_outputs", run_script)
             if workflow_path == PSS_SOAK_BASELINE_REFRESH_YML:
@@ -6287,19 +6288,14 @@ fi
                 "  exit 0\n"
                 "fi\n"
                 'slice="unit"\n'
-                'rc_key="STUB_UNIT_RC"\n'
-                'if [[ "$*" == *"' + filament_rc_method + '"* ]]; then\n'
-                '  slice="filament-region-crossing"\n'
-                '  rc_key="STUB_FILAMENT_RC_RC"\n'
-                'elif [[ "$*" == *"' + gles_rc_method + '"* ]]; then\n'
-                '  slice="gles-region-crossing"\n'
-                '  rc_key="STUB_GLES_RC_RC"\n'
-                'elif [[ "$*" == *"' + filament_method + '"* ]]; then\n'
+                'if [[ "$*" == *"' + filament_method + '"* ]]; then\n'
                 '  slice="filament"\n'
-                '  rc_key="STUB_FILAMENT_RC"\n'
                 'elif [[ "$*" == *"' + gles_method + '"* ]]; then\n'
                 '  slice="gles"\n'
-                '  rc_key="STUB_GLES_RC"\n'
+                'elif [[ "$*" == *"' + filament_crossing_method + '"* ]]; then\n'
+                '  slice="filament-region-crossing"\n'
+                'elif [[ "$*" == *"' + gles_crossing_method + '"* ]]; then\n'
+                '  slice="gles-region-crossing"\n'
                 "fi\n"
                 'junit_dir="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"\n'
                 'html_dir="app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"\n'
@@ -6309,18 +6305,80 @@ fi
                 'printf "<testsuite name=\\"%s\\"/>\\n" "$slice" > "${junit_dir}/TEST-${slice}.xml"\n'
                 'printf "<html>%s</html>\\n" "$slice" > "${html_dir}/${slice}.html"\n'
                 'printf "{\\"slice\\":\\"%s\\"}\\n" "$slice" > "${addl_dir}/${slice}.json"\n'
-                'rc="${!rc_key:-0}"\n'
+                'slice_env="${slice//-/_}"\n'
+                'rc_var="STUB_${slice_env^^}_RC"\n'
+                'rc="${!rc_var:-0}"\n'
                 'echo "STUB_SLICE=${slice} RC=${rc}"\n'
                 'exit "$rc"\n'
             )
 
             scenarios = (
-                ("all_pass", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "0", "STUB_FILAMENT_RC_RC": "0", "STUB_GLES_RC_RC": "0"}, 0),
-                ("unit_fails", {"STUB_UNIT_RC": "1", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "0", "STUB_FILAMENT_RC_RC": "0", "STUB_GLES_RC_RC": "0"}, 1),
-                ("filament_fails", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "137", "STUB_GLES_RC": "0", "STUB_FILAMENT_RC_RC": "0", "STUB_GLES_RC_RC": "0"}, 137),
-                ("gles_fails", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "2", "STUB_FILAMENT_RC_RC": "0", "STUB_GLES_RC_RC": "0"}, 2),
-                ("region_crossing_fails", {"STUB_UNIT_RC": "0", "STUB_FILAMENT_RC": "0", "STUB_GLES_RC": "0", "STUB_FILAMENT_RC_RC": "0", "STUB_GLES_RC_RC": "137"}, 137),
-                ("all_fail", {"STUB_UNIT_RC": "1", "STUB_FILAMENT_RC": "2", "STUB_GLES_RC": "3", "STUB_FILAMENT_RC_RC": "4", "STUB_GLES_RC_RC": "137"}, 137),
+                (
+                    "all_pass",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    0,
+                ),
+                (
+                    "unit_fails",
+                    {
+                        "STUB_UNIT_RC": "1",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    1,
+                ),
+                (
+                    "filament_fails",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "137",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    137,
+                ),
+                (
+                    "gles_fails",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "2",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "0",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    2,
+                ),
+                (
+                    "filament_region_crossing_fails",
+                    {
+                        "STUB_UNIT_RC": "0",
+                        "STUB_FILAMENT_RC": "0",
+                        "STUB_GLES_RC": "0",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "3",
+                        "STUB_GLES_REGION_CROSSING_RC": "0",
+                    },
+                    3,
+                ),
+                (
+                    "all_fail",
+                    {
+                        "STUB_UNIT_RC": "1",
+                        "STUB_FILAMENT_RC": "2",
+                        "STUB_GLES_RC": "3",
+                        "STUB_FILAMENT_REGION_CROSSING_RC": "4",
+                        "STUB_GLES_REGION_CROSSING_RC": "137",
+                    },
+                    137,
+                ),
             )
             for scenario_name, slice_rcs, expected_rc in scenarios:
                 with self.subTest(workflow=workflow_path.name, scenario=scenario_name):
@@ -6357,8 +6415,8 @@ fi
                             ("unit", "STUB_UNIT_RC"),
                             ("filament", "STUB_FILAMENT_RC"),
                             ("gles", "STUB_GLES_RC"),
-                            ("filament-region-crossing", "STUB_FILAMENT_RC_RC"),
-                            ("gles-region-crossing", "STUB_GLES_RC_RC"),
+                            ("filament-region-crossing", "STUB_FILAMENT_REGION_CROSSING_RC"),
+                            ("gles-region-crossing", "STUB_GLES_REGION_CROSSING_RC"),
                         ):
                             expected_slice_rc = slice_rcs[rc_env_key]
                             self.assertIn(f"STUB_SLICE={slice_name} RC={expected_slice_rc}", log_text)
