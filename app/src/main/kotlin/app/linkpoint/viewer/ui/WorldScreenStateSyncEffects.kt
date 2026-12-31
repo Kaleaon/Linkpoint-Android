@@ -535,7 +535,11 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     }
     DisposableEffect(renderer, surfaceViewRef) {
         renderer.onHudLoupeStart = { x, y ->
-            if (zenMode || hud2dEditLayoutMode) {
+            if (!shouldShowHudPrecisionLoupeOverlay(
+                    hudLoupeActive = true,
+                    isolationState = viewportOverlayIsolationState,
+                )
+            ) {
                 false
             } else {
                 hudLoupeX = x
@@ -560,7 +564,11 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                                 capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(loupeMaxLongEdgePx),
                             )
                         }.getOrNull()
-                        if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode && bmp != null) {
+                        if (shouldShowHudPrecisionLoupeOverlay(
+                                hudLoupeActive = hudLoupeActive,
+                                isolationState = viewportOverlayIsolationState,
+                            ) && bmp != null
+                        ) {
                             val previous = hudLoupeSnapshotBitmap
                             hudLoupeSnapshotBitmap = bmp
                             if (previous != null && previous !== bmp && !previous.isRecycled) {
