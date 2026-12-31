@@ -1919,8 +1919,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt" to 2,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt" to 1,
                 "src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt" to 1,
-                // Source editor in LslScriptEditorDialog.kt; find, replace, and go-to-line in LslScriptEditorToolbars.kt.
-                "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt" to 1,
+                // Find, replace, and go-to-line in LslScriptEditorToolbars.kt; source editor in LslScriptEditorDialog.kt uses autoWorldTextInputFocus().
                 "src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorToolbars.kt" to 3,
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt" to 3,
             )
@@ -1951,6 +1950,12 @@ class AccessibleControlsTest {
                     "Expected $expectedCount worldTextInputFocus sites in ${file.name}",
                     expectedCount,
                     actualCount,
+                )
+            }
+            if (file.name == "LslScriptEditorDialog.kt") {
+                assertTrue(
+                    "Expected LslScriptEditorDialog.kt BasicTextField to apply Modifier.autoWorldTextInputFocus()",
+                    source.contains(".autoWorldTextInputFocus()"),
                 )
             }
             if (file.name == "DesktopChromeControls.kt") {
