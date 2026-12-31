@@ -749,6 +749,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">에이전트 작업 프롬프트가 안전하게 시간 초과되기 전까지 열려 있는 기본 시간입니다. 활성 프롬프트는 최대 10회까지 45초씩 연장할 수 있습니다.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">승인 프롬프트 제한 시간</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer Token (안드로이드 키스토어)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearer 토큰 숨겨짐</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearer 토큰이 교체되었습니다</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearer 토큰</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCP 클라이언트 JSON</string>
@@ -774,6 +775,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">빠른 권한 프로필</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">MCP 서버 재활성화</string>
     <string name="settings_mcp_control_center_relay_registration_token">릴레이 등록 토큰 (WSS Handshake)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">릴레이 등록 토큰 숨겨짐</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">릴레이 등록 토큰이 교체되었습니다</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">wss:// 릴레이 핸디케이크 중에만 전송합니다. 클라이언트 봉투 내부에서 검증 된 per-frame 인 로컬 MCP Bearer 토큰과 분리하십시오.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">회전 릴레이 토큰</string>
