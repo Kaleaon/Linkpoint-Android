@@ -24,7 +24,6 @@ class AdaptiveSplitCockpitTest {
                 SplitCockpitPane.MAP,
                 SplitCockpitPane.SEARCH,
                 SplitCockpitPane.OUTFITS,
-                SplitCockpitPane.VOICE,
                 SplitCockpitPane.OBJECTS,
                 SplitCockpitPane.PARCEL,
                 SplitCockpitPane.SOUND,
@@ -39,7 +38,6 @@ class AdaptiveSplitCockpitTest {
                 R.string.tab_map,
                 R.string.shell_split_cockpit_pane_search,
                 R.string.tab_outfits,
-                R.string.shell_split_cockpit_pane_voice,
                 R.string.tab_objects,
                 R.string.tab_parcel,
                 R.string.shell_split_cockpit_pane_sound,
@@ -54,7 +52,6 @@ class AdaptiveSplitCockpitTest {
                 "split_pane_tab_map",
                 "split_pane_tab_search",
                 "split_pane_tab_outfits",
-                "split_pane_tab_voice",
                 "split_pane_tab_objects",
                 "split_pane_tab_parcel",
                 "split_pane_tab_sound",
@@ -191,7 +188,6 @@ class AdaptiveSplitCockpitTest {
         assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, resolveSplitCockpitSubViewKey(SplitCockpitPane.OBJECTS))
         assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, resolveSplitCockpitSubViewKey(SplitCockpitPane.PARCEL))
         assertEquals(ScreenSubViewRegistry.SCREEN_SOUND, resolveSplitCockpitSubViewKey(SplitCockpitPane.SOUND))
-        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.VOICE))
     }
 
     @Test
@@ -241,14 +237,13 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
-    fun cockpitOnlyToolsExposeSearchVoiceAndSound() {
+    fun cockpitOnlyToolsExposeSearchAndSound() {
         assertEquals(
-            listOf(SplitCockpitPane.SEARCH, SplitCockpitPane.VOICE, SplitCockpitPane.SOUND),
+            listOf(SplitCockpitPane.SEARCH, SplitCockpitPane.SOUND),
             COCKPIT_ONLY_TOOLS,
         )
         assertEquals("GRID_SEARCH", SplitCockpitPane.SEARCH.toMoreSubscreenKey())
         assertEquals("SOUND", SplitCockpitPane.SOUND.toMoreSubscreenKey())
-        assertNull(SplitCockpitPane.VOICE.toMoreSubscreenKey())
     }
 
     @Test
@@ -392,7 +387,6 @@ class AdaptiveSplitCockpitTest {
         assertTrue(src.contains("SplitCockpitPane.MAP -> MapScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.SEARCH -> GridSearchScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)"))
-        assertTrue(src.contains("SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { VoiceControlsSheet(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"))
@@ -444,7 +438,7 @@ class AdaptiveSplitCockpitTest {
         assertTrue(
             worldSrc.contains("(isSplitCockpitDocked || isDesktopFloatersActive) && activeTool == ActiveWorldTool.VOICE_MIXER"),
         )
-        assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.VOICE)"))
+        assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.SOUND)"))
         assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.OBJECTS)"))
         assertTrue(worldSrc.contains("openDocked(SplitCockpitPane.SEARCH)"))
         assertTrue(worldSrc.contains("onOpenMoreDestination(\"AREA_SEARCH\")"))

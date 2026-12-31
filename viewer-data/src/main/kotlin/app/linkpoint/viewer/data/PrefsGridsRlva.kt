@@ -101,45 +101,23 @@ fun Prefs.updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
     return loadCustomGrids()
 }
 
-private fun Prefs.matchesScopedGridPrefKey(storedKey: String, scopes: Set<String>): Boolean {
+internal fun Prefs.matchesScopedGridPrefKey(storedKey: String, scopes: Set<String>): Boolean {
     if (scopes.isEmpty()) return false
-    return matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, Prefs.KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, Prefs.KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, Prefs.KEY_ROLEPLAY_PERSONAS_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
-        matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_MEDIA_FILTER_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_OUTFIT_PINNED_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_VIP_FRIENDS_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_OUTFIT_METADATA_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, scopes) ||
-        scopes.any { scope ->
-            storedKey == "recent_teleports_$scope" ||
-                storedKey == "avatar_overrides_v2_$scope" ||
-                storedKey == "${Prefs.KEY_CONTACTS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_AUTOMATION_RULES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$scope"
+    if (PrefsKeyRegistry.GRID_FIXED_SUFFIX_PREFIXES.any { prefix ->
+            matchesFixedSuffixScopedKey(storedKey, prefix, scopes)
         }
+    ) {
+        return true
+    }
+    if (PrefsKeyRegistry.ACCOUNT_SCOPED_PREFIXES.any { prefix ->
+            matchesAccountScopedKey(storedKey, prefix, scopes)
+        }
+    ) {
+        return true
+    }
+    return PrefsKeyRegistry.GRID_SCOPED_PREFIXES.any { prefix ->
+        storedKey.startsWith(prefix) && storedKey.substring(prefix.length) in scopes
+    }
 }
 
 fun Prefs.removeCustomGrid(key: String): List<Grid> {

@@ -4119,7 +4119,10 @@ jobs:
             out_path = os.path.join(tmp, "candidate.json")
             with mock.patch.dict(
                 os.environ,
-                {"GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"},
+                {
+                    "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
+                    "GITHUB_REF_NAME": "main",
+                },
                 clear=False,
             ), mock.patch.object(sys, "stdout", io.StringIO()):
                 rc = report_benchmarks.main([
@@ -4133,6 +4136,7 @@ jobs:
             with open(out_path, encoding="utf-8") as fh:
                 doc = json.load(fh)
             self.assertEqual(doc["commit"]["sha"], "0123456789abcdef0123456789abcdef01234567")
+            self.assertEqual(doc["commit"]["ref"], "main")
             self.assertEqual(doc["commit"]["workflow"], "Benchmark Baseline Refresh")
             self.assertEqual(doc["commit"]["runId"], "24681012")
 
@@ -4146,6 +4150,43 @@ jobs:
                     ]),
                     0,
                 )
+
+            # refs/heads/main is also accepted as a main-branch provenance ref.
+            full_ref_doc = json.loads(json.dumps(doc))
+            full_ref_doc["commit"]["ref"] = "refs/heads/main"
+            full_ref_path = os.path.join(tmp, "full_ref.json")
+            _write_json(full_ref_path, full_ref_doc)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                self.assertEqual(
+                    report_benchmarks.main([
+                        "--validate-baseline", full_ref_path,
+                        "--require-commit",
+                        "--require-run-provenance",
+                        "--require-max-spread",
+                    ]),
+                    0,
+                )
+
+            # Feature-branch, unknown, or missing commit.ref fails --require-run-provenance.
+            for bad_ref in ("stitch/feature-branch", "unknown", "", None):
+                bad_ref_doc = json.loads(json.dumps(doc))
+                if bad_ref is None:
+                    bad_ref_doc["commit"].pop("ref", None)
+                else:
+                    bad_ref_doc["commit"]["ref"] = bad_ref
+                bad_ref_path = os.path.join(tmp, f"bad_ref_{bad_ref or 'missing'}.json".replace("/", "_"))
+                _write_json(bad_ref_path, bad_ref_doc)
+                stderr_buf = io.StringIO()
+                with mock.patch.object(sys, "stderr", stderr_buf):
+                    self.assertEqual(
+                        report_benchmarks.main([
+                            "--validate-baseline", bad_ref_path,
+                            "--require-commit",
+                            "--require-run-provenance",
+                        ]),
+                        1,
+                    )
+                self.assertIn("commit.ref", stderr_buf.getvalue())
 
             # Missing workflow fails --require-run-provenance.
             no_wf = json.loads(json.dumps(doc))
@@ -4986,7 +5027,10 @@ jobs:
             baseline_path = os.path.join(tmp, "baseline.json")
             with mock.patch.dict(
                 os.environ,
-                {"GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"},
+                {
+                    "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
+                    "GITHUB_REF_NAME": "main",
+                },
                 clear=False,
             ), mock.patch.object(sys, "stdout", io.StringIO()):
                 rc = report_benchmarks.main([
@@ -5347,7 +5391,7 @@ jobs:
                 }]),
             )
 
-            env_patch = {"GITHUB_SHA": commit_sha}
+            env_patch = {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"}
             # Pass 1 extracts SuiteFlaky and writes a candidate that fails strict validation.
             with mock.patch.dict(os.environ, env_patch, clear=False), mock.patch.object(sys, "stdout", io.StringIO()):
                 rc_pass1 = report_benchmarks.main([
@@ -5478,7 +5522,11 @@ jobs:
                 }]),
             )
 
-            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False), mock.patch.object(
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"},
+                clear=False,
+            ), mock.patch.object(
                 sys, "stdout", io.StringIO()
             ):
                 rc_merge = report_benchmarks.main([
@@ -5515,12 +5563,39 @@ jobs:
         self.assertIn("build/reports/benchmarks-spread-rerun/**/*.json", wf_text)
         self.assertIn("--require-commit", wf_text)
         self.assertIn("--require-run-provenance", wf_text)
-        self.assertIn("--warn-on-spread", wf_text)
+        self.assertIn("--require-max-spread", wf_text)
+        self.assertNotIn("--warn-on-spread", wf_text)
+        self.assertIn("if: ${{ !cancelled() }}", wf_text)
         self.assertIn("-Plinkpoint.enableSpotless=false", wf_text)
         self.assertIn("--rerun", wf_text)
         self.assertNotIn("--rerun-tasks", wf_text)
         self.assertIn("MAX_SPREAD_RERUN_SECONDS=", wf_text)
         self.assertIn("timeout-minutes: 75", wf_text)
+
+    def test_validate_baseline_workflow_alignment_rejects_warn_on_spread_in_jvm_refresh(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "benchmark_baseline.json")
+        workflow_path = os.path.join(repo_root, ".github", "workflows", "benchmark-baseline-refresh.yml")
+        baseline_doc = report_benchmarks.load_baseline(baseline_path)
+        assert baseline_doc is not None
+        with open(workflow_path, encoding="utf-8") as fh:
+            wf_text = fh.read()
+        with tempfile.TemporaryDirectory() as tmp:
+            mutated_wf = os.path.join(tmp, "benchmark-baseline-refresh.yml")
+            with open(mutated_wf, "w", encoding="utf-8") as fh:
+                fh.write(
+                    wf_text.replace(
+                        "--require-static-benchmark-metrics",
+                        "--require-static-benchmark-metrics \\\n            --warn-on-spread",
+                        1,
+                    )
+                )
+            with self.assertRaisesRegex(ValueError, "--warn-on-spread"):
+                report_benchmarks.validate_baseline_workflow_alignment(
+                    baseline_doc,
+                    mutated_wf,
+                    baseline_source=baseline_path,
+                )
 
     def test_no_fail_on_regression_exempts_p05_regression_and_downgrades_annotations(self) -> None:
         baseline = {
@@ -5681,7 +5756,11 @@ jobs:
                 }]),
             )
 
-            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False), mock.patch.object(
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"},
+                clear=False,
+            ), mock.patch.object(
                 sys, "stdout", io.StringIO()
             ):
                 rc_write = report_benchmarks.main([
@@ -6076,7 +6155,11 @@ jobs:
             _write_json(report_path, payload)
 
             commit_sha = "1234567890abcdef1234567890abcdef12345678"
-            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False), mock.patch.object(
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"},
+                clear=False,
+            ), mock.patch.object(
                 sys, "stdout", io.StringIO()
             ):
                 rc = report_benchmarks.main([
@@ -7342,7 +7425,11 @@ jobs:
             }
 
             commit_sha = "1234567890abcdef1234567890abcdef12345678"
-            with mock.patch.dict(os.environ, {"GITHUB_SHA": commit_sha}, clear=False):
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": commit_sha, "GITHUB_REF_NAME": "main"},
+                clear=False,
+            ):
                 candidate_doc = report_benchmarks.build_baseline_document(
                     records,
                     existing_baseline=existing_with_tiers,
@@ -8344,6 +8431,211 @@ jobs:
                     Path(four_candidate),
                     repo_root=Path(repo_root),
                 )
+
+    def test_strict_pending_calibration_enforces_bounded_staleness_and_active_target(self) -> None:
+        from datetime import datetime, timezone
+
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_baseline.json")
+        base_doc = report_benchmarks.load_baseline(
+            baseline_path,
+            require_commit=True,
+            require_max_spread=True,
+        )
+        assert base_doc is not None
+
+        records = {
+            "heavy-combined::loginDurationMs": {
+                "suite": "heavy-combined",
+                "metric": "loginDurationMs",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 5,
+                "median": 1800.0,
+                "p95": 2100.0,
+            }
+        }
+
+        with self.subTest(case="within bounded staleness window warns instead of failing"):
+            fresh_now = datetime(2026, 12, 27, 0, 0, 0, tzinfo=timezone.utc)
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                base_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=fresh_now,
+                in_ci=False,
+            )
+            self.assertEqual(comp["failures"], [])
+            self.assertTrue(
+                any(w.get("kind") == "unbaselined_pending_calibration" for w in comp["warnings"]),
+                comp["warnings"],
+            )
+
+        with self.subTest(case="exceeding staleness window via commit.timestampUtc fails closed"):
+            stale_now = datetime(2027, 1, 20, 0, 0, 0, tzinfo=timezone.utc)
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                base_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=stale_now,
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "stale" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="expired expiresAtUtc fails closed even within age window"):
+            expired_doc = json.loads(json.dumps(base_doc))
+            expired_doc["workloadContract"]["pendingCalibration"]["expiresAtUtc"] = "2026-12-25T00:00:00Z"
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                expired_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=datetime(2026, 12, 26, 0, 0, 0, tzinfo=timezone.utc),
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "expired" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="missing UTC timestamp fails closed under strict mode"):
+            no_ts_doc = json.loads(json.dumps(base_doc))
+            no_ts_doc["commit"]["timestampUtc"] = ""
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                no_ts_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                now_utc=datetime(2026, 12, 25, 0, 0, 0, tzinfo=timezone.utc),
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "no valid UTC timestamp" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="mismatched targetManifestSha256 lacks active promotion target"):
+            bad_target_doc = json.loads(json.dumps(base_doc))
+            bad_target_doc["workloadContract"]["pendingCalibration"]["targetManifestSha256"] = "0" * 64
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                bad_target_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                now_utc=datetime(2026, 12, 25, 0, 0, 0, tzinfo=timezone.utc),
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "targetManifestSha256" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="empty reason lacks active promotion target"):
+            no_reason_doc = json.loads(json.dumps(base_doc))
+            no_reason_doc["workloadContract"]["pendingCalibration"]["reason"] = "   "
+            comp = report_benchmarks.compare_against_baseline(
+                records,
+                no_reason_doc,
+                suites={"heavy-combined"},
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                now_utc=datetime(2026, 12, 25, 0, 0, 0, tzinfo=timezone.utc),
+                in_ci=False,
+            )
+            self.assertTrue(
+                any(
+                    f.get("kind") == "unbaselined_stale_pending_calibration"
+                    and "reason" in f.get("message", "")
+                    for f in comp["failures"]
+                ),
+                comp["failures"],
+            )
+
+        with self.subTest(case="CLI --strict-pending-calibration and --max-pending-calibration-age-days"):
+            with tempfile.TemporaryDirectory() as tmp:
+                reports_dir = os.path.join(tmp, "reports")
+                os.makedirs(reports_dir, exist_ok=True)
+                report_path = os.path.join(reports_dir, "heavy-combined-report.json")
+                with open(report_path, "w", encoding="utf-8") as fh:
+                    json.dump(
+                        {
+                            "suite": "heavy-combined",
+                            "cases": [
+                                {
+                                    "metric": "loginDurationMs",
+                                    "unit": "ms",
+                                    "direction": "lower_is_better",
+                                    "sampleCount": 5,
+                                    "median": 1800.0,
+                                    "p95": 2100.0,
+                                }
+                            ],
+                        },
+                        fh,
+                    )
+                old_baseline_path = os.path.join(tmp, "stale_baseline.json")
+                old_doc = json.loads(json.dumps(base_doc))
+                old_doc["commit"]["timestampUtc"] = "2020-01-01T00:00:00Z"
+                with open(old_baseline_path, "w", encoding="utf-8") as fh:
+                    json.dump(old_doc, fh)
+
+                stdout_stale = io.StringIO()
+                with mock.patch.object(sys, "stdout", stdout_stale):
+                    rc_stale = report_benchmarks.main([
+                        "--results-dir", reports_dir,
+                        "--baseline", old_baseline_path,
+                        "--suite", "heavy-combined",
+                        "--fail-on-new",
+                        "--strict-pending-calibration",
+                    ])
+                self.assertEqual(rc_stale, 1, stdout_stale.getvalue())
+                self.assertIn("strict pendingCalibration enforcement", stdout_stale.getvalue())
+
+                fresh_baseline_path = os.path.join(tmp, "fresh_baseline.json")
+                fresh_doc = json.loads(json.dumps(base_doc))
+                fresh_doc["commit"]["timestampUtc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                with open(fresh_baseline_path, "w", encoding="utf-8") as fh:
+                    json.dump(fresh_doc, fh)
+
+                stdout_fresh = io.StringIO()
+                with mock.patch.object(sys, "stdout", stdout_fresh):
+                    rc_fresh = report_benchmarks.main([
+                        "--results-dir", reports_dir,
+                        "--baseline", fresh_baseline_path,
+                        "--suite", "heavy-combined",
+                        "--fail-on-new",
+                        "--max-pending-calibration-age-days", "14",
+                    ])
+                self.assertEqual(rc_fresh, 0, stdout_fresh.getvalue())
 
 
 if __name__ == "__main__":

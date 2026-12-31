@@ -69,6 +69,10 @@
     <string name="enum_action_category_interaction">상호작용</string>
     <string name="enum_action_category_interface">인터페이스</string>
     <string name="enum_action_category_movement">이동</string>
+    <string name="enum_action_wheel_mode_hold">길게 눌러 열기</string>
+    <string name="enum_action_wheel_mode_hold_summary">트리거 버튼을 길게 눌러 열고 오른쪽 스틱으로 선택한 뒤 놓아 확정합니다.</string>
+    <string name="enum_action_wheel_mode_toggle">탭하여 전환</string>
+    <string name="enum_action_wheel_mode_toggle_summary">한 번 눌러 열고 오른쪽 스틱 또는 방향 패드로 선택한 뒤 A로 확정하거나 B로 취소합니다.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -194,6 +198,7 @@
     <string name="enum_world_action_jump_fly_up">점프 / 위로 비행</string>
     <string name="enum_world_action_move_backward">뒤로 이동</string>
     <string name="enum_world_action_move_forward">앞으로 이동</string>
+    <string name="enum_world_action_open_action_wheel">액션 휠</string>
     <string name="enum_world_action_open_quick_menu">빠른 메뉴 열기</string>
     <string name="enum_world_action_orbit_down">카메라 아래로 공전</string>
     <string name="enum_world_action_orbit_left">카메라 왼쪽으로 공전</string>
