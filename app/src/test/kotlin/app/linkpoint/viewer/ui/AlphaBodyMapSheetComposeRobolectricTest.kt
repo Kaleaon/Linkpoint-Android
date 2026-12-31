@@ -27,8 +27,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -1460,6 +1462,62 @@ class AlphaBodyMapSheetComposeRobolectricTest {
 
             composeRule.onNodeWithTag("alpha_body_map_view_front").assertIsNotEnabled()
             composeRule.onNodeWithTag("alpha_body_map_view_back").assertIsNotEnabled()
+        } finally {
+            val _ = uploadGate.complete(
+                UploadedAssetResult(
+                    assetId = UUID.randomUUID(),
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = UUID(0L, 0L),
+                ),
+            )
+            setSessionState(app.host.session, ConnectionState.DISCONNECTED)
+            setWornWearables(app.host.session, emptyMap())
+        }
+    }
+
+    @Test
+    fun swipeDownWhileSavingKeepsAlphaBodyMapSheetVisibleAndDoesNotDismiss() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionState(app.host.session, ConnectionState.CONNECTED)
+        setWornWearables(app.host.session, emptyMap())
+
+        val dismissCount = AtomicInteger(0)
+        val uploadGate = CompletableDeferred<UploadedAssetResult>()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AlphaBodyMapSheet(
+                        host = app.host,
+                        onDismiss = { val _ = dismissCount.incrementAndGet() },
+                        previewDispatcher = Dispatchers.Unconfined,
+                        onPushAlphaPreviewMasks = {},
+                        onClearAlphaPreviewMasks = {},
+                        requestUploadQuoteAction = { testUploadQuote(10) },
+                        uploadTextureAction = { _, _ -> uploadGate.await() },
+                        saveWearableInPlaceAction = { _, _ -> UUID.randomUUID() },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Trigger an in-flight save (`saving = true` while uploadGate is suspended).
+            composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+            composeRule.waitForIdle()
+
+            // Attempt to swipe the sheet down while saving is active.
+            composeRule.onNodeWithTag("alpha_body_map_sheet").performTouchInput {
+                swipeDown(startY = top + 24f, endY = bottom + 400f)
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(0, dismissCount.get())
+            composeRule.onNodeWithTag("alpha_body_map_sheet").assertIsDisplayed()
+            composeRule.onNodeWithTag("alpha_body_map_save_wear").assertIsDisplayed()
         } finally {
             val _ = uploadGate.complete(
                 UploadedAssetResult(
