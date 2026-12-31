@@ -582,6 +582,10 @@ class MetroShellCompactChromeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("shell_metro_rail").assertExists()
+        // Wide Metro rail header folds global actions into the rail overflow menu;
+        // the balance entry keeps its topbar_balance_pill menu-item tag there.
+        val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").assertExists().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
         composeRule.onNodeWithTag("shell_metro_appbar").assertDoesNotExist()
     }
@@ -627,7 +631,7 @@ class MetroShellCompactChromeRobolectricTest {
         )
         val headerActionTags = listOf(
             "topbar_sound_button",
-            "topbar_more_actions_button",
+            "topbar_notifications_button",
             "topbar_account_hub_button",
         )
 
@@ -661,12 +665,15 @@ class MetroShellCompactChromeRobolectricTest {
                 )
             }
 
-            // Header balance pill and visible header action buttons remain present with >= 48.dp touch targets,
-            // while the bottom app bar omits the duplicate balance string
-            val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+            // Consolidated Account Hub slot and visible header action buttons remain present
+            // with >= 48.dp touch targets, while the bottom app bar omits the duplicate
+            // balance string (balance now lives inside the Account Hub sheet).
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
             val statusText = metroAppBarStatusText()
             assertFalse(
-                "${destination.testTagKey}: expected bottom app bar status to omit balance when topbar_balance_pill is visible, got '$statusText'",
+                "${destination.testTagKey}: expected bottom app bar status to omit balance when Account Hub header is visible, got '$statusText'",
                 statusText.contains("L$1,250"),
             )
             var checkedHeaderActions = 0

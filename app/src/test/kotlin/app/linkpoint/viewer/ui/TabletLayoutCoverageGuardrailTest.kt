@@ -291,4 +291,48 @@ class TabletLayoutCoverageGuardrailTest {
             violations.any { it.contains("verifyPortraitStackedSplitInvariants") && it.contains("imeBottomDp") },
         )
     }
+
+    @Test
+    fun matrixScannerFailsWhenFoldableBookOrTabletopConfigsAreMissing() {
+        val flatOnlySource =
+            """
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                useSplitHost = false,
+            )
+            """.trimIndent()
+
+        val violations = TabletLayoutCoverageScanner.scanMatrixTestSource(flatOnlySource)
+        assertTrue(
+            "Expected foldable BOOK 600x900dp violation, got: $violations",
+            violations.any { it.contains("foldable BOOK") && it.contains("600x900dp") },
+        )
+        assertTrue(
+            "Expected foldable BOOK 840x1200dp violation, got: $violations",
+            violations.any { it.contains("foldable BOOK") && it.contains("840x1200dp") },
+        )
+        assertTrue(
+            "Expected foldable TABLETOP 600x800dp violation, got: $violations",
+            violations.any { it.contains("foldable TABLETOP") && it.contains("600x800dp") },
+        )
+        assertTrue(
+            "Expected foldable TABLETOP 840x1200dp violation, got: $violations",
+            violations.any { it.contains("foldable TABLETOP") && it.contains("840x1200dp") },
+        )
+        assertTrue(
+            "Expected foldable BOOK IME-open violation, got: $violations",
+            violations.any { it.contains("foldable BOOK") && it.contains("IME-open") },
+        )
+        assertTrue(
+            "Expected foldable TABLETOP IME-open violation, got: $violations",
+            violations.any { it.contains("foldable TABLETOP") && it.contains("IME-open") },
+        )
+        assertTrue(
+            "Expected foldable all-21-pack sweep violation, got: $violations",
+            violations.any { it.contains("runAll21NavChromePacksOnFoldablePosture") },
+        )
+    }
 }
