@@ -13,6 +13,7 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TaskInventoryParser
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -31,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -85,6 +87,87 @@ class LocalGridInventoryAndObjectOpsTest {
 
         val itemNames = inv.itemsSnapshot().map { it.name }.toSet()
         assertTrue(itemNames.containsAll(setOf("Starter cube", "Welcome", "Local texture")))
+    }
+
+    @Test
+    fun mergeImportedIarPreservesWearableFlagsMetadataAndRecomputesCrc32() {
+        val ownerId = UUID.fromString("00000000-0000-0000-0000-0000000000cc")
+        val rootId = UUID.fromString("00000000-0000-0000-0000-0000000000dd")
+        val inv = AccountInventory(ownerId, rootId)
+
+        val folderId = UUID.randomUUID()
+        val pantsId = UUID.randomUUID()
+        val skinId = UUID.randomUUID()
+        val pantsAssetId = UUID.randomUUID()
+        val skinAssetId = UUID.randomUUID()
+
+        val iarBytes = ByteArrayOutputStream()
+        val _ = LocalGridIarCodec.writeIar(
+            folders = listOf(
+                IarArchiveFolder(id = folderId, parentId = null, name = "Imported Wearables", path = "inventory/Imported Wearables"),
+            ),
+            items = listOf(
+                IarArchiveItem(
+                    id = pantsId,
+                    parentFolderId = folderId,
+                    name = "Denim Pants",
+                    description = "Imported clothing wearable",
+                    assetType = 5,
+                    invType = 18,
+                    assetId = pantsAssetId,
+                    flags = WearableType.PANTS.code,
+                    creationDate = 1_715_000_111,
+                    saleType = 2,
+                    salePrice = 75,
+                ),
+                IarArchiveItem(
+                    id = skinId,
+                    parentFolderId = folderId,
+                    name = "Classic Skin",
+                    description = "Imported bodypart wearable",
+                    assetType = 13,
+                    invType = 18,
+                    assetId = skinAssetId,
+                    flags = WearableType.SKIN.code,
+                    creationDate = 1_715_000_222,
+                    saleType = 3,
+                    salePrice = 300,
+                ),
+            ),
+            assets = emptyList(),
+            output = iarBytes,
+        )
+
+        val parsed = LocalGridIarCodec.inspectIar(ByteArrayInputStream(iarBytes.toByteArray()))
+        val delta = inv.mergeImportedIar(
+            ownerId = ownerId,
+            parsed = parsed,
+            foldersToMerge = parsed.folders,
+            itemsToMerge = parsed.items,
+            includedFolderIds = parsed.folders.mapTo(LinkedHashSet()) { it.id },
+        )
+
+        val mergedPants = delta.items.first { it.id == pantsId }
+        assertEquals(WearableType.PANTS.code, mergedPants.flags)
+        assertEquals(WearableType.PANTS, mergedPants.wearableType)
+        assertEquals(1_715_000_111, mergedPants.creationDate)
+        assertEquals(2, mergedPants.saleType)
+        assertEquals(75, mergedPants.salePrice)
+        assertNotEquals(0L, mergedPants.crc32)
+        assertEquals(mergedPants.computeCrc32(), mergedPants.crc32)
+
+        val mergedSkin = delta.items.first { it.id == skinId }
+        assertEquals(WearableType.SKIN.code, mergedSkin.flags)
+        assertEquals(WearableType.SKIN, mergedSkin.wearableType)
+        assertEquals(1_715_000_222, mergedSkin.creationDate)
+        assertEquals(3, mergedSkin.saleType)
+        assertEquals(300, mergedSkin.salePrice)
+        assertNotEquals(0L, mergedSkin.crc32)
+        assertEquals(mergedSkin.computeCrc32(), mergedSkin.crc32)
+
+        val storedById = inv.itemsSnapshot().associateBy { it.id }
+        assertEquals(mergedPants, storedById[pantsId])
+        assertEquals(mergedSkin, storedById[skinId])
     }
 
     @Test

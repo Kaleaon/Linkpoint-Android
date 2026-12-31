@@ -487,7 +487,7 @@ internal fun BackgroundNotificationManager.onCompanionIncomingImImpl(
     if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
     val classification = AlertEventClassifier.classifyChat(
         entry,
-        keywordMatcher = keywordMatcherProvider(),
+        keywordMatcher = companionFilterPolicy.keywordMatcher(accountScope),
         isVipFriend = isCompanionVipFriend,
     ) ?: return
     val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
@@ -556,7 +556,7 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
     if (notice.groupId in companionFilterPolicy.mutedIds(accountScope)) return
     val classification = AlertEventClassifier.classifyGroupNotice(
         notice = notice,
-        keywordMatcher = keywordMatcherProvider(),
+        keywordMatcher = companionFilterPolicy.keywordMatcher(accountScope),
     ) ?: return
     val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
     if (!isKeywordMatch && !notifyGroupChat.value) return

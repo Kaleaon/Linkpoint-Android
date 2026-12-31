@@ -195,6 +195,14 @@ class FilterSheetAccessibilityAndReflowComposeRobolectricTest {
         assertNotEquals(includeTemporaryCd, excludeTemporaryCd)
         assertNotEquals(includeAttachmentsCd, excludeAttachmentsCd)
 
+        val _ = composeRule.onNodeWithTag("area_filter_section_object_flags")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_section_exclude")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("area_filter_flag_physical").assertContentDescriptionEquals(includePhysicalCd)
         val _ = composeRule.onNodeWithTag("area_filter_exclude_physical").assertContentDescriptionEquals(excludePhysicalCd)
         val _ = composeRule.onNodeWithTag("area_filter_flag_temporary").assertContentDescriptionEquals(includeTemporaryCd)
@@ -350,6 +358,14 @@ class FilterSheetAccessibilityAndReflowComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("area_filter_section_distance")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_section_for_sale")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
         assertStackedWithinSheet(

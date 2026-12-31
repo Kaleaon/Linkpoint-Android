@@ -962,6 +962,40 @@ internal class GlesPlanarReflectionCullingState {
         sortScratch = transparentSortScratch,
     )
 
+    fun resetWaterReflectionPass() {
+        reflectionFrustumCuller = null
+        cacheValid = false
+        waterReflectionOnlyLocalIds.clear()
+        clearAndTrim(reflOpaqueScratch)
+        clearAndTrim(reflTransmissiveScratch)
+        clearAndTrim(reflTransparentScratch)
+        if (!hasAnyActivePass) {
+            reset()
+        }
+    }
+
+    fun resetLocalProbePass() {
+        localProbeCullingVolume = null
+        localProbeOnlyLocalIds.clear()
+        clearAndTrim(localProbeOpaqueScratch)
+        clearAndTrim(localProbeTransmissiveScratch)
+        if (!hasAnyActivePass) {
+            reset()
+        }
+    }
+
+    fun resetPlanarMirrorPass() {
+        planarMirrorFrustumCuller = null
+        activePlanarMirror = null
+        planarMirrorOnlyLocalIds.clear()
+        clearAndTrim(planarMirrorOpaqueScratch)
+        clearAndTrim(planarMirrorTransmissiveScratch)
+        clearAndTrim(planarMirrorTransparentScratch)
+        if (!hasAnyActivePass) {
+            reset()
+        }
+    }
+
     fun reset() {
         reflectionFrustumCuller = null
         localProbeCullingVolume = null
@@ -979,6 +1013,24 @@ internal class GlesPlanarReflectionCullingState {
         shadowOnlyLocalIds.clear()
         sunShadowOnlyLocalIds.clear()
         projectorShadowOnlyLocalIds.clear()
+        clearAndTrim(mainOpaqueScratch)
+        clearAndTrim(mainTransparentScratch)
+        clearAndTrim(reflOpaqueScratch)
+        clearAndTrim(reflTransmissiveScratch)
+        clearAndTrim(reflTransparentScratch)
+        clearAndTrim(planarMirrorOpaqueScratch)
+        clearAndTrim(planarMirrorTransmissiveScratch)
+        clearAndTrim(planarMirrorTransparentScratch)
+        clearAndTrim(localProbeOpaqueScratch)
+        clearAndTrim(localProbeTransmissiveScratch)
+        clearAndTrim(sunShadowOpaqueScratch)
+        clearAndTrim(projectorShadowOpaqueScratch)
+        transparentSortScratch.clear()
+    }
+
+    private fun clearAndTrim(list: ArrayList<GlesDrawItem<GlesMeshBuffer>>) {
+        list.clear()
+        list.trimToSize()
     }
 
     companion object {
@@ -1034,6 +1086,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
             hasAllocatedTargets = reflPass.hasAllocatedTargets,
             releaseTargets = reflPass::releaseTargets,
             markSkippedThisFrame = reflPass::markSkippedThisFrame,
+            resetCullingState = reflectionCulling::resetWaterReflectionPass,
         )
         return false
     }
