@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
@@ -836,6 +837,13 @@ fun MoreScreen(
                                                 )
                                             }
 
+                                            cardBorder == null && hubChrome.bottomRuleWidth > 0.dp -> {
+                                                Modifier.drawBottomHairlineRule(
+                                                    width = hubChrome.bottomRuleWidth,
+                                                    color = hubChrome.bottomRuleColor,
+                                                )
+                                            }
+
                                             else -> Modifier
                                         }
                                     ThemedFrostedGlassHost(
@@ -914,7 +922,6 @@ fun MoreScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                respectLookChips = true,
                                 modifier =
                                 Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

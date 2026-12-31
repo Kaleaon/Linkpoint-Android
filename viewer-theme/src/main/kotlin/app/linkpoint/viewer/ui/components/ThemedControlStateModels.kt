@@ -1286,7 +1286,7 @@ fun resolveThemedSurfaceContainerColor(
     ) {
         val isEligibleRuleOrQuietRole = when (look.look.card) {
             CardStyle.RULE -> role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE
-            CardStyle.QUIET -> role == ThemedSurfaceRole.CARD
+            CardStyle.QUIET -> role == ThemedSurfaceRole.CARD || (!look.highContrast && role == ThemedSurfaceRole.TILE)
             else -> false
         }
         val isRuleOrQuietDefaultContainer = defaultContainer == Color.Transparent ||
