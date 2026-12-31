@@ -59,6 +59,7 @@ import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
 import app.linkpoint.viewer.data.chatTranslationLocalAuto
 import app.linkpoint.viewer.data.chatTranslationTargetLanguage
 import app.linkpoint.viewer.data.chatTranslationWifiOnly
+import app.linkpoint.viewer.data.clockDisplayMode
 import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.developerModeEnabled
 import app.linkpoint.viewer.data.disableCameraConstraints
@@ -275,6 +276,7 @@ class ViewerHostSettingsBackupController(
         host.chatFontSize.value = prefs.chatFontSize
         host.showChatTimestamps.value = prefs.showChatTimestamps
         host.showChatTimestampSeconds.value = prefs.showChatTimestampSeconds
+        host.clockDisplayMode.value = prefs.clockDisplayMode
         host.showImsInLocalChat.value = prefs.showImsInLocalChat
         host.showGroupChatInLocalChat.value = prefs.showGroupChatInLocalChat
         val reloadedBuildGrid = prefs.loadBuildGridSettings()

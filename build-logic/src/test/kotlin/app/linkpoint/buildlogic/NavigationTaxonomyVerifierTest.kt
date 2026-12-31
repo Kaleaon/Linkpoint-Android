@@ -116,6 +116,74 @@ class NavigationTaxonomyVerifierTest {
     }
 
     @Test
+    fun legacyStringMoreCategoriesAndMissingRequiresDeveloperModeFailVerification() {
+        val tempDir = Files.createTempDirectory("nav-taxonomy-schema-").toFile()
+        try {
+            val legacyCategories = cloneLive()
+            legacyCategories["moreCategories"] = listOf("World and Assets", "Social and Grid", "System and Account")
+            val catHash = SkinContractsVerifier.computeContentHash(legacyCategories)
+            legacyCategories["contentHash"] = catHash
+            legacyCategories["sourceContentHash"] = catHash
+            val catFile = File(tempDir, "legacy-categories.json")
+            writeJson(catFile, legacyCategories)
+            expectFailure("moreCategories entry must be a JSON object") {
+                NavigationTaxonomyVerifier.verify(catFile)
+            }
+
+            val missingDevFlag = cloneLive()
+
+            @Suppress("UNCHECKED_CAST")
+            val destinations = (missingDevFlag["moreHubDestinations"] as List<Map<String, Any?>>).mapIndexed { i, entry ->
+                if (i == 0) entry.toMutableMap().apply { remove("requiresDeveloperMode") } else entry
+            }
+            missingDevFlag["moreHubDestinations"] = destinations
+            val devHash = SkinContractsVerifier.computeContentHash(missingDevFlag)
+            missingDevFlag["contentHash"] = devHash
+            missingDevFlag["sourceContentHash"] = devHash
+            val devFile = File(tempDir, "missing-dev-mode.json")
+            writeJson(devFile, missingDevFlag)
+            expectFailure("must declare boolean 'requiresDeveloperMode'") {
+                NavigationTaxonomyVerifier.verify(devFile)
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun wideRailAndMoreHubOverlapAndUnknownPivotScreenFailVerification() {
+        val tempDir = Files.createTempDirectory("nav-taxonomy-overlap-").toFile()
+        try {
+            val overlapping = cloneLive()
+            overlapping["wideRailIds"] = listOf("Chat", "Friends", "Map", "3D View", "Inventory", "More")
+            val overlapHash = SkinContractsVerifier.computeContentHash(overlapping)
+            overlapping["contentHash"] = overlapHash
+            overlapping["sourceContentHash"] = overlapHash
+            val overlapFile = File(tempDir, "overlap.json")
+            writeJson(overlapFile, overlapping)
+            expectFailure("moreHubDestinations entry 'Inventory' must not overlap with wideRailIds") {
+                NavigationTaxonomyVerifier.verify(overlapFile)
+            }
+
+            val unknownPivot = cloneLive()
+            unknownPivot["compactPivotSections"] = listOf(
+                mapOf("id" to "3d", "screen" to "3D View"),
+                mapOf("id" to "unknown", "screen" to "NonExistent"),
+            )
+            val pivotHash = SkinContractsVerifier.computeContentHash(unknownPivot)
+            unknownPivot["contentHash"] = pivotHash
+            unknownPivot["sourceContentHash"] = pivotHash
+            val pivotFile = File(tempDir, "unknown-pivot.json")
+            writeJson(pivotFile, unknownPivot)
+            expectFailure("not in wideRailIds or moreHubDestinations") {
+                NavigationTaxonomyVerifier.verify(pivotFile)
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun upstreamGitRepoVerificationPassesForMatchingCommitAndFailsForDriftedCommit() {
         val tempDir = Files.createTempDirectory("nav-taxonomy-upstream-").toFile()
         try {
@@ -187,7 +255,7 @@ class NavigationTaxonomyVerifierTest {
             stringCategories["sourceContentHash"] = stringHash
             val stringFile = File(tempDir, "string-categories.json")
             writeJson(stringFile, stringCategories)
-            expectFailure("moreCategories entry must be an object") {
+            expectFailure("moreCategories entry must be a JSON object") {
                 NavigationTaxonomyVerifier.verify(stringFile)
             }
 
@@ -270,7 +338,7 @@ class NavigationTaxonomyVerifierTest {
             invalid["sourceContentHash"] = hash
             val file = File(tempDir, "invalid-dev-mode.json")
             writeJson(file, invalid)
-            expectFailure("'requiresDeveloperMode' must be a boolean") {
+            expectFailure("must declare boolean 'requiresDeveloperMode'") {
                 NavigationTaxonomyVerifier.verify(file)
             }
         } finally {

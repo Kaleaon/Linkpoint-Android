@@ -273,7 +273,7 @@ internal fun InventoryBulkMoveDemosDialog(dialogs: InventoryBulkDialogsContext) 
                                     count,
                                     false,
                                     { result ->
-                                        val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                                        val succeeded = snapshotEntries.filter { it.id in result.succeededIds }
                                         if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
                                     },
                                 ) { onProgress ->
@@ -373,7 +373,7 @@ internal fun InventoryBulkDeleteToTrashDialog(dialogs: InventoryBulkDialogsConte
                                     count,
                                     true,
                                     { result ->
-                                        val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                                        val succeeded = snapshotEntries.filter { it.id in result.succeededIds }
                                         if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
                                     },
                                 ) { onProgress ->
@@ -604,6 +604,9 @@ internal fun InventoryUngroupFolderDialog(dialogs: InventoryBulkDialogsContext) 
                                             },
                                             trashFolder = { id -> host.session.trashInventoryFolderAsync(id) },
                                             onProgress = onProgress,
+                                            formatError = { err ->
+                                                err.toUserFacingError(ctx, logTag = "InventoryUngroupFolder")
+                                            },
                                         )
                                     ) {
                                         InventoryActionLogic.UngroupFolderOutcome.Empty -> {
@@ -766,7 +769,7 @@ internal fun InventoryBulkMovePickerDialog(dialogs: InventoryBulkDialogsContext)
                             count,
                             true,
                             { result ->
-                                val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
+                                val succeeded = snapshotEntries.filter { it.id in result.succeededIds }
                                 if (succeeded.isNotEmpty()) {
                                     InventoryUndoCommand.Move(
                                         entries = succeeded,

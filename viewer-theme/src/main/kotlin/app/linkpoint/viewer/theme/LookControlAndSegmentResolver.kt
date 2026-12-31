@@ -398,15 +398,20 @@ fun resolveControlAndSegmentTokens(
         colorScheme.onSurfaceVariant,
         textFloor,
     )
+    val rawControlBorder = if (chromeProfile == ChromeProfile.TERMINAL_CRT) {
+        colorScheme.primary
+    } else {
+        colorScheme.outline
+    }
     val controlBorder = if (isFrosted) {
         ColorContrast.ensureMinContrastAgainstAll(
-            colorScheme.outline,
+            rawControlBorder,
             frostedCardEnvelope,
             chromeFloor,
         )
     } else {
         ColorContrast.ensureMinContrast(
-            colorScheme.outline,
+            rawControlBorder,
             cardContrastSurface,
             chromeFloor,
         )

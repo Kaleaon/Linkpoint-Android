@@ -182,6 +182,8 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
@@ -279,6 +281,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Sync
@@ -317,7 +320,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Immutable canonical icon registry generated from linkpoint-design icon-registry.v1.json. */
 object LinkpointIcons {
-    const val ICON_COUNT: Int = 320
+    const val ICON_COUNT: Int = 323
 
     object Action {
         val Add: ImageVector
@@ -438,6 +441,8 @@ object LinkpointIcons {
             get() = Icons.Filled.SortByAlpha
         val Straighten: ImageVector
             get() = Icons.Filled.Straighten
+        val SwapHorizontal: ImageVector
+            get() = Icons.Filled.SwapHoriz
         val SwapVertical: ImageVector
             get() = Icons.Filled.SwapVert
         val TouchInteract: ImageVector
@@ -728,6 +733,10 @@ object LinkpointIcons {
             get() = Icons.AutoMirrored.Filled.KeyboardArrowRight
         val ChevronUp: ImageVector
             get() = Icons.Filled.KeyboardArrowUp
+        val DoubleChevronLeft: ImageVector
+            get() = Icons.Filled.KeyboardDoubleArrowLeft
+        val DoubleChevronRight: ImageVector
+            get() = Icons.Filled.KeyboardDoubleArrowRight
         val ExpandLess: ImageVector
             get() = Icons.Filled.ExpandLess
         val ExpandMore: ImageVector

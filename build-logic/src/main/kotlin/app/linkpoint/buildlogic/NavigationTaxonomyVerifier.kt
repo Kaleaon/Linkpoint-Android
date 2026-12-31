@@ -178,20 +178,20 @@ object NavigationTaxonomyVerifier {
             errors += "'moreCategories' must be a non-empty JSON array"
         } else {
             for (entry in moreCategories) {
-                val obj = entry as? Map<String, Any?>
-                if (obj == null) {
-                    errors += "moreCategories entry must be an object with 'id' and 'defaultExpanded' (found '$entry')"
+                val categoryMap = entry as? Map<*, *>
+                if (categoryMap == null) {
+                    errors += "moreCategories entry must be a JSON object with 'id' and 'defaultExpanded' (found '$entry')"
                     continue
                 }
-                val categoryId = obj["id"] as? String
-                val defaultExpanded = obj["defaultExpanded"]
-                if (categoryId.isNullOrBlank()) {
+                val category = categoryMap["id"] as? String
+                val defaultExpanded = categoryMap["defaultExpanded"]
+                if (category.isNullOrBlank()) {
                     errors += "moreCategories entry missing non-blank 'id'"
-                } else if (!seenCategories.add(categoryId)) {
-                    errors += "duplicate moreCategories entry '$categoryId'"
+                } else if (!seenCategories.add(category)) {
+                    errors += "duplicate moreCategories entry '$category'"
                 }
                 if (defaultExpanded !is Boolean) {
-                    errors += "moreCategories '$categoryId' must declare boolean 'defaultExpanded' (found '$defaultExpanded')"
+                    errors += "moreCategories '$category' must declare boolean 'defaultExpanded'"
                 }
             }
         }
@@ -206,10 +206,16 @@ object NavigationTaxonomyVerifier {
                 val label = entry["label"] as? String
                 val category = entry["category"] as? String
                 val platforms = entry["platforms"] as? List<*>
+                val requiresDeveloperMode = entry["requiresDeveloperMode"]
                 if (id.isNullOrBlank()) {
                     errors += "moreHubDestinations entry missing non-blank 'id'"
-                } else if (!seenDestinationIds.add(id)) {
-                    errors += "duplicate moreHubDestinations entry '$id'"
+                } else {
+                    if (!seenDestinationIds.add(id)) {
+                        errors += "duplicate moreHubDestinations entry '$id'"
+                    }
+                    if (id in seenWideRail) {
+                        errors += "moreHubDestinations entry '$id' must not overlap with wideRailIds"
+                    }
                 }
                 if (label.isNullOrBlank()) {
                     errors += "moreHubDestinations '$id' missing non-blank 'label'"
@@ -227,10 +233,8 @@ object NavigationTaxonomyVerifier {
                         }
                     }
                 }
-                if (entry.containsKey("requiresDeveloperMode") && entry["requiresDeveloperMode"] !is Boolean) {
-                    errors +=
-                        "moreHubDestinations '$id' 'requiresDeveloperMode' must be a boolean " +
-                        "(found '${entry["requiresDeveloperMode"]}')"
+                if (requiresDeveloperMode !is Boolean) {
+                    errors += "moreHubDestinations '$id' must declare boolean 'requiresDeveloperMode'"
                 }
             }
         }
@@ -239,7 +243,7 @@ object NavigationTaxonomyVerifier {
         if (compactPivotSections == null || compactPivotSections.isEmpty()) {
             errors += "'compactPivotSections' must be a non-empty JSON array"
         } else {
-            val allowedPivotScreens = seenWideRail + seenDestinationIds
+            val validPivotScreens = seenWideRail + seenDestinationIds
             val seenPivotIds = linkedSetOf<String>()
             val seenPivotScreens = linkedSetOf<String>()
             for (entry in compactPivotSections) {
@@ -256,10 +260,9 @@ object NavigationTaxonomyVerifier {
                     if (!seenPivotScreens.add(screen)) {
                         errors += "duplicate compactPivotSections screen '$screen'"
                     }
-                    if (allowedPivotScreens.isNotEmpty() && screen !in allowedPivotScreens) {
+                    if (validPivotScreens.isNotEmpty() && screen !in validPivotScreens) {
                         errors +=
-                            "compactPivotSections '$id' references screen '$screen' " +
-                            "not in wideRailIds or moreHubDestinations"
+                            "compactPivotSections '$id' references screen '$screen' not in wideRailIds or moreHubDestinations"
                     }
                 }
             }

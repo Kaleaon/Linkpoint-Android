@@ -401,20 +401,24 @@ internal fun <T> drainAndUploadGlesMediaFrames(
     textures.pruneMediaTextures(nowMs)
     var mediaTextureCreatedOrReplaced = false
     for (event in drainFrames()) {
-        val impl = mediaImplFor(event.objectId, event.faceIndex) ?: continue
-        val previousGlId = textures.peekResident(impl.mediaTextureId)?.glId
-        if (textures.updateMediaFrame(
-                id = impl.mediaTextureId,
-                frameData = event.frame,
-                backgroundColorArgb = impl.backgroundColorArgb,
-                clearFirst = impl.needsNewTexture,
-            )
-        ) {
-            markMediaTextureCreated(event.objectId, event.faceIndex)
-            val currentGlId = textures.peekResident(impl.mediaTextureId)?.glId
-            if (previousGlId != currentGlId) {
-                mediaTextureCreatedOrReplaced = true
+        try {
+            val impl = mediaImplFor(event.objectId, event.faceIndex) ?: continue
+            val previousGlId = textures.peekResident(impl.mediaTextureId)?.glId
+            if (textures.updateMediaFrame(
+                    id = impl.mediaTextureId,
+                    frameData = event.frame,
+                    backgroundColorArgb = impl.backgroundColorArgb,
+                    clearFirst = impl.needsNewTexture,
+                )
+            ) {
+                markMediaTextureCreated(event.objectId, event.faceIndex)
+                val currentGlId = textures.peekResident(impl.mediaTextureId)?.glId
+                if (previousGlId != currentGlId) {
+                    mediaTextureCreatedOrReplaced = true
+                }
             }
+        } finally {
+            event.frame.release()
         }
     }
     if (mediaTextureCreatedOrReplaced) {
