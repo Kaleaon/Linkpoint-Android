@@ -387,6 +387,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             )
         },
         isOnlineProvider = { networkMonitor.isOnline.value },
+        isOfflineAudioActiveProvider = { parcelAudio.state.value.isAnyStreamActive },
         onEvictHttpConnections = { evictAllHttpIdleConnections() },
         onVoiceHandover = {
             if (isPrimarySessionRecoveryEligible(session.state.value)) {
@@ -394,7 +395,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             }
         },
         onParcelAudioReconnect = {
-            if (isPrimarySessionRecoveryEligible(session.state.value)) {
+            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.state.value.isAnyStreamActive) {
                 withContext(Dispatchers.Main) {
                     parcelAudio.reconnectActiveStreams()
                 }
@@ -472,6 +473,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                 companionState = companionSessionManager.effectiveConnectionState(),
             )
         },
+        isOfflineAudioActiveProvider = { parcelAudio.state.value.isAnyStreamActive },
         onHandoverBreadcrumb = { gen, st ->
             if (st == ConnectionState.CONNECTED) {
                 bugReporter.recordBreadcrumb(
@@ -482,6 +484,11 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                 bugReporter.recordBreadcrumb(
                     "network",
                     "Network restored while reconnecting (gen=$gen); probing transport",
+                )
+            } else if (st == ConnectionState.DISCONNECTED || st == ConnectionState.LOGGING_OUT) {
+                bugReporter.recordBreadcrumb(
+                    "network",
+                    "Network handover while disconnected (gen=$gen); reconnecting active parcel audio",
                 )
             }
         },
@@ -499,7 +506,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             }
         },
         onParcelAudioReconnect = {
-            if (isPrimarySessionRecoveryEligible(session.state.value)) {
+            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.state.value.isAnyStreamActive) {
                 withContext(Dispatchers.Main) {
                     parcelAudio.reconnectActiveStreams()
                 }

@@ -461,6 +461,7 @@ class Prefs private constructor(
         const val KEY_PRESENCE_AUTO_RESPONSE_MUTED_MESSAGE_V1_PREFIX = "presence_auto_response_muted_message_v1_"
         const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
         const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
+        const val KEY_CACHED_GPU_MAX_TEXTURE_SIZE = "cached_gpu_max_texture_size"
         const val KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT = "vulkan_auto_fallback_fingerprint"
         const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
         const val KEY_RENDER_CRASH_RECOVERY_NOTICE = "render_crash_recovery_notice"
