@@ -2529,6 +2529,10 @@
     <string name="world_build_studio_flag_physical">Physical</string>
     <string name="world_build_studio_flag_shadows">Shadows</string>
     <string name="world_build_studio_flag_temporary">Temporary</string>
+    <string name="world_build_studio_flip_h">Flip H</string>
+    <string name="world_build_studio_flip_h_cd">Flip texture horizontally</string>
+    <string name="world_build_studio_flip_v">Flip V</string>
+    <string name="world_build_studio_flip_v_cd">Flip texture vertically</string>
     <string name="world_build_studio_fullbright">Fullbright</string>
     <string name="world_build_studio_glossiness">Glossiness</string>
     <string name="world_build_studio_glow">Glow</string>
