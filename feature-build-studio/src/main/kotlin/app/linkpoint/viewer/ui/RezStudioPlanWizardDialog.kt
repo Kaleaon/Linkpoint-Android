@@ -236,6 +236,7 @@ fun RezStudioPlanWizardDialog(
     val activeGroupId by rezSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by rezSession.groups.collectAsStateWithLifecycle()
     val capabilities by rezSession.capabilities.collectAsStateWithLifecycle()
+    val taskInventories by rezSession.taskInventories.collectAsStateWithLifecycle()
 
     val resolvedInitialProject = remember(initialProject, initialPlan) {
         initialProject ?: initialPlan?.toPrimforgeProject()
@@ -444,11 +445,13 @@ fun RezStudioPlanWizardDialog(
         activeGroupId,
         groups,
         capabilities,
+        taskInventories,
         sceneRevision,
         rlvaAllowsRez,
         rezSession.rlvaAllowsRez,
         rezSession.rlvaAllowsEdit,
         targetParcelBudget,
+        deleteRemovedPrims,
         manifestRefreshRevision,
     ) {
         effectiveProject?.let { project ->
@@ -459,6 +462,11 @@ fun RezStudioPlanWizardDialog(
                 targetParcelBudget = targetParcelBudget,
                 rlvaAllowsRez = rlvaAllowsRez && rezSession.rlvaAllowsRez,
                 rlvaAllowsEdit = rezSession.rlvaAllowsEdit,
+                deletionPolicy = if (deleteRemovedPrims) {
+                    StudioBuildDeletionPolicy.DELETE_REMOTE
+                } else {
+                    StudioBuildDeletionPolicy.UNTRACK_ONLY
+                },
             )
         }
     }
@@ -1154,7 +1162,10 @@ fun RezStudioPlanWizardDialog(
                     }
 
                     ThemedHorizontalDivider()
-                    RezStudioPlanPreflightSection(preflight = preflight)
+                    RezStudioPlanPreflightSection(
+                        preflight = preflight,
+                        isReconcilingExistingBuild = reconcilePreview != null,
+                    )
 
                     val updateInPlaceCount = reconcilePreview?.updateCount ?: 0
                     if (updateInPlaceCount > 0) {
@@ -1297,6 +1308,7 @@ private fun RezStudioPlanPickerSection(
 @Composable
 private fun RezStudioPlanPreflightSection(
     preflight: StudioPlanPreflightResult,
+    isReconcilingExistingBuild: Boolean = false,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_preflight", "Parcel Preflight"))
@@ -1355,6 +1367,19 @@ private fun RezStudioPlanPreflightSection(
                 color = if (preflight.hasAdvisoryLandImpactWarning) contentCs.error else contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_li"),
             )
+            if (isReconcilingExistingBuild) {
+                Text(
+                    text = viewerStringResource(
+                        "world_build_rez_studio_plan_advisory_li_delta_label",
+                        "Net advisory Land Impact delta: ~%1\$d LI",
+                        preflight.deltaAdvisoryLandImpact,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = if (preflight.exceedsConnectedRemainingCapacity) contentCs.error else contentCs.onSurfaceVariant,
+                    modifier = Modifier.testTag("rez_studio_plan_advisory_li_delta"),
+                )
+            }
             Text(
                 text = viewerStringResource(
                     "world_build_rez_studio_plan_advisory_weights_label",
@@ -1393,7 +1418,7 @@ private fun RezStudioPlanPreflightSection(
             message = viewerStringResource(
                 "world_build_rez_studio_plan_connected_li_warning",
                 "Advisory estimate (~%1\$d LI) exceeds remaining parcel capacity (%2\$d). Verify authoritative GetObjectCost after rezzing.",
-                preflight.advisoryLandImpact.landImpact,
+                preflight.deltaAdvisoryLandImpact,
                 preflight.remainingPrims!!,
             ),
             tone = StatusBadgeTone.WARNING,
