@@ -70,6 +70,27 @@ class ParcelAudioBarLogicTest {
         )
 
         assertEquals(
+            "radio.baycity.example",
+            ParcelAudioBarLogic.resolveStreamTitle(
+                ParcelAudioState(
+                    musicUrl = "https://radio.baycity.example/jazz.mp3",
+                ),
+                fallback,
+            ),
+        )
+
+        assertEquals(
+            "custom.baycity.example",
+            ParcelAudioBarLogic.resolveStreamTitle(
+                ParcelAudioState(
+                    musicUrl = "https://radio.baycity.example/jazz.mp3",
+                    customMusicUrl = "https://custom.baycity.example/stream.mp3",
+                ),
+                fallback,
+            ),
+        )
+
+        assertEquals(
             "not a valid uri",
             ParcelAudioBarLogic.resolveStreamTitle(
                 ParcelAudioState(activeMusicUrl = "not a valid uri"),
@@ -164,6 +185,20 @@ class ParcelAudioBarLogicTest {
 
         assertFalse(ParcelAudioBarLogic.isPrimaryActionEnabled(ParcelAudioState()))
 
+        val configuredParcelOnly = ParcelAudioState(
+            musicUrl = "https://radio.baycity.example/jazz.mp3",
+            music = StreamStatus.IDLE,
+        )
+        assertTrue(ParcelAudioBarLogic.isPrimaryActionEnabled(configuredParcelOnly))
+        assertEquals(ParcelAudioPrimaryAction.PLAY, ParcelAudioBarLogic.resolvePrimaryAction(configuredParcelOnly, active))
+
+        val configuredCustomOnly = ParcelAudioState(
+            customMusicUrl = "https://custom.baycity.example/stream.mp3",
+            music = StreamStatus.PAUSED,
+        )
+        assertTrue(ParcelAudioBarLogic.isPrimaryActionEnabled(configuredCustomOnly))
+        assertEquals(ParcelAudioPrimaryAction.PLAY, ParcelAudioBarLogic.resolvePrimaryAction(configuredCustomOnly, active))
+
         val playing = ParcelAudioState(activeMusicUrl = "https://stream.test/live", music = StreamStatus.PLAYING)
         assertTrue(ParcelAudioBarLogic.isPrimaryActionEnabled(playing))
         assertEquals(ParcelAudioPrimaryAction.PAUSE, ParcelAudioBarLogic.resolvePrimaryAction(playing, active))
@@ -208,7 +243,7 @@ class ParcelAudioBarLogicTest {
     }
 
     @Test
-    fun shouldShowParcelAudioBarHidesWhenIdleOrConfiguredStoppedAndShowsWhenActiveOrError() {
+    fun shouldShowParcelAudioBarHidesWhenUnconfiguredAndShowsWhenConfiguredActiveOrError() {
         assertFalse(ParcelAudioBarLogic.hasConfiguredStream(ParcelAudioState()))
         assertFalse(ParcelAudioBarLogic.hasActiveOrErrorStream(ParcelAudioState()))
         assertFalse(
@@ -218,13 +253,23 @@ class ParcelAudioBarLogicTest {
                 audioState = ParcelAudioState(),
             ),
         )
-        // Configured URL without active playback stays hidden in the bar (reachable via unified Sound sheet).
+        // Configured parcel or custom stream URL mounts the bar in IDLE and PAUSED states for one-tap playback.
         assertTrue(
             ParcelAudioBarLogic.hasConfiguredStream(
                 ParcelAudioState(musicUrl = "https://stream.test/parcel"),
             ),
         )
-        assertFalse(
+        assertTrue(
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = ParcelAudioState(
+                    musicUrl = "https://stream.test/parcel",
+                    music = StreamStatus.IDLE,
+                ),
+            ),
+        )
+        assertTrue(
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
@@ -235,7 +280,7 @@ class ParcelAudioBarLogicTest {
                 ),
             ),
         )
-        assertFalse(
+        assertTrue(
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
@@ -246,7 +291,17 @@ class ParcelAudioBarLogicTest {
                 ),
             ),
         )
-        // Active playback, buffering, error, or metered pause mounts the bar.
+        assertFalse(
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = true,
+                availableHeightDp = 640.dp,
+                audioState = ParcelAudioState(
+                    musicUrl = "https://stream.test/parcel",
+                    music = StreamStatus.IDLE,
+                ),
+            ),
+        )
+        // Active playback, buffering, error (music or media), or metered pause mounts the bar.
         assertTrue(
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
@@ -266,6 +321,13 @@ class ParcelAudioBarLogicTest {
                 imeVisible = false,
                 availableHeightDp = 900.dp,
                 audioState = ParcelAudioState(music = StreamStatus.ERROR),
+            ),
+        )
+        assertTrue(
+            ParcelAudioBarLogic.shouldShowParcelAudioBar(
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = ParcelAudioState(mediaStatus = StreamStatus.ERROR),
             ),
         )
         assertTrue(

@@ -144,23 +144,25 @@ object ParcelAudioBarLogic {
     /** Minimum viewport height at which the persistent bar stays visible while the soft keyboard is open. */
     val IME_VISIBLE_MIN_HEIGHT: Dp = 720.dp
 
+    private fun resolveConfiguredMusicUrl(audioState: ParcelAudioState): String? = audioState.activeMusicUrl?.trim()?.takeIf { it.isNotEmpty() }
+        ?: audioState.customMusicUrl.trim().takeIf { it.isNotEmpty() }
+        ?: audioState.musicUrl?.trim()?.takeIf { it.isNotEmpty() }
+
     /**
      * True when a parcel/custom music stream is configured, active, held, or in an error state
      * worth surfacing. Declutter slice 1 (#2444): with no stream configured the bar is a permanent
      * "No parcel music stream configured" row duplicating the shell sound controls, so it stays
      * hidden until there is something to control or recover.
      */
-    fun hasConfiguredStream(audioState: ParcelAudioState): Boolean = !audioState.activeMusicUrl.isNullOrBlank() ||
-        !audioState.musicUrl.isNullOrBlank() ||
-        audioState.customMusicUrl.isNotBlank() ||
+    fun hasConfiguredStream(audioState: ParcelAudioState): Boolean = resolveConfiguredMusicUrl(audioState) != null ||
         audioState.music == StreamStatus.ERROR ||
+        audioState.mediaStatus == StreamStatus.ERROR ||
         audioState.meteredPaused ||
         audioState.isAnyStreamActive
 
     /**
      * True when parcel music or audio media is actively playing, preparing/buffering, in an error
-     * state, or held by the metered data saver gate. Configured-but-stopped streams stay in the
-     * unified Sound sheet instead of mounting a persistent bar below the header.
+     * state, or held by the metered data saver gate.
      */
     fun hasActiveOrErrorStream(audioState: ParcelAudioState): Boolean = audioState.isAnyStreamActive ||
         audioState.music == StreamStatus.ERROR ||
@@ -168,21 +170,22 @@ object ParcelAudioBarLogic {
         audioState.meteredPaused
 
     /**
-     * Shows the persistent parcel audio bar only when a stream is actively playing, loading,
-     * errored, or metered-paused (see [hasActiveOrErrorStream]), and hides it when the soft
+     * Shows the persistent parcel audio bar whenever a parcel/custom music stream is configured,
+     * active, errored, or metered-paused (see [hasConfiguredStream]), and hides it when the soft
      * keyboard is visible on constrained viewport heights so chat composers remain visible.
      */
     fun shouldShowParcelAudioBar(
         imeVisible: Boolean,
         availableHeightDp: Dp,
         audioState: ParcelAudioState,
-    ): Boolean = hasActiveOrErrorStream(audioState) &&
+    ): Boolean = hasConfiguredStream(audioState) &&
         (!imeVisible || availableHeightDp >= IME_VISIBLE_MIN_HEIGHT)
 
     /**
      * Derives the displayed stream title from [ParcelAudioState.nowPlayingBanner],
-     * `musicMeta.station`, or the host name of `activeMusicUrl`, falling back to [fallbackLabel]
-     * when no stream URL is configured.
+     * `musicMeta.station`, or the host name of the configured stream URL (`activeMusicUrl`,
+     * `customMusicUrl`, or `musicUrl`), falling back to [fallbackLabel] when no stream URL is
+     * configured.
      */
     fun resolveStreamTitle(
         audioState: ParcelAudioState,
@@ -190,10 +193,10 @@ object ParcelAudioBarLogic {
     ): String {
         audioState.nowPlayingBanner?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         audioState.musicMeta.station?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        val activeUrl = audioState.activeMusicUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val configuredUrl = resolveConfiguredMusicUrl(audioState)
             ?: return fallbackLabel
-        val host = runCatching { URI(activeUrl).host?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
-        return host ?: activeUrl
+        val host = runCatching { URI(configuredUrl).host?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+        return host ?: configuredUrl
     }
 
     /** Resolves the semantic status badge for the current parcel music state. */
@@ -203,7 +206,7 @@ object ParcelAudioBarLogic {
     ): ParcelAudioBadge {
         if (audioState.music == StreamStatus.ERROR) return ParcelAudioBadge.ERROR
         if (audioState.meteredPaused) return ParcelAudioBadge.PAUSED
-        val hasUrl = !audioState.activeMusicUrl.isNullOrBlank()
+        val hasUrl = resolveConfiguredMusicUrl(audioState) != null
         if (!audioSettings.effectiveMusicOn) {
             return if (hasUrl) ParcelAudioBadge.PAUSED else ParcelAudioBadge.STOPPED
         }
@@ -247,7 +250,7 @@ object ParcelAudioBarLogic {
     /** True when the primary transport button has an actionable stream or recovery state. */
     fun isPrimaryActionEnabled(audioState: ParcelAudioState): Boolean = audioState.meteredPaused ||
         audioState.music == StreamStatus.ERROR ||
-        !audioState.activeMusicUrl.isNullOrBlank()
+        resolveConfiguredMusicUrl(audioState) != null
 
     /** Formats a 0..1 volume float as a 0..100 integer percentage. */
     fun volumePercent(musicVolume: Float): Int = (musicVolume.coerceIn(0f, 1f) * 100f).roundToInt()

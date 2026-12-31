@@ -182,6 +182,22 @@ class ParcelAudioBarComposeRobolectricTest {
             .performClick()
         assertEquals(3, primaryClicks)
 
+        // IDLE with configured parcel musicUrl (activeMusicUrl null) -> host title + STOPPED badge + enabled Play button
+        composeRule.runOnUiThread {
+            state = ParcelAudioState(
+                musicUrl = "https://radio.baycity.example/jazz.mp3",
+                music = StreamStatus.IDLE,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_badge").assertTextContains("STOPPED")
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_title")
+            .assertTextEquals("radio.baycity.example")
+        val _ = primaryBtn
+            .assertContentDescriptionContains("Play parcel music")
+            .performClick()
+        assertEquals(4, primaryClicks)
+
         // IDLE with no URL -> STOPPED badge + fallback label + disabled primary button
         composeRule.runOnUiThread {
             state = ParcelAudioState()
