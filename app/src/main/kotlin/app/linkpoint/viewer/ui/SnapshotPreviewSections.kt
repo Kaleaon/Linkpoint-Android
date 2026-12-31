@@ -1119,7 +1119,7 @@ internal fun SnapshotPreviewImageCard(
                 )
                 .clip(LocalLinkpointLook.current.cardShape)
                 .background(cs.surfaceContainerLowest)
-                .themedBorder(color = cs.outlineVariant, shape = LocalLinkpointLook.current.cardShape),
+                .themedBorder(shape = LocalLinkpointLook.current.cardShape),
             contentAlignment = Alignment.Center,
         ) {
             if (showTransparencyCheckerboard) {
@@ -1248,7 +1248,7 @@ private fun SnapshotPreviewMotionBadge(
         modifier = modifier
             .clip(shape)
             .background(cs.opaqueContainerColors(ContainerTone.PRIMARY).container)
-            .themedBorder(color = cs.outlineVariant, shape = shape)
+            .themedBorder(shape = shape)
             .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointLook.current.densityTokens.microSpacing)
             .testTag("snapshot_preview_motion_badge"),
         contentAlignment = Alignment.Center,

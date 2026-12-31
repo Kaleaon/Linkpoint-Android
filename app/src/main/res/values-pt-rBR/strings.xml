@@ -962,6 +962,7 @@
     <string name="offline_grid_oar_preview_title">Prévia do arquivo OAR</string>
     <string name="offline_grid_oar_working">Processando arquivo OAR…</string>
     <string name="offline_grid_password">Senha</string>
+    <string name="offline_grid_pfs_working">Processando projeto PFS…</string>
     <string name="offline_grid_recovery_attempt_badge">Tentativa %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Tentando reconexão (%1$d de %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">CANCELAR</string>
@@ -1360,6 +1361,7 @@
     <string name="snapshot_preview_close_cd">Fechar pré-visualização da foto</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmar envio (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Confirmar envio (gratuito)</string>
+    <string name="snapshot_preview_copy_style_card_action">Copiar ficha de estilo</string>
     <string name="snapshot_preview_cutout_label">Recorte transparente</string>
     <string name="snapshot_preview_cutout_summary">Remove o fundo verde chroma e reduz o halo verde nas bordas</string>
     <string name="snapshot_preview_cutout_tolerance_label">Sensibilidade do chroma</string>
@@ -1382,6 +1384,7 @@
     <string name="snapshot_preview_fee_paid">Pago: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Taxa: cotação no upload</string>
     <string name="snapshot_preview_fee_quoted">L$%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">Adicionar tags de criadores</string>
     <string name="snapshot_preview_flickr_api_key_label">Chave de API do Flickr</string>
     <string name="snapshot_preview_flickr_api_keys_action">Chaves de API</string>
     <string name="snapshot_preview_flickr_api_secret_label">Segredo de API do Flickr</string>
@@ -1394,12 +1397,17 @@
     <string name="snapshot_preview_flickr_connected_banner">Conta do Flickr %1$s conectada.</string>
     <string name="snapshot_preview_flickr_connecting">Conectando ao Flickr…</string>
     <string name="snapshot_preview_flickr_copy_link_action">Copiar link da foto</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">Tags de criadores adicionadas às tags do Flickr.</string>
     <string name="snapshot_preview_flickr_credentials_missing">Digite uma chave e um segredo de API do Flickr para conectar.</string>
     <string name="snapshot_preview_flickr_description_placeholder">Adicione uma legenda ou história…</string>
     <string name="snapshot_preview_flickr_disconnect_action">Desconectar</string>
     <string name="snapshot_preview_flickr_disconnected_banner">Conta do Flickr desconectada.</string>
     <string name="snapshot_preview_flickr_failed">Não foi possível publicar no Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">Incluir tags de criadores</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">Adicionar nomes dos criadores creditados às tags da foto no Flickr ao enviar</string>
     <string name="snapshot_preview_flickr_include_location_summary">Adiciona o SLURL maps.secondlife.com e marcadores da região</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">Anexar créditos de traje selecionados à descrição do Flickr e metadados XMP</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">Inserir ficha de estilo</string>
     <string name="snapshot_preview_flickr_link_clip_label">Link da foto no Flickr</string>
     <string name="snapshot_preview_flickr_link_copied">Link da foto no Flickr copiado.</string>
     <string name="snapshot_preview_flickr_post_action">Publicar no Flickr</string>
@@ -1409,6 +1417,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">Moderado</string>
     <string name="snapshot_preview_flickr_safety_restricted">Restrito</string>
     <string name="snapshot_preview_flickr_safety_safe">Seguro</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">Ficha de estilo adicionada à descrição do Flickr.</string>
     <string name="snapshot_preview_flickr_tags_label">Marcadores</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, fotografiavirtual, pordosol</string>
     <string name="snapshot_preview_flickr_title_label">Título</string>
@@ -1426,6 +1435,8 @@
     <string name="snapshot_preview_image_cd">Visualização de 3D congelada.</string>
     <string name="snapshot_preview_include_location_label">Incluir localização e SLURL</string>
     <string name="snapshot_preview_include_location_summary">Incorporar região, terreno e SLURL nos metadados e legenda da foto</string>
+    <string name="snapshot_preview_include_outfit_credits_label">Incluir créditos do traje</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">Adicionar roupas e anexos não HUD a compartilhamentos, metadados XMP e diário</string>
     <string name="snapshot_preview_include_photographer_label">Incluir nome do fotógrafo</string>
     <string name="snapshot_preview_include_photographer_summary">Adicionar o nome do seu avatar aos metadados e ao selo de cartão-postal</string>
     <string name="snapshot_preview_loop_badge">Ciclo</string>
@@ -1435,6 +1446,12 @@
     <string name="snapshot_preview_motion_photo_label">Foto em movimento</string>
     <string name="snapshot_preview_motion_photo_summary">Anexar clipe de replay recente para Google Fotos e Galeria</string>
     <string name="snapshot_preview_name_label">Nome do Instantâneo</string>
+    <string name="snapshot_preview_outfit_credits_empty">Nenhuma roupa ou anexo detectado para esta captura.</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">Ocultar HUDs (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">%1$d de %2$d itens selecionados</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">Mostrar HUDs (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">Criador desconhecido</string>
     <string name="snapshot_preview_postcard_failed">Não foi possível enviar o cartão-postal: %1$s</string>
     <string name="snapshot_preview_postcard_label">Selo de cartão-postal</string>
     <string name="snapshot_preview_postcard_message_label">Mensagem</string>
@@ -1477,6 +1494,8 @@
     <string name="snapshot_preview_sticker_webp_format">Figurinha WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Figurinha WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">Exporta um sticker WebP transparente de 512×512 para apps de chat</string>
+    <string name="snapshot_preview_style_card_clip_label">Ficha de estilo do traje</string>
+    <string name="snapshot_preview_style_card_copied">Ficha de estilo copiada para a área de transferência.</string>
     <string name="snapshot_preview_title">Visualização do Instantâneo</string>
     <string name="snapshot_preview_unavailable_disconnected">Assine em uma região para enviar fotos.</string>
     <string name="snapshot_preview_unavailable_region">O carregamento de recursos não está disponível nesta região.</string>

@@ -481,61 +481,61 @@ fun InviteResidentToGroupDialog(
 
                 if (selectedGroup != null) {
                     ThemedHorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(FeatureSocialR.string.group_invite_role_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                        Box {
-                            ThemedButton(
-                                onClick = { roleMenuExpanded = true },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("profile_group_invite_role_btn"),
-                            ) {
-                                Text(selectedRoleLabel)
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = LinkpointIcons.Nav.ArrowDropDown,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            ThemedDropdownMenu(
-                                expanded = roleMenuExpanded,
-                                onDismissRequest = { roleMenuExpanded = false },
-                            ) {
-                                ThemedDropdownMenuItem(
-                                    text = { Text(everyoneLabel) },
-                                    onClick = {
-                                        selectedRoleId = Messages.NULL_UUID
-                                        roleMenuExpanded = false
-                                    },
+                    AdaptiveCompactEntityHeader(
+                        title = {
+                            Text(
+                                text = stringResource(FeatureSocialR.string.group_invite_role_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = contentCs.onSurfaceVariant,
+                            )
+                        },
+                        trailing = {
+                            Box {
+                                ThemedButton(
+                                    onClick = { roleMenuExpanded = true },
+                                    variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("profile_group_invite_role_everyone"),
-                                )
-                                roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+                                        .testTag("profile_group_invite_role_btn"),
+                                ) {
+                                    Text(selectedRoleLabel)
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.ArrowDropDown,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                ThemedDropdownMenu(
+                                    expanded = roleMenuExpanded,
+                                    onDismissRequest = { roleMenuExpanded = false },
+                                ) {
                                     ThemedDropdownMenuItem(
-                                        text = { Text(role.name.ifBlank { role.title.ifBlank { "—" } }) },
+                                        text = { Text(everyoneLabel) },
                                         onClick = {
-                                            selectedRoleId = role.roleId
+                                            selectedRoleId = Messages.NULL_UUID
                                             roleMenuExpanded = false
                                         },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .testTagForRoleId("profile_group_invite_role", role.roleId),
+                                            .testTag("profile_group_invite_role_everyone"),
                                     )
+                                    roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+                                        ThemedDropdownMenuItem(
+                                            text = { Text(role.name.ifBlank { role.title.ifBlank { "—" } }) },
+                                            onClick = {
+                                                selectedRoleId = role.roleId
+                                                roleMenuExpanded = false
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTagForRoleId("profile_group_invite_role", role.roleId),
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }

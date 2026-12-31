@@ -37,16 +37,16 @@ data class ExternalAoSource(
 )
 
 /**
- * Aggregated result of scanning an avatar's active `AvatarAnimationSourceEntry` records for
- * external AOs.
+ * Aggregated result of scanning an avatar's active animations and independent `animationSources`
+ * list for external AOs.
  *
- * [pendingBodyAttachmentAnimationIds] lists animation UUIDs played by worn non-HUD body
- * attachments that were not yet decoded in cache during the non-blocking `peekAnimation` check,
- * so the caller can trigger asynchronous decode and re-evaluate upon completion.
+ * [pendingAnimationIds] lists active non-built-in, non-locally-started animation UUIDs that were
+ * not yet decoded in cache during the non-blocking `peekAnimation` check, so the caller can
+ * trigger asynchronous decode and re-evaluate upon completion.
  */
 data class ExternalAoDetectionResult(
     val sources: List<ExternalAoSource> = emptyList(),
-    val pendingBodyAttachmentAnimationIds: Set<UUID> = emptySet(),
+    val pendingAnimationIds: Set<UUID> = emptySet(),
 ) {
     /** Highest-priority detected external AO source (`HUD` > `BODY_ATTACHMENT` > `SERVER_OVERRIDE`). */
     val primarySource: ExternalAoSource?
@@ -65,9 +65,37 @@ internal fun SceneStore.detectExternalAoSources(
     locallyStartedAnimations: Set<UUID> = emptySet(),
 ): ExternalAoDetectionResult {
     if (avatarFullId == null) return ExternalAoDetectionResult.EMPTY
-    val entries = avatarAppearance(avatarFullId)?.animationEntries
-    if (entries.isNullOrEmpty()) return ExternalAoDetectionResult.EMPTY
+    val appearance = avatarAppearance(avatarFullId) ?: return ExternalAoDetectionResult.EMPTY
+    val activeAnimations = appearance.animations
+    if (activeAnimations.isEmpty()) return ExternalAoDetectionResult.EMPTY
 
+    val postureAnimIds = LinkedHashSet<UUID>()
+    val pendingAnims = LinkedHashSet<UUID>()
+    val inspectedAnims = HashSet<UUID>(activeAnimations.size)
+
+    for (animId in activeAnimations) {
+        if (animId == Messages.NULL_UUID) continue
+        if (!inspectedAnims.add(animId)) continue
+        if (AvatarAnimations.isBuiltIn(animId) || animId in locallyStartedAnimations) continue
+
+        val decoded = peekAnimation(animId)
+        if (decoded == null) {
+            val _ = pendingAnims.add(animId)
+        } else if (animatesCorePostureJoints(decoded)) {
+            val _ = postureAnimIds.add(animId)
+        }
+    }
+
+    if (postureAnimIds.isEmpty()) {
+        return if (pendingAnims.isEmpty()) {
+            ExternalAoDetectionResult.EMPTY
+        } else {
+            ExternalAoDetectionResult(pendingAnimationIds = pendingAnims)
+        }
+    }
+
+    val primaryPostureAnimId = postureAnimIds.first()
+    val animationSources = appearance.animationSources
     val avatarObj = findByFullId(avatarFullId)
     val hudRootsByFullId = HashMap<UUID, SimObject>()
     val bodyRootsByFullId = HashMap<UUID, SimObject>()
@@ -83,31 +111,19 @@ internal fun SceneStore.detectExternalAoSources(
     val matchedHudRoots = LinkedHashMap<Long, ExternalAoSource>()
     val matchedBodyRoots = LinkedHashMap<Long, ExternalAoSource>()
     val matchedServerOverrides = LinkedHashMap<UUID, ExternalAoSource>()
-    val pendingBodyAnims = LinkedHashSet<UUID>()
+    var hasNonSelfExternalSource = false
+    var hasSelfSource = false
 
-    for (entry in entries) {
-        val animId = entry.animationId
-        if (animId == Messages.NULL_UUID) continue
-        val sourceId = entry.sourceObjectId
-
-        if (sourceId == null || sourceId == avatarFullId) {
-            if (!AvatarAnimations.isBuiltIn(animId) && animId !in locallyStartedAnimations) {
-                matchedServerOverrides.putIfAbsent(
-                    animId,
-                    ExternalAoSource(
-                        kind = ExternalAoConflictKind.SERVER_OVERRIDE,
-                        animationId = animId,
-                        sourceObjectId = sourceId,
-                        simObject = null,
-                    ),
-                )
-            }
+    for (sourceId in animationSources) {
+        if (sourceId == Messages.NULL_UUID) continue
+        if (sourceId == avatarFullId) {
+            hasSelfSource = true
             continue
         }
-
+        hasNonSelfExternalSource = true
         if (avatarObj == null) continue
 
-        // 1. Worn HUD attachment root or linked child prim (classified unconditionally, matching activeHudAnimationSources).
+        // 1. Worn HUD attachment root or linked child prim.
         val hudRoot = hudRootsByFullId[sourceId]
             ?: findByFullId(sourceId)?.let { obj ->
                 attachmentRoot(obj)?.takeIf { root ->
@@ -119,7 +135,7 @@ internal fun SceneStore.detectExternalAoSources(
                 hudRoot.localId,
                 ExternalAoSource(
                     kind = ExternalAoConflictKind.HUD,
-                    animationId = animId,
+                    animationId = primaryPostureAnimId,
                     sourceObjectId = sourceId,
                     simObject = hudRoot,
                 ),
@@ -127,7 +143,7 @@ internal fun SceneStore.detectExternalAoSources(
             continue
         }
 
-        // 2. Worn non-HUD body attachment root or linked child prim (requires decoded core posture joint tracks).
+        // 2. Worn non-HUD body attachment root or linked child prim.
         val bodyRoot = bodyRootsByFullId[sourceId]
             ?: findByFullId(sourceId)?.let { obj ->
                 attachmentRoot(obj)?.takeIf { root ->
@@ -135,24 +151,35 @@ internal fun SceneStore.detectExternalAoSources(
                 }
             }
         if (bodyRoot != null) {
-            val decoded = peekAnimation(animId)
-            if (decoded == null) {
-                val _ = pendingBodyAnims.add(animId)
-            } else if (animatesCorePostureJoints(decoded)) {
-                matchedBodyRoots.putIfAbsent(
-                    bodyRoot.localId,
-                    ExternalAoSource(
-                        kind = ExternalAoConflictKind.BODY_ATTACHMENT,
-                        animationId = animId,
-                        sourceObjectId = sourceId,
-                        simObject = bodyRoot,
-                    ),
-                )
-            }
+            matchedBodyRoots.putIfAbsent(
+                bodyRoot.localId,
+                ExternalAoSource(
+                    kind = ExternalAoConflictKind.BODY_ATTACHMENT,
+                    animationId = primaryPostureAnimId,
+                    sourceObjectId = sourceId,
+                    simObject = bodyRoot,
+                ),
+            )
         }
     }
 
-    if (matchedHudRoots.isEmpty() && matchedBodyRoots.isEmpty() && matchedServerOverrides.isEmpty() && pendingBodyAnims.isEmpty()) {
+    // 3. Self-only or empty animationSources (excluding in-world furniture / poseballs / other avatars).
+    if (matchedHudRoots.isEmpty() && matchedBodyRoots.isEmpty() && !hasNonSelfExternalSource) {
+        val serverSourceId = if (hasSelfSource) avatarFullId else null
+        for (animId in postureAnimIds) {
+            matchedServerOverrides.putIfAbsent(
+                animId,
+                ExternalAoSource(
+                    kind = ExternalAoConflictKind.SERVER_OVERRIDE,
+                    animationId = animId,
+                    sourceObjectId = serverSourceId,
+                    simObject = null,
+                ),
+            )
+        }
+    }
+
+    if (matchedHudRoots.isEmpty() && matchedBodyRoots.isEmpty() && matchedServerOverrides.isEmpty() && pendingAnims.isEmpty()) {
         return ExternalAoDetectionResult.EMPTY
     }
 
@@ -164,6 +191,6 @@ internal fun SceneStore.detectExternalAoSources(
     combined.addAll(matchedServerOverrides.values)
     return ExternalAoDetectionResult(
         sources = combined,
-        pendingBodyAttachmentAnimationIds = pendingBodyAnims,
+        pendingAnimationIds = pendingAnims,
     )
 }

@@ -51,6 +51,7 @@ class LightSyncGateTest {
         aspect: Float = 1.5f,
         stereoPreviewActive: Boolean = false,
         cubemapCaptureActive: Boolean = false,
+        renderAttachedLights: Boolean = true,
     ): Boolean = gate.shouldSync(
         sceneVersion = sceneVersion,
         camX = camX,
@@ -76,6 +77,7 @@ class LightSyncGateTest {
         aspect = aspect,
         stereoPreviewActive = stereoPreviewActive,
         cubemapCaptureActive = cubemapCaptureActive,
+        renderAttachedLights = renderAttachedLights,
     )
 
     private fun recordDefault(
@@ -103,6 +105,7 @@ class LightSyncGateTest {
         aspect: Float = 1.5f,
         stereoPreviewActive: Boolean = false,
         cubemapCaptureActive: Boolean = false,
+        renderAttachedLights: Boolean = true,
     ) {
         gate.recordSynced(
             sceneVersion = sceneVersion,
@@ -128,6 +131,7 @@ class LightSyncGateTest {
             aspect = aspect,
             stereoPreviewActive = stereoPreviewActive,
             cubemapCaptureActive = cubemapCaptureActive,
+            renderAttachedLights = renderAttachedLights,
         )
     }
 
@@ -171,6 +175,7 @@ class LightSyncGateTest {
         assertTrue("aspect ratio change must sync", shouldSyncDefault(gate, aspect = 1.777f))
         assertTrue("stereoPreviewActive change must sync", shouldSyncDefault(gate, stereoPreviewActive = true))
         assertTrue("cubemapCaptureActive change must sync", shouldSyncDefault(gate, cubemapCaptureActive = true))
+        assertTrue("renderAttachedLights change must sync", shouldSyncDefault(gate, renderAttachedLights = false))
         assertTrue("active fades must sync", shouldSyncDefault(gate, hasActiveFades = true))
 
         // Unchanged inputs still skip.

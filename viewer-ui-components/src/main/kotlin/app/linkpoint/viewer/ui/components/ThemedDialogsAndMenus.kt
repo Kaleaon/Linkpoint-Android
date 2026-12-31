@@ -64,6 +64,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -663,7 +664,10 @@ fun ThemedPopup(
                 ),
             ) {
                 ProvideModalTransitionAudioScope(transitionAudio) {
-                    CompositionLocalProvider(LocalFrostedBackdropHost provides false) {
+                    CompositionLocalProvider(
+                        LocalFrostedBackdropHost provides false,
+                        LocalFrostedCompositeEnvelope provides emptyList(),
+                    ) {
                         popupScope.content()
                     }
                 }
@@ -847,7 +851,7 @@ fun ThemedDropdownMenuItem(
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val stateTokens = rememberThemedControlStateTokens()
     val resolvedColors = colors ?: resolveThemedDropdownMenuItemColors(look, cs, selected, stateTokens)
     val resolvedContentPadding = contentPadding ?: look.densityTokens.menuItemContentPadding
     val performUiAudio = rememberUiAudioPerformer()

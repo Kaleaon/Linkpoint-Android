@@ -95,6 +95,7 @@ import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFramingMode
 import app.linkpoint.viewer.world.SnapshotMetadata
+import app.linkpoint.viewer.world.SnapshotOutfitCreditsFormatter
 import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -223,6 +224,8 @@ internal fun SnapshotPreviewFlickrSection(
     inlineStatusIsError: Boolean,
     onInlineStatus: (String?, Boolean) -> Unit,
     onStatusMessage: (String) -> Unit,
+    includeOutfitCredits: Boolean = snapshotMetadata.includeOutfitCredits,
+    onIncludeOutfitCreditsChange: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -250,6 +253,14 @@ internal fun SnapshotPreviewFlickrSection(
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var tags by remember { mutableStateOf("") }
+    var includeCreatorTags by remember { mutableStateOf(false) }
+
+    val availableStyleCard = remember(snapshotMetadata.outfitCredits) {
+        SnapshotOutfitCreditsFormatter.formatStyleCard(snapshotMetadata.outfitCredits)
+    }
+    val availableCreatorTags = remember(snapshotMetadata.outfitCredits) {
+        SnapshotOutfitCreditsFormatter.formatCreatorTags(snapshotMetadata.outfitCredits)
+    }
 
     var pendingRequestToken by remember(host.prefs) {
         mutableStateOf<FlickrRequestToken?>(FlickrAccountStore.loadPendingRequestToken(host.prefs))
@@ -779,6 +790,78 @@ internal fun SnapshotPreviewFlickrSection(
             enabled = controlsEnabled,
         )
 
+        // 6b. Outfit Credits & Creator Tags
+        ThemedSwitchRow(
+            title = stringResource(R.string.snapshot_preview_include_outfit_credits_label),
+            checked = includeOutfitCredits,
+            onCheckedChange = onIncludeOutfitCreditsChange,
+            modifier = Modifier.testTag("snapshot_preview_flickr_include_outfit_credits"),
+            summary = stringResource(R.string.snapshot_preview_flickr_include_outfit_credits_summary),
+            enabled = controlsEnabled,
+        )
+
+        if (availableStyleCard != null) {
+            val creditActions = buildList {
+                add(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.snapshot_preview_flickr_insert_style_card_action),
+                        onClick = {
+                            description = SnapshotOutfitCreditsFormatter.appendStyleCardToDescription(
+                                existingDescription = description,
+                                styleCard = availableStyleCard,
+                                maxLength = FlickrSnapshotClient.MAX_DESCRIPTION_LENGTH,
+                            )
+                            val msg = ctx.getString(R.string.snapshot_preview_flickr_style_card_inserted)
+                            performHaptic(HapticEffect.CONFIRM)
+                            onInlineStatus(msg, false)
+                            onStatusMessage(msg)
+                        },
+                        enabled = controlsEnabled,
+                        variant = ThemedButtonVariant.TONAL,
+                        testTag = "snapshot_preview_flickr_insert_style_card",
+                    ),
+                )
+                if (availableCreatorTags.isNotEmpty()) {
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.snapshot_preview_flickr_add_creator_tags_action),
+                            onClick = {
+                                tags = SnapshotOutfitCreditsFormatter.appendTags(
+                                    existingTags = tags,
+                                    newTags = availableCreatorTags,
+                                    maxLength = FlickrSnapshotClient.MAX_TAGS_LENGTH,
+                                )
+                                val msg = ctx.getString(R.string.snapshot_preview_flickr_creator_tags_added)
+                                performHaptic(HapticEffect.CONFIRM)
+                                onInlineStatus(msg, false)
+                                onStatusMessage(msg)
+                            },
+                            enabled = controlsEnabled,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            testTag = "snapshot_preview_flickr_add_creator_tags",
+                        ),
+                    )
+                }
+            }
+            AdaptiveCardActionBar(
+                actions = creditActions,
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = spacing,
+                verticalSpacing = spacing,
+            )
+        }
+
+        if (includeOutfitCredits && availableCreatorTags.isNotEmpty()) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.snapshot_preview_flickr_include_creator_tags_label),
+                checked = includeCreatorTags,
+                onCheckedChange = { includeCreatorTags = it },
+                modifier = Modifier.testTag("snapshot_preview_flickr_include_creator_tags"),
+                summary = stringResource(R.string.snapshot_preview_flickr_include_creator_tags_summary),
+                enabled = controlsEnabled,
+            )
+        }
+
         // 7. Divider + Destination / Fee Row
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         Row(
@@ -862,12 +945,33 @@ internal fun SnapshotPreviewFlickrSection(
                 onPostingChange(true)
                 uploadedPhotoUrl = null
                 onInlineStatus(null, false)
-                val effectiveMeta = snapshotMetadata.copy(includeLocation = includeLocation)
+                val effectiveMeta = snapshotMetadata.copy(
+                    includeLocation = includeLocation,
+                    includeOutfitCredits = includeOutfitCredits,
+                )
                 val locationPayload = if (includeLocation) buildFlickrLocationMetadata(effectiveMeta) else null
+                val finalDescription = if (includeOutfitCredits && availableStyleCard != null) {
+                    SnapshotOutfitCreditsFormatter.appendStyleCardToDescription(
+                        existingDescription = description.trim(),
+                        styleCard = availableStyleCard,
+                        maxLength = FlickrSnapshotClient.MAX_DESCRIPTION_LENGTH,
+                    )
+                } else {
+                    description.trim()
+                }
+                val finalTags = if (includeOutfitCredits && includeCreatorTags && availableCreatorTags.isNotEmpty()) {
+                    SnapshotOutfitCreditsFormatter.appendTags(
+                        existingTags = tags.trim(),
+                        newTags = availableCreatorTags,
+                        maxLength = FlickrSnapshotClient.MAX_TAGS_LENGTH,
+                    )
+                } else {
+                    tags.trim()
+                }
                 val uploadRequest = FlickrUploadRequest(
                     title = title.trim(),
-                    description = description.trim(),
-                    tags = tags.trim(),
+                    description = finalDescription,
+                    tags = finalTags,
                     safetyLevel = safetyLevel,
                     includeLocation = includeLocation,
                     location = locationPayload,

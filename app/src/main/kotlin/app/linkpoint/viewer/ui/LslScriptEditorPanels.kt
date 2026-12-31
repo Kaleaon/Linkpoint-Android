@@ -134,6 +134,12 @@ internal fun LslScriptEditorTopStrips(
     goToLineInput: String,
     onGoToLineInputChange: (String) -> Unit,
     performGoToLine: () -> Unit,
+    showHistoryControl: Boolean = false,
+    onOpenHistory: () -> Unit = {},
+    recoveredDraftTimestampMs: Long? = null,
+    onRestoreRecoveredDraft: () -> Unit = {},
+    onCompareRecoveredDraft: () -> Unit = {},
+    onDismissRecoveredDraft: () -> Unit = {},
 ) {
     if (!isConnected) {
         SimulatorReconnectingBanner(
@@ -199,7 +205,22 @@ internal fun LslScriptEditorTopStrips(
         onLoadFromFile = fileTransferActions.requestLoadFromFile,
         onSaveToFile = { fileTransferActions.requestSaveToFile(ScriptExportKind.SOURCE) },
         onSavePreprocessedLsl = { fileTransferActions.requestSaveToFile(ScriptExportKind.PREPROCESSED) },
+        showHistoryControl = showHistoryControl,
+        onOpenHistory = onOpenHistory,
     )
+
+    if (recoveredDraftTimestampMs != null) {
+        LslRecoveredDraftBanner(
+            timestampMs = recoveredDraftTimestampMs,
+            onRestore = onRestoreRecoveredDraft,
+            onCompare = onCompareRecoveredDraft,
+            onDismiss = onDismissRecoveredDraft,
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            ),
+        )
+    }
 
     val motion = rememberEffectiveLinkpointMotion()
     if (canShowEditorTools && isLslTarget) {
