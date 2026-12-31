@@ -1124,16 +1124,19 @@ class ThemedToolPanelStyleTest {
                 extra = extra,
             )
 
+            val expectedTitleSize = if (largeType) 32.sp else 28.sp
+            val expectedSubtitleSize = if (largeType) 15.sp else 12.sp
             assertEquals(
                 "Press panel title must use Source Serif 4 (largeType=$largeType)",
                 PackFontRegistry.SOURCE_SERIF_4,
                 style.titleStyle.fontFamily,
             )
             assertEquals(FontWeight.SemiBold, style.titleStyle.fontWeight)
+            assertEquals(expectedTitleSize, style.titleStyle.fontSize)
             assertEquals((-0.25f).sp, style.titleStyle.letterSpacing)
             assertTrue("Press panel title tracking must be negative", style.titleStyle.letterSpacing.value < 0f)
             assertEquals(
-                typo.titleLarge.fontSize.value * 1.12f,
+                expectedTitleSize.value * 1.12f,
                 style.titleStyle.lineHeight.value,
                 0.01f,
             )
@@ -1142,9 +1145,15 @@ class ThemedToolPanelStyleTest {
                 style.titleStyle,
             )
             assertEquals(PackFontRegistry.SOURCE_SERIF_4, style.subtitleStyle.fontFamily)
+            assertEquals(expectedSubtitleSize, style.subtitleStyle.fontSize)
+            assertEquals(0.sp, style.subtitleStyle.letterSpacing)
             assertTrue(
                 "Press panel subtitle lineHeight must be >= 1.5x (largeType=$largeType)",
                 style.subtitleStyle.lineHeight.value / style.subtitleStyle.fontSize.value >= 1.5f,
+            )
+            assertEquals(
+                LayoutPacks.editorialMastheadSubtitleStyle(press, typo),
+                style.subtitleStyle,
             )
         }
     }

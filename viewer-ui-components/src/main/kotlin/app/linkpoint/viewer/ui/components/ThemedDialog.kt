@@ -92,6 +92,7 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
@@ -774,6 +775,7 @@ fun ThemedModalDialog(
                 left = softKeyLeft,
                 center = softKeyCenter,
                 right = resolvedSoftKeyRight,
+                priority = SoftKeyPriority.MODAL,
             )
         }
         SyncDialogWindowSystemBars()
@@ -1298,6 +1300,7 @@ fun ThemedDialog(
             left = softKeyLeft,
             center = softKeyCenter,
             right = resolvedSoftKeyRight,
+            priority = SoftKeyPriority.MODAL,
         )
         SyncDialogWindowSystemBars()
         CompositionLocalProvider(
