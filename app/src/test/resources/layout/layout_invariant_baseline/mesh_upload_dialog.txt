@@ -1,2 +1,0 @@
-mesh_upload_dialog|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='asset_upload_screen'
-mesh_upload_dialog|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|tag='asset_upload_screen'

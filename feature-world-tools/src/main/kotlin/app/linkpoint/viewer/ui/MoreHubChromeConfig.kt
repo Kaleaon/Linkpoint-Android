@@ -19,6 +19,8 @@ data class MoreHubChromeConfig(
     val sectionCardBorder: BorderStroke?,
     val topRuleWidth: Dp,
     val topRuleColor: Color,
+    val bottomRuleWidth: Dp,
+    val bottomRuleColor: Color,
     val useAeroProfileGloss: Boolean,
     val useAeroTileGloss: Boolean,
     val profileGlossCornerRadius: Dp,
@@ -47,7 +49,7 @@ fun resolveMoreHubChromeConfig(
         } else {
             look.cardBorder
         }
-    val topRuleStyle = resolveThemedCardRuleStyle(
+    val cardRuleStyle = resolveThemedCardRuleStyle(
         look = look,
         accentBarColor = null,
         useDefaultBorder = !isFrosted && look.previewCardChrome != PreviewCardChrome.BEVEL_3D,
@@ -89,8 +91,10 @@ fun resolveMoreHubChromeConfig(
             sectionCardBorder
         },
         sectionCardBorder = sectionCardBorder,
-        topRuleWidth = topRuleStyle.topRuleWidth,
-        topRuleColor = if (topRuleStyle.topRuleWidth > 0.dp) topRuleStyle.ruleColor else Color.Transparent,
+        topRuleWidth = cardRuleStyle.topRuleWidth,
+        topRuleColor = if (cardRuleStyle.topRuleWidth > 0.dp) cardRuleStyle.ruleColor else Color.Transparent,
+        bottomRuleWidth = cardRuleStyle.bottomRuleWidth,
+        bottomRuleColor = if (cardRuleStyle.bottomRuleWidth > 0.dp) cardRuleStyle.ruleColor else Color.Transparent,
         useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS &&
             look.surfaceTreatment == SurfaceTreatment.GLOSS &&
             !look.highContrast &&

@@ -87,7 +87,11 @@ class SystemDialogAndCsubTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun readUiSymbol(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    private fun readUiSymbol(symbolName: String): String = try {
+        KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    } catch (e: IllegalStateException) {
+        KotlinPackageSourceLookup.readSymbolSourceAcrossModules("app.linkpoint.viewer.ui", symbolName)
+    }
 
     private class FakeDownloadsMediaStoreProvider : ContentProvider() {
         val insertedUris = mutableListOf<Uri>()
@@ -157,12 +161,7 @@ class SystemDialogAndCsubTest {
     }
 
     private fun readAppSource(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/$relativePath"),
-            File("app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
+        val file = KotlinPackageSourceLookup.resolveAppSourceFile("src/main/kotlin/$relativePath")
         return file.readText()
     }
 

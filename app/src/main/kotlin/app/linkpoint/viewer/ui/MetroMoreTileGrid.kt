@@ -29,8 +29,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.viewer.uistate.R as UiStateR
 
 internal data class MetroMoreTileModel(
@@ -50,6 +54,7 @@ internal data class MetroMoreTileModel(
     val icon: ImageVector,
     val badgeCount: Int = 0,
     val badgeTag: String? = null,
+    val badgeContentDescription: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -117,6 +122,25 @@ internal fun buildMetroMoreTileModel(
             MoreScreen.INVENTORY -> inventoryItemCount to if (inventoryItemCount > 0) "more_item_inventory_badge" else null
             else -> 0 to null
         }
+    val badgeContentDescription =
+        when (screen) {
+            MoreScreen.NOTICES ->
+                unreadNotifications.takeIf { it > 0 }?.let {
+                    pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, it, it)
+                }
+
+            MoreScreen.GROUPS ->
+                unreadGroupNotices.takeIf { it > 0 }?.let {
+                    pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, it, it)
+                }
+
+            MoreScreen.OUTFITS ->
+                savedOutfitCount.takeIf { it > 0 }?.let {
+                    pluralStringResource(UiComponentsR.plurals.outfits_folder_outfit_count, it, it)
+                }
+
+            else -> null
+        }
     return MetroMoreTileModel(
         testTag = "more_item_${screen.name.lowercase()}",
         title = stringResource(screen.shortTitleRes),
@@ -124,6 +148,7 @@ internal fun buildMetroMoreTileModel(
         icon = screen.icon,
         badgeCount = badgeCount,
         badgeTag = badgeTag,
+        badgeContentDescription = badgeContentDescription,
         onClick = onClick,
     )
 }
@@ -193,7 +218,12 @@ private fun MetroMoreLiveTile(
         modifier =
         modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 96.dp)
-            .semantics { role = Role.Button }
+            .semantics {
+                role = Role.Button
+                tile.badgeContentDescription
+                    ?.takeIf { tile.badgeCount > 0 }
+                    ?.let { stateDescription = it }
+            }
             .testTag(tile.testTag),
     ) {
         Column(
@@ -220,7 +250,9 @@ private fun MetroMoreLiveTile(
                         shape = RectangleShape,
                         containerColor = contentColor,
                         contentColor = backgroundColor,
-                        modifier = Modifier.testTag(badgeTag),
+                        modifier = Modifier.clearAndSetSemantics {
+                            testTag = badgeTag
+                        },
                     ) {
                         Text(
                             text = badgeLabel,

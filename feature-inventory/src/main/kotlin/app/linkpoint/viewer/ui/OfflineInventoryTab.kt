@@ -251,6 +251,8 @@ fun OfflineInventoryTab(
     val look = LocalLinkpointLook.current
     val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
     val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    val filterScrollState = rememberScrollState()
+    val breadcrumbScrollState = rememberScrollState()
     PreserveScrollTopOnFold(
         folded = useUnifiedScroll,
         isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
@@ -307,7 +309,7 @@ fun OfflineInventoryTab(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+                    .horizontalScroll(filterScrollState)
                     .selectableGroup()
                     .testTag("offline_hub_inventory_filters"),
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -489,7 +491,7 @@ fun OfflineInventoryTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
+                                        .horizontalScroll(breadcrumbScrollState)
                                         .padding(bottom = headerExtraBottomSpace)
                                         .testTag("offline_hub_inventory_breadcrumbs"),
                                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
@@ -651,7 +653,7 @@ fun OfflineInventoryTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
+                            .horizontalScroll(breadcrumbScrollState)
                             .testTag("offline_hub_inventory_breadcrumbs"),
                         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                         verticalAlignment = Alignment.CenterVertically,

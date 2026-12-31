@@ -131,7 +131,8 @@ object ColorContrast {
 
     /**
      * Computes the worst-case opaque composited surface color across the upper specular gloss band
-     * of `FRUTIGER_AERO_GLOSS_AGSL` / `frutigerAeroUpperGlossBrush` for WCAG contrast calibration.
+     * of `FRUTIGER_AERO_GLOSS_AGSL` / `frutigerAeroUpperGlossBrush` using Compose Oklab `blend()`
+     * for WCAG contrast calibration.
      */
     fun aeroGlossCompositedSurface(
         base: Color,
@@ -141,6 +142,60 @@ object ColorContrast {
         val opaqueHighlight = highlight.copy(alpha = 1f)
         val peak = aeroGlossUpperPeak(relativeLuminance(opaqueBase))
         return blend(opaqueBase, opaqueHighlight, peak)
+    }
+
+    /**
+     * Computes the worst-case opaque composited surface color across the upper specular gloss band
+     * using sRGB channel-linear `mix()` matching `LiquidGlassShaderSources.FRUTIGER_AERO_GLOSS_AGSL`.
+     */
+    fun aeroGlossAgslCompositedSurface(
+        base: Color,
+        highlight: Color,
+    ): Color {
+        val opaqueBase = base.copy(alpha = 1f)
+        val opaqueHighlight = highlight.copy(alpha = 1f)
+        val peak = aeroGlossUpperPeak(relativeLuminance(opaqueBase))
+        return lerpSrgb(opaqueBase, opaqueHighlight, peak)
+    }
+
+    /**
+     * Computes the worst-case opaque background color envelope for a Frutiger Aero glossed
+     * container (`SurfaceTreatment.GLOSS`), including:
+     * - the opaque [base] surface,
+     * - the AGSL sRGB `mix()` peak gloss surface ([aeroGlossAgslCompositedSurface]), and
+     * - the Compose Oklab `blend()` peak gloss surface ([aeroGlossCompositedSurface]).
+     *
+     * When [alpha] is below `1f`, also composites the base and peak gloss surfaces over
+     * [BLACK] and [WHITE] (in both sRGB SRC_OVER and Compose Oklab compositing) so translucent
+     * 3D HUD overlays stay legible over arbitrary bright or dark viewports.
+     */
+    fun aeroGlossCompositeEnvelope(
+        base: Color,
+        highlight: Color,
+        alpha: Float = base.alpha,
+    ): List<Color> {
+        val opaqueBase = base.copy(alpha = 1f)
+        val agslPeak = aeroGlossAgslCompositedSurface(opaqueBase, highlight)
+        val oklabPeak = aeroGlossCompositedSurface(opaqueBase, highlight)
+        val resolvedAlpha = alpha.coerceIn(0f, 1f)
+        if (resolvedAlpha >= 1f) {
+            return listOf(opaqueBase, agslPeak, oklabPeak).distinct()
+        }
+        return listOf(
+            opaqueBase,
+            agslPeak,
+            oklabPeak,
+            lerpSrgb(BLACK, opaqueBase, resolvedAlpha),
+            lerpSrgb(WHITE, opaqueBase, resolvedAlpha),
+            lerpSrgb(BLACK, agslPeak, resolvedAlpha),
+            lerpSrgb(WHITE, agslPeak, resolvedAlpha),
+            compositeOver(opaqueBase.copy(alpha = resolvedAlpha), BLACK),
+            compositeOver(opaqueBase.copy(alpha = resolvedAlpha), WHITE),
+            compositeOver(agslPeak.copy(alpha = resolvedAlpha), BLACK),
+            compositeOver(agslPeak.copy(alpha = resolvedAlpha), WHITE),
+            compositeOver(oklabPeak.copy(alpha = resolvedAlpha), BLACK),
+            compositeOver(oklabPeak.copy(alpha = resolvedAlpha), WHITE),
+        ).distinct()
     }
 
     /**

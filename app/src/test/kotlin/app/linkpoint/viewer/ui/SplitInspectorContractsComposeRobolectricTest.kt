@@ -19,6 +19,9 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.AppearanceBakeStage
+import app.linkpoint.core.model.AppearanceSyncFailureReason
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -810,6 +813,202 @@ class SplitInspectorContractsComposeRobolectricTest {
         } finally {
             app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
             setSessionFlow(session, "_inventory", InventoryState())
+        }
+    }
+
+    @Test
+    fun outfitsWornDetailInspector_hidesFindOriginalForTemporaryAttachment_andRevealsCofLinkId() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 501L
+        val tempLocalId = 502L
+        val tempAttachItemId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsFolderId = UUID.randomUUID()
+        val ringTargetId = UUID.randomUUID()
+        val ringCofLinkId = UUID.randomUUID()
+
+        setSessionField(session, "agentIdBacking", selfId)
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(session, "_isOutfitMutationBusy", false)
+        session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId))
+        session.scene.putForTest(
+            SimObject(
+                localId = tempLocalId,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 2, // Skull
+                attachItemId = tempAttachItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                    objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1),
+                ),
+                items = mapOf(
+                    cofId to listOf(
+                        InventoryItem(
+                            id = ringCofLinkId,
+                            parentId = cofId,
+                            name = "Silver Signet Ring",
+                            assetType = InventoryActionLogic.ASSET_LINK,
+                            invType = 6,
+                            description = "",
+                            assetId = ringTargetId,
+                        ),
+                    ),
+                    objectsFolderId to listOf(
+                        InventoryItem(
+                            id = ringTargetId,
+                            parentId = objectsFolderId,
+                            name = "Silver Signet Ring",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = UUID.randomUUID(),
+                        ),
+                    ),
+                ),
+                loaded = setOf(rootId, cofId, objectsFolderId),
+            ),
+        )
+        host.pendingInventoryReveal.value = null
+
+        val selectionState = NonWorldSplitSelectionState()
+        selectionState.selectWornAttachment(
+            attachmentKey = "worn_scene_$tempLocalId",
+            itemId = tempAttachItemId,
+            localId = tempLocalId,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldDetailSidePane(
+                        host = host,
+                        destination = NavDestination.OUTFITS,
+                        selectionState = selectionState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Temporary attachment: Find original is hidden, while Touch and Detach remain available.
+            val _ = composeRule.onNodeWithTag("detail_outfit_worn_attachment").assertIsDisplayed()
+            composeRule.onNodeWithTag("detail_worn_action_find_original").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_touch").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("detail_worn_action_detach").assertIsDisplayed()
+
+            // COF link attachment: Find original is shown and reveals inventoryItem.id (the COF link ID).
+            composeRule.runOnUiThread {
+                selectionState.selectWornAttachment(
+                    attachmentKey = "worn_$ringCofLinkId",
+                    itemId = ringTargetId,
+                    localId = null,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("detail_worn_action_find_original")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(ringCofLinkId, host.pendingInventoryReveal.value?.itemId)
+        } finally {
+            host.pendingInventoryReveal.value = null
+            session.scene.clear()
+            setSessionFlow(session, "_inventory", InventoryState())
+            setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
+            setSessionField(session, "agentIdBacking", null)
+        }
+    }
+
+    @Test
+    fun outfitsDetailInspector_rebakeGuardsActiveSync_andReportsImmediateSyncFailure() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val selectionState = NonWorldSplitSelectionState()
+        selectionState.selectAppearanceSlot(WearableType.SHAPE, null)
+
+        setSessionField(session, "circuit", null)
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(session, "_isOutfitMutationBusy", false)
+        setSessionFlow(
+            session,
+            "_appearanceSyncState",
+            AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE),
+        )
+
+        val expectedNotConnectedError =
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.NotConnected, retryable = true)
+                .formatLocalized(app)
+        val rebakeSentText = app.getString(InventoryR.string.phototools_avatar_rebake_sent)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldDetailSidePane(
+                        host = host,
+                        destination = NavDestination.OUTFITS,
+                        selectionState = selectionState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Active sync disables rebake in Appearance sub-view.
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_rebake").assertIsNotEnabled()
+
+            // Active sync also disables rebake in BoM sub-view.
+            composeRule.runOnUiThread { selectionState.selectBomChannel(null) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_rebake").assertIsNotEnabled()
+
+            // Clearing active sync re-enables rebake; clicking with null circuit triggers immediate Failed state.
+            setSessionFlow(session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_rebake")
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Failed)
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(expectedNotConnectedError)
+            composeRule.onNodeWithText(rebakeSentText).assertDoesNotExist()
+
+            // Same error reporting in Appearance sub-view.
+            setSessionFlow(session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            composeRule.runOnUiThread { selectionState.selectAppearanceSlot(WearableType.SHAPE, null) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_rebake")
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(session.appearanceSyncState.value is AppearanceSyncState.Failed)
+            val _ = composeRule.onNodeWithTag("detail_inspector_status_banner")
+                .assertIsDisplayed()
+                .assertTextContains(expectedNotConnectedError)
+            composeRule.onNodeWithText(rebakeSentText).assertDoesNotExist()
+        } finally {
+            setSessionFlow(session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
         }
     }
 }

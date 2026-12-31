@@ -150,9 +150,9 @@ class NavigationRecoveryComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("topbar_settings_menu_item").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("account_hub_settings_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
         assertEquals(1, settingsOpened)

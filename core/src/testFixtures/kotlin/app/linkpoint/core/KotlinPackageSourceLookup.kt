@@ -24,6 +24,7 @@ object KotlinPackageSourceLookup {
     val DEFAULT_ANDROID_MODULES: List<String> = listOf(
         "app",
         "viewer-ui-components",
+        "viewer-host-ui",
         "feature-settings",
         "feature-build-studio",
         "viewer-ui-state",

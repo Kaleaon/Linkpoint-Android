@@ -396,10 +396,20 @@ class CatalogFormFactorVisualSnapshotTest {
             observedViolations = allViolations,
             screenIds = entries.mapTo(linkedSetOf()) { it.id },
         )
+        val failureMessage = buildString {
+            if (!evaluation.isClean) {
+                append(evaluation.formatFailureReport())
+            }
+            if (snapshotFailures.isNotEmpty()) {
+                if (isNotEmpty() && !endsWith('\n')) {
+                    appendLine()
+                }
+                appendLine("Snapshot failures (${snapshotFailures.size}):")
+                append(snapshotFailures.joinToString("\n"))
+            }
+        }
         assertTrue(
-            evaluation.formatFailureReport() +
-                "\nSnapshot failures (${snapshotFailures.size}):\n" +
-                snapshotFailures.joinToString("\n"),
+            failureMessage,
             evaluation.isClean && snapshotFailures.isEmpty(),
         )
     }

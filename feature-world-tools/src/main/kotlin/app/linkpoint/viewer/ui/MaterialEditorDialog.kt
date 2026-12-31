@@ -693,6 +693,9 @@ fun MaterialEditorContent(
                             Spacer(modifier = Modifier.height(density.sectionSpacing))
                         }
 
+                        val leadingScrollState = rememberScrollState()
+                        val inspectorScrollState = rememberScrollState()
+
                         if (useTwoColumnBody) {
                             Row(
                                 modifier = Modifier
@@ -704,7 +707,7 @@ fun MaterialEditorContent(
                                     modifier = Modifier
                                         .weight(0.42f)
                                         .fillMaxHeight()
-                                        .verticalScroll(rememberScrollState()),
+                                        .verticalScroll(leadingScrollState),
                                     verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                                 ) {
                                     leadingStudioContent()
@@ -713,7 +716,7 @@ fun MaterialEditorContent(
                                     modifier = Modifier
                                         .weight(0.58f)
                                         .fillMaxHeight()
-                                        .verticalScroll(rememberScrollState()),
+                                        .verticalScroll(inspectorScrollState),
                                     verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                                 ) {
                                     inspectorCardsContent()
@@ -723,7 +726,7 @@ fun MaterialEditorContent(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(leadingScrollState)
                                     .padding(density.screenPadding),
                                 verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                             ) {

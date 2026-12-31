@@ -56,6 +56,8 @@ import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaPrivacyPolicy
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
@@ -137,8 +139,13 @@ fun PoserDrawer(
     val canRedoPose by host.avatarPoser.canRedo.collectAsStateWithLifecycle()
     val customPresets by host.customPosePresets.collectAsStateWithLifecycle()
     val customGroupPresets by host.customGroupPosePresets.collectAsStateWithLifecycle()
-    val liveNearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val liveNearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val liveComplexity by host.nearbyAvatarComplexity.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled, host.session.rlva)
+    }
 
     val selfAvatarId = host.session.selfId
     val nearbyAvatars = remember(nearbyAvatarsOverride, liveNearbyAvatars, selfAvatarId) {
@@ -246,6 +253,7 @@ fun PoserDrawer(
                 nearbyAvatars = nearbyAvatars,
                 complexityByAvatar = complexityByAvatar,
                 selectedTargetIsJellyDoll = selectedTargetIsJellyDoll,
+                canShowNames = privacyPolicy.canShowNames,
                 onSelectTarget = { host.avatarPoser.selectTargetAvatar(it) },
             )
 
@@ -763,6 +771,7 @@ private fun PoserTargetAvatarPickerSection(
     nearbyAvatars: List<NearbyAvatar>,
     complexityByAvatar: Map<UUID, AvatarComplexityReport>,
     selectedTargetIsJellyDoll: Boolean,
+    canShowNames: Boolean = true,
     onSelectTarget: (UUID?) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -783,7 +792,11 @@ private fun PoserTargetAvatarPickerSection(
         )
         for (avatar in nearbyAvatars.take(POSER_NEARBY_PICKER_LIMIT)) {
             val isJellyDoll = complexityByAvatar[avatar.id]?.isJellyDoll == true
-            val baseName = avatar.name?.takeIf { it.isNotBlank() } ?: avatar.id.toString().take(8)
+            val rawName = avatar.name?.takeIf { it.isNotBlank() } ?: avatar.id.toString().take(8)
+            val baseName = RlvaPrivacyRedactor.redactResidentName(
+                rawName = rawName,
+                policy = RlvaPrivacyPolicy(canShowNames = canShowNames),
+            )
             val label =
                 if (isJellyDoll) {
                     stringResource(WorldToolsR.string.world_poser_target_jellydoll_badge, baseName)

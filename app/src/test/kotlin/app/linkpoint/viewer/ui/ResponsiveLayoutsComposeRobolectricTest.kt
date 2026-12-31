@@ -4766,17 +4766,21 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
         // Wide rail renders on portrait tablets (>= 720dp)
         val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
-        // Header actions stay uncollapsed at 1.0x font scale
+        // Header actions stay uncollapsed at 1.0x font scale: the three
+        // consolidated slots render inline, with no overflow trigger.
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
         composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
         assertTrue("Portrait tablet should allow split cockpit", observedWindowClass?.allowSplitCockpit == true)
 
-        // Raising font scale to 1.5x collapses secondary header actions while preserving the wide rail
+        // Raising font scale to 1.5x keeps the consolidated Account Hub slot
+        // (secondary actions live in its sheet) while preserving the wide rail
         composeRule.runOnUiThread {
             fontScaleOverride = 1.5f
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("shell_polished_rail").assertExists()
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
+        composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
 
         // Portrait tablet (>= 768x900dp) mounts the World split cockpit stacked vertically at full width
         composeRule.runOnUiThread {

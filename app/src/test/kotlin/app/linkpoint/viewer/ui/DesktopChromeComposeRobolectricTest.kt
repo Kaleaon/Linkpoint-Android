@@ -131,6 +131,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -9607,12 +9608,32 @@ class DesktopChromeComposeRobolectricTest {
             expectedSunken,
             bevels.single().sunken,
         )
-        val clickableModifier = modifiers.firstOrNull { it.javaClass.simpleName == "ClickableElement" }
-        assertNotNull(
-            "$testTag must install a ClickableElement modifier",
-            clickableModifier,
+        val focusIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "LinkpointFocusRingElement" }
+        val bevelIndex = modifiers.indexOfFirst { it is Bevel3DFrameElement }
+        assertTrue(
+            "$testTag must install LinkpointFocusRingElement in modifier chain, got ${modifiers.map { it.javaClass.simpleName }}",
+            focusIndex >= 0,
         )
-        val indicationField = clickableModifier!!.javaClass.declaredFields.firstOrNull {
+        assertTrue(
+            "$testTag LinkpointFocusRingElement ($focusIndex) must precede Bevel3DFrameElement ($bevelIndex) so focus ring paints after bevel",
+            focusIndex < bevelIndex,
+        )
+        val hoverableIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "HoverableElement" }
+        assertTrue(
+            "$testTag must install HoverableElement via themedInteractiveState, got ${modifiers.map { it.javaClass.simpleName }}",
+            hoverableIndex >= 0,
+        )
+        val clickableIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "ClickableElement" }
+        assertTrue(
+            "$testTag must install a ClickableElement modifier",
+            clickableIndex >= 0,
+        )
+        assertTrue(
+            "$testTag HoverableElement ($hoverableIndex) must sit between Bevel3DFrameElement ($bevelIndex) and ClickableElement ($clickableIndex)",
+            hoverableIndex in (bevelIndex + 1) until clickableIndex,
+        )
+        val clickableModifier = modifiers[clickableIndex]
+        val indicationField = clickableModifier.javaClass.declaredFields.firstOrNull {
             it.name == "indicationNodeFactory"
         }
         assertNotNull(
@@ -9623,6 +9644,10 @@ class DesktopChromeComposeRobolectricTest {
         assertNull(
             "$testTag must pass indication = null (no Material ripple) under LayoutPacks.RETRO_OS",
             indicationField.get(clickableModifier),
+        )
+        assertTrue(
+            "$testTag must expose SemanticsActions.RequestFocus for keyboard traversal",
+            semanticsNode.config.contains(SemanticsActions.RequestFocus),
         )
     }
 
@@ -9645,8 +9670,10 @@ class DesktopChromeComposeRobolectricTest {
     @Test
     fun desktopMenuButtonsRow_retroOsOverflowChevrons_render48dpBevelSkipFadeAndScrollInLtrAndRtl() {
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
 
         composeRule.setContent {
+            inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
@@ -9727,6 +9754,16 @@ class DesktopChromeComposeRobolectricTest {
             "Win95 RTL menu start chevron click must decrease scroll offset",
             horizontalScrollValue("desktop_menu_buttons_row") < afterRtlEndClick,
         )
+
+        // Keyboard focusability: menu overflow chevron accepts focus under InputMode.Keyboard.
+        composeRule.runOnUiThread {
+            val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end").assertIsFocused()
     }
 
     @Test
@@ -9735,8 +9772,10 @@ class DesktopChromeComposeRobolectricTest {
             floater.copy(isOpen = true, isFocused = index == 0)
         }
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
 
         composeRule.setContent {
+            inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 LinkpointTheme(
                     palette = Palettes.byKey("win95"),
@@ -9820,6 +9859,18 @@ class DesktopChromeComposeRobolectricTest {
                 "Win95 RTL $stripTag start chevron click must decrease scroll offset",
                 horizontalScrollValue(stripTag) < afterRtlEndClick,
             )
+        }
+
+        // Keyboard focusability: taskbar floater pill and dock overflow chevrons accept focus.
+        composeRule.runOnUiThread {
+            val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+        }
+        composeRule.waitForIdle()
+        for ((_, _, endTag) in strips) {
+            val _ = composeRule.onNodeWithTag(endTag)
+                .performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(endTag).assertIsFocused()
         }
     }
 
@@ -10891,6 +10942,92 @@ class DesktopChromeComposeRobolectricTest {
                 .single()
                 .drawRim,
         )
+    }
+
+    @Test
+    fun win95InlineChatInput_separatesSunkenWellAndRaisedSayButtonWithoutOverlap() {
+        var chatText by mutableStateOf("hello")
+        var currentLayout by mutableStateOf(LayoutPacks.WIN95)
+        var maxWidth by mutableStateOf(260.dp)
+        var expectedGap by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = currentLayout,
+            ) {
+                expectedGap = LocalLinkpointDensity.current.microSpacing
+                Box(Modifier.size(width = 360.dp, height = 80.dp)) {
+                    DesktopInlineChatInput(
+                        value = chatText,
+                        onValueChange = { chatText = it },
+                        onSubmit = {},
+                        minWidth = 140.dp,
+                        maxWidth = maxWidth,
+                        height = 48.dp,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val formBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
+        val wellBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_input_well").getUnclippedBoundsInRoot()
+        val sayBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_say").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Win95 sunken chat well right (${wellBounds.right}) must sit strictly before SAY button left (${sayBounds.left})",
+            wellBounds.right < sayBounds.left,
+        )
+        val observedGap = sayBounds.left - wellBounds.right
+        assertEquals(
+            "Win95 gap between sunken chat well and SAY button must match microSpacing ($expectedGap)",
+            expectedGap.value,
+            observedGap.value,
+            0.5f,
+        )
+        assertTrue(
+            "Win95 chat well must remain inside chat form bounds ($wellBounds vs $formBounds)",
+            wellBounds.left >= formBounds.left - 0.5.dp && wellBounds.right <= formBounds.right + 0.5.dp,
+        )
+        assertTrue(
+            "Win95 SAY button must remain inside chat form bounds ($sayBounds vs $formBounds)",
+            sayBounds.left >= formBounds.left - 0.5.dp && sayBounds.right <= formBounds.right + 0.5.dp,
+        )
+        assertTrue("Win95 SAY button must preserve >= 48dp width, got ${sayBounds.width}", sayBounds.width >= 48.dp)
+        assertTrue("Win95 SAY button must preserve >= 48dp height, got ${sayBounds.height}", sayBounds.height >= 48.dp)
+
+        // Narrow desktop widths must shrink only the text well while preserving SAY >= 48dp target size.
+        composeRule.runOnIdle { maxWidth = 140.dp }
+        composeRule.waitForIdle()
+        val narrowWellBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_input_well").getUnclippedBoundsInRoot()
+        val narrowSayBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_say").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Narrow Win95 chat well right (${narrowWellBounds.right}) must not overlap SAY left (${narrowSayBounds.left})",
+            narrowWellBounds.right < narrowSayBounds.left,
+        )
+        assertTrue(
+            "Narrow Win95 chat well must shrink relative to wide width (${narrowWellBounds.width} < ${wellBounds.width})",
+            narrowWellBounds.width < wellBounds.width,
+        )
+        assertTrue(
+            "Narrow Win95 SAY button must preserve >= 48dp width, got ${narrowSayBounds.width}",
+            narrowSayBounds.width >= 48.dp,
+        )
+        assertTrue(
+            "Narrow Win95 SAY button must preserve >= 48dp height, got ${narrowSayBounds.height}",
+            narrowSayBounds.height >= 48.dp,
+        )
+
+        // Non-retro packs keep the unified ThemedSurface container without desktop_taskbar_chat_input_well.
+        composeRule.runOnIdle {
+            currentLayout = LayoutPacks.DEFAULT
+            maxWidth = 260.dp
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input_well").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").assertIsDisplayed()
     }
 
     private fun readTextStyle(

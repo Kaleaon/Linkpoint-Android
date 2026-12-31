@@ -23,6 +23,8 @@ if _TOOLS_CI_DIR not in sys.path:
 from kotlin_lexing_helpers import (  # noqa: E402
     KOTLIN_TOKEN_RE,
     mask_kotlin_strings_and_comments_fast,
+    skip_balanced_braces,
+    skip_balanced_parens,
     strip_kotlin_comments_preserving_strings,
 )
 
@@ -123,6 +125,7 @@ class UiTokenExemptionManifest:
     win95_chrome_bevel_guarded_files: frozenset[str] = frozenset()
     non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
     brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, str] = None  # type: ignore[assignment]
+    legacy_unthemed_audio_interactive_files: frozenset[str] = frozenset()
     non_ui_root_composable_allowlist: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
@@ -159,6 +162,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "circle_shape_exempt_files",
     "motion_guardrail_exempt_files",
     "non_ui_module_lcars_contract_files",
+    "legacy_unthemed_audio_interactive_files",
     "non_ui_root_composable_allowlist",
 )
 
@@ -400,6 +404,75 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
             "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible.",
         },
+        legacy_unthemed_audio_interactive_files=frozenset(
+            {
+                "AdaptiveNonWorldSplitHost.kt",
+                "AdaptiveSplitCockpit.kt",
+                "AnimationExplorerPanel.kt",
+                "AvatarHealthSheet.kt",
+                "BlockedListScreen.kt",
+                "BuyLandModal.kt",
+                "ChangeThumbnailSheet.kt",
+                "ChatEmojiPickerSheet.kt",
+                "ChatIntelligenceUi.kt",
+                "ChatTranslationComponents.kt",
+                "EventReminderDialog.kt",
+                "ExperiencesScreen.kt",
+                "FloaterWindowFrame.kt",
+                "FriendLocationUi.kt",
+                "GroupsActiveTitleBanner.kt",
+                "InboundShareDestinationSheet.kt",
+                "InspectAvatarAttachmentsSheet.kt",
+                "InventoryFolderAndItemRows.kt",
+                "InventoryGridAndRecents.kt",
+                "InventoryHeaderAndBreadcrumbs.kt",
+                "InventoryLinkManagerComponents.kt",
+                "InventoryLinkManagerTabs.kt",
+                "InventoryMediaPreviewSheet.kt",
+                "InventorySharePickerSheet.kt",
+                "LanguagePicker.kt",
+                "LindenSpendGuardrailUi.kt",
+                "LocalTextureSketchpadDialog.kt",
+                "LslScriptEditorToolbars.kt",
+                "MapInspectorSearchAndSelectionSection.kt",
+                "MapInspectorUi.kt",
+                "MaterialEditorCards.kt",
+                "MoreScreens.kt",
+                "MyLandScreen.kt",
+                "ObjectInspectorCards.kt",
+                "OfflineGridIarPanel.kt",
+                "OfflineOutfitsTab.kt",
+                "OutfitColorMatcherUi.kt",
+                "OutfitLookbookSheet.kt",
+                "ParcelAdminStateUi.kt",
+                "PipBoyConsoleShell.kt",
+                "PrivacyShieldBanner.kt",
+                "ProjectedWorldLabelOverlay.kt",
+                "ProtectedFoldersSheet.kt",
+                "ResidentIdentityLinksUi.kt",
+                "RootHeaderActions.kt",
+                "SavedOutfitLookbookCard.kt",
+                "ScriptDebugConsoleSheet.kt",
+                "ScriptEditorAssistantUi.kt",
+                "SellLandModal.kt",
+                "ShellChromePrimitives.kt",
+                "SoundRadarOverlay.kt",
+                "SpatialPinSheets.kt",
+                "TextureConsoleSheet.kt",
+                "TryOnSandboxUi.kt",
+                "WardrobeHygieneDrawer.kt",
+                "WearableColorTintUi.kt",
+                "WorldAoDanceDeckPane.kt",
+                "WorldAoDrawer.kt",
+                "WorldCameraPassthroughOverlay.kt",
+                "WorldChatBar.kt",
+                "WorldLagMeterOverlay.kt",
+                "WorldMapPhotoMemorySheet.kt",
+                "WorldMapSimInfoCard.kt",
+                "WorldPerformanceOverlay.kt",
+                "WorldRadialPieMenu.kt",
+            }
+        ),
         non_ui_root_composable_allowlist=frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
@@ -555,6 +628,9 @@ def load_ui_token_exemption_manifest(
             parsed_lists["non_ui_module_lcars_contract_files"]
         ),
         brutalist_ui_wash_exempt_canvas_overlays=brutalist_wash_exempt,
+        legacy_unthemed_audio_interactive_files=frozenset(
+            parsed_lists["legacy_unthemed_audio_interactive_files"]
+        ),
         non_ui_root_composable_allowlist=frozenset(
             parsed_lists["non_ui_root_composable_allowlist"]
         ),
@@ -982,7 +1058,7 @@ _NON_ZERO_LITERAL_ELEVATION_RE = re.compile(
 
 _RAW_COLOR_BLACK_RE = re.compile(r"\bColor\.Black\b")
 _LCARS_CONTEXT_HEADER_RE = re.compile(
-    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsFloaterElbowRail|LcarsCheckboxColors|resolveLcarsCheckboxColors|LcarsSwitchColors|LcarsRadioColors|LcarsSliderColors|showLcarsSweep|lcarsSweepColors|resolveLcarsDesktopSweepColors|lcarsLeadingCapWidth|FloaterElbowBadgeLayout|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b"
+    r"\b(?:LcarsSplitFrameShell|LcarsElbowHeader|LcarsPillCap|LcarsPanelSpine|LcarsCodeBadge|LcarsSweepBar|LcarsDualCapsuleHandle|LcarsDecorativeText|LcarsFloaterElbowRail|LcarsCheckboxColors|resolveLcarsCheckboxColors|LcarsSwitchColors|LcarsRadioColors|LcarsSliderColors|showLcarsSweep|lcarsSweepColors|resolveLcarsDesktopSweepColors|lcarsLeadingCapWidth|FloaterElbowBadgeLayout|LCARS_SPLIT_FRAME|LCARS_PILL_CAP|LCARS_PILL|LCARS_ELBOW|LCARS_DUAL_CAPSULE|LCARS_CAP|SEGMENTED_PILLS|SkinSegmentedPillsLinearProgressIndicator|SkinSegmentedPillsCircularProgressIndicator|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\b"
     r"|\b(?:chrome\.(?:elbowBadge|showElbowBar)|(?:hudChrome|menuBarChrome|taskbarChrome)\.showElbowBar)\b"
     r"|\b(?:look|resolved|resolvedLook|LocalLinkpointLook\.current)\.lcars\b"
 )
@@ -1000,7 +1076,7 @@ _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\b
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
-    r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|SEGMENTED_PILLS|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -4225,6 +4301,8 @@ def check_ui_semantic_token_invariants(
     matched_raw_snackbar: set[str] = set()
     matched_circle_shape: set[str] = set()
     matched_motion_guardrail: set[str] = set()
+    matched_unthemed_audio_interactive: set[str] = set()
+    seen_rel_ui: set[str] = set()
     active_container_alpha_exemptions: set[str] = set()
     observed_non_spacing_waivers: dict[str, set[str]] = {}
     non_spacing_allowlists_by_marker: dict[str, frozenset[str]] = {
@@ -4249,6 +4327,7 @@ def check_ui_semantic_token_invariants(
             ui_roots=manifest.ui_kotlin_source_roots,
         )
         rel_ui = _strip_ui_root_prefix(ui_key, manifest.ui_kotlin_source_roots)
+        seen_rel_ui.add(rel_ui)
 
         # 1. Raw Color.White / Color.Black / Color(0x...)
         if rel_ui in manifest.raw_black_white_exempt_files:
@@ -4654,6 +4733,16 @@ def check_ui_semantic_token_invariants(
         else:
             violations.extend(motion_hits)
 
+        # Multi-module per-modifier-chain unthemed audio-interactive guardrail:
+        # every .audioClickable/.audioSelectable/.audioToggleable chain must pair
+        # .themedInteractiveState (or use .themedAudio*) unless file-allowlisted.
+        unthemed_audio_hits = find_unthemed_audio_interactive_violations(source, display)
+        if rel_ui in manifest.legacy_unthemed_audio_interactive_files:
+            if unthemed_audio_hits:
+                matched_unthemed_audio_interactive.add(rel_ui)
+        else:
+            violations.extend(unthemed_audio_hits)
+
     # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
     widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
     if widgets_dir.is_dir():
@@ -4931,6 +5020,22 @@ def check_ui_semantic_token_invariants(
                 violations.append(
                     f"{stale_display}:1: stale motion_guardrail_exempt_files entry "
                     f"(0 remaining motion guardrail violations; remove exemption)"
+                )
+        for rel in sorted(manifest.legacy_unthemed_audio_interactive_files):
+            if rel not in seen_rel_ui:
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: stale legacy_unthemed_audio_interactive_files entry (file not found)"
+                )
+            elif rel not in matched_unthemed_audio_interactive:
+                stale_display = _resolve_ui_display_path(
+                    repo_root,
+                    rel,
+                    ui_display_paths,
+                    ui_roots=manifest.ui_kotlin_source_roots,
+                )
+                violations.append(
+                    f"{stale_display}:1: stale legacy_unthemed_audio_interactive_files entry "
+                    f"(0 remaining unthemed .audioClickable/.audioSelectable/.audioToggleable calls; remove exemption)"
                 )
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
             stale_display = _resolve_ui_display_path(
@@ -5212,6 +5317,166 @@ def find_shared_component_missing_themed_interactive_state_violations(
             f"{rel_path}:1: audited shared interactive component {rel_ui} must wire themedInteractiveState(...)"
         ]
     return []
+
+
+_UNTEMED_AUDIO_INTERACTIVE_CALL_RE = re.compile(
+    r"\.\s*(audioClickable|audioSelectable|audioToggleable)\s*(?:\(|\{)"
+)
+_THEMED_INTERACTIVE_STATE_CALL_RE = re.compile(r"\.\s*themedInteractiveState\s*\(")
+_FUN_MODIFIER_AUDIO_DECL_RE = re.compile(r"\bfun\s+(?:<[^>]+>\s+)?Modifier\s*$")
+_INTERACTION_SOURCE_ARG_RE = re.compile(r"\binteractionSource\s*=\s*([A-Za-z_][A-Za-z0-9_]*)")
+_FIRST_POS_IDENT_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:,|$)")
+_AUDIO_ENCLOSING_FUN_HEADER_RE = re.compile(
+    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*\("
+)
+
+
+def _extract_modifier_chain_span(masked: str, dot_idx: int) -> tuple[int, int]:
+    """Return the (start, end) slice of the dotted modifier call chain containing ``dot_idx``."""
+    i = dot_idx - 1
+    while i >= 0:
+        while i >= 0 and masked[i].isspace():
+            i -= 1
+        if i < 0:
+            break
+        ch = masked[i]
+        if ch in (")", "}", "]"):
+            match_open = {")": "(", "}": "{", "]": "["}[ch]
+            depth = 1
+            i -= 1
+            while i >= 0 and depth > 0:
+                if masked[i] == ch:
+                    depth += 1
+                elif masked[i] == match_open:
+                    depth -= 1
+                i -= 1
+            continue
+        if ch.isalnum() or ch == "_":
+            while i >= 0 and (masked[i].isalnum() or masked[i] == "_"):
+                i -= 1
+            j = i
+            while j >= 0 and masked[j].isspace():
+                j -= 1
+            if j >= 0 and masked[j] == ".":
+                i = j - 1
+                continue
+            break
+        break
+    start = i + 1
+
+    n = len(masked)
+    j = dot_idx
+    while j < n:
+        while j < n and masked[j].isspace():
+            j += 1
+        if j >= n or masked[j] != ".":
+            break
+        j += 1
+        while j < n and masked[j].isspace():
+            j += 1
+        if j >= n or not (masked[j].isalpha() or masked[j] == "_"):
+            break
+        while j < n and (masked[j].isalnum() or masked[j] == "_"):
+            j += 1
+        k = j
+        while k < n and masked[k].isspace():
+            k += 1
+        if k < n and masked[k] == "(":
+            end_p = skip_balanced_parens(masked, k)
+            if end_p == -1:
+                break
+            j = end_p
+            k = j
+            while k < n and masked[k].isspace():
+                k += 1
+        if k < n and masked[k] == "{":
+            end_b = skip_balanced_braces(masked, k)
+            if end_b == -1:
+                break
+            j = end_b
+    return start, j
+
+
+def _find_enclosing_fun_range(masked: str, pos: int) -> tuple[int, int]:
+    """Return the (start, end) range of the innermost ``fun`` block enclosing ``pos``."""
+    best = (0, len(masked))
+    n = len(masked)
+    for match in _AUDIO_ENCLOSING_FUN_HEADER_RE.finditer(masked):
+        if match.start() > pos:
+            break
+        end_p = skip_balanced_parens(masked, match.end() - 1)
+        if end_p == -1:
+            continue
+        k = end_p
+        while k < n and masked[k] not in "{=":
+            k += 1
+        if k < n and masked[k] == "{":
+            end_b = skip_balanced_braces(masked, k)
+            if end_b != -1 and match.start() <= pos < end_b:
+                best = (match.start(), end_b)
+    return best
+
+
+def find_unthemed_audio_interactive_violations(source: str, rel_path: str) -> list[str]:
+    """Flag per-chain .audioClickable/.audioSelectable/.audioToggleable calls lacking .themedInteractiveState."""
+    if (
+        "audioClickable" not in source
+        and "audioSelectable" not in source
+        and "audioToggleable" not in source
+    ):
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _UNTEMED_AUDIO_INTERACTIVE_CALL_RE.finditer(masked):
+        dot_idx = match.start()
+        prefix = masked[max(0, dot_idx - 80) : dot_idx]
+        if _FUN_MODIFIER_AUDIO_DECL_RE.search(prefix) is not None:
+            continue
+        chain_start, chain_end = _extract_modifier_chain_span(masked, dot_idx)
+        chain_text = masked[chain_start:chain_end]
+        if _THEMED_INTERACTIVE_STATE_CALL_RE.search(chain_text) is not None:
+            continue
+
+        # Allow shared wrappers that split Modifier.audio*(interactionSource = src) into a local
+        # variable and attach .themedInteractiveState(interactionSource = src) in the same function.
+        call_open = match.end() - 1
+        src_var: str | None = None
+        if masked[call_open] == "(":
+            call_close = skip_balanced_parens(masked, call_open)
+            if call_close != -1:
+                args = masked[call_open + 1 : call_close - 1]
+                src_match = _INTERACTION_SOURCE_ARG_RE.search(args)
+                if src_match is not None:
+                    src_var = src_match.group(1)
+        paired_by_src = False
+        if src_var is not None:
+            fun_start, fun_end = _find_enclosing_fun_range(masked, dot_idx)
+            fun_slice = masked[fun_start:fun_end]
+            for tm in _THEMED_INTERACTIVE_STATE_CALL_RE.finditer(fun_slice):
+                t_open = tm.end() - 1
+                t_close = skip_balanced_parens(fun_slice, t_open)
+                if t_close == -1:
+                    continue
+                t_args = fun_slice[t_open + 1 : t_close - 1]
+                tsm = _INTERACTION_SOURCE_ARG_RE.search(t_args)
+                if tsm is not None and tsm.group(1) == src_var:
+                    paired_by_src = True
+                    break
+                pm = _FIRST_POS_IDENT_RE.match(t_args)
+                if pm is not None and pm.group(1) == src_var:
+                    paired_by_src = True
+                    break
+        if paired_by_src:
+            continue
+
+        line_no = masked.count("\n", 0, dot_idx) + 1
+        modifier_name = match.group(1)
+        violations.append(
+            f"{rel_path}:{line_no}: .{modifier_name} call without .themedInteractiveState in its "
+            f"modifier chain (use .themedAudioClickable / .themedAudioSelectable / "
+            f".themedAudioToggleable or pair .themedInteractiveState)"
+        )
+    return violations
 
 
 _BRUTALIST_UI_WASH_CLASSIC_SHELL_FILES = frozenset(

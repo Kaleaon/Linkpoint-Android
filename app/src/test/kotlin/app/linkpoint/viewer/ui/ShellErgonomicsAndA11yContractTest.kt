@@ -45,9 +45,13 @@ class ShellErgonomicsAndA11yContractTest {
         return File(".")
     }
 
-    private fun uiFile(name: String): String = File(repoRoot(), "app/src/main/kotlin/app/linkpoint/viewer/ui/$name").readText()
+    private fun uiFile(name: String): String = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$name", repoRoot())
 
-    private fun uiSymbolSource(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    private fun uiSymbolSource(symbolName: String): String = try {
+        KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", symbolName)
+    } catch (e: IllegalStateException) {
+        KotlinPackageSourceLookup.readSymbolSourceAcrossModules("app.linkpoint.viewer.ui", symbolName)
+    }
 
     private fun designPackSources(): String = listOf(
         "PipBoyConsoleShell",

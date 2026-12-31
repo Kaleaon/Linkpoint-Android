@@ -1655,6 +1655,8 @@ fun ThemedDialog(
                             glassEnabled = glassEnabled,
                             highContrast = resolvedLook.highContrast,
                         )
+                        val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
+                            ?: cs.surfaceContainerHigh
                         CompositionLocalProvider(
                             LocalTonalContainerTier provides dialogTonalTier,
                             LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
@@ -1666,11 +1668,18 @@ fun ThemedDialog(
                                 glassAlpha = 0.88f,
                                 refractionStrength = 0.95f,
                             ) {
-                                PanelSpineContainer(
-                                    spine = style.spine,
-                                    accentColor = accentColor,
-                                    content = dialogColumn,
-                                )
+                                GlossedBackdropScope(
+                                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
+                                    containerColor = glossContainerColor,
+                                    rawContentColor = resolvedContentColor,
+                                    containerAlpha = glossContainerColor.alpha,
+                                ) {
+                                    PanelSpineContainer(
+                                        spine = style.spine,
+                                        accentColor = accentColor,
+                                        content = dialogColumn,
+                                    )
+                                }
                             }
                         }
                     }

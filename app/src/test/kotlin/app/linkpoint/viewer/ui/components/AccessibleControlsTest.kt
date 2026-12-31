@@ -87,6 +87,14 @@ class AccessibleControlsTest {
             File("viewer-theme/$relativePath"),
             File("../viewer-ui-state/$relativePath"),
             File("viewer-ui-state/$relativePath"),
+            File("../viewer-ui-components/$relativePath"),
+            File("viewer-ui-components/$relativePath"),
+            File("../viewer-host-ui/$relativePath"),
+            File("viewer-host-ui/$relativePath"),
+            File("../feature-settings/$relativePath"),
+            File("feature-settings/$relativePath"),
+            File("../feature-build-studio/$relativePath"),
+            File("feature-build-studio/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
@@ -2243,7 +2251,7 @@ class AccessibleControlsTest {
         val buildStudioFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt")
         assertTrue(buildStudioFile.exists())
         val source = buildStudioFile.readText() + "\n" +
-            KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ResponsiveAxisTripleRow")
+            KotlinPackageSourceLookup.readSymbolSourceAcrossModules("app.linkpoint.viewer.ui", "ResponsiveAxisTripleRow")
 
         assertTrue(
             "BuildStudioSheet should use a ScrollableTabRow variant or scrollable ThemedSegmentedSubViewBar",

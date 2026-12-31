@@ -32,7 +32,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 
 @StringRes
@@ -96,8 +96,9 @@ internal fun AvatarMarkColorPickerStrip(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(swatchShape)
-                        .audioClickable(
+                        .themedAudioClickable(
                             role = Role.Button,
+                            shape = swatchShape,
                             sound = UiInteractionSound.SELECTION_TICK,
                         ) { onSelectColor(preset) }
                         .semantics {

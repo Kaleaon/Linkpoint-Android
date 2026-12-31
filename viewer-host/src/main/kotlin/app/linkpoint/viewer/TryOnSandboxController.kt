@@ -285,11 +285,17 @@ class TryOnSandboxController(
                     )
                 }
 
-                result.blockedSlots.isNotEmpty() || result.unresolvedItems.isNotEmpty() -> {
+                result.blockedSlots.isNotEmpty() ||
+                    result.unresolvedItems.isNotEmpty() ||
+                    result.skippedAttachmentIds.isNotEmpty() -> {
                     _session.value = current.copy(
                         isReverting = false,
                         diff = gateway.computeDiff(current.baseline),
-                        lastNotice = formatPartialRevertNotice(result.blockedSlots, result.unresolvedItems),
+                        lastNotice = formatPartialRevertNotice(
+                            blockedSlots = result.blockedSlots,
+                            unresolvedItems = result.unresolvedItems,
+                            attachmentLimitMessage = result.attachmentLimitMessage,
+                        ),
                         lastNoticeIsError = true,
                     )
                 }
@@ -427,21 +433,30 @@ class TryOnSandboxController(
     private fun formatPartialRevertNotice(
         blockedSlots: List<TryOnBlockedSlot>,
         unresolvedItems: List<TryOnUnresolvedItem>,
+        attachmentLimitMessage: String? = null,
     ): UiText {
-        val blockedNotice = blockedSlots.takeIf { it.isNotEmpty() }?.let(::formatBlockedRevertNotice)
-        val unresolvedNotice = unresolvedItems.takeIf { it.isNotEmpty() }?.let(::formatUnresolvedRevertNotice)
-        return when {
-            blockedNotice != null && unresolvedNotice != null -> UiText.StringResource(
-                ViewerHostR.string.try_on_notice_partial_revert_pair,
-                blockedNotice,
-                unresolvedNotice,
-            )
+        val notices = ArrayList<UiText>(3)
+        if (blockedSlots.isNotEmpty()) {
+            notices += formatBlockedRevertNotice(blockedSlots)
+        }
+        if (unresolvedItems.isNotEmpty()) {
+            notices += formatUnresolvedRevertNotice(unresolvedItems)
+        }
+        attachmentLimitMessage?.takeIf { it.isNotBlank() }?.let {
+            notices += UiText.DynamicString(it)
+        }
+        return when (notices.size) {
+            0 -> UiText.StringResource(ViewerHostR.string.outfits_action_failed)
 
-            blockedNotice != null -> blockedNotice
+            1 -> notices.single()
 
-            unresolvedNotice != null -> unresolvedNotice
-
-            else -> UiText.StringResource(ViewerHostR.string.outfits_action_failed)
+            else -> notices.reduce { acc, next ->
+                UiText.StringResource(
+                    ViewerHostR.string.try_on_notice_partial_revert_pair,
+                    acc,
+                    next,
+                )
+            }
         }
     }
 
