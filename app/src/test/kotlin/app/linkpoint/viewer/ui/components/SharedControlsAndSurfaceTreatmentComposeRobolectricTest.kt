@@ -1259,4 +1259,78 @@ class SharedControlsAndSurfaceTreatmentComposeRobolectricTest {
             win95Style.containerColor,
         )
     }
+
+    @Test
+    fun artDecoThemedTabRowUsesHighContrastActiveUnderlineHeightInFixedAndScrollableRows() {
+        var highContrast by mutableStateOf(false)
+        var fixedSelected by mutableIntStateOf(0)
+        var scrollableSelected by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.RULE_RAIL,
+                highContrastOverride = highContrast,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedTabRow(
+                        selectedTabIndex = fixedSelected,
+                        scrollable = false,
+                        modifier = Modifier.testTag("art_deco_fixed_tab_row"),
+                    ) {
+                        listOf("General", "Estate", "Covenant").forEachIndexed { idx, label ->
+                            ThemedTab(
+                                selected = fixedSelected == idx,
+                                onClick = { fixedSelected = idx },
+                                text = { Text(label) },
+                            )
+                        }
+                    }
+                    ThemedTabRow(
+                        selectedTabIndex = scrollableSelected,
+                        scrollable = true,
+                        modifier = Modifier.testTag("art_deco_scrollable_tab_row"),
+                    ) {
+                        listOf("General", "Estate", "Covenant").forEachIndexed { idx, label ->
+                            ThemedTab(
+                                selected = scrollableSelected == idx,
+                                onClick = { scrollableSelected = idx },
+                                text = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val fixedIndicator = composeRule.onNode(
+            hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("art_deco_fixed_tab_row")),
+            useUnmergedTree = true,
+        )
+        val scrollableIndicator = composeRule.onNode(
+            hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("art_deco_scrollable_tab_row")),
+            useUnmergedTree = true,
+        )
+
+        composeRule.waitForIdle()
+        val stdFixedHeight = fixedIndicator.getUnclippedBoundsInRoot().height
+        val stdScrollableHeight = scrollableIndicator.getUnclippedBoundsInRoot().height
+        assertEquals("Standard Art Deco fixed indicator height must be 2.dp", 2f, stdFixedHeight.value, 0.25f)
+        assertEquals("Standard Art Deco scrollable indicator height must be 2.dp", 2f, stdScrollableHeight.value, 0.25f)
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val hcFixedHeight = fixedIndicator.getUnclippedBoundsInRoot().height
+        val hcScrollableHeight = scrollableIndicator.getUnclippedBoundsInRoot().height
+        assertEquals("High Contrast Art Deco fixed indicator height must be 3.dp", 3f, hcFixedHeight.value, 0.25f)
+        assertEquals("High Contrast Art Deco scrollable indicator height must be 3.dp", 3f, hcScrollableHeight.value, 0.25f)
+        assertTrue(
+            "High Contrast fixed indicator ($hcFixedHeight) must be thicker than standard ($stdFixedHeight)",
+            hcFixedHeight > stdFixedHeight,
+        )
+        assertTrue(
+            "High Contrast scrollable indicator ($hcScrollableHeight) must be thicker than standard ($stdScrollableHeight)",
+            hcScrollableHeight > stdScrollableHeight,
+        )
+    }
 }

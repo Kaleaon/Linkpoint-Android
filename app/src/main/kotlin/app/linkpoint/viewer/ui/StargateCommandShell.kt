@@ -200,11 +200,14 @@ internal fun StargateCommandShell(
                 }
                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                val look = LocalLinkpointLook.current
                 val railTabChromeColors = resolveStargateTabChromeColors(
                     colorScheme = cs,
                     activeSurface = activeTabColors.container,
                     inactiveSurface = cs.surfaceContainer,
                     outerSurface = cs.surfaceContainerLow,
+                    textFloor = look.textFloor,
+                    chromeFloor = look.chromeFloor,
                 )
                 state.navLayout.wideItems.forEach { dest ->
                     val active = state.isWideDestinationActive(dest)
@@ -473,11 +476,14 @@ internal fun StargateCommandShell(
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                        val dockLook = LocalLinkpointLook.current
                         val dockTabChromeColors = resolveStargateTabChromeColors(
                             colorScheme = cs,
                             activeSurface = activeTabColors.container,
                             inactiveSurface = cs.surfaceContainerLow,
                             outerSurface = cs.surfaceContainerLow,
+                            textFloor = dockLook.textFloor,
+                            chromeFloor = dockLook.chromeFloor,
                         )
                         Box(
                             modifier = itemModifier
@@ -551,6 +557,8 @@ internal fun resolveStargateTabChromeColors(
     activeSurface: Color,
     inactiveSurface: Color,
     outerSurface: Color = colorScheme.surfaceContainerLow,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateTabChromeColors {
     val activeBg = activeSurface.copy(alpha = 1f)
     val outerBg = outerSurface.copy(alpha = 1f)
@@ -559,11 +567,11 @@ internal fun resolveStargateTabChromeColors(
     val singleSurfaceBorder = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = activeBg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val (activeBorder, activeContainer, activeContent) = if (
-        ColorContrast.contrastRatio(singleSurfaceBorder, activeBg) >= ColorContrast.WCAG_AA_CHROME &&
-        ColorContrast.contrastRatio(singleSurfaceBorder, outerBg) >= ColorContrast.WCAG_AA_CHROME
+        ColorContrast.contrastRatio(singleSurfaceBorder, activeBg) >= chromeFloor &&
+        ColorContrast.contrastRatio(singleSurfaceBorder, outerBg) >= chromeFloor
     ) {
         Triple(singleSurfaceBorder, activeBg, defaultActiveContent)
     } else {
@@ -571,11 +579,11 @@ internal fun resolveStargateTabChromeColors(
             fg = colorScheme.primary,
             bg1 = activeBg,
             bg2 = outerBg,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         if (
-            ColorContrast.contrastRatio(dualSurfaceBorder, activeBg) >= ColorContrast.WCAG_AA_CHROME &&
-            ColorContrast.contrastRatio(dualSurfaceBorder, outerBg) >= ColorContrast.WCAG_AA_CHROME
+            ColorContrast.contrastRatio(dualSurfaceBorder, activeBg) >= chromeFloor &&
+            ColorContrast.contrastRatio(dualSurfaceBorder, outerBg) >= chromeFloor
         ) {
             Triple(dualSurfaceBorder, activeBg, defaultActiveContent)
         } else {
@@ -583,19 +591,19 @@ internal fun resolveStargateTabChromeColors(
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 fg = activeBg,
                 bg = borderAnchor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val adjustedBorder = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = colorScheme.primary,
                 bg1 = adjustedContainer,
                 bg2 = outerBg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
             val adjustedContent = ColorContrast.bestOnColor(
                 container = adjustedContainer,
                 preferred = defaultActiveContent,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             Triple(adjustedBorder, adjustedContainer, adjustedContent)
         }
@@ -603,7 +611,7 @@ internal fun resolveStargateTabChromeColors(
     val inactiveStroke = ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
         bg = inactiveBg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return StargateTabChromeColors(
         activeBorder = activeBorder,

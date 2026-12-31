@@ -87,10 +87,13 @@ internal fun resolveSwissGridTabColors(
     )
 }
 
-internal fun resolveSwissGridWordmarkColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+internal fun resolveSwissGridWordmarkColor(
+    colorScheme: ColorScheme,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+): Color = ColorContrast.ensureMinContrast(
     fg = colorScheme.onSurface,
     bg = colorScheme.surfaceContainerLow,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = textFloor,
 )
 
 internal fun resolveSwissGridSpacing(
