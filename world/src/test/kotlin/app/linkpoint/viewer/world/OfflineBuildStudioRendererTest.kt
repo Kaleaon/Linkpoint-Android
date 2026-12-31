@@ -6235,6 +6235,294 @@ class OfflineBuildStudioRendererTest {
         assertSame(mesh1, resolver.peekMesh(meshId1))
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverClearMissesSupersedesPriorJobWithoutWipingReplacementAttempts() = runTest {
+        val matId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+        val sculptId = UUID.randomUUID()
+        val decodedMesh = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = PrimVolume.build(PrimParams()).faces,
+            hasSkin = false,
+        )
+        val decodedSculpt = J2kImage(
+            width = 4,
+            height = 4,
+            components = 3,
+            data = ByteArray(4 * 4 * 3) { 128.toByte() },
+        )
+        val cacheDir = Files.createTempDirectory("build-studio-clear-misses-gen-test").toFile()
+        try {
+            val cacheManager = AssetCacheManager(cacheDir)
+            val grid = GridCacheKey.DEFAULT
+            val _ = cacheManager.switchGrid(grid)
+            val matEnvelope = app.linkpoint.core.llsd.LlsdBinary.encode(
+                mapOf(
+                    "version" to "1.0",
+                    "type" to GltfMaterial.ASSET_TYPE,
+                    "data" to GltfMaterial(metallicFactor = 0.6f).toGltfJson(),
+                ),
+            )
+            cacheManager.gltfAssets.put("mat_$matId", matEnvelope)
+
+            var materialParseCount = 0
+            var meshDecodeCount = 0
+            var sculptDecodeCount = 0
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val resolver = BuildStudioAsyncAssetResolver(
+                projectMeshBytesProvider = { id -> if (id == meshId) byteArrayOf(1) else null },
+                projectSculptBytesProvider = { id -> if (id == sculptId) byteArrayOf(2) else null },
+                assetCacheManager = cacheManager,
+                effectiveGridKeyProvider = { grid },
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+                materialParser = { bytes ->
+                    materialParseCount++
+                    GltfMaterial.parseAsset(bytes)
+                },
+                meshDecoder = { _, _, _ ->
+                    meshDecodeCount++
+                    decodedMesh
+                },
+                sculptDecoder = { _, _ ->
+                    sculptDecodeCount++
+                    decodedSculpt
+                },
+            )
+            val objects = listOf(
+                SimObject(
+                    localId = 1L,
+                    pcode = PCode.PRIM,
+                    materialIds = listOf(matId),
+                    sculpt = SculptInfo(assetId = meshId, type = 5),
+                ),
+                SimObject(
+                    localId = 2L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = sculptId, type = 1),
+                ),
+            )
+
+            var firstCallbacks = 0
+            val job1 = resolver.scheduleResolution(
+                scope = this,
+                objects = objects,
+                onResolved = { firstCallbacks++ },
+            )
+            assertNotNull(job1)
+            var activeJob: Job? = replaceBuildStudioAssetResolutionJob(previousJob = null, nextJob = job1)
+
+            // markSceneGeometryDirty calls clearMisses(), schedules a replacement job, then cancels job1.
+            resolver.clearMisses()
+            var secondCallbacks = 0
+            var secondSummary: BuildStudioResolvedAssetsSummary? = null
+            val job2 = resolver.scheduleResolution(
+                scope = this,
+                objects = objects,
+                onResolved = {
+                    secondCallbacks++
+                    secondSummary = it
+                },
+            )
+            assertNotNull(job2)
+            activeJob = replaceBuildStudioAssetResolutionJob(previousJob = activeJob, nextJob = job2)
+            assertSame(job2, activeJob)
+            assertTrue(job1!!.isCancelled)
+
+            // Cancelling job1 must not strip job2's active attempt IDs, so a subsequent schedule is a no-op.
+            val followupJob = resolver.scheduleResolution(
+                scope = this,
+                objects = objects,
+                onResolved = {},
+            )
+            assertNull(followupJob)
+            activeJob = replaceBuildStudioAssetResolutionJob(previousJob = activeJob, nextJob = followupJob)
+            assertSame(job2, activeJob)
+            assertFalse(job2!!.isCancelled)
+
+            advanceUntilIdle()
+            assertEquals(0, firstCallbacks)
+            assertEquals(1, secondCallbacks)
+            assertEquals(
+                BuildStudioResolvedAssetsSummary(materialsResolved = 1, meshesResolved = 1, sculptsResolved = 1),
+                secondSummary,
+            )
+            assertEquals(1, materialParseCount)
+            assertEquals(1, meshDecodeCount)
+            assertEquals(1, sculptDecodeCount)
+            assertEquals(0.6f, resolver.peekBaseMaterial(matId)?.metallicFactor)
+            assertSame(decodedMesh, resolver.peekMesh(meshId))
+            assertSame(decodedSculpt, resolver.peekSculpt(sculptId))
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun asyncAssetResolverClearMissesPreservesResolvedAssetsWhileRetryingMisses() = runTest {
+        val resolvedMatId = UUID.randomUUID()
+        val missingMatId = UUID.randomUUID()
+        val resolvedMeshId = UUID.randomUUID()
+        val missingMeshId = UUID.randomUUID()
+        val resolvedSculptId = UUID.randomUUID()
+        val missingSculptId = UUID.randomUUID()
+
+        val resolvedMesh = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = PrimVolume.build(PrimParams()).faces,
+            hasSkin = false,
+        )
+        val retriedMesh = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = PrimVolume.build(PrimParams()).faces,
+            hasSkin = false,
+        )
+        val resolvedSculpt = J2kImage(
+            width = 4,
+            height = 4,
+            components = 3,
+            data = ByteArray(4 * 4 * 3) { 64.toByte() },
+        )
+        val retriedSculpt = J2kImage(
+            width = 4,
+            height = 4,
+            components = 3,
+            data = ByteArray(4 * 4 * 3) { 192.toByte() },
+        )
+
+        val cacheDir = Files.createTempDirectory("build-studio-clear-misses-cache-test").toFile()
+        try {
+            val cacheManager = AssetCacheManager(cacheDir)
+            val grid = GridCacheKey.DEFAULT
+            val _ = cacheManager.switchGrid(grid)
+            fun gltfEnvelope(metallicFactor: Float): ByteArray = app.linkpoint.core.llsd.LlsdBinary.encode(
+                mapOf(
+                    "version" to "1.0",
+                    "type" to GltfMaterial.ASSET_TYPE,
+                    "data" to GltfMaterial(metallicFactor = metallicFactor).toGltfJson(),
+                ),
+            )
+            cacheManager.gltfAssets.put("mat_$resolvedMatId", gltfEnvelope(0.25f))
+
+            var includePreviouslyMissing = false
+            var materialParseCount = 0
+            var meshDecodeCount = 0
+            var sculptDecodeCount = 0
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val resolver = BuildStudioAsyncAssetResolver(
+                projectMeshBytesProvider = { id ->
+                    when {
+                        id == resolvedMeshId -> byteArrayOf(1)
+                        id == missingMeshId && includePreviouslyMissing -> byteArrayOf(2)
+                        else -> null
+                    }
+                },
+                projectSculptBytesProvider = { id ->
+                    when {
+                        id == resolvedSculptId -> byteArrayOf(10)
+                        id == missingSculptId && includePreviouslyMissing -> byteArrayOf(20)
+                        else -> null
+                    }
+                },
+                assetCacheManager = cacheManager,
+                effectiveGridKeyProvider = { grid },
+                ioDispatcher = dispatcher,
+                mainDispatcher = dispatcher,
+                materialParser = { bytes ->
+                    materialParseCount++
+                    GltfMaterial.parseAsset(bytes)
+                },
+                meshDecoder = { bytes, _, _ ->
+                    meshDecodeCount++
+                    if (bytes.firstOrNull() == 1.toByte()) resolvedMesh else retriedMesh
+                },
+                sculptDecoder = { bytes, _ ->
+                    sculptDecodeCount++
+                    if (bytes.firstOrNull() == 10.toByte()) resolvedSculpt else retriedSculpt
+                },
+            )
+            val objects = listOf(
+                SimObject(
+                    localId = 1L,
+                    pcode = PCode.PRIM,
+                    materialIds = listOf(resolvedMatId, missingMatId),
+                    sculpt = SculptInfo(assetId = resolvedMeshId, type = 5),
+                ),
+                SimObject(
+                    localId = 2L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = missingMeshId, type = 5),
+                ),
+                SimObject(
+                    localId = 3L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = resolvedSculptId, type = 1),
+                ),
+                SimObject(
+                    localId = 4L,
+                    pcode = PCode.PRIM,
+                    sculpt = SculptInfo(assetId = missingSculptId, type = 1),
+                ),
+            )
+
+            var initialSummary: BuildStudioResolvedAssetsSummary? = null
+            val initialJob = resolver.scheduleResolution(
+                scope = this,
+                objects = objects,
+                onResolved = { initialSummary = it },
+            )
+            assertNotNull(initialJob)
+            advanceUntilIdle()
+            assertEquals(
+                BuildStudioResolvedAssetsSummary(materialsResolved = 1, meshesResolved = 1, sculptsResolved = 1),
+                initialSummary,
+            )
+            assertEquals(0.25f, resolver.peekBaseMaterial(resolvedMatId)?.metallicFactor)
+            assertSame(resolvedMesh, resolver.peekMesh(resolvedMeshId))
+            assertSame(resolvedSculpt, resolver.peekSculpt(resolvedSculptId))
+            assertNull(resolver.peekBaseMaterial(missingMatId))
+            assertNull(resolver.peekMesh(missingMeshId))
+            assertNull(resolver.peekSculpt(missingSculptId))
+
+            // Before clearMisses, previously missed assets remain suppressed.
+            includePreviouslyMissing = true
+            cacheManager.gltfAssets.put("mat_$missingMatId", gltfEnvelope(0.75f))
+            assertNull(resolver.scheduleResolution(scope = this, objects = objects, onResolved = {}))
+
+            // clearMisses preserves resolved caches while allowing prior misses to retry.
+            resolver.clearMisses()
+            assertEquals(0.25f, resolver.peekBaseMaterial(resolvedMatId)?.metallicFactor)
+            assertSame(resolvedMesh, resolver.peekMesh(resolvedMeshId))
+            assertSame(resolvedSculpt, resolver.peekSculpt(resolvedSculptId))
+
+            var retrySummary: BuildStudioResolvedAssetsSummary? = null
+            val retryJob = resolver.scheduleResolution(
+                scope = this,
+                objects = objects,
+                onResolved = { retrySummary = it },
+            )
+            assertNotNull(retryJob)
+            advanceUntilIdle()
+            assertEquals(
+                BuildStudioResolvedAssetsSummary(materialsResolved = 1, meshesResolved = 1, sculptsResolved = 1),
+                retrySummary,
+            )
+            assertEquals(2, materialParseCount)
+            assertEquals(2, meshDecodeCount)
+            assertEquals(2, sculptDecodeCount)
+            assertEquals(0.25f, resolver.peekBaseMaterial(resolvedMatId)?.metallicFactor)
+            assertEquals(0.75f, resolver.peekBaseMaterial(missingMatId)?.metallicFactor)
+            assertSame(resolvedMesh, resolver.peekMesh(resolvedMeshId))
+            assertSame(retriedMesh, resolver.peekMesh(missingMeshId))
+            assertSame(resolvedSculpt, resolver.peekSculpt(resolvedSculptId))
+            assertSame(retriedSculpt, resolver.peekSculpt(missingSculptId))
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
     @Test
     fun offlineBuildStudioSessionClearCachesEvictsSculptFacesFromSharedPool() {
         val sculptId = UUID.randomUUID()
