@@ -103,6 +103,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -121,7 +122,6 @@ import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.delay
@@ -1017,7 +1017,6 @@ fun WorldChatBar(
                             range = range,
                             chatBarContentColors = chatBarContentColors,
                             focusRequester = focusRequester,
-                            worldInput = host.worldInput,
                             focusManager = focusManager,
                             inputFocused = inputFocused,
                             onInputFocusedChange = { inputFocused = it },
@@ -1105,7 +1104,6 @@ private fun WorldChatInputRow(
     range: LocalChatRange,
     chatBarContentColors: WorldChatBarContentColors,
     focusRequester: FocusRequester,
-    worldInput: app.linkpoint.viewer.input.WorldInputController,
     focusManager: androidx.compose.ui.focus.FocusManager,
     inputFocused: Boolean,
     onInputFocusedChange: (Boolean) -> Unit,
@@ -1204,7 +1202,7 @@ private fun WorldChatInputRow(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = resolvedTargetSize)
                     .focusRequester(focusRequester)
-                    .worldTextInputFocus(worldInput)
+                    .autoWorldTextInputFocus()
                     .onPreviewKeyEvent { keyEvent ->
                         if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, canDismiss = true)) {
                             if (modalTransitionCloseAudio != null) {

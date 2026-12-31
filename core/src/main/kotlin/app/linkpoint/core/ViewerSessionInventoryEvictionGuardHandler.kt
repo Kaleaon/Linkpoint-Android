@@ -686,6 +686,59 @@ internal fun ViewerSession.requireNotCurrentOutfitFolder(
     }
 }
 
+internal enum class CreationDestinationRejection {
+    LIBRARY,
+    TRASH,
+    CURRENT_OUTFIT,
+}
+
+/**
+ * Shared destination validator for inventory item creation and asset upload entry points.
+ * Enforces Library, Trash, Current Outfit subtree, and RLVa destination folder locks in a fixed
+ * order before any UDP packet, capability request, or synthetic pending item registration runs.
+ */
+internal fun ViewerSession.requireCreationDestinationAllowed(
+    folderId: UUID,
+    kind: InventoryCreationKind,
+    libraryMessage: String,
+    trashMessage: String,
+    currentOutfitMessage: String,
+    onBlocked: (rejection: CreationDestinationRejection, message: String) -> Nothing = { _, message ->
+        throw IllegalArgumentException(message)
+    },
+) {
+    val state = _inventory.value
+    if (state.isLibraryFolder(folderId)) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = libraryMessage,
+                typedReason = SessionNoticeReason.CannotCreateInLibrary(kind),
+            ),
+        )
+        onBlocked(CreationDestinationRejection.LIBRARY, libraryMessage)
+    }
+    val trashId = state.trashFolderId()
+    if ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId)) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = trashMessage,
+                typedReason = SessionNoticeReason.CannotCreateInTrash(kind),
+            ),
+        )
+        onBlocked(CreationDestinationRejection.TRASH, trashMessage)
+    }
+    if (state.isCurrentOutfitFolder(folderId)) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = currentOutfitMessage,
+                typedReason = SessionNoticeReason.CannotCreateInCurrentOutfit,
+            ),
+        )
+        onBlocked(CreationDestinationRejection.CURRENT_OUTFIT, currentOutfitMessage)
+    }
+    requireRlvaDestinationAllowed(folderId)
+}
+
 internal fun ViewerSession.requireItemNotInCurrentOutfit(item: InventoryItem, message: String, typedReason: SessionNoticeReason) {
     if (_inventory.value.isItemInCurrentOutfit(item)) {
         _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))

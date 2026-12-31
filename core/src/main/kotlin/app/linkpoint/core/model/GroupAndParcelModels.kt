@@ -543,6 +543,24 @@ data class ParcelObjectOwner(
     val name: String = "",
 )
 
+/** Official Second Life parcel object return/select mode flags (`RT_OWNER`, `RT_GROUP`, `RT_OTHER`, `RT_LIST`). */
+object ParcelReturnType {
+    const val OWNER: Long = 2L
+    const val GROUP: Long = 4L
+    const val OTHER: Long = 8L
+    const val LIST: Long = 16L
+}
+
+/** Active 3D parcel object highlight metadata for About Land Objects inspection. */
+data class ParcelObjectHighlightState(
+    val parcelLocalId: Int,
+    val returnType: Long,
+    val ownerIds: Set<UUID> = emptySet(),
+    val label: String = "",
+    val primCount: Int? = null,
+    val objectCount: Int = 0,
+)
+
 /** Official Second Life parcel teleport routing modes (`LLParcel::ELandingType`). */
 enum class ParcelLandingType(
     val code: Int,
