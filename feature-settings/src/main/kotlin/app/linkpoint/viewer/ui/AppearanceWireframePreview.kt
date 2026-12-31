@@ -1560,7 +1560,7 @@ fun MaterialYouPaletteTile(
             selected = selected,
             onClick = onClick,
             modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointLook.current.densityTokens.microSpacing, vertical = 2.dp)
                 .testTag("palette_${Palettes.MATERIAL_YOU_KEY}"),
             leadingPreview = {
                 Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
@@ -1623,7 +1623,7 @@ fun PaletteRow(
             selected = selected,
             onClick = onClick,
             modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointLook.current.densityTokens.microSpacing, vertical = 2.dp)
                 .testTag("palette_${palette.key}"),
             leadingPreview = {
                 Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {

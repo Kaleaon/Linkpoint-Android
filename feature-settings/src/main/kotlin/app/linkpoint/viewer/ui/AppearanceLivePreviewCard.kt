@@ -695,7 +695,10 @@ fun LiveDesignPreviewCard(
                                                     } else {
                                                         previewLook.chipInactiveContent
                                                     },
-                                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                                                    modifier = Modifier.padding(
+                                                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                                                        vertical = LocalLinkpointDensity.current.microSpacing,
+                                                    ),
                                                 )
                                             }
                                         }
@@ -714,7 +717,7 @@ fun LiveDesignPreviewCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                         .testTag("appearance_v3_profile_summary"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
