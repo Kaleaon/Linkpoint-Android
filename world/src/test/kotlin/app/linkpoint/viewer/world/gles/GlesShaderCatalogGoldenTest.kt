@@ -75,13 +75,21 @@ class GlesShaderCatalogGoldenTest {
         val EXPECTED_STANDARD_DIGESTS: Map<Triple<GlesShaderProgramId, Boolean, GlesShaderProfile>, String> =
             mapOf(
                 Triple(GlesShaderProgramId.SKY, false, GlesShaderProfile.STANDARD) to
-                    "7641fed01eee4644788752d2eca265aad67babedb857f3b3e1c66ae2ff4868de",
+                    "72add4c14754da29c8283394162cc7a1199429e3c3ae2e3d9259a0066a0eec74",
                 Triple(GlesShaderProgramId.SKY, false, GlesShaderProfile.CONSTRAINED) to
-                    "7641fed01eee4644788752d2eca265aad67babedb857f3b3e1c66ae2ff4868de",
+                    "72add4c14754da29c8283394162cc7a1199429e3c3ae2e3d9259a0066a0eec74",
                 Triple(GlesShaderProgramId.SKY, true, GlesShaderProfile.STANDARD) to
-                    "2c2fec329fc1df8a5e840037b5ac74c3cb169b2f34edff8dd0654831eb13ada3",
+                    "8dabb6e52574864db089df4bd3b2df86aa63b3e7ce42c4e9364d8618c8432bd7",
                 Triple(GlesShaderProgramId.SKY, true, GlesShaderProfile.CONSTRAINED) to
-                    "2c2fec329fc1df8a5e840037b5ac74c3cb169b2f34edff8dd0654831eb13ada3",
+                    "8dabb6e52574864db089df4bd3b2df86aa63b3e7ce42c4e9364d8618c8432bd7",
+                Triple(GlesShaderProgramId.SKY_CLOUDS, false, GlesShaderProfile.STANDARD) to
+                    "8937051799fc4054f3442d362445d7df4e731b4feed2283ca9ed3ca9ccdfc3ae",
+                Triple(GlesShaderProgramId.SKY_CLOUDS, false, GlesShaderProfile.CONSTRAINED) to
+                    "8937051799fc4054f3442d362445d7df4e731b4feed2283ca9ed3ca9ccdfc3ae",
+                Triple(GlesShaderProgramId.SKY_CLOUDS, true, GlesShaderProfile.STANDARD) to
+                    "6c767a7e8518f79f7997c44b7c40a5f261d81eb3a6ebdacbb37caa6c1f2014cc",
+                Triple(GlesShaderProgramId.SKY_CLOUDS, true, GlesShaderProfile.CONSTRAINED) to
+                    "6c767a7e8518f79f7997c44b7c40a5f261d81eb3a6ebdacbb37caa6c1f2014cc",
                 Triple(GlesShaderProgramId.TERRAIN, false, GlesShaderProfile.STANDARD) to
                     "0968f8d0bf40c62820adc343493cc2169b18f8fba8666c35182c9dc8822092b6",
                 Triple(GlesShaderProgramId.TERRAIN, false, GlesShaderProfile.CONSTRAINED) to
