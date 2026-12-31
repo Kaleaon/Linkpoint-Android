@@ -56,6 +56,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     assetBlacklistStore.clearAll()
     mediaDomainFilterStore.clearAll()
     lindenLedger.reset()
+    merchantReplyTemplates.reset()
     performanceDeckController.reset()
     landWatchdog.reset()
     parcelAudio.clearAccountScope()

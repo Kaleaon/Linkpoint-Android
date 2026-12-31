@@ -238,6 +238,7 @@ else:
         env_payload: object = None,
         branch_policies_payload: object = None,
         env_error: bool = False,
+        owner_type: str = "Organization",
     ) -> tuple[subprocess.CompletedProcess[str], str]:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         if branch_payloads is None and isinstance(api_payload, dict) and set(api_payload.keys()).intersection(
@@ -282,6 +283,7 @@ else:
                     "env": env_payload,
                     "branch_policies": branch_policies_payload,
                     "env_error": env_error,
+                    "owner_type": owner_type,
                 }
             ),
             encoding="utf-8",
@@ -318,7 +320,9 @@ branch_prefix = f"/repos/{repo}/rules/branches/"
 env_endpoint = f"/repos/{repo}/environments/production-release"
 policies_endpoint = f"/repos/{repo}/environments/production-release/deployment-branch-policies"
 
-if endpoint.startswith(branch_prefix):
+if endpoint == f"/repos/{repo}":
+    print(json.dumps({{"owner": {{"type": data.get("owner_type", "Organization")}}}}))
+elif endpoint.startswith(branch_prefix):
     branch = endpoint[len(branch_prefix):]
     if branch not in data["branches"]:
         sys.stderr.write(f"no stub payload configured for branch {{branch}}\\n")
@@ -384,6 +388,39 @@ else:
 
         live_repo = json.loads((state_dir / "live_repo.json").read_text(encoding="utf-8"))
         self.assertTrue(live_repo["delete_branch_on_merge"])
+
+    def test_apply_personal_account_owner_excludes_merge_queue(self) -> None:
+        # Merge queues are organization-only; a personal-account repo rejects
+        # the rule with HTTP 422, so apply must strip it from the payload.
+        state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (state_dir / "live_repo.json").write_text(
+            json.dumps({"delete_branch_on_merge": False, "owner": {"type": "User"}}),
+            encoding="utf-8",
+        )
+        bin_dir = self._make_fake_gh(state_dir)
+
+        result = self._run_apply("--repo", "Kaleaon/Linkpoint-Android", bin_dir=bin_dir)
+        self.assertEqual(result.returncode, 0, msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+        self.assertIn("personal-account owned; merge_queue is organization-only", result.stdout)
+
+        live_rulesets = json.loads((state_dir / "live_rulesets.json").read_text(encoding="utf-8"))
+        main_rs = next(rs for rs in live_rulesets if rs["name"] == "Protect main")
+        main_types = [r["type"] for r in main_rs["rules"]]
+        self.assertNotIn("merge_queue", main_types)
+        self.assertIn("required_status_checks", main_types)
+
+        verify = self._run_apply("--verify", bin_dir=bin_dir)
+        self.assertEqual(verify.returncode, 0, msg=f"stdout:\n{verify.stdout}\nstderr:\n{verify.stderr}")
+
+    def test_verify_effective_personal_account_owner_passes_without_merge_queue(self) -> None:
+        payload = [r for r in _build_matching_effective_rules() if r["type"] != "merge_queue"]
+        result, _ = self._run_verify_effective(payload, owner_type="User")
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("personal-account owned; merge_queue is organization-only", result.stdout)
 
     def test_verify_fails_when_merge_queue_missing_or_delete_branch_disabled(self) -> None:
         state_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))

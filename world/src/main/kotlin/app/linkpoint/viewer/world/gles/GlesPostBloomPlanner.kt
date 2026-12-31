@@ -38,6 +38,12 @@ internal object GlesPostBloomPlanner {
         godRaysWidth: Int = 0,
         godRaysHeight: Int = 0,
         hasGodRaysColor: Boolean = false,
+        msaaSamples: Int = 0,
+        hasMsaaColor: Boolean = false,
+        msaaColorBytesPerPixel: Int = 0,
+        hasMsaaDepth: Boolean = false,
+        msaaDepthBytesPerPixel: Int = 0,
+        hasFxaaLdrColor: Boolean = false,
     ): Long {
         var total = 0L
         if (fboWidth > 0 && fboHeight > 0) {
@@ -50,6 +56,18 @@ internal object GlesPostBloomPlanner {
             }
             if (hasSceneDepth && sceneDepthBytesPerPixel > 0) {
                 total += fullPixels * sceneDepthBytesPerPixel.toLong()
+            }
+            val safeMsaaSamples = msaaSamples.coerceAtLeast(0).toLong()
+            if (safeMsaaSamples > 0L) {
+                if (hasMsaaColor && msaaColorBytesPerPixel > 0) {
+                    total += fullPixels * msaaColorBytesPerPixel.toLong() * safeMsaaSamples
+                }
+                if (hasMsaaDepth && msaaDepthBytesPerPixel > 0) {
+                    total += fullPixels * msaaDepthBytesPerPixel.toLong() * safeMsaaSamples
+                }
+            }
+            if (hasFxaaLdrColor) {
+                total += fullPixels * GlesOffscreenFormatPolicy.SPEC_RGBA8.bytesPerPixel.toLong()
             }
             val halfPixels = (fboWidth / 2).coerceAtLeast(1).toLong() * (fboHeight / 2).coerceAtLeast(1).toLong()
             val halfColorTargets = bloomTargetCount.coerceAtLeast(0) + dofTargetCount.coerceAtLeast(0)
@@ -178,7 +196,11 @@ internal object GlesPostBloomPlanner {
         plan: GlesOffscreenAllocationPlan,
         @Suppress("UNUSED_PARAMETER") isHdrColorTargetActive: Boolean = true,
         materialMaskAllocated: Boolean = false,
-    ): Boolean = !hasSceneFbo ||
+        hasMsaaFbo: Boolean = false,
+        allocatedMsaaSamples: Int = 0,
+    ): Boolean = (plan.allocateSceneFbo != hasSceneFbo) ||
+        (plan.allocateMsaaFbo != hasMsaaFbo) ||
+        (plan.msaaSamples != allocatedMsaaSamples) ||
         plan.sceneWidth != allocatedWidth ||
         plan.sceneHeight != allocatedHeight ||
         plan.preferHdrColorTarget != allocatedHdrRequested ||
@@ -234,6 +256,11 @@ internal object GlesPostBloomPlanner {
         wantSsr: Boolean = false,
         wantParticleDepthSnapshot: Boolean = false,
         wantVisionSphereDepth: Boolean = false,
+        wantMsaaSamples: Int = 0,
+        msaaUnsupported: Boolean = false,
+        wantFxaaLdrTarget: Boolean = false,
+        fxaaLdrUnsupported: Boolean = false,
+        needSceneResolveTarget: Boolean = true,
     ): GlesOffscreenAllocationPlan {
         val canAllocate = isEs3 && !fboBroken && wantOffscreenScene && sceneWidth >= 16 && sceneHeight >= 16
         if (!canAllocate) {
@@ -249,16 +276,30 @@ internal object GlesPostBloomPlanner {
                 allocateSsaoFbos = false,
                 allocateSsrFbo = false,
                 allocateMaterialMask = false,
+                allocateMsaaFbo = false,
+                msaaSamples = 0,
+                allocateFxaaLdrFbo = false,
             )
         }
         val needDofDepth = wantDofDepth && !depthTexUnsupported
         val needSsaoDepth = wantSsao && !depthTexUnsupported
         val needSsrDepth = wantSsr && !depthTexUnsupported
-        val needRefractTarget = wantWaterRefraction || (wantParticleDepthSnapshot && !depthTexUnsupported)
         val needVisionSphereDepth = wantVisionSphereDepth && !depthTexUnsupported
-        val needDepthTex = (wantDofDepth || wantSsao || wantSsr || needRefractTarget || needVisionSphereDepth) && !depthTexUnsupported
+        val postDepthRequired = needDofDepth || needSsaoDepth || needSsrDepth || needVisionSphereDepth
+        val effectiveMsaaSamples = if (!msaaUnsupported && !postDepthRequired && wantMsaaSamples >= GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES) {
+            wantMsaaSamples
+        } else {
+            0
+        }
+        val allocateMsaa = effectiveMsaaSamples >= GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES
+        val needRefractTarget = wantWaterRefraction || (!allocateMsaa && wantParticleDepthSnapshot && !depthTexUnsupported)
+        val needDepthTex = !allocateMsaa &&
+            (wantDofDepth || wantSsao || wantSsr || needRefractTarget || needVisionSphereDepth) &&
+            !depthTexUnsupported
+        val allocateScene = !allocateMsaa || needSceneResolveTarget || wantBloom || needRefractTarget
+        val allocateFxaaLdr = !allocateMsaa && wantFxaaLdrTarget && !fxaaLdrUnsupported
         return GlesOffscreenAllocationPlan(
-            allocateSceneFbo = true,
+            allocateSceneFbo = allocateScene,
             allocateBloomFbos = wantBloom,
             allocateDofFbos = needDofDepth,
             allocateDepthTexture = needDepthTex,
@@ -269,6 +310,9 @@ internal object GlesPostBloomPlanner {
             allocateSsaoFbos = needSsaoDepth,
             allocateSsrFbo = needSsrDepth,
             allocateMaterialMask = needSsrDepth,
+            allocateMsaaFbo = allocateMsaa,
+            msaaSamples = effectiveMsaaSamples,
+            allocateFxaaLdrFbo = allocateFxaaLdr,
         )
     }
 

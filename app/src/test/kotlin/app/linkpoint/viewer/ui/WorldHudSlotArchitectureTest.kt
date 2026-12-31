@@ -877,6 +877,7 @@ class WorldHudSlotArchitectureTest {
                 DefaultTopEssentialsChip.VOICE,
                 DefaultTopEssentialsChip.QUICK_PREFS,
                 DefaultTopEssentialsChip.TOOLS_MENU,
+                DefaultTopEssentialsChip.SLT_CLOCK,
             ),
             tabletChips,
         )
