@@ -1310,4 +1310,212 @@ class WorldRadialPieMenuTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun shouldShowWorldRadialPieMenuRespectsEveryViewportModeAndCaptureGuard() {
+        assertTrue(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = WorldPickPresentation.RADIAL_PIE,
+                isInPip = false,
+                zenMode = false,
+                hud2dEditLayoutMode = false,
+                cameraPassthroughActive = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = false,
+                presentation = WorldPickPresentation.RADIAL_PIE,
+                isInPip = false,
+                zenMode = false,
+                hud2dEditLayoutMode = false,
+                cameraPassthroughActive = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = WorldPickPresentation.ACTION_SHEET,
+                isInPip = false,
+                zenMode = false,
+                hud2dEditLayoutMode = false,
+                cameraPassthroughActive = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = WorldPickPresentation.RADIAL_PIE,
+                isInPip = true,
+                zenMode = false,
+                hud2dEditLayoutMode = false,
+                cameraPassthroughActive = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = WorldPickPresentation.RADIAL_PIE,
+                isInPip = false,
+                zenMode = true,
+                hud2dEditLayoutMode = false,
+                cameraPassthroughActive = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = WorldPickPresentation.RADIAL_PIE,
+                isInPip = false,
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                cameraPassthroughActive = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = WorldPickPresentation.RADIAL_PIE,
+                isInPip = false,
+                zenMode = false,
+                hud2dEditLayoutMode = false,
+                cameraPassthroughActive = true,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = WorldPickPresentation.RADIAL_PIE,
+                isInPip = false,
+                zenMode = false,
+                hud2dEditLayoutMode = false,
+                cameraPassthroughActive = false,
+                isHidingCaptureOverlaysForSnapshot = true,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = WorldPickPresentation.RADIAL_PIE,
+                isInPip = false,
+                zenMode = false,
+                hud2dEditLayoutMode = false,
+                cameraPassthroughActive = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = true,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldShowWorldRadialPieMenu(
+                hasSelectedPick = true,
+                presentation = WorldPickPresentation.RADIAL_PIE,
+                isInPip = false,
+                zenMode = false,
+                hud2dEditLayoutMode = false,
+                cameraPassthroughActive = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = true,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldAllowWorldPickOpenRespectsEveryBlockedMode() {
+        assertTrue(
+            shouldAllowWorldPickOpen(
+                zenMode = false,
+                cameraPassthroughActive = false,
+                hud2dEditLayoutMode = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowWorldPickOpen(
+                zenMode = true,
+                cameraPassthroughActive = false,
+                hud2dEditLayoutMode = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowWorldPickOpen(
+                zenMode = false,
+                cameraPassthroughActive = true,
+                hud2dEditLayoutMode = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowWorldPickOpen(
+                zenMode = false,
+                cameraPassthroughActive = false,
+                hud2dEditLayoutMode = true,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowWorldPickOpen(
+                zenMode = false,
+                cameraPassthroughActive = false,
+                hud2dEditLayoutMode = false,
+                isHidingCaptureOverlaysForSnapshot = true,
+                showSnapshotPreview = false,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowWorldPickOpen(
+                zenMode = false,
+                cameraPassthroughActive = false,
+                hud2dEditLayoutMode = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = true,
+                capturing360 = false,
+            ),
+        )
+        assertFalse(
+            shouldAllowWorldPickOpen(
+                zenMode = false,
+                cameraPassthroughActive = false,
+                hud2dEditLayoutMode = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = true,
+            ),
+        )
+    }
 }

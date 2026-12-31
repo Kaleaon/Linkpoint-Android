@@ -1058,6 +1058,7 @@ fun BuildStudioSheet(
             }
             if (selectedObject != null && !rlvaAllowsEdit) BuildStudioRlvaEditBlockedBanner()
             val foliageSelection = remember { FoliageRezzerSelectionState() }
+            val rezPlatformSizeMeters by host.rezPlatformSizeMeters.collectAsStateWithLifecycle()
             when (activeTab) {
                 BuildStudioTab.CREATE -> {
                     BuildStudioCreateTabHost(
@@ -1081,6 +1082,7 @@ fun BuildStudioSheet(
                         onUpdateDefaultCreationPermissions = host::updateDefaultCreationPermissions,
                         foliageSelection = foliageSelection,
                         selectionModes = selectionModes,
+                        rezPlatformSizeMeters = rezPlatformSizeMeters,
                         onStatus = ::setStatus,
                     )
                 }

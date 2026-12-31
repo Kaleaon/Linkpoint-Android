@@ -1839,6 +1839,20 @@
         <item quantity="many">Перехваченных элементов управления</item>
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Сохраняет в «Мои наряды» перед сбросом</string>
+    <string name="world_avatar_health_character_test_backup_title">Сначала сохранить копию текущего наряда</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Восстановите облегчённый режим перед запуском теста персонажа.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Завершите или отмените примерку перед запуском теста персонажа.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Отмена</string>
+    <string name="world_avatar_health_character_test_confirm_button">Сбросить аватар</string>
+    <string name="world_avatar_health_character_test_description">Замените текущий наряд на чистый стартовый аватар из Библиотеки, чтобы исправить состояние облака.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Это заменит папку текущего наряда и надетые вложения на чистый женский стартовый аватар из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Это заменит папку текущего наряда и надетые вложения на чистый мужской стартовый аватар из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Сбросить на женский аватар по умолчанию?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Сбросить на мужской аватар по умолчанию?</string>
+    <string name="world_avatar_health_character_test_female_button">Тест жен.</string>
+    <string name="world_avatar_health_character_test_male_button">Тест муж.</string>
+    <string name="world_avatar_health_character_test_title">Тест персонажа (Стандартный аватар)</string>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
     <string name="world_avatar_health_complexity_detach">Снять</string>
     <string name="world_avatar_health_complexity_empty">Надетые вложения на теле не обнаружены.</string>
@@ -2162,6 +2176,7 @@
     <string name="world_build_redo_kind_cd">Повторить: %1$s</string>
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
+    <string name="world_build_rez_platform_chip">Создать платформу (%1$s м)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>
@@ -3100,6 +3115,11 @@
     <string name="world_build_studio_remove_from_object_title">Удалить из объекта?</string>
     <string name="world_build_studio_repeat_u">Повтор U</string>
     <string name="world_build_studio_repeat_v">Повтор V</string>
+    <string name="world_build_studio_repeats_per_meter">Повторы на метр</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Все грани · размеры каждой грани</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Применить</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Грань %1$sм × %2$sм</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Введите значение от 0,01 до 100</string>
     <string name="world_build_studio_revolutions">Обороты</string>
     <string name="world_build_studio_rgb_channels">К %1$d  З %2$d  С %3$d</string>
     <string name="world_build_studio_rot_x">Повор. X</string>
@@ -3296,6 +3316,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_status_removed_item">Удалено: %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">Создано: %1$s</string>
+    <string name="world_build_studio_status_rezzed_platform">Платформа %1$s м создана под аватаром</string>
     <string name="world_build_studio_status_rezzed_preset">Размещено %1$s в 2 м впереди</string>
     <string name="world_build_studio_status_rezzed_random_grass">Создана случайная трава</string>
     <string name="world_build_studio_status_rezzed_random_tree">Создано случайное дерево</string>
@@ -3435,6 +3456,7 @@
     <string name="world_chat_error_invalid_slash_command">Недопустимая slash-команда: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Рядом нет жителя, подходящего под «%1$s»</string>
     <string name="world_chat_error_region_lookup_failed">Не удалось найти регион</string>
+    <string name="world_chat_error_rez_platform_failed">Не удалось создать платформу</string>
     <string name="world_chat_error_teleport_altitude_not_started">Не удалось начать телепорт на высоту</string>
     <string name="world_chat_error_teleport_camera_not_started">Не удалось начать телепорт к камере</string>
     <string name="world_chat_error_teleport_ground_not_started">Не удалось начать телепорт на землю</string>
@@ -3456,6 +3478,7 @@
     <string name="world_chat_error_usage_mapto">Использование: %1$smapto &lt;регион&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Введите сообщение после /%1$s</string>
     <string name="world_chat_error_usage_message_command">Использование: /%1$s &lt;сообщение&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Использование: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Использование: /roll [private] &lt;NdS[+/-M]&gt; (напр. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Использование: /tp x y [z] или /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Использование: %1$stp2 &lt;имя резидента&gt;</string>
@@ -3480,6 +3503,7 @@
     <string name="world_chat_status_landmark_created">Метка создана</string>
     <string name="world_chat_status_landmark_created_named">Метка \"%1$s\" создана</string>
     <string name="world_chat_status_looking_at">Взгляд на %1$s</string>
+    <string name="world_chat_status_rez_platform">Платформа %1$s м создана под аватаром</string>
     <string name="world_chat_status_teleport_altitude">Телепорт на высоту %1$d м</string>
     <string name="world_chat_status_teleport_camera">Телепорт к камере (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Телепорт в %1$d, %2$d, %3$d</string>
@@ -4065,11 +4089,13 @@
     <string name="world_inline_cam_orbit">ОРБИТА</string>
     <string name="world_inline_cam_orbit_cd">Переключить камеру в орбитальный режим</string>
     <string name="world_inline_gfx_battery_cd">Режим батареи: %1$s. Нажмите для переключения.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Режим батареи: %1$s. Управляется: %2$s.</string>
     <string name="world_inline_gfx_battery_full">ПОЛН.</string>
     <string name="world_inline_gfx_battery_full_simple">Полная мощность</string>
     <string name="world_inline_gfx_battery_label">БАТАРЕЯ</string>
     <string name="world_inline_gfx_battery_saver">ЭКОНОМ</string>
     <string name="world_inline_gfx_battery_saver_simple">Экономный режим</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Сейчас недоступно.</string>
     <string name="world_inline_gfx_draw_cd">Дальность прорисовки: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_draw_cd_simple">Дальность обзора: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_draw_label">ДАЛЬНОСТЬ</string>
@@ -4078,12 +4104,14 @@
     <string name="world_inline_gfx_fps_cd_simple">Частота кадров: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">ЧАСТОТА КАДРОВ</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Ограничено: %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Качество графики: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_quality_label">КАЧЕСТВО</string>
     <string name="world_inline_gfx_quality_label_simple">ГРАФИКА</string>
     <string name="world_inline_gfx_shadows_all">ВСЕ</string>
     <string name="world_inline_gfx_shadows_all_simple">Все</string>
     <string name="world_inline_gfx_shadows_cd">Тени: %1$s. Нажмите для смены.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Тени: %1$s. Недоступно из-за: %2$s.</string>
     <string name="world_inline_gfx_shadows_label">ТЕНИ</string>
     <string name="world_inline_gfx_shadows_off">ВЫКЛ</string>
     <string name="world_inline_gfx_shadows_off_simple">Отключены</string>
@@ -5592,7 +5620,9 @@
     <string name="world_poser_reset_all_avatars_undo">Все позы и смещения расставленных аватаров сброшены</string>
     <string name="world_poser_reset_all_undo">Все кости позы аватара сброшены</string>
     <string name="world_poser_reset_joint_chip">Сбросить сустав</string>
+    <string name="world_poser_reset_joint_undo">Сустав %1$s сброшен</string>
     <string name="world_poser_reset_target">Сбросить цель</string>
+    <string name="world_poser_reset_target_undo">Поза и смещение целевого аватара сброшены</string>
     <string name="world_poser_save">Сохранить</string>
     <string name="world_poser_save_group_preset_name">Название группового пресета</string>
     <string name="world_poser_save_pose_name">Название позы</string>
@@ -5614,6 +5644,7 @@
     <string name="world_poser_target_self">Я (свой)</string>
     <string name="world_poser_timeline_add_keyframe">Добавить ключевой кадр</string>
     <string name="world_poser_timeline_delete_keyframe">Удалить</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Ключевой кадр удалён</string>
     <string name="world_poser_timeline_duplicate_keyframe">Дублировать</string>
     <string name="world_poser_timeline_empty_hint">Добавьте ключевые кадры или запишите клип с камеры, чтобы создать многокадровую анимацию Second Life (до 60 с).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s с</string>

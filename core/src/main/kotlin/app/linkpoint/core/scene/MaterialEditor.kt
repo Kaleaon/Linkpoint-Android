@@ -67,6 +67,7 @@ enum class EditorField {
     DOUBLE_SIDED,
     ALPHA_MODE,
     ALPHA_CUTOFF,
+    TEXTURE_TRANSFORMS,
 }
 
 /** One user edit to the live material editor — a single field plus its new value. */
@@ -126,6 +127,11 @@ sealed interface MaterialEdit {
 
     data class AlphaCutoff(val value: Float) : MaterialEdit {
         override val field = EditorField.ALPHA_CUTOFF
+    }
+
+    /** Uniform UV repeat scale applied to active texture transform slots while preserving offsets and rotation. */
+    data class TextureScale(val scaleU: Float, val scaleV: Float) : MaterialEdit {
+        override val field = EditorField.TEXTURE_TRANSFORMS
     }
 }
 
@@ -250,6 +256,40 @@ fun applyEdit(state: MaterialEditorState, edit: MaterialEdit): MaterialEditorSta
         is MaterialEdit.AlphaMode -> m.copy(alphaMode = edit.mode)
 
         is MaterialEdit.AlphaCutoff -> m.copy(alphaCutoff = edit.value.coerceIn(0f, 1f))
+
+        is MaterialEdit.TextureScale -> {
+            val safeU = if (edit.scaleU.isFinite() && edit.scaleU > 0f) edit.scaleU else 1f
+            val safeV = if (edit.scaleV.isFinite() && edit.scaleV > 0f) edit.scaleV else 1f
+            val targetSlots = (m.textures.keys + m.transforms.keys).ifEmpty { setOf(TextureSlot.BASE_COLOR) }
+            val nextTransforms = m.transforms.toMutableMap()
+            for (slot in targetSlots) {
+                val existing = m.transforms[slot] ?: TextureTransform()
+                nextTransforms[slot] = existing.copy(scaleU = safeU, scaleV = safeV)
+            }
+            m.copy(
+                transforms = nextTransforms,
+                specularTextureTransform = if (m.specularTextureId != null) {
+                    m.specularTextureTransform.copy(scaleU = safeU, scaleV = safeV)
+                } else {
+                    m.specularTextureTransform
+                },
+                specularColorTextureTransform = if (m.specularColorTextureId != null) {
+                    m.specularColorTextureTransform.copy(scaleU = safeU, scaleV = safeV)
+                } else {
+                    m.specularColorTextureTransform
+                },
+                transmissionTextureTransform = if (m.transmissionTextureId != null) {
+                    m.transmissionTextureTransform.copy(scaleU = safeU, scaleV = safeV)
+                } else {
+                    m.transmissionTextureTransform
+                },
+                thicknessTextureTransform = if (m.thicknessTextureId != null) {
+                    m.thicknessTextureTransform.copy(scaleU = safeU, scaleV = safeV)
+                } else {
+                    m.thicknessTextureTransform
+                },
+            )
+        }
     }
     return state.copy(material = next, dirty = state.dirty + edit.field)
 }
