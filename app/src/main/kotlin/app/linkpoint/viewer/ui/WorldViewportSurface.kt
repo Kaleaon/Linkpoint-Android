@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -352,6 +353,7 @@ internal fun shouldShowWorldRadialPieMenu(
 @Composable
 internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
     boxScope: BoxScope,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
 ) {
     val cs = MaterialTheme.colorScheme
     with(boxScope) {
@@ -393,6 +395,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 },
                 onDismiss = { selectedPick = null },
                 modifier = Modifier.fillMaxSize(),
+                shellOverlayInsets = shellOverlayInsets,
             )
         }
 
