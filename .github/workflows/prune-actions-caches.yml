@@ -29,7 +29,7 @@ concurrency:
 jobs:
   prune-superseded-caches:
     name: Prune Superseded GitHub Actions Caches
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -2811,14 +2812,22 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertIn("meshDecodeTotalMs", teleport_metrics)
         self.assertNotIn("sculptDecodeTotalMs", teleport_metrics)
 
-        # Count guard drops meshDecodeTotalMs when meshesRequested <= 0 even on a profile that allows it.
+        # Count guard drops meshDecodeTotalMs when meshesRequested <= 0 on a non-canonical profile,
+        # while rejecting zero-count guards for metrics required by canonical_workloads.json.
         zero_mesh_samples = report_benchmarks._extract_opensim_workload_samples({
-            "profile": "crowded-avatars",
+            "profile": "custom-unlisted-profile",
             "loginDurationMs": 2800,
             "meshesRequested": 0,
             "meshDecodeTotalMs": 1.0,
         })
         self.assertNotIn("meshDecodeTotalMs", {metric for _, metric, _, _, _, _ in zero_mesh_samples})
+        with self.assertRaisesRegex(ValueError, "crowded-avatars::meshDecodeTotalMs.*meshesRequested=0"):
+            report_benchmarks._extract_opensim_workload_samples({
+                "profile": "crowded-avatars",
+                "loginDurationMs": 2800,
+                "meshesRequested": 0,
+                "meshDecodeTotalMs": 1.0,
+            })
 
         # dense-pbr extracts both meshDecodeTotalMs and sculptDecodeTotalMs plus materialDecodeTotalMs
         # while omitting bomBakeDurationMs and teleportAvgDurationMs.
@@ -7582,6 +7591,110 @@ jobs:
             self.assertIn(key, records)
             self.assertEqual(records[key]["median"], 1200.0)
             self.assertEqual(records[key]["unit"], "ms")
+
+    def test_opensim_workload_strict_canonical_tier_metric_validation(self) -> None:
+        canonical_metrics = report_benchmarks._canonical_opensim_metrics_by_profile()
+        self.assertEqual(
+            set(canonical_metrics.keys()),
+            set(report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE.keys()),
+        )
+        for tier_id, expected_metrics in canonical_metrics.items():
+            self.assertEqual(
+                expected_metrics,
+                report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE[tier_id],
+                f"Expected canonical derived metrics to match OPENSIM_WORKLOAD_METRICS_BY_PROFILE for {tier_id}",
+            )
+
+        # Valid heavy-combined report extracts bomBakeDurationMs and all other required metrics.
+        valid_heavy_payload: dict[str, object] = {
+            "profile": "heavy-combined",
+            "loginDurationMs": 4200.0,
+            "streamSettleDurationMs": 3100.0,
+            "primGeometryBuildMs": 85.0,
+            "textureDecodeTotalMs": 2900.0,
+            "meshesRequested": 8,
+            "meshDecodeTotalMs": 640.0,
+            "sculptsRequested": 12,
+            "sculptDecodeTotalMs": 190.0,
+            "materialsRequested": 8,
+            "materialDecodeTotalMs": 210.0,
+            "bomWearablesBakedCount": 44,
+            "bomBakeDurationMs": 72.5,
+            "heapDeltaMb": 19.2,
+        }
+        heavy_samples = report_benchmarks._extract_opensim_workload_samples(valid_heavy_payload)
+        heavy_metrics = {metric: val for _, metric, _, _, val, _ in heavy_samples}
+        self.assertEqual(set(heavy_metrics.keys()), set(canonical_metrics["heavy-combined"]))
+        self.assertEqual(heavy_metrics["bomBakeDurationMs"], 72.5)
+
+        # Broken heavy-combined report with bomWearablesBakedCount=0 must fail whether
+        # bomBakeDurationMs is 0, None, or omitted.
+        for variant_name, bad_payload in (
+            ("zero_duration", {**valid_heavy_payload, "bomWearablesBakedCount": 0, "bomBakeDurationMs": 0.0}),
+            ("null_duration", {**valid_heavy_payload, "bomWearablesBakedCount": 0, "bomBakeDurationMs": None}),
+            (
+                "omitted_duration",
+                {
+                    k: v
+                    for k, v in valid_heavy_payload.items()
+                    if k != "bomBakeDurationMs"
+                }
+                | {"bomWearablesBakedCount": 0},
+            ),
+        ):
+            with self.subTest(variant=variant_name):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    r"heavy-combined::bomBakeDurationMs.*bomWearablesBakedCount=0",
+                ):
+                    report_benchmarks._extract_opensim_workload_samples(bad_payload)
+
+        # parse_benchmark_reports surfaces the violation as a parse error so CI fails.
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = os.path.join(tmp, "heavy-combined.json")
+            _write_json(
+                bad_path,
+                {
+                    **valid_heavy_payload,
+                    "bomWearablesBakedCount": 0,
+                    "bomBakeDurationMs": None,
+                },
+            )
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([tmp])
+            self.assertEqual(file_count, 1)
+            self.assertEqual(records, {})
+            self.assertEqual(len(errors), 1)
+            self.assertIn("heavy-combined::bomBakeDurationMs", errors[0]["message"])
+            self.assertIn("bomWearablesBakedCount=0", errors[0]["message"])
+
+        # Strict zero-count rejection applies to every count-guarded metric required by a canonical tier.
+        required_count_cases = (
+            ("dense-pbr", "meshesRequested", "meshDecodeTotalMs"),
+            ("dense-pbr", "sculptsRequested", "sculptDecodeTotalMs"),
+            ("dense-pbr", "materialsRequested", "materialDecodeTotalMs"),
+            ("crowded-avatars", "meshesRequested", "meshDecodeTotalMs"),
+            ("crowded-avatars", "bomWearablesBakedCount", "bomBakeDurationMs"),
+            ("teleport-churn", "meshesRequested", "meshDecodeTotalMs"),
+            ("teleport-churn", "teleportCount", "teleportAvgDurationMs"),
+            ("heavy-combined", "meshesRequested", "meshDecodeTotalMs"),
+            ("heavy-combined", "sculptsRequested", "sculptDecodeTotalMs"),
+            ("heavy-combined", "materialsRequested", "materialDecodeTotalMs"),
+            ("heavy-combined", "bomWearablesBakedCount", "bomBakeDurationMs"),
+            ("region-crossing", "meshesRequested", "meshDecodeTotalMs"),
+            ("region-crossing", "borderCrossingCount", "borderCrossingAvgDurationMs"),
+        )
+        for profile_id, count_field, metric_name in required_count_cases:
+            with self.subTest(profile=profile_id, count_field=count_field):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    rf"{re.escape(profile_id)}::{re.escape(metric_name)}.*{re.escape(count_field)}=0",
+                ):
+                    report_benchmarks._extract_opensim_workload_samples({
+                        "profile": profile_id,
+                        "loginDurationMs": 1000.0,
+                        count_field: 0,
+                        metric_name: 0.0,
+                    })
 
     def test_require_scene_rez_baselines_validates_complete_and_rejects_missing(self) -> None:
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
