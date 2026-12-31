@@ -309,6 +309,11 @@ class GlesEnvironmentPasses(
             defaultNormalArrayTex != 0 ||
             defaultMrArrayTex != 0 ||
             defaultEmissiveArrayTex != 0
+    internal val hasAllocatedWaterRippleField: Boolean
+        get() {
+            val ripples: GlesWaterRippleField? = waterRippleField
+            return ripples != null && ripples.allocatedBytes > 0L
+        }
     val shadowTargetBytes: Long
         get() = computeGlesShadowTargetBytes(
             hasShadowDepthTexture = shadowDepthTex != 0,
@@ -458,6 +463,9 @@ class GlesEnvironmentPasses(
             releaseParticleBuffers()
             releaseWeatherBuffers()
         }
+        if (hasCurrentGlContext && tier == DeviceTier.CONSTRAINED) {
+            releaseWaterRippleField()
+        }
         val effectiveMaxDimension = minOf(textures.maxTextureSize, maxTextureDimension.coerceAtLeast(1))
         terrainArrayMaxDimensionCap = effectiveMaxDimension
         val prevDim = terrainPbrArrayDimension
@@ -582,6 +590,12 @@ class GlesEnvironmentPasses(
     fun resetTerrainForRegionChange() = resetTerrainForRegionChangeImpl()
 
     fun releaseTerrainPbrArrays() = releaseTerrainPbrArraysImpl()
+
+    /** Deletes the resident GL water ripple texture and releases its CPU/native staging buffers. */
+    fun releaseWaterRippleField() {
+        val ripples: GlesWaterRippleField? = waterRippleField
+        ripples?.destroy()
+    }
 
     fun updateEnvironment(
         sample: EnvSample,
