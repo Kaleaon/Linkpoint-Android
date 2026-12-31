@@ -1561,6 +1561,7 @@ private fun InventoryScreenBodyHost(
                 bulkCaps = bulkCaps,
                 quickRecentItems = quickRecentItems,
                 activeSubView = activeSubView,
+                showInlineTabs = showInlineTabs,
                 clearActiveSelection = clearActiveSelection,
                 clearSearchAndFilters = clearSearchAndFilters,
                 onPasteClipboard = onPasteClipboard,
