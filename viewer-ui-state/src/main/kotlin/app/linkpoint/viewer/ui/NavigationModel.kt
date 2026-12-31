@@ -80,7 +80,7 @@ enum class NavDestination(
         label = "Inventory",
         labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
-        compactShortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
+        compactShortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY_COMPACT),
         icon = LinkpointIcons.Inventory.Object,
         isCompactPrimary = true,
         testTagKey = "inventory",
