@@ -23,6 +23,31 @@
     <string name="offline_build_collada_format_single_dae">Один файл .dae</string>
     <string name="offline_build_collada_inspecting_faces">Проверка лимитов граней примов…</string>
     <string name="offline_build_collada_scope_title">Область экспорта</string>
+    <string name="offline_build_error_group_deed_unsupported">Назначение и передача группе требуют активного подключения к симулятору</string>
+    <string name="offline_build_error_linkset_span_exceeded">Невозможно связать примы: размах линксета (%1$s) превышает ограничение Second Life в %2$d м.</string>
+    <string name="offline_build_error_linkset_span_non_finite">неконечное расстояние</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="one">Невозможно связать %1$d прим: линксет Second Life не может превышать %2$d примов.</item>
+        <item quantity="few">Невозможно связать %1$d прима: линксет Second Life не может превышать %2$d примов.</item>
+        <item quantity="many">Невозможно связать %1$d примов: линксет Second Life не может превышать %2$d примов.</item>
+        <item quantity="other">Невозможно связать %1$d примов: линксет Second Life не может превышать %2$d примов.</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">Локальные текстуры изображений нельзя назначить базовым материалом PBR. Используйте пустой материал или UUID материала glTF.</string>
+    <string name="offline_build_error_locked_object">Объект заблокирован. Разблокируйте его на вкладке «Разрешения» перед редактированием.</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="one">Дублирование %1$d прима превысит лимит автономной сцены в %2$d примов.</item>
+        <item quantity="few">Дублирование %1$d примов превысит лимит автономной сцены в %2$d примов.</item>
+        <item quantity="many">Дублирование %1$d примов превысит лимит автономной сцены в %2$d примов.</item>
+        <item quantity="other">Дублирование %1$d примов превысит лимит автономной сцены в %2$d примов.</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="one">Размер текста заметки составляет %1$d байт, что превышает лимит в %2$d байт.</item>
+        <item quantity="few">Размер текста заметки составляет %1$d байта, что превышает лимит в %2$d байт.</item>
+        <item quantity="many">Размер текста заметки составляет %1$d байт, что превышает лимит в %2$d байт.</item>
+        <item quantity="other">Размер текста заметки составляет %1$d байт, что превышает лимит в %2$d байт.</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">Выполнение, сброс и перекомпиляция скриптов требуют активного подключения к симулятору</string>
+    <string name="offline_build_error_simulator_only">Требуется активное подключение к симулятору</string>
     <string name="offline_build_li_breakdown_hide">Скрыть веса</string>
     <string name="offline_build_li_breakdown_show">Веса</string>
     <string name="offline_build_outbox_conflict_overwrite">Перезаписать удалённые</string>

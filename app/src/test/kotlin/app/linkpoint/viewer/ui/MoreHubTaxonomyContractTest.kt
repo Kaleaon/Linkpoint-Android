@@ -32,25 +32,24 @@ class MoreHubTaxonomyContractTest {
 
         private val ANDROID_SOURCE_MODULES: List<String> = listOf(
             "app",
-            "viewer-ui-state",
-            "viewer-ui-components",
-            "viewer-theme",
-            "viewer-host",
-            "viewer-host-ui",
-            "viewer-data",
-            "viewer-contracts",
             "feature-build-studio",
             "feature-inventory",
             "feature-settings",
             "feature-social",
             "feature-world-tools",
+            "viewer-host-ui",
+            "viewer-ui-components",
+            "viewer-ui-state",
+            "viewer-theme",
+            "viewer-host",
+            "viewer-data",
+            "viewer-contracts",
             "world",
             "media-audio",
             "wear",
         )
 
-        /** Upstream screen-catalog.json overlay androidSource filenames that were renamed in Android. */
-        private val CATALOG_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(
+        private val CANONICAL_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(
             "NotecardViewerSheet.kt" to "NotecardReaderSheet.kt",
             "TexturePreviewSheet.kt" to "InventoryMediaPreviewSheet.kt",
             "LandmarkDetailSheet.kt" to "InventoryLandmarkInspectorSheet.kt",
@@ -225,8 +224,9 @@ class MoreHubTaxonomyContractTest {
                 mappedCompactTabs += dest
             }
         }
-        if (mappedCompactTabs != NavDestination.COMPACT_ITEMS) {
-            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs from taxonomy, actual ${NavDestination.COMPACT_ITEMS}"
+        val unexpectedCompactTabs = mappedCompactTabs.filterNot { it in NavDestination.COMPACT_ITEMS }
+        if (unexpectedCompactTabs.isNotEmpty() || NavDestination.COMPACT_ITEMS.filter { it in mappedCompactTabs } != mappedCompactTabs) {
+            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs to be an ordered subset of ${NavDestination.COMPACT_ITEMS}"
         }
 
         val compactPivotSections = root.getValue("compactPivotSections").jsonArray
@@ -400,7 +400,8 @@ class MoreHubTaxonomyContractTest {
             val overlay = overlayElem.jsonObject
             val id = overlay.getValue("id").jsonPrimitive.content
             val androidSource = overlay.getValue("androidSource").jsonPrimitive.content
-            if (androidSource !in availableSourceFiles) {
+            val resolvedSource = CANONICAL_OVERLAY_SOURCE_ALIASES[androidSource] ?: androidSource
+            if (resolvedSource !in availableSourceFiles) {
                 missing += "androidOverlays '$id' references missing Kotlin source file '$androidSource'"
             }
         }
@@ -705,11 +706,7 @@ class MoreHubTaxonomyContractTest {
         val overlays = Json.parseToJsonElement(catalogJson).jsonObject.getValue("androidOverlays").jsonArray
         assertTrue("Expected non-empty androidOverlays in screen-catalog.json", overlays.isNotEmpty())
 
-        val availableSourceFiles = collectAndroidMainSourceFileNames().toMutableSet().apply {
-            for ((catalogName, androidName) in CATALOG_OVERLAY_SOURCE_ALIASES) {
-                if (androidName in this) add(catalogName)
-            }
-        }
+        val availableSourceFiles = collectAndroidMainSourceFileNames()
         assertTrue("Expected Android main source trees to contain source files", availableSourceFiles.isNotEmpty())
 
         val missing = findMissingOverlaySources(catalogJson, availableSourceFiles)

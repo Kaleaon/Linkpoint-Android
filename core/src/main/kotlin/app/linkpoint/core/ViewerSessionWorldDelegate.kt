@@ -113,6 +113,8 @@ internal class ViewerSessionWorldDelegate(
     override val pointAtTargets: StateFlow<List<PointAtTargetState>> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _pointAtTargets.asStateFlow() } }
     override val bodyYawRadians: Float get() = with(session) { bodyYaw }
     override val headingDegrees: StateFlow<Int?> get() = with(session) { headingTracker.headingDegrees }
+    override val regionBorderGuard: StateFlow<RegionBorderGuardState> get() = with(session) { regionBorderMonitor.state }
+    override val regionCrossingFailureCount: StateFlow<Long> get() = with(session) { _regionCrossingFailureCount.asStateFlow() }
     override val configuredDrawDistanceMeters: Float get() = with(session) { agentUpdateCoordinator.drawDistanceMeters }
     override val isMouselookActive: Boolean get() = with(session) { (controlFlags and AgentControl.MOUSELOOK) != 0L }
     override fun applyDeviceTier(newTier: DeviceTier, syncLocalMeshBudget: Boolean) = with(session) { applyDeviceTierImpl(newTier, syncLocalMeshBudget) }

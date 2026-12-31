@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -54,6 +53,7 @@ import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.icons.filled.Tune
 import app.linkpoint.viewer.theme.resolveCardShadowElevation
 import app.linkpoint.viewer.theme.supportsGlassEffects
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement

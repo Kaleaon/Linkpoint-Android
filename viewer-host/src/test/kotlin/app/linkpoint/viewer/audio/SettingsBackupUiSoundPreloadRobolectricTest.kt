@@ -260,4 +260,3 @@ class SettingsBackupUiSoundPreloadRobolectricTest {
         assertEquals(0.42f, host.audioSettings.value.masterVolume, 0.0001f)
     }
 }
-

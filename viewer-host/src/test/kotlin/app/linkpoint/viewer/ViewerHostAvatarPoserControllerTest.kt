@@ -1,16 +1,19 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.scene.AnimDecoder
+import app.linkpoint.core.scene.AvatarLimbIkSolver
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
+import app.linkpoint.core.scene.BonePositionOffset
 import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.core.scene.FaceHeadEulerDeg
 import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.GroupPosePreset
+import app.linkpoint.core.scene.IkLimb
 import app.linkpoint.core.scene.MocapProcessOptions
 import app.linkpoint.core.scene.MocapRawSample
 import app.linkpoint.core.scene.MultiAvatarPoseState
@@ -631,11 +634,86 @@ class ViewerHostAvatarPoserControllerTest {
     }
 
     @Test
+    fun setAvatarPoseBonesRecordsSingleUndoableTransactionForIkDrag() {
+        val (controller, state) = newController()
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = -8f, yawDeg = 5f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val beforeIk = state.value
+
+        // Simulate multiple live IK drag frames followed by a single commit.
+        controller.setAvatarPoseBones(
+            mapOf(
+                "mShoulderLeft" to BoneRotationDeg(pitchDeg = 12f, yawDeg = -10f, rollDeg = 20f),
+                "mElbowLeft" to BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = -25f),
+            ),
+        )
+        controller.setAvatarPoseBones(
+            mapOf(
+                "mShoulderLeft" to BoneRotationDeg(pitchDeg = 18f, yawDeg = -15f, rollDeg = 35f),
+                "mElbowLeft" to BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = -45f),
+            ),
+        )
+        controller.commitAvatarPoseEdit()
+
+        assertTrue(state.value.enabled)
+        assertEquals(BoneRotationDeg(pitchDeg = 18f, yawDeg = -15f, rollDeg = 35f), state.value.rotations["mShoulderLeft"])
+        assertEquals(BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = -45f), state.value.rotations["mElbowLeft"])
+
+        // Single undo reverts both shoulder and elbow back to pre-IK state.
+        assertTrue(controller.undoAvatarPose())
+        assertEquals(beforeIk, state.value)
+        assertFalse("mShoulderLeft" in state.value.rotations)
+        assertFalse("mElbowLeft" in state.value.rotations)
+
+        // Single redo restores both shoulder and elbow atomically.
+        assertTrue(controller.redoAvatarPose())
+        assertEquals(BoneRotationDeg(pitchDeg = 18f, yawDeg = -15f, rollDeg = 35f), state.value.rotations["mShoulderLeft"])
+        assertEquals(BoneRotationDeg(pitchDeg = 0f, yawDeg = 0f, rollDeg = -45f), state.value.rotations["mElbowLeft"])
+    }
+
+    @Test
+    fun footGroundingReSolvesLegsOnPelvisCrouchAndClearsOnReset() {
+        val (controller, state) = newController()
+        val initialLeftAnkle = AvatarLimbIkSolver.computeEffectorPosition(IkLimb.LEFT_LEG, state.value)
+        val initialRightAnkle = AvatarLimbIkSolver.computeEffectorPosition(IkLimb.RIGHT_LEG, state.value)
+
+        controller.setFootGrounded(IkLimb.LEFT_LEG, true)
+        controller.setFootGrounded(IkLimb.RIGHT_LEG, true)
+        assertEquals(setOf(IkLimb.LEFT_LEG, IkLimb.RIGHT_LEG), controller.groundedFeet.value)
+
+        // Lower pelvis by 4.5cm (crouch within ±5cm bone offset bound); grounded legs should bend knees to keep ankles planted.
+        controller.setAvatarPoseBonePosition("mPelvis", BonePositionOffset(z = -0.045f))
+        controller.commitAvatarPoseEdit()
+
+        assertTrue("Left hip should be updated by grounding solver", "mHipLeft" in state.value.rotations)
+        assertTrue("Left knee should be updated by grounding solver", "mKneeLeft" in state.value.rotations)
+        assertTrue("Right hip should be updated by grounding solver", "mHipRight" in state.value.rotations)
+        assertTrue("Right knee should be updated by grounding solver", "mKneeRight" in state.value.rotations)
+
+        val crouchedLeftAnkle = AvatarLimbIkSolver.computeEffectorPosition(IkLimb.LEFT_LEG, state.value)
+        val crouchedRightAnkle = AvatarLimbIkSolver.computeEffectorPosition(IkLimb.RIGHT_LEG, state.value)
+        assertTrue(
+            "Grounded left ankle should remain near anchor (drift=${(crouchedLeftAnkle - initialLeftAnkle).length()})",
+            (crouchedLeftAnkle - initialLeftAnkle).length() < 0.04f,
+        )
+        assertTrue(
+            "Grounded right ankle should remain near anchor (drift=${(crouchedRightAnkle - initialRightAnkle).length()})",
+            (crouchedRightAnkle - initialRightAnkle).length() < 0.04f,
+        )
+
+        // Reset clears grounding locks and pose overrides.
+        controller.resetAvatarPose()
+        assertTrue(controller.groundedFeet.value.isEmpty())
+        assertTrue(state.value.rotations.isEmpty())
+        assertTrue(state.value.positions.isEmpty())
+    }
+
+    @Test
     fun flipAndSymmetrizeAndImportPoseRecordSingleUndoableTransitions() {
         val (controller, state) = newController()
         controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = -4f, yawDeg = 12f, rollDeg = 6f))
         controller.setAvatarPoseBone("mShoulderLeft", BoneRotationDeg(pitchDeg = 10f, yawDeg = 16f, rollDeg = 28f))
-        controller.setAvatarPoseBonePosition("mPelvis", app.linkpoint.core.scene.BonePositionOffset(x = 0.02f, y = 0.08f, z = -0.25f))
+        controller.setAvatarPoseBonePosition("mPelvis", BonePositionOffset(x = 0.02f, y = 0.08f, z = -0.25f))
         controller.commitAvatarPoseEdit()
         val baseline = state.value
 
@@ -644,7 +722,7 @@ class ViewerHostAvatarPoserControllerTest {
         assertEquals(BoneRotationDeg(pitchDeg = -4f, yawDeg = -12f, rollDeg = -6f), state.value.rotations["mHead"])
         assertEquals(BoneRotationDeg(pitchDeg = 10f, yawDeg = -16f, rollDeg = -28f), state.value.rotations["mShoulderRight"])
         assertFalse("mShoulderLeft" in state.value.rotations)
-        assertEquals(app.linkpoint.core.scene.BonePositionOffset(x = 0.02f, y = -0.08f, z = -0.25f), state.value.positions["mPelvis"])
+        assertEquals(BonePositionOffset(x = 0.02f, y = -0.08f, z = -0.25f), state.value.positions["mPelvis"])
         assertTrue(controller.undoAvatarPose())
         assertEquals(baseline, state.value)
 
@@ -664,7 +742,7 @@ class ViewerHostAvatarPoserControllerTest {
 
         // Import pose
         val importedRot = mapOf("mChest" to BoneRotationDeg(pitchDeg = -12f, yawDeg = 5f, rollDeg = 0f))
-        val importedPos = mapOf("mPelvis" to app.linkpoint.core.scene.BonePositionOffset(x = 0f, y = 0f, z = -0.35f))
+        val importedPos = mapOf("mPelvis" to BonePositionOffset(x = 0f, y = 0f, z = -0.35f))
         controller.importAvatarPose(importedRot, importedPos, presetName = "Imported Chair")
         assertEquals("Imported Chair", state.value.activePresetName)
         assertEquals(importedRot, state.value.rotations)

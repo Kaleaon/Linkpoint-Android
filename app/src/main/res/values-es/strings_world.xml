@@ -2950,6 +2950,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Seguridad e Integraciones</string>
     <string name="world_tools_sheet_title">Herramientas mundiales</string>
+    <string name="world_tools_teleport_history_back">Atrás</string>
+    <string name="world_tools_teleport_history_open_full">Abrir historial completo</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Teletransporte no disponible sin conexión o bloqueado por RLVa</string>
+    <string name="world_tools_teleport_history_title">Historial de teletransportes</string>
     <string name="world_touch_cockpit_disconnected_state">Desconectado</string>
     <string name="world_touch_cockpit_exit">Salir de Cine</string>
     <string name="world_touch_cockpit_exit_cd">Salir del modo Cine y devolver el mundo 3D a esta pantalla</string>

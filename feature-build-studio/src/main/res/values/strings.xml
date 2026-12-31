@@ -23,6 +23,25 @@
     <string name="offline_build_collada_format_single_dae">Single .dae</string>
     <string name="offline_build_collada_inspecting_faces">Checking prim face limits…</string>
     <string name="offline_build_collada_scope_title">Export scope</string>
+    <string name="offline_build_error_group_deed_unsupported">Group assignment and deeding require a live simulator connection</string>
+    <string name="offline_build_error_linkset_span_exceeded">Cannot link prims: linkset span (%1$s) exceeds the %2$d m Second Life limit.</string>
+    <string name="offline_build_error_linkset_span_non_finite">non-finite distance</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="one">Cannot link %1$d prim: Second Life linksets cannot exceed %2$d prims.</item>
+        <item quantity="other">Cannot link %1$d prims: Second Life linksets cannot exceed %2$d prims.</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">Local image textures cannot be assigned as a PBR base material. Use Blank Material or a glTF material UUID.</string>
+    <string name="offline_build_error_locked_object">Object is locked. Unlock it in the Permissions tab before editing.</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="one">Duplicating %1$d prim would exceed the %2$d-prim offline scene limit.</item>
+        <item quantity="other">Duplicating %1$d prims would exceed the %2$d-prim offline scene limit.</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="one">Notecard body is %1$d byte, exceeding the %2$d-byte limit.</item>
+        <item quantity="other">Notecard body is %1$d bytes, exceeding the %2$d-byte limit.</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">Script execution, reset, and recompilation require a live simulator connection</string>
+    <string name="offline_build_error_simulator_only">Requires a live simulator connection</string>
     <string name="offline_build_li_breakdown_hide">Hide weights</string>
     <string name="offline_build_li_breakdown_show">Weights</string>
     <string name="offline_build_outbox_conflict_overwrite">Overwrite Remote</string>

@@ -23,6 +23,25 @@
     <string name="offline_build_collada_format_single_dae">Einzelne .dae</string>
     <string name="offline_build_collada_inspecting_faces">Prim-Flächenlimits werden geprüft…</string>
     <string name="offline_build_collada_scope_title">Exportumfang</string>
+    <string name="offline_build_error_group_deed_unsupported">Gruppenzuweisung und Übertragung an Gruppen erfordern eine aktive Simulatorverbindung</string>
+    <string name="offline_build_error_linkset_span_exceeded">Prims können nicht verknüpft werden: Die Linkset-Spannweite (%1$s) überschreitet das Second-Life-Limit von %2$d m.</string>
+    <string name="offline_build_error_linkset_span_non_finite">nicht endliche Distanz</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="one">%1$d Prim kann nicht verknüpft werden: Second-Life-Linksets dürfen maximal %2$d Prims enthalten.</item>
+        <item quantity="other">%1$d Prims können nicht verknüpft werden: Second-Life-Linksets dürfen maximal %2$d Prims enthalten.</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">Lokale Bildtexturen können nicht als PBR-Basismaterial zugewiesen werden. Verwende Leeres Material oder eine glTF-Material-UUID.</string>
+    <string name="offline_build_error_locked_object">Objekt ist gesperrt. Entsperre es vor dem Bearbeiten im Tab Berechtigungen.</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="one">Das Duplizieren von %1$d Prim würde das Offline-Szenenlimit von %2$d Prims überschreiten.</item>
+        <item quantity="other">Das Duplizieren von %1$d Prims würde das Offline-Szenenlimit von %2$d Prims überschreiten.</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="one">Der Notecard-Inhalt ist %1$d Byte groß und überschreitet das Limit von %2$d Bytes.</item>
+        <item quantity="other">Der Notecard-Inhalt ist %1$d Bytes groß und überschreitet das Limit von %2$d Bytes.</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">Skriptausführung, Zurücksetzen und Neukompilierung erfordern eine aktive Simulatorverbindung</string>
+    <string name="offline_build_error_simulator_only">Erfordert eine aktive Simulatorverbindung</string>
     <string name="offline_build_li_breakdown_hide">Gewichte ausblenden</string>
     <string name="offline_build_li_breakdown_show">Gewichte</string>
     <string name="offline_build_outbox_conflict_overwrite">Remote überschreiben</string>
