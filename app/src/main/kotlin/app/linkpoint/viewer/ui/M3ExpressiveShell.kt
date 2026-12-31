@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.TonalSurfaceTier
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -161,6 +162,8 @@ internal fun M3ExpressiveShell(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
             )
+            val effectiveFontScale = currentEffectiveFontScale()
+            val railLabelLineHeight = currentRailLabelLineHeight()
             AdaptiveM3NavigationRail(
                 containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
@@ -169,9 +172,14 @@ internal fun M3ExpressiveShell(
                 baseGap = railBaseGap,
                 topSpacerHeight = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
                 itemCount = state.navLayout.wideItems.size,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                ),
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 overflowFadeColor = cs.surfaceContainer,
                 modifier = Modifier.testTag("shell_m3_expressive_rail"),
             ) {

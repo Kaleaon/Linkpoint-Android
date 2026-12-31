@@ -90,7 +90,11 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun themedToolPanelSupportsOptInScrollableBodyAndWrappedTitles() {
-        val src = uiFile("components/ThemedToolChrome.kt")
+        val src = KotlinPackageSourceLookup.readPackageSource(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+            symbolName = "ThemedToolPanel",
+        )
         assertTrue(
             "ThemedToolPanel must expose scrollableBody: Boolean = false",
             src.contains("scrollableBody: Boolean = false"),
