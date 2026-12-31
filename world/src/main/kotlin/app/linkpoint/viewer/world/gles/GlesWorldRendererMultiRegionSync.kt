@@ -4,6 +4,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.StaticInstancingPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -29,7 +30,7 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
 ): Boolean {
     val region = session.region.value
     if (region == null || region.handle == 0L || filter.isolatedLocalId != null) {
-        if (neighborDrawn.isNotEmpty()) {
+        if (neighborDrawn.isNotEmpty() || neighborSceneStructuralVersions.isNotEmpty()) {
             destroyAllNeighborDrawnObjects()
             return true
         }
@@ -56,6 +57,7 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
     )
 
     val keep = HashSet<RegionObjectKey>(candidates.size * 2)
+    val activeNeighborScenes = HashMap<Long, SceneStore>(4)
     var created = 0
     var mutated = false
     val maxCreatePerSync = (currentBudget.maxCreatePerSync / 2).coerceAtLeast(2)
@@ -116,6 +118,7 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
         }
         if (d == null) continue
         keep += key
+        activeNeighborScenes[key.regionHandle] = candidate.regionScene
         if (o.isAvatar) {
             val yawRot = StaticInstancingPolicy.resolveJellyDollSilhouetteYaw(candidate.worldRot)
             val hScale = StaticInstancingPolicy.resolveJellyDollSilhouetteHeightScale(o.scale.z)
@@ -144,7 +147,40 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
             }
         }
     }
+    if (syncNeighborSceneStructuralVersions(neighborSceneStructuralVersions, activeNeighborScenes)) {
+        mutated = true
+    }
     return mutated
+}
+
+/**
+ * Reconciles [trackedVersions] against [activeScenes]'s current [SceneStore.structuralVersion].
+ * Returns `true` when any active neighbor region's structural version changed (for example,
+ * from a `0x4175` glTF material override or local legacy material update) or when a previously
+ * tracked neighbor region was removed, so the caller invalidates `retainedDrawCache`.
+ */
+internal fun syncNeighborSceneStructuralVersions(
+    trackedVersions: MutableMap<Long, Long>,
+    activeScenes: Map<Long, SceneStore>,
+): Boolean {
+    var changed = false
+    for ((handle, scene) in activeScenes.entries) {
+        val currentVersion = scene.structuralVersion
+        val prevVersion = trackedVersions.put(handle, currentVersion)
+        if (prevVersion != currentVersion) {
+            changed = true
+        }
+    }
+    if (trackedVersions.size != activeScenes.size) {
+        val it = trackedVersions.entries.iterator()
+        while (it.hasNext()) {
+            if (it.next().key !in activeScenes) {
+                it.remove()
+                changed = true
+            }
+        }
+    }
+    return changed
 }
 
 internal fun GlesWorldRenderer.appendNeighborDrawItems(
@@ -198,4 +234,5 @@ internal fun GlesWorldRenderer.destroyAllNeighborDrawnObjects() {
         d.destroy()
     }
     neighborDrawn.clear()
+    neighborSceneStructuralVersions.clear()
 }
