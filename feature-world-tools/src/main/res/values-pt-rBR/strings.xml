@@ -1424,6 +1424,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_choose_file">Escolha o arquivo %1$s…</string>
     <string name="upload_grid_offline">Não conectado a uma grade - você ainda pode converter .dae → glTF 2.0 e salvar .glb localmente.</string>
     <string name="upload_grid_ready">Grid pronto · Upload ativo · Alvo: %1$s</string>
+    <string name="upload_mic_announce_playback_started">Reproduzindo prévia da gravação.</string>
+    <string name="upload_mic_announce_playback_stopped">Reprodução interrompida.</string>
+    <string name="upload_mic_announce_recording_started">Gravação iniciada.</string>
+    <string name="upload_mic_announce_recording_stopped">Gravação interrompida. Clipe pronto.</string>
+    <string name="upload_mic_countdown_a11y">%1$.1f segundos restantes</string>
     <string name="upload_mic_dialog_title">Gravar clipe de som</string>
     <string name="upload_mic_discard_body">Fechar agora descartará seu clipe de som não salvo.</string>
     <string name="upload_mic_discard_confirm">Descartar</string>
@@ -1440,6 +1445,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_read_failed">Falha na leitura do microfone (erro %1$d).</string>
     <string name="upload_mic_retake">Refazer</string>
     <string name="upload_mic_start">Iniciar gravação</string>
+    <string name="upload_mic_status_playing">Reproduzindo</string>
+    <string name="upload_mic_status_ready">Pronto</string>
+    <string name="upload_mic_status_recorded">Gravado</string>
+    <string name="upload_mic_status_recording">Gravando</string>
     <string name="upload_mic_stop">Parar</string>
     <string name="upload_mic_stop_play">Parar prévia</string>
     <string name="upload_mic_use_clip">Usar gravação</string>

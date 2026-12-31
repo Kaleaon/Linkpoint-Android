@@ -1356,6 +1356,11 @@
     <string name="upload_choose_file">%1$sファイルを選択してください…</string>
     <string name="upload_grid_offline">グリッドに接続されていない — .dae → glTF 2.0 を変換し、 .glb をローカルに保存できます。</string>
     <string name="upload_grid_ready">格子準備 · 活動的なアップロード · ターゲット: %1$s</string>
+    <string name="upload_mic_announce_playback_started">録音プレビューを再生しています。</string>
+    <string name="upload_mic_announce_playback_stopped">再生を停止しました。</string>
+    <string name="upload_mic_announce_recording_started">録音を開始しました。</string>
+    <string name="upload_mic_announce_recording_stopped">録音を停止しました。クリップの準備ができました。</string>
+    <string name="upload_mic_countdown_a11y">残り %1$.1f 秒</string>
     <string name="upload_mic_dialog_title">サウンドクリップを録音</string>
     <string name="upload_mic_discard_body">今閉じると、未保存のサウンドクリップが破棄されます。</string>
     <string name="upload_mic_discard_confirm">破棄</string>
@@ -1372,6 +1377,10 @@
     <string name="upload_mic_read_failed">マイクの読み取りに失敗しました（エラー %1$d）。</string>
     <string name="upload_mic_retake">録り直し</string>
     <string name="upload_mic_start">録音開始</string>
+    <string name="upload_mic_status_playing">再生中</string>
+    <string name="upload_mic_status_ready">準備完了</string>
+    <string name="upload_mic_status_recorded">録音済み</string>
+    <string name="upload_mic_status_recording">録音中</string>
     <string name="upload_mic_stop">停止</string>
     <string name="upload_mic_stop_play">プレビュー停止</string>
     <string name="upload_mic_use_clip">録音を使用</string>

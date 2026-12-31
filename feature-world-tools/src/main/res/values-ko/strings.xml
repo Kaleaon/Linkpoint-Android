@@ -1356,6 +1356,11 @@
     <string name="upload_choose_file">%1$s 파일을 선택하십시오 …</string>
     <string name="upload_grid_offline">그리드에 연결되지 않음 - 여전히 .dae → glTF 2.0을 변환하고 로컬로 .glb을 저장 할 수 있습니다.</string>
     <string name="upload_grid_ready">그리드 준비 · 활성 업로드 · 대상 : %1$s</string>
+    <string name="upload_mic_announce_playback_started">녹음 미리듣기를 재생 중입니다.</string>
+    <string name="upload_mic_announce_playback_stopped">재생이 중지되었습니다.</string>
+    <string name="upload_mic_announce_recording_started">녹음이 시작되었습니다.</string>
+    <string name="upload_mic_announce_recording_stopped">녹음이 중지되었습니다. 클립이 준비되었습니다.</string>
+    <string name="upload_mic_countdown_a11y">%1$.1f초 남음</string>
     <string name="upload_mic_dialog_title">사운드 클립 녹음</string>
     <string name="upload_mic_discard_body">지금 닫으면 저장하지 않은 사운드 클립이 삭제됩니다.</string>
     <string name="upload_mic_discard_confirm">삭제</string>
@@ -1372,6 +1377,10 @@
     <string name="upload_mic_read_failed">마이크 읽기에 실패했습니다(오류 %1$d).</string>
     <string name="upload_mic_retake">다시 녹음</string>
     <string name="upload_mic_start">녹음 시작</string>
+    <string name="upload_mic_status_playing">재생 중</string>
+    <string name="upload_mic_status_ready">준비됨</string>
+    <string name="upload_mic_status_recorded">녹음됨</string>
+    <string name="upload_mic_status_recording">녹음 중</string>
     <string name="upload_mic_stop">중지</string>
     <string name="upload_mic_stop_play">미리듣기 중지</string>
     <string name="upload_mic_use_clip">녹음 사용</string>

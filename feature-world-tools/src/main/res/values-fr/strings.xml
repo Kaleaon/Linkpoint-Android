@@ -1424,6 +1424,11 @@
     <string name="upload_choose_file">Choisissez le fichier %1$s…</string>
     <string name="upload_grid_offline">Non connecté à une grille — vous pouvez toujours convertir .dae → glTF 2.0 et enregistrer .glb localement.</string>
     <string name="upload_grid_ready">Prêt pour la grille · Télécharger actif · Cible: %1$s</string>
+    <string name="upload_mic_announce_playback_started">Lecture de l\'aperçu de l\'enregistrement.</string>
+    <string name="upload_mic_announce_playback_stopped">Lecture arrêtée.</string>
+    <string name="upload_mic_announce_recording_started">Enregistrement démarré.</string>
+    <string name="upload_mic_announce_recording_stopped">Enregistrement arrêté. Extrait prêt.</string>
+    <string name="upload_mic_countdown_a11y">%1$.1f secondes restantes</string>
     <string name="upload_mic_dialog_title">Enregistrer un clip sonore</string>
     <string name="upload_mic_discard_body">Fermer maintenant supprimera votre extrait sonore non enregistré.</string>
     <string name="upload_mic_discard_confirm">Supprimer</string>
@@ -1440,6 +1445,10 @@
     <string name="upload_mic_read_failed">Échec de lecture du microphone (erreur %1$d).</string>
     <string name="upload_mic_retake">Reprendre</string>
     <string name="upload_mic_start">Démarrer l’enregistrement</string>
+    <string name="upload_mic_status_playing">Lecture</string>
+    <string name="upload_mic_status_ready">Prêt</string>
+    <string name="upload_mic_status_recorded">Enregistré</string>
+    <string name="upload_mic_status_recording">Enregistrement</string>
     <string name="upload_mic_stop">Arrêter</string>
     <string name="upload_mic_stop_play">Arrêter l’aperçu</string>
     <string name="upload_mic_use_clip">Utiliser l’enregistrement</string>
