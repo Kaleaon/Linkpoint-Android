@@ -69,7 +69,7 @@ class ViewerHost private constructor(
     private val socialPresenceDomain: ViewerHostSocialPresenceDomainImpl,
     private val notificationsDomain: ViewerHostNotificationsDomainImpl,
     private val worldNavigationDomain: ViewerHostWorldNavigationDomainImpl,
-    private val inventoryAppearanceDomain: ViewerHostInventoryAppearanceDomainImpl,
+    internal val inventoryAppearanceDomain: ViewerHostInventoryAppearanceDomainImpl,
     private val accountGridDomain: ViewerHostAccountGridDomainImpl,
     private val hudQuickPrefsDomain: ViewerHostHudQuickPrefsDomainImpl,
     private val settingsDiagnosticsDomain: ViewerHostSettingsDiagnosticsDomainImpl,

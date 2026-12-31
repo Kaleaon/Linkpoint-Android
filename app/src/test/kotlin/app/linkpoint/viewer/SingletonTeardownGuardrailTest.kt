@@ -282,7 +282,11 @@ class SingletonTeardownGuardrailTest {
             "viewer-host" in discoveredModules,
         )
         assertTrue(
-            "Expected :feature-settings to be discovered among robolectric.properties modules: $discoveredModules",
+            "Expected :viewer-ui-components to be discovered among robolectric.properties modules: $discoveredModules",
+            "viewer-ui-components" in discoveredModules,
+        )
+        assertFalse(
+            "Pure-JVM :feature-settings should not declare robolectric.properties: $discoveredModules",
             "feature-settings" in discoveredModules,
         )
         assertFalse(

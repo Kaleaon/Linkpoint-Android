@@ -9,11 +9,33 @@ import java.io.File
  * 2. A non-null `onClickLabel = ...` parameter.
  * 3. A non-null `onLongClickLabel = ...` parameter whenever `onLongClick = ...` is provided and
  *    is not literally `null`.
- * 4. Whenever `onLongClick` is non-null, either `enableLongClickKeypadShortcut` remains enabled
- *    (omitted or literally `true`) or the call site explicitly declares a focusable companion
- *    control via a `// focusable-companion-control: <control>` comment on or immediately above the
- *    call.
+ * 4. Whenever `onLongClick` is non-null, either `enableLongClickKeypadShortcut` /
+ *    `keypadLongClickShortcutEnabled` remains enabled (omitted or literally `true`) or the call
+ *    site explicitly declares a focusable companion control via a companion control comment on or
+ *    immediately above the call.
+ */
+object ClickableSemanticsScanner {
 
+    val EXEMPT_FILES: Set<String> = setOf(
+        "components/LinkpointUiAudio.kt",
+    )
+
+    data class Violation(
+        val filePath: String,
+        val lineNumber: Int,
+        val reason: String,
+        val line: String,
+    ) {
+        override fun toString(): String = "$filePath:$lineNumber: $reason -> ${line.trim()}"
+    }
+
+    private val AUDIO_COMBINED_CLICKABLE_REGEX = Regex("""\.audioCombinedClickable\s*\(""")
+    private val ROLE_ARG_REGEX = Regex("""\brole\s*=\s*([^\n,]+)""")
+    private val ON_CLICK_LABEL_ARG_REGEX = Regex("""\bonClickLabel\s*=\s*([^\n,]+)""")
+    private val ON_LONG_CLICK_ARG_REGEX = Regex("""\bonLongClick\s*=\s*([^\n,]+)""")
+    private val ON_LONG_CLICK_LABEL_ARG_REGEX = Regex("""\bonLongClickLabel\s*=\s*([^\n,]+)""")
+    private val ENABLE_KEYPAD_SHORTCUT_ARG_REGEX = Regex("""\benableLongClickKeypadShortcut\s*=\s*([^\n,]+)""")
+    private val COMPANION_CONTROL_MARKER_REGEX = Regex("""//\s*focusable-companion-control:\s*\S+""")
     private val KEYPAD_SHORTCUT_ENABLED_ARG_REGEX = Regex("""\bkeypadLongClickShortcutEnabled\s*=\s*([^\n,]+)""")
     private val KEYPAD_COMPANION_CONTROL_COMMENT_REGEX = Regex("""//\s*keypad-companion-control:\s*\S+""")
 
@@ -125,10 +147,9 @@ import java.io.File
                     }
                 }
 
-
-                val keypadShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
+                val legacyKeypadShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
                 val keypadShortcutDisabledOrConditional =
-                    keypadShortcutMatch != null && keypadShortcutMatch.groupValues[1].trim() != "true"
+                    legacyKeypadShortcutMatch != null && legacyKeypadShortcutMatch.groupValues[1].trim() != "true"
                 if (keypadShortcutDisabledOrConditional && !hasCompanionControlDeclaration(rawLines, lineNumber)) {
                     violations += Violation(
                         filePath = normalizedPath,
