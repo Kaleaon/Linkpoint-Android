@@ -20,10 +20,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -995,28 +993,28 @@ class MaterialEditorComposeRobolectricTest {
 
         val flipH = composeRule.onNodeWithTag("material_editor_uv_flip_h")
         val flipV = composeRule.onNodeWithTag("material_editor_uv_flip_v")
-        val _ = flipH.performScrollTo().assertIsDisplayed().assertIsNotSelected()
-        val _ = flipV.assertIsDisplayed().assertIsNotSelected()
+        val _ = flipH.performScrollTo().assertIsDisplayed().assertIsOff()
+        val _ = flipV.assertIsDisplayed().assertIsOff()
 
-        // Tap Flip H -> scaleU becomes -2f and chip becomes selected
+        // Tap Flip H -> scaleU becomes -2f and chip becomes toggled on
         val _ = flipH.performClick()
         composeRule.waitForIdle()
-        val _ = flipH.assertIsSelected()
+        val _ = flipH.assertIsOn()
         assertEquals(-2f, draft.transformFor(TextureSlot.BASE_COLOR).scaleU, 1e-4f)
         val _ = composeRule.onNodeWithTag("material_editor_uv_repeat_u")
             .performScrollTo()
             .assertTextContains("-2", substring = true)
 
-        // Tap Flip V -> scaleV becomes -1.5f and chip becomes selected
+        // Tap Flip V -> scaleV becomes -1.5f and chip becomes toggled on
         val _ = flipV.performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = flipV.assertIsSelected()
+        val _ = flipV.assertIsOn()
         assertEquals(-1.5f, draft.transformFor(TextureSlot.BASE_COLOR).scaleV, 1e-4f)
 
-        // Tap Flip H again -> scaleU becomes +2f and chip unselects
+        // Tap Flip H again -> scaleU becomes +2f and chip toggles off
         val _ = flipH.performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = flipH.assertIsNotSelected()
+        val _ = flipH.assertIsOff()
         assertEquals(2f, draft.transformFor(TextureSlot.BASE_COLOR).scaleU, 1e-4f)
     }
 }

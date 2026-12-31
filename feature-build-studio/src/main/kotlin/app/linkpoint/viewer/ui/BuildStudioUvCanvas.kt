@@ -1112,8 +1112,8 @@ fun BuildStudioUvFlipToggleRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        ThemedChip(
-            selected = isFlippedH,
+        ThemedToggleChip(
+            checked = isFlippedH,
             enabled = enabled,
             onClick = onFlipH,
             contentDescription = flipHDesc,
@@ -1135,11 +1135,10 @@ fun BuildStudioUvFlipToggleRow(
             },
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
                 .testTag("${tagPrefix}_flip_h"),
         )
-        ThemedChip(
-            selected = isFlippedV,
+        ThemedToggleChip(
+            checked = isFlippedV,
             enabled = enabled,
             onClick = onFlipV,
             contentDescription = flipVDesc,
@@ -1159,7 +1158,6 @@ fun BuildStudioUvFlipToggleRow(
             },
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
                 .testTag("${tagPrefix}_flip_v"),
         )
     }
