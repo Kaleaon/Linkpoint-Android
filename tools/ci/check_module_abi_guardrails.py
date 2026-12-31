@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Static CI guardrail for module compile-ABI boundaries and pruned :app dependencies.
+"""Static CI guardrail for module compile-ABI boundaries and pruned dependencies.
 
-Enforces two invariants across Gradle build scripts (after stripping comments):
+Enforces the following invariants across Gradle build scripts (after stripping comments):
   1. `world/build.gradle.kts` must not re-export `libs.filament.android` or
      `libs.filamat.android` via `api(...)` (keep them as `implementation(...)`).
   2. `app/build.gradle.kts` must not re-introduce main `implementation(...)` or
@@ -15,6 +15,19 @@ Enforces two invariants across Gradle build scripts (after stripping comments):
        - `libs.media3.datasource.okhttp`
        - `libs.coil.network.okhttp`
      (`testImplementation` and `androidTestImplementation` remain allowed.)
+  3. `viewer-ui-components/build.gradle.kts` must not export
+     `api(libs.compose.icons.extended)`.
+  4. Compose library modules applying `id("linkpoint.android-compose-library")` must not:
+       - re-declare redundant `alias(libs.plugins.kotlin.compose)` or
+         `id("org.jetbrains.kotlin.plugin.compose")`, or
+       - apply `kotlin.serialization` or declare main `libs.kotlinx.serialization.json`
+         without `@Serializable` or `kotlinx.serialization` usage in module Kotlin sources.
+  5. `feature-*` Compose library modules must not:
+       - export `api(project(":viewer-*"))` (use `implementation(project(...))`), or
+       - declare main `implementation(...)` or `api(...)` dependencies on pruned libraries:
+         `libs.compose.icons.extended`, `libs.androidx.biometric`,
+         `libs.androidx.fragment`, `libs.androidx.window`
+         (`testImplementation` and `androidTestImplementation` remain allowed).
 """
 
 from __future__ import annotations
@@ -29,11 +42,15 @@ if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
 from kotlin_lexing_helpers import (  # noqa: E402
+    strip_kotlin_comments_and_strings,
     strip_kotlin_comments_preserving_strings as strip_gradle_comments,
 )
 
 WORLD_BUILD_REL_PATH = Path("world/build.gradle.kts")
 APP_BUILD_REL_PATH = Path("app/build.gradle.kts")
+VIEWER_UI_COMPONENTS_BUILD_REL_PATH = Path("viewer-ui-components/build.gradle.kts")
+
+COMPOSE_LIBRARY_CONVENTION_PLUGIN_ID = "linkpoint.android-compose-library"
 
 FORBIDDEN_WORLD_API_DEPS: tuple[str, ...] = (
     "libs.filament.android",
@@ -51,6 +68,38 @@ FORBIDDEN_APP_MAIN_DEPS: tuple[str, ...] = (
     "libs.coil.network.okhttp",
 )
 
+FORBIDDEN_VIEWER_UI_COMPONENTS_API_DEPS: tuple[str, ...] = (
+    "libs.compose.icons.extended",
+)
+
+FORBIDDEN_FEATURE_MAIN_DEPS: tuple[str, ...] = (
+    "libs.compose.icons.extended",
+    "libs.androidx.biometric",
+    "libs.androidx.fragment",
+    "libs.androidx.window",
+)
+
+_COMPOSE_LIBRARY_CONVENTION_RE = re.compile(
+    r"""(?<![A-Za-z0-9_])id\s*\(\s*["']linkpoint\.android-compose-library["']\s*\)"""
+)
+_REDUNDANT_KOTLIN_COMPOSE_RE = re.compile(
+    r"""(?<![A-Za-z0-9_])(?:alias\s*\(\s*libs\.plugins\.kotlin\.compose\s*\)|id\s*\(\s*["']org\.jetbrains\.kotlin\.plugin\.compose["']\s*\))"""
+)
+_KOTLIN_SERIALIZATION_PLUGIN_RE = re.compile(
+    r"""(?<![A-Za-z0-9_])(?:alias\s*\(\s*libs\.plugins\.kotlin\.serialization\s*\)|id\s*\(\s*["']org\.jetbrains\.kotlin\.plugin\.serialization["']\s*\)|kotlin\s*\(\s*["']plugin\.serialization["']\s*\))"""
+)
+_FEATURE_VIEWER_API_PROJECT_RE = re.compile(
+    r"""(?<![A-Za-z0-9_])api\s*\(\s*project\s*\(\s*(?:path\s*=\s*)?["'](:viewer-[^"']+)["']\s*\)\s*\)"""
+)
+_KOTLIN_SERIALIZATION_USAGE_RE = re.compile(
+    r"(?:@Serializable\b|\bkotlinx\.serialization\b)"
+)
+
+
+def _line_number(source: str, offset: int) -> int:
+    return source.count("\n", 0, offset) + 1
+
+
 def _find_dependency_calls(
     stripped_source: str,
     configurations: tuple[str, ...],
@@ -63,13 +112,40 @@ def _find_dependency_calls(
     )
     hits: list[tuple[int, str]] = []
     for match in pattern.finditer(stripped_source):
-        line_no = stripped_source.count("\n", 0, match.start()) + 1
+        line_no = _line_number(stripped_source, match.start())
         hits.append((line_no, match.group(1)))
     return hits
 
 
+def _module_uses_kotlin_serialization(module_dir: Path) -> bool:
+    """Return True if any Kotlin file under `<module_dir>/src` references serialization."""
+    src_dir = module_dir / "src"
+    if not src_dir.is_dir():
+        return False
+    for kt_file in sorted(src_dir.rglob("*.kt")):
+        stripped = strip_kotlin_comments_and_strings(kt_file.read_text(encoding="utf-8"))
+        if _KOTLIN_SERIALIZATION_USAGE_RE.search(stripped):
+            return True
+    return False
+
+
+def _discover_compose_library_build_files(repo_root: Path) -> list[tuple[Path, Path, str]]:
+    """Discover top-level Compose library modules applying linkpoint.android-compose-library."""
+    discovered: list[tuple[Path, Path, str]] = []
+    for child in sorted(repo_root.iterdir()):
+        if not child.is_dir() or child.name.startswith(".") or child.name in ("build", "build-logic"):
+            continue
+        build_file = child / "build.gradle.kts"
+        if not build_file.is_file():
+            continue
+        stripped = strip_gradle_comments(build_file.read_text(encoding="utf-8"))
+        if _COMPOSE_LIBRARY_CONVENTION_RE.search(stripped):
+            discovered.append((child, build_file.relative_to(repo_root), stripped))
+    return discovered
+
+
 def check_module_abi_guardrails(repo_root: Path) -> list[str]:
-    """Validate :world and :app Gradle ABI boundaries and return any violation messages."""
+    """Validate Gradle module compile-ABI and dependency guardrails."""
     violations: list[str] = []
 
     world_build = repo_root / WORLD_BUILD_REL_PATH
@@ -95,12 +171,76 @@ def check_module_abi_guardrails(repo_root: Path) -> list[str]:
                     f"dependencies (testImplementation/androidTestImplementation is allowed if needed)"
                 )
 
+    viewer_ui_components_build = repo_root / VIEWER_UI_COMPONENTS_BUILD_REL_PATH
+    if viewer_ui_components_build.is_file():
+        viewer_ui_stripped = strip_gradle_comments(
+            viewer_ui_components_build.read_text(encoding="utf-8")
+        )
+        for dep in FORBIDDEN_VIEWER_UI_COMPONENTS_API_DEPS:
+            for line_no, cfg in _find_dependency_calls(viewer_ui_stripped, ("api",), dep):
+                violations.append(
+                    f"{VIEWER_UI_COMPONENTS_BUILD_REL_PATH.as_posix()}:{line_no}: forbidden "
+                    f"'{cfg}({dep})' leaks extended Material icons onto downstream compile "
+                    f"classpaths; remove it"
+                )
+
+    for module_dir, rel_build_path, stripped in _discover_compose_library_build_files(repo_root):
+        rel_posix = rel_build_path.as_posix()
+
+        for match in _REDUNDANT_KOTLIN_COMPOSE_RE.finditer(stripped):
+            line_no = _line_number(stripped, match.start())
+            violations.append(
+                f"{rel_posix}:{line_no}: redundant '{match.group(0)}' in Compose library module; "
+                f"'{COMPOSE_LIBRARY_CONVENTION_PLUGIN_ID}' already applies "
+                f"'org.jetbrains.kotlin.plugin.compose'"
+            )
+
+        serialization_plugin_hits = list(_KOTLIN_SERIALIZATION_PLUGIN_RE.finditer(stripped))
+        serialization_dep_hits = _find_dependency_calls(
+            stripped, ("implementation", "api"), "libs.kotlinx.serialization.json"
+        )
+        if (serialization_plugin_hits or serialization_dep_hits) and not _module_uses_kotlin_serialization(
+            module_dir
+        ):
+            for match in serialization_plugin_hits:
+                line_no = _line_number(stripped, match.start())
+                violations.append(
+                    f"{rel_posix}:{line_no}: unused '{match.group(0)}' in Compose library module "
+                    f"with no @Serializable or kotlinx.serialization usage; remove it to avoid "
+                    f"serialization IR compilation overhead"
+                )
+            for line_no, cfg in serialization_dep_hits:
+                violations.append(
+                    f"{rel_posix}:{line_no}: unused '{cfg}(libs.kotlinx.serialization.json)' in "
+                    f"Compose library module with no @Serializable or kotlinx.serialization usage; "
+                    f"remove it from main dependencies"
+                )
+
+        if module_dir.name.startswith("feature-"):
+            for match in _FEATURE_VIEWER_API_PROJECT_RE.finditer(stripped):
+                line_no = _line_number(stripped, match.start())
+                viewer_mod = match.group(1)
+                violations.append(
+                    f"{rel_posix}:{line_no}: forbidden 'api(project(\"{viewer_mod}\"))' in "
+                    f"feature module leaks internal viewer ABI onto downstream compile classpaths; "
+                    f"use 'implementation(project(\"{viewer_mod}\"))' instead"
+                )
+            for dep in FORBIDDEN_FEATURE_MAIN_DEPS:
+                for line_no, cfg in _find_dependency_calls(
+                    stripped, ("implementation", "api"), dep
+                ):
+                    violations.append(
+                        f"{rel_posix}:{line_no}: forbidden main dependency '{cfg}({dep})' in "
+                        f"feature module; keep it out of main dependencies "
+                        f"(testImplementation/androidTestImplementation is allowed if needed)"
+                    )
+
     return violations
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Verify :world and :app module compile-ABI guardrails."
+        description="Verify module compile-ABI and Compose library dependency guardrails."
     )
     parser.add_argument(
         "--repo-root",
@@ -118,8 +258,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        "[check_module_abi_guardrails] OK: world/build.gradle.kts keeps Filament/Filamat "
-        "internal and app/build.gradle.kts omits all pruned main dependencies."
+        "[check_module_abi_guardrails] OK: module compile-ABI boundaries and Compose library "
+        "dependency guardrails passed."
     )
     return 0
 
