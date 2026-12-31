@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ActivityNotFoundException
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -58,6 +56,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class ViewportVideoRecorderTest {

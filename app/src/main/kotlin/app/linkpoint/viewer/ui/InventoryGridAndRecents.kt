@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +64,9 @@ import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal const val INVENTORY_QUICK_RECENTS_LIMIT = 12
 private const val GRID_CARD_MAX_VISIBLE_TAGS = 2

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +52,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.feature.social.R as SocialR
 
 private enum class EmojiPickerTab(
     val id: String,

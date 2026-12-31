@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +47,7 @@ import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class HygieneCategory {
     BROKEN_LINKS,

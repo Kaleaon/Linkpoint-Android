@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,6 +59,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun GroupDetailView(

@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /** Switchable docked supporting pane tabs for Tablets & Foldables. */
 enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageVector) {

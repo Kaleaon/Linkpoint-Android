@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -46,6 +44,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import java.util.Locale
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 fun ShoppingWishlistBudgetCard(

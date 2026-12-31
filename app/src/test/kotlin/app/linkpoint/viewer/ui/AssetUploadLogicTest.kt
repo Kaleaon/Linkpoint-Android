@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.diagnostics.MeshAnomalyType
@@ -36,6 +35,7 @@ import java.nio.ByteOrder
 import java.util.Locale
 import java.util.UUID
 import kotlin.io.encoding.Base64
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 class AssetUploadLogicTest {
     private val minimalCollada =

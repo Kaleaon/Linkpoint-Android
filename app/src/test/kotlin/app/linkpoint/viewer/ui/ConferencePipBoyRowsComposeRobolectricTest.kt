@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -46,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
 
 /**
  * Behavioral Robolectric Compose tests verifying that [ConferenceConversationView] branches on

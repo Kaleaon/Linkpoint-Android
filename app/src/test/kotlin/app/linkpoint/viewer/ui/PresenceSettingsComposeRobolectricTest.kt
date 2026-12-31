@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +49,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class PresenceSettingsComposeRobolectricTest {

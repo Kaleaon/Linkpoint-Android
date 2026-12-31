@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.widgets
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -35,6 +32,9 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 class PresenceWidgetAndTilesTest {
     private class InMemorySharedPreferences : SharedPreferences {

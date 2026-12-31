@@ -1,12 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.theme.R as ViewerThemeR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.text.TextStyle
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.UiSourceRootManifest
@@ -124,8 +117,15 @@ import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.labelRes as presenceLabelRes
 import app.linkpoint.viewer.shortLabelRes as presenceShortLabelRes
+import app.linkpoint.viewer.theme.R as ViewerThemeR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Automated localization regression guardrail enforced in `:app:testDebugUnitTest` and CI.

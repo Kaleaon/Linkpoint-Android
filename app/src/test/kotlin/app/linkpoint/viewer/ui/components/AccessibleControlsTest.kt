@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.view.KeyEvent
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
@@ -71,6 +68,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 class AccessibleControlsTest {
     private fun resolveAppFile(relativePath: String): File {

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +44,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @Composable
 fun ParcelObjectsSection(

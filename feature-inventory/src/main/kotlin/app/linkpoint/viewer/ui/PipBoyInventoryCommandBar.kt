@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +74,8 @@ import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 val PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH = 680.dp
 

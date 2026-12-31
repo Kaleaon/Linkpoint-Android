@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
@@ -43,6 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as SettingsR
 
 const val SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY = "settings_avatar_nameplates_panel"
 

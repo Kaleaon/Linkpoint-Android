@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,6 +28,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 fun WornGroupPanel(

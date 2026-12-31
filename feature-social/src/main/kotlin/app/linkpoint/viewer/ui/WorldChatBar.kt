@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -125,6 +123,8 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.DictationState
 import kotlinx.coroutines.delay
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Persistent bottom local-chat dock for the 3D `WorldScreen`.

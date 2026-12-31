@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +63,8 @@ import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import java.util.Locale
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Lightweight resident row displayed in the Pocket Mode commuter deck's Nearby Residents card. */
 data class PocketDeckNearbyEntry(

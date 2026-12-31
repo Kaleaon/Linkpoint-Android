@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
 fun outfitTagFacetLabelRes(facet: OutfitTagFacet): Int = when (facet) {

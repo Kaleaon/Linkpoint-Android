@@ -169,8 +169,6 @@
     <string name="more_transactions_subtitle">Balance &amp; session payment history</string>
     <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
-    <string name="notif_channel_scheduled_group_notices_desc">Offline reminders for scheduled group notices ready to send after reconnecting</string>
-    <string name="notif_channel_scheduled_group_notices_name">Scheduled Group Notices</string>
     <string name="offline_build_advisory_li_note">Advisory estimate — simulator GetObjectCost is authoritative when connected.</string>
     <string name="offline_build_advisory_li_summary">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Advisory est. Land Impact: ~%1$d / %2$d LI</string>

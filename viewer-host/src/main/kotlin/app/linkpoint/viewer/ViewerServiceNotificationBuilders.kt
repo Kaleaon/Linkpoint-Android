@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,6 +20,7 @@ import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import java.lang.ref.WeakReference
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 private class CachedServiceChannelsState(
     val appContextRef: WeakReference<Context>,

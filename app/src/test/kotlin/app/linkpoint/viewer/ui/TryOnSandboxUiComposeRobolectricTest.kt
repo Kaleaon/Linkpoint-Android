@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
@@ -54,6 +51,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class TryOnSandboxUiComposeRobolectricTest {

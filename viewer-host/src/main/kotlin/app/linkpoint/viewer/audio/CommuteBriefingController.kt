@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.audio
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.chat.ChatDigestBullet
 import app.linkpoint.core.chat.ChatDigestResult
@@ -13,6 +12,7 @@ import app.linkpoint.viewer.chat.ChatIntelligenceController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Localized copy for [CommuteBriefingController] so pure JVM tests stay deterministic without Context. */
 data class CommuteBriefingStrings(

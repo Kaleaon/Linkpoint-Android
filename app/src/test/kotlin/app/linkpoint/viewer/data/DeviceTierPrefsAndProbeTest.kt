@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.data
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
@@ -52,6 +51,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class DeviceTierPrefsAndProbeTest {

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.Application
 import android.app.Notification
@@ -57,6 +56,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
 class NotificationChannelRotationRobolectricTest {

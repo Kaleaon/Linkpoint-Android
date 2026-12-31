@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -95,6 +93,8 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Full-screen/adaptive LSL Script Editor IDE modal for reading, editing, syntax-highlighting,

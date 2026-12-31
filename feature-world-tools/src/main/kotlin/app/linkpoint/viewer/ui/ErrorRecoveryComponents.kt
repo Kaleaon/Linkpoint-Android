@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +29,9 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 fun rememberErrorRecoveryBannerActive(host: ViewerHost): Boolean {
@@ -120,7 +120,11 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) -> Unit) {
+fun ErrorRecoveryModal(
+    host: ViewerHost,
+    onNavigateFallback: (NavDestination) -> Unit,
+    safeHomeDestination: NavDestination = resolveHomeDestination(),
+) {
     val activeError by host.errorRecoveryManager.activeError.collectAsStateWithLifecycle()
     val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsStateWithLifecycle()
     val endpoint by host.bugReporter.uploadEndpoint.collectAsStateWithLifecycle()
@@ -182,7 +186,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                     if (host.session.state.value == ConnectionState.CONNECTED) {
                         val _ = runCatching { host.session.teleportHome() }
                     } else {
-                        onNavigateFallback(NavDestination.CHAT)
+                        onNavigateFallback(safeHomeDestination)
                     }
                 },
                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),

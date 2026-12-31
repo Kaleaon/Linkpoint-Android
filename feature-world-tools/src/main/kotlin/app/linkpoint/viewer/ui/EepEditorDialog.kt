@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,6 +73,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private enum class EepTab(val label: String, @param:StringRes val labelRes: Int) { SKY("Sky", labelRes = WorldToolsR.string.enum_eep_tab_sky), WATER("Water", labelRes = WorldToolsR.string.enum_eep_tab_water), DAY_CYCLE("Day Cycle", labelRes = WorldToolsR.string.enum_eep_tab_day_cycle) }
 

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -66,6 +65,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Compact-height (360dp landscape phone) Robolectric Compose UI tests verifying that weighted

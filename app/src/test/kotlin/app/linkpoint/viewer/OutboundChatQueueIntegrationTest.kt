@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.feature.social.R as SocialR
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -34,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.LooperMode
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
 
 /**
  * Source-contract and wiring tests for the session-scoped [app.linkpoint.core.OutboundChatQueue]

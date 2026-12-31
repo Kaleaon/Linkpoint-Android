@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.login.GridInfoClient
@@ -37,6 +36,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 private data class OutfitMetadataSyncPayload(
     val entries: List<CachedOutfitMetadata>,

@@ -1,10 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -78,6 +73,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.hypot
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 internal class RadarElevationTagCache<T>(
     private val maxEntries: Int = MAX_ELEVATION_TAG_CACHE_ENTRIES,

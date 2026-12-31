@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +55,10 @@ import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 val WORLD_INLINE_DRAW_DISTANCE_STEPS: List<Float> = listOf(64f, 96f, 128f, 192f, 256f)
 

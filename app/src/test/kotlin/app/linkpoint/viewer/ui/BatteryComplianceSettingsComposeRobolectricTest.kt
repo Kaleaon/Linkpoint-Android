@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.app.ActivityManager
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
@@ -45,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
+import app.linkpoint.feature.settings.R as SettingsR
 
 @RunWith(RobolectricTestRunner::class)
 class BatteryComplianceSettingsComposeRobolectricTest {

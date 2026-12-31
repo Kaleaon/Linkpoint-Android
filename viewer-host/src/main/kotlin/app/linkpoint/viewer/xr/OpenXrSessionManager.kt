@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.xr
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.asin
 import kotlin.math.atan2
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Typed XR runtime identity; [englishName] is the telemetry/test form. */
 enum class XrRuntimeKind(

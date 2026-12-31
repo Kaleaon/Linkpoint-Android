@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlinx.coroutines.flow.StateFlow
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 private fun dofFocusModeLabelRes(mode: DofFocusMode): Int = when (mode) {
     DofFocusMode.AUTO -> WorldToolsR.string.world_phototools_dof_mode_auto

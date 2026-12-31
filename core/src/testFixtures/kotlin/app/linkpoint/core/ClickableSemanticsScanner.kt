@@ -147,10 +147,9 @@ object ClickableSemanticsScanner {
                     }
                 }
 
-
-                val legacyKeypadShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
+                val keypadLongClickShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
                 val keypadShortcutDisabledOrConditional =
-                    legacyKeypadShortcutMatch != null && legacyKeypadShortcutMatch.groupValues[1].trim() != "true"
+                    keypadLongClickShortcutMatch != null && keypadLongClickShortcutMatch.groupValues[1].trim() != "true"
                 if (keypadShortcutDisabledOrConditional && !hasCompanionControlDeclaration(rawLines, lineNumber)) {
                     violations += Violation(
                         filePath = normalizedPath,

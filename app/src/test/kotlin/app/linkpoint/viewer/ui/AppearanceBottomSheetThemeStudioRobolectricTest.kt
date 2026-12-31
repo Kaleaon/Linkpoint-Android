@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -78,6 +77,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import app.linkpoint.feature.settings.R as SettingsR
 
 @RunWith(RobolectricTestRunner::class)
 class AppearanceBottomSheetThemeStudioRobolectricTest {

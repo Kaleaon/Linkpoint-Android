@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +34,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
     DressingRoomLightingPreset.SOFT_STUDIO -> BuildStudioR.string.offline_dressing_room_light_soft_studio

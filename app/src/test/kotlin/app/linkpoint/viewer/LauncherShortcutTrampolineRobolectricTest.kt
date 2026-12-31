@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.os.Build
@@ -27,6 +26,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
 class LauncherShortcutTrampolineRobolectricTest {

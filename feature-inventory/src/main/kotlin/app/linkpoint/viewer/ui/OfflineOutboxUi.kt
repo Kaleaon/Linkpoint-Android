@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,6 +99,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.inventory.R as InventoryR
 
 fun formatOfflineOutboxSyncFailure(
     context: Context,

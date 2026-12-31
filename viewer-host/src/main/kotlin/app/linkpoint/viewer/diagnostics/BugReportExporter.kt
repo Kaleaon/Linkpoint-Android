@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.diagnostics
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
@@ -14,6 +13,7 @@ import app.linkpoint.core.diagnostics.BugReportSanitizer
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Result of saving a sanitized bug report (or bundle) to the device Downloads folder. */
 sealed class BugReportSaveResult {

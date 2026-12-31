@@ -1,7 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
@@ -30,6 +28,8 @@ import org.junit.Test
 import java.io.File
 import java.util.UUID
 import java.util.regex.Pattern
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 class LocalizedContextAndStringsTest {
 
@@ -1152,6 +1152,7 @@ class LocalizedContextAndStringsTest {
             "ui/PeopleRadarTab.kt",
             "ui/PeopleRadarPlotCanvas.kt",
             "ui/PeopleRadarListSections.kt",
+            "ui/RadarAvatarModerationPanel.kt",
             "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
             "ui/ChatLogHistorySheet.kt",

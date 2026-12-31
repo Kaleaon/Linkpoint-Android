@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.media.RingtoneManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import app.linkpoint.feature.settings.R as SettingsR
 
 /**
  * Top-level Keyword Alerts panel in Settings for configuring custom chat keywords, avatar name

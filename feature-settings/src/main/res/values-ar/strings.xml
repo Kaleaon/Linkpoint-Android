@@ -83,6 +83,8 @@
     <string name="notif_channel_event_reminders_desc">تذكيرات انتقال فوري مجدولة لفعاليات Second Life القادمة</string>
     <string name="notif_channel_event_reminders_name">تذكيرات الفعاليات</string>
     <string name="notif_channel_linden_sales_desc">مبيعات وإكراميات ومدفوعات &#x2066;L$&#x2069; الواردة أثناء عمل Linkpoint في الخلفية</string>
+    <string name="notif_channel_scheduled_group_notices_desc">تذكيرات دون اتصال لإشعارات المجموعات المجدولة الجاهزة للإرسال بعد إعادة الاتصال</string>
+    <string name="notif_channel_scheduled_group_notices_name">إشعارات المجموعات المجدولة</string>
     <string name="notif_channel_vip_friend_im_desc">رسائل فورية مباشرة من الأصدقاء المميزين بنجمة. فعّل تجاوز وضع عدم الإزعاج في إعدادات قناة Android للسماح لها بتجاوز وضع عدم الإزعاج.</string>
     <string name="notif_channel_vip_friend_im_name">رسائل أصدقاء VIP الفورية</string>
     <string name="region_debug_console_open_cd">فتح وحدة تحكم تصحيح المنطقة</string>

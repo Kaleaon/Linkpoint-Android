@@ -1,10 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,6 +80,11 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal data class CalendarFormValidation(
     val titleError: UiText? = null,

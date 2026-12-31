@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Size
@@ -28,6 +27,7 @@ import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
 import java.util.concurrent.Executor
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 interface PassthroughCameraProvider {
     fun hasCamera(cameraSelector: CameraSelector): Boolean

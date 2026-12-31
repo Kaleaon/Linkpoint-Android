@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -113,6 +109,10 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Metadata displayed in the dashed OAR Archive Preview card. */
 data class OfflineGridOarPreview(
@@ -985,7 +985,7 @@ fun OfflineGridAssetUploadCard(
                 tone = if (uploadNoticeIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
                 icon = if (uploadNoticeIsError) LinkpointIcons.Status.Warning else null,
                 textStyle = MaterialTheme.typography.labelSmall,
-                liveRegionMode = LiveRegionMode.Polite,
+                liveRegionMode = if (uploadNoticeIsError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_grid_asset_upload_notice"),
             )
         }
@@ -1085,8 +1085,11 @@ fun OfflineGridAssetUploadCard(
                                     } catch (e: Exception) {
                                         uploadNotice = ctx.getString(
                                             WorldToolsR.string.offline_grid_asset_upload_failed,
-                                            e.message?.takeIf { it.isNotBlank() }
-                                                ?: ctx.getString(BuildStudioR.string.shell_dest_unknown_error),
+                                            e.toUserFacingError(
+                                                context = ctx,
+                                                fallbackResId = BuildStudioR.string.shell_dest_unknown_error,
+                                                logTag = "OfflineGridUpload",
+                                            ),
                                         )
                                         uploadNoticeIsError = true
                                     } finally {
@@ -1137,10 +1140,14 @@ fun OfflineGridAssetUploadCard(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        pendingUpload = null
                         uploadNotice = ctx.getString(
                             WorldToolsR.string.offline_grid_asset_upload_failed,
-                            e.message?.takeIf { it.isNotBlank() }
-                                ?: ctx.getString(BuildStudioR.string.shell_dest_unknown_error),
+                            e.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = BuildStudioR.string.shell_dest_unknown_error,
+                                logTag = "OfflineGridUpload",
+                            ),
                         )
                         uploadNoticeIsError = true
                     } finally {

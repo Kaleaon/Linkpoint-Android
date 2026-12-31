@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -64,6 +63,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Size as AndroidSize
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 interface CameraColorSessionHandle {
     val hasTorch: Boolean

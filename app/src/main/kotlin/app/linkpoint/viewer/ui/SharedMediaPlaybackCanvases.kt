@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -77,6 +76,7 @@ import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import okhttp3.Dns
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @Composable
 internal fun TransportCircleButton(

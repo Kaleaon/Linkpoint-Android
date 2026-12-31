@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.os.SystemClock
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -72,6 +71,7 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 fun shouldShowWorldMovementPadOverlay(
     showMovementPadSetting: Boolean,

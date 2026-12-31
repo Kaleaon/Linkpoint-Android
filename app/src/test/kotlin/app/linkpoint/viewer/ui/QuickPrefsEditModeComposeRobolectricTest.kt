@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.res.Configuration
 import android.os.PowerManager
 import androidx.compose.foundation.layout.heightIn
@@ -86,6 +85,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.Locale
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Behavioral Compose Robolectric tests for Quick-Prefs inline Edit Mode, pinned catalog controls,

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -36,6 +35,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import kotlinx.coroutines.delay
+import app.linkpoint.feature.social.R as SocialR
 
 private const val AUTO_REPLACE_UNDO_TIMEOUT_MS = 6_000L
 

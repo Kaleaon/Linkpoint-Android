@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.View
@@ -65,6 +64,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.min
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @RunWith(RobolectricTestRunner::class)
 class LocalTextureSketchpadComposeRobolectricTest {

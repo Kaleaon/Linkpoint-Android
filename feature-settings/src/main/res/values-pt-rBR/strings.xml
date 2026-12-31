@@ -80,6 +80,8 @@
     <string name="notif_channel_event_reminders_desc">Lembretes agendados de teleporte para próximos eventos no Second Life</string>
     <string name="notif_channel_event_reminders_name">Lembretes de eventos</string>
     <string name="notif_channel_linden_sales_desc">Vendas, gorjetas e pagamentos em L$ recebidos enquanto o Linkpoint está em segundo plano</string>
+    <string name="notif_channel_scheduled_group_notices_desc">Lembretes offline de avisos de grupo agendados prontos para envio após reconectar</string>
+    <string name="notif_channel_scheduled_group_notices_name">Avisos de grupo agendados</string>
     <string name="notif_channel_vip_friend_im_desc">Mensagens instantâneas diretas de amigos VIP favoritos. Ative Ignorar Não Perturbe nas configurações do canal do Android para ignorar o Não Perturbe.</string>
     <string name="notif_channel_vip_friend_im_name">IMs de amigos VIP</string>
     <string name="region_debug_console_open_cd">Abrir console de depuração da região</string>

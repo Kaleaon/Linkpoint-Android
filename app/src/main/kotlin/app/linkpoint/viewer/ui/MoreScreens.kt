@@ -51,6 +51,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -92,6 +93,12 @@ internal enum class MoreSection(
  * every section header remains toggleable.
  */
 internal fun defaultMoreSectionExpanded(section: MoreSection): Boolean = section != MoreSection.SYSTEM_AND_ACCOUNT
+
+internal fun shouldMoreSectionDrawTopHairlineRule(
+    hasCardBorder: Boolean,
+    topRuleWidth: Dp,
+    headStyle: HeadStyle,
+): Boolean = !hasCardBorder && topRuleWidth > 0.dp && headStyle != HeadStyle.STACK
 
 internal fun toggleMoreSectionCollapsed(
     collapsed: Set<MoreSection>,
@@ -792,6 +799,7 @@ fun MoreScreen(
                                         } else {
                                             0.dp
                                         }
+                                    val suppressSectionTopRule = look.look.head == HeadStyle.STACK
                                     val sectionDecor =
                                         when {
                                             isFrosted -> Modifier
@@ -804,7 +812,11 @@ fun MoreScreen(
                                                 )
                                             }
 
-                                            cardBorder == null && hubChrome.topRuleWidth > 0.dp -> {
+                                            shouldMoreSectionDrawTopHairlineRule(
+                                                hasCardBorder = cardBorder != null,
+                                                topRuleWidth = hubChrome.topRuleWidth,
+                                                headStyle = look.look.head,
+                                            ) -> {
                                                 Modifier.drawTopHairlineRule(
                                                     width = hubChrome.topRuleWidth,
                                                     color = hubChrome.topRuleColor,
@@ -852,6 +864,7 @@ fun MoreScreen(
                                                 tileSurfaceColor = tileSurfaceColor,
                                                 profileAndTileBorder = profileAndTileBorder,
                                                 isFrosted = isFrosted,
+                                                suppressFirstRowTopRule = suppressSectionTopRule,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .testTag("more_section_grid_${section.name.lowercase()}"),

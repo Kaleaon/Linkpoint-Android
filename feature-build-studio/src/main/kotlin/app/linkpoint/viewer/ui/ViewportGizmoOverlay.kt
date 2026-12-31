@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -69,6 +68,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Resolved semantic color set for [ViewportGizmoOverlay] axes, avatar clearance silhouettes,

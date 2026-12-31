@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import android.media.AudioDeviceInfo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +35,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
+import app.linkpoint.feature.social.R as SocialR
 
 @Composable
 fun VoiceAudioOutputAndHeadTrackingSection(

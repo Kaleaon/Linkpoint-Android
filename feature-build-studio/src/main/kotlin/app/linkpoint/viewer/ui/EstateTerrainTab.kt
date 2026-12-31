@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -95,6 +94,7 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 enum class TerrainSurfaceMode {
     DIFFUSE,

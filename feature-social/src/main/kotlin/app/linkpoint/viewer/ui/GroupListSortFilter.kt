@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -34,6 +33,7 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
 
 /**
  * Pure filtering and sorting helper shared by `GroupsScreen`, the Roles sub-view group picker,

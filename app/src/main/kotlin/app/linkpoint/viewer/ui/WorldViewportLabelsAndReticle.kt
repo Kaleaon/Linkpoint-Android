@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -37,6 +36,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import kotlinx.coroutines.flow.StateFlow
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun WorldScreenState.WorldViewportLabelsAndReticle(

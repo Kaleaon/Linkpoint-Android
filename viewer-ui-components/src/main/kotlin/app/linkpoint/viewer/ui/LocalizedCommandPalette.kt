@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.mcp.BuiltInRoutines
@@ -11,6 +10,7 @@ import app.linkpoint.core.mcp.CommandSlotAliasTable
 import app.linkpoint.core.mcp.CommandSlotOption
 import app.linkpoint.core.mcp.CommandSlotSpec
 import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Localized Command Palette catalog snapshot containing localized [CommandPaletteEntry] items
  * and the locale-specific [CommandSlotAliasTable] used by `CommandPaletteMatcher` and

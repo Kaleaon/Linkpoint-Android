@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +65,7 @@ import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
+import app.linkpoint.feature.social.R as SocialR
 
 private val QUIET_HOURS_PRESETS: List<Pair<Int, Int>> = listOf(
     (22 * 60) to (8 * 60),

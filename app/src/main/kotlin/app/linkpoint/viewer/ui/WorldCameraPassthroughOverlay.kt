@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +71,7 @@ import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal enum class ArPassthroughShutterAction {
     STOP_RECORDING,

@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +27,8 @@ import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 fun TelemetryVerbositySettingsCard(

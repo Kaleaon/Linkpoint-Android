@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.flow.Flow
@@ -10,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments

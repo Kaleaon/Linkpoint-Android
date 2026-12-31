@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
@@ -13,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Behavioral and UI contract tests for Area Search name prefetching, Parcel Admin resident

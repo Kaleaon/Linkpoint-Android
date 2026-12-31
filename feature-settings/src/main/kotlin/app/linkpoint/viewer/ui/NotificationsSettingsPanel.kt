@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
@@ -78,6 +77,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import app.linkpoint.feature.settings.R as SettingsR
 
 /**
  * Compact Notification Alerts summary card in Settings showing how many of the five unified

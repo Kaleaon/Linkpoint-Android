@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.media3.common.PlaybackException
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
@@ -28,6 +26,8 @@ import org.junit.Test
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 class SharedMediaSheetLogicTest {
     @get:Rule
@@ -456,7 +456,7 @@ class SharedMediaSheetLogicTest {
     fun sharedMediaSheetMountsOutsideBottomCenterContainerAndGatesOnZenMode() {
         val worldScreenSrc = loadPackage("app", "app.linkpoint.viewer.ui")
         val dockedBandSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val bottomCenterGate = "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive))"
+        val bottomCenterGate = "shouldShowWorldDockedOverlayBand("
 
         val (bottomCenterBlock, _) = extractBracedBlock(dockedBandSrc, bottomCenterGate)
         assertFalse(

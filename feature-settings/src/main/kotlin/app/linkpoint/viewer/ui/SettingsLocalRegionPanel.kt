@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
@@ -51,6 +50,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as SettingsR
 
 @Composable
 fun LocalRegionSettingsPanel(

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -57,6 +56,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp")

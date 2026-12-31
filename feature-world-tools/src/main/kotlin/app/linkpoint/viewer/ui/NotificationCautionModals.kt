@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.feature.settings.R as SettingsR
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -62,6 +59,9 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Critical security modal shown when an in-world script requests `PERMISSION_DEBIT` (`0x0002`)

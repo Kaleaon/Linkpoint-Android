@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -30,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -43,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as SocialR
 
 /**
  * Single-screen bottom sheet for saving, updating, pausing, and deleting a per-parcel venue
@@ -65,6 +66,7 @@ fun ParcelVenueProfileSheet(
     val cellularSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
     val batterySaverActive by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
 
@@ -132,7 +134,8 @@ fun ParcelVenueProfileSheet(
     val deviceLimitsActive = cellularSaverActive ||
         batterySaverActive ||
         powerTelemetry.powerState.isThermalProtectionActive ||
-        powerTelemetry.powerState.isThermalPreThrottle
+        powerTelemetry.powerState.isThermalPreThrottle ||
+        deviceTier == DeviceTier.CONSTRAINED
     val canSave = currentLocation?.parcel != null
 
     Column(

@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -44,6 +42,8 @@ import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @Composable
 internal fun WorldScreenState.WorldDockedOverlayBand(
@@ -91,7 +91,20 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
     with(boxScope) {
         with(metrics) {
             val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
-            if (!zenMode && !showArPassthroughHud && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {
+            if (
+                shouldShowWorldDockedOverlayBand(
+                    zenMode = zenMode,
+                    showArPassthroughHud = showArPassthroughHud,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+                    showSnapshotPreview = showSnapshotPreview,
+                    capturing360 = capturing360,
+                    isSeated = isSeated,
+                    hasQuickTouchBanner = banner != null,
+                    hasSelectedPick = pick != null,
+                    dockedViewportHostActive = dockedViewportHostActive,
+                )
+            ) {
                 val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive
                 if (showBottomCenterBand) {
                     WorldDockedBottomCenterColumn(

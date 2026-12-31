@@ -1,7 +1,6 @@
 package app.linkpoint.viewer
 
 import android.app.Application
-
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context

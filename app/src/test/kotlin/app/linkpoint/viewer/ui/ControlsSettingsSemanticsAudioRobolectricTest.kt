@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.content.Context
 import android.view.KeyEvent
 import android.widget.FrameLayout
@@ -48,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.linkpoint.feature.settings.R as SettingsR
 import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -26,6 +25,7 @@ import app.linkpoint.core.script.ScriptOfflineLinter
 import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class LslEditorDismissAction {
     DISMISS,

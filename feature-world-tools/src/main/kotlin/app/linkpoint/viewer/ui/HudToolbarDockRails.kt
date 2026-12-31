@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,7 @@ import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Shared toolbar action chip rendered in Bottom, Left, and Right HUD docks.

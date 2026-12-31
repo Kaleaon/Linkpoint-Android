@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,6 +49,9 @@ import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /** Live state snapshot for a pinned toggle control, including runtime policy overrides. */
 data class QuickPrefsToggleState(

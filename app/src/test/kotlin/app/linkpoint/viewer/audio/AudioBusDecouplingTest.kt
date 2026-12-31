@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.audio
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
@@ -33,6 +32,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 class AudioBusDecouplingTest {
     @get:Rule

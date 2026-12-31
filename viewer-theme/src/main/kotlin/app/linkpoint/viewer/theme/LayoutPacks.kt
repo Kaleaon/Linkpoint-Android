@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.theme
 
-import app.linkpoint.viewer.theme.R as ViewerThemeR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.R as ViewerThemeR
 
 /**
  * Semantic header layout style from linkpoint-design `layouts.js`.

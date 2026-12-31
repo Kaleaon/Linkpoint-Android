@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.notifications
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
@@ -29,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
 class ChatDirectReplyQueuedNotificationRobolectricTest {

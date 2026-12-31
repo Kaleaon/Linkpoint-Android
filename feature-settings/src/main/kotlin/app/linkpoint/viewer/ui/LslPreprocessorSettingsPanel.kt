@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +41,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 const val SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY = "settings_build_lsl_preprocessor_panel"
 

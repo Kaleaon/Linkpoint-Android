@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.searchHighlightColors
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Session-scoped reactive resident name map flow provided by `Root` for inline SLURL name tokens. */
 val LocalAvatarNamesFlow = staticCompositionLocalOf<StateFlow<Map<UUID, AvatarName>>?> { null }

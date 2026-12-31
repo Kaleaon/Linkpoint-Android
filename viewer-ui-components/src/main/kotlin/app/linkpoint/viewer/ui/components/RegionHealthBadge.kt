@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Compact status indicator showing whether a region is Online or Offline based on fresh

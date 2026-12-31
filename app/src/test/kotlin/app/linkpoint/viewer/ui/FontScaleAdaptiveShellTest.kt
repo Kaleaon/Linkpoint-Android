@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
@@ -12,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /**
  * Behavioral and structural contract tests verifying font-scale-adaptive shell navigation bars,

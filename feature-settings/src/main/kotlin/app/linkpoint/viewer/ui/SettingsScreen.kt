@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -95,6 +94,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as SettingsR
 
 const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
 const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"

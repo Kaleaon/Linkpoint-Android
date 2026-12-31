@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.TextureView
@@ -113,6 +112,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 internal fun handleDressingRoomTrimEvent(
     tier: MemoryTrimTier,

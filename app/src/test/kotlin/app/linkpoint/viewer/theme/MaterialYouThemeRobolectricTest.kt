@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.theme
 
-import app.linkpoint.viewer.theme.R as ViewerThemeR
 import android.app.UiModeManager
 import android.content.ContextWrapper
 import android.content.res.Configuration
@@ -54,6 +53,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.time.Duration
+import app.linkpoint.viewer.theme.R as ViewerThemeR
 
 @RunWith(RobolectricTestRunner::class)
 class MaterialYouThemeRobolectricTest {

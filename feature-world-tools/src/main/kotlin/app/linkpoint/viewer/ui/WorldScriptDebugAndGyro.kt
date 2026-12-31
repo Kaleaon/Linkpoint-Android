@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,6 +28,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @Composable
 fun WorldScriptDebugHudChip(

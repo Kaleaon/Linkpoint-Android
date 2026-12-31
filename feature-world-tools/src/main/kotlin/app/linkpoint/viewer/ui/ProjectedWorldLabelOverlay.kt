@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,6 +53,7 @@ import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 data class ProjectedWorldLabelCompositionMetrics(
     var overlayCompositions: Int = 0,

@@ -209,6 +209,7 @@ jobs:
             :viewer-ui-state:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileDebugTestFixturesKotlin \
             :viewer-ui-components:compileDebugUnitTestKotlin \
+            :viewer-host-ui:compileDebugUnitTestKotlin \
             :feature-build-studio:compileDebugUnitTestKotlin \
             :feature-settings:compileDebugUnitTestKotlin \
             :feature-inventory:compileDebugUnitTestKotlin \
@@ -216,6 +217,7 @@ jobs:
             :feature-world-tools:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
+            :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
             :feature-inventory:compileReleaseKotlin \
@@ -292,6 +294,7 @@ jobs:
             :viewer-ui-state:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileDebugTestFixturesKotlin \
             :viewer-ui-components:compileDebugUnitTestKotlin \
+            :viewer-host-ui:compileDebugUnitTestKotlin \
             :feature-build-studio:compileDebugUnitTestKotlin \
             :feature-settings:compileDebugUnitTestKotlin \
             :feature-inventory:compileDebugUnitTestKotlin \
@@ -299,6 +302,7 @@ jobs:
             :feature-world-tools:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
+            :viewer-host-ui:compileReleaseKotlin \
             :feature-build-studio:compileReleaseKotlin \
             :feature-settings:compileReleaseKotlin \
             :feature-inventory:compileReleaseKotlin \

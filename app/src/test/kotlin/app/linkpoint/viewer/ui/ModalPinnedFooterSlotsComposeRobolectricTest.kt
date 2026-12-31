@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
@@ -33,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Behavioral Robolectric Compose layout regression tests at `w640dp-h360dp-land` and

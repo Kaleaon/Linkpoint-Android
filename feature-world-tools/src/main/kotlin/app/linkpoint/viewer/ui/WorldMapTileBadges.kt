@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 const val WORLD_MAP_TILE_HEADER_MIN_SIZE_PX = 64f
 const val WORLD_MAP_TILE_METADATA_MIN_SIZE_PX = 96f

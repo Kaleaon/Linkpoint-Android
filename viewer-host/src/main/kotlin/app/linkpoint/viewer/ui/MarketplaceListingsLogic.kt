@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.annotation.StringRes
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.MarketplaceListing
@@ -10,6 +9,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 enum class MarketplaceListingFilter(
     @param:StringRes val labelRes: Int,

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.graphics.Bitmap
 import android.view.MotionEvent
 import androidx.annotation.StringRes
@@ -97,6 +96,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 import android.graphics.Color as AndroidColor
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private const val SKETCHPAD_MIN_SCALE = 0.75f
 private const val SKETCHPAD_MAX_SCALE = 6f

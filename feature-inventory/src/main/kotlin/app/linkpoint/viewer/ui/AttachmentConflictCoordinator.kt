@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -19,6 +18,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.previewAttachConflict
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Formats an attach or wear [OutfitActionResult] through [InventoryActionLogic.formatOutfitActionResult],

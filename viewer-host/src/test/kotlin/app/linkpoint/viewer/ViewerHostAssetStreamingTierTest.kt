@@ -1,7 +1,6 @@
 package app.linkpoint.viewer
 
 import android.app.Application
-
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier

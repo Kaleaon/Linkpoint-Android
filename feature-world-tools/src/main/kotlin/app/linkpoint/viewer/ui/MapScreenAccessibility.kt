@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -21,6 +20,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import java.util.Locale
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 object MapScreenAccessibility {
     const val CENTER_BADGE_LABEL = "YOU"

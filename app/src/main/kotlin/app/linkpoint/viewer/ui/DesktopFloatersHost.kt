@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +75,9 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /** Desktop screen presentation mode matching `linkpoint-design` `constants.js` `desktopMode`. */
 enum class DesktopScreenMode {

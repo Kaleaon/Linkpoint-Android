@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -32,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.ceil
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Discrete cross-region teleport stages surfaced in Android 16+ Live Updates

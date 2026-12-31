@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.Service
@@ -36,6 +35,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Duration
 import javax.xml.parsers.DocumentBuilderFactory
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Unit tests for [ViewerService] foreground service migration to `remoteMessaging`,

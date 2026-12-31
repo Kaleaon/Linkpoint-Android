@@ -4457,7 +4457,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         preflight_outputs = jobs.get("detect-changes", {}).get("outputs", {})
         self.assertEqual(
             preflight_outputs.get("wear"),
-            "${{ steps.changes.outputs.wear }}",
+            "${{ steps.changes.outputs.wear || 'false' }}",
         )
         wear_job = jobs.get("wear-test-and-lint")
         self.assertIsInstance(wear_job, dict)
@@ -4493,7 +4493,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         self.assertEqual(
             preflight_outputs.get("import_build"),
-            "${{ steps.changes.outputs.import_build }}",
+            "${{ steps.changes.outputs.import_build || 'false' }}",
         )
         import_build_job = jobs.get("import-build-compile")
         self.assertIsInstance(import_build_job, dict)
@@ -4547,7 +4547,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         preflight_outputs = workflow["jobs"]["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("spotless_full"),
-            "${{ steps.changes.outputs.spotless_full }}",
+            "${{ steps.changes.outputs.spotless_full || 'false' }}",
         )
         core_steps = workflow["jobs"]["core-and-mockgrid"]["steps"]
         spotless_step = next(
@@ -4916,6 +4916,7 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             cls.REPO_ROOT / "viewer-theme/src/main/kotlin",
             cls.REPO_ROOT / "viewer-ui-state/src/main/kotlin",
             cls.REPO_ROOT / "viewer-ui-components/src/main/kotlin",
+            cls.REPO_ROOT / "viewer-host-ui/src/main/kotlin",
             cls.REPO_ROOT / "feature-build-studio/src/main/kotlin",
             cls.REPO_ROOT / "feature-settings/src/main/kotlin",
             cls.REPO_ROOT / "feature-inventory/src/main/kotlin",

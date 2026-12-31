@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +68,8 @@ import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
 import app.linkpoint.viewer.ui.components.matchesConferenceInviteInboxQuery
 import app.linkpoint.viewer.ui.components.matchesImInboxQuery
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @Composable
 internal fun ChatImInboxSection(

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.SystemClock
 import app.linkpoint.core.OutgoingTypingSettings
 import app.linkpoint.core.ViewerSession
@@ -27,6 +26,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 internal fun createViewerHostSession(runtime: ViewerHostRuntime): ViewerSession = with(runtime) {
     ViewerSession(

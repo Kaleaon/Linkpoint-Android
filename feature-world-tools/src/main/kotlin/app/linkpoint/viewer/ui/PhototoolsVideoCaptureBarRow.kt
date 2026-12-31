@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -28,6 +27,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import kotlinx.coroutines.flow.StateFlow
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @Composable
 fun PhototoolsVideoCaptureBarRow(

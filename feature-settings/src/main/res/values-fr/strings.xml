@@ -80,6 +80,8 @@
     <string name="notif_channel_event_reminders_desc">Rappels de téléportation programmés pour les prochains événements Second Life</string>
     <string name="notif_channel_event_reminders_name">Rappels d’événements</string>
     <string name="notif_channel_linden_sales_desc">Ventes, pourboires et paiements L$ entrants lorsque Linkpoint est en arrière-plan</string>
+    <string name="notif_channel_scheduled_group_notices_desc">Rappels hors ligne pour les annonces de groupe programmées prêtes à être envoyées après reconnexion</string>
+    <string name="notif_channel_scheduled_group_notices_name">Annonces de groupe programmées</string>
     <string name="notif_channel_vip_friend_im_desc">Messages instantanés directs des amis VIP favoris. Activez Ignorer Ne pas déranger dans les paramètres de canal Android pour contourner Ne pas déranger.</string>
     <string name="notif_channel_vip_friend_im_name">MI d\'amis VIP</string>
     <string name="region_debug_console_open_cd">Ouvrir la console de débogage de région</string>

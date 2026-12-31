@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,6 +32,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
 import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Optional collapsible floating bottom bar of pinned one-tap HUD macro shortcut chips.

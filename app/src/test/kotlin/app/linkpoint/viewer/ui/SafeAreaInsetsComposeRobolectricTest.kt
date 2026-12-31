@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -97,6 +96,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class SafeAreaInsetsComposeRobolectricTest {

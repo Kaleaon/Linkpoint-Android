@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -81,6 +80,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as SocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {

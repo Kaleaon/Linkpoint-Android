@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -21,6 +20,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Compact, theme-faithful Presence indicator pill (Online / Away / Busy) for Chat and Top Bar.

@@ -78,6 +78,8 @@
     <string name="notif_channel_event_reminders_desc">예정된 Second Life 이벤트를 위한 텔레포트 알림</string>
     <string name="notif_channel_event_reminders_name">이벤트 알림</string>
     <string name="notif_channel_linden_sales_desc">Linkpoint가 백그라운드에서 실행 중일 때 수신되는 L$ 판매, 팁 및 지급 알림</string>
+    <string name="notif_channel_scheduled_group_notices_desc">다시 연결한 후 보낼 수 있는 예약된 그룹 공지의 오프라인 알림</string>
+    <string name="notif_channel_scheduled_group_notices_name">예약된 그룹 공지</string>
     <string name="notif_channel_vip_friend_im_desc">즐겨찾기 VIP 친구의 직접 IM입니다. 방해 금지 모드를 통과하려면 Android 채널 설정에서 방해 금지 무시 옵션을 켜세요.</string>
     <string name="notif_channel_vip_friend_im_name">VIP 친구 IM</string>
     <string name="region_debug_console_open_cd">리전 디버그 콘솔 열기</string>

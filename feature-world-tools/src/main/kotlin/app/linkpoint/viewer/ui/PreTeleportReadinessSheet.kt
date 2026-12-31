@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -44,21 +40,26 @@ import app.linkpoint.viewer.CrowdReadinessLevel
 import app.linkpoint.viewer.PreTeleportReadinessPrompt
 import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
 private fun readinessRatingLabelRes(rating: RegionRatingKind): Int = when (rating) {
@@ -426,12 +427,22 @@ fun SafeArrivalHudBanner(
         stringResource(WorldToolsR.string.teleport_safe_arrival_banner_body)
     }
 
+    val bannerContainerColor = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        containerColor = cs.secondaryContainer,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
         contentPadding = PaddingValues(
-            horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = look,
+                defaultHorizontal = density.cardPadding,
+                containerColor = bannerContainerColor,
+            ),
             vertical = density.listSpacing,
         ),
         modifier = modifier
@@ -526,18 +537,21 @@ fun CrowdDietHudBanner(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
 
-    val containerColor = cs.surfaceContainer
-    val isTransparentBanner = containerColor == Color.Transparent || containerColor.alpha == 0f
-    ThemedCard(
-        containerColor = containerColor,
+    val bannerContainerColor = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        containerColor = cs.hudOverlaySurface(look),
+    )
+    ThemedViewportOverlay(
+        containerColor = bannerContainerColor,
         contentColor = cs.onSurface,
-        accentBarColor = cs.primary,
         contentPadding = PaddingValues(
-            horizontal = when (look.look.card) {
-                CardStyle.RULE -> 2.dp
-                CardStyle.QUIET -> if (isTransparentBanner) 0.dp else density.cardPadding
-                else -> density.cardPadding
-            },
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = look,
+                defaultHorizontal = density.cardPadding,
+                containerColor = bannerContainerColor,
+            ),
             vertical = density.listSpacing,
         ),
         modifier = modifier

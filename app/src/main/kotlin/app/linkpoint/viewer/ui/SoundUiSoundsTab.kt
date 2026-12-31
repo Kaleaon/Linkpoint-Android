@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -86,6 +84,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal enum class SoundScreenTab(@param:StringRes val labelRes: Int) {
     MIXER(R.string.sound_tab_mixer),

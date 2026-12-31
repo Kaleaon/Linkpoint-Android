@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +64,8 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import java.util.Locale
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val LOW_HEALTH_WARNING_PERCENT: Int = 35
 private val DAMAGE_ALERT_THRESHOLD_OPTIONS: List<Int> = listOf(5, 10, 15, 25, 50)

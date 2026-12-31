@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import android.os.SystemClock
 import app.linkpoint.core.DeviceTierDefaults
@@ -18,6 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 internal fun createViewerHostBackgroundKeepaliveScheduler(runtime: ViewerHostRuntime, domain: ViewerHostGraphicsCameraDomainImpl): BackgroundKeepaliveScheduler = with(runtime) {
     with(domain) {

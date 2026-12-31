@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.PCode
@@ -10,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 class WorldObjectSheetLogicTest {
 

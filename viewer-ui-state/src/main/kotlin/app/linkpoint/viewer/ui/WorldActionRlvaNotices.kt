@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.RlvaTouchBlockReason
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /**
  * Localized RLVa reach-block notice: a known finite limit is shown, while an

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -86,6 +85,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Returns true when [PipBoyInventoryTerminalBody] should dock [PipBoyInventoryThumbTabs] in the
@@ -317,6 +317,7 @@ internal fun PipBoyInventoryTerminalBody(
     showOutfitNotice: (String) -> Unit,
     showOutfitError: (String) -> Unit,
     quickRecentItems: List<InventoryItem> = emptyList(),
+    effectiveActiveSmartCollectionId: String? = null,
     onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
     onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
     otherPaneTarget: InventoryOtherPaneTarget? = null,
@@ -673,7 +674,7 @@ internal fun PipBoyInventoryTerminalBody(
                     if (uiState.smartCollections.isNotEmpty() && !isLibraryTab) {
                         InventorySmartCollectionsStrip(
                             presets = uiState.smartCollections,
-                            activePresetId = uiState.activeSmartCollectionId,
+                            activePresetId = effectiveActiveSmartCollectionId,
                             enabled = !uiState.mutationBusy,
                             horizontalPadding = LocalLinkpointDensity.current.listSpacing,
                             onTogglePreset = onToggleSmartCollection,

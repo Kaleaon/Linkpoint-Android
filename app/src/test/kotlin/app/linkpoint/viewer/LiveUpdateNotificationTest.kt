@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -44,6 +43,7 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Pure-JVM unit tests for Android 16+ Live Updates notification promotion rules,

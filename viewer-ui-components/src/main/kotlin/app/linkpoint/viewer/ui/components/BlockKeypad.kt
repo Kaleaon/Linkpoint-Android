@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.text.NumberFormat
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class BlockKeypadAxis {
     X,

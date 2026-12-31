@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.app.Activity
 import android.os.Build
 import android.view.KeyEvent
@@ -83,6 +82,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import kotlin.math.PI
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class WorldPresentationAndCockpitTest {

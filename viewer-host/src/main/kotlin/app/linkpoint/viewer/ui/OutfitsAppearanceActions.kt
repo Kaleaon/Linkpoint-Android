@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.InventoryItem
@@ -17,6 +16,7 @@ import app.linkpoint.viewer.PendingWearableEditRequest
 import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 private fun defaultAttachmentPointLabel(pt: Int): String = AttachmentPoints.ALL.firstOrNull { it.first == pt }?.second.orEmpty().ifBlank { "Point $pt" }
 

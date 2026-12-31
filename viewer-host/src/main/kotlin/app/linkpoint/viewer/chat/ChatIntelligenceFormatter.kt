@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.chat
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.chat.ChatDigestBullet
@@ -10,6 +9,7 @@ import app.linkpoint.core.chat.SmartReplyKey
 import app.linkpoint.core.chat.SmartReplySuggestion
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Renders locale-neutral `:core` Chat Intelligence semantic models using Android string and plural

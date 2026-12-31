@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.os.Build
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Column
@@ -65,6 +64,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Behavioral JVM + Robolectric Compose tests verifying that OS window focus loss clears active

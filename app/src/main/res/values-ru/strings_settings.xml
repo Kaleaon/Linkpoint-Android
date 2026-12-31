@@ -1240,6 +1240,7 @@
     <string name="settings_music_beat_haptics_intensity_label">Интенсивность вибрации в ритм</string>
     <string name="settings_music_beat_haptics_intensity_summary">Регулирует силу ритмичных басовых импульсов на телефоне или Bluetooth-геймпаде</string>
     <string name="settings_music_beat_haptics_title">Тактильный отклик в ритм музыки</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Предпросмотр нижней панели</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d слот</item>
         <item quantity="few">%1$d слота</item>
@@ -1265,10 +1266,15 @@
     <string name="settings_nav_layout_reset_action">Сбросить по умолчанию</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_show_cd">Показать %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Нижняя и боковая панели</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Только нижняя панель</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Верхняя, нижняя и боковая панели</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Верхняя и нижняя панели</string>
     <string name="settings_nav_layout_status_hidden">Скрыто</string>
     <string name="settings_nav_layout_status_more_hub">Раздел «Ещё»</string>
     <string name="settings_nav_layout_status_pivot_bar">Панель разделов и боковая панель</string>
+    <string name="settings_nav_layout_status_pivot_only">Только панель разделов</string>
     <string name="settings_nav_layout_status_pivot_overflow">Ещё и широкая боковая панель</string>
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
@@ -1276,10 +1282,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Сохранено · раздел «Ещё»</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Сохранено · широкая панель</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Верхняя и широкая боковая панели</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Только верхняя панель разделов</string>
     <string name="settings_nav_layout_status_wide_rail">Широкая боковая панель</string>
     <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Поменять %1$s местами с %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Поменять %1$s местами с другим разделом</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Предпросмотр верхней панели разделов</string>
     <string name="settings_notification_channel_shortcut">Настройки канала Android (%1$s)</string>
     <string name="settings_notifications_blocked_body">Фоновые ЛС, оповещения мира и входящие звонки не будут отображаться, пока не включены уведомления для Linkpoint.</string>
     <string name="settings_notifications_blocked_title">Уведомления Android отключены</string>

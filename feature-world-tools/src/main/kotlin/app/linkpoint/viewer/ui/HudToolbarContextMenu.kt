@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -14,6 +13,7 @@ import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Long-press context menu for any HUD toolbar button, matching Second Life Viewer's

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.voice
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.AdHocTranslationOutcome
@@ -10,6 +9,7 @@ import app.linkpoint.viewer.data.voiceLiveCaptionsLayoutMode
 import app.linkpoint.viewer.data.voiceLiveCaptionsSpokenLanguageTag
 import app.linkpoint.viewer.data.voiceLiveCaptionsTranslationEnabled
 import app.linkpoint.viewer.data.voiceLiveCaptionsVerticalOffset
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = VoiceLiveCaptionController(
     context = app,

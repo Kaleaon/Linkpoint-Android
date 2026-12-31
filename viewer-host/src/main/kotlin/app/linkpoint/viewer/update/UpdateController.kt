@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.update
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Application
 import android.content.Context
 import android.os.StatFs
@@ -24,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** UI states for the self-update flow, observed by both the popup gate and the Settings row. */
 sealed interface UpdateUiState {

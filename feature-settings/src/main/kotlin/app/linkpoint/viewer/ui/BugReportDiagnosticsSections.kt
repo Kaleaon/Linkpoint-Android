@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.content.Context
 import androidx.compose.foundation.Image
@@ -86,6 +84,8 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 class DiagnosticsSectionsState(
     val host: ViewerHost,

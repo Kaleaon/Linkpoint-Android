@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.wear
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.acceptOfferResult
 import app.linkpoint.core.mcp.QuickRoutine
@@ -33,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Result of executing a [WearCommand] on the phone viewer.

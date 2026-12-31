@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
@@ -102,6 +101,7 @@ import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.delay
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 const val TEXTURE_CONSOLE_POLL_INTERVAL_MS: Long = 500L
 

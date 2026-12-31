@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,7 @@ import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Persisted World Map overlay layer visibility state. */
 @Immutable

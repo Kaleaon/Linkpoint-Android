@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.Manifest
 import android.content.ComponentCallbacks2
 import android.content.pm.PackageManager
@@ -53,6 +52,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @Composable
 internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {

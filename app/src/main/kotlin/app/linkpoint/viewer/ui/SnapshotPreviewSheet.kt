@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -59,6 +58,7 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /** Optional test-only hook for counting top-level recompositions in Compose tests (null in production). */
 internal val LocalRecompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }

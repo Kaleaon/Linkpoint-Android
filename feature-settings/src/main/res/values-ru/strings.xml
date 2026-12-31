@@ -81,6 +81,8 @@
     <string name="notif_channel_event_reminders_desc">Запланированные напоминания о телепортации на предстоящие события Second Life</string>
     <string name="notif_channel_event_reminders_name">Напоминания о событиях</string>
     <string name="notif_channel_linden_sales_desc">Входящие продажи, чаевые и выплаты в L$, пока Linkpoint работает в фоне</string>
+    <string name="notif_channel_scheduled_group_notices_desc">Автономные напоминания о запланированных объявлениях групп, готовых к отправке после переподключения</string>
+    <string name="notif_channel_scheduled_group_notices_name">Запланированные объявления групп</string>
     <string name="notif_channel_vip_friend_im_desc">Личные сообщения от избранных VIP-друзей. Включите «Игнорировать Не беспокоить» в настройках канала Android, чтобы обходить режим Не беспокоить.</string>
     <string name="notif_channel_vip_friend_im_name">ЛС от VIP-друзей</string>
     <string name="region_debug_console_open_cd">Открыть консоль отладки региона</string>

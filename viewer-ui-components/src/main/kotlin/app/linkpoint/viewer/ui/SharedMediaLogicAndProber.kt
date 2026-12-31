@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.annotation.SuppressLint
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -35,6 +34,7 @@ import java.io.ByteArrayInputStream
 import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Pure, unit-testable rules for resolving per-face Shared Media (MOAP) entries, enforcing

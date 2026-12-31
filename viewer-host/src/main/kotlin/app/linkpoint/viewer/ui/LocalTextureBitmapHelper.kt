@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -23,6 +22,7 @@ import java.io.IOException
 import java.io.InputStream
 import kotlin.math.max
 import kotlin.math.min
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Android bitmap preparation helpers for CameraX texture capture and session-scoped Local Textures.

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -31,6 +30,7 @@ import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
+import app.linkpoint.feature.settings.R as SettingsR
 
 @Composable
 fun RenderEngineStatusCard(

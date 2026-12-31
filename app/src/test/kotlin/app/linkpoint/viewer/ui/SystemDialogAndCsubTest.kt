@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -78,6 +76,8 @@ import java.io.File
 import java.io.IOException
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 @RunWith(RobolectricTestRunner::class)
 class SystemDialogAndCsubTest {

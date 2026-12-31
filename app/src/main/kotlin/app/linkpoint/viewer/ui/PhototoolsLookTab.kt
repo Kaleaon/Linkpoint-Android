@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +51,7 @@ import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.SsaoQuality
 import kotlinx.coroutines.flow.StateFlow
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun PhototoolsLookTabContent(

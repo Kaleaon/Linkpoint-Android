@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import android.content.res.Resources
 import android.os.StatFs
@@ -11,6 +8,9 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.scene.PrimToColladaExporter
 import java.io.File
 import java.io.FileNotFoundException
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 data class OfflineBuildUndoRedoUiState(
     val canUndo: Boolean,

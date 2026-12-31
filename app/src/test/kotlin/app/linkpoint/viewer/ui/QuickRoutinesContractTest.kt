@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.mcp.BuiltInRoutines
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Contract tests guarding curated on-device Quick Routines integration across:

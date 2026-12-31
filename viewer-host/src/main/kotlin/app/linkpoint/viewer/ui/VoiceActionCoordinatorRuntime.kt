@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.voice.VoiceActionResult
 import app.linkpoint.core.voice.VoiceFailure
@@ -12,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Independent concurrency groups for network-backed voice actions so overlapping signaling

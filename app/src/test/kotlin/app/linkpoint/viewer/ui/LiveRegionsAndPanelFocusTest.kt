@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
@@ -17,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Unit and source-contract tests for local live regions, non-modal panel focus management,

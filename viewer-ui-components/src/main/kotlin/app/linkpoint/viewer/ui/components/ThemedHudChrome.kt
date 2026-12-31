@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -89,6 +88,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Applies [LocalLinkpointLook.current.monoFontFamily] and tabular numerals (`tnum`) so live
@@ -644,11 +644,16 @@ fun hudSurfaceColors(
     val preferredFg = contentColorOverride ?: colorScheme.onSurface
     val fg = when {
         isFrosted && glassEnabled -> {
-            val isLight = if (containerColorOverride == null) {
-                extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
-            } else {
-                ColorContrast.highestContrastAnchor(baseBg) == ColorContrast.anchorInk(isLight = true)
-            }
+            val themeIsLight = extra?.isLight ?: ColorContrast.isLightSurface(baseBg)
+            val polarity = resolveLiquidGlassPolarity(
+                resolvedBaseColor = baseBg,
+                isLightOverride = null,
+                themeIsLight = themeIsLight,
+                themeSpecularHighlight = extra?.specularHighlight,
+                onSurface = colorScheme.onSurface,
+            )
+            val isLight = polarity.isLight
+            val frostedHighlight = polarity.highlight
             val frostedBaseTint = if (resolved.paletteOverlayEnabled) {
                 applyLiquidGlassOverlayTint(
                     tint = baseBg,
@@ -662,7 +667,7 @@ fun hudSurfaceColors(
             val frostedHudTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = frostedBaseTint,
                 alpha = 0.82f,
-                highlight = glossHighlight,
+                highlight = frostedHighlight,
                 isLight = isLight,
                 refractionStrength = 0.95f,
                 minTextContrast = textFloor,
@@ -673,10 +678,11 @@ fun hudSurfaceColors(
                     colorScheme = colorScheme,
                     extra = extra,
                     isLightOverride = isLight,
+                    minTextContrast = textFloor,
                 ) +
                 ColorContrast.liquidGlassCompositeEnvelope(
                     tint = frostedHudTint,
-                    highlight = glossHighlight,
+                    highlight = frostedHighlight,
                     isLight = isLight,
                     refractionStrength = 0.95f,
                 )

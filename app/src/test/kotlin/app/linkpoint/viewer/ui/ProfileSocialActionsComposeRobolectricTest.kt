@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -47,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ProfileSocialActionsComposeRobolectricTest {

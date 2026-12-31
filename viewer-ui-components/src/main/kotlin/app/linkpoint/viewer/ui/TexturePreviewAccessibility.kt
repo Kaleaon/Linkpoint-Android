@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -13,6 +12,7 @@ import androidx.compose.ui.semantics.stateDescription
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 object TexturePreviewAccessibility {
     const val MIN_ZOOM = 1f

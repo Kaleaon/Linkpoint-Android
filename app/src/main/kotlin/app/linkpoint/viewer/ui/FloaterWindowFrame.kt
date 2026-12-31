@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -144,6 +143,7 @@ import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
 import app.linkpoint.viewer.ui.components.themedPointerHoverIcon
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Overlapping desktop floating window frame matching `FloatersDesktop.jsx` and `FloaterWindow.jsx`.

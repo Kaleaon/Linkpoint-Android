@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
@@ -109,6 +106,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 private data class NotificationCategoryRowSpec(
     val channel: BackgroundNotificationChannel,
@@ -1015,8 +1014,8 @@ fun NotificationAlertsAndTonesPanel(
         ),
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES,
-            titleRes = ViewerResourceBridge.stringResByName("notif_channel_scheduled_group_notices_name", "Scheduled Group Notices"),
-            descRes = ViewerResourceBridge.stringResByName("notif_channel_scheduled_group_notices_desc", "Offline reminders for scheduled group notices ready to send after reconnecting"),
+            titleRes = SettingsR.string.notif_channel_scheduled_group_notices_name,
+            descRes = SettingsR.string.notif_channel_scheduled_group_notices_desc,
             enabled = notifyScheduledGroupNotices,
             onEnabledChange = host::setNotifyScheduledGroupNotices,
         ),

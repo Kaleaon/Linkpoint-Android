@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import android.text.format.Formatter
 import app.linkpoint.core.cache.AssetCacheManager
@@ -13,6 +11,8 @@ import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.io.InputStream
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.social.R as SocialR
 
 fun formatOarExportNotice(context: Context, result: OarExportResult): String {
     val base = context.resources.getQuantityString(

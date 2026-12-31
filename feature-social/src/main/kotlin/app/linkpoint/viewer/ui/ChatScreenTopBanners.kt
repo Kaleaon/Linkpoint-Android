@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import android.content.Context
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -13,6 +12,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import kotlinx.coroutines.CoroutineScope
+import app.linkpoint.feature.social.R as SocialR
 
 /**
  * Reading-measure-aligned top status and incoming voice call banners for [ChatScreen].

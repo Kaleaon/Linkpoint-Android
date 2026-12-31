@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import app.linkpoint.core.model.GroupPowers
+import app.linkpoint.feature.social.R as SocialR
 
 /** Canonical Second Life `role_actions.xml` ability categories (14 total). */
 enum class GroupAbilityCategoryId(

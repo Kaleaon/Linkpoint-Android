@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +12,7 @@ import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import kotlinx.coroutines.flow.StateFlow
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @Composable
 fun WorldVideoRecordingSideEffects(

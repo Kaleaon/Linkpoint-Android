@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.crystal
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import app.linkpoint.core.model.TeleportPhase
@@ -12,6 +11,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 class TeleportCrystalHeroTest {
 

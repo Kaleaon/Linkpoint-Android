@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.update
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
@@ -51,6 +50,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
 class UpdateControllerTest {

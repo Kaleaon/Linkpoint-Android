@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -55,6 +54,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.sqrt
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 class DesktopChromeModelTest {
     @get:Rule

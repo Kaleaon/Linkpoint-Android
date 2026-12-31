@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +51,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private val EXTENDED_MANUAL_SWATCHES: List<Pair<String, Int>> = listOf(
     "emerald" to PresetColorSwatch.DEEP_EMERALD.argb,

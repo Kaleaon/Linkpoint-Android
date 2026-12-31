@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -49,6 +47,8 @@ import java.io.File
 import java.nio.file.Files
 import java.security.KeyStoreException
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.inventory.R as InventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineStudioOutboxQueueComposeRobolectricTest {

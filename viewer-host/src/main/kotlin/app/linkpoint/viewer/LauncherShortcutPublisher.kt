@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -19,6 +18,7 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Custom intent actions and non-sensitive extras used by static and dynamic launcher shortcuts. */
 object LauncherShortcutActions {

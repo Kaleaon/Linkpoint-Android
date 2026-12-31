@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +60,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -76,15 +75,17 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberThemedChromeSurfaceDecoration
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
@@ -102,16 +103,15 @@ internal fun resolveNonWorldSplitToggleFrameStyle(navChrome: NavChrome): Chamfer
 
 internal fun resolveNonWorldSplitToggleShape(navChrome: NavChrome): Shape = resolveNonWorldSplitToggleFrameStyle(navChrome).shape
 
-internal fun resolvePspXmbFrostedSplitChrome(
+internal fun resolveFrostedSplitChrome(
     pack: LayoutPack,
     glassEnabled: Boolean,
     highContrast: Boolean,
-): Boolean = pack.navChrome == NavChrome.PSP_XMB &&
-    chromeSurfaceUsesShaderBackdrop(
-        pack = pack,
-        glassEnabled = glassEnabled,
-        highContrast = highContrast,
-    )
+): Boolean = resolveChromeSurfaceDecorationKind(
+    pack = pack,
+    glassEnabled = glassEnabled,
+    highContrast = highContrast,
+) == ChromeSurfaceDecorationKind.FROSTED
 
 internal fun resolveNonWorldSplitHingeSpacerColor(
     navChrome: NavChrome,
@@ -463,7 +463,7 @@ internal fun NonWorldSplitHost(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
-    val usePspXmbFrostedChrome = resolvePspXmbFrostedSplitChrome(
+    val useFrostedChrome = resolveFrostedSplitChrome(
         pack = pack,
         glassEnabled = glassEnabled,
         highContrast = look.highContrast,
@@ -530,7 +530,7 @@ internal fun NonWorldSplitHost(
         val railBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
         val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
         val toggleShape = toggleFrameStyle.shape
-        val railSurfaceModifier = if (usePspXmbFrostedChrome) {
+        val railSurfaceModifier = if (useFrostedChrome) {
             Modifier.rememberThemedChromeSurfaceDecoration(
                 pack = pack,
                 accentColor = cs.primary,
@@ -587,7 +587,7 @@ internal fun NonWorldSplitHost(
             contentAlignment = Alignment.Center,
         ) {
             FrostedBackdropScope(
-                active = usePspXmbFrostedChrome,
+                active = useFrostedChrome,
                 containerTint = cs.surfaceContainerHigh,
                 rawContentColor = look.liquidGlassForeground,
                 glassAlpha = 0.82f,
@@ -623,7 +623,7 @@ internal fun NonWorldSplitHost(
                                 R.string.shell_side_pane_show
                             },
                         ),
-                        tint = if (usePspXmbFrostedChrome) {
+                        tint = if (useFrostedChrome) {
                             LocalContentColor.current
                         } else {
                             stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: contentCs.onSurfaceVariant
@@ -638,7 +638,7 @@ internal fun NonWorldSplitHost(
         val barBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
         val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
         val toggleShape = toggleFrameStyle.shape
-        val barSurfaceModifier = if (usePspXmbFrostedChrome) {
+        val barSurfaceModifier = if (useFrostedChrome) {
             Modifier.rememberThemedChromeSurfaceDecoration(
                 pack = pack,
                 accentColor = cs.primary,
@@ -695,7 +695,7 @@ internal fun NonWorldSplitHost(
             contentAlignment = Alignment.Center,
         ) {
             FrostedBackdropScope(
-                active = usePspXmbFrostedChrome,
+                active = useFrostedChrome,
                 containerTint = cs.surfaceContainerHigh,
                 rawContentColor = look.liquidGlassForeground,
                 glassAlpha = 0.82f,
@@ -731,7 +731,7 @@ internal fun NonWorldSplitHost(
                                 R.string.shell_side_pane_show
                             },
                         ),
-                        tint = if (usePspXmbFrostedChrome) {
+                        tint = if (useFrostedChrome) {
                             LocalContentColor.current
                         } else {
                             stargateColors?.labelColor ?: cyberpunkColors?.labelColor ?: frostedCs.onSurfaceVariant
@@ -1144,6 +1144,7 @@ internal fun NonWorldDetailSidePane(
                                         NavDestination.CHAT -> ChatDetailInspector(
                                             host = host,
                                             selectionState = selectionState,
+                                            actionCoordinator = actionCoordinator,
                                             modifier = Modifier.fillMaxSize(),
                                         )
 
@@ -1282,7 +1283,7 @@ internal fun PersistentRadarMapPane(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val usePspXmbFrostedHeader = resolvePspXmbFrostedSplitChrome(
+    val useFrostedHeader = resolveFrostedSplitChrome(
         pack = pack,
         glassEnabled = glassEnabled,
         highContrast = look.highContrast,
@@ -1293,7 +1294,7 @@ internal fun PersistentRadarMapPane(
     } else {
         cs.surfaceContainerLow
     }
-    val headerSurfaceModifier = if (usePspXmbFrostedHeader) {
+    val headerSurfaceModifier = if (useFrostedHeader) {
         Modifier.rememberThemedChromeSurfaceDecoration(
             pack = pack,
             accentColor = cs.primary,
@@ -1399,7 +1400,7 @@ internal fun PersistentRadarMapPane(
 
         Column(modifier = Modifier.fillMaxSize()) {
             FrostedBackdropScope(
-                active = usePspXmbFrostedHeader,
+                active = useFrostedHeader,
                 containerTint = cs.surfaceContainerHigh,
                 rawContentColor = look.liquidGlassForeground,
                 glassAlpha = 0.82f,

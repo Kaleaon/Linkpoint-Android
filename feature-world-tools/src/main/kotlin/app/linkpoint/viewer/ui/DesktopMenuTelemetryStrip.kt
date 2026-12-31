@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -32,6 +30,8 @@ import app.linkpoint.viewer.ui.components.DesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 fun shouldShowDesktopMenuUnreadTrigger(
     navChrome: NavChrome,
@@ -85,6 +85,7 @@ fun DesktopMenuTelemetryStrip(
         desktopAdaptation = look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = look.look.card == CardStyle.CHAMFER,
+        flatOverlayChrome = look.flatOverlayChrome,
         chamferMode = look.chamferMode,
     ).controlShape
     val showRegion = telemetryLayout?.showRegion ?: true

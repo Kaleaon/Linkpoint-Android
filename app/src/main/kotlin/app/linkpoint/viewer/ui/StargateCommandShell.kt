@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -35,6 +34,7 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 private val STARGATE_COMPACT_INLINE_MIN_WIDTH: Dp = 480.dp
 private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp

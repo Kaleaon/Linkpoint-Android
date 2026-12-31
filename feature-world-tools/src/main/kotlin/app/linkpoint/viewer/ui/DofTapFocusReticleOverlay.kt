@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +58,7 @@ import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /** Active target slot when Tap Focus mode is intercepting viewport taps. */
 enum class DofTapFocusCaptureSlot {

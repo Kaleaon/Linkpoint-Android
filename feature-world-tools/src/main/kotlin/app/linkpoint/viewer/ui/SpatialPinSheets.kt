@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 const val SPATIAL_PIN_BADGE_FILL_ALPHA: Float = 0.18f
 

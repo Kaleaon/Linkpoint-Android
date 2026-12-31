@@ -1,7 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.core.TryOnAttachmentDiffEntry
 import app.linkpoint.core.TryOnAttachmentDiffKind
 import app.linkpoint.core.TryOnBlockedSlot
@@ -24,6 +22,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 class TryOnSandboxControllerTest {
 

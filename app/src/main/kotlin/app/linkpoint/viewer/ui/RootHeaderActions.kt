@@ -1,10 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.SharedPreferences
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -126,6 +121,11 @@ import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import kotlinx.coroutines.launch
 import java.util.Locale
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun shouldCollapseHeaderActions(
     windowClass: LinkpointWindowClass,

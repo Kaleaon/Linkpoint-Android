@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
@@ -41,6 +40,7 @@ import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 private val DESKTOP_OVERFLOW_SCROLL_STEP = 144.dp
 private val DESKTOP_OVERFLOW_WHEEL_STEP = 64.dp

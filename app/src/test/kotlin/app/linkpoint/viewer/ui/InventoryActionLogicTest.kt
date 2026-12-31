@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.BulkInventoryResult
@@ -35,6 +33,8 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 class InventoryActionLogicTest {
     @get:Rule

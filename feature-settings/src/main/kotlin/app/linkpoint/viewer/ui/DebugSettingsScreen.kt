@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -92,6 +91,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.writeDebugSetting
 import kotlinx.coroutines.delay
+import app.linkpoint.feature.settings.R as SettingsR
 
 /**
  * Pure, JVM-testable filter for the Debug Settings preference list.

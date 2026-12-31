@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.annotation.StringRes
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.InventoryItem
@@ -31,6 +30,7 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.PriorityQueue
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 enum class BuildStudioTab(
     val label: String,

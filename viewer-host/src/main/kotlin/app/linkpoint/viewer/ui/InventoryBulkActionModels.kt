@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.InventoryItem
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Partition of selected restore-to-world items into safe copyable items and Second Life

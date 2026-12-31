@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -86,6 +85,7 @@ import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @Composable
 internal fun SnapshotPreviewInventorySection(

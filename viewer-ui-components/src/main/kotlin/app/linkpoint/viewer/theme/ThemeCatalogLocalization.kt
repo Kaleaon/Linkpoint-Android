@@ -1,10 +1,10 @@
 package app.linkpoint.viewer.theme
 
-import app.linkpoint.viewer.theme.R as ViewerThemeR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.theme.R as ViewerThemeR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /**
  * Resolves a localized Android string resource for canonical theme catalog metadata when available.
  *

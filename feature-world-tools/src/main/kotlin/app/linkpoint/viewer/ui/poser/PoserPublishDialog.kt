@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui.poser
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,6 +47,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Hand pose presets supported by Second Life `.anim` v1.0 headers (`handPose`). */
 data class HandPoseOption(

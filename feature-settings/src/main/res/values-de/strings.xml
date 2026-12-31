@@ -79,6 +79,8 @@
     <string name="notif_channel_event_reminders_desc">Geplante Teleport-Erinnerungen für kommende Second-Life-Events</string>
     <string name="notif_channel_event_reminders_name">Event-Erinnerungen</string>
     <string name="notif_channel_linden_sales_desc">Eingehende L$-Verkäufe, Trinkgelder und Auszahlungen im Hintergrund</string>
+    <string name="notif_channel_scheduled_group_notices_desc">Offline-Erinnerungen für geplante Gruppenmitteilungen, die nach dem erneuten Verbinden gesendet werden können</string>
+    <string name="notif_channel_scheduled_group_notices_name">Geplante Gruppenmitteilungen</string>
     <string name="notif_channel_vip_friend_im_desc">Direkte Sofortnachrichten von markierten VIP-Freunden. Aktiviere „Bitte nicht stören ignorieren“ in den Android-Kanaleinstellungen, um Bitte nicht stören zu durchbrechen.</string>
     <string name="notif_channel_vip_friend_im_name">VIP-Freundes-IMs</string>
     <string name="region_debug_console_open_cd">Regions-Debug-Konsole öffnen</string>

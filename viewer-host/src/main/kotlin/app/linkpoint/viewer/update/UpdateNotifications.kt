@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.update
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -26,6 +25,7 @@ import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.pendingNotificationChannelRestoreReconcile
 import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.CancellationException
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Abstraction for posting and cancelling update-ready notifications so [UpdateController]

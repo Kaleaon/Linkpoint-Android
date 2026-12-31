@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -90,6 +88,8 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.FilterInputStream
 import java.io.InputStream
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Interactive mobile modal wizard for importing Firestorm `.oxp` v2 linkset archives onto the

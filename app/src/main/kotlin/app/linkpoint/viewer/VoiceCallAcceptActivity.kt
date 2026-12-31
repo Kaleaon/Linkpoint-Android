@@ -1,11 +1,11 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import app.linkpoint.viewer.voice.MissedVoiceCallCallbackRequest
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Non-exported trampoline activity targeted exclusively by Linkpoint's incoming voice call

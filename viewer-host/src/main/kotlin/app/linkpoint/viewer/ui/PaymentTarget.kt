@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.ObjectPayPrice
@@ -9,6 +8,7 @@ import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Target of an in-viewer L$ transfer opened via [ViewerHost.openPaymentModal]. */
 sealed class PaymentTarget {

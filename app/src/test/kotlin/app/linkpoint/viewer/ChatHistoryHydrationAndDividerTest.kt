@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.feature.social.R as SocialR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -23,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
 
 class ChatHistoryHydrationAndDividerTest {
 

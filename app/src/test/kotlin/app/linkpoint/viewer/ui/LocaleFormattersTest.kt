@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.material3.SnackbarHostState
@@ -72,6 +70,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import android.text.format.DateFormat as AndroidDateFormat
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 class LocaleFormattersTest {
     @get:Rule

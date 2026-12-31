@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
@@ -49,6 +48,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 class ProjectedWorldLabelsTest {
 

@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ClipData
 import android.graphics.Bitmap
 import android.net.Uri
@@ -74,6 +72,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val TEXTURE_PREVIEW_COMPACT_HEIGHT_FRACTION: Float = 0.34f
 private val TEXTURE_PREVIEW_COMPACT_MIN_HEIGHT = 112.dp

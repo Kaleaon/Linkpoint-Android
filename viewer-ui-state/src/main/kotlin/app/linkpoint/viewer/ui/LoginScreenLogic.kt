@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -21,6 +20,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /**
  * Pure decision helper governing when the post-crash GitHub bug report popup should be

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
@@ -8,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Contract tests for the dedicated Parcel Objects tab, auto-return timer, selective owner return,

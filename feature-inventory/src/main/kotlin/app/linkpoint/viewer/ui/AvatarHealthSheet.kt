@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -81,6 +77,10 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /**
  * In-world **Avatar Health** modal bottom sheet providing Firestorm / Official Second Life Viewer
@@ -1233,6 +1233,7 @@ private fun AvatarHealthCharacterTestCard(
             .fillMaxWidth()
             .testTag("avatar_health_character_test_card"),
     ) {
+        val cardCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1243,12 +1244,12 @@ private fun AvatarHealthCharacterTestCard(
                 text = stringResource(InventoryR.string.world_avatar_health_character_test_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = cardCs.onSurface,
             )
             Text(
                 text = stringResource(InventoryR.string.world_avatar_health_character_test_description),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = cardCs.onSurfaceVariant,
             )
             ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -1271,7 +1272,7 @@ private fun AvatarHealthCharacterTestCard(
                         Icon(
                             imageVector = LinkpointIcons.Avatar.Profile,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = cardCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -1297,7 +1298,7 @@ private fun AvatarHealthCharacterTestCard(
                         Icon(
                             imageVector = LinkpointIcons.Avatar.Profile,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = cardCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -1318,7 +1319,7 @@ private fun AvatarHealthCharacterTestCard(
                 Text(
                     text = blockedHint,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.error,
+                    color = cardCs.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
@@ -1338,7 +1339,6 @@ private fun AvatarHealthCharacterTestConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val titleRes = when (gender) {
         CharacterTestGender.MALE -> InventoryR.string.world_avatar_health_character_test_dialog_title_male
         CharacterTestGender.FEMALE -> InventoryR.string.world_avatar_health_character_test_dialog_title_female
@@ -1391,7 +1391,7 @@ private fun AvatarHealthCharacterTestConfirmDialog(
         Text(
             text = stringResource(bodyRes),
             style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ThemedHorizontalDivider()
         ThemedSwitchRow(

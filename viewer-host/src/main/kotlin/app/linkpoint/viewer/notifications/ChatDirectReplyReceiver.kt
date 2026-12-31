@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.notifications
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -30,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Typed conversation destination for an inline direct-reply notification action. */
 sealed interface DirectReplyTarget {

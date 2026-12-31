@@ -78,6 +78,8 @@
     <string name="notif_channel_event_reminders_desc">予定されている Second Life イベントのテレポート通知</string>
     <string name="notif_channel_event_reminders_name">イベントリマインダー</string>
     <string name="notif_channel_linden_sales_desc">Linkpoint がバックグラウンド実行中の L$ 売上・チップ・受取通知</string>
+    <string name="notif_channel_scheduled_group_notices_desc">再接続後に送信できる予約済みグループ通知のオフラインリマインダー</string>
+    <string name="notif_channel_scheduled_group_notices_name">予約済みグループ通知</string>
     <string name="notif_channel_vip_friend_im_desc">スター付きVIPフレンドからの直接IM。サイレントモード中でも通知するには、Androidのチャンネル設定で「サイレントモードをオーバーライド」を有効にしてください。</string>
     <string name="notif_channel_vip_friend_im_name">VIPフレンドのIM</string>
     <string name="region_debug_console_open_cd">リージョンデバッグコンソールを開く</string>

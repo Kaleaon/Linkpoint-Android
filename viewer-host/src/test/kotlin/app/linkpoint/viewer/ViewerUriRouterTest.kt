@@ -532,12 +532,12 @@ class ViewerUriRouterTest {
         assertTrue(linkified.contains("remember(messageId, rawText) {"))
 
         listOf(
-            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
+            "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
         ).forEach { path ->
             assertTrue(
                 "Expected $path to wire LinkifiedMessageText",
-                root.resolve("app/$path").readText().contains("LinkifiedMessageText("),
+                root.resolve(path).readText().contains("LinkifiedMessageText("),
             )
         }
 

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Collects the scoped reactive [ObservedObjectMediaState] for a [SharedMediaSheet] target face,

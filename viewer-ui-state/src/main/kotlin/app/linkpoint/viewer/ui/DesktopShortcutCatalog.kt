@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
@@ -11,6 +10,7 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /**
  * Categorized groups for Android's system Keyboard Shortcuts sheet (`Meta + /`).

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +72,7 @@ import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 const val HUD_LOUPE_ZOOM_FACTOR = 4f
 private val HUD_LOUPE_DIAMETER_DP = 144.dp
@@ -264,9 +264,21 @@ fun HudPrecisionLoupeOverlay(
         (filteredSafeAreaInsets?.getLeft(density, layoutDirection)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
         ).coerceAtLeast(0f)
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topSafeAreaPx = filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f
+    val topLeadingClearanceExtraPx = if (topLeadingClearance.isActive) {
+        with(density) {
+            topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaPx.toDp()).toPx()
+        }
+    } else {
+        0f
+    }
     val safeInsetTopPx = (
-        (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f) +
-            with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
+        topSafeAreaPx +
+            maxOf(
+                with(density) { shellOverlayInsets.calculateTopPadding().toPx() },
+                topLeadingClearanceExtraPx,
+            )
         ).coerceAtLeast(0f)
     val safeInsetRightPx = (
         (filteredSafeAreaInsets?.getRight(density, layoutDirection)?.toFloat() ?: 0f) +

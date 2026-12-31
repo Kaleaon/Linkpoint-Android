@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +84,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /** True when Body Shape Studio's Sync to Grid action should be enabled. */
 fun canSyncBodyShapeToGrid(
     hydrated: Boolean,

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -15,6 +14,7 @@ import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Reactive UI state summarizing RLVa commerce permissions (`@pay=n`, `@buy=n`, `@interact=n`)

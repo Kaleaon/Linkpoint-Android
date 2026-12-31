@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -90,6 +89,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayInputStream
 import java.net.URI
+import app.linkpoint.feature.settings.R as SettingsR
 
 enum class GridSplashTab(val label: String, @param:StringRes val labelRes: Int) {
     SPLASH("Splash", labelRes = SettingsR.string.enum_grid_splash_tab_splash),

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
@@ -10,6 +9,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.WorldHapticEvent
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * `:app`-side implementation of [WorldHostBridge], binding `:world` callbacks and [WorldStringKey]

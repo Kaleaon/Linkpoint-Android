@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
@@ -16,6 +14,8 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 fun WorldActionAvatarComplexitySection(

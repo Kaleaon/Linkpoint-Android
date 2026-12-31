@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -93,6 +92,7 @@ import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as SettingsR
 
 private enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
     GENERAL("General", labelRes = SettingsR.string.enum_graphics_settings_tab_general),

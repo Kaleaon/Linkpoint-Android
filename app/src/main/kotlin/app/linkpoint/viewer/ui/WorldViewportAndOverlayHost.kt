@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.view.ViewGroup
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
@@ -25,6 +24,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.ui.components.HapticEffect
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun shouldCancelActiveTouchGestures(
     isActive: Boolean,
@@ -298,7 +298,10 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 modifier = hudInsetModifier,
                 keypadActive = keypadActive,
             )
-            WorldRadialAndCaptureOverlays(boxScope = this)
+            WorldRadialAndCaptureOverlays(
+                boxScope = this,
+                shellOverlayInsets = shellOverlayInsets,
+            )
             if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode) {
                 HudPrecisionLoupeOverlay(
                     snapshotBitmap = hudLoupeSnapshotBitmap,
@@ -470,6 +473,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             minimapTopClearance = desktopMinimapClearance.minimapTopClearance,
             minimapBudget = desktopMinimapClearance.minimapBudget,
             extraHorizontalInsetDp = extraHudPadH,
+            minimapEndPadding = densityTokens.listSpacing,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         )
     } else {

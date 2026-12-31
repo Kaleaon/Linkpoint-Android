@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
@@ -93,6 +92,7 @@ import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as SettingsR
 
 /** Concise 1-2 word badge names shown inside physical controller button hotspots. */
 object ControllerMappingLabels {

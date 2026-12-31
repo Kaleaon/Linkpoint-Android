@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -52,6 +51,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 interface ViewerHostNotificationsDomain {
     val notificationDrawerOpen: MutableStateFlow<Boolean>

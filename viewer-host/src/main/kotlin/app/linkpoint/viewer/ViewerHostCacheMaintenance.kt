@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.viewer.calendar.EventReminderScheduler
@@ -8,6 +7,7 @@ import app.linkpoint.viewer.groups.ScheduledGroupNoticeWorkScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 fun ViewerHost.setCacheAutoPurgeEnabledImpl(enabled: Boolean) {
     prefs.cacheAutoPurgeEnabled = enabled

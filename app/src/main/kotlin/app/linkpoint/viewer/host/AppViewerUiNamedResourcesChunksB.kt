@@ -1,13 +1,13 @@
 package app.linkpoint.viewer.host
 
+import app.linkpoint.viewer.R
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.settings.R as SettingsR
 import app.linkpoint.feature.social.R as SocialR
 import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
-import app.linkpoint.feature.settings.R as SettingsR
 import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.R
 
 internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "enum_pose_joint_face_eyelid_lower_right" -> UiComponentsR.string.enum_pose_joint_face_eyelid_lower_right
@@ -325,8 +325,8 @@ internal fun resolveStringResChunk8(name: String): Int = when (name) {
     "notif_channel_event_reminders_name" -> SettingsR.string.notif_channel_event_reminders_name
     "notif_channel_linden_sales_desc" -> SettingsR.string.notif_channel_linden_sales_desc
     "notif_channel_linden_sales_name" -> ViewerHostR.string.notif_channel_linden_sales_name
-    "notif_channel_scheduled_group_notices_desc" -> R.string.notif_channel_scheduled_group_notices_desc
-    "notif_channel_scheduled_group_notices_name" -> R.string.notif_channel_scheduled_group_notices_name
+    "notif_channel_scheduled_group_notices_desc" -> SettingsR.string.notif_channel_scheduled_group_notices_desc
+    "notif_channel_scheduled_group_notices_name" -> SettingsR.string.notif_channel_scheduled_group_notices_name
     "notif_channel_vip_friend_im_desc" -> SettingsR.string.notif_channel_vip_friend_im_desc
     "notif_channel_vip_friend_im_name" -> SettingsR.string.notif_channel_vip_friend_im_name
     "notif_vip_dnd_override_active" -> R.string.notif_vip_dnd_override_active

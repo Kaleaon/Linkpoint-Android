@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.calendar
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -23,6 +22,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Normalized event payload used for both native Android Calendar insertion

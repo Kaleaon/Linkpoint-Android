@@ -1,12 +1,12 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Localized string templates for [BackgroundNotificationManager] so pure JVM formatters remain

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
@@ -28,6 +27,7 @@ import java.security.SecureRandom
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.io.encoding.Base64
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Immutable presentation snapshot for the high-priority MCP approval heads-up notification.

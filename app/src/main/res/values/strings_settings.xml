@@ -1172,6 +1172,7 @@
     <string name="settings_music_beat_haptics_intensity_label">Beat Haptics Intensity</string>
     <string name="settings_music_beat_haptics_intensity_summary">Scales the strength of rhythmic bass pulses on your phone or Bluetooth gamepad</string>
     <string name="settings_music_beat_haptics_title">Beat-Reactive Music Haptics</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Bottom Bar Preview</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d slot</item>
         <item quantity="other">%1$d slots</item>
@@ -1193,10 +1194,15 @@
     <string name="settings_nav_layout_reset_action">Reset to Default</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_show_cd">Show %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Bottom bar &amp; rail</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Bottom bar only</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Top pivot, bottom bar &amp; rail</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Top pivot &amp; bottom bar</string>
     <string name="settings_nav_layout_status_hidden">Hidden</string>
     <string name="settings_nav_layout_status_more_hub">More hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot bar &amp; rail</string>
+    <string name="settings_nav_layout_status_pivot_only">Pivot bar only</string>
     <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
@@ -1204,10 +1210,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Top pivot &amp; wide rail</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Top pivot only</string>
     <string name="settings_nav_layout_status_wide_rail">Wide rail</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Swap %1$s with %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Swap %1$s with another destination</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Top Pivot Preview</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notifications_blocked_body">Background IMs, world alerts, and incoming voice calls cannot appear until notifications are enabled for Linkpoint.</string>
     <string name="settings_notifications_blocked_title">Android notifications are turned off</string>

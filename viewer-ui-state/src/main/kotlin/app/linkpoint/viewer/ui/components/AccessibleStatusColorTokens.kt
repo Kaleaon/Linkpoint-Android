@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /**
  * Contrast-verified foreground, icon, and border colors for a teleport milestone card.

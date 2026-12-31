@@ -2,11 +2,11 @@
 
 package app.linkpoint.viewer.theme
 
-import app.linkpoint.viewer.theme.R as ViewerThemeR
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import java.util.Locale
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.theme.R as ViewerThemeR
 
 /**
  * Compose/Palette extension layer over [CustomThemeJsonCodec].

@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -13,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
@@ -133,6 +130,10 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /**
  * Anchored 8-slice radial pie menu overlay shown on in-world object/avatar picks when
@@ -151,6 +152,7 @@ fun WorldRadialPieMenu(
     onInspectAttachments: ((UUID, Long, String) -> Unit)? = null,
     onSelectPick: ((PickHit) -> Unit)? = null,
     onInspectPickedAttachment: ((PickHit) -> Unit)? = null,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
 ) {
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
@@ -486,6 +488,7 @@ fun WorldRadialPieMenu(
         },
         onDismiss = onDismiss,
         modifier = modifier,
+        shellOverlayInsets = shellOverlayInsets,
         secondaryPillLabel = secondaryPillLabel,
         secondaryPillTestTag = secondaryPillTestTag,
         onSecondaryPillClick = onSecondaryPillClick,
@@ -511,6 +514,7 @@ internal fun WorldRadialPieMenuContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
     secondaryPillLabel: String? = null,
     secondaryPillTestTag: String? = null,
     onSecondaryPillClick: (() -> Unit)? = null,
@@ -524,10 +528,14 @@ internal fun WorldRadialPieMenuContent(
     val layoutDirection = LocalLayoutDirection.current
     val windowPosture = LocalWindowPosture.current
     var containerOriginInWindow by remember { mutableStateOf(IntOffset.Zero) }
-    val safeLeftPx = safeDrawingInsets.getLeft(density, layoutDirection).toFloat()
-    val safeTopPx = safeDrawingInsets.getTop(density).toFloat()
-    val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
-    val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
+    val shellOverlayLeftPx = with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }.coerceAtLeast(0f)
+    val shellOverlayTopPx = with(density) { shellOverlayInsets.calculateTopPadding().toPx() }.coerceAtLeast(0f)
+    val shellOverlayRightPx = with(density) { shellOverlayInsets.calculateRightPadding(layoutDirection).toPx() }.coerceAtLeast(0f)
+    val shellOverlayBottomPx = with(density) { shellOverlayInsets.calculateBottomPadding().toPx() }.coerceAtLeast(0f)
+    val safeLeftPx = maxOf(safeDrawingInsets.getLeft(density, layoutDirection).toFloat(), shellOverlayLeftPx)
+    val safeTopPx = maxOf(safeDrawingInsets.getTop(density).toFloat(), shellOverlayTopPx)
+    val safeRightPx = maxOf(safeDrawingInsets.getRight(density, layoutDirection).toFloat(), shellOverlayRightPx)
+    val safeBottomPx = maxOf(safeDrawingInsets.getBottom(density).toFloat(), shellOverlayBottomPx)
     val motion = rememberEffectiveLinkpointMotion()
     val containerFocusRequester = remember { FocusRequester() }
     val moreActionsFocusRequester = remember { FocusRequester() }

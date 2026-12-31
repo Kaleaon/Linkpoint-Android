@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 class ProfileTabTest {
     @Test

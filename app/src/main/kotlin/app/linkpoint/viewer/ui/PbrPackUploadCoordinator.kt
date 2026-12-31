@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
@@ -57,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Individual texture maps included in an on-device synthesized PBR material pack. */
 enum class PbrPackMapSlot(

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -55,6 +54,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.adaptiveViewportMaxHeight
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 fun resolveTeleportHistoryTriggerBorder(
     look: ResolvedLook,

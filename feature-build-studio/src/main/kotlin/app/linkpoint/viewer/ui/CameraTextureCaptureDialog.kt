@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.graphics.Bitmap
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.Preview
@@ -92,6 +91,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import android.util.Size as AndroidSize
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Maximum square power-of-two edge used for interactive PBR slider preview synthesis. */
 const val PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION: Int = 256

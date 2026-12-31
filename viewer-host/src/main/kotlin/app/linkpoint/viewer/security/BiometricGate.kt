@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.security
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Pure decision returned by [BiometricGatePolicy] before invoking [BiometricPrompt]. */
 sealed interface GateDecision {

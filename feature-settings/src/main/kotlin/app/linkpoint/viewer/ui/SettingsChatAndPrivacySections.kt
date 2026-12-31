@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,6 +59,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as SettingsR
 
 /**
  * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so

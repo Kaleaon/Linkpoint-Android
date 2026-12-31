@@ -173,8 +173,6 @@
     <string name="more_transactions_subtitle">Saldo e historial de pagos de la sesión</string>
     <string name="notif_channel_mcp_approvals_desc">Avisos prioritarios para aprobar, rechazar o ampliar solicitudes pendientes de herramientas de agentes MCP en segundo plano o en modo imagen sobre imagen</string>
     <string name="notif_channel_mcp_approvals_name">Aprobaciones de MCP</string>
-    <string name="notif_channel_scheduled_group_notices_desc">Recordatorios sin conexión de avisos de grupo programados listos para enviar al reconectarse</string>
-    <string name="notif_channel_scheduled_group_notices_name">Avisos de grupo programados</string>
     <string name="offline_build_advisory_li_note">Estimación orientativa: GetObjectCost del simulador es la fuente oficial al conectarse.</string>
     <string name="offline_build_advisory_li_summary">Impacto en terreno est. (orientativo): ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Impacto en terreno est. (orientativo): ~%1$d / %2$d LI</string>
@@ -762,7 +760,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — Inicio de sesión en red</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua — Iniciar sesión</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint es un visor de terceros de código abierto. No está hecho por, afiliado con, o respaldado por Linden Lab. Second Life es una marca comercial de Linden Lab.</string>
-    <string name="shell_login_linkpoint_os_sign_in">[SIGNO DE LINKPOINT OS // ENTRAR]</string>
+    <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // ENTRAR ]</string>
     <string name="shell_login_liquid_glass_grid_access">Vidrio líquido · Acceso a la plancha</string>
     <string name="shell_login_local_sim_failed">Error en el simulador local: %1$s</string>
     <string name="shell_login_local_sim_starting">Simulador local: Iniciando…</string>

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.diagnostics
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.content.SharedPreferences
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
@@ -41,6 +40,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import app.linkpoint.feature.settings.R as SettingsR
 
 /**
  * SharedPreferences test double that distinguishes synchronous [Editor.commit] from

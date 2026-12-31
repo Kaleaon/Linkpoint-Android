@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.cache.GridCacheKey
@@ -46,6 +45,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 internal fun ViewerHost.selectActiveGridImpl(
     gridKey: String,

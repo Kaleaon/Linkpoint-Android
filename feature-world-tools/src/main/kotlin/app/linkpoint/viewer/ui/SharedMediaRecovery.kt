@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -9,6 +7,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /**
  * Classification of Shared Media status and failure events for UI presentation and recovery:

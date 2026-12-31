@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.locale
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.LocaleManager
 import android.app.Notification
@@ -54,6 +52,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
 class WebViewLocaleGuardAndNotificationRefreshRobolectricTest {

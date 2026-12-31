@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.LLWearable
@@ -8,6 +7,7 @@ import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /** Per-slider before/after preview entry for an XML shape import. */
 data class ShapeSliderDiff(

@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.host
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.R
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.inventory.R as InventoryR
 import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.R
 
 internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "upload_kind_animation_folder" -> UiComponentsR.string.upload_kind_animation_folder
@@ -199,39 +199,39 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_edit_kind_shape" -> R.string.world_build_edit_kind_shape
     "world_build_foliage_grass" -> R.string.world_build_foliage_grass
     "world_build_foliage_grass_catalog_hint" -> BuildStudioR.string.world_build_foliage_grass_catalog_hint
-    "world_build_foliage_grass_species_0" -> R.string.world_build_foliage_grass_species_0
-    "world_build_foliage_grass_species_1" -> R.string.world_build_foliage_grass_species_1
-    "world_build_foliage_grass_species_2" -> R.string.world_build_foliage_grass_species_2
-    "world_build_foliage_grass_species_3" -> R.string.world_build_foliage_grass_species_3
-    "world_build_foliage_grass_species_4" -> R.string.world_build_foliage_grass_species_4
-    "world_build_foliage_grass_species_5" -> R.string.world_build_foliage_grass_species_5
+    "world_build_foliage_grass_species_0" -> BuildStudioR.string.world_build_foliage_grass_species_0
+    "world_build_foliage_grass_species_1" -> BuildStudioR.string.world_build_foliage_grass_species_1
+    "world_build_foliage_grass_species_2" -> BuildStudioR.string.world_build_foliage_grass_species_2
+    "world_build_foliage_grass_species_3" -> BuildStudioR.string.world_build_foliage_grass_species_3
+    "world_build_foliage_grass_species_4" -> BuildStudioR.string.world_build_foliage_grass_species_4
+    "world_build_foliage_grass_species_5" -> BuildStudioR.string.world_build_foliage_grass_species_5
     "world_build_foliage_rez_grass" -> BuildStudioR.string.world_build_foliage_rez_grass
     "world_build_foliage_rez_tree" -> BuildStudioR.string.world_build_foliage_rez_tree
     "world_build_foliage_species_label" -> R.string.world_build_foliage_species_label
     "world_build_foliage_species_random" -> R.string.world_build_foliage_species_random
     "world_build_foliage_tree" -> R.string.world_build_foliage_tree
     "world_build_foliage_tree_catalog_hint" -> BuildStudioR.string.world_build_foliage_tree_catalog_hint
-    "world_build_foliage_tree_species_0" -> R.string.world_build_foliage_tree_species_0
-    "world_build_foliage_tree_species_1" -> R.string.world_build_foliage_tree_species_1
-    "world_build_foliage_tree_species_10" -> R.string.world_build_foliage_tree_species_10
-    "world_build_foliage_tree_species_11" -> R.string.world_build_foliage_tree_species_11
-    "world_build_foliage_tree_species_12" -> R.string.world_build_foliage_tree_species_12
-    "world_build_foliage_tree_species_13" -> R.string.world_build_foliage_tree_species_13
-    "world_build_foliage_tree_species_14" -> R.string.world_build_foliage_tree_species_14
-    "world_build_foliage_tree_species_15" -> R.string.world_build_foliage_tree_species_15
-    "world_build_foliage_tree_species_16" -> R.string.world_build_foliage_tree_species_16
-    "world_build_foliage_tree_species_17" -> R.string.world_build_foliage_tree_species_17
-    "world_build_foliage_tree_species_18" -> R.string.world_build_foliage_tree_species_18
-    "world_build_foliage_tree_species_19" -> R.string.world_build_foliage_tree_species_19
-    "world_build_foliage_tree_species_2" -> R.string.world_build_foliage_tree_species_2
-    "world_build_foliage_tree_species_20" -> R.string.world_build_foliage_tree_species_20
-    "world_build_foliage_tree_species_3" -> R.string.world_build_foliage_tree_species_3
-    "world_build_foliage_tree_species_4" -> R.string.world_build_foliage_tree_species_4
-    "world_build_foliage_tree_species_5" -> R.string.world_build_foliage_tree_species_5
-    "world_build_foliage_tree_species_6" -> R.string.world_build_foliage_tree_species_6
-    "world_build_foliage_tree_species_7" -> R.string.world_build_foliage_tree_species_7
-    "world_build_foliage_tree_species_8" -> R.string.world_build_foliage_tree_species_8
-    "world_build_foliage_tree_species_9" -> R.string.world_build_foliage_tree_species_9
+    "world_build_foliage_tree_species_0" -> BuildStudioR.string.world_build_foliage_tree_species_0
+    "world_build_foliage_tree_species_1" -> BuildStudioR.string.world_build_foliage_tree_species_1
+    "world_build_foliage_tree_species_10" -> BuildStudioR.string.world_build_foliage_tree_species_10
+    "world_build_foliage_tree_species_11" -> BuildStudioR.string.world_build_foliage_tree_species_11
+    "world_build_foliage_tree_species_12" -> BuildStudioR.string.world_build_foliage_tree_species_12
+    "world_build_foliage_tree_species_13" -> BuildStudioR.string.world_build_foliage_tree_species_13
+    "world_build_foliage_tree_species_14" -> BuildStudioR.string.world_build_foliage_tree_species_14
+    "world_build_foliage_tree_species_15" -> BuildStudioR.string.world_build_foliage_tree_species_15
+    "world_build_foliage_tree_species_16" -> BuildStudioR.string.world_build_foliage_tree_species_16
+    "world_build_foliage_tree_species_17" -> BuildStudioR.string.world_build_foliage_tree_species_17
+    "world_build_foliage_tree_species_18" -> BuildStudioR.string.world_build_foliage_tree_species_18
+    "world_build_foliage_tree_species_19" -> BuildStudioR.string.world_build_foliage_tree_species_19
+    "world_build_foliage_tree_species_2" -> BuildStudioR.string.world_build_foliage_tree_species_2
+    "world_build_foliage_tree_species_20" -> BuildStudioR.string.world_build_foliage_tree_species_20
+    "world_build_foliage_tree_species_3" -> BuildStudioR.string.world_build_foliage_tree_species_3
+    "world_build_foliage_tree_species_4" -> BuildStudioR.string.world_build_foliage_tree_species_4
+    "world_build_foliage_tree_species_5" -> BuildStudioR.string.world_build_foliage_tree_species_5
+    "world_build_foliage_tree_species_6" -> BuildStudioR.string.world_build_foliage_tree_species_6
+    "world_build_foliage_tree_species_7" -> BuildStudioR.string.world_build_foliage_tree_species_7
+    "world_build_foliage_tree_species_8" -> BuildStudioR.string.world_build_foliage_tree_species_8
+    "world_build_foliage_tree_species_9" -> BuildStudioR.string.world_build_foliage_tree_species_9
     "world_build_import_oxp_linkset" -> R.string.world_build_import_oxp_linkset
     "world_build_move_to_inventory_cd" -> BuildStudioR.string.world_build_move_to_inventory_cd
     "world_build_redo_kind_applied" -> R.string.world_build_redo_kind_applied
@@ -828,6 +828,11 @@ internal fun resolveStringResChunk24(name: String): Int = when (name) {
     "world_build_studio_remove_from_object_title" -> R.string.world_build_studio_remove_from_object_title
     "world_build_studio_repeat_u" -> R.string.world_build_studio_repeat_u
     "world_build_studio_repeat_v" -> R.string.world_build_studio_repeat_v
+    "world_build_studio_repeats_per_meter" -> R.string.world_build_studio_repeats_per_meter
+    "world_build_studio_repeats_per_meter_all_faces_hint" -> R.string.world_build_studio_repeats_per_meter_all_faces_hint
+    "world_build_studio_repeats_per_meter_apply" -> R.string.world_build_studio_repeats_per_meter_apply
+    "world_build_studio_repeats_per_meter_face_dimensions" -> R.string.world_build_studio_repeats_per_meter_face_dimensions
+    "world_build_studio_repeats_per_meter_invalid_error" -> R.string.world_build_studio_repeats_per_meter_invalid_error
     "world_build_studio_revolutions" -> R.string.world_build_studio_revolutions
     "world_build_studio_rgb_channels" -> R.string.world_build_studio_rgb_channels
     "world_build_studio_rot_x" -> R.string.world_build_studio_rot_x

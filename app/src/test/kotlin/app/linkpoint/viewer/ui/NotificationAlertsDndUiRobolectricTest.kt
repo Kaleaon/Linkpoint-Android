@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.app.Activity
 import android.app.Application
 import android.app.NotificationChannel
@@ -88,6 +87,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
+import app.linkpoint.feature.settings.R as SettingsR
 
 @RunWith(RobolectricTestRunner::class)
 class NotificationAlertsDndUiRobolectricTest {

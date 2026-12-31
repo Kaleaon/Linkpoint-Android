@@ -1,13 +1,13 @@
 package app.linkpoint.viewer.host
 
+import app.linkpoint.viewer.R
 import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.settings.R as SettingsR
 import app.linkpoint.feature.social.R as SocialR
 import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.feature.settings.R as SettingsR
 import app.linkpoint.viewer.theme.R as ViewerThemeR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import app.linkpoint.viewer.uistate.R as UiStateR
-import app.linkpoint.viewer.R
 
 internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "a11y_dpad_capture_active" -> R.string.a11y_dpad_capture_active

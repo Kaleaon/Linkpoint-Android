@@ -220,6 +220,7 @@ TEST_KOTLIN_REL_PATHS = (
     Path("viewer-theme/src/test/kotlin"),
     Path("viewer-ui-state/src/test/kotlin"),
     Path("viewer-ui-components/src/test/kotlin"),
+    Path("viewer-host-ui/src/test/kotlin"),
     Path("feature-build-studio/src/test/kotlin"),
     Path("feature-settings/src/test/kotlin"),
     Path("feature-inventory/src/test/kotlin"),
@@ -235,6 +236,7 @@ VIEWER_HOST_MAIN_KOTLIN_REL_PATH = Path("viewer-host/src/main/kotlin")
 VIEWER_THEME_MAIN_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin")
 VIEWER_UI_STATE_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-state/src/main/kotlin")
 VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/kotlin")
+VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH = Path("viewer-host-ui/src/main/kotlin")
 FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH = Path("feature-build-studio/src/main/kotlin")
 FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-settings/src/main/kotlin")
 FEATURE_INVENTORY_MAIN_KOTLIN_REL_PATH = Path("feature-inventory/src/main/kotlin")
@@ -242,6 +244,7 @@ FEATURE_SOCIAL_MAIN_KOTLIN_REL_PATH = Path("feature-social/src/main/kotlin")
 FEATURE_WORLD_TOOLS_MAIN_KOTLIN_REL_PATH = Path("feature-world-tools/src/main/kotlin")
 COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH,
+    VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH,
     FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH,
     FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH,
     FEATURE_INVENTORY_MAIN_KOTLIN_REL_PATH,

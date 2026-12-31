@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.Manifest
 import android.app.HandoffActivityData
 import android.app.HandoffActivityDataRequestInfo
@@ -67,6 +66,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
 /**

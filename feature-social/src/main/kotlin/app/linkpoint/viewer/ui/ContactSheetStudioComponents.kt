@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -64,6 +63,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasBounds
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ContactSheetTile
+import app.linkpoint.feature.social.R as SocialR
 
 @Composable
 fun ContactSheetControlsPanel(

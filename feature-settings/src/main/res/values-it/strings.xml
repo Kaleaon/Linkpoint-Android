@@ -80,6 +80,8 @@
     <string name="notif_channel_event_reminders_desc">Promemoria di teletrasporto programmati per i prossimi eventi Second Life</string>
     <string name="notif_channel_event_reminders_name">Promemoria eventi</string>
     <string name="notif_channel_linden_sales_desc">Vendite, mance e pagamenti in L$ in arrivo mentre Linkpoint è in background</string>
+    <string name="notif_channel_scheduled_group_notices_desc">Promemoria offline per gli avvisi di gruppo programmati pronti per l\'invio dopo la riconnessione</string>
+    <string name="notif_channel_scheduled_group_notices_name">Avvisi di gruppo programmati</string>
     <string name="notif_channel_vip_friend_im_desc">Messaggi istantanei diretti da amici VIP preferiti. Attiva Ignora Non disturbare nelle impostazioni del canale Android per superare Non disturbare.</string>
     <string name="notif_channel_vip_friend_im_name">IM amici VIP</string>
     <string name="region_debug_console_open_cd">Apri console di debug della regione</string>

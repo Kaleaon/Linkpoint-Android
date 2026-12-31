@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.input
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -19,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** How the physical game controller's Left Analog Stick horizontal axis behaves. */
 enum class LeftStickMode(val label: String, val summary: String, @param:StringRes val labelRes: Int, @param:StringRes val summaryRes: Int) {
@@ -279,7 +279,7 @@ class WorldInputController(
     private val expiryScope: CoroutineScope? = null,
     private val connectedGamepadsProvider: () -> List<String> = ::querySystemConnectedGamepads,
     private val connectedGamepadIdsProvider: () -> List<Int> = ::querySystemConnectedGamepadIds,
-) {
+) : TextInputFocusController {
     companion object {
         const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
         private const val FALLBACK_GAMEPAD_DEVICE_KEY: Int = 0
@@ -413,13 +413,13 @@ class WorldInputController(
     class TextInputFocusLease internal constructor(
         private val controller: WorldInputController,
         private val token: Any,
-    ) : AutoCloseable {
+    ) : app.linkpoint.viewer.input.TextInputFocusLease {
         private val released = AtomicBoolean(false)
 
         val isActive: Boolean
             get() = !released.get()
 
-        fun release() {
+        override fun release() {
             if (released.compareAndSet(false, true)) {
                 controller.releaseTextInputFocus(token)
             }
@@ -435,11 +435,11 @@ class WorldInputController(
 
     /** True while any TextField / IME editor holds an active focus lease; prevents WASD from moving while typing. */
     @Volatile private var _textInputFocused: Boolean = false
-    val textInputFocused: Boolean
+    override val textInputFocused: Boolean
         get() = _textInputFocused
 
     /** Number of currently active text-input focus leases held on this controller. */
-    val activeTextInputFocusCount: Int
+    override val activeTextInputFocusCount: Int
         get() = synchronized(textInputFocusLock) { activeTextInputFocusTokens.size }
 
     /**
@@ -447,7 +447,7 @@ class WorldInputController(
      * [textInputFocused] and [textInputFocusedState] remain `true`. Transitioning from 0 to 1
      * active leases clears any held 3D movement inputs via [clearHeld].
      */
-    fun acquireTextInputFocus(): TextInputFocusLease {
+    override fun acquireTextInputFocus(): TextInputFocusLease {
         val token = Any()
         var transitionedToFocused = false
         synchronized(textInputFocusLock) {
@@ -1419,6 +1419,8 @@ class WorldInputController(
                                 forwardTapSprintLatched = false
                                 lastForwardTapDownMs = null
                             }
+                        } else if (matchedAction == WorldAction.MOVE_BACKWARD) {
+                            lastForwardTapDownMs = null
                         }
                         _movementPulses.tryEmit(matchedAction)
                     }

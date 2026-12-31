@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -95,6 +92,9 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.labelRes
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 const val GITHUB_ISSUES_REPO_SLUG = "Kaleaon/Linkpoint-Android"
 

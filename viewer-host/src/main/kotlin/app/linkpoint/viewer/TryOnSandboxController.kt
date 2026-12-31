@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.TryOnAttachmentDiffEntry
 import app.linkpoint.core.TryOnAttachmentDiffKind
 import app.linkpoint.core.TryOnBlockedSlot
@@ -24,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Live UI state for an active in-memory try-on sandbox session. */
 data class TryOnSessionState(

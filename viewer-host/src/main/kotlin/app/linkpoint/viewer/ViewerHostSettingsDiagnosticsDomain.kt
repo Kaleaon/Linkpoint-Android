@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.StringRes
@@ -67,6 +66,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 interface ViewerHostSettingsDiagnosticsDomain {
     val carModeMonitor: CarModeMonitor

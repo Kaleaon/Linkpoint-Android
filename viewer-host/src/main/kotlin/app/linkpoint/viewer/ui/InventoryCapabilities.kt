@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Primary single-tap behavior on an [InventoryItem]. */
 internal fun InventoryActionLogic.primaryTapDecisionImpl(item: InventoryItem): InventoryPrimaryTapDecision = primaryTapDecisionForType(item.assetType)

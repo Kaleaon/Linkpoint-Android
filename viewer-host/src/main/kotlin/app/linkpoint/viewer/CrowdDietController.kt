@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.CrowdDietDetachBatchResult
 import app.linkpoint.core.CrowdDietDetachTarget
 import app.linkpoint.core.TryOnBlockedSlot
@@ -25,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Target budget presets for one-tap reversible Crowd Diet shedding. */
 enum class CrowdDietPreset(

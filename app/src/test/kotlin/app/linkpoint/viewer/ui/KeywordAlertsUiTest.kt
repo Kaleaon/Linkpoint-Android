@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -70,6 +69,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
 
 @RunWith(RobolectricTestRunner::class)
 class KeywordAlertsUiTest {

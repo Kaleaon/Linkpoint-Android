@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.data
 
 import android.app.Application
-
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.backup.FullBackupDataOutput

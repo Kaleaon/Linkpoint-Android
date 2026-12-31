@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -86,6 +84,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 const val STARTER_PREFETCH_BATCH_SIZE = 12
 private const val STARTER_GRID_ITEM_KEY_PREFIX = "starter_"

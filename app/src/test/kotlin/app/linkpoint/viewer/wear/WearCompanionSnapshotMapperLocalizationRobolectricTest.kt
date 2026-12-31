@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.wear
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.BuiltInRoutines
@@ -20,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
 class WearCompanionSnapshotMapperLocalizationRobolectricTest {

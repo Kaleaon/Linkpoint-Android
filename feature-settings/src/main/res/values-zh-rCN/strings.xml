@@ -78,6 +78,8 @@
     <string name="notif_channel_event_reminders_desc">即将开始的 Second Life 活动定时传送提醒</string>
     <string name="notif_channel_event_reminders_name">活动提醒</string>
     <string name="notif_channel_linden_sales_desc">Linkpoint 在后台运行时收到的 L$ 销售、打赏与收款提醒</string>
+    <string name="notif_channel_scheduled_group_notices_desc">重新连接后即可发送的定时群组通知离线提醒</string>
+    <string name="notif_channel_scheduled_group_notices_name">定时群组通知</string>
     <string name="notif_channel_vip_friend_im_desc">来自星标 VIP 好友的私聊消息。如需在勿扰模式下提醒，请在 Android 通知渠道设置中开启“忽略勿扰模式”。</string>
     <string name="notif_channel_vip_friend_im_name">VIP 好友私聊</string>
     <string name="region_debug_console_open_cd">打开区域调试控制台</string>

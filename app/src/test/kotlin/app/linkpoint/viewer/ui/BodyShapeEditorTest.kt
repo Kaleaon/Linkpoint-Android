@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import app.linkpoint.core.KotlinPackageSourceLookup
@@ -22,6 +21,7 @@ import org.junit.Test
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 class BodyShapeEditorTest {
 

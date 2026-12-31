@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
@@ -42,6 +38,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as InventoryR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal val LocalInventoryCompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
@@ -1189,7 +1189,8 @@ fun InventoryScreen(
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                         showOutfitNotice = ::showOutfitNotice,
                         showOutfitError = ::showOutfitError,
-                        onToggleSmartCollection = ::toggleSmartCollection,
+                        effectiveActiveSmartCollectionId = effectiveActiveSmartCollectionId,
+                        onToggleSmartCollection = { currentToggleSmartCollection(it) },
                         onManageSmartCollection = { preset -> managingSmartCollection = preset },
                         otherPaneTarget = otherPaneTarget,
                         isTargetForOtherPane = isTargetForOtherPane,

@@ -1,12 +1,12 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import androidx.compose.runtime.*
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @Composable
 fun GridSearchScreenState.GroupAndSecondarySheetsSection(

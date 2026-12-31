@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.SharedPreferences
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.AccountKey
@@ -25,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 private class MfaTestSharedPreferences : SharedPreferences {
     val data = LinkedHashMap<String, Any?>()

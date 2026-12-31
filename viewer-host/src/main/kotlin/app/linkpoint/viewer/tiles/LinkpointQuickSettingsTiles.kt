@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.tiles
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -24,6 +23,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostDrawableKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Pure, JVM-testable representation of an Android Quick Settings [Tile] update. */
 data class QuickSettingsTileModel(

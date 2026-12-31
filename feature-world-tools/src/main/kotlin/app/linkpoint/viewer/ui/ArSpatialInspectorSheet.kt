@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.Context
 import android.view.SurfaceView
 import androidx.compose.foundation.Canvas
@@ -108,6 +107,7 @@ import app.linkpoint.viewer.world.evaluateBuildStudioPreFlight
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 private const val AR_INSPECTOR_DPAD_ORBIT_STEP_PX = 24f
 private const val AR_INSPECTOR_DPAD_ZOOM_IN_FACTOR = 1.1f

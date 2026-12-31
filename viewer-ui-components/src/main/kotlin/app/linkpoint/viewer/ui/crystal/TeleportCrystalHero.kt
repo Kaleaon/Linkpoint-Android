@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.crystal
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -22,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import kotlin.math.min
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 object TeleportCrystalHeroDefaults {
     const val DEFAULT_CONTENT_DESCRIPTION = "Teleport transition progress"

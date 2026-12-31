@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -82,6 +81,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.hypot
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val WORLD_MAP_PHOTO_MEMORY_COMPACT_HEIGHT_FRACTION: Float = 0.40f
 private val WORLD_MAP_PHOTO_MEMORY_COMPACT_MIN_HEIGHT = 120.dp

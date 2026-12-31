@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -78,6 +77,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** State holder for SAF XML shape export/import and diff preview modal presentation. */
 class ShapeXmlTransferState(

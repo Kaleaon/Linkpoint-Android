@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
@@ -65,6 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 interface ViewerHostChatDomain {
     val outboundChatQueue: OutboundChatQueue

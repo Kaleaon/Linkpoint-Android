@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.feature.settings.R as SettingsR
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class SettingsPanelCategory(@StringRes val titleRes: Int) {
     APPEARANCE(SettingsR.string.settings_panel_category_appearance),

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import android.service.quicksettings.Tile
 import app.linkpoint.core.model.ChatEntry
@@ -31,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PrivacyShieldTest {

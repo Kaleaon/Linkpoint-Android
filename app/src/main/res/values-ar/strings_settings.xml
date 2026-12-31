@@ -1316,6 +1316,7 @@
     <string name="settings_music_beat_haptics_intensity_label">شدة اهتزاز الإيقاع</string>
     <string name="settings_music_beat_haptics_intensity_summary">يضبط قوة نبضات الباص الإيقاعية على الهاتف أو ذراع تحكم بلوتوث</string>
     <string name="settings_music_beat_haptics_title">اهتزاز تفاعلي مع إيقاع الموسيقى</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">معاينة الشريط السفلي</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="zero">%1$d خانة</item>
         <item quantity="one">خانة واحدة (%1$d)</item>
@@ -1345,10 +1346,15 @@
     <string name="settings_nav_layout_reset_action">إعادة التعيين إلى الافتراضي</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_show_cd">إظهار %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">الشريط السفلي والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">الشريط السفلي فقط</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">المحوري العلوي والسفلي والجانبي</string>
+    <string name="settings_nav_layout_status_dual_bars_only">الشريط المحوري العلوي والسفلي</string>
     <string name="settings_nav_layout_status_hidden">مخفي</string>
     <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
     <string name="settings_nav_layout_status_pivot_bar">الشريط المحوري والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_pivot_only">الشريط المحوري فقط</string>
     <string name="settings_nav_layout_status_pivot_overflow">المزيد والشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
@@ -1356,10 +1362,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">محفوظ · مركز المزيد</string>
     <string name="settings_nav_layout_status_saved_wide_rail">محفوظ · الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">الشريط المحوري العلوي والجانبي العريض</string>
+    <string name="settings_nav_layout_status_top_pivot_only">الشريط المحوري العلوي فقط</string>
     <string name="settings_nav_layout_status_wide_rail">الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_swap_cancel_cd">إلغاء التبديل لـ %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">تبديل %1$s مع %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">تبديل %1$s مع وجهة أخرى</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">معاينة الشريط المحوري العلوي</string>
     <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
     <string name="settings_notifications_blocked_body">لا يمكن ظهور الرسائل الفورية في الخلفية وتنبيهات العالم والمكالمات الصوتية الواردة حتى يتم تفعيل الإشعارات لـ Linkpoint.</string>
     <string name="settings_notifications_blocked_title">إشعارات Android متوقفة</string>

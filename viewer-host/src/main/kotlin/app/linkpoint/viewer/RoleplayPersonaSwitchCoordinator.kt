@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.PersonaChatRange
@@ -15,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Maps persisted [PersonaChatRange] to UI [LocalChatRange]. */
 fun PersonaChatRange.toLocalChatRange(): LocalChatRange = when (this) {

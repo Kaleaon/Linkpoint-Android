@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,6 +55,7 @@ import app.linkpoint.core.scene.PosePreset
 import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
@@ -90,6 +90,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Black Dragon–inspired **Avatar Poser Studio** drawer docked inside the 3D World viewport.
@@ -295,6 +297,23 @@ fun PoserDrawer(
             PoserTimelineSection(
                 host = host,
                 timelineState = timelineState,
+                onDeleteKeyframe = { keyframeId ->
+                    val previousSelf = selfPoseState
+                    val previousTimeline = timelineState
+                    host.avatarPoser.deleteTimelineKeyframe(keyframeId)
+                    if (snack != null && previousTimeline.keyframes.any { it.id == keyframeId }) {
+                        val msg = ctx.getString(R.string.world_poser_timeline_delete_keyframe_undo)
+                        val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
+                        scope.launch {
+                            showUndoSnackbar(snack, msg, undoLabel) {
+                                host.avatarPoser.restoreAvatarPose(
+                                    state = previousSelf,
+                                    timelineState = previousTimeline,
+                                )
+                            }
+                        }
+                    }
+                },
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -368,7 +387,11 @@ fun PoserDrawer(
             PoserSpatialAlignmentSection(
                 offset = activeSpatialOffset,
                 hasReferenceAvatar = nearbyAvatars.isNotEmpty(),
-                hasAnyStagedState = stagedAvatarCount > 0 || !activeSpatialOffset.isZero || poseState.activeBoneCount > 0,
+                hasAnyStagedState =
+                stagedAvatarCount > 0 ||
+                    !activeSpatialOffset.isZero ||
+                    poseState.activeBoneCount > 0 ||
+                    timelineState.keyframes.isNotEmpty(),
                 onNudge = { dx, dy, dz, dyaw ->
                     host.avatarPoser.nudgeAvatarSpatialOffset(deltaX = dx, deltaY = dy, deltaZ = dz, deltaYawDeg = dyaw)
                 },
@@ -397,17 +420,51 @@ fun PoserDrawer(
                         targetPos = targetPos,
                     )
                 },
-                onResetTarget = { host.avatarPoser.resetTargetAvatar() },
+                onResetTarget = {
+                    val previousMulti = multiPoseState
+                    val previousSelf = selfPoseState
+                    val previousTimeline = timelineState
+                    val hasTargetChanges =
+                        poseState.activeBoneCount > 0 ||
+                            !activeSpatialOffset.isZero ||
+                            (isSelfTarget && previousTimeline.keyframes.isNotEmpty())
+                    host.avatarPoser.resetTargetAvatar()
+                    if (snack != null && hasTargetChanges) {
+                        val msg = ctx.getString(R.string.world_poser_reset_target_undo)
+                        val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
+                        scope.launch {
+                            showUndoSnackbar(snack, msg, undoLabel) {
+                                host.avatarPoser.restoreMultiAvatarPoseState(
+                                    multiState = previousMulti,
+                                    selfPose = previousSelf,
+                                    timelineState = previousTimeline,
+                                )
+                            }
+                        }
+                    }
+                },
                 onResetAllAvatars = {
                     val previousMulti = multiPoseState
                     val previousSelf = selfPoseState
+                    val previousTimeline = timelineState
                     host.avatarPoser.resetAllAvatars()
-                    if (snack != null && (previousMulti.stagedAvatarCount > 0 || previousSelf.activeBoneCount > 0)) {
+                    if (
+                        snack != null &&
+                        (
+                            previousMulti.stagedAvatarCount > 0 ||
+                                previousSelf.activeBoneCount > 0 ||
+                                previousTimeline.keyframes.isNotEmpty()
+                            )
+                    ) {
                         val msg = ctx.getString(WorldToolsR.string.world_poser_reset_all_avatars_undo)
                         val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                         scope.launch {
                             showUndoSnackbar(snack, msg, undoLabel) {
-                                host.avatarPoser.restoreMultiAvatarPoseState(previousMulti, previousSelf)
+                                host.avatarPoser.restoreMultiAvatarPoseState(
+                                    multiState = previousMulti,
+                                    selfPose = previousSelf,
+                                    timelineState = previousTimeline,
+                                )
                             }
                         }
                     }
@@ -518,7 +575,32 @@ fun PoserDrawer(
                 ThemedChip(
                     label = stringResource(WorldToolsR.string.world_poser_reset_joint_chip),
                     icon = LinkpointIcons.Action.Restart,
-                    onClick = { host.avatarPoser.resetAvatarPoseBone(activeJoint.boneName) },
+                    onClick = {
+                        val previousMulti = multiPoseState
+                        val previousSelf = selfPoseState
+                        val previousTimeline = timelineState
+                        val previousRotations = poseState.rotations
+                        val previousPositions = poseState.positions
+                        host.avatarPoser.resetAvatarPoseBone(activeJoint.boneName)
+                        val updatedPose = host.avatarPoser.activeTargetPoseState()
+                        val changed =
+                            updatedPose.rotations != previousRotations ||
+                                updatedPose.positions != previousPositions ||
+                                host.avatarPoseTimelineState.value != previousTimeline
+                        if (snack != null && changed) {
+                            val msg = ctx.getString(R.string.world_poser_reset_joint_undo, activeJointLabel)
+                            val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
+                            scope.launch {
+                                showUndoSnackbar(snack, msg, undoLabel) {
+                                    host.avatarPoser.restoreMultiAvatarPoseState(
+                                        multiState = previousMulti,
+                                        selfPose = previousSelf,
+                                        timelineState = previousTimeline,
+                                    )
+                                }
+                            }
+                        }
+                    },
                     modifier = Modifier.testTag("poser_reset_joint_button"),
                 )
                 ThemedChip(
@@ -526,13 +608,14 @@ fun PoserDrawer(
                     icon = LinkpointIcons.Action.Restart,
                     onClick = {
                         val previousPose = poseState
+                        val previousTimeline = timelineState
                         host.avatarPoser.resetAvatarPose()
-                        if (snack != null && previousPose.activeBoneCount > 0) {
+                        if (snack != null && (previousPose.activeBoneCount > 0 || previousTimeline.keyframes.isNotEmpty())) {
                             val msg = ctx.getString(WorldToolsR.string.world_poser_reset_all_undo)
                             val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                             scope.launch {
                                 showUndoSnackbar(snack, msg, undoLabel) {
-                                    host.avatarPoser.restoreAvatarPose(previousPose)
+                                    host.avatarPoser.restoreAvatarPose(previousPose, previousTimeline)
                                 }
                             }
                         }
@@ -999,7 +1082,7 @@ private fun PoserPublishAndCaptureSection(
                     onFailure = { err ->
                         ctx.getString(
                             WorldToolsR.string.world_poser_export_failed,
-                            err.message ?: ctx.getString(WorldToolsR.string.world_poser_export_io_error),
+                            err.toUserFacingError(ctx, WorldToolsR.string.world_poser_export_io_error, logTag = "PoserDrawer"),
                         )
                     },
                 )
@@ -1067,7 +1150,7 @@ private fun PoserPublishAndCaptureSection(
                             val _ = snack.showSnackbar(
                                 ctx.getString(
                                     WorldToolsR.string.world_poser_export_failed,
-                                    err.message ?: ctx.getString(WorldToolsR.string.world_poser_invalid_pose),
+                                    err.toUserFacingError(ctx, WorldToolsR.string.world_poser_invalid_pose, logTag = "PoserDrawer"),
                                 ),
                             )
                         }
@@ -1188,6 +1271,7 @@ private fun PoserPublishAndCaptureSection(
 private fun PoserTimelineSection(
     host: ViewerHost,
     timelineState: AvatarPoseTimelineState,
+    onDeleteKeyframe: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val keyframes = timelineState.keyframes
@@ -1272,8 +1356,9 @@ private fun PoserTimelineSection(
             }
             if (selectedKf != null) {
                 ThemedButton(
-                    onClick = { host.avatarPoser.deleteTimelineKeyframe(selectedKf.id) },
+                    onClick = { onDeleteKeyframe(selectedKf.id) },
                     variant = ThemedButtonVariant.OUTLINED,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("poser_timeline_delete_keyframe_button"),

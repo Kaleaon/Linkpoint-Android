@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -23,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetAddress
 import java.net.UnknownHostException
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Behavioral Robolectric security tests for Shared Media WebView hardening:

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -18,6 +17,7 @@ import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.util.UUID
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /** Basic parametric prim shape presets for offline prototyping. */
 enum class OfflinePrimShapePreset(

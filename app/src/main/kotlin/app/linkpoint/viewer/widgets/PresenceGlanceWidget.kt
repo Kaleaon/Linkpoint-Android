@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.widgets
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
@@ -74,6 +71,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import androidx.glance.color.ColorProvider as DayNightColorProvider
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /** Quick-launch destinations exposed on the Linkpoint home-screen presence widget. */
 enum class PresenceWidgetDestination(

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Intent
 import android.os.SystemClock
 import app.linkpoint.core.ChatSessionScope
@@ -40,6 +39,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 interface ViewerHostAccountGridDomain {
     fun evictAllHttpIdleConnections()

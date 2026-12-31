@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +36,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 val METRO_COMPACT_HEADER_MIN_HEIGHT: Dp = 48.dp
 val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
@@ -167,6 +167,10 @@ fun metroOverflowMenuActions(
             allDestinations = state.navLayout.wideItems,
         )
     }
+    val openMenuMoreBadgeCount = resolveShellDestinationBadgesWithMoreRollup(
+        baseBadges = state.destinationBadges,
+        visibleNavDestinations = pivotItems + secondaryDestinations,
+    )[NavDestination.MORE] ?: 0
     val balanceLabel = "${state.balance} · ${stringResource(WorldToolsR.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(WorldToolsR.string.shell_root_my_profile)
     val appearanceLabel = stringResource(WorldToolsR.string.shell_root_theme_and_layout)
@@ -174,7 +178,11 @@ fun metroOverflowMenuActions(
 
     return buildList {
         for (dest in secondaryDestinations) {
-            val destBadgeCount = state.badgeCount(dest)
+            val destBadgeCount = if (dest == NavDestination.MORE) {
+                openMenuMoreBadgeCount
+            } else {
+                state.badgeCount(dest)
+            }
             add(
                 OverflowMenuAction(
                     label = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),

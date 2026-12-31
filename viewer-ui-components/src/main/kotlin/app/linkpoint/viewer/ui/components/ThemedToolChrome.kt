@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -114,6 +113,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
@@ -631,10 +631,16 @@ fun frostedPanelCompositeEnvelope(
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): List<Color> {
     val opaqueBase = baseSurface.copy(alpha = 1f)
-    val isLight = isLightOverride
-        ?: extra?.isLight
-        ?: (ColorContrast.relativeLuminance(opaqueBase) >= 0.35)
-    val highlight = extra?.specularHighlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val themeIsLight = extra?.isLight ?: ColorContrast.isLightSurface(opaqueBase)
+    val polarity = resolveLiquidGlassPolarity(
+        resolvedBaseColor = baseSurface,
+        isLightOverride = isLightOverride,
+        themeIsLight = themeIsLight,
+        themeSpecularHighlight = extra?.specularHighlight,
+        onSurface = colorScheme.onSurface,
+    )
+    val isLight = polarity.isLight
+    val highlight = polarity.highlight
     val frostedTint = ColorContrast.resolveLiquidGlassTint(
         baseTint = opaqueBase,
         alpha = 0.82f,

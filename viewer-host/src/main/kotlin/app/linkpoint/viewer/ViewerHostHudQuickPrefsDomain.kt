@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.mcp.QuickRoutine
@@ -31,6 +30,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 interface ViewerHostHudQuickPrefsDomain {
     val hudOverlayLayoutSettings: MutableStateFlow<app.linkpoint.viewer.data.HudOverlayLayoutSettings>

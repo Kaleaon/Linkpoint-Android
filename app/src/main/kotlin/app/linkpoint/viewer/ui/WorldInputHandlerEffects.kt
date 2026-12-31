@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.compose.runtime.Composable
@@ -20,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as SocialR
 
 @Composable
 internal fun WorldScreenState.WorldInputHandlerEffects() {

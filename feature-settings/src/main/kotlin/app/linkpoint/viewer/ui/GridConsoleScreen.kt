@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
@@ -86,6 +85,7 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Locale
+import app.linkpoint.feature.settings.R as SettingsR
 
 enum class GridConsoleSeverity {
     INFO,

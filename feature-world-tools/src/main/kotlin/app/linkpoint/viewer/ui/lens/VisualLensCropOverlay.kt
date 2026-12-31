@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui.lens
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -83,6 +81,8 @@ import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
 import app.linkpoint.viewer.ui.viewportOverlayTopSafeAreaPadding
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 const val CROP_NUDGE_STEP: Float = 0.04f
 const val CROP_RESIZE_STEP: Float = 0.04f

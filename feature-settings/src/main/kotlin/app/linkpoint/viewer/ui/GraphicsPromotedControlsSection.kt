@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +23,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.feature.settings.R as SettingsR
 
 @Composable
 fun GraphicsGeneralPromotedControls(

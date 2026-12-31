@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import app.linkpoint.core.model.InventoryItem
@@ -14,6 +13,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /** Launch mode for the standalone Inventory PBR Material Editor. */
 sealed interface MaterialEditMode {

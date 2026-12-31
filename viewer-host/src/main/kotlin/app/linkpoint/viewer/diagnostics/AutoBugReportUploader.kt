@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.diagnostics
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import android.util.Log
 import app.linkpoint.core.diagnostics.BugReport
@@ -26,6 +25,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.InetAddress
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 internal fun createAutoBugReportUploadHttpClient(endpointPolicy: EndpointPolicy): OkHttpClient {
     val policyDns = object : Dns {

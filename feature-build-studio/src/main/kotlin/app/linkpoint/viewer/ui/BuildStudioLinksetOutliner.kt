@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.flow.distinctUntilChanged
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private val OUTLINER_MAX_LIST_HEIGHT = 220.dp
 private val OUTLINER_MAX_LIST_HEIGHT_NARROW = 280.dp

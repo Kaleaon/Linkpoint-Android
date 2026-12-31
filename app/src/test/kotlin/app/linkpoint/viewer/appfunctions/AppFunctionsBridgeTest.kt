@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.appfunctions
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -64,6 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.coroutines.CoroutineContext
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
 class AppFunctionsBridgeTest {

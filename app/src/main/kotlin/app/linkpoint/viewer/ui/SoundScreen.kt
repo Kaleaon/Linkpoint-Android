@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -80,6 +79,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 internal fun resolveSoundTargetIndex(targetKey: String): Int = when (targetKey) {
     SOUND_VOICE_PANEL_KEY -> 0

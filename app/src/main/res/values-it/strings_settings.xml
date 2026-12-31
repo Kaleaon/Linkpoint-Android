@@ -1202,6 +1202,7 @@
     <string name="settings_music_beat_haptics_intensity_label">Intensità aptica ritmica</string>
     <string name="settings_music_beat_haptics_intensity_summary">Regola la forza degli impulsi ritmici dei bassi su telefono o gamepad Bluetooth</string>
     <string name="settings_music_beat_haptics_title">Aptica musicale reattiva al ritmo</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Anteprima barra inferiore</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d spazio</item>
         <item quantity="many">%1$d spazi</item>
@@ -1225,10 +1226,15 @@
     <string name="settings_nav_layout_reset_action">Ripristina predefiniti</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_show_cd">Mostra %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferiore e binario</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferiore</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compatta e binario</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Pivot superiore, barra inferiore e binario</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Pivot superiore e barra inferiore</string>
     <string name="settings_nav_layout_status_hidden">Nascosto</string>
     <string name="settings_nav_layout_status_more_hub">Centro Altro</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra pivot e binario</string>
+    <string name="settings_nav_layout_status_pivot_only">Solo barra pivot</string>
     <string name="settings_nav_layout_status_pivot_overflow">Altro e binario ampio</string>
     <string name="settings_nav_layout_status_protected">Obbligatorio · sempre raggiungibile</string>
     <string name="settings_nav_layout_status_rail_only">Binario ampio e overflow</string>
@@ -1236,10 +1242,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Salvato · hub Altro</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Salvato · binario ampio</string>
     <string name="settings_nav_layout_status_swap_source">Selezionato per scambio · scegli un\'altra destinazione</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Pivot superiore e binario ampio</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Solo pivot superiore</string>
     <string name="settings_nav_layout_status_wide_rail">Binario ampio</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annulla scambio per %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Scambia %1$s con %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Scambia %1$s con un\'altra destinazione</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Anteprima pivot superiore</string>
     <string name="settings_notification_channel_shortcut">Impostazioni canale Android (%1$s)</string>
     <string name="settings_notifications_blocked_body">IM in background, avvisi del mondo e chiamate vocali in arrivo non possono apparire finché le notifiche non sono abilitate per Linkpoint.</string>
     <string name="settings_notifications_blocked_title">Le notifiche Android sono disattivate</string>

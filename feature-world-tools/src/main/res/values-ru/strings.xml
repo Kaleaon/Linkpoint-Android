@@ -2667,7 +2667,10 @@
     <string name="world_script_debug_command_placeholder">Команда в кан. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Скопировано в буфер обмена</string>
+    <string name="world_script_debug_copy_entry_cd">Копировать %1$s от %2$s в %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Копировать %1$s в %2$s</string>
     <string name="world_script_debug_copy_line_cd">Копировать строку ошибки</string>
+    <string name="world_script_debug_copy_outbound_cd">Копировать исходящую команду в канале %1$d в %2$s</string>
     <string name="world_script_debug_empty_body">Ошибки выполнения LSL и предупреждения DEBUG_CHANNEL отображаются здесь вместо локального чата.</string>
     <string name="world_script_debug_empty_filtered_body">Нет сообщений для выбранного фильтра.</string>
     <string name="world_script_debug_empty_title">Ошибок скриптов нет</string>
@@ -2703,6 +2706,7 @@
     <string name="world_script_debug_tag_error">[Ошибка]</string>
     <string name="world_script_debug_tag_object">[Объект]</string>
     <string name="world_script_debug_tag_owner_say">[Владельцу]</string>
+    <string name="world_script_debug_tag_runtime_error">[Ошибка выполнения]</string>
     <string name="world_shared_media_error_page_load_failed">Не удалось загрузить страницу. Проверьте подключение и повторите попытку.</string>
     <string name="world_shared_media_error_touch_rlva">Касание заблокировано RLVa далее %1$.1f м.</string>
     <string name="world_shared_media_error_video_cleartext_blocked">Этот медиапоток использует незашифрованный протокол HTTP и заблокирован политикой безопасности.</string>

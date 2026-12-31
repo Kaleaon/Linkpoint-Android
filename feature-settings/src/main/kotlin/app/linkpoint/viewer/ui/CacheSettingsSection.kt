@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,6 +90,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as SettingsR
 
 private val CACHE_PRESETS_MB = listOf(512, 2048, 10240, 25600, 51200, 102400)
 

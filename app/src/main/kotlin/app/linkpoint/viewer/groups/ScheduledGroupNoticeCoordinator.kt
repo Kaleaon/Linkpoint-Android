@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.groups
 
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -42,6 +40,8 @@ import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Minimal abstraction over an active connected viewer session for scheduled notice dispatch. */
 interface ScheduledNoticeSessionAdapter {

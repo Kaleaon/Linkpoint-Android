@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.data
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
@@ -14,6 +11,9 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.ui.isDesktopFreeformEnvironment
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * `:app`-side implementation of [ViewerDataHostBridge], binding `:viewer-data` callbacks and

@@ -80,6 +80,8 @@
     <string name="notif_channel_event_reminders_desc">Recordatorios programados de teletransporte para próximos eventos de Second Life</string>
     <string name="notif_channel_event_reminders_name">Recordatorios de eventos</string>
     <string name="notif_channel_linden_sales_desc">Ventas, propinas y pagos de L$ entrantes mientras Linkpoint está en segundo plano</string>
+    <string name="notif_channel_scheduled_group_notices_desc">Recordatorios sin conexión de avisos de grupo programados listos para enviar al reconectarse</string>
+    <string name="notif_channel_scheduled_group_notices_name">Avisos de grupo programados</string>
     <string name="notif_channel_vip_friend_im_desc">Mensajes instantáneos directos de amigos VIP destacados. Activa Omitir No molestar en los ajustes del canal de Android para omitir No molestar.</string>
     <string name="notif_channel_vip_friend_im_name">MI de amigos VIP</string>
     <string name="region_debug_console_open_cd">Abrir consola de depuración de región</string>

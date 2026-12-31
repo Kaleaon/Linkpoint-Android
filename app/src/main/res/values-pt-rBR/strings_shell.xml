@@ -173,8 +173,6 @@
     <string name="more_transactions_subtitle">Balanço e histórico de pagamentos de sessão</string>
     <string name="notif_channel_mcp_approvals_desc">Alertas prioritários para aprovar, recusar ou estender solicitações pendentes de ferramentas de agente MCP em segundo plano ou em Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Aprovações de MCP</string>
-    <string name="notif_channel_scheduled_group_notices_desc">Lembretes offline de avisos de grupo agendados prontos para envio após reconectar</string>
-    <string name="notif_channel_scheduled_group_notices_name">Avisos de grupo agendados</string>
     <string name="offline_build_advisory_li_note">Estimativa orientativa — o GetObjectCost do simulador é oficial quando conectado.</string>
     <string name="offline_build_advisory_li_summary">Land Impact est. (orientativo): ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Land Impact est. (orientativo): ~%1$d / %2$d LI</string>

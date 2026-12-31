@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -31,6 +30,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as InventoryR
 
 /** Result of sequentially streaming, inspecting, and encoding a single URI for the bulk queue. */
 internal data class BulkUriIngestionOutcome(

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -56,6 +55,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as SettingsR
 
 /**
  * Behavioral Robolectric Compose tests verifying that High-Contrast mode:

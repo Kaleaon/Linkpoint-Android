@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.graphics.Bitmap
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.GridCacheKey
@@ -61,6 +60,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 interface ViewerHostInventoryAppearanceDomain {
     fun setGesturesEnabled(enabled: Boolean)

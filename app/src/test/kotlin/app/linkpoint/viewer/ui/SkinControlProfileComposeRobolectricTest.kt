@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.settings.R as SettingsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.res.Configuration
 import android.view.View
 import androidx.compose.foundation.layout.Box
@@ -149,6 +147,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Locale
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class SkinControlProfileComposeRobolectricTest {
@@ -2254,6 +2254,11 @@ class SkinControlProfileComposeRobolectricTest {
                 } else {
                     resolved.cardSurface.copy(alpha = 1f)
                 }
+                val backgroundOpaque = if (colorScheme.background.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, colorScheme.background, colorScheme.background.alpha)
+                } else {
+                    colorScheme.background.copy(alpha = 1f)
+                }
                 val surfaceContainerOpaque = if (colorScheme.surfaceContainer.alpha < 1f) {
                     ColorContrast.blend(surfaceOpaque, colorScheme.surfaceContainer, colorScheme.surfaceContainer.alpha)
                 } else {
@@ -2264,11 +2269,18 @@ class SkinControlProfileComposeRobolectricTest {
                 } else {
                     colorScheme.surfaceContainerHigh.copy(alpha = 1f)
                 }
+                val surfaceContainerHighestOpaque = if (colorScheme.surfaceContainerHighest.alpha < 1f) {
+                    ColorContrast.blend(surfaceOpaque, colorScheme.surfaceContainerHighest, colorScheme.surfaceContainerHighest.alpha)
+                } else {
+                    colorScheme.surfaceContainerHighest.copy(alpha = 1f)
+                }
                 val parentEnvelope = listOf(
                     cardSurfaceOpaque,
+                    backgroundOpaque,
                     surfaceOpaque,
                     surfaceContainerOpaque,
                     surfaceContainerHighOpaque,
+                    surfaceContainerHighestOpaque,
                 )
 
                 for (checked in listOf(false, true)) {
@@ -3468,12 +3480,30 @@ class SkinControlProfileComposeRobolectricTest {
         }
 
         val locales = listOf("en", "fr", "es", "ar")
+        val expectedBannerByLocale = mapOf(
+            "en" to "[ LINKPOINT OS // SIGN IN ]",
+            "fr" to "[ LINKPOINT OS // CONNEXION ]",
+            "es" to "[ LINKPOINT OS // ENTRAR ]",
+            "ar" to "[ LINKPOINT OS // تسجيل الدخول ]",
+        )
+        val expectedSpokenByLocale = mapOf(
+            "en" to "LINKPOINT OS — SIGN IN",
+            "fr" to "LINKPOINT OS — CONNEXION",
+            "es" to "LINKPOINT OS — ENTRAR",
+            "ar" to "LINKPOINT OS — تسجيل الدخول",
+        )
         val widths = listOf(320.dp, 220.dp)
         val crtStates = listOf(true, false)
         for (localeTag in locales) {
             val expectedCtx = localizedContextFor(localeTag)
             val isRtl = expectedCtx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
             val expectedTitle = expectedCtx.getString(R.string.shell_login_linkpoint_os_sign_in)
+            assertEquals(
+                "locale=$localeTag expected localized Pip-Boy banner string",
+                expectedBannerByLocale.getValue(localeTag),
+                expectedTitle,
+            )
+            val expectedSpoken = expectedSpokenByLocale.getValue(localeTag)
             for (crtEnabled in crtStates) {
                 val expectedBadge = expectedCtx.getString(
                     if (crtEnabled) SettingsR.string.shell_login_crt_on else SettingsR.string.shell_login_crt_off,
@@ -3503,6 +3533,26 @@ class SkinControlProfileComposeRobolectricTest {
                     val trailingNode = composeRule.onNodeWithText(expectedBadge, useUnmergedTree = true)
                     val _ = leadingNode.assertExists()
                     val _ = trailingNode.assertExists()
+
+                    val spokenDescriptions = leadingNode
+                        .fetchSemanticsNode()
+                        .config
+                        .getOrNull(SemanticsProperties.ContentDescription)
+                        .orEmpty()
+                    assertEquals(
+                        "$ctx leading title must expose clean TalkBack ContentDescription",
+                        listOf(expectedSpoken),
+                        spokenDescriptions,
+                    )
+                    val spokenLabel = spokenDescriptions.single()
+                    assertTrue(
+                        "$ctx spoken TalkBack label '$spokenLabel' must be non-blank, trimmed, and free of [, ], and //",
+                        spokenLabel.isNotBlank() &&
+                            spokenLabel == spokenLabel.trim() &&
+                            '[' !in spokenLabel &&
+                            ']' !in spokenLabel &&
+                            "//" !in spokenLabel,
+                    )
 
                     val leadingResults = mutableListOf<TextLayoutResult>()
                     val _ = leadingNode

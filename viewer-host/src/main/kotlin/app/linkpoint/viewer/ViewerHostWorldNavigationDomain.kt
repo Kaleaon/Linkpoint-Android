@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.os.Build
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.DestinationKind
@@ -40,6 +39,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 interface ViewerHostWorldNavigationDomain {
     val systemSearchIndexingEnabled: MutableStateFlow<Boolean>

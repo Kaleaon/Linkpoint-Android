@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.calendar
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -81,6 +80,7 @@ import org.robolectric.shadows.ShadowNotificationManager
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
 class EventCalendarAndReminderTest {

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
@@ -9,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Behavioral and contract tests for contextual Script Control HUD (`Release Keys` chip and

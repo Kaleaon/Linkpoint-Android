@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui.poser
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -109,6 +107,8 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val DETECTION_ERROR_THROTTLE_MS = 2_000L
 

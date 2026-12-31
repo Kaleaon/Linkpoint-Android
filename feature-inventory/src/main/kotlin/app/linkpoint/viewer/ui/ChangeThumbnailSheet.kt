@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
@@ -106,6 +105,7 @@ import java.nio.ByteBuffer
 import java.util.UUID
 import kotlin.math.min
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Selects the smallest valid [TexturePixelFormat.RGBA8] mip level index in [TextureData.levels]

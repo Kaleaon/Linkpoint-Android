@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.groups
 
-import app.linkpoint.viewer.host.R as ViewerHostR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -67,6 +65,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import java.util.UUID
 import javax.crypto.KeyGenerator
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class ScheduledGroupNoticeCoordinatorRobolectricTest {

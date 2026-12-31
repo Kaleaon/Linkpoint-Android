@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.content.Context
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -14,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 interface CameraXProvider {
     fun hasCamera(cameraSelector: CameraSelector): Boolean

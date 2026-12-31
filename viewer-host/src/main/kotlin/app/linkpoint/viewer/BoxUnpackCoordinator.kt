@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.core.ViewerSession.TaskInventoryTransferFence
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
@@ -32,6 +31,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Progress state for the Inventory boxed-object and in-world Quick Unpacker flows. */
 sealed class UnpackProgressState {
@@ -556,9 +556,7 @@ class BoxUnpackCoordinator(
                 _unpackProgress.value = UnpackProgressState.Error(
                     boxName,
                     UiText.StringResource(
-                        ViewerHostBridge.stringRes(
-                            if (requestedReturn) ViewerHostStringKey.UNPACK_NO_COPYABLE_RETURNED else ViewerHostStringKey.UNPACK_NO_COPYABLE,
-                        ),
+                        if (requestedReturn) ViewerHostR.string.unpack_no_copyable_returned else ViewerHostR.string.unpack_no_copyable,
                         boxName,
                     ),
                 )
@@ -584,9 +582,7 @@ class BoxUnpackCoordinator(
                     UiText.StringResource(ViewerHostR.string.unpack_not_owner, boxName)
                 } else {
                     UiText.StringResource(
-                        ViewerHostBridge.stringRes(
-                            if (requestedReturn) ViewerHostStringKey.UNPACK_NO_COPYABLE_RETURNED else ViewerHostStringKey.UNPACK_NO_COPYABLE,
-                        ),
+                        if (requestedReturn) ViewerHostR.string.unpack_no_copyable_returned else ViewerHostR.string.unpack_no_copyable,
                         boxName,
                     )
                 }

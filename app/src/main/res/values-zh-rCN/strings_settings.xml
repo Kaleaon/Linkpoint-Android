@@ -1126,6 +1126,7 @@
     <string name="settings_music_beat_haptics_intensity_label">节拍触觉强度</string>
     <string name="settings_music_beat_haptics_intensity_summary">调节手机或蓝牙手柄上低音节拍脉冲的强度</string>
     <string name="settings_music_beat_haptics_title">音乐节拍触觉反馈</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">底栏预览</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="other">%1$d 个槽位</item>
     </plurals>
@@ -1145,10 +1146,15 @@
     <string name="settings_nav_layout_reset_action">重置为默认</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_show_cd">显示%1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">底栏与侧边栏</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">仅底栏</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">顶部枢轴栏、底栏与侧边栏</string>
+    <string name="settings_nav_layout_status_dual_bars_only">顶部枢轴栏与底栏</string>
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
     <string name="settings_nav_layout_status_more_hub">更多中心</string>
     <string name="settings_nav_layout_status_pivot_bar">枢轴栏与侧边栏</string>
+    <string name="settings_nav_layout_status_pivot_only">仅枢轴栏</string>
     <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
@@ -1156,10 +1162,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">已保存 · 更多中心</string>
     <string name="settings_nav_layout_status_saved_wide_rail">已保存 · 宽侧边栏</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">顶部枢轴栏与宽侧边栏</string>
+    <string name="settings_nav_layout_status_top_pivot_only">仅顶部枢轴栏</string>
     <string name="settings_nav_layout_status_wide_rail">宽侧边栏</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
     <string name="settings_nav_layout_swap_complete_cd">将%1$s与%2$s互换</string>
     <string name="settings_nav_layout_swap_start_cd">将%1$s与另一个导航项互换</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">顶部枢轴栏预览</string>
     <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
     <string name="settings_notifications_blocked_body">在为 Linkpoint 启用通知之前，无法显示后台私信、世界警报和来电语音通话。</string>
     <string name="settings_notifications_blocked_title">Android 通知已关闭</string>

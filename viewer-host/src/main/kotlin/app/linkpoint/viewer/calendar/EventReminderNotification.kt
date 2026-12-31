@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.calendar
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -28,6 +27,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
 import java.time.ZoneId
 import java.util.Locale
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Outcome of evaluating audio & delivery policy for a firing [ScheduledEventReminder]. */
 enum class EventReminderDeliveryResult {

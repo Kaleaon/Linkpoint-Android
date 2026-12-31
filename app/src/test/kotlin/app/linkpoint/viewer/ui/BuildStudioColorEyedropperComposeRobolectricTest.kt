@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -53,6 +52,7 @@ import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.min
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class BuildStudioColorEyedropperComposeRobolectricTest {

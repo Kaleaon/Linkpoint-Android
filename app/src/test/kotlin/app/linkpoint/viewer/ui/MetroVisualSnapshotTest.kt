@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uistate.R as UiStateR
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -143,6 +141,8 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
 import java.util.UUID
 import android.graphics.Color as AndroidColor
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 object MetroVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "MetroVisualSnapshotTest",

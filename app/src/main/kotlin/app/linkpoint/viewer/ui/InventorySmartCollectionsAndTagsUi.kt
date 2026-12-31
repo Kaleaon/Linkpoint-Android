@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -54,6 +52,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
 internal fun InventoryColorLabel.labelRes(): Int = when (this) {
@@ -128,7 +128,7 @@ internal fun InventorySmartCollectionsStrip(
             } else {
                 null
             }
-            val chipContentColor = colors?.content ?: cs.onSurface
+            val contentColor = colors?.content ?: cs.onSurface
             val chipModifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioCombinedClickable(
@@ -148,7 +148,7 @@ internal fun InventorySmartCollectionsStrip(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = colors?.container ?: cs.surfaceContainerHigh,
-                contentColor = chipContentColor,
+                contentColor = contentColor,
                 borderColor = if (selected) cs.primary else null,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
@@ -188,8 +188,8 @@ internal fun InventorySmartCollectionsStrip(
                             Icon(
                                 imageVector = LinkpointIcons.System.Sliders,
                                 contentDescription = manageLabel,
-                                tint = chipContentColor,
-                                modifier = Modifier.size(16.dp),
+                                tint = contentColor,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }

@@ -1164,6 +1164,7 @@
     <string name="settings_music_beat_haptics_intensity_label">Intensität der Rhythmus-Haptik</string>
     <string name="settings_music_beat_haptics_intensity_summary">Skaliert die Stärke rhythmischer Bassimpulse auf Smartphone oder Bluetooth-Gamepad</string>
     <string name="settings_music_beat_haptics_title">Rhythmus-Haptik für Musik</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Vorschau der unteren Leiste</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d Platz</item>
         <item quantity="other">%1$d Plätze</item>
@@ -1185,10 +1186,15 @@
     <string name="settings_nav_layout_reset_action">Auf Standard zurücksetzen</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_show_cd">%1$s einblenden</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Untere Leiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Nur untere Leiste</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Obere Pivot-, untere &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Obere Pivot- &amp; untere Leiste</string>
     <string name="settings_nav_layout_status_hidden">Ausgeblendet</string>
     <string name="settings_nav_layout_status_more_hub">Mehr-Hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot-Leiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_pivot_only">Nur Pivot-Leiste</string>
     <string name="settings_nav_layout_status_pivot_overflow">Mehr &amp; breite Seitenleiste</string>
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
@@ -1196,10 +1202,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Gespeichert · Mehr-Hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Gespeichert · Breite Seitenleiste</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Obere Pivot- &amp; breite Seitenleiste</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Nur obere Pivot-Leiste</string>
     <string name="settings_nav_layout_status_wide_rail">Breite Seitenleiste</string>
     <string name="settings_nav_layout_swap_cancel_cd">Tausch für %1$s abbrechen</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$s mit %2$s tauschen</string>
     <string name="settings_nav_layout_swap_start_cd">%1$s mit einem anderen Ziel tauschen</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Vorschau der oberen Pivot-Leiste</string>
     <string name="settings_notification_channel_shortcut">Android-Kanaleinstellungen (%1$s)</string>
     <string name="settings_notifications_blocked_body">IMs im Hintergrund, Weltwarnungen und eingehende Sprachanrufe können erst angezeigt werden, wenn Benachrichtigungen für Linkpoint aktiviert sind.</string>
     <string name="settings_notifications_blocked_title">Android-Benachrichtigungen sind deaktiviert</string>

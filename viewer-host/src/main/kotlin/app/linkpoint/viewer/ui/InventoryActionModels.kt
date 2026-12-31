@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.InventoryFolder
@@ -10,6 +9,7 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.data.InventoryItemTagEntry
 import java.util.UUID
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Typed, `@StringRes`-backed reasons why an inventory folder or item cannot be shared. */
 enum class InventoryShareBlockedReason(

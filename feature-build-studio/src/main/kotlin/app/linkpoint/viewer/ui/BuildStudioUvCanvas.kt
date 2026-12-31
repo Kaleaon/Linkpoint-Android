@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Matrix
@@ -87,6 +86,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * TalkBack custom semantics actions and hardware keyboard / D-pad stepping helpers for

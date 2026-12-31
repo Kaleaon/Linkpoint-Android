@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.appfunctions
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.Context
 import app.linkpoint.core.mcp.McpAppFunctionsSchema
 import app.linkpoint.core.mcp.McpAuditDecision
@@ -24,6 +23,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /** Platform-agnostic error categories mapped to `AppFunctionException` error codes on API 36+. */
 enum class AppFunctionErrorKind {

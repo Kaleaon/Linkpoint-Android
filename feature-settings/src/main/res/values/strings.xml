@@ -79,6 +79,8 @@
     <string name="notif_channel_event_reminders_desc">Scheduled teleport reminders for upcoming Second Life events</string>
     <string name="notif_channel_event_reminders_name">Event Reminders</string>
     <string name="notif_channel_linden_sales_desc">Incoming L$ sales, tips, and payouts while Linkpoint is in the background</string>
+    <string name="notif_channel_scheduled_group_notices_desc">Offline reminders for scheduled group notices ready to send after reconnecting</string>
+    <string name="notif_channel_scheduled_group_notices_name">Scheduled Group Notices</string>
     <string name="notif_channel_vip_friend_im_desc">Direct instant messages from starred VIP friends. Enable Override Do Not Disturb in Android channel settings to break through Do Not Disturb.</string>
     <string name="notif_channel_vip_friend_im_name">VIP Friend IMs</string>
     <string name="region_debug_console_open_cd">Open Region Debug Console</string>

@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +24,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -35,11 +35,13 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
@@ -239,6 +241,7 @@ fun BoxScope.FloaterPerimeterResizeLayer(
     val edgeThickness = FLOATER_RESIZE_EDGE_THICKNESS
     val topThickness = FLOATER_RESIZE_TOP_THICKNESS
     val cornerSize = FLOATER_RESIZE_CORNER_SIZE
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     FloaterResizeHandle(
         panelId = panelId,
@@ -470,6 +473,7 @@ fun BoxScope.FloaterPerimeterResizeLayer(
         onTransientRectChange = onTransientRectChange,
         onRectCommit = onRectCommit,
         onClose = onClose,
+        showGripIcon = showPrimaryGripIcon && isRtl,
         modifier = Modifier
             .align(AbsoluteAlignment.BottomLeft)
             .size(cornerSize),
@@ -493,7 +497,7 @@ fun BoxScope.FloaterPerimeterResizeLayer(
         onRectCommit = onRectCommit,
         onClose = onClose,
         onMinimise = onMinimise,
-        showPrimaryGripIcon = showPrimaryGripIcon,
+        showPrimaryGripIcon = showPrimaryGripIcon && !isRtl,
     )
 }
 
@@ -544,7 +548,7 @@ fun BoxScope.FloaterPrimaryResizeHandle(
         modifier = Modifier
             .align(AbsoluteAlignment.BottomRight)
             .size(FLOATER_RESIZE_CORNER_SIZE),
-        showPrimaryGripIcon = showPrimaryGripIcon,
+        showGripIcon = showPrimaryGripIcon,
     )
 }
 
@@ -572,12 +576,13 @@ private fun FloaterResizeHandle(
     onMinimise: () -> Unit = {},
     attachTestTag: Boolean = true,
     pointerInputKeySuffix: String = "body",
-    showPrimaryGripIcon: Boolean = true,
+    showGripIcon: Boolean = false,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val stateTokens = rememberThemedControlStateTokens()
     val interactionSource = remember(panelId, edge, pointerInputKeySuffix) { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -722,17 +727,18 @@ private fun FloaterResizeHandle(
                     Modifier
                 },
             ),
-        contentAlignment = AbsoluteAlignment.BottomRight,
+        contentAlignment = Alignment.BottomEnd,
     ) {
-        if (isPrimaryHandle && showPrimaryGripIcon) {
+        if (showGripIcon) {
             Icon(
                 imageVector = LinkpointIcons.Layout.DragHandle,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .absolutePadding(right = FLOATER_RESIZE_OUTER_OUTSET, bottom = FLOATER_RESIZE_OUTER_OUTSET)
+                    .padding(end = FLOATER_RESIZE_OUTER_OUTSET, bottom = FLOATER_RESIZE_OUTER_OUTSET)
                     .size(12.dp)
-                    .testTag("floater_resize_grip_$panelId"),
+                    .testTag("floater_resize_grip_$panelId")
+                    .graphicsLayer { scaleX = if (isRtl) -1f else 1f },
             )
         }
     }

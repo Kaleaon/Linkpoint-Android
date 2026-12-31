@@ -5,7 +5,7 @@ package app.linkpoint.viewer.world.shared
  * OpenGL ES (`GlesWorldRenderer`) so cross-backend VRAM telemetry, soak tests, and `WorldStats`
  * report identical texture, geometry, and pass-buffer residency totals.
  */
-internal class GpuMemoryBreakdown {
+class GpuMemoryBreakdown {
     var textureBytes: Long = 0L
         private set
     var geometryBytes: Long = 0L
@@ -61,6 +61,7 @@ internal class GpuMemoryBreakdown {
             refractionTargetBytes: Long = 0L,
             sceneDepthTargetBytes: Long = 0L,
             projectorGoboAtlasTargetBytes: Long = 0L,
+            godRaysTargetBytes: Long = 0L,
             pboStagingBytes: Long = 0L,
             arrayGhostOverlayGeometryBytes: Long = 0L,
             debugMarkerGeometryBytes: Long = 0L,
@@ -98,6 +99,7 @@ internal class GpuMemoryBreakdown {
                 refractionTargetBytes.coerceAtLeast(0L) +
                 sceneDepthTargetBytes.coerceAtLeast(0L) +
                 projectorGoboAtlasTargetBytes.coerceAtLeast(0L) +
+                godRaysTargetBytes.coerceAtLeast(0L) +
                 uniformBufferBytes.coerceAtLeast(0L),
         )
     }

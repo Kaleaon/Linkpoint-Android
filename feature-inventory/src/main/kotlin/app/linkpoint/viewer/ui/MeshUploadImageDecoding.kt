@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.inventory.R as InventoryR
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
@@ -11,6 +10,7 @@ import androidx.core.graphics.scale
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kHeader
+import app.linkpoint.feature.inventory.R as InventoryR
 
 private const val IMAGE_PREVIEW_MAX_DIM_PX = 512
 

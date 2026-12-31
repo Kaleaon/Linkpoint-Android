@@ -2,7 +2,6 @@
 
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -33,6 +32,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import java.util.WeakHashMap
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * UI callbacks invoked by [BulkUploadController] during bulk quote and upload execution.

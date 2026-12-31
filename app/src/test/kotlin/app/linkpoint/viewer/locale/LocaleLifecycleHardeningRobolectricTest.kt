@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.locale
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.Manifest
 import android.app.LocaleManager
 import android.app.Notification
@@ -77,6 +75,8 @@ import org.robolectric.util.ReflectionHelpers
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 @RunWith(RobolectricTestRunner::class)
 class LocaleLifecycleHardeningRobolectricTest {

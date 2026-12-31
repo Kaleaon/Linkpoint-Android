@@ -1,0 +1,755 @@
+package app.linkpoint.viewer.ui.qr
+
+import android.nfc.NfcAdapter
+import android.view.Window
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
+import app.linkpoint.viewer.NfcAvailabilityChecker
+import app.linkpoint.viewer.NfcPairingHelper
+import app.linkpoint.viewer.NfcWriteResult
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+/** ISO/IEC 18004 high-contrast QR quiet zone and dark module colors, invariant across Ktheme palettes. */
+private val QrQuietZoneBackground = Color(0xFFFFFFFF) // guardrail-allow-hardcoded-color: ISO/IEC 18004 QR quiet zone requires pure white
+private val QrModuleForeground = Color(0xFF000000) // guardrail-allow-hardcoded-color: ISO/IEC 18004 QR modules require pure black
+
+/** A single monospace key-value row shown in [QrPairingSheet]'s summary card. */
+data class QrSummaryRow(
+    val label: String,
+    val value: String,
+)
+
+/**
+ * Reusable modal bottom sheet for displaying scannable Linkpoint QR codes (SLURLs, LAN Local
+ * Region invites, and MCP client configs).
+ *
+ * Visual design:
+ * - Adapts chrome to Ktheme [MaterialTheme.colorScheme] and [LocalLinkpointLook.current.panelShape].
+ * - Always renders the QR matrix on a pure [Color.White] quiet-zone frame with [Color.Black]
+ *   modules so it remains scannable across all light and dark Ktheme palettes.
+ * - Enables [WindowManager.LayoutParams.FLAG_SECURE] on both the modal sheet window and host
+ *   Activity window whenever [isSensitive] is `true`, and restores the prior window flag on
+ *   dismissal.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QrPairingSheet(
+    title: String,
+    qrPayload: String?,
+    summaryRows: List<QrSummaryRow>,
+    isSensitive: Boolean,
+    copyActionLabel: String,
+    onCopyClick: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    showSecretsToggle: Boolean = false,
+    includeSecretsChecked: Boolean = false,
+    onIncludeSecretsChange: ((Boolean) -> Unit)? = null,
+    onScanQrClick: (() -> Unit)? = null,
+    nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
+    headerContent: (@Composable () -> Unit)? = null,
+    footerNotice: String? = null,
+) {
+    val look = LocalLinkpointLook.current
+    val panelShape = look.panelShape
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var showSecretsWarningDialog by remember { mutableStateOf(false) }
+    var copiedFeedback by remember { mutableStateOf(false) }
+    var waitingForNfcTag by remember { mutableStateOf(false) }
+    var nfcStatusMessage by remember { mutableStateOf<String?>(null) }
+    var nfcStatusIsError by remember { mutableStateOf(false) }
+    val secretsSwitchFocusRequester = remember { FocusRequester() }
+    val warningFocusRequester = remember { FocusRequester() }
+    val nfcAvailable = remember(context, nfcAvailabilityChecker) {
+        nfcAvailabilityChecker.isNfcAvailable(context)
+    }
+
+    DisposableEffect(waitingForNfcTag, qrPayload, context, activity, lifecycleOwner) {
+        val adapter = if (waitingForNfcTag) {
+            runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
+        } else {
+            null
+        }
+        val payloadToWrite = qrPayload
+        if (!waitingForNfcTag || activity == null || adapter == null || payloadToWrite == null) {
+            return@DisposableEffect onDispose {}
+        }
+
+        var readerModeEnabled = false
+
+        fun enableReaderMode() {
+            if (readerModeEnabled) return
+            val enabled = runCatching {
+                adapter.enableReaderMode(
+                    activity,
+                    { tag ->
+                        val result = NfcPairingHelper.writeUriToTag(tag, payloadToWrite)
+                        activity.runOnUiThread {
+                            waitingForNfcTag = false
+                            when (result) {
+                                NfcWriteResult.Success -> {
+                                    nfcStatusIsError = false
+                                    nfcStatusMessage = context.getString(UiComponentsR.string.qr_nfc_write_success)
+                                }
+
+                                NfcWriteResult.InvalidPayload -> {
+                                    nfcStatusIsError = true
+                                    nfcStatusMessage = context.getString(UiComponentsR.string.qr_nfc_error_invalid_payload)
+                                }
+
+                                NfcWriteResult.TagNotWritable -> {
+                                    nfcStatusIsError = true
+                                    nfcStatusMessage = context.getString(UiComponentsR.string.qr_nfc_error_not_writable)
+                                }
+
+                                is NfcWriteResult.TagTooSmall -> {
+                                    nfcStatusIsError = true
+                                    nfcStatusMessage = context.resources.getQuantityString(
+                                        UiComponentsR.plurals.qr_nfc_error_too_small,
+                                        result.requiredBytes,
+                                        result.requiredBytes,
+                                        result.maxBytes,
+                                    )
+                                }
+
+                                is NfcWriteResult.IoError -> {
+                                    nfcStatusIsError = true
+                                    nfcStatusMessage = context.getString(UiComponentsR.string.qr_nfc_error_failed, result.message)
+                                }
+                            }
+                        }
+                    },
+                    NfcPairingHelper.READER_MODE_FLAGS,
+                    null,
+                )
+            }.isSuccess
+            if (enabled) {
+                readerModeEnabled = true
+            }
+        }
+
+        fun disableReaderMode() {
+            if (!readerModeEnabled) return
+            readerModeEnabled = false
+            val _ = runCatching { adapter.disableReaderMode(activity) }
+        }
+
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> enableReaderMode()
+                Lifecycle.Event.ON_PAUSE -> disableReaderMode()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            enableReaderMode()
+        }
+
+        onDispose {
+            lifecycle.removeObserver(observer)
+            disableReaderMode()
+        }
+    }
+
+    LaunchedEffect(showSecretsWarningDialog) {
+        if (showSecretsWarningDialog) {
+            val _ = runCatching { warningFocusRequester.requestFocus() }
+        }
+    }
+
+    val qrMatrix = remember(qrPayload) { qrPayload?.let(QrCodeCodec::encodeQrMatrix) }
+    val qrCd = stringResource(UiComponentsR.string.qr_code_content_description, title)
+
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = title,
+        closeTestTag = "qr_sheet_close_button",
+        closeContentDescription = stringResource(UiComponentsR.string.qr_action_close),
+        scrollableBody = true,
+        modifier = modifier.testTag("qr_pairing_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        SecureWindowEffect(enabled = isSensitive)
+
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            headerContent?.invoke()
+
+            // Centered QR code inside a pure-white quiet-zone frame
+            Box(
+                modifier =
+                Modifier
+                    .clip(LocalLinkpointLook.current.cardShape)
+                    .background(QrQuietZoneBackground)
+                    .padding(LocalLinkpointDensity.current.sectionSpacing)
+                    .testTag("qr_white_quiet_zone"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (qrMatrix != null) {
+                    QrMatrixCanvas(
+                        matrix = qrMatrix,
+                        size = 184.dp,
+                        contentDescriptionText = qrCd,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(UiComponentsR.string.qr_encode_error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = QrModuleForeground,
+                        modifier =
+                        Modifier
+                            .padding(LocalLinkpointDensity.current.sectionSpacing)
+                            .linkpointPoliteStatus()
+                            .testTag("qr_encode_error"),
+                    )
+                }
+            }
+
+            // Screen-capture lock notice when secrets are displayed
+            if (isSensitive) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(UiComponentsR.string.qr_screen_capture_blocked),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = LinkpointIcons.System.Locked,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("qr_secure_notice"),
+                )
+            }
+
+            // Optional default-off secret token toggle (MCP pairing)
+            if (showSecretsToggle && onIncludeSecretsChange != null) {
+                val includeSecretsTitle = stringResource(UiComponentsR.string.qr_mcp_include_secrets_title)
+                Row(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.screenPadding)) {
+                        Text(
+                            text = includeSecretsTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = contentCs.onSurface,
+                        )
+                        Text(
+                            text = stringResource(UiComponentsR.string.qr_mcp_include_secrets_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                        )
+                    }
+                    ThemedSwitch(
+                        checked = includeSecretsChecked,
+                        modifier =
+                        Modifier
+                            .focusRequester(secretsSwitchFocusRequester)
+                            .semantics { contentDescription = includeSecretsTitle }
+                            .testTag("qr_include_secrets_switch"),
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                showSecretsWarningDialog = true
+                            } else {
+                                showSecretsWarningDialog = false
+                                onIncludeSecretsChange(false)
+                            }
+                        },
+                    )
+                }
+
+                if (showSecretsWarningDialog) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
+                        shape = panelShape,
+                        containerColor = contentCs.themedSubtleContainerTint(ContainerTone.ERROR),
+                        border = LocalLinkpointLook.current.borderStroke(color = contentCs.error),
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .focusRequester(warningFocusRequester)
+                            .linkpointFocusable(shape = panelShape)
+                            .linkpointAssertiveAlert()
+                            .testTag("qr_secrets_warning_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Text(
+                                text = stringResource(UiComponentsR.string.qr_mcp_secrets_warning_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = contentCs.onSurface,
+                            )
+                            Text(
+                                text = stringResource(UiComponentsR.string.qr_mcp_secrets_warning_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentCs.onSurfaceVariant,
+                            )
+                            ThemedFlowActionRow(
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            ) {
+                                ThemedButton(
+                                    onClick = {
+                                        showSecretsWarningDialog = false
+                                        val _ = runCatching { secretsSwitchFocusRequester.requestFocus() }
+                                    },
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("qr_secrets_warning_cancel"),
+                                ) {
+                                    Text(stringResource(UiComponentsR.string.shell_login_cancel))
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        showSecretsWarningDialog = false
+                                        onIncludeSecretsChange(true)
+                                        val _ = runCatching { secretsSwitchFocusRequester.requestFocus() }
+                                    },
+                                    modifier =
+                                    Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("qr_secrets_warning_confirm"),
+                                ) {
+                                    Text(stringResource(UiComponentsR.string.qr_mcp_secrets_warning_confirm))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Monospace summary card
+            if (summaryRows.isNotEmpty()) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
+                    shape = panelShape,
+                    containerColor = contentCs.surface,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("qr_summary_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        summaryRows.forEachIndexed { index, row ->
+                            Column(
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .semantics(mergeDescendants = true) {}
+                                    .testTag("qr_summary_row_$index"),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            ) {
+                                Text(
+                                    text = row.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = contentCs.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = row.value,
+                                    style =
+                                    MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                    ),
+                                    color = contentCs.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!footerNotice.isNullOrBlank()) {
+                ThemedInlineStatusBanner(
+                    message = footerNotice,
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = LinkpointIcons.System.Locked,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("qr_footer_notice"),
+                )
+            }
+
+            // Bottom 48dp action buttons
+            AdaptiveActionButtonGroup(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
+                ThemedButton(
+                    onClick = {
+                        onCopyClick()
+                        copiedFeedback = true
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier =
+                    itemModifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .then(if (copiedFeedback) Modifier.linkpointPoliteStatus() else Modifier)
+                        .testTag("qr_sheet_copy_button"),
+                ) {
+                    Text(
+                        text =
+                        if (copiedFeedback) {
+                            stringResource(UiComponentsR.string.qr_copied_notice)
+                        } else {
+                            copyActionLabel
+                        },
+                    )
+                }
+
+                if (onScanQrClick != null) {
+                    ThemedButton(
+                        onClick = {
+                            onDismiss()
+                            onScanQrClick()
+                        },
+                        modifier =
+                        itemModifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("qr_sheet_scan_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.QrScan,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                        Text(stringResource(UiComponentsR.string.qr_action_scan))
+                    }
+                }
+            }
+
+            // Optional NFC tag write controls (shown only when device exposes NfcAdapter)
+            if (nfcAvailable && qrPayload != null) {
+                if (waitingForNfcTag) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
+                        shape = panelShape,
+                        containerColor = contentCs.surfaceContainer,
+                        border = LocalLinkpointLook.current.borderStroke(color = contentCs.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .linkpointPoliteStatus(mergeDescendants = true)
+                            .testTag("qr_nfc_waiting_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.System.Nfc,
+                                    contentDescription = null,
+                                    tint = contentCs.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(UiComponentsR.string.qr_nfc_waiting_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = contentCs.onSurface,
+                                )
+                            }
+                            Text(
+                                text = stringResource(UiComponentsR.string.qr_nfc_waiting_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentCs.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                ThemedButton(
+                                    onClick = { waitingForNfcTag = false },
+                                    variant = ThemedButtonVariant.TEXT,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("qr_nfc_waiting_cancel"),
+                                ) {
+                                    Text(stringResource(UiComponentsR.string.shell_login_cancel))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ThemedButton(
+                        onClick = {
+                            val adapter = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
+                            if (adapter != null && !adapter.isEnabled) {
+                                nfcStatusIsError = true
+                                nfcStatusMessage = context.getString(UiComponentsR.string.qr_nfc_error_disabled)
+                            } else {
+                                nfcStatusIsError = false
+                                nfcStatusMessage = null
+                                waitingForNfcTag = true
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("qr_sheet_write_nfc_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Nfc,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                        Text(stringResource(UiComponentsR.string.qr_action_write_nfc))
+                    }
+                }
+
+                nfcStatusMessage?.let { statusText ->
+                    ThemedInlineStatusBanner(
+                        message = statusText,
+                        tone = if (nfcStatusIsError) {
+                            StatusBadgeTone.ERROR
+                        } else {
+                            StatusBadgeTone.POSITIVE
+                        },
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = if (nfcStatusIsError) {
+                            LiveRegionMode.Assertive
+                        } else {
+                            LiveRegionMode.Polite
+                        },
+                        modifier = Modifier.testTag("qr_nfc_status_banner"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Confirmation dialog shown after scanning a LAN Local Region QR code so the user explicitly
+ * reviews the login URL and 8-digit invite code before pre-filling the custom grid form.
+ */
+@Composable
+fun ScannedLocalRegionConfirmDialog(
+    payload: PairingPayload.LocalRegion,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    ThemedDialog(
+        title = stringResource(UiComponentsR.string.qr_scan_confirm_local_region_title),
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                modifier =
+                Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("qr_local_region_confirm_button"),
+            ) {
+                Text(stringResource(UiComponentsR.string.qr_scan_confirm_apply))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier =
+                Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("qr_local_region_cancel_button"),
+            ) {
+                Text(stringResource(UiComponentsR.string.shell_login_cancel))
+            }
+        },
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Text(
+            text = stringResource(UiComponentsR.string.qr_scan_confirm_local_region_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = contentCs.onSurfaceVariant,
+        )
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
+            shape = look.panelShape,
+            containerColor = contentCs.surface,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                Text(
+                    text = stringResource(UiComponentsR.string.qr_summary_login_url),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentCs.onSurfaceVariant,
+                )
+                Text(
+                    text = payload.loginUrl,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                    color = contentCs.onSurface,
+                )
+                Text(
+                    text = stringResource(UiComponentsR.string.qr_summary_invite_code),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentCs.onSurfaceVariant,
+                )
+                Text(
+                    text = payload.inviteCode,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                    color = contentCs.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QrMatrixCanvas(
+    matrix: QrMatrix,
+    size: Dp,
+    contentDescriptionText: String,
+) {
+    Canvas(
+        modifier =
+        Modifier
+            .size(size)
+            .semantics { contentDescription = contentDescriptionText }
+            .testTag("qr_matrix_canvas"),
+    ) {
+        drawRect(color = QrQuietZoneBackground)
+        val cellW = this.size.width / matrix.size.toFloat()
+        val cellH = this.size.height / matrix.size.toFloat()
+        for (y in 0 until matrix.size) {
+            for (x in 0 until matrix.size) {
+                if (matrix[x, y]) {
+                    drawRect(
+                        color = QrModuleForeground,
+                        topLeft = Offset(x * cellW, y * cellH),
+                        size = Size(cellW + 0.5f, cellH + 0.5f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Sets [WindowManager.LayoutParams.FLAG_SECURE] on both the host Activity window and any enclosing
+ * modal dialog window while [enabled] is `true`, restoring each window's previous `FLAG_SECURE`
+ * bit cleanly on dispose or when [enabled] toggles off.
+ */
+@Composable
+fun SecureWindowEffect(enabled: Boolean) {
+    val view = LocalView.current
+    val activity = LocalActivity.current
+    DisposableEffect(enabled, view, activity) {
+        val windows =
+            buildList<Window> {
+                (view.parent as? DialogWindowProvider)?.window?.let(::add)
+                activity?.window?.let { hostWindow ->
+                    if (none { it === hostWindow }) add(hostWindow)
+                }
+            }
+        val previousStates =
+            windows.map { window ->
+                val hadSecure = (window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+                if (enabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                window to hadSecure
+            }
+        onDispose {
+            if (enabled) {
+                for ((window, hadSecure) in previousStates) {
+                    if (!hadSecure) {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+            }
+        }
+    }
+}

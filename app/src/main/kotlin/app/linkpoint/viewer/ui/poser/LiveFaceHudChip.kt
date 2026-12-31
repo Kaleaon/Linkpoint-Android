@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.poser
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +30,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.world.WorldRenderEngine
 import kotlinx.coroutines.flow.drop
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 /**
  * Resolves a brief localized status notice resource when live camera puppeteering is paused or

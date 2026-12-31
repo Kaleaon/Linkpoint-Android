@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.theme
 
-import app.linkpoint.viewer.theme.R as ViewerThemeR
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
@@ -16,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.linkpoint.viewer.theme.R as ViewerThemeR
 
 class CustomThemeCodecTest {
 

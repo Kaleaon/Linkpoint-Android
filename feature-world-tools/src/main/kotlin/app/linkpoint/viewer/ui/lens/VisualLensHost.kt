@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui.lens
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -61,6 +59,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 fun classifyVisualLensTranslationError(
     rawMessage: String?,

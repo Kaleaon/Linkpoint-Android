@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uistate.R as UiStateR
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -9,6 +8,7 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.uistate.R as UiStateR
 
 /**
  * Canonical 13-destination navigation model aligned with `NAV_ALL` in linkpoint-design.
@@ -284,19 +284,7 @@ val LCARS_DESTINATION_CODES: Map<NavDestination, String> = mapOf(
 fun NavigationLayoutSettings.toProjection(
     compactGroupsSlot: String = "",
 ): NavigationLayoutProjection {
-    val normalized = normalized()
-    val effective = if (normalized.isDefault && compactGroupsSlot.isNotBlank()) {
-        val legacySlot = NavDestination.fromRouteName(compactGroupsSlot)
-            ?.takeIf { it in NavDestination.COMPACT_SWAPPABLE_SLOTS }
-        val legacyKey = legacySlot?.let { NavigationLayoutSettings.normalizeKey(it.name) }
-        if (legacyKey != null) {
-            normalized.swap(legacyKey, NavigationLayoutSettings.KEY_GROUPS)
-        } else {
-            normalized
-        }
-    } else {
-        normalized
-    }
+    val effective = withLegacyCompactGroupsSlot(compactGroupsSlot)
     val visible = enforceRequiredDestinations(
         candidates = effective.visibleDestinationOrder()
             .mapNotNull(NavDestination::fromRouteName)
@@ -405,6 +393,63 @@ fun resolveVisibleNavDestinations(
     RenderedNavChromeMode.PIVOT_ONLY -> navLayout.pivotItems
     RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT -> (navLayout.pivotItems + navLayout.compactItems).distinct()
     RenderedNavChromeMode.DESKTOP_WORKSPACE -> emptyList()
+}
+
+/**
+ * Resolves the active shell home destination from [navLayout] (and an optional [chromeMode]).
+ *
+ * Selects the first visible destination other than [NavDestination.MORE] from the active layout
+ * projection, falling back to [NavDestination.WORLD] when no other primary tab is visible.
+ */
+fun resolveHomeDestination(
+    navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
+    chromeMode: RenderedNavChromeMode? = null,
+): NavDestination {
+    val visible = if (chromeMode != null) {
+        resolveVisibleNavDestinations(
+            navLayout = navLayout,
+            chromeMode = chromeMode,
+        )
+    } else {
+        (navLayout.compactItems + navLayout.wideItems + navLayout.pivotItems).distinct()
+    }
+    return visible.firstOrNull { it != NavDestination.MORE }
+        ?: navLayout.compactItems.firstOrNull { it != NavDestination.MORE }
+        ?: navLayout.wideItems.firstOrNull { it != NavDestination.MORE }
+        ?: navLayout.pivotItems.firstOrNull { it != NavDestination.MORE }
+        ?: NavDestination.WORLD
+}
+
+/**
+ * Resolves the target destination for callbacks that exit the 3D [NavDestination.WORLD] viewport.
+ *
+ * Returns [resolveHomeDestination] when it is not [NavDestination.WORLD]; otherwise returns the
+ * first visible destination other than [NavDestination.WORLD] (falling back to
+ * [NavDestination.MORE]).
+ */
+fun resolveWorldViewportExitDestination(
+    navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
+    chromeMode: RenderedNavChromeMode? = null,
+): NavDestination {
+    val home = resolveHomeDestination(
+        navLayout = navLayout,
+        chromeMode = chromeMode,
+    )
+    if (home != NavDestination.WORLD) {
+        return home
+    }
+    val visible = if (chromeMode != null) {
+        resolveVisibleNavDestinations(
+            navLayout = navLayout,
+            chromeMode = chromeMode,
+        )
+    } else {
+        (navLayout.compactItems + navLayout.wideItems + navLayout.pivotItems).distinct()
+    }
+    val candidates = visible.ifEmpty {
+        (navLayout.compactItems + navLayout.wideItems + navLayout.pivotItems).distinct()
+    }
+    return candidates.firstOrNull { it != NavDestination.WORLD } ?: NavDestination.MORE
 }
 
 private fun enforceRequiredDestinations(

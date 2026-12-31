@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.social.R as SocialR
-import app.linkpoint.feature.worldtools.R as WorldToolsR
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -118,6 +116,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class FrostedHostScopeAndInkContrastTest {
@@ -599,9 +599,10 @@ class FrostedHostScopeAndInkContrastTest {
                                 actualLinkpointOnSurface = LocalLinkpointColorScheme.current.onSurface,
                                 actualLinkpointOnSurfaceVariant = LocalLinkpointColorScheme.current.onSurfaceVariant,
                                 actualLinkpointPrimary = LocalLinkpointColorScheme.current.primary,
+                                containerTint = look.cardSurface,
                                 rawContentColor = look.cardContentColor,
-                                alpha = 0.84f,
-                                refraction = 1.0f,
+                                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                                refraction = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                             )
                             ThemedCard { Text("Login nested card") }
                         }

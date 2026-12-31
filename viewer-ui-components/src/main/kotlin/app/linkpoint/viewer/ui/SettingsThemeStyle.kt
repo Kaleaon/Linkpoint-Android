@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ColorScheme
@@ -34,6 +33,7 @@ import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Logical section roles on [SettingsScreen] so each theme + preset group assigns distinct semantic accents. */
 enum class SettingsSectionRole {

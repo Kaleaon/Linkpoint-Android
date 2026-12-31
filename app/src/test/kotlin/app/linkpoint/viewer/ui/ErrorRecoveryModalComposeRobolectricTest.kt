@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.feature.worldtools.R as WorldToolsR
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
-import app.linkpoint.feature.settings.R as SettingsR
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -27,6 +24,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
+import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.worldtools.R as WorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class ErrorRecoveryModalComposeRobolectricTest {
@@ -185,5 +185,30 @@ class ErrorRecoveryModalComposeRobolectricTest {
         assertTrue("Send label must be non-blank", sendLabel.isNotBlank())
         assertTrue("Sending label must be non-blank", sendingLabel.isNotBlank())
         assertEquals("Could not capture diagnostic bug report.", captureFailed)
+    }
+
+    @Test
+    fun disconnectedSafeHomeButtonNavigatesToProvidedSafeHomeDestination() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        triggerRecoveryError(app, code = "DISCONNECTED_HOME_TEST", category = "network")
+        var fallbackTarget: NavDestination? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                ErrorRecoveryModal(
+                    host = app.host,
+                    onNavigateFallback = { fallbackTarget = it },
+                    safeHomeDestination = NavDestination.FRIENDS,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithText(app.getString(WorldToolsR.string.shell_error_recovery_safe_home))
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(NavDestination.FRIENDS, fallbackTarget)
     }
 }

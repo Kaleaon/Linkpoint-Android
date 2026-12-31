@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.diagnostics
 
-import app.linkpoint.viewer.host.R as ViewerHostR
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
@@ -13,6 +12,7 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter.Companion.findActivity
 import app.linkpoint.viewer.security.SensitiveClipboard
 import kotlinx.coroutines.launch
 import java.io.File
+import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
  * Saves a sanitized Markdown copy of [report] into the device's `Downloads/Linkpoint` folder

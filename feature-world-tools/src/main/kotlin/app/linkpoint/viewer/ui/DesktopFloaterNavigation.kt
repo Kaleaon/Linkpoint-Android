@@ -37,12 +37,10 @@ fun navigateForDesktopFloater(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PLACES")
         }
 
-        "groups" -> {
-            val _ = host.requestAppNavigation(tab = "PEOPLE")
-        }
+        "groups" -> onSelectDestination(NavDestination.GROUPS)
 
         "notices" -> {
-            val _ = host.requestAppNavigation(tab = "PEOPLE")
+            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "NOTICES")
         }
 
         "search" -> {

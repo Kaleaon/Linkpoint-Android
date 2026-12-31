@@ -1202,6 +1202,7 @@
     <string name="settings_music_beat_haptics_intensity_label">Intensidad de háptica de ritmo</string>
     <string name="settings_music_beat_haptics_intensity_summary">Ajusta la fuerza de los pulsos rítmicos de graves en el teléfono o mando Bluetooth</string>
     <string name="settings_music_beat_haptics_title">Háptica reactiva al ritmo musical</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Vista previa de la barra inferior</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d espacio</item>
         <item quantity="many">%1$d espacios</item>
@@ -1225,10 +1226,15 @@
     <string name="settings_nav_layout_reset_action">Restablecer a predeterminado</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferior y riel</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferior</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta y riel</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Pivote superior, barra inferior y riel</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Pivote superior y barra inferior</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
     <string name="settings_nav_layout_status_more_hub">Centro Más</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra de pivote y riel</string>
+    <string name="settings_nav_layout_status_pivot_only">Solo barra de pivote</string>
     <string name="settings_nav_layout_status_pivot_overflow">Más y riel ancho</string>
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
     <string name="settings_nav_layout_status_rail_only">Riel ancho y desbordamiento</string>
@@ -1236,10 +1242,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Guardado · centro Más</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Guardado · riel ancho</string>
     <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Pivote superior y riel ancho</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Solo pivote superior</string>
     <string name="settings_nav_layout_status_wide_rail">Riel ancho</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar intercambio de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Intercambiar %1$s con %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Intercambiar %1$s con otro destino</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Vista previa del pivote superior</string>
     <string name="settings_notification_channel_shortcut">Ajustes del canal de Android (%1$s)</string>
     <string name="settings_notifications_blocked_body">Los MI en segundo plano, las alertas del mundo y las llamadas de voz entrantes no pueden mostrarse hasta que se activen las notificaciones para Linkpoint.</string>
     <string name="settings_notifications_blocked_title">Las notificaciones de Android están desactivadas</string>

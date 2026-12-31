@@ -1202,6 +1202,7 @@
     <string name="settings_music_beat_haptics_intensity_label">Intensidade da háptica de ritmo</string>
     <string name="settings_music_beat_haptics_intensity_summary">Ajusta a força dos pulsos rítmicos de graves no telefone ou controle Bluetooth</string>
     <string name="settings_music_beat_haptics_title">Háptica musical reativa ao ritmo</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Prévia da barra inferior</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d espaço</item>
         <item quantity="many">%1$d espaços</item>
@@ -1225,10 +1226,15 @@
     <string name="settings_nav_layout_reset_action">Restaurar padrão</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferior e trilho</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Somente barra inferior</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta e trilho</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Pivô superior, barra inferior e trilho</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Pivô superior e barra inferior</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
     <string name="settings_nav_layout_status_more_hub">Central Mais</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra de pivô e trilho</string>
+    <string name="settings_nav_layout_status_pivot_only">Somente barra de pivô</string>
     <string name="settings_nav_layout_status_pivot_overflow">Mais e trilho largo</string>
     <string name="settings_nav_layout_status_protected">Obrigatório · sempre acessível</string>
     <string name="settings_nav_layout_status_rail_only">Trilho largo e menu extra</string>
@@ -1236,10 +1242,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Salvo · central Mais</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Salvo · trilho largo</string>
     <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Pivô superior e trilho largo</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Somente pivô superior</string>
     <string name="settings_nav_layout_status_wide_rail">Trilho largo</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar troca de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Trocar %1$s com %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Trocar %1$s com outro destino</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Prévia do pivô superior</string>
     <string name="settings_notification_channel_shortcut">Configurações do canal do Android (%1$s)</string>
     <string name="settings_notifications_blocked_body">MIs em segundo plano, alertas do mundo e chamadas de voz recebidas não podem aparecer até que as notificações estejam ativadas para o Linkpoint.</string>
     <string name="settings_notifications_blocked_title">As notificações do Android estão desativadas</string>
