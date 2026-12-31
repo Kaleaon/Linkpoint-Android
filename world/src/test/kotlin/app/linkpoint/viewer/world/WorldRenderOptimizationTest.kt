@@ -7408,4 +7408,145 @@ class WorldRenderOptimizationTest {
         )
         assertEquals(listOf("entity:13", "entity:11", "entity:10", "skin"), events)
     }
+
+    @Test
+    fun `resolveEffectiveDrawDistanceMeters, resolveEffectiveMaxDrawnObjects, and resolveEffectiveLodFactor enforce CONSTRAINED ceilings without altering STANDARD or HIGH_END`() {
+        val ultra = GraphicsPreset.ULTRA
+        val clubArrivalDrawDistance = 96f
+        val clubArrivalMaxObjects = GraphicsPreset.MID.maxDrawnObjects
+        val clubArrivalLod = GraphicsPreset.MID.lodFactor
+
+        // CONSTRAINED caps ULTRA and CLUB_ARRIVAL inputs to DeviceTierDefaults.CONSTRAINED before governor scaling.
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.drawDistanceMeters,
+            WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                userDrawDistanceMeters = ultra.drawDistanceMeters,
+                drawDistanceScale = 1.0f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.drawDistanceMeters,
+            WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                userDrawDistanceMeters = clubArrivalDrawDistance,
+                drawDistanceScale = 1.0f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+            1e-4f,
+        )
+        // Lower user draw distance below 64m is preserved on CONSTRAINED.
+        assertEquals(
+            48f,
+            WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                userDrawDistanceMeters = 48f,
+                drawDistanceScale = 1.0f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+            1e-4f,
+        )
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.maxDrawnObjects,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+                userMaxDrawnObjects = ultra.maxDrawnObjects,
+                drawnObjectsScale = 1.0f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.maxDrawnObjects,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+                userMaxDrawnObjects = clubArrivalMaxObjects,
+                drawnObjectsScale = 1.0f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        // Governor scaling applies AFTER CONSTRAINED ceiling (350 * 0.6 = 210, not 2500 * 0.6 = 1500).
+        assertEquals(
+            210,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+                userMaxDrawnObjects = ultra.maxDrawnObjects,
+                drawnObjectsScale = 0.6f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        // Lower user max objects below 350 (and above MIN_DRAWN_OBJECTS = 300) is preserved on CONSTRAINED.
+        assertEquals(
+            320,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+                userMaxDrawnObjects = 320,
+                drawnObjectsScale = 1.0f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.lodFactor,
+            WorldRenderOptimization.resolveEffectiveLodFactor(
+                userLodFactor = ultra.lodFactor,
+                lodScaleMultiplier = 1.0f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.lodFactor,
+            WorldRenderOptimization.resolveEffectiveLodFactor(
+                userLodFactor = clubArrivalLod,
+                lodScaleMultiplier = 1.0f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+            1e-4f,
+        )
+        // Governor scaling applies AFTER CONSTRAINED LOD cap and preserves the 0.25f floor.
+        assertEquals(
+            0.375f,
+            WorldRenderOptimization.resolveEffectiveLodFactor(
+                userLodFactor = ultra.lodFactor,
+                lodScaleMultiplier = 0.5f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+            1e-4f,
+        )
+        assertEquals(
+            0.25f,
+            WorldRenderOptimization.resolveEffectiveLodFactor(
+                userLodFactor = ultra.lodFactor,
+                lodScaleMultiplier = 0.2f,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+            1e-4f,
+        )
+
+        // STANDARD and HIGH_END return identical uncapped values.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertEquals(
+                ultra.drawDistanceMeters,
+                WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                    userDrawDistanceMeters = ultra.drawDistanceMeters,
+                    drawDistanceScale = 1.0f,
+                    deviceTier = tier,
+                ),
+                1e-4f,
+            )
+            assertEquals(
+                ultra.maxDrawnObjects,
+                WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+                    userMaxDrawnObjects = ultra.maxDrawnObjects,
+                    drawnObjectsScale = 1.0f,
+                    deviceTier = tier,
+                ),
+            )
+            assertEquals(
+                ultra.lodFactor,
+                WorldRenderOptimization.resolveEffectiveLodFactor(
+                    userLodFactor = ultra.lodFactor,
+                    lodScaleMultiplier = 1.0f,
+                    deviceTier = tier,
+                ),
+                1e-4f,
+            )
+        }
+    }
 }

@@ -53,6 +53,7 @@ class TextureFetcher(
     maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
     tierMaxDimension: Int = MAX_SUPPORTED_DIMENSION,
     internal val localTextureResolver: ((UUID) -> TextureData?)? = null,
+    internal val bakedTextureResolver: ((UUID) -> TextureData?)? = null,
     maxFailureEntries: Int = DEFAULT_MAX_FAILURE_ENTRIES,
     maxRequestedTargets: Int = DEFAULT_MAX_REQUESTED_TARGETS,
     maxLocalPreparedEntries: Int = LocalTextureRegistry.DEFAULT_MAX_ENTRIES,
@@ -604,9 +605,12 @@ class TextureFetcher(
             return peekLocalTexture(id, usage)
         }
         val key = UsageCacheKey(id, usage)
-        val value = fullCache[key]?.completedValueOrNull() ?: return null
-        synchronized(decodedLock) { val _ = fullDecodedLru[key] }
-        return value
+        val value = fullCache[key]?.completedValueOrNull()
+        if (value != null) {
+            synchronized(decodedLock) { val _ = fullDecodedLru[key] }
+            return value
+        }
+        return bakedTextureResolver?.invoke(id)
     }
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
@@ -627,6 +631,9 @@ class TextureFetcher(
         if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) return false
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             return localTextureResolver?.invoke(id) != null
+        }
+        if (bakedTextureResolver?.invoke(id) != null) {
+            return true
         }
         if (usage != null) {
             val key = UsageCacheKey(id, usage)
@@ -1095,6 +1102,7 @@ class TextureFetcher(
             maxDimension: Int = tier.maxDimension,
             maxStagedRawBytes: Long = DEFAULT_MAX_STAGED_RAW_BYTES,
             localTextureResolver: ((UUID) -> TextureData?)? = null,
+            bakedTextureResolver: ((UUID) -> TextureData?)? = null,
         ): TextureFetcher = TextureFetcher(
             http = http,
             scope = scope,
@@ -1115,6 +1123,7 @@ class TextureFetcher(
             maxSourcePixels = tier.maxSourcePixels,
             tierMaxDimension = tier.maxAllowedDimension,
             localTextureResolver = localTextureResolver,
+            bakedTextureResolver = bakedTextureResolver,
             maxLocalPreparedEntries = tier.maxLocalPreparedEntries,
             maxLocalPreparedBytes = tier.maxLocalPreparedBytes,
         )

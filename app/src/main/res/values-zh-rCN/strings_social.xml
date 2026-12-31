@@ -430,6 +430,7 @@
     <string name="radar_filter_lights">光源</string>
     <string name="radar_filter_same_altitude">同高度</string>
     <string name="radar_filter_scripted">含脚本</string>
+    <string name="radar_filters_and_utilities">筛选与工具</string>
     <string name="radar_jellydoll_toggle_enable">果冻人</string>
     <string name="radar_moderation_avatar_header">管理 — 长按</string>
     <string name="radar_moderation_no_land_permission">需要地块或庄园管理权限</string>
@@ -451,6 +452,8 @@
     <string name="radar_object_unnamed">未命名对象</string>
     <string name="radar_objects_empty">没有探测到附近的场景物体 。</string>
     <string name="radar_objects_filtered_empty">没有符合当前搜索或筛选条件的物体。</string>
+    <string name="radar_overflow_object_actions">对象操作</string>
+    <string name="radar_overflow_secondary_actions">次要操作</string>
     <string name="radar_ring_chat_label">聊天 20m</string>
     <string name="radar_ring_shout_label">喊话 100m</string>
     <string name="radar_ring_whisper_label">耳语 10m</string>
@@ -737,6 +740,7 @@
     <string name="social_people_perm_short_edit">编辑</string>
     <string name="social_people_perm_short_map">地图</string>
     <string name="social_people_perm_short_online">在线</string>
+    <string name="social_people_permissions_and_actions">权限与操作</string>
     <string name="social_people_profile">简介</string>
     <string name="social_people_radar_legend_blocked">已封锁</string>
     <string name="social_people_radar_legend_friend">朋友们</string>

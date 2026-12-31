@@ -966,6 +966,45 @@ class FilamentVulkanBackendTest {
         assertFalse(statusVk12.pbrAutoDisabledForVulkan)
         assertTrue(statusVk12.effectivePbrEnabled(userEnabled = true))
         assertFalse(statusVk12.effectivePbrEnabled(userEnabled = false))
+
+        // DeviceTier.CONSTRAINED disables effective PBR regardless of Vulkan version or backend.
+        assertFalse(
+            RenderBackendProbe.resolveEffectivePbrEnabled(
+                userEnabled = true,
+                vulkanCapability = vk12,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.resolveEffectivePbrEnabled(
+                userEnabled = true,
+                vulkanCapability = vk13,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(statusVk12.effectivePbrEnabled(userEnabled = true, deviceTier = DeviceTier.CONSTRAINED))
+        assertFalse(statusVk112StandaloneGles.effectivePbrEnabled(userEnabled = true, deviceTier = DeviceTier.CONSTRAINED))
+
+        // STANDARD and HIGH_END retain identical uncapped PBR behavior.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                RenderBackendProbe.resolveEffectivePbrEnabled(
+                    userEnabled = true,
+                    vulkanCapability = vk12,
+                    deviceTier = tier,
+                ),
+            )
+            assertFalse(
+                RenderBackendProbe.resolveEffectivePbrEnabled(
+                    userEnabled = false,
+                    vulkanCapability = vk12,
+                    deviceTier = tier,
+                ),
+            )
+            assertTrue(statusVk12.effectivePbrEnabled(userEnabled = true, deviceTier = tier))
+            assertTrue(statusVk112StandaloneGles.effectivePbrEnabled(userEnabled = true, deviceTier = tier))
+        }
     }
 
     @Test

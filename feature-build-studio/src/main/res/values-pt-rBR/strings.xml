@@ -23,6 +23,28 @@
     <string name="offline_build_collada_format_single_dae">Arquivo .dae único</string>
     <string name="offline_build_collada_inspecting_faces">Verificando limites de faces dos prims…</string>
     <string name="offline_build_collada_scope_title">Escopo da exportação</string>
+    <string name="offline_build_error_group_deed_unsupported">A atribuição e a transferência para grupo exigem uma conexão ativa com o simulador</string>
+    <string name="offline_build_error_linkset_span_exceeded">Não é possível vincular os prims: a extensão do linkset (%1$s) excede o limite de %2$d m do Second Life.</string>
+    <string name="offline_build_error_linkset_span_non_finite">distância não finita</string>
+    <plurals name="offline_build_error_linkset_too_many_prims">
+        <item quantity="one">Não é possível vincular %1$d prim: linksets do Second Life não podem exceder %2$d prims.</item>
+        <item quantity="many">Não é possível vincular %1$d prims: linksets do Second Life não podem exceder %2$d prims.</item>
+        <item quantity="other">Não é possível vincular %1$d prims: linksets do Second Life não podem exceder %2$d prims.</item>
+    </plurals>
+    <string name="offline_build_error_local_texture_base_material">Texturas de imagem locais não podem ser atribuídas como material base PBR. Use Material em branco ou um UUID de material glTF.</string>
+    <string name="offline_build_error_locked_object">O objeto está bloqueado. Desbloqueie-o na aba Permissões antes de editar.</string>
+    <plurals name="offline_build_error_max_prims_exceeded">
+        <item quantity="one">Duplicar %1$d prim excederia o limite de %2$d prims da cena offline.</item>
+        <item quantity="many">Duplicar %1$d prims excederia o limite de %2$d prims da cena offline.</item>
+        <item quantity="other">Duplicar %1$d prims excederia o limite de %2$d prims da cena offline.</item>
+    </plurals>
+    <plurals name="offline_build_error_notecard_body_too_large">
+        <item quantity="one">O corpo da nota tem %1$d byte, excedendo o limite de %2$d bytes.</item>
+        <item quantity="many">O corpo da nota tem %1$d bytes, excedendo o limite de %2$d bytes.</item>
+        <item quantity="other">O corpo da nota tem %1$d bytes, excedendo o limite de %2$d bytes.</item>
+    </plurals>
+    <string name="offline_build_error_script_execution_unsupported">A execução, reinicialização e recompilação de scripts exigem uma conexão ativa com o simulador</string>
+    <string name="offline_build_error_simulator_only">Requer uma conexão ativa com o simulador</string>
     <string name="offline_build_li_breakdown_hide">Ocultar pesos</string>
     <string name="offline_build_li_breakdown_show">Pesos</string>
     <string name="offline_build_outbox_conflict_overwrite">Sobrescrever remoto</string>

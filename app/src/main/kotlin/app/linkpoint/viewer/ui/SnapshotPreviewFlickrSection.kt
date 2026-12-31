@@ -1041,8 +1041,6 @@ internal fun SnapshotPreviewFlickrSection(
                 text = stringResource(
                     if (posting) R.string.snapshot_preview_flickr_posting else R.string.snapshot_preview_flickr_post_action,
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -38,6 +38,15 @@ interface ViewerSessionInventoryApi {
     val inventoryCrawlProgress: StateFlow<InventoryCrawlProgress>
     val inventory: StateFlow<InventoryState>
 
+    /** Reactive item count inside the resident's `Received Items` system folder (`typeDefault == 50`). */
+    val receivedItemsCount: StateFlow<Int>
+
+    /**
+     * Monotonic revision counter advanced only when a [ViewerSessionSocialApi.knownNames] entry
+     * belonging to a creator UUID referenced by a loaded inventory item changes.
+     */
+    val inventoryCreatorNamesRevision: StateFlow<Long>
+
     /** Reactive Second Life Marketplace Direct Delivery merchant status and listings snapshot. */
     val marketplaceListings: StateFlow<MarketplaceListingsState>
 
