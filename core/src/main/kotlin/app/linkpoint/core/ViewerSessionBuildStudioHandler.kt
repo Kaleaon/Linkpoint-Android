@@ -236,7 +236,7 @@ internal fun ViewerSession.rezPrimImpl(preset: PrimPreset, addFlags: Long): Vec3
             rayEndZ = rezTarget.z,
         ),
     )
-    system("Rezzed ${preset.label}")
+    system(SystemChatReason.RezzedPrimPreset(preset))
     return rezTarget
 }
 
@@ -338,7 +338,7 @@ internal fun ViewerSession.rezPlatformImpl(
         ),
     )
     val widthText = formatPlatformDimension(clampedWidth)
-    system("Rezzed ${widthText}m platform beneath avatar")
+    system(SystemChatReason.RezzedSkyPlatform(widthText))
     return rezTarget
 }
 
@@ -386,7 +386,7 @@ internal fun ViewerSession.rezFoliageImpl(
             state = spec.speciesId,
         ),
     )
-    system("Rezzed ${spec.speciesName}")
+    system(SystemChatReason.RezzedFoliage(spec.speciesName))
     return rezTarget
 }
 
@@ -412,7 +412,7 @@ fun ViewerSession.duplicateObjects(
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(ids)) return false
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     circuit!!.send(Messages.objectDuplicate(agentId, sessionId, ids, offset, dupFlags = dupFlags, groupId = activeGroup))
-    system(if (ids.size == 1) "Duplicated object #${ids.first()}" else "Duplicated ${ids.size} object(s)")
+    system(SystemChatReason.DuplicatedObjects(count = ids.size, singleLocalId = ids.singleOrNull()))
     return true
 }
 
@@ -457,7 +457,7 @@ fun ViewerSession.duplicateObjectsOnRay(
             dupFlags = dupFlags,
         ),
     )
-    system(if (ids.size == 1) "Copied object #${ids.first()} onto surface" else "Copied ${ids.size} object(s) onto surface")
+    system(SystemChatReason.CopiedObjectsOntoSurface(count = ids.size, singleLocalId = ids.singleOrNull()))
     return true
 }
 
@@ -467,7 +467,7 @@ internal fun ViewerSession.linkObjectsImpl(localIds: List<Long>) {
     if (localIds.size < 2) return
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localIds)) return
     circuit!!.send(Messages.objectLink(agentId, sessionId, localIds))
-    system("Linked ${localIds.size} object(s) (root #${localIds.first()})")
+    system(SystemChatReason.LinkedObjects(count = localIds.size, rootLocalId = localIds.first()))
 }
 
 internal fun ViewerSession.delinkObjectsImpl(localIds: List<Long>) {
@@ -475,7 +475,7 @@ internal fun ViewerSession.delinkObjectsImpl(localIds: List<Long>) {
     if (localIds.isEmpty()) return
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localIds)) return
     circuit!!.send(Messages.objectDelink(agentId, sessionId, localIds))
-    system("Delinked ${localIds.size} object(s)")
+    system(SystemChatReason.DelinkedObjects(count = localIds.size))
 }
 
 /** Update a permission field on an in-world object (`ObjectPermissions`, Low 105). */
@@ -665,7 +665,7 @@ internal fun ViewerSession.updateObjectSaleImpl(localId: Long, saleType: Int, sa
             _objectProperties.value = objectPropertiesBacking.toMap()
         }
     }
-    system("Updated object sale info")
+    system(SystemChatReason.UpdatedObjectSaleInfo)
 }
 
 internal fun ViewerSession.updateObjectShapeImpl(localId: Long, params: PrimParams) {

@@ -24,6 +24,7 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -327,7 +328,7 @@ internal fun GroupsDialogsHost(
                         modals.confirmEject = null
                         modals.ejectError = null
                         uiScope.launch {
-                            val ok = runCatching {
+                            val ok = runCatchingCancellable {
                                 host.session.ejectGroupMember(grp.id, member.agentId)
                             }.getOrDefault(false)
                             if (!ok) {

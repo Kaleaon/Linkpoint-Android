@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -85,8 +86,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
@@ -274,6 +277,15 @@ fun ThemedToolPanel(
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = LocalFrostedBackdropHost.current
+    val nestedInFrostedHost = inFrostedHost &&
+        glassEnabled &&
+        resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED
+    val nestedInsetContainerColor = if (nestedInFrostedHost) {
+        resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+    } else {
+        null
+    }
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -322,11 +334,29 @@ fun ThemedToolPanel(
         }
     }
 
+    val rawPanelBorder = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
+        resolveNestedFrostedChromeInsetBorder(
+            look = resolvedLook,
+            colorScheme = cs,
+            isLight = lp.isLight,
+            insetColor = nestedInsetContainerColor,
+        )
+    } else {
+        style.border
+    }
     val effectiveBorder = resolveChromeSurfaceBorder(
         pack = pack,
-        border = style.border,
+        border = rawPanelBorder,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
+    )
+    val effectiveContainerColor = resolveChromeSurfaceContainerColor(
+        pack = pack,
+        fallbackContainerColor = nestedInsetContainerColor ?: resolvedLook.panelSurface,
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
     )
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     // The caller [modifier] must land on the outermost layout node (the
@@ -348,11 +378,7 @@ fun ThemedToolPanel(
             glassEnabled = glassEnabled,
             topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
             frameContainerColor = resolvedLook.panelSurface,
-            frameSurfaceBackground = resolveChromeSurfaceContainerColor(
-                pack = pack,
-                fallbackContainerColor = resolvedLook.panelSurface,
-                glassEnabled = glassEnabled,
-            ),
+            frameSurfaceBackground = effectiveContainerColor,
         )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -701,21 +727,36 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
-        val effectiveContainerColor = resolveChromeSurfaceContainerColor(
+        val elevation = if (nestedInFrostedHost) {
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+        } else {
+            chromeElevationFor(
+                shadowPolicy = style.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                isTransparentSurface = effectiveContainerColor == Color.Transparent,
+                flatOverlayChrome = style.flatOverlayChrome,
+                suppressTonalElevation = style.suppressTonalElevation,
+            )
+        }
+        val decorationKind = resolveChromeSurfaceDecorationKind(
             pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
             glassEnabled = glassEnabled,
             highContrast = resolvedLook.highContrast,
+            inFrostedHost = inFrostedHost,
         )
-        val elevation = chromeElevationFor(
-            shadowPolicy = style.shadowPolicy,
-            elevatedShadow = 8.dp,
-            bevelShadow = 2.dp,
-            isTransparentSurface = effectiveContainerColor == Color.Transparent,
-            flatOverlayChrome = style.flatOverlayChrome,
-            suppressTonalElevation = style.suppressTonalElevation,
-        )
-        val decorationKind = resolveChromeSurfaceDecorationKind(pack, glassEnabled = glassEnabled, highContrast = resolvedLook.highContrast)
+        val effectiveContentColor = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
+            calibrateNestedFrostedForeground(
+                rawForeground = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
+                look = resolvedLook,
+                colorScheme = cs,
+                isLight = lp.isLight,
+                insetColor = nestedInsetContainerColor,
+                minRatio = resolvedLook.textFloor,
+            )
+        } else {
+            style.bodyContentColor.takeIf { it != Color.Unspecified }
+        }
         HingeSafeModalFrame(
             modifier = baseSurfaceModifier,
             paneContentAlignment = Alignment.TopCenter,
@@ -727,7 +768,7 @@ fun ThemedToolPanel(
                 role = ThemedSurfaceRole.PANEL,
                 shape = style.shape,
                 containerColor = effectiveContainerColor,
-                contentColor = style.bodyContentColor.takeIf { it != Color.Unspecified },
+                contentColor = effectiveContentColor,
                 border = effectiveBorder,
                 useDefaultBorder = false,
                 tonalElevation = elevation.tonal,

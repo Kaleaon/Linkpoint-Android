@@ -670,4 +670,44 @@ class OfflineBuildStudioTaskContentsPersistenceTest {
             val _ = reimportDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun customFormatErrorReceivesNotecardSizeAndLockedObjectErrors() {
+        val state = OfflineBuildStudioState()
+        val seenErrors = mutableListOf<OfflineBuildError>()
+        val backend = OfflineSceneBuildBackend(
+            state = state,
+            formatError = { error ->
+                seenErrors += error
+                "custom:${error::class.simpleName}"
+            },
+        )
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+        assertTrue(backend.createTaskNotecard(prim.localId, "Note"))
+        val note = state.taskInventoryFor(prim.localId).single { it.isNotecard }
+
+        val oversized = "a".repeat(NotecardParser.MAX_NOTECARD_BODY_BYTES + 1)
+        var sizeError: String? = null
+        assertFalse(backend.updateTaskNotecardBody(prim.localId, note.itemId, oversized) { sizeError = it })
+        assertEquals("custom:NotecardBodyTooLarge", sizeError)
+        assertEquals(
+            OfflineBuildError.NotecardBodyTooLarge(byteCount = NotecardParser.MAX_NOTECARD_BODY_BYTES + 1),
+            seenErrors.last(),
+        )
+
+        val info = state.inspectInfoFor(prim.localId)!!
+        assertTrue(
+            backend.setObjectPermissionMask(
+                localId = prim.localId,
+                field = ObjectPermissionsLogic.FIELD_OWNER,
+                newMask = info.ownerMask and InventoryPermissions.PERM_MOVE.inv(),
+                previousMask = info.ownerMask,
+            ),
+        )
+        var lockedError: String? = null
+        assertFalse(backend.updateTaskNotecardBody(prim.localId, note.itemId, "ok") { lockedError = it })
+        assertEquals("custom:LockedObject", lockedError)
+        assertEquals(OfflineBuildError.LockedObject, seenErrors.last())
+    }
 }

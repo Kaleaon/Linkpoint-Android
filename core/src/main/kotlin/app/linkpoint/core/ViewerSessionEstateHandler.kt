@@ -6,6 +6,7 @@ import app.linkpoint.core.model.RegionDebugConsoleCapability
 import app.linkpoint.core.model.RegionDebugConsoleError
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.SimWideDeletesFlags
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.model.TelehubState
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Incoming
@@ -31,7 +32,7 @@ internal fun ViewerSession.returnEstateObjectsInternal(
         )
     } else {
         circuit!!.send(Messages.simWideDeletes(agentId, sessionId, targetId, flags))
-        system("Requested sim-wide object return for $targetId")
+        system(SystemChatReason.RequestedSimWideObjectReturn(targetId))
     }
 }
 
@@ -75,7 +76,7 @@ internal suspend fun ViewerSession.updateEstateInfoInternal(
                         loaded = true,
                     )
                 }
-                system("Updated estate settings via EstateChangeInfo capability")
+                system(SystemChatReason.UpdatedEstateSettings)
                 return true
             }
         } catch (e: CancellationException) {

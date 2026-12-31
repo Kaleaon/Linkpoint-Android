@@ -417,11 +417,12 @@ class AnimationPriorityPipelineTest {
             avatarWorldPos = avatarWorldPos,
         )
         // With a ground plane at local Z = -0.6m, resolveGroundedSoleZ raises the whole rig so soles
-        // are near -0.6m. Lift the left knee slightly via blendedPose so L_FOOT starts above the plane,
-        // then verify GROUND_TARGET_VOLUME pulls L_FOOT back down closer to local Z = -0.6m.
+        // are near -0.6m. Lift the left knee slightly via blendedPose (bending the shin back under
+        // the hip so the vertical ground projection stays within true leg reach) so L_FOOT starts
+        // above the plane, then verify GROUND_TARGET_VOLUME pulls L_FOOT back down closer to z=-0.6m.
         val raisedLegRot = mapOf(
-            "mHipLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.6f),
-            "mKneeLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), 0.6f),
+            "mHipLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), -0.35f),
+            "mKneeLeft" to Quat.fromAxisAngle(Vec3(0f, 1f, 0f), 0.7f),
         )
         val raisedWithoutGround = AvatarRig.computePose(
             avatarScaleZ = AvatarRig.REST_HEIGHT,
@@ -429,6 +430,7 @@ class AnimationPriorityPipelineTest {
             blendedPose = BlendedPose(rotations = raisedLegRot),
             collisionPlane = collisionPlane,
             avatarWorldPos = avatarWorldPos,
+            pelvisOffsetZ = -0.08f,
         )
         val raisedWithGround = AvatarRig.computePose(
             avatarScaleZ = AvatarRig.REST_HEIGHT,
@@ -439,6 +441,7 @@ class AnimationPriorityPipelineTest {
             ),
             collisionPlane = collisionPlane,
             avatarWorldPos = avatarWorldPos,
+            pelvisOffsetZ = -0.08f,
         )
         val localGroundZ = -0.6f
         val distBefore = abs(raisedWithoutGround.jointPosition("L_FOOT").z - localGroundZ)
