@@ -10,6 +10,7 @@ import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.NeighborTrimCooldown
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -97,6 +98,7 @@ internal class WorldRendererDiagnosticsDelegate(
             destroyObjectUpdateBlipResources()
             physicsOverlayRenderer.clearGpuResources(engine, scene)
             arrayGhostOverlayRenderer.clearGpuResources(engine, scene)
+            parcelHighlightOverlayRenderer.clearGpuResources(engine, scene)
             renderMetadataOverlayRenderer.clearGpuResources(engine, scene)
             val parcelOverlayActive = isParcelOverlayActive(
                 showPropertyLines = showPropertyLines,
@@ -308,6 +310,13 @@ internal class WorldRendererDiagnosticsDelegate(
             weatherRenderer.updateDeviceTier(nextTier)
             gpuTextures.updateDeviceTier(nextTier)
             val tierResult = framePacing.updateDeviceTier(nextTier)
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = tierResult.workerConcurrencyDirty,
+                maxBackgroundWorkers = tierResult.maxBackgroundWorkers,
+                powerConstrained = tierResult.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+            )
             lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                 previousEffectiveCeiling = previousEffectiveArc,
                 userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
@@ -870,6 +879,7 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             physicsOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+            parcelHighlightOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             cubemapGgxPrefilterPass.collectActiveMaterialInstances(activeNativeObjects, rm)
             materials.reclaimUnusedRetired(activeNativeObjects)
         }

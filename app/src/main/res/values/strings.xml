@@ -1014,6 +1014,10 @@
         <item quantity="other">Snoozed %1$dm</item>
     </plurals>
     <string name="group_mute_status_until_relog">Until relog</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Items in Current Outfit cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_library_item">Library items cannot be attached to group notices. Copy the item to your inventory first.</string>
+    <string name="group_notice_attachment_blocked_link_item">Inventory links cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Move this item out of Trash before attaching it to a group notice.</string>
     <string name="group_notice_attachment_picker_close_cd">Close attachment picker</string>
     <string name="group_notice_attachment_picker_title">Attach Inventory Item</string>
     <string name="group_notice_load_failed">Could not load notice body.</string>
@@ -1144,6 +1148,10 @@
     <string name="group_roles_panel_subtitle">Manage role titles, descriptions, and member abilities</string>
     <string name="group_roles_panel_title">Group Roles</string>
     <string name="group_roles_this_group">this group</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">Attached inventory item is no longer available.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Invalid attachment ID.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Invalid group ID.</string>
+    <string name="group_scheduled_notice_error_send_failed">Could not send group notice.</string>
     <string name="group_search_clear_cd">Clear group search</string>
     <string name="group_search_empty_title">No groups match “%1$s”.</string>
     <string name="group_search_members_generic">Search members…</string>
@@ -2137,6 +2145,11 @@
     <string name="notecard_asset_type_settings">Settings</string>
     <string name="notecard_asset_type_sound">Sound</string>
     <string name="notecard_asset_type_texture">Texture</string>
+    <string name="notecard_attach_blocked_library_item">Library items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_link_item">Inventory links cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_copy">No-copy items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_transfer">No-transfer items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_trash_item">Items in Trash cannot be embedded in notecards.</string>
     <string name="notecard_attach_picker_attach">Attach</string>
     <string name="notecard_attach_picker_back_cd">Up to parent folder</string>
     <string name="notecard_attach_picker_empty">No items in this folder.</string>

@@ -578,7 +578,8 @@ class GridWebViewStorageManager constructor(
     }
 
     /**
-     * Reclaims oldest inactive `grid_*` WebView profiles during low-disk or high-water sweeps.
+     * Reclaims oldest inactive `grid_*` WebView profiles during low-disk or high-water sweeps
+     * until [bytesToFree] is satisfied, skipping profiles that still have live attached WebViews.
      * Runs all [ProfileStore]/[CookieManager]/[WebStorage] calls on the Android main thread and
      * never blocks while holding [lock] or `AssetCacheManager.lock`.
      */
@@ -587,6 +588,7 @@ class GridWebViewStorageManager constructor(
         val beforeSnapshot = storageSnapshot
         val beforeBytes = beforeSnapshot.totalBytes
         var removedCount = 0
+        var estimatedFreed = 0L
         val removedProfiles = mutableListOf<String>()
         val latch = CountDownLatch(1)
         mainThreadExecutor(
@@ -602,12 +604,15 @@ class GridWebViewStorageManager constructor(
                         .filter { it != activeProfile }
                         .sortedWith(compareBy<String>({ timestamps[it] ?: 0L }, { it }))
                     for (victim in candidates) {
+                        if (estimatedFreed >= bytesToFree) break
                         if (snapshotActiveViews(victim).isNotEmpty()) {
-                            // Never delete a profile with an attached WebView; defer deletion instead.
-                            purgeAndDeleteOrDeferProfileOnMainThread(victim)
+                            // Never purge or delete an inactive profile with an attached WebView during routine reclamation.
                             continue
                         }
                         purgeAndDeleteOrDeferProfileOnMainThread(victim)
+                        val gridKey = gridKeyFromProfileName(victim)
+                        val recordedBytes = gridKey?.let { beforeSnapshot.perGridBytes[it] } ?: 0L
+                        estimatedFreed += if (recordedBytes > 0L) recordedBytes else ESTIMATED_BYTES_PER_PROFILE
                         removedProfiles += victim
                         removedCount++
                     }
@@ -627,7 +632,7 @@ class GridWebViewStorageManager constructor(
                 val gridKey = gridKeyFromProfileName(profileName) ?: continue
                 val _ = remainingPerGrid.remove(gridKey)
             }
-            val estimatedReduction = minOf(beforeBytes, removedCount.toLong() * ESTIMATED_BYTES_PER_PROFILE)
+            val estimatedReduction = minOf(beforeBytes, estimatedFreed)
             val updatedTotal = (beforeBytes - estimatedReduction).coerceAtLeast(0L)
             val perGridSum = remainingPerGrid.values.sum()
             val updatedShared = (updatedTotal - perGridSum).coerceAtLeast(0L)
@@ -642,7 +647,7 @@ class GridWebViewStorageManager constructor(
         val reportedFreed = if (measuredFreed > 0L) {
             measuredFreed
         } else {
-            minOf(bytesToFree, removedCount.toLong() * ESTIMATED_BYTES_PER_PROFILE)
+            minOf(bytesToFree, estimatedFreed)
         }
         return PurgeResult(filesRemoved = removedCount, bytesFreed = reportedFreed)
     }

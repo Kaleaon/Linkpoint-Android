@@ -397,7 +397,12 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 )
             ) {
                 if (isJellyDolledAv) {
-                    materialTextureDelegate.destroyAvatarSilhouetteResources(o.localId)
+                    val _ = AvatarSilhouetteLifecycle.onStaticInstancingJellyDollEntry(
+                        hasExistingDrawn = drawn[o.localId] != null,
+                        destroySilhouetteResources = {
+                            materialTextureDelegate.destroyAvatarSilhouetteResources(o.localId)
+                        },
+                    )
                 }
                 visibleStaticCandidateIds += o.localId
                 val cachedPrepared = tryReuseCachedStaticInstanceCandidate(
