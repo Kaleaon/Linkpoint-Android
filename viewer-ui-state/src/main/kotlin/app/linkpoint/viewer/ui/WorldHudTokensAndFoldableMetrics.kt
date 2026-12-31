@@ -82,6 +82,7 @@ enum class DefaultTopEssentialsChip(
     val testTag: String,
     val estimatedLabelWidthDp: Float,
     val tabletOnly: Boolean = false,
+    val hasLeadingIcon: Boolean = true,
 ) {
     SOUND(
         testTag = "world_sound_hud_pill",
@@ -95,21 +96,30 @@ enum class DefaultTopEssentialsChip(
         testTag = "world_tools_menu_chip",
         estimatedLabelWidthDp = 30f,
     ),
+    SLT_CLOCK(
+        testTag = "world_slt_clock_chip",
+        estimatedLabelWidthDp = 56f,
+        tabletOnly = true,
+        hasLeadingIcon = false,
+    ),
     ;
 
     /**
      * Estimates rendered chip width in dp from [ThemedHudChip]'s density-driven horizontal padding,
-     * leading `16dp` icon, icon-to-label gap, and font-scaled label width, preserving the `48dp`
-     * minimum touch-target floor.
+     * optional leading `16dp` icon and icon-to-label gap, and font-scaled label width, preserving
+     * the `48dp` minimum touch-target floor.
      */
     fun estimatedWidthDp(
         densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
         fontScale: Float = 1f,
     ): Float {
         val safeFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(0.5f) ?: 1f
-        val chromeWidth = (densityTokens.hudChipHorizontalPadding.value * 2f) +
-            HUD_CHIP_ICON_SIZE_DP +
-            densityTokens.hudChipIconGap.value
+        val iconChromeWidth = if (hasLeadingIcon) {
+            HUD_CHIP_ICON_SIZE_DP + densityTokens.hudChipIconGap.value
+        } else {
+            0f
+        }
+        val chromeWidth = (densityTokens.hudChipHorizontalPadding.value * 2f) + iconChromeWidth
         val labelWidth = estimatedLabelWidthDp * safeFontScale
         return (chromeWidth + labelWidth).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
     }

@@ -2,9 +2,11 @@ package app.linkpoint.viewer
 
 import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.chatFontSize
 import app.linkpoint.viewer.data.chatTextColors
+import app.linkpoint.viewer.data.clockDisplayMode
 import app.linkpoint.viewer.data.resetChatTextColors
 import app.linkpoint.viewer.data.setChatTextColor
 import app.linkpoint.viewer.data.showChatTimestampSeconds
@@ -31,6 +33,9 @@ class ViewerHostChatDisplayPrefs(
     /** Whether chat timestamps include seconds when timestamps are visible (default off). */
     val showChatTimestampSeconds = MutableStateFlow(prefs.showChatTimestampSeconds)
 
+    /** Active timezone display mode for chat timestamps, inbox rows, and World HUD clock. */
+    val clockDisplayMode = MutableStateFlow(prefs.clockDisplayMode)
+
     /** Whether live 1:1 and conference IMs are mirrored into Local Chat (default off). */
     val showImsInLocalChat = MutableStateFlow(prefs.showImsInLocalChat)
 
@@ -53,6 +58,11 @@ class ViewerHostChatDisplayPrefs(
     fun setShowChatTimestampSeconds(enabled: Boolean) {
         prefs.showChatTimestampSeconds = enabled
         showChatTimestampSeconds.value = enabled
+    }
+
+    fun setClockDisplayMode(mode: ClockDisplayMode) {
+        prefs.clockDisplayMode = mode
+        clockDisplayMode.value = mode
     }
 
     fun setShowImsInLocalChat(enabled: Boolean) {
@@ -92,6 +102,9 @@ val ViewerHost.showChatTimestamps: MutableStateFlow<Boolean>
 val ViewerHost.showChatTimestampSeconds: MutableStateFlow<Boolean>
     get() = chatDisplayPrefs.showChatTimestampSeconds
 
+val ViewerHost.clockDisplayMode: MutableStateFlow<ClockDisplayMode>
+    get() = chatDisplayPrefs.clockDisplayMode
+
 val ViewerHost.showImsInLocalChat: MutableStateFlow<Boolean>
     get() = chatDisplayPrefs.showImsInLocalChat
 
@@ -111,6 +124,10 @@ fun ViewerHost.setShowChatTimestamps(enabled: Boolean) {
 
 fun ViewerHost.setShowChatTimestampSeconds(enabled: Boolean) {
     chatDisplayPrefs.setShowChatTimestampSeconds(enabled)
+}
+
+fun ViewerHost.setClockDisplayMode(mode: ClockDisplayMode) {
+    chatDisplayPrefs.setClockDisplayMode(mode)
 }
 
 fun ViewerHost.setShowImsInLocalChat(enabled: Boolean) {

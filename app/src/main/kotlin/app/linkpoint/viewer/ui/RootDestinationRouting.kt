@@ -69,6 +69,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.media.ParcelVideoPlaybackState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -298,8 +299,9 @@ internal fun shouldShowShellParcelAudioBar(
     audioState: ParcelAudioState,
     voiceState: VoiceSessionState,
     voicePttActive: Boolean,
+    parcelVideoState: ParcelVideoPlaybackState = ParcelVideoPlaybackState(),
 ): Boolean {
-    if (!ParcelAudioBarLogic.shouldShowParcelAudioBar(imeVisible, availableHeightDp, audioState)) {
+    if (!ParcelAudioBarLogic.shouldShowParcelAudioBar(imeVisible, availableHeightDp, audioState, parcelVideoState)) {
         return false
     }
     if (destination == NavDestination.CHAT && shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
@@ -321,6 +323,9 @@ internal fun ShellBodyWithOverlayInsets(
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val voiceState by host.session.voice.state.collectAsStateWithLifecycle()
     val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
+    val parcelVideoState by host.parcelVideo.state.collectAsStateWithLifecycle()
+    val popOutVideoUrl by host.parcelVideo.popOutVideoUrl.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val overlayInsets = LocalShellOverlayInsets.current
     val topLeadingClearance = LocalShellTopLeadingClearance.current
     val layoutDirection = LocalLayoutDirection.current
@@ -332,7 +337,16 @@ internal fun ShellBodyWithOverlayInsets(
         audioState = parcelAudioState,
         voiceState = voiceState,
         voicePttActive = voicePttActive,
+        parcelVideoState = parcelVideoState,
     )
+    popOutVideoUrl?.let { url ->
+        ParcelVideoPlayerDialog(
+            host = host,
+            url = url,
+            volume = audioSettings.effectiveMediaVolume,
+            onDismiss = { host.parcelVideo.dismissPopOut() },
+        )
+    }
     if (isWorld) {
         var parcelAudioOverlayBottomPx by remember { mutableIntStateOf(0) }
         var parcelAudioOverlayWidthPx by remember { mutableIntStateOf(0) }

@@ -234,6 +234,7 @@
     <string name="group_notice_schedule_action">Programar aviso</string>
     <string name="group_notice_schedule_must_be_future">Elige una fecha y hora futuras.</string>
     <string name="group_notice_schedule_offline_hint">Se envía automáticamente si hay conexión; muestra un recordatorio local sin conexión.</string>
+    <string name="group_notice_schedule_zone_local">Local</string>
     <string name="group_notice_template_delete">Eliminar plantilla</string>
     <string name="group_notice_template_saved">Plantilla guardada para este grupo.</string>
     <string name="group_notice_templates_empty">Aún no hay plantillas guardadas.</string>
@@ -356,6 +357,9 @@
     <string name="group_sort_alphabetical">Alfabético</string>
     <string name="group_sort_recent_activity">Actividad reciente</string>
     <string name="group_sort_unread_first">No leídos primero</string>
+    <string name="inline_slt_time_chip_cd">%1$s en tu hora local: %2$s. Toca para exportar al calendario.</string>
+    <string name="inline_slt_time_tomorrow">mañana</string>
+    <string name="inline_slt_time_yesterday">ayer</string>
     <string name="pocket_mode_hold_to_talk">Mantén para hablar</string>
     <string name="pocket_mode_mic_muted">Micrófono silenciado</string>
     <string name="pocket_mode_mute_mic">Silenciar mic.</string>

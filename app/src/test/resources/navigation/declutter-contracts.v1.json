@@ -53,7 +53,7 @@
   "worldHud": {
     "progressiveDisclosureClusters": true,
     "defaultTopEssentialsCompact": ["SOUND", "QUICK_PREFS", "TOOLS_MENU"],
-    "defaultTopEssentialsTablet": ["SOUND", "QUICK_PREFS", "TOOLS_MENU"],
+    "defaultTopEssentialsTablet": ["SOUND", "QUICK_PREFS", "TOOLS_MENU", "SLT_CLOCK"],
     "defaultTransientOverlaysCollapsed": true,
     "transientOverlayDefaults": {
       "activeTool": "NONE",

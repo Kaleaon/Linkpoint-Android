@@ -231,15 +231,13 @@ class WorldHudSlotArchitectureTest {
         assertFalse(crowdedDpad800.actionClusterBounds.overlaps(crowdedChat800))
         assertTrue(crowdedDpad800.movementPadBounds.bottom <= crowdedChat800.top)
 
-        // True tablets (840x1200dp, 1280x800dp) share the unified Sound HUD pill (no separate AudioMuteHudChip), 3-button toolbar, and 680dp chat bar.
+        // True tablets (840x1200dp, 1280x800dp) include the tablet-only SLT clock chip beyond compact phone essentials, 3-button toolbar, and 680dp chat bar.
         for ((w, h) in listOf(840f to 1200f, 1280f to 800f)) {
             val top = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = w, viewportHeightDp = h)
             val phoneTop = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = 844f, viewportHeightDp = 390f)
-            assertEquals(
-                "Tablet ${w.toInt()}x${h.toInt()} top-start essentials width (${top.topStartContentWidthDp}) must match unified Sound pill width (${phoneTop.topStartContentWidthDp})",
-                phoneTop.topStartContentWidthDp,
-                top.topStartContentWidthDp,
-                1e-3f,
+            assertTrue(
+                "Tablet ${w.toInt()}x${h.toInt()} top-start essentials width (${top.topStartContentWidthDp}) must include tablet SLT_CLOCK chip beyond phone (${phoneTop.topStartContentWidthDp})",
+                top.topStartContentWidthDp > phoneTop.topStartContentWidthDp,
             )
             val bottom = WorldHudSlotLayout.solveBottomSlots(viewportWidthDp = w, viewportHeightDp = h)
             val chatBar = requireNotNull(bottom.chatBarBounds)
@@ -878,6 +876,7 @@ class WorldHudSlotArchitectureTest {
                 DefaultTopEssentialsChip.SOUND,
                 DefaultTopEssentialsChip.QUICK_PREFS,
                 DefaultTopEssentialsChip.TOOLS_MENU,
+                DefaultTopEssentialsChip.SLT_CLOCK,
             ),
             tabletChips,
         )

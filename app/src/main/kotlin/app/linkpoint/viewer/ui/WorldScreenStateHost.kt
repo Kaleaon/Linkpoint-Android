@@ -523,6 +523,7 @@ internal class WorldScreenState(
     var contactSheetStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
     var contactSheetMetadata by mutableStateOf(SnapshotMetadata())
     var contactSheetCanDismiss by mutableStateOf(true)
+    var contactSheetTrimPending by mutableStateOf(false)
     var retakingTurnaroundTileIndex by mutableStateOf<Int?>(null)
     internal var turnaroundCaptureJob: Job? = null
 
