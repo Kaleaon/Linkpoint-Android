@@ -4923,6 +4923,32 @@ class DesktopChromeComposeRobolectricTest {
         )
         assertEquals("VOICE_MIXER", host.pendingWorldToolNavigation.value?.second)
 
+        // Non-floaters fallback for "groups" selects NavDestination.GROUPS directly.
+        val selectedDestinations = mutableListOf<NavDestination>()
+        host.pendingTabNavigation.value = null
+        host.pendingMoreNavigation.value = null
+        navigateForDesktopFloater(
+            floaterId = "groups",
+            host = host,
+            onSelectDestination = { selectedDestinations += it },
+        )
+        assertEquals(listOf(NavDestination.GROUPS), selectedDestinations)
+        assertNull(host.pendingTabNavigation.value)
+        assertNull(host.pendingMoreNavigation.value)
+
+        // Non-floaters fallback for "notices" routes to MORE / NOTICES.
+        selectedDestinations.clear()
+        host.pendingTabNavigation.value = null
+        host.pendingMoreNavigation.value = null
+        navigateForDesktopFloater(
+            floaterId = "notices",
+            host = host,
+            onSelectDestination = { selectedDestinations += it },
+        )
+        assertTrue(selectedDestinations.isEmpty())
+        assertEquals("MORE", host.pendingTabNavigation.value?.second)
+        assertEquals("NOTICES", host.pendingMoreNavigation.value?.second)
+
         host.pendingMoreNavigation.value = null
         executeDesktopMenuAction(
             action = DesktopMenuAction.OpenAbout,
