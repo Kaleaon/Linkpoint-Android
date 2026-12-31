@@ -166,6 +166,10 @@ internal fun metroOverflowMenuActions(
             allDestinations = state.navLayout.wideItems,
         )
     }
+    val openMenuMoreBadgeCount = resolveShellDestinationBadgesWithMoreRollup(
+        baseBadges = state.destinationBadges,
+        visibleNavDestinations = pivotItems + secondaryDestinations,
+    )[NavDestination.MORE] ?: 0
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)
     val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)
@@ -173,7 +177,11 @@ internal fun metroOverflowMenuActions(
 
     return buildList {
         for (dest in secondaryDestinations) {
-            val destBadgeCount = state.badgeCount(dest)
+            val destBadgeCount = if (dest == NavDestination.MORE) {
+                openMenuMoreBadgeCount
+            } else {
+                state.badgeCount(dest)
+            }
             add(
                 OverflowMenuAction(
                     label = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),

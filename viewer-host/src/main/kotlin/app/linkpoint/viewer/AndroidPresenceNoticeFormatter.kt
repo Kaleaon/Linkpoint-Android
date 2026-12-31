@@ -1,43 +1,12 @@
 package app.linkpoint.viewer
 
 import android.content.Context
-import androidx.annotation.StringRes
 import app.linkpoint.core.tools.PresenceAutoReplyDecision
-import app.linkpoint.core.tools.PresenceAutoReplyMode
 import app.linkpoint.core.tools.PresenceNoticeFormatter
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.PresenceTransitionReason
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
-
-@StringRes
-fun PresenceStatus.labelRes(): Int = when (this) {
-    PresenceStatus.ONLINE -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_ONLINE)
-    PresenceStatus.AWAY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_AWAY)
-    PresenceStatus.BUSY -> ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_STATUS_BUSY_DND)
-}
-
-@StringRes
-fun PresenceStatus.shortLabelRes(): Int = when (this) {
-    PresenceStatus.ONLINE -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_ONLINE)
-    PresenceStatus.AWAY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_AWAY)
-    PresenceStatus.BUSY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_BUSY)
-}
-
-@StringRes
-fun PresenceAutoReplyMode.labelRes(): Int = when (this) {
-    PresenceAutoReplyMode.MUTED -> ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_MODE_MUTED)
-    PresenceAutoReplyMode.BUSY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_BUSY)
-    PresenceAutoReplyMode.AWAY -> ViewerHostBridge.stringRes(ViewerHostStringKey.PRESENCE_STATUS_AWAY)
-    PresenceAutoReplyMode.AUTO_RESPONSE -> ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_MODE_AUTO_RESPONSE)
-    PresenceAutoReplyMode.NON_FRIEND -> ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_MODE_NON_FRIEND)
-}
-
-fun PresenceStatus.localizedLabel(context: Context): String = context.getString(labelRes())
-
-fun PresenceStatus.localizedShortLabel(context: Context): String = context.getString(shortLabelRes())
-
-fun PresenceAutoReplyMode.localizedLabel(context: Context): String = context.getString(labelRes())
 
 /**
  * Android-backed [PresenceNoticeFormatter] that resolves status transition notices, local
