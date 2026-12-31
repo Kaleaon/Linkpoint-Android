@@ -821,6 +821,8 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
         isSoftwareGlRenderer = softwareRendererCaps.isSoftwareRenderer,
         drainedGpuDurationsNanos = drainedGpuDurationsScratch,
         drainedGpuDurationCount = drainedGpuSampleCount,
+        offscreenDrawCalls = offscreenFrameCounters.drawCalls,
+        offscreenTriangleCount = offscreenFrameCounters.triangleCount,
     )
     applyPostFrameGovernorResult(frameResult)
 

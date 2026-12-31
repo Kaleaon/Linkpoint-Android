@@ -137,9 +137,14 @@ object SceneDiagnosticsFormatter {
                         swapMs = cleanFloat(ft.swapPhaseMs),
                     ),
                     drawLoad = JsonDrawLoad(
-                        drawCalls = ft.drawCalls,
-                        triangleCount = ft.triangleCount,
+                        drawCalls = ft.drawCalls.coerceAtLeast(0),
+                        triangleCount = ft.triangleCount.coerceAtLeast(0),
                         kTris = cleanFloat(ft.kTris),
+                        mainPassDrawCalls = ft.mainPassDrawCalls.coerceAtLeast(0),
+                        mainPassTriangleCount = ft.mainPassTriangleCount.coerceAtLeast(0),
+                        offscreenDrawCalls = ft.offscreenDrawCalls.coerceAtLeast(0),
+                        offscreenTriangleCount = ft.offscreenTriangleCount.coerceAtLeast(0),
+                        scope = cleanNullableStr(ft.drawTelemetryScope),
                     ),
                     memory = JsonMemoryAccounting(
                         textureMb = ft.textureMemoryMb,
@@ -469,7 +474,15 @@ object SceneDiagnosticsFormatter {
                         "- **Phase Splits:** sync=`${f2(ft.syncPhaseMs)} ms`, avatarSkin=`${f2(ft.avatarSkinPhaseMs)} ms`, " +
                             "ui=`${f2(ft.uiPhaseMs)} ms`, swap=`${f2(ft.swapPhaseMs)} ms`",
                     )
-                    appendLine("- **Draw Load:** drawCalls=`${ft.drawCalls}`, triangles=`${ft.triangleCount}` (`${f2(ft.kTris)} KTris`)")
+                    val drawScope = ft.drawTelemetryScope?.takeIf { it.isNotBlank() } ?: "—"
+                    val mainKTris = f2(cleanFloat(ft.mainPassTriangleCount.coerceAtLeast(0) / 1000f))
+                    val offscreenKTris = f2(cleanFloat(ft.offscreenTriangleCount.coerceAtLeast(0) / 1000f))
+                    appendLine(
+                        "- **Draw Load:** drawCalls=`${ft.drawCalls}`, triangles=`${ft.triangleCount}` (`${f2(ft.kTris)} KTris`) · " +
+                            "main=`${ft.mainPassDrawCalls}` calls / `${ft.mainPassTriangleCount}` tris (`$mainKTris KTris`), " +
+                            "offscreen=`${ft.offscreenDrawCalls}` calls / `${ft.offscreenTriangleCount}` tris (`$offscreenKTris KTris`), " +
+                            "scope=`$drawScope`",
+                    )
                     val nativePss = if (ft.nativePssMb >= 0) "${ft.nativePssMb} MB" else "—"
                     val gfxPss = if (ft.graphicsPssMb >= 0) "${ft.graphicsPssMb} MB" else "—"
                     val totalPss = if (ft.totalPssMb >= 0) "${ft.totalPssMb} MB" else "—"

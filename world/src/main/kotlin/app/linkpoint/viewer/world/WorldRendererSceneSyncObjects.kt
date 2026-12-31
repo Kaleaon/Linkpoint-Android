@@ -277,6 +277,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         for (c in candidates) {
             lastVisibleCandidateIds += c.obj.localId
         }
+        hasVisibleCandidateSnapshot = true
         val secondaryBudget = if (retainMouselookSelfForReflections) {
             SharedSceneCuller.DEFAULT_MAX_SECONDARY_REFLECTION_OBJECTS
         } else {

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.opengl.GLES20
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
@@ -47,6 +48,7 @@ import app.linkpoint.viewer.world.gles.allocateShadowDepthTextureWithPrecision
 import app.linkpoint.viewer.world.gles.buildGles1HzWorldStats
 import app.linkpoint.viewer.world.gles.computeGlesEnvironmentGeometryBytes
 import app.linkpoint.viewer.world.gles.computeGlesShadowTargetBytes
+import app.linkpoint.viewer.world.gles.reportGlesFramePacingAndAdpf
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -1545,5 +1547,86 @@ class GlesDiagnosticsTelemetryTest {
         }
         assertEquals(0, offscreenCounters.drawCalls)
         assertEquals(0, offscreenCounters.triangleCount)
+    }
+
+    @Test
+    fun reportGlesFramePacingAndBuild1HzStatsForwardOffscreenCountersAndCulledExactScope() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp, scope)
+            val texFetcher = TextureFetcher(stubHttp, scope, { null })
+            val framePacing = SharedFramePacingCoordinator()
+            val frameTelemetry = FramePacingTelemetry(
+                drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_EXACT,
+            )
+            val adpfController = RenderPerformanceHintController(
+                sdkInt = 35,
+                sessionFactory = { _, _ -> null },
+                tidProvider = { 1234 },
+            )
+            val mainCounters = GlesFrameCounters()
+            val offscreenCounters = GlesFrameCounters()
+
+            // Main pass: 2 draws (24 + 12 = 36 tris)
+            mainCounters.recordIndexedTriangles(72)
+            mainCounters.recordIndexedTriangles(36)
+            // Offscreen pass (shadows + mirror + water reflection): 3 draws (120 + 60 + 18 = 198 tris)
+            offscreenCounters.recordIndexedTriangles(360)
+            offscreenCounters.recordIndexedTriangles(180)
+            offscreenCounters.recordIndexedTriangles(54)
+
+            val _ = reportGlesFramePacingAndAdpf(
+                framePacing = framePacing,
+                frameTelemetry = frameTelemetry,
+                performanceHintController = adpfController,
+                frameTimeNanos = 1_000_000_000L,
+                workStartNanos = 994_000_000L,
+                workNanos = 6_000_000L,
+                swapWaitNanos = 1_000_000L,
+                measuredGpuExecutionNanos = 4_000_000L,
+                batterySaverEnabled = false,
+                telemetry = DisplayPowerTelemetry(),
+                capturingCubemap = false,
+                decision = framePacing.currentVSyncDecision,
+                appliedSwapInterval = 1,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 500_000L,
+                uiNanos = 500_000L,
+                drawCalls = mainCounters.drawCalls,
+                triangleCount = mainCounters.triangleCount,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                offscreenDrawCalls = offscreenCounters.drawCalls,
+                offscreenTriangleCount = offscreenCounters.triangleCount,
+            )
+
+            val stats = buildGles1HzWorldStats(
+                currentStats = WorldStats(),
+                frameCount = 60,
+                avgFrameMs = 16.6f,
+                nowNanos = 1_000_000_000L,
+                engineLabel = "GLES 3.0",
+                effectiveBatterySaver = false,
+                maxRenderScalePercent = 100,
+                vsyncStatus = "Adapt 60Hz",
+                targetFps = 60,
+                frameTelemetry = frameTelemetry,
+                framePacing = framePacing,
+                powerState = DevicePowerState(),
+                session = session,
+                textureFetcher = texFetcher,
+            )
+
+            assertEquals(2, stats.mainPassDrawCalls)
+            assertEquals(36, stats.mainPassTriangleCount)
+            assertEquals(3, stats.offscreenDrawCalls)
+            assertEquals(198, stats.offscreenTriangleCount)
+            assertEquals(5, stats.drawCalls)
+            assertEquals(234, stats.triangleCount)
+            assertEquals(FramePerformanceTelemetry.DRAW_SCOPE_CULLED_EXACT, stats.drawTelemetryScope)
+        } finally {
+            scope.cancel()
+        }
     }
 }

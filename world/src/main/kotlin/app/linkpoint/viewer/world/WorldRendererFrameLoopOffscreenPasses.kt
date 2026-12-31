@@ -458,6 +458,17 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
         plan.shouldExecute(OffscreenPassKind.WATER_PLANAR_REFLECTION)
     val redrawSceneDepth = sceneDepthEligible && plan.shouldExecute(OffscreenPassKind.SCENE_DEPTH)
 
+    lastFrameOffscreenProjectorShadowSlots = if (executeProjectorShadow) {
+        boundProjectors.size.coerceAtMost(ProjectorShadowPass.MAX_ATLAS_SLOTS)
+    } else {
+        0
+    }
+    lastFrameOffscreenLocalProbeSceneRedraw = redrawLocalProbeScene
+    lastFrameOffscreenMirrorRedraw = redrawMirror
+    lastFrameOffscreenWaterReflectionRedraw = redrawWaterPlanarReflection
+    lastFrameOffscreenRefractionPasses = if (redrawMonoRefraction) 1 else 0
+    lastFrameOffscreenSceneDepthRedraw = redrawSceneDepth
+
     PreparedOffscreenFrame(
         powerPolicy = powerPolicy,
         structuralVer = structuralVer,
