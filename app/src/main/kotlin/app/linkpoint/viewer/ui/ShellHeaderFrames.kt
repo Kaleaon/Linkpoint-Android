@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -340,6 +338,8 @@ internal fun ShellHeaderWithBottomRule(
     }
 }
 
+internal const val SHELL_TOP_BAR_FRAME_TEST_TAG: String = "shell_top_bar_frame"
+
 /**
  * Shared top-bar frame that anchors [ErrorRecoveryBanner] inside the `Scaffold` `topBar` slot
  * with top and horizontal safe-area insets (status bar, desktop caption bar, and display cutouts)
@@ -408,6 +408,7 @@ internal fun ShellTopBarFrame(
             Column(
                 modifier = bookClampModifier
                     .then(modifier)
+                    .testTag(SHELL_TOP_BAR_FRAME_TEST_TAG)
                     .fillMaxWidth()
                     .then(statusBarPaddingModifier),
             ) {
@@ -432,6 +433,7 @@ internal fun ShellTopBarFrame(
                 Column(
                     modifier = bookClampModifier
                         .then(modifier)
+                        .testTag(SHELL_TOP_BAR_FRAME_TEST_TAG)
                         .fillMaxWidth()
                         .then(statusBarPaddingModifier),
                     verticalArrangement = if (bannerActive && bannerOutsideSurfaceGap > 0.dp) {
@@ -476,7 +478,8 @@ internal fun ShellTopBarFrame(
                     cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
                     modifier = bookClampModifier
                         .fillMaxWidth()
-                        .then(containerModifier),
+                        .then(containerModifier)
+                        .testTag(SHELL_TOP_BAR_FRAME_TEST_TAG),
                 ) {
                     Column(
                         modifier = modifier

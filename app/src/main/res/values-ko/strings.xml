@@ -303,6 +303,7 @@
     <string name="core_disconnect_simulator_unresponsive">시뮬레이터와의 연결이 끊어졌습니다 (응답 없음)</string>
     <string name="core_error_capability_unavailable">이 기능은 현재 이 지역에서 사용할 수 없습니다.</string>
     <string name="core_error_generic">문제가 발생했습니다. 다시 시도해 주세요.</string>
+    <string name="core_error_insufficient_permissions">액세스가 거부되었습니다(권한 부족).</string>
     <string name="core_error_offline">서버에 연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도해 주세요.</string>
     <string name="core_error_server_request_failed">서버에서 이 요청을 완료하지 못했습니다. 다시 시도해 주세요.</string>
     <string name="core_error_timeout">요청 시간이 초과되었습니다. 다시 시도해 주세요.</string>
@@ -1729,7 +1730,7 @@
         <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 없음).</item>
     </plurals>
     <string name="inventory_redo_target_missing">다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
-    <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
+    <string name="inventory_search_placeholder">모든 인벤토리 검색…</string>
     <string name="inventory_secondary_pane_label">다른 창</string>
     <string name="inventory_section_library">라이브러리</string>
     <string name="inventory_section_marketplace">Marketplace 등록 항목</string>
@@ -1774,7 +1775,7 @@
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
     <string name="inventory_share_friend_status_offline">오프라인</string>
     <string name="inventory_share_friend_status_online">온라인</string>
-    <string name="inventory_share_nocopy_body">\"%1$s\"는 복사가 없습니다. %2$s에 게 서둘러 재고에서 제거 됩니다.</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\" 항목은 복사할 수 없습니다. %2$s에게 전달하면 인벤토리에서 영구적으로 제거됩니다.</string>
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
     <string name="inventory_share_nocopy_title">복사 불가 항목을 전달할까요?</string>
     <string name="inventory_share_picker_close_cd">공유 선택기 닫기</string>
