@@ -61,9 +61,137 @@ internal class TerrainCompositionUploadBuffers {
         return buf
     }
 
+    internal val hasAllocatedBuffers: Boolean
+        get() = buffers != null
+
     fun clear() {
         buffers = null
         nextIndex = 0
+    }
+}
+
+private fun createSolidTerrainLayerArrayTexture(
+    engine: Engine,
+    supportsSrgb8A8: Boolean,
+    r: Int,
+    g: Int,
+    b: Int,
+    a: Int,
+    srgb: Boolean = false,
+): Texture {
+    val format = if (srgb && supportsSrgb8A8) {
+        Texture.InternalFormat.SRGB8_A8
+    } else {
+        Texture.InternalFormat.RGBA8
+    }
+    val tex = Texture.Builder()
+        .width(1)
+        .height(1)
+        .depth(4)
+        .levels(1)
+        .sampler(Texture.Sampler.SAMPLER_2D_ARRAY)
+        .format(format)
+        .build(engine)
+    val buf = ByteBuffer.allocateDirect(4 * 4).order(ByteOrder.nativeOrder())
+    for (layer in 0..3) {
+        buf.put(r.toByte())
+        buf.put(g.toByte())
+        buf.put(b.toByte())
+        buf.put(a.toByte())
+    }
+    buf.flip()
+    tex.uploadImage(engine, 0, 0, 0, 0, 1, 1, 4, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
+    return tex
+}
+
+/**
+ * Shared terrain PBR infrastructure owned by [WorldRenderer] and borrowed by both the root and
+ * neighbor [TerrainRenderer] instances so multi-region rendering does not duplicate format probes,
+ * staging pools, slice caches, or immutable 1x1x4 default array textures.
+ */
+internal class SharedTerrainPbrResources(
+    val formatProfile: TerrainPbrArrayFormatProfile,
+    val stagingPool: NativeBufferPool,
+    val sliceCache: TerrainPbrSliceCache,
+    val defaultDetailArray: Texture,
+    val defaultNormalArray: Texture,
+    val defaultMrArray: Texture,
+    val defaultEmissiveArray: Texture,
+) {
+    internal inline fun destroy(destroyTexture: (Texture) -> Unit) {
+        destroyTexture(defaultDetailArray)
+        destroyTexture(defaultNormalArray)
+        destroyTexture(defaultMrArray)
+        destroyTexture(defaultEmissiveArray)
+        sliceCache.clear()
+        stagingPool.clear()
+    }
+
+    fun destroy(engine: Engine) {
+        destroy { engine.destroyTexture(it) }
+    }
+
+    fun clearCpuOnly() {
+        sliceCache.clear()
+        stagingPool.clear()
+    }
+
+    companion object {
+        fun create(
+            engine: Engine,
+            supportsSrgb8A8: Boolean,
+            deviceTier: DeviceTier,
+            maxTextureDimension: Int,
+        ): SharedTerrainPbrResources {
+            val initialDim = resolveTerrainPbrArrayDimension(deviceTier, maxTextureDimension)
+            val formatProfile = probeTerrainPbrArrayFormatProfile(engine)
+            val stagingPool = createTerrainPbrStagingPool(deviceTier)
+            val sliceCache = TerrainPbrSliceCache(
+                dim = initialDim,
+                maxEntries = resolveTerrainPbrSliceCacheMaxEntries(deviceTier),
+                blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+                stagingPool = stagingPool,
+            )
+            return SharedTerrainPbrResources(
+                formatProfile = formatProfile,
+                stagingPool = stagingPool,
+                sliceCache = sliceCache,
+                defaultDetailArray = createSolidTerrainLayerArrayTexture(
+                    engine = engine,
+                    supportsSrgb8A8 = supportsSrgb8A8,
+                    r = 255,
+                    g = 255,
+                    b = 255,
+                    a = 255,
+                    srgb = true,
+                ),
+                defaultNormalArray = createSolidTerrainLayerArrayTexture(
+                    engine = engine,
+                    supportsSrgb8A8 = supportsSrgb8A8,
+                    r = 128,
+                    g = 128,
+                    b = 255,
+                    a = 255,
+                ),
+                defaultMrArray = createSolidTerrainLayerArrayTexture(
+                    engine = engine,
+                    supportsSrgb8A8 = supportsSrgb8A8,
+                    r = 255,
+                    g = 255,
+                    b = 255,
+                    a = 255,
+                ),
+                defaultEmissiveArray = createSolidTerrainLayerArrayTexture(
+                    engine = engine,
+                    supportsSrgb8A8 = supportsSrgb8A8,
+                    r = 255,
+                    g = 255,
+                    b = 255,
+                    a = 255,
+                    srgb = true,
+                ),
+            )
+        }
     }
 }
 
@@ -300,7 +428,7 @@ internal fun <TEX : Any> replayTerrainLitUniforms(
  * The region's ground: a 256 x 256 height grid partitioned into an 8 x 8 grid of frustum-culled
  * lit chunks sharing one PBR terrain [MaterialInstance].
  */
-class TerrainRenderer(
+class TerrainRenderer internal constructor(
     private val engine: Engine,
     private val scene: Scene,
     private val materials: Materials,
@@ -311,18 +439,46 @@ class TerrainRenderer(
     maxTextureDimension: Int = TERRAIN_PBR_ARRAY_DIMENSION,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
     private val useLitMaterial: Boolean = true,
+    sharedResources: SharedTerrainPbrResources?,
 ) : FilamentTerrainControlTarget {
+    constructor(
+        engine: Engine,
+        scene: Scene,
+        materials: Materials,
+        textures: GpuTextures,
+        materialFetcher: MaterialFetcher? = null,
+        textureFetcher: TextureFetcher? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        maxTextureDimension: Int = TERRAIN_PBR_ARRAY_DIMENSION,
+        textureDestroyer: FilamentTextureDestroyer? = null,
+        useLitMaterial: Boolean = true,
+    ) : this(
+        engine = engine,
+        scene = scene,
+        materials = materials,
+        textures = textures,
+        materialFetcher = materialFetcher,
+        textureFetcher = textureFetcher,
+        deviceTier = deviceTier,
+        maxTextureDimension = maxTextureDimension,
+        textureDestroyer = textureDestroyer,
+        useLitMaterial = useLitMaterial,
+        sharedResources = null,
+    )
+
     private val pbrState = TerrainPbrLayerState()
     private var currentDeviceTier: DeviceTier = deviceTier
     private var pbrArrayDimension: Int = resolveTerrainPbrArrayDimension(deviceTier, maxTextureDimension)
-    private val pbrArrayFormatProfile: TerrainPbrArrayFormatProfile = probeTerrainPbrArrayFormatProfile(engine)
-    private val pbrStagingPool: NativeBufferPool = createTerrainPbrStagingPool(deviceTier)
-    private val sliceCache = TerrainPbrSliceCache(
-        dim = pbrArrayDimension,
-        maxEntries = resolveTerrainPbrSliceCacheMaxEntries(deviceTier),
-        blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
-        stagingPool = pbrStagingPool,
+    private val ownsSharedResources: Boolean = sharedResources == null
+    private val sharedPbrResources: SharedTerrainPbrResources = sharedResources ?: SharedTerrainPbrResources.create(
+        engine = engine,
+        supportsSrgb8A8 = textures.supportsSrgb8A8,
+        deviceTier = deviceTier,
+        maxTextureDimension = maxTextureDimension,
     )
+    private val pbrArrayFormatProfile: TerrainPbrArrayFormatProfile = sharedPbrResources.formatProfile
+    private val pbrStagingPool: NativeBufferPool = sharedPbrResources.stagingPool
+    private val sliceCache: TerrainPbrSliceCache = sharedPbrResources.sliceCache
     private val uploadedSliceIds = HashSet<UUID>(16)
     private val uploadedPreparedKeys = HashSet<PreparedTerrainSliceKey>(16)
     private var lastTextureCapabilityUrl: String? = null
@@ -371,10 +527,10 @@ class TerrainRenderer(
     private var compositionValues: FloatArray? = null
     private var compositionBytes: ByteArray? = null
     private val compositionUploadBuffers = TerrainCompositionUploadBuffers()
-    private val defaultDetailArray: Texture
-    private val defaultNormalArray: Texture
-    private val defaultMrArray: Texture
-    private val defaultEmissiveArray: Texture
+    private val defaultDetailArray: Texture = sharedPbrResources.defaultDetailArray
+    private val defaultNormalArray: Texture = sharedPbrResources.defaultNormalArray
+    private val defaultMrArray: Texture = sharedPbrResources.defaultMrArray
+    private val defaultEmissiveArray: Texture = sharedPbrResources.defaultEmissiveArray
     private val pbrArrayUploader: TerrainPbrArrayUploader<Texture>
     private val materialOwnership = TerrainMaterialOwnership(
         useLitMaterial = useLitMaterial,
@@ -569,10 +725,6 @@ class TerrainRenderer(
     }
 
     init {
-        defaultDetailArray = createSolidLayerArrayTexture(255, 255, 255, 255, srgb = true)
-        defaultNormalArray = createSolidLayerArrayTexture(128, 128, 255, 255)
-        defaultMrArray = createSolidLayerArrayTexture(255, 255, 255, 255)
-        defaultEmissiveArray = createSolidLayerArrayTexture(255, 255, 255, 255, srgb = true)
         pbrArrayUploader = TerrainPbrArrayUploader(
             dim = pbrArrayDimension,
             supportsRgba8Mipmaps = textures.supportsRgba8Mipmaps,
@@ -765,38 +917,6 @@ class TerrainRenderer(
         .usage(Texture.Usage.DEFAULT)
         .build(engine)
 
-    private fun createSolidLayerArrayTexture(
-        r: Int,
-        g: Int,
-        b: Int,
-        a: Int,
-        srgb: Boolean = false,
-    ): Texture {
-        val format = if (srgb && textures.supportsSrgb8A8) {
-            Texture.InternalFormat.SRGB8_A8
-        } else {
-            Texture.InternalFormat.RGBA8
-        }
-        val tex = Texture.Builder()
-            .width(1)
-            .height(1)
-            .depth(4)
-            .levels(1)
-            .sampler(Texture.Sampler.SAMPLER_2D_ARRAY)
-            .format(format)
-            .build(engine)
-        val buf = ByteBuffer.allocateDirect(4 * 4).order(ByteOrder.nativeOrder())
-        for (layer in 0..3) {
-            buf.put(r.toByte())
-            buf.put(g.toByte())
-            buf.put(b.toByte())
-            buf.put(a.toByte())
-        }
-        buf.flip()
-        tex.uploadImage(engine, 0, 0, 0, 0, 1, 1, 4, buf, Texture.Format.RGBA, Texture.Type.UBYTE)
-        return tex
-    }
-
     private fun retireTexture(tex: Texture) {
         if (textureDestroyer != null) {
             textureDestroyer.enqueue(tex)
@@ -926,6 +1046,10 @@ class TerrainRenderer(
         tier: MemoryTrimTier,
         nowNanos: Long,
     ) {
+        compositionValues = null
+        compositionBytes = null
+        val uploadBuffers: TerrainCompositionUploadBuffers? = compositionUploadBuffers
+        uploadBuffers?.clear()
         sliceCache.trim()
         pbrArrayUploader.trimStagingPool()
         pbrArrayUploader.clearCpuSlices()
@@ -979,7 +1103,8 @@ class TerrainRenderer(
         }
         val nextDim = resolveTerrainPbrArrayDimension(tier, maxTextureDimension)
         val nextCacheEntries = resolveTerrainPbrSliceCacheMaxEntries(tier)
-        val dimChanged = sliceCache.updateConfig(nextDim, nextCacheEntries)
+        val dimChanged = nextDim != pbrArrayDimension
+        val _ = sliceCache.updateConfig(nextDim, nextCacheEntries)
         pbrArrayDimension = nextDim
         pbrArrayUploader.updateDimension(nextDim)
         pbrArrayUploader.updateStagingLimits(tier)
@@ -1345,6 +1470,15 @@ class TerrainRenderer(
         tex.uploadImage(engine, 0, buf.duplicate().order(ByteOrder.nativeOrder()), Texture.Format.R, Texture.Type.UBYTE)
     }
 
+    internal fun releaseOwnedPbrResources(destroyTexture: (Texture) -> Unit) {
+        if (!ownsSharedResources) return
+        destroyTexture(defaultDetailArray)
+        destroyTexture(defaultNormalArray)
+        destroyTexture(defaultMrArray)
+        destroyTexture(defaultEmissiveArray)
+        sliceCache.clear()
+    }
+
     override fun destroy() {
         chunkController.reset()
         estimatedGeometryBytes = 0L
@@ -1360,11 +1494,7 @@ class TerrainRenderer(
         composition = null
         secondaryTrimCooldown.clear()
         pbrArrayUploader.destroy()
-        engine.destroyTexture(defaultDetailArray)
-        engine.destroyTexture(defaultNormalArray)
-        engine.destroyTexture(defaultMrArray)
-        engine.destroyTexture(defaultEmissiveArray)
-        sliceCache.clear()
+        releaseOwnedPbrResources { engine.destroyTexture(it) }
         lastTextureCapabilityUrl = null
         pbrState.clearAll { textures.touch(it) }
     }
