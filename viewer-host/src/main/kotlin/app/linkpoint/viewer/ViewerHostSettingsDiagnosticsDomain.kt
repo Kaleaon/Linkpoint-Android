@@ -34,7 +34,6 @@ import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PairingPayload
-import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncController
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
 import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
@@ -60,11 +59,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
@@ -632,6 +629,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     override val softKeyHost = SoftKeyHost(
         isInterceptBlocked = { with(host) { worldInput.captureListener != null } },
         isExternalTextInputFocused = { with(host) { worldInput.textInputFocused } },
+        externalTextInputFocusedFlowProvider = { with(host) { worldInput.textInputFocusedState } },
     )
 
     /** Performance Monitor overlay toggle on WorldScreen. */

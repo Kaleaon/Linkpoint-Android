@@ -3508,16 +3508,32 @@ class LookTokenAndControlContractTest {
                     }
                 }
 
-                // Low-alpha tinted ThemedSurface must not activate shader backdrop or force opaque alpha
+                // Low-alpha tinted ThemedSurface must not activate shader backdrop; Brutalist composites
+                // translucent containers onto opaque surface, while other chrome profiles preserve tint alpha.
                 val tintedColor = scheme.primary.copy(alpha = 0.12f)
-                val (_, tintedPolicy) = resolveThemedSurfacePolicy(
+                val (tintedStyle, tintedPolicy) = resolveThemedSurfacePolicy(
                     look = look,
                     colorScheme = scheme,
                     glassEnabled = true,
                     containerColor = tintedColor,
                 )
                 assertFalse("$tag low-alpha ThemedSurface must not activate shader backdrop", tintedPolicy.useShaderBackdrop)
-                assertEquals("$tag low-alpha ThemedSurface must preserve tint alpha", tintedColor, tintedPolicy.surfaceColor)
+                if (look.chromeProfile == ChromeProfile.BRUTALIST) {
+                    val expectedBackdrop = if (
+                        look.cardSurface != Color.Transparent &&
+                        look.cardSurface != Color.Unspecified &&
+                        look.cardSurface.alpha > 0f
+                    ) {
+                        look.cardSurface.copy(alpha = 1f)
+                    } else {
+                        scheme.surface.copy(alpha = 1f)
+                    }
+                    val expectedBrutalist = ColorContrast.compositeOver(tintedColor, expectedBackdrop).copy(alpha = 1f)
+                    assertEquals("$tag brutalist low-alpha ThemedSurface must composite onto opaque surface", expectedBrutalist, tintedStyle.containerColor)
+                    assertEquals("$tag brutalist low-alpha ThemedSurface backdrop must match opaque container", expectedBrutalist, tintedPolicy.surfaceColor)
+                } else {
+                    assertEquals("$tag low-alpha ThemedSurface must preserve tint alpha", tintedColor, tintedPolicy.surfaceColor)
+                }
 
                 // 2. ThemedDropdownMenu & ThemedExposedDropdownMenu
                 val (dropdownStyle, dropdownPolicy) = resolveThemedDropdownSurfacePolicy(

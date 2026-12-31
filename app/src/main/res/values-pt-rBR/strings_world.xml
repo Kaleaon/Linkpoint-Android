@@ -80,6 +80,36 @@
     <string name="automation_add_step_button">Adicionar etapa à rotina</string>
     <string name="automation_add_step_section_title">Adicionar etapa</string>
     <string name="automation_back_cd">Voltar</string>
+    <string name="automation_banner_fallback_parcel">parcela</string>
+    <string name="automation_banner_fallback_region">região</string>
+    <string name="automation_banner_trigger_app_background">%1$s foi executado quando o app foi para segundo plano</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s foi executado quando a economia de bateria foi ativada</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s foi executado quando o áudio Bluetooth conectou</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s foi executado quando o áudio Bluetooth conectou (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s foi executado quando o áudio Bluetooth desconectou</string>
+    <string name="automation_banner_trigger_car_connected">%1$s foi executado quando o Android Auto conectou</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s foi executado quando o Android Auto desconectou</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s foi executado quando a multidão próxima atingiu %2$d avatar</item>
+        <item quantity="many">%1$s foi executado quando a multidão próxima atingiu %2$d avatares</item>
+        <item quantity="other">%1$s foi executado quando a multidão próxima atingiu %2$d avatares</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s foi executado quando a multidão próxima caiu para %2$d avatar</item>
+        <item quantity="many">%1$s foi executado quando a multidão próxima caiu para %2$d avatares</item>
+        <item quantity="other">%1$s foi executado quando a multidão próxima caiu para %2$d avatares</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s foi executado quando um amigo correspondente chegou por perto</string>
+    <string name="automation_banner_trigger_friend_online">%1$s foi executado quando um amigo correspondente ficou online</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s foi executado ao mudar para dados móveis</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s foi executado ao conectar ao Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s foi executado ao entrar em %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s foi executado por economia de bateria</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s foi executado por limitação térmica</string>
+    <string name="automation_banner_trigger_region_enter">%1$s foi executado ao chegar em %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s foi executado ao entrar em uma região %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s foi executado na janela agendada %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s foi executado por limitação térmica</string>
     <string name="automation_builder_edit_title">Editar rotina</string>
     <string name="automation_builder_new_title">Nova rotina</string>
     <string name="automation_builtin_routines_heading">Rotinas integradas</string>
@@ -169,7 +199,10 @@
     <string name="automation_maturity_any">Qualquer classificação</string>
     <string name="automation_maturity_general">Geral</string>
     <string name="automation_maturity_moderate">Moderado</string>
+    <string name="automation_maturity_offline">Desconectado</string>
     <string name="automation_maturity_tiers_label">Níveis de classificação</string>
+    <string name="automation_maturity_unknown">Desconhecida</string>
+    <string name="automation_maturity_water">Água</string>
     <string name="automation_move_down_cd">Mover para baixo</string>
     <string name="automation_move_up_cd">Mover para cima</string>
     <string name="automation_new_button">Novo</string>
@@ -399,6 +432,7 @@
     <string name="enum_build_studio_tab_permissions">Permissões</string>
     <string name="enum_build_studio_tab_shape">Forma</string>
     <string name="enum_build_studio_tab_texture">Textura</string>
+    <string name="enum_camera_mode_flycam">Câmera livre</string>
     <string name="enum_camera_mode_focus">Órbita Livre</string>
     <string name="enum_camera_mode_free_pan">Mover câmera</string>
     <string name="enum_camera_mode_mouselook">Visão em 1ª pessoa</string>
@@ -1257,7 +1291,9 @@
     <string name="unpack_verifying_progress">Verificando itens copiados (%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">Restaura suas configurações anteriores ao sair</string>
     <string name="venue_profile_auto_revert_title">Reverter automaticamente ao sair da parcela</string>
+    <string name="venue_profile_banner_applied">Perfil do local aplicado para %1$s</string>
     <string name="venue_profile_banner_keep">Manter</string>
+    <string name="venue_profile_banner_reverted">Configurações restauradas após sair de %1$s</string>
     <string name="venue_profile_close_cd">Fechar perfil do local</string>
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
@@ -2642,6 +2678,10 @@
     <string name="world_build_studio_flag_physical">Físico</string>
     <string name="world_build_studio_flag_shadows">Sombras</string>
     <string name="world_build_studio_flag_temporary">Temporário</string>
+    <string name="world_build_studio_flip_h">Inverter H</string>
+    <string name="world_build_studio_flip_h_cd">Inverter textura horizontalmente</string>
+    <string name="world_build_studio_flip_v">Inverter V</string>
+    <string name="world_build_studio_flip_v_cd">Inverter textura verticalmente</string>
     <string name="world_build_studio_fullbright">Brilho total</string>
     <string name="world_build_studio_glossiness">Brilho especular</string>
     <string name="world_build_studio_glow">Brilho</string>
@@ -3285,6 +3325,7 @@
     <string name="world_cam_pitch_down_cd">Atire a câmera para baixo</string>
     <string name="world_cam_pitch_up_cd">Coloque a câmera para cima.</string>
     <string name="world_cam_reset_pill_cd">%1$s, retornar câmera para trás do avatar</string>
+    <string name="world_cam_reset_pill_flycam">Câmera livre · Redefinir</string>
     <string name="world_cam_reset_pill_following">Seguindo %1$s · Redefinir</string>
     <string name="world_cam_reset_pill_orbit">Órbita livre · Redefinir</string>
     <string name="world_cam_reset_pill_pan">Panorâmica · Redefinir</string>
@@ -3294,6 +3335,7 @@
     <string name="world_cam_section_presets">Ângulo predefinido</string>
     <string name="world_cam_sheet_close_cd">Feche os controles da câmera.</string>
     <string name="world_cam_sheet_title">Câmera e Hover</string>
+    <string name="world_cam_state_flycam">Câmera livre ativa</string>
     <string name="world_cam_state_following">Seguindo %1$s</string>
     <string name="world_cam_state_orbit">Órbita livre ativa</string>
     <string name="world_cam_state_pan">Panorâmica ativa</string>
@@ -5059,6 +5101,10 @@
     <string name="world_phototools_dof_track_subject_cd">Rastrear alvo do foco</string>
     <string name="world_phototools_dof_unlock_focus">Destravar</string>
     <string name="world_phototools_exposure_label">Exposição</string>
+    <string name="world_phototools_flycam_auto_level_summary">Nivela suavemente a inclinação da câmera ao voar</string>
+    <string name="world_phototools_flycam_auto_level_title">Autonivelar horizonte</string>
+    <string name="world_phototools_flycam_feathering">Suavização da câmera livre</string>
+    <string name="world_phototools_flycam_speed">Velocidade da câmera livre</string>
     <string name="world_phototools_focus_distance_label">Distância de foco</string>
     <string name="world_phototools_fog_density">Densidade de nevoeiro</string>
     <string name="world_phototools_force_sky_aurora_preview">Forçar o céu Aurora Preview</string>
@@ -5488,6 +5534,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Desativar restrições de câmera</string>
     <string name="world_quick_prefs_double_tap_land_section">Toque duplo no terreno</string>
     <string name="world_quick_prefs_double_tap_land_summary">Toque duas vezes em terreno aberto ou superfícies na tela 3D para caminhar ou teletransportar localmente</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Modo câmera livre</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Suavização da câmera livre</string>
+    <string name="world_quick_prefs_flycam_speed_title">Velocidade da câmera livre</string>
     <string name="world_quick_prefs_graphics_advanced_section">Qualidade, complexidade e energia</string>
     <string name="world_quick_prefs_graphics_perf">Gráficos e desempenho</string>
     <string name="world_quick_prefs_gyro_look_summary">Incline o telefone para olhar ao redor no modo portátil</string>
