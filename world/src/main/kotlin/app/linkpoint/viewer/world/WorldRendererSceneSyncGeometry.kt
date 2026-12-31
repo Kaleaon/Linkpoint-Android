@@ -98,6 +98,7 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
     attachmentPoint: Int = 0,
     animeshRootLocalId: Long = if (o.isAnimesh) o.localId else 0L,
     isJellyDolled: Boolean = false,
+    sceneStore: SceneStore = host.session.scene,
 ): Int = with(host) {
     computeWorldObjectSignature(
         o = o,
@@ -105,8 +106,8 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
         ownerKey = ownerKey,
         attachmentPoint = attachmentPoint,
         gpuSkinningEnabled = effectiveGpuSkinningEnabled,
-        cpuSkinRequired = o.localId in cpuSkinRequiredIds,
-        pbrOverridesHash = session.scene.overridesFor(o.localId)?.hashCode() ?: 0,
+        cpuSkinRequired = sceneStore === session.scene && o.localId in cpuSkinRequiredIds,
+        pbrOverridesHash = sceneStore.overridesFor(o.localId)?.hashCode() ?: 0,
         animeshRootLocalId = animeshRootLocalId,
         foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
         isJellyDolled = isJellyDolled,

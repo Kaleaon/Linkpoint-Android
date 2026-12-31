@@ -628,4 +628,71 @@ class BuildStudioRlvaEditGateTest {
             }
         }
     }
+
+    @Test
+    fun `editworld and editworld_sec honor cross-scope edit exceptions with per-object ownership and editobj precedence`() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-editworld-sec-test"),
+                )
+                session.connect(login)
+                val pillar = session.scene.awaitObject(2L)
+                val pillarId = pillar.fullId!!
+                val controllerA = UUID(0xBBBB_00A1L, 1L)
+                val controllerB = UUID(0xBBBB_00A2L, 1L)
+
+                session.setRlvaEnabled(true)
+
+                // 1. @editworld=n allows a whitelisted prop exempted via cross-scope @edit:<uuid>=add.
+                val _ = session.rlva.processCommand(controllerA, "CollarA", "@editworld=n")
+                val _ = session.rlva.processCommand(controllerB, "RelayB", "@edit:$pillarId=add")
+                val packetsBeforeWorldExempt = grid.packetsReceived.size
+                session.renameObject(pillar.localId, "World Exempt", "Allowed under @editworld=n")
+                val worldExemptPackets = grid.awaitState(what = "ObjectName after @editworld=n + @edit:<uuid>=add") {
+                    grid.packetsReceived.drop(packetsBeforeWorldExempt)
+                        .filter { it == Msg.ObjectName || it == Msg.ObjectDescription }
+                        .takeIf { it.isNotEmpty() }
+                }
+                assertTrue(worldExemptPackets.isNotEmpty())
+
+                // 2. @editworld_sec=n rejects Controller B's @edit:<uuid>=add until Controller A grants it.
+                val _ = session.rlva.processCommand(controllerA, "CollarA", "@clear,editworld_sec=n")
+                val packetsBeforeSecBlock = grid.packetsReceived.size
+                session.updateObjectClickAction(pillar.localId, 1)
+                yield()
+                assertTrue(
+                    "@editworld_sec=n must reject cross-controller @edit:<uuid>=add",
+                    grid.packetsReceived.drop(packetsBeforeSecBlock).none { it == Msg.ObjectClickAction },
+                )
+
+                val _ = session.rlva.processCommand(controllerA, "CollarA", "@edit:$pillarId=add")
+                val packetsBeforeSecAllow = grid.packetsReceived.size
+                session.updateObjectClickAction(pillar.localId, 2)
+                val secAllowPackets = grid.awaitState(what = "ObjectClickAction after same-controller @edit:<uuid>=add") {
+                    grid.packetsReceived.drop(packetsBeforeSecAllow)
+                        .filter { it == Msg.ObjectClickAction }
+                        .takeIf { it.isNotEmpty() }
+                }
+                assertTrue(secAllowPackets.isNotEmpty())
+
+                // 3. @editobj:<uuid>=n overrides even same-controller exceptions.
+                val _ = session.rlva.processCommand(controllerB, "DenierB", "@editobj:$pillarId=n")
+                val packetsBeforeEditObj = grid.packetsReceived.size
+                session.updateObjectClickAction(pillar.localId, 3)
+                yield()
+                assertTrue(
+                    "@editobj:<uuid>=n must override @editworld_sec exceptions",
+                    grid.packetsReceived.drop(packetsBeforeEditObj).none { it == Msg.ObjectClickAction },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

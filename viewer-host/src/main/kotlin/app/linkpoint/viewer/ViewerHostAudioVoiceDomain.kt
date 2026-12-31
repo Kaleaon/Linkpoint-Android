@@ -426,6 +426,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
         mediaDomainFilter = mediaDomainFilterStore,
         castCoordinator = castCoordinator,
         sleepTimerVolumeMultiplier = sleepTimer.volumeMultiplier,
+        sleepTimerActive = sleepTimer.isActive,
         onManualPlaybackStopped = sleepTimer::onPlaybackManuallyStopped,
         appInForeground = appInForeground,
     ).also { parcelAudioRef = it }
