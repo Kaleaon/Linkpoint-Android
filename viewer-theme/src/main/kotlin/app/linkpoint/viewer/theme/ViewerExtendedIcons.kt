@@ -1,14 +1,14 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.ui.graphics.vector.ImageVector
+import app.linkpoint.viewer.theme.icons.filled.KeyboardDoubleArrowLeft
+import app.linkpoint.viewer.theme.icons.filled.KeyboardDoubleArrowRight
+import app.linkpoint.viewer.theme.icons.filled.SwapHoriz
 
 /**
- * Exposes a small set of Material Extended icons used by extracted feature modules that do not
- * directly depend on `material-icons-extended`.
+ * Exposes a small set of vendored Material Extended icons used by feature modules and `:app`
+ * without depending on `material-icons-extended`.
  */
 object ViewerExtendedIcons {
     val KeyboardDoubleArrowLeft: ImageVector
