@@ -935,6 +935,21 @@ internal object GlesLitShaders {
             } else {
                 ", viewDir"
             }
+        val transmissionHelpers =
+            if (constrained) {
+                ""
+            } else {
+                "\n\n" +
+                    indentBlock(
+                        """
+            vec3 sampleRefractColorLinear(highp vec2 uv) {
+                vec3 raw = texture(uRefractColorTex, uv).rgb;
+                return (uToneMapEnabled > 0.5) ? srgbToLinear(clamp(raw, 0.0, 1.0)) : max(raw, vec3(0.0));
+            }
+                        """,
+                        "            ",
+                    ).let { "            $it" }
+            }
         val directDiffuseAlbedoExpr =
             if (constrained) {
                 "albedoLin"
@@ -1004,31 +1019,14 @@ internal object GlesLitShaders {
                                 vec2(0.002),
                                 vec2(0.998)
                             );
-                            vec3 refractedScene = texture(uRefractColorTex, refractUv).rgb;
-                            if (uToneMapEnabled > 0.5) {
-                                refractedScene = srgbToLinear(clamp(refractedScene, 0.0, 1.0));
-                            } else {
-                                refractedScene = max(refractedScene, vec3(0.0));
-                            }
+                            vec3 refractedScene = sampleRefractColorLinear(refractUv);
                             if (roughness > 0.08) {
                                 float blurStep = roughness * roughness * 0.012;
                                 vec3 blurAccum = refractedScene * 0.4;
-                                vec3 s0 = texture(uRefractColorTex, clamp(refractUv + vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb;
-                                vec3 s1 = texture(uRefractColorTex, clamp(refractUv - vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))).rgb;
-                                vec3 s2 = texture(uRefractColorTex, clamp(refractUv + vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb;
-                                vec3 s3 = texture(uRefractColorTex, clamp(refractUv - vec2(0.0, blurStep), vec2(0.002), vec2(0.998))).rgb;
-                                if (uToneMapEnabled > 0.5) {
-                                    s0 = srgbToLinear(clamp(s0, 0.0, 1.0));
-                                    s1 = srgbToLinear(clamp(s1, 0.0, 1.0));
-                                    s2 = srgbToLinear(clamp(s2, 0.0, 1.0));
-                                    s3 = srgbToLinear(clamp(s3, 0.0, 1.0));
-                                } else {
-                                    s0 = max(s0, vec3(0.0));
-                                    s1 = max(s1, vec3(0.0));
-                                    s2 = max(s2, vec3(0.0));
-                                    s3 = max(s3, vec3(0.0));
-                                }
-                                blurAccum += (s0 + s1 + s2 + s3) * 0.15;
+                                blurAccum += sampleRefractColorLinear(clamp(refractUv + vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))) * 0.15;
+                                blurAccum += sampleRefractColorLinear(clamp(refractUv - vec2(blurStep, 0.0), vec2(0.002), vec2(0.998))) * 0.15;
+                                blurAccum += sampleRefractColorLinear(clamp(refractUv + vec2(0.0, blurStep), vec2(0.002), vec2(0.998))) * 0.15;
+                                blurAccum += sampleRefractColorLinear(clamp(refractUv - vec2(0.0, blurStep), vec2(0.002), vec2(0.998))) * 0.15;
                                 refractedScene = blurAccum;
                             }
                             transmittedColor = refractedScene * transmissionTint;
@@ -1173,7 +1171,7 @@ internal object GlesLitShaders {
 
             vec3 evalPbrLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness) {
                 return evalPbrLightF0(N, V, L, radiance, albedo, metallic, roughness, mix(vec3(0.04), albedo, metallic));
-            }$clearcoatSheenHelpers$subsurfaceHelpers$probeAndMirrorHelpers
+            }$clearcoatSheenHelpers$subsurfaceHelpers$probeAndMirrorHelpers$transmissionHelpers
 
             ${spotProjectorCommonHelpersSnippet("            ")}
 
