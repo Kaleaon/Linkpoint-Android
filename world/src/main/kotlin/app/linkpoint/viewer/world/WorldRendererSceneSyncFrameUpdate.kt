@@ -233,10 +233,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
         var mediaFrameCreated = false
         for (event in session.drainMediaFrames()) {
-            val impl = session.mediaImplFor(event.objectId, event.faceIndex) ?: continue
-            if (gpuTextures.updateMediaFrame(impl.mediaTextureId, event.frame, impl.backgroundColorArgb, impl.needsNewTexture)) {
-                session.markMediaTextureCreated(event.objectId, event.faceIndex)
-                mediaFrameCreated = true
+            try {
+                val impl = session.mediaImplFor(event.objectId, event.faceIndex) ?: continue
+                if (gpuTextures.updateMediaFrame(impl.mediaTextureId, event.frame, impl.backgroundColorArgb, impl.needsNewTexture)) {
+                    session.markMediaTextureCreated(event.objectId, event.faceIndex)
+                    mediaFrameCreated = true
+                }
+            } finally {
+                event.frame.release()
             }
         }
         if (mediaFrameCreated) {
