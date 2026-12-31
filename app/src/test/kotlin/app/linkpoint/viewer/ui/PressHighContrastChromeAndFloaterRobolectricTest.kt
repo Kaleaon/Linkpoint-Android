@@ -5,20 +5,29 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.TestTimeoutRule
@@ -32,9 +41,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveSegmentedSelectorVisualTokens
 import app.linkpoint.viewer.ui.components.resolveSwissControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
@@ -147,6 +161,60 @@ class PressHighContrastChromeAndFloaterRobolectricTest {
         assertTrue(hcSeg.drawsBottomHairline)
         assertTrue("HC SegStyle.TEXT bottomHairlineWidth must be >= 2.dp", hcSeg.bottomHairlineWidth >= 2.dp)
         assertTrue("HC SliderTrackStyle.HAIRLINE tick width must be >= 2.dp", resolveSwissControlBorderWidth(hcLook) >= 2.dp)
+        assertEquals(2.dp, resolveHairlineSliderTrackHeight(highContrast = false))
+        assertEquals(3.dp, resolveHairlineSliderTrackHeight(highContrast = true))
+    }
+
+    @Test
+    fun pressHairlineSliderRendersThickerActiveTrackInHighContrast() {
+        var highContrast by mutableStateOf(false)
+        var capturedActiveTrackColor = Color.Unspecified
+        var rootView: View? = null
+        val testDensity = 2f
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(testDensity)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("material_design_light"),
+                    layout = LayoutPacks.PRESS,
+                    highContrastOverride = highContrast,
+                ) {
+                    capturedActiveTrackColor = resolveHairlineSliderTrackColors(LocalLinkpointLook.current).activeTrackColor
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                        modifier = Modifier
+                            .width(240.dp)
+                            .testTag("press_hairline_slider"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun measureActiveTrackHeightPx(): Int {
+            val bitmap = captureViewBitmap(requireNotNull(rootView))
+            val bounds = composeRule.onNodeWithTag("press_hairline_slider").getUnclippedBoundsInRoot()
+            val sampleX = ((bounds.left.value + (bounds.right.value - bounds.left.value) * 0.25f) * testDensity)
+                .roundToInt()
+                .coerceIn(0, bitmap.width - 1)
+            val topY = (bounds.top.value * testDensity).roundToInt().coerceIn(0, bitmap.height - 1)
+            val bottomY = (bounds.bottom.value * testDensity).roundToInt().coerceIn(topY, bitmap.height - 1)
+            val targetArgb = capturedActiveTrackColor.toArgb()
+            return (topY until bottomY).count { y ->
+                colorsClose(bitmap.getPixel(sampleX, y), targetArgb)
+            }
+        }
+
+        val stdHeightPx = measureActiveTrackHeightPx()
+        assertEquals("Standard contrast hairline slider track must render at 2dp (4px at 2x)", 4, stdHeightPx)
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcHeightPx = measureActiveTrackHeightPx()
+        assertEquals("High Contrast hairline slider track must scale to 3dp (6px at 2x)", 6, hcHeightPx)
     }
 
     @Test
@@ -266,6 +334,115 @@ class PressHighContrastChromeAndFloaterRobolectricTest {
             "Shaded Press editorial titlebar must not draw primary editorial bottom rule",
             colorsClose(shadedPixelAtPrimaryBand, shadedChrome.headerAccentRuleColor.toArgb()) &&
                 !colorsClose(shadedTitleBgArgb, shadedChrome.headerAccentRuleColor.toArgb()),
+        )
+    }
+
+    @Test
+    fun pressHighContrastThemedCardUsesFlushAlignmentForDefaultAndNeutralFillsAndBoxedPaddingForSemanticFill() {
+        var capturedLook: ResolvedLook? = null
+        var capturedSurface: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = true,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                capturedLook = LocalLinkpointLook.current
+                capturedSurface = cs.surface
+                Column(modifier = Modifier.fillMaxSize()) {
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("press_hc_default_card"),
+                    ) {
+                        Text(
+                            text = "Default Press card",
+                            modifier = Modifier.testTag("press_hc_default_card_text"),
+                        )
+                    }
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("press_hc_neutral_card"),
+                        containerColor = cs.surfaceContainerLow,
+                    ) {
+                        Text(
+                            text = "Neutral-filled Press card",
+                            modifier = Modifier.testTag("press_hc_neutral_card_text"),
+                        )
+                    }
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("press_hc_semantic_card"),
+                        containerColor = cs.errorContainer,
+                    ) {
+                        Text(
+                            text = "Semantic alert Press card",
+                            modifier = Modifier.testTag("press_hc_semantic_card_text"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(capturedLook)
+        val hcSurface = requireNotNull(capturedSurface)
+        assertEquals(
+            "HC Press cardSurface must remain opaque colorScheme.surface",
+            hcSurface.copy(alpha = 1f),
+            hcLook.cardSurface,
+        )
+
+        val defaultCardBounds = composeRule.onNodeWithTag("press_hc_default_card").getUnclippedBoundsInRoot()
+        val defaultTextBounds = composeRule.onNodeWithTag("press_hc_default_card_text").getUnclippedBoundsInRoot()
+        assertEquals(
+            "HC Press default ThemedCard must align text flush at 0.dp start inset",
+            0f,
+            (defaultTextBounds.left - defaultCardBounds.left).value,
+            0.5f,
+        )
+        assertEquals(
+            "HC Press default ThemedCard must use 4.dp top inset",
+            4f,
+            (defaultTextBounds.top - defaultCardBounds.top).value,
+            0.5f,
+        )
+
+        val neutralCardBounds = composeRule.onNodeWithTag("press_hc_neutral_card").getUnclippedBoundsInRoot()
+        val neutralTextBounds = composeRule.onNodeWithTag("press_hc_neutral_card_text").getUnclippedBoundsInRoot()
+        assertEquals(
+            "HC Press neutral-filled ThemedCard must normalize to cardSurface and align flush at 0.dp start inset",
+            0f,
+            (neutralTextBounds.left - neutralCardBounds.left).value,
+            0.5f,
+        )
+        assertEquals(
+            "HC Press neutral-filled ThemedCard must use 4.dp top inset",
+            4f,
+            (neutralTextBounds.top - neutralCardBounds.top).value,
+            0.5f,
+        )
+
+        val expectedBoxedStart = hcLook.densityTokens.cardContentPadding.calculateStartPadding(LayoutDirection.Ltr).value
+        val expectedBoxedTop = hcLook.densityTokens.cardContentPadding.calculateTopPadding().value
+        assertTrue("Expected boxed start padding must be > 0.dp", expectedBoxedStart > 0f)
+        val semanticCardBounds = composeRule.onNodeWithTag("press_hc_semantic_card").getUnclippedBoundsInRoot()
+        val semanticTextBounds = composeRule.onNodeWithTag("press_hc_semantic_card_text").getUnclippedBoundsInRoot()
+        assertEquals(
+            "HC Press semantic-filled ThemedCard must preserve boxed start inset",
+            expectedBoxedStart,
+            (semanticTextBounds.left - semanticCardBounds.left).value,
+            0.5f,
+        )
+        assertEquals(
+            "HC Press semantic-filled ThemedCard must preserve boxed top inset",
+            expectedBoxedTop,
+            (semanticTextBounds.top - semanticCardBounds.top).value,
+            0.5f,
         )
     }
 

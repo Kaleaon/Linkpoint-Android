@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
-import app.linkpoint.core.model.ParcelObjectHighlightState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
@@ -157,19 +156,21 @@ internal fun ParcelDetailInspector(
                         )
                     }
                     if (selectedOwner != null) {
+                        val selectedOwnerLabel = knownNames.resolveAgentName(selectedOwner.ownerId, uuidFallback = true)
+                        val isOwnerHighlighted =
+                            activeHighlight != null &&
+                                activeHighlight?.returnType == app.linkpoint.core.model.ParcelReturnType.LIST &&
+                                activeHighlight?.ownerIds == setOf(selectedOwner.ownerId)
+                        val canManageParcel = host.session.canManageParcel(currentParcel)
                         ThemedHorizontalDivider()
                         DetailMetadataRow(
                             label = stringResource(R.string.inventory_properties_owner),
-                            value = knownNames.resolveAgentName(selectedOwner.ownerId, uuidFallback = true),
+                            value = selectedOwnerLabel,
                         )
                         DetailMetadataRow(
                             label = stringResource(R.string.split_detail_label_prims),
                             value = LocaleFormatters.formatInteger(selectedOwner.count),
                         )
-                        val canManageParcel = connState == ConnectionState.CONNECTED && host.session.canManageParcel(currentParcel)
-                        val isOwnerHighlighted = activeHighlight.active &&
-                            activeHighlight.returnType == ParcelObjectHighlightState.RETURN_TYPE_LIST &&
-                            selectedOwner.ownerId in activeHighlight.ownerIds
                         ThemedButton(
                             onClick = {
                                 if (isOwnerHighlighted) {
@@ -177,26 +178,31 @@ internal fun ParcelDetailInspector(
                                 } else {
                                     val _ = runCatching {
                                         host.session.selectParcelObjects(
-                                            ParcelObjectHighlightState.RETURN_TYPE_LIST,
-                                            listOf(selectedOwner.ownerId),
+                                            returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
+                                            ownerIds = listOf(selectedOwner.ownerId),
+                                            label = selectedOwnerLabel,
+                                            primCount = selectedOwner.count,
                                         )
                                     }
                                 }
                             },
-                            enabled = canManageParcel,
+                            enabled = canManageParcel && connState == ConnectionState.CONNECTED,
                             variant = if (isOwnerHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("detail_parcel_highlight_owner"),
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("detail_parcel_owner_highlight_toggle"),
                         ) {
                             Text(
-                                stringResource(
+                                text = stringResource(
                                     if (isOwnerHighlighted) {
                                         R.string.settings_parcel_admin_clear_highlight
                                     } else {
-                                        R.string.settings_parcel_admin_highlight_owner
+                                        R.string.settings_parcel_admin_show_owner
                                     },
                                 ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

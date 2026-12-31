@@ -309,9 +309,228 @@ class ParcelObjectsAndScopedUpdateTest {
             val session = ViewerSession(UrlConnectionHttp(), scope)
             assertFalse(session.setParcelAutoReturn(15))
             assertFalse(session.returnParcelObjects(16L, listOf(ownerA)))
+            assertFalse(session.selectParcelObjects(16L, listOf(ownerA)))
             assertTrue(session.parcelObjectOwners.value.isEmpty())
+            assertTrue(session.parcelHighlightedLocalIds.value.isEmpty())
+            assertEquals(null, session.parcelObjectHighlight.value)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun parcelSelectObjectsEncodesOwnerGroupOtherAndListModes() {
+        val modes = listOf(
+            app.linkpoint.core.model.ParcelReturnType.OWNER to emptyList(),
+            app.linkpoint.core.model.ParcelReturnType.GROUP to emptyList(),
+            app.linkpoint.core.model.ParcelReturnType.OTHER to emptyList(),
+            app.linkpoint.core.model.ParcelReturnType.LIST to listOf(ownerA, groupB),
+        )
+        for ((returnType, owners) in modes) {
+            val msg = Messages.parcelSelectObjects(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = 42,
+                returnType = returnType,
+                ownerIds = owners,
+            )
+            assertEquals(Msg.ParcelSelectObjects, msg.id)
+            assertTrue(msg.reliable)
+            assertTrue(msg.zeroCoded)
+            val r = WireReader(msg.body)
+            assertEquals(agentId, r.uuid())
+            assertEquals(sessionId, r.uuid())
+            assertEquals(42, r.s32())
+            assertEquals(returnType, r.u32())
+            assertEquals(owners.size, r.u8())
+            for (expectedOwner in owners) {
+                assertEquals(expectedOwner, r.uuid())
+            }
+            assertEquals(0, r.remaining)
+        }
+    }
+
+    @Test
+    fun forceObjectSelectDecodesResetListTrueAndFalse() {
+        val resetBody = WireWriter().apply {
+            bool(true)
+            u8(3)
+            u32(1001L)
+            u32(1002L)
+            u32(0L) // zero localId ignored
+        }.toByteArray()
+        val resetDecoded = Messages.parse(Msg.ForceObjectSelect, resetBody) as Incoming.ForceObjectSelect
+        assertTrue(resetDecoded.resetList)
+        assertEquals(listOf(1001L, 1002L), resetDecoded.objectLocalIds)
+
+        val appendBody = WireWriter().apply {
+            bool(false)
+            u8(2)
+            u32(2001L)
+            u32(2002L)
+        }.toByteArray()
+        val appendDecoded = Messages.parse(Msg.ForceObjectSelect, appendBody) as Incoming.ForceObjectSelect
+        assertFalse(appendDecoded.resetList)
+        assertEquals(listOf(2001L, 2002L), appendDecoded.objectLocalIds)
+    }
+
+    private fun forceObjectSelectBody(resetList: Boolean, localIds: List<Long>): ByteArray = WireWriter().apply {
+        bool(resetList)
+        u8(localIds.size)
+        for (id in localIds) u32(id)
+    }.toByteArray()
+
+    private fun testLoginResult(sim: FakeSim): app.linkpoint.core.login.LoginResult = app.linkpoint.core.login.LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "",
+        firstName = "Test",
+        lastName = "Resident",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = null,
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
+    @Test
+    fun viewerSessionParcelHighlightMergesForceObjectSelectAndClearsOnDismissRegionAndDisconnect() = kotlinx.coroutines.test.runTest {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            FakeSim().use { sim ->
+                val scope = liveIoTestScope()
+                val noHttp = FakeHttp { _, _ -> app.linkpoint.core.net.HttpResponse(404, ByteArray(0)) }
+                val session = createTestViewerSession(noHttp, scope)
+                try {
+                    session.connect(testLoginResult(sim))
+                    session.state.awaitStateValue(what = "connected") { st ->
+                        if (st == app.linkpoint.core.model.ConnectionState.CONNECTED) st else null
+                    }
+                    session._parcel.value = app.linkpoint.core.model.ParcelInfo(
+                        localId = 7,
+                        name = "Lakeside",
+                        description = "",
+                        ownerId = session.selfId,
+                        areaSqm = 512,
+                        maxPrims = 100,
+                        totalPrims = 20,
+                        musicUrl = "",
+                        mediaUrl = "",
+                    )
+
+                    assertTrue(
+                        session.selectParcelObjects(
+                            returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
+                            ownerIds = listOf(ownerA),
+                            label = "Aria Vance",
+                            primCount = 412,
+                        ),
+                    )
+                    assertEquals("Aria Vance", session.parcelObjectHighlight.value?.label)
+                    assertEquals(412, session.parcelObjectHighlight.value?.primCount)
+
+                    // Initial ForceObjectSelect with ResetList = true
+                    sim.inject(
+                        app.linkpoint.core.net.Outgoing(
+                            Msg.ForceObjectSelect,
+                            forceObjectSelectBody(resetList = true, localIds = listOf(101L, 102L)),
+                            true,
+                        ),
+                    )
+                    val firstIds = session.parcelHighlightedLocalIds.awaitStateValue(what = "initial ForceObjectSelect") { ids ->
+                        if (ids == setOf(101L, 102L)) ids else null
+                    }
+                    assertEquals(setOf(101L, 102L), firstIds)
+                    assertEquals(2, session.parcelObjectHighlight.value?.objectCount)
+                    assertTrue(sim.received.any { it == Msg.ParcelSelectObjects })
+
+                    // Incremental ForceObjectSelect with ResetList = false merges IDs
+                    sim.inject(
+                        app.linkpoint.core.net.Outgoing(
+                            Msg.ForceObjectSelect,
+                            forceObjectSelectBody(resetList = false, localIds = listOf(103L, 102L)),
+                            true,
+                        ),
+                    )
+                    val mergedIds = session.parcelHighlightedLocalIds.awaitStateValue(what = "merged ForceObjectSelect") { ids ->
+                        if (ids == setOf(101L, 102L, 103L)) ids else null
+                    }
+                    assertEquals(setOf(101L, 102L, 103L), mergedIds)
+                    assertEquals(3, session.parcelObjectHighlight.value?.objectCount)
+
+                    // Clear explicitly
+                    session.clearParcelObjectHighlight()
+                    assertTrue(session.parcelHighlightedLocalIds.value.isEmpty())
+                    assertEquals(null, session.parcelObjectHighlight.value)
+
+                    // Re-highlight and verify region change clears state
+                    assertTrue(session.selectParcelObjects(app.linkpoint.core.model.ParcelReturnType.OTHER, label = "Others"))
+                    sim.inject(
+                        app.linkpoint.core.net.Outgoing(
+                            Msg.ForceObjectSelect,
+                            forceObjectSelectBody(resetList = true, localIds = listOf(201L)),
+                            true,
+                        ),
+                    )
+                    session.parcelHighlightedLocalIds.awaitStateValue(what = "other highlight") { ids ->
+                        if (ids == setOf(201L)) ids else null
+                    }
+                    session._region.value = app.linkpoint.core.model.RegionInfo(name = "OldRegion", access = 0, handle = 0L)
+                    sim.inject(
+                        app.linkpoint.core.net.Outgoing(
+                            Msg.RegionHandshake,
+                            WireWriter().apply {
+                                u32(0L) // RegionFlags
+                                u8(0) // SimAccess
+                                str1("NewRegion")
+                                uuid(UUID.randomUUID()) // SimOwner
+                                bool(false) // IsEstateManager
+                                f32(20f) // WaterHeight
+                                f32(1f) // BillableFactor
+                                uuid(UUID.randomUUID()) // CacheID
+                                repeat(4) { uuid(UUID.randomUUID()) } // TerrainBase0..3
+                                repeat(4) { uuid(UUID.randomUUID()) } // TerrainDetail0..3
+                                repeat(4) { f32(0f) } // TerrainStartHeight00..11
+                                repeat(4) { f32(0f) } // TerrainHeightRange00..11
+                                uuid(UUID.randomUUID()) // RegionID
+                                u32(0L) // CPUClassID
+                                u32(0L) // CPURatio
+                                str1("") // SimName
+                                str1("") // SimType
+                            }.toByteArray(),
+                            true,
+                        ),
+                    )
+                    session.parcelHighlightedLocalIds.awaitStateValue(what = "cleared on region change") { ids ->
+                        if (ids.isEmpty()) ids else null
+                    }
+                    assertEquals(null, session.parcelObjectHighlight.value)
+
+                    // Re-highlight and verify disconnect clears state
+                    assertTrue(session.selectParcelObjects(app.linkpoint.core.model.ParcelReturnType.GROUP, label = "Group"))
+                    sim.inject(
+                        app.linkpoint.core.net.Outgoing(
+                            Msg.ForceObjectSelect,
+                            forceObjectSelectBody(resetList = true, localIds = listOf(301L)),
+                            true,
+                        ),
+                    )
+                    session.parcelHighlightedLocalIds.awaitStateValue(what = "group highlight") { ids ->
+                        if (ids == setOf(301L)) ids else null
+                    }
+                    session.logout()
+                    assertTrue(session.parcelHighlightedLocalIds.value.isEmpty())
+                    assertEquals(null, session.parcelObjectHighlight.value)
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
         }
     }
 }

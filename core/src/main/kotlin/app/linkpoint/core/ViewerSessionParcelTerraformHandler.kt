@@ -230,7 +230,7 @@ internal fun ViewerSession.returnParcelObjectsImpl(returnType: Long, ownerIds: L
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()
-    val effectiveReturnType = if (ownerIds.isNotEmpty()) 16L else returnType
+    val effectiveReturnType = if (ownerIds.isNotEmpty()) ParcelReturnType.LIST else returnType
     circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, cur.localId, effectiveReturnType, ownerIds))
     clearParcelObjectHighlightImpl()
     system("Requested object return on parcel")
@@ -238,34 +238,40 @@ internal fun ViewerSession.returnParcelObjectsImpl(returnType: Long, ownerIds: L
 }
 
 /**
- * Highlight/select objects on the current parcel (`ParcelSelectObjects`, Low 202;
- * returnType: 2=Owner, 4=Group, 8=Other, 16=Selected owner list).
+ * Request the simulator to select/highlight objects on the current parcel (`ParcelSelectObjects`, Low 202).
+ * Simulator replies with one or more `ForceObjectSelect` (`Low 205`) packets carrying matching object local IDs.
  */
-internal fun ViewerSession.selectParcelObjectsImpl(returnType: Long, ownerIds: List<UUID> = emptyList()): Boolean {
+internal fun ViewerSession.selectParcelObjectsImpl(
+    returnType: Long,
+    ownerIds: List<UUID> = emptyList(),
+    label: String = "",
+    primCount: Int? = null,
+): Boolean {
     if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()
-    val effectiveReturnType = if (ownerIds.isNotEmpty()) ParcelObjectHighlightState.RETURN_TYPE_LIST else returnType
+    val effectiveReturnType = if (ownerIds.isNotEmpty()) ParcelReturnType.LIST else returnType
     circuit!!.send(Messages.parcelSelectObjects(agentId, sessionId, cur.localId, effectiveReturnType, ownerIds))
     _parcelHighlightedLocalIds.value = emptySet()
     _parcelObjectHighlight.value = ParcelObjectHighlightState(
-        active = true,
         parcelLocalId = cur.localId,
         returnType = effectiveReturnType,
         ownerIds = ownerIds.toSet(),
-        localIds = emptySet(),
+        label = label,
+        primCount = primCount,
+        objectCount = 0,
     )
     return true
 }
 
-/** Clears the active 3D parcel object highlight overlay state. */
+/** Clears active 3D parcel object highlight state immediately. */
 internal fun ViewerSession.clearParcelObjectHighlightImpl() {
     if (_parcelHighlightedLocalIds.value.isNotEmpty()) {
         _parcelHighlightedLocalIds.value = emptySet()
     }
-    if (_parcelObjectHighlight.value.active || _parcelObjectHighlight.value.localIds.isNotEmpty()) {
-        _parcelObjectHighlight.value = ParcelObjectHighlightState()
+    if (_parcelObjectHighlight.value != null) {
+        _parcelObjectHighlight.value = null
     }
 }
 

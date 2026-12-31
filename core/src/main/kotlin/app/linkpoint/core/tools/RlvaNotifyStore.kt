@@ -74,7 +74,9 @@ internal class RlvaNotifyStore(
     fun clearMatching(objectId: UUID, filter: String) {
         val _ = subscriptionsByObject.computeIfPresent(objectId) { _, existing ->
             val next = existing.filterTo(LinkedHashSet()) { sub ->
-                !"notify:${sub.channel}".contains(filter, ignoreCase = true)
+                val baseKey = "notify:${sub.channel}"
+                val fullKey = if (sub.filter.isEmpty()) baseKey else "$baseKey;${sub.filter}"
+                !baseKey.contains(filter, ignoreCase = true) && !fullKey.contains(filter, ignoreCase = true)
             }
             next.ifEmpty { null }
         }

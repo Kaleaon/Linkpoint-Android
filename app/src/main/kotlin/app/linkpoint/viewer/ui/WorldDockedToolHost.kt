@@ -483,6 +483,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildStudioTarget = null
                                         buildMultiSelectMode = false
                                         buildMultiSelectedIds = emptyList()
+                                        buildReferenceLocalId = null
                                         buildEditLinkedMode = false
                                         buildBoxSelectMode = false
                                         buildMarqueeRect = null
@@ -518,6 +519,8 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     },
                                     externalStatusBanner = buildFaceDropperStatus,
                                     onUpdateArrayGhostPreview = { renderer.arrayGhostPreview = it },
+                                    selectedReferenceLocalId = buildReferenceLocalId,
+                                    onSelectReferenceLocalId = { buildReferenceLocalId = it },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -611,6 +614,7 @@ internal fun WorldDockedViewportHostFrame(
         ),
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = {
                 val attempt = currentOnAttemptDismissDockedTool
                 if (attempt != null) {

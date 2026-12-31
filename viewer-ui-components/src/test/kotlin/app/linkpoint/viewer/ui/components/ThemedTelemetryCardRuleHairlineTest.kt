@@ -393,4 +393,72 @@ class ThemedTelemetryCardRuleHairlineTest {
         assertEquals(0.dp, suppressedRule.topRuleWidth)
         assertEquals(0.dp, suppressedRule.bottomRuleWidth)
     }
+
+    @Test
+    fun pressQuietTileBottomRulesMeetChromeContrastFloorAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val press = LayoutPacks.PRESS
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, press, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, press, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(press, cs, extra, highContrast = highContrast)
+                val tag = "${palette.key}/press/hc=$highContrast"
+
+                val tileContainer = resolveThemedSurfaceContainerColor(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerLow,
+                )
+                val surfaceRule = resolveThemedSurfaceRuleStyle(
+                    look = look,
+                    role = ThemedSurfaceRole.TILE,
+                    useDefaultBorder = true,
+                    border = null,
+                    borderColor = null,
+                    containerColor = tileContainer,
+                    colorScheme = cs,
+                )
+                val cardRule = resolveThemedCardRuleStyle(
+                    look = look,
+                    accentBarColor = null,
+                    containerColor = tileContainer,
+                    colorScheme = cs,
+                    useDefaultBorder = true,
+                )
+
+                val contrastBg = if (tileContainer == Color.Transparent) {
+                    cs.surface
+                } else {
+                    tileContainer.copy(alpha = 1f)
+                }
+
+                for ((ruleName, ruleStyle) in listOf("surfaceRule" to surfaceRule, "cardRule" to cardRule)) {
+                    if (highContrast) {
+                        if (ruleStyle.bottomRuleWidth < 2.dp) {
+                            failures += "$tag $ruleName bottomRuleWidth=${ruleStyle.bottomRuleWidth} < 2.dp"
+                        }
+                    } else {
+                        if (ruleStyle.bottomRuleWidth != 1.dp) {
+                            failures += "$tag $ruleName bottomRuleWidth=${ruleStyle.bottomRuleWidth} != 1.dp"
+                        }
+                    }
+                    val ratio = ColorContrast.contrastRatio(ruleStyle.ruleColor, contrastBg)
+                    if (ratio < look.chromeFloor - epsilon) {
+                        failures += "$tag $ruleName contrast ${"%.2f".format(ratio)} < ${look.chromeFloor}"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Press QUIET TILE rule contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

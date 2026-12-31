@@ -77,6 +77,34 @@
     <string name="automation_add_step_button">Add step to routine</string>
     <string name="automation_add_step_section_title">Add step</string>
     <string name="automation_back_cd">Back</string>
+    <string name="automation_banner_fallback_parcel">parcel</string>
+    <string name="automation_banner_fallback_region">region</string>
+    <string name="automation_banner_trigger_app_background">%1$s ran when app moved to background</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s ran when Battery Saver activated</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s ran when Bluetooth audio connected</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s ran when Bluetooth audio connected (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s ran when Bluetooth audio disconnected</string>
+    <string name="automation_banner_trigger_car_connected">%1$s ran when Android Auto connected</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s ran when Android Auto disconnected</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s ran when nearby crowd reached %2$d avatar</item>
+        <item quantity="other">%1$s ran when nearby crowd reached %2$d avatars</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s ran when nearby crowd dropped to %2$d avatar</item>
+        <item quantity="other">%1$s ran when nearby crowd dropped to %2$d avatars</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s ran when a matching friend arrived nearby</string>
+    <string name="automation_banner_trigger_friend_online">%1$s ran when a matching friend came online</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s ran when switched to cellular data</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s ran when connected to Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s ran on entering %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s ran on Battery Saver</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s ran on thermal throttling</string>
+    <string name="automation_banner_trigger_region_enter">%1$s ran on arrival at %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s ran on entering %2$s region</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s ran at scheduled window %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s ran on thermal throttling</string>
     <string name="automation_builder_edit_title">Edit Routine</string>
     <string name="automation_builder_new_title">New Routine</string>
     <string name="automation_builtin_routines_heading">Built-in Routines</string>
@@ -165,7 +193,10 @@
     <string name="automation_maturity_any">Any maturity</string>
     <string name="automation_maturity_general">General</string>
     <string name="automation_maturity_moderate">Moderate</string>
+    <string name="automation_maturity_offline">Offline</string>
     <string name="automation_maturity_tiers_label">Region maturity tiers</string>
+    <string name="automation_maturity_unknown">Unknown</string>
+    <string name="automation_maturity_water">Water</string>
     <string name="automation_move_down_cd">Move down</string>
     <string name="automation_move_up_cd">Move up</string>
     <string name="automation_new_button">New</string>
@@ -390,6 +421,7 @@
     <string name="enum_build_studio_tab_permissions">Perms</string>
     <string name="enum_build_studio_tab_shape">Shape</string>
     <string name="enum_build_studio_tab_texture">Texture</string>
+    <string name="enum_camera_mode_flycam">Flycam</string>
     <string name="enum_camera_mode_focus">Free Orbit</string>
     <string name="enum_camera_mode_free_pan">Camera Pan</string>
     <string name="enum_camera_mode_mouselook">Mouselook</string>
@@ -1156,6 +1188,7 @@
         <item quantity="other">Showing top %1$d of %2$d textures</item>
     </plurals>
     <string name="texture_console_vram_summary">VRAM %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Restore your Crowd Diet outfit before starting Try-On.</string>
     <string name="unpack_banner_done_title">Unpacked %1$s</string>
     <string name="unpack_banner_error_title">Could not unpack %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copy unconfirmed — box kept in-world</string>
@@ -1238,7 +1271,9 @@
     <string name="unpack_verifying_progress">Verifying copied items (%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">Restores your previous settings on exit</string>
     <string name="venue_profile_auto_revert_title">Auto-revert when leaving parcel</string>
+    <string name="venue_profile_banner_applied">Applied venue profile for %1$s</string>
     <string name="venue_profile_banner_keep">Keep</string>
+    <string name="venue_profile_banner_reverted">Restored settings after leaving %1$s</string>
     <string name="venue_profile_close_cd">Close Venue Profile</string>
     <string name="venue_profile_complexity_k_arc">%1$dk ARC</string>
     <string name="venue_profile_complexity_unlimited">Unlimited</string>
@@ -2251,6 +2286,10 @@
         <item quantity="other">Media updates failed on %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Run reconcile again to retry unfinished updates.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Physics/temporary flags were skipped on %1$d prim.</item>
+        <item quantity="other">Physics/temporary flags were skipped on %1$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
         <item quantity="other">%1$d linksets were skipped because a prim is still linked to another root.</item>
@@ -2529,6 +2568,10 @@
     <string name="world_build_studio_flag_physical">Physical</string>
     <string name="world_build_studio_flag_shadows">Shadows</string>
     <string name="world_build_studio_flag_temporary">Temporary</string>
+    <string name="world_build_studio_flip_h">Flip H</string>
+    <string name="world_build_studio_flip_h_cd">Flip texture horizontally</string>
+    <string name="world_build_studio_flip_v">Flip V</string>
+    <string name="world_build_studio_flip_v_cd">Flip texture vertically</string>
     <string name="world_build_studio_fullbright">Fullbright</string>
     <string name="world_build_studio_glossiness">Glossiness</string>
     <string name="world_build_studio_glow">Glow</string>
@@ -3156,6 +3199,7 @@
     <string name="world_cam_pitch_down_cd">Pitch camera down</string>
     <string name="world_cam_pitch_up_cd">Pitch camera up</string>
     <string name="world_cam_reset_pill_cd">%1$s, return camera behind avatar</string>
+    <string name="world_cam_reset_pill_flycam">Flycam · Reset</string>
     <string name="world_cam_reset_pill_following">Following %1$s · Reset</string>
     <string name="world_cam_reset_pill_orbit">Free Orbit · Reset</string>
     <string name="world_cam_reset_pill_pan">Camera Pan · Reset</string>
@@ -3165,6 +3209,7 @@
     <string name="world_cam_section_presets">Angle Presets</string>
     <string name="world_cam_sheet_close_cd">Close camera controls</string>
     <string name="world_cam_sheet_title">Camera &amp; Hover</string>
+    <string name="world_cam_state_flycam">Flycam active</string>
     <string name="world_cam_state_following">Following %1$s</string>
     <string name="world_cam_state_orbit">Free orbit active</string>
     <string name="world_cam_state_pan">Camera pan active</string>
@@ -4790,26 +4835,13 @@
     <string name="world_parcel_flag_use_access_list">Restrict Access to Allowed List</string>
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
     <string name="world_parcel_highlight_banner_clear">Clear</string>
-    <string name="world_parcel_highlight_banner_clear_cd">Clear parcel object highlight</string>
-    <plurals name="world_parcel_highlight_banner_group">
-        <item quantity="one">Highlighting Group · %1$d object</item>
-        <item quantity="other">Highlighting Group · %1$d objects</item>
-    </plurals>
-    <plurals name="world_parcel_highlight_banner_others">
-        <item quantity="one">Highlighting Others · %1$d object</item>
-        <item quantity="other">Highlighting Others · %1$d objects</item>
-    </plurals>
-    <plurals name="world_parcel_highlight_banner_owner">
+    <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
+    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
+    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
+    <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="one">Highlighting %1$s · %2$d prim</item>
         <item quantity="other">Highlighting %1$s · %2$d prims</item>
-    </plurals>
-    <plurals name="world_parcel_highlight_banner_owners">
-        <item quantity="one">Highlighting %1$d owners · %2$d object</item>
-        <item quantity="other">Highlighting %1$d owners · %2$d objects</item>
-    </plurals>
-    <plurals name="world_parcel_highlight_banner_selected">
-        <item quantity="one">Highlighting parcel objects · %1$d object</item>
-        <item quantity="other">Highlighting parcel objects · %1$d objects</item>
     </plurals>
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
@@ -4819,6 +4851,7 @@
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Join %4$s · Err %5$s (%6$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s · sculpt %4$s</string>
+    <string name="world_perf_overlay_asset_http_errors" translatable="false">HTTP errs: 429 %1$s · 5xx %2$s · 4xx %3$s · timeout %4$s · retry %5$s</string>
     <string name="world_perf_overlay_asset_pbo" translatable="false">PBO: %1$s MB · %2$s up · %3$s CPU fallback</string>
     <string name="world_perf_overlay_asset_rates" translatable="false">J2K: %1$s MP/s · %2$s MB/s · HTTP err: %3$s</string>
     <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
@@ -4909,6 +4942,10 @@
     <string name="world_phototools_dof_track_subject_cd">Track focus subject</string>
     <string name="world_phototools_dof_unlock_focus">Unlock</string>
     <string name="world_phototools_exposure_label">Exposure</string>
+    <string name="world_phototools_flycam_auto_level_summary">Smoothly level camera roll when flying</string>
+    <string name="world_phototools_flycam_auto_level_title">Auto-Level Horizon</string>
+    <string name="world_phototools_flycam_feathering">Flycam Feathering</string>
+    <string name="world_phototools_flycam_speed">Flycam Speed</string>
     <string name="world_phototools_focus_distance_label">Focus Distance</string>
     <string name="world_phototools_fog_density">Fog Density</string>
     <string name="world_phototools_force_sky_aurora_preview">Force Sky Aurora Preview</string>
@@ -5328,6 +5365,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Disable Camera Constraints</string>
     <string name="world_quick_prefs_double_tap_land_section">Double-Tap on Land</string>
     <string name="world_quick_prefs_double_tap_land_summary">Double-tap open terrain or surfaces in the 3D viewport to walk or teleport locally</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Flycam Mode</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Flycam Feathering</string>
+    <string name="world_quick_prefs_flycam_speed_title">Flycam Speed</string>
     <string name="world_quick_prefs_graphics_advanced_section">Quality, Complexity &amp; Power</string>
     <string name="world_quick_prefs_graphics_perf">Graphics &amp; Performance</string>
     <string name="world_quick_prefs_gyro_look_summary">Tilt phone to look around in handheld mode</string>

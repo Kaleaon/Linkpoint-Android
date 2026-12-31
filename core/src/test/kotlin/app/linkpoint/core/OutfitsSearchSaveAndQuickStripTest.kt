@@ -1015,6 +1015,189 @@ class OutfitsSearchSaveAndQuickStripTest {
     }
 
     @Test
+    fun updateCurrentOutfitInPlaceRejectsSystemUserAndProtectedAncestorFolders(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val categoryId = UUID.fromString("00000000-0000-4000-8000-000000000030")
+                val nestedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000031")
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+
+                val login = testLogin(sim).copy(
+                    inventorySkeleton = listOf(
+                        InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                        InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                        InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                        InventoryFolder(activeOutfitId, myOutfitsId, "Formal Evening", 47, 1),
+                        InventoryFolder(categoryId, myOutfitsId, "Event Looks", -1, 1),
+                        InventoryFolder(nestedOutfitId, categoryId, "Gala Look", 47, 1),
+                    ),
+                )
+                val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val collectJob = scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+                    session.notices.collect { notices += it }
+                }
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.setUserProtectedFolderIds(setOf(activeOutfitId, categoryId))
+                calls.clear()
+                notices.clear()
+
+                assertTrue(session.updateCurrentOutfitInPlace(rootId) is OutfitActionResult.Failed)
+                assertTrue(session.updateCurrentOutfitInPlace(myOutfitsId) is OutfitActionResult.Failed)
+                assertTrue(session.updateCurrentOutfitInPlace(activeOutfitId) is OutfitActionResult.Failed)
+                assertTrue(session.updateCurrentOutfitInPlace(nestedOutfitId) is OutfitActionResult.Failed)
+
+                assertTrue("Protected folder rejections must not invoke AIS", calls.none { it.url.contains("/ais/") })
+                assertTrue("Protected folder rejections must not fetch folders", calls.none { it.url.contains("/fetch") })
+                val errorReasons = notices.filterIsInstance<ViewerNotice.Error>().map { it.typedReason }
+                assertTrue(
+                    "Expected SystemFolderProtected for My Outfits, got $errorReasons",
+                    errorReasons.any { it == SessionNoticeReason.SystemFolderProtected("My Outfits") },
+                )
+                assertTrue(
+                    "Expected UserFolderProtected for Formal Evening, got $errorReasons",
+                    errorReasons.any { it == SessionNoticeReason.UserFolderProtected("Formal Evening") },
+                )
+                assertTrue(
+                    "Expected FolderInsideProtectedAncestor for Gala Look, got $errorReasons",
+                    errorReasons.any {
+                        it == SessionNoticeReason.FolderInsideProtectedAncestor(
+                            folderName = "Gala Look",
+                            protectedAncestorName = "Event Looks",
+                        )
+                    },
+                )
+                collectJob.cancel()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceRejectsFolderProtectedDuringFetchRace(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val oldShirtTarget = UUID.randomUUID()
+                val newJacketTarget = UUID.randomUUID()
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
+                lateinit var session: ViewerSession
+                val http = testHttp(
+                    calls = calls,
+                    folderItemsProvider = { fid ->
+                        when (fid) {
+                            cofId -> listOf(cofNewJacketLink, cofFolderLink)
+
+                            activeOutfitId -> {
+                                // Simulate resident protecting the outfit folder while fetchInventoryFolders is in flight.
+                                session.setUserProtectedFolderIds(setOf(activeOutfitId))
+                                listOf(existingOldShirtLink)
+                            }
+
+                            else -> emptyList()
+                        }
+                    },
+                )
+                session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val collectJob = scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+                    session.notices.collect { notices += it }
+                }
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                calls.clear()
+                notices.clear()
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected Failed when folder is protected during fetch, got $res", res is OutfitActionResult.Failed)
+                assertTrue("Must not invoke AIS mutations after post-fetch protection rejection", calls.none { it.url.contains("/ais/") })
+                assertTrue(
+                    "Must emit UserFolderProtected notice on post-fetch race",
+                    notices.filterIsInstance<ViewerNotice.Error>().any {
+                        it.typedReason == SessionNoticeReason.UserFolderProtected("Formal Evening")
+                    },
+                )
+                collectJob.cancel()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun outfitsInventorySnapshotTracksActiveBaseOutfitProtectedAndPreservesRefForUnrelatedFolders(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val categoryId = UUID.fromString("00000000-0000-4000-8000-000000000040")
+                val nestedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000041")
+                val unrelatedFolderId = UUID.fromString("00000000-0000-4000-8000-000000000042")
+                val cofFolderLink = testItem(parentId = cofId, name = "Gala Look", assetType = 25, invType = 8, assetId = nestedOutfitId)
+
+                val login = testLogin(sim).copy(
+                    inventorySkeleton = listOf(
+                        InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                        InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                        InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                        InventoryFolder(categoryId, myOutfitsId, "Event Looks", -1, 1),
+                        InventoryFolder(nestedOutfitId, categoryId, "Gala Look", 47, 1),
+                        InventoryFolder(unrelatedFolderId, rootId, "Custom Props", -1, 1),
+                    ),
+                )
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(cofId to listOf(cofFolderLink)),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolders(listOf(cofId))
+
+                val baselineSnap = session.outfitsInventorySnapshot.awaitStateValue(what = "active base outfit") {
+                    if (it.activeBaseOutfitId == nestedOutfitId) it else null
+                }
+                assertFalse("Unprotected active outfit must not be marked protected", baselineSnap.activeBaseOutfitProtected)
+
+                // Protecting an unrelated folder must preserve snapshot reference equality.
+                session.setUserProtectedFolderIds(setOf(unrelatedFolderId))
+                assertTrue(
+                    "Unrelated folder protection must preserve OutfitsInventorySnapshot reference equality",
+                    session.outfitsInventorySnapshot.value === baselineSnap,
+                )
+
+                // Protecting the active outfit directly must republish with activeBaseOutfitProtected = true.
+                session.setUserProtectedFolderIds(setOf(nestedOutfitId))
+                val directProtectedSnap = session.outfitsInventorySnapshot.awaitStateValue(what = "direct protected snapshot") {
+                    if (it.activeBaseOutfitProtected) it else null
+                }
+                assertTrue(directProtectedSnap.activeBaseOutfitProtected)
+
+                // Protecting only an ancestor category folder must keep activeBaseOutfitProtected = true.
+                session.setUserProtectedFolderIds(setOf(categoryId))
+                assertTrue(session.outfitsInventorySnapshot.value.activeBaseOutfitProtected)
+
+                // Clearing protection must republish with activeBaseOutfitProtected = false.
+                session.setUserProtectedFolderIds(emptySet())
+                val unprotectedSnap = session.outfitsInventorySnapshot.awaitStateValue(what = "unprotected snapshot") {
+                    if (!it.activeBaseOutfitProtected) it else null
+                }
+                assertFalse(unprotectedSnap.activeBaseOutfitProtected)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun updateCurrentOutfitInPlacePreservesExistingLinksOnNetworkError(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = liveIoTestScope()

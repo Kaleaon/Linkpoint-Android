@@ -542,6 +542,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             allowWaterRefractionBudget = currentBudget.allowWaterRefraction,
             showWater = effectiveFilter.showWater,
             isolatedLocalId = effectiveFilter.isolatedLocalId,
+            hasTransmissiveItems = buckets.transmissive.isNotEmpty(),
         )
         val wantParticleSoftDepth = shouldUseGlesParticleSoftDepthFade(
             isEs3 = isEs3,
@@ -1119,6 +1120,15 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         }
     }
 
+    val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
+        deviceTier = deviceTier,
+        effectsBudgetTier = effectsBudgetTier.toCoreQualityTier(),
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = isThermalThrottling,
+        conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        gpuOverloaded = framePacing.isGpuOverloaded,
+    )
+
     // 0c. Optional ES 3.0 half-resolution (<= 512 px) oblique planar mirror reflection pass
     val mirrorPass = planarMirrorPass
     if (mirrorPass != null) {
@@ -1321,12 +1331,6 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                             suppressUnderwaterCamFog = suppressMirrorUnderwaterFog,
                         )
                         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
-                            val mirrorWaterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
-                                deviceTier = deviceTier,
-                                batterySaverEnabled = effectiveBatterySaver,
-                                thermalThrottling = isThermalThrottling,
-                                conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-                            )
                             env.drawWater(
                                 lib[GlesShaderProgramId.WATER],
                                 mirrorPass.mirrorViewProjMat,
@@ -1350,7 +1354,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                 regionDisplacers = waterPrimRenderer.regionDisplacerCuts(lighting.waterHeight),
                                 counters = offscreenFrameCounters,
                                 underwaterCameraZ = viewCamPos[2],
-                                waterPrimEffectsEnabled = mirrorWaterPrimEffectsEnabled,
+                                waterPrimEffectsEnabled = waterPrimEffectsEnabled,
                             )
                         }
                         drawTransmissiveReflectionBucket(
@@ -1538,12 +1542,6 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             }
         }
         val activeWaterCuller = if (cubemapPoseOverride != null) null else frustumCuller
-        val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
-            deviceTier = deviceTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            thermalThrottling = isThermalThrottling,
-            conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-        )
         env.drawWater(
             lib[GlesShaderProgramId.WATER],
             viewProjMat,
@@ -1617,14 +1615,14 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             } else {
                 0
             }
-        if (refractTexId != 0) {
-            GLES20.glDisable(GLES20.GL_BLEND)
-            GLES20.glDepthMask(true)
-        } else {
+        val transPassState = resolveGlesTransmissivePassState(refractTexId)
+        if (transPassState.blendEnabled) {
             GLES20.glEnable(GLES20.GL_BLEND)
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-            GLES20.glDepthMask(false)
+            GLES20.glBlendFunc(transPassState.blendSrcFactor, transPassState.blendDstFactor)
+        } else {
+            GLES20.glDisable(GLES20.GL_BLEND)
         }
+        GLES20.glDepthMask(transPassState.depthWriteEnabled)
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
         drawBucket(
@@ -1708,24 +1706,22 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             directToneMap = directToneMap,
             counters = frameCounters,
         )
-        parcelObjectHighlightOverlayRenderer.syncAndDraw(
-            program = lib[GlesShaderProgramId.PRIM_UNLIT],
-            viewProj = viewProjMat,
-            whiteTextureId = tex.whiteTextureId,
-            highlightedLocalIds = parcelHighlightedLocalIds,
-            cameraPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2]),
-            maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
-            deviceTier = deviceTier,
-            nowNanos = currentAnimNowNanos,
-            isEs3 = es3Pipeline,
-            directToneMap = directToneMap,
-            counters = frameCounters,
-        )
         arrayGhostOverlayRenderer.syncAndDraw(
             program = lib[GlesShaderProgramId.PRIM_UNLIT],
             viewProj = viewProjMat,
             whiteTextureId = tex.whiteTextureId,
             preview = arrayGhostPreview,
+            isEs3 = es3Pipeline,
+            directToneMap = directToneMap,
+            counters = frameCounters,
+        )
+        parcelHighlightOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PRIM_UNLIT],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            highlightedLocalIds = parcelHighlightedLocalIds,
+            cameraPos = Vec3(viewCamPos[0], viewCamPos[1], viewCamPos[2]),
+            deviceTier = deviceTier,
             isEs3 = es3Pipeline,
             directToneMap = directToneMap,
             counters = frameCounters,

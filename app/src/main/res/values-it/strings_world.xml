@@ -80,6 +80,36 @@
     <string name="automation_add_step_button">Aggiungi passaggio alla routine</string>
     <string name="automation_add_step_section_title">Aggiungi passaggio</string>
     <string name="automation_back_cd">Indietro</string>
+    <string name="automation_banner_fallback_parcel">parcella</string>
+    <string name="automation_banner_fallback_region">regione</string>
+    <string name="automation_banner_trigger_app_background">%1$s è stato eseguito al passaggio dell\'app in background</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s è stato eseguito all\'attivazione del risparmio energetico</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s è stato eseguito alla connessione dell\'audio Bluetooth</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s è stato eseguito alla connessione dell\'audio Bluetooth (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s è stato eseguito alla disconnessione dell\'audio Bluetooth</string>
+    <string name="automation_banner_trigger_car_connected">%1$s è stato eseguito alla connessione ad Android Auto</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s è stato eseguito alla disconnessione da Android Auto</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s è stato eseguito quando la folla vicina ha raggiunto %2$d avatar</item>
+        <item quantity="many">%1$s è stato eseguito quando la folla vicina ha raggiunto %2$d avatar</item>
+        <item quantity="other">%1$s è stato eseguito quando la folla vicina ha raggiunto %2$d avatar</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s è stato eseguito quando la folla vicina è scesa a %2$d avatar</item>
+        <item quantity="many">%1$s è stato eseguito quando la folla vicina è scesa a %2$d avatar</item>
+        <item quantity="other">%1$s è stato eseguito quando la folla vicina è scesa a %2$d avatar</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s è stato eseguito quando un amico corrispondente è arrivato nelle vicinanze</string>
+    <string name="automation_banner_trigger_friend_online">%1$s è stato eseguito quando un amico corrispondente è tornato online</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s è stato eseguito al passaggio ai dati mobili</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s è stato eseguito alla connessione al Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s è stato eseguito entrando in %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s è stato eseguito per il risparmio energetico</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s è stato eseguito per limitazione termica</string>
+    <string name="automation_banner_trigger_region_enter">%1$s è stato eseguito all\'arrivo in %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s è stato eseguito entrando in una regione %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s è stato eseguito nella fascia programmata %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s è stato eseguito per limitazione termica</string>
     <string name="automation_builder_edit_title">Modifica routine</string>
     <string name="automation_builder_new_title">Nuova routine</string>
     <string name="automation_builtin_routines_heading">Routine integrate</string>
@@ -169,7 +199,10 @@
     <string name="automation_maturity_any">Qualsiasi classificazione</string>
     <string name="automation_maturity_general">Generale</string>
     <string name="automation_maturity_moderate">Moderato</string>
+    <string name="automation_maturity_offline">Fuori linea</string>
     <string name="automation_maturity_tiers_label">Livelli di classificazione</string>
+    <string name="automation_maturity_unknown">Sconosciuta</string>
+    <string name="automation_maturity_water">Acqua</string>
     <string name="automation_move_down_cd">Sposta giù</string>
     <string name="automation_move_up_cd">Sposta su</string>
     <string name="automation_new_button">Nuova</string>
@@ -399,6 +432,7 @@
     <string name="enum_build_studio_tab_permissions">Permessi</string>
     <string name="enum_build_studio_tab_shape">Forma</string>
     <string name="enum_build_studio_tab_texture">Trama</string>
+    <string name="enum_camera_mode_flycam">Fotocamera libera</string>
     <string name="enum_camera_mode_focus">Orbita libera</string>
     <string name="enum_camera_mode_free_pan">Panoramica camera</string>
     <string name="enum_camera_mode_mouselook">Sguardo libero</string>
@@ -1165,6 +1199,7 @@
         <item quantity="other">Visualizzazione delle prime %1$d di %2$d texture</item>
     </plurals>
     <string name="texture_console_vram_summary">Memoria video %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Ripristina il tuo outfit dalla modalità leggera prima di avviare una prova.</string>
     <string name="unpack_banner_done_title">%1$s scompattato</string>
     <string name="unpack_banner_error_title">Impossibile scompattare %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia non confermata — scatola lasciata nel mondo</string>
@@ -1257,7 +1292,9 @@
     <string name="unpack_verifying_progress">Verifica elementi copiati (%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">Ripristina le impostazioni precedenti all’uscita</string>
     <string name="venue_profile_auto_revert_title">Ripristina automaticamente all’uscita dalla parcella</string>
+    <string name="venue_profile_banner_applied">Profilo del luogo applicato per %1$s</string>
     <string name="venue_profile_banner_keep">Mantieni</string>
+    <string name="venue_profile_banner_reverted">Impostazioni ripristinate dopo aver lasciato %1$s</string>
     <string name="venue_profile_close_cd">Chiudi profilo luogo</string>
     <string name="venue_profile_complexity_k_arc">%1$d mila ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimitato</string>
@@ -2355,6 +2392,11 @@
         <item quantity="other">Aggiornamento dei contenuti multimediali non riuscito su %1$d prim.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Esegui di nuovo la riconciliazione per riprovare gli aggiornamenti incompleti.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">I flag fisici/temporanei sono stati saltati su %1$d prim.</item>
+        <item quantity="many">I flag fisici/temporanei sono stati saltati su %1$d prim.</item>
+        <item quantity="other">I flag fisici/temporanei sono stati saltati su %1$d prim.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset è stato saltato perché un prim è ancora collegato a un\'altra radice.</item>
         <item quantity="many">%1$d linkset sono stati saltati perché un prim è ancora collegato a un\'altra radice.</item>
@@ -2642,6 +2684,10 @@
     <string name="world_build_studio_flag_physical">Fisico</string>
     <string name="world_build_studio_flag_shadows">Ombre</string>
     <string name="world_build_studio_flag_temporary">Temporaneo</string>
+    <string name="world_build_studio_flip_h">Capovolgi H</string>
+    <string name="world_build_studio_flip_h_cd">Capovolgi texture orizzontalmente</string>
+    <string name="world_build_studio_flip_v">Capovolgi V</string>
+    <string name="world_build_studio_flip_v_cd">Capovolgi texture verticalmente</string>
     <string name="world_build_studio_fullbright">Piena luce</string>
     <string name="world_build_studio_glossiness">Lucidità</string>
     <string name="world_build_studio_glow">Bagliore</string>
@@ -3285,6 +3331,7 @@
     <string name="world_cam_pitch_down_cd">Inclina telecamera verso il basso</string>
     <string name="world_cam_pitch_up_cd">Inclina telecamera verso l\'alto</string>
     <string name="world_cam_reset_pill_cd">%1$s, riporta la fotocamera dietro l\'avatar</string>
+    <string name="world_cam_reset_pill_flycam">Fotocamera libera · Ripristina</string>
     <string name="world_cam_reset_pill_following">Seguendo %1$s · Ripristina</string>
     <string name="world_cam_reset_pill_orbit">Orbita libera · Ripristina</string>
     <string name="world_cam_reset_pill_pan">Panoramica · Ripristina</string>
@@ -3294,6 +3341,7 @@
     <string name="world_cam_section_presets">Preset angolazione</string>
     <string name="world_cam_sheet_close_cd">Chiudi controlli telecamera</string>
     <string name="world_cam_sheet_title">Telecamera e sospensione</string>
+    <string name="world_cam_state_flycam">Fotocamera libera attiva</string>
     <string name="world_cam_state_following">Seguendo %1$s</string>
     <string name="world_cam_state_orbit">Orbita libera attiva</string>
     <string name="world_cam_state_pan">Panoramica attiva</string>
@@ -4971,32 +5019,15 @@
     <string name="world_parcel_flag_restrict_pushobject">Limita la spinta</string>
     <string name="world_parcel_flag_use_access_list">Limita l\'accesso all\'elenco consentito</string>
     <string name="world_parcel_flag_use_ban_list">Applica l\'elenco dei bannati</string>
-    <string name="world_parcel_highlight_banner_clear">Cancella</string>
-    <string name="world_parcel_highlight_banner_clear_cd">Rimuovi evidenziazione oggetti della parcella</string>
-    <plurals name="world_parcel_highlight_banner_group">
-        <item quantity="one">Evidenziando gruppo · %1$d oggetto</item>
-        <item quantity="many">Evidenziando gruppo · %1$d oggetti</item>
-        <item quantity="other">Evidenziando gruppo · %1$d oggetti</item>
-    </plurals>
-    <plurals name="world_parcel_highlight_banner_others">
-        <item quantity="one">Evidenziando altri · %1$d oggetto</item>
-        <item quantity="many">Evidenziando altri · %1$d oggetti</item>
-        <item quantity="other">Evidenziando altri · %1$d oggetti</item>
-    </plurals>
-    <plurals name="world_parcel_highlight_banner_owner">
-        <item quantity="one">Evidenziando %1$s · %2$d prim</item>
-        <item quantity="many">Evidenziando %1$s · %2$d prim</item>
-        <item quantity="other">Evidenziando %1$s · %2$d prim</item>
-    </plurals>
-    <plurals name="world_parcel_highlight_banner_owners">
-        <item quantity="one">Evidenziando %1$d proprietari · %2$d oggetto</item>
-        <item quantity="many">Evidenziando %1$d proprietari · %2$d oggetti</item>
-        <item quantity="other">Evidenziando %1$d proprietari · %2$d oggetti</item>
-    </plurals>
-    <plurals name="world_parcel_highlight_banner_selected">
-        <item quantity="one">Evidenziando oggetti della parcella · %1$d oggetto</item>
-        <item quantity="many">Evidenziando oggetti della parcella · %1$d oggetti</item>
-        <item quantity="other">Evidenziando oggetti della parcella · %1$d oggetti</item>
+    <string name="world_parcel_highlight_banner_clear">Rimuovi</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Rimuovi evidenziazione 3D degli oggetti della parcella</string>
+    <string name="world_parcel_highlight_banner_default">Evidenziazione di %1$d oggetti della parcella</string>
+    <string name="world_parcel_highlight_banner_label_objects">Evidenziato: %1$s · %2$d oggetti</string>
+    <string name="world_parcel_highlight_banner_label_only">Evidenziato: %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="many">Evidenziato: %1$s · %2$d prim</item>
+        <item quantity="one">Evidenziato: %1$s · %2$d prim</item>
+        <item quantity="other">Evidenziato: %1$s · %2$d prim</item>
     </plurals>
     <string name="world_parcel_section_allowed_banned">Residenti consentiti e bannati</string>
     <string name="world_parcel_section_rights_flags">Diritti e flag particella</string>
@@ -5086,6 +5117,10 @@
     <string name="world_phototools_dof_track_subject_cd">Traccia soggetto a fuoco</string>
     <string name="world_phototools_dof_unlock_focus">Sblocca</string>
     <string name="world_phototools_exposure_label">Esposizione</string>
+    <string name="world_phototools_flycam_auto_level_summary">Livella dolcemente l\'inclinazione della fotocamera in volo</string>
+    <string name="world_phototools_flycam_auto_level_title">Autolivellamento orizzonte</string>
+    <string name="world_phototools_flycam_feathering">Smorzamento fotocamera libera</string>
+    <string name="world_phototools_flycam_speed">Velocità fotocamera libera</string>
     <string name="world_phototools_focus_distance_label">Distanza di messa a fuoco</string>
     <string name="world_phototools_fog_density">Densità nebbia</string>
     <string name="world_phototools_force_sky_aurora_preview">Forza anteprima aurora celeste</string>
@@ -5515,6 +5550,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Disattiva vincoli fotocamera</string>
     <string name="world_quick_prefs_double_tap_land_section">Doppio tocco sul terreno</string>
     <string name="world_quick_prefs_double_tap_land_summary">Tocca due volte il terreno o le superfici nella vista 3D per camminare o teletrasportarti localmente</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Modalità fotocamera libera</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Smorzamento fotocamera libera</string>
+    <string name="world_quick_prefs_flycam_speed_title">Velocità fotocamera libera</string>
     <string name="world_quick_prefs_graphics_advanced_section">Qualità, complessità ed energia</string>
     <string name="world_quick_prefs_graphics_perf">Grafica e prestazioni</string>
     <string name="world_quick_prefs_gyro_look_summary">Inclina il telefono per guardarti intorno in modalità portatile</string>

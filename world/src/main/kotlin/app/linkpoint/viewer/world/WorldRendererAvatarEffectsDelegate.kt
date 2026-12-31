@@ -1096,7 +1096,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
                 nowNanos = now,
             )
-            parcelObjectHighlightOverlayRenderer.sync(
+            parcelHighlightOverlayRenderer.sync(
                 engine = engine,
                 scene = scene,
                 tm = tm,
@@ -1104,7 +1104,6 @@ internal class WorldRendererAvatarEffectsDelegate(
                 lighting = lighting,
                 highlightedLocalIds = parcelHighlightedLocalIds,
                 cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
-                maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
                 deviceTier = deviceTier,
                 nowNanos = now,
             )

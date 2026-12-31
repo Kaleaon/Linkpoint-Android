@@ -49,6 +49,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             for (d in drawn.values) destroyDrawn(d)
             drawn.clear()
             destroyAllNeighborObjects()
+            neighborTrimCooldown.clear()
             ownedDrawnGeometryTracker.clear()
             preparedStaticCandidateCache.clear()
             staticInstancePool.destroyAll()
@@ -72,8 +73,8 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             objectUpdateBlipFace?.destroy(engine)
             objectUpdateBlipFace = null
             physicsOverlayRenderer.destroy(engine, scene)
-            parcelObjectHighlightOverlayRenderer.destroy(engine, scene)
             arrayGhostOverlayRenderer.destroy(engine, scene)
+            parcelHighlightOverlayRenderer.destroy(engine, scene)
             renderMetadataOverlayRenderer.destroy(engine, scene)
             beaconFace?.destroy(engine)
             beaconFace = null
@@ -117,6 +118,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             bindWaterRefractionMap(null)
             bindParticleSceneDepthMap(null)
             terrainCoordinator.destroyAll()
+            sharedTerrainPbrResources.destroy(engine)
             environmentRenderer.destroy()
             visionSphereOverlay.destroy()
             weatherRenderer.destroy()
@@ -255,6 +257,7 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     secondaryViews.abandonAll()
     drawn.clear()
     clearNeighborRenderablesCpuOnly()
+    sharedTerrainPbrResources.clearCpuOnly()
     ownedDrawnGeometryTracker.clear()
     preparedStaticCandidateCache.clear()
     readyAttachmentsVersion++

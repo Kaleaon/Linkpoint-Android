@@ -199,6 +199,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayMatrixCompletenessTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/OverlaySemanticsAndToastLiveRegionTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelEditDraftTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelMediaExternalUrlTest.kt
+app/src/test/kotlin/app/linkpoint/viewer/ui/ParcelObjectsAndLandingUiTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinatorTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/PbrPreviewWorkEpochTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/PeopleHubAndBadgesTest.kt

@@ -5,36 +5,44 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
-import app.linkpoint.viewer.world.shared.ParcelObjectHighlightCollector
-import app.linkpoint.viewer.world.shared.ParcelObjectHighlightFramePlan
-import app.linkpoint.viewer.world.shared.ParcelObjectHighlightPalette
+import app.linkpoint.viewer.world.shared.ParcelHighlightOverlayCollector
+import app.linkpoint.viewer.world.shared.ParcelHighlightOverlayPalette
+import app.linkpoint.viewer.world.shared.ParcelHighlightTarget
 import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
 
 /**
- * On-demand OpenGL ES 3D overlay for parcel object highlighting (`ParcelSelectObjects` / `ForceObjectSelect`).
+ * On-demand OpenGL ES 3D bounding-box overlay for About Land parcel object highlighting
+ * (`ParcelSelectObjects` / `ForceObjectSelect`).
  *
- * - Allocates zero GPU buffers when [highlightedLocalIds] is empty.
- * - Draws translucent cyan bounding-box fills (`GL_TRIANGLES`) and crisp wireframe outlines (`GL_LINES`)
- *   bounded by [DeviceTier] for frame-pacing safety on crowded parcels.
- * - Frees all GPU buffers immediately when cleared, on memory trim, or on destroy.
+ * - Allocates zero GL buffers when `highlightedLocalIds` is empty.
+ * - Draws a translucent cyan fill (`GL_TRIANGLES`) plus a crisp luminous cyan wireframe (`GL_LINES`)
+ *   for each matching linkset root, bounded by [DeviceTier].
+ * - Releases the shared unit-box GL buffer immediately when cleared, on context loss, under
+ *   memory trim, or on destroy.
  */
-internal class GlesParcelObjectHighlightOverlayRenderer(
+internal class GlesParcelHighlightOverlayRenderer(
     private val session: ViewerSession,
 ) {
     private var unitBoxBuffer: GlesMeshBuffer? = null
     private val scratchModel = FloatArray(16)
-    private var cachedPlan: ParcelObjectHighlightFramePlan? = null
-    private var lastSyncNanos: Long = Long.MIN_VALUE
-    private var lastSceneVersion: Long = Long.MIN_VALUE
-    private var lastIdsHash: Int = 0
-    private var lastDeviceTier: DeviceTier? = null
 
     internal val estimatedGeometryBytes: Long
         get() = (unitBoxBuffer?.estimatedGpuBytes() ?: 0L).coerceAtLeast(0L)
 
     @Volatile
-    internal var activeTargetCount: Int = 0
+    internal var lastTargetCount: Int = 0
         private set
+
+    internal fun collectTargets(
+        highlightedLocalIds: Set<Long>,
+        cameraPos: Vec3,
+        deviceTier: DeviceTier,
+    ): List<ParcelHighlightTarget> = ParcelHighlightOverlayCollector.collect(
+        scene = session.scene,
+        highlightedLocalIds = highlightedLocalIds,
+        cameraPos = cameraPos,
+        deviceTier = deviceTier,
+    )
 
     fun syncAndDraw(
         program: GlesProgram?,
@@ -42,50 +50,24 @@ internal class GlesParcelObjectHighlightOverlayRenderer(
         whiteTextureId: Int,
         highlightedLocalIds: Set<Long>,
         cameraPos: Vec3,
-        maxDrawDistanceMeters: Float,
         deviceTier: DeviceTier,
-        nowNanos: Long,
         isEs3: Boolean,
         directToneMap: Boolean,
         counters: GlesFrameCounters? = null,
     ) {
         if (highlightedLocalIds.isEmpty()) {
-            if (unitBoxBuffer != null || cachedPlan != null || activeTargetCount != 0) {
+            if (unitBoxBuffer != null || lastTargetCount != 0) {
                 clearGpuResources()
             }
             return
         }
         if (program == null) return
 
-        val sceneVersion = session.scene.version
-        val idsHash = highlightedLocalIds.hashCode()
-        val needsRefresh = cachedPlan == null ||
-            idsHash != lastIdsHash ||
-            deviceTier != lastDeviceTier ||
-            (sceneVersion != lastSceneVersion && (nowNanos < lastSyncNanos || (nowNanos - lastSyncNanos) >= REFRESH_INTERVAL_NANOS))
+        val targets = collectTargets(highlightedLocalIds, cameraPos, deviceTier)
+        lastTargetCount = targets.size
+        if (targets.isEmpty()) return
 
-        val plan = if (needsRefresh) {
-            ParcelObjectHighlightCollector.collect(
-                scene = session.scene,
-                highlightedLocalIds = highlightedLocalIds,
-                cameraPos = cameraPos,
-                maxRangeMeters = maxDrawDistanceMeters,
-                deviceTier = deviceTier,
-            ).also {
-                cachedPlan = it
-                lastSyncNanos = nowNanos
-                lastSceneVersion = sceneVersion
-                lastIdsHash = idsHash
-                lastDeviceTier = deviceTier
-            }
-        } else {
-            cachedPlan!!
-        }
-
-        activeTargetCount = plan.targets.size
-        if (plan.targets.isEmpty()) return
-
-        val box = ensureUnitBoxBuffer(isEs3) ?: return
+        val boxBuffer = ensureUnitBoxBuffer(isEs3) ?: return
 
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -112,10 +94,8 @@ internal class GlesParcelObjectHighlightOverlayRenderer(
 
         val modelLoc = program.uniform("uModel")
         val colorLoc = program.uniform("uColor")
-        val fillCol = ParcelObjectHighlightPalette.FILL_COLOR
-        val wireCol = ParcelObjectHighlightPalette.WIRE_COLOR
 
-        for (target in plan.targets) {
+        for (target in targets) {
             val _ = composeTrsMatrix(
                 px = target.worldPos.x,
                 py = target.worldPos.y,
@@ -135,16 +115,28 @@ internal class GlesParcelObjectHighlightOverlayRenderer(
 
             // Pass 1: translucent cyan fill (GL_TRIANGLES)
             if (colorLoc >= 0) {
-                GLES20.glUniform4f(colorLoc, fillCol.r, fillCol.g, fillCol.b, fillCol.a)
+                GLES20.glUniform4f(
+                    colorLoc,
+                    ParcelHighlightOverlayPalette.FILL_R,
+                    ParcelHighlightOverlayPalette.FILL_G,
+                    ParcelHighlightOverlayPalette.FILL_B,
+                    ParcelHighlightOverlayPalette.FILL_A,
+                )
             }
-            GlesGeometryBuilder.drawMesh(program, box, wireframe = false)
-            counters?.recordIndexedTriangles(box.indexCount)
+            GlesGeometryBuilder.drawMesh(program, boxBuffer, wireframe = false)
+            counters?.recordIndexedTriangles(boxBuffer.indexCount)
 
-            // Pass 2: crisp cyan wireframe outline (GL_LINES)
+            // Pass 2: crisp luminous cyan wireframe outline (GL_LINES)
             if (colorLoc >= 0) {
-                GLES20.glUniform4f(colorLoc, wireCol.r, wireCol.g, wireCol.b, wireCol.a)
+                GLES20.glUniform4f(
+                    colorLoc,
+                    ParcelHighlightOverlayPalette.WIRE_R,
+                    ParcelHighlightOverlayPalette.WIRE_G,
+                    ParcelHighlightOverlayPalette.WIRE_B,
+                    ParcelHighlightOverlayPalette.WIRE_A,
+                )
             }
-            GlesGeometryBuilder.drawMesh(program, box, wireframe = true)
+            GlesGeometryBuilder.drawMesh(program, boxBuffer, wireframe = true)
         }
 
         GLES20.glDepthMask(true)
@@ -163,31 +155,17 @@ internal class GlesParcelObjectHighlightOverlayRenderer(
     }
 
     fun resetAfterContextLoss() {
-        cachedPlan = null
-        lastSyncNanos = Long.MIN_VALUE
-        lastSceneVersion = Long.MIN_VALUE
-        lastIdsHash = 0
-        lastDeviceTier = null
         unitBoxBuffer = null
-        activeTargetCount = 0
+        lastTargetCount = 0
     }
 
     fun clearGpuResources() {
-        cachedPlan = null
-        lastSyncNanos = Long.MIN_VALUE
-        lastSceneVersion = Long.MIN_VALUE
-        lastIdsHash = 0
-        lastDeviceTier = null
         unitBoxBuffer?.destroy()
         unitBoxBuffer = null
-        activeTargetCount = 0
+        lastTargetCount = 0
     }
 
     fun destroy() {
         clearGpuResources()
-    }
-
-    companion object {
-        internal const val REFRESH_INTERVAL_NANOS: Long = 120_000_000L
     }
 }

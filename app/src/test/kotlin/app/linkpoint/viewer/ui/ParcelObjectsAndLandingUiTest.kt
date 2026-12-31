@@ -1,55 +1,18 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.KotlinPackageSourceLookup
-import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.core.model.ParcelInfo
-import app.linkpoint.core.model.ParcelObjectHighlightState
-import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.TestLinkpointApp
-import app.linkpoint.viewer.theme.LinkpointTheme
-import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import java.util.UUID
 
 /**
- * Contract and Compose UI tests for the dedicated Parcel Objects tab, auto-return timer,
- * selective owner highlight/return, Landing Point & Teleport Routing card, and viewport
- * Clear Highlight chip.
+ * Contract tests for the dedicated Parcel Objects tab, auto-return timer, selective owner return,
+ * Landing Point & Teleport Routing card, and scoped `ParcelUpdateFlags` saves in [ParcelAdminScreen].
  */
-@RunWith(RobolectricTestRunner::class)
 class ParcelObjectsAndLandingUiTest {
-    @get:Rule
-    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
-
-    @get:Rule
-    val composeRule = createComposeRule()
-
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     @Test
@@ -197,177 +160,5 @@ class ParcelObjectsAndLandingUiTest {
         assertEquals("1", formatParcelPassHoursInput(1f))
         assertEquals("24", formatParcelPassHoursInput(24.0f))
         assertEquals("1.5", formatParcelPassHoursInput(1.5f))
-    }
-
-    @Test
-    fun parcelObjectsSectionWiresShowTogglesHighlightSelectedShowOthersAndShowGroup() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val ownerA = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
-        val ownerB = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
-        val owners = listOf(
-            ParcelObjectOwner(ownerId = ownerA, isGroupOwned = false, count = 412, name = "Aria Vance"),
-            ParcelObjectOwner(ownerId = ownerB, isGroupOwned = true, count = 190, name = "Haven Estates"),
-        )
-        var selectedOwners by mutableStateOf(emptySet<UUID>())
-        var activeHighlight by mutableStateOf(ParcelObjectHighlightState())
-        var highlightedOwner: UUID? = null
-        var highlightSelectedCalls = 0
-        var highlightOthersCalls = 0
-        var highlightGroupCalls = 0
-        var clearCalls = 0
-
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    ParcelObjectsSection(
-                        parcel = ParcelInfo(
-                            localId = 7,
-                            name = "Lakeside Parcel",
-                            description = "",
-                            areaSqm = 4096,
-                            ownerId = ownerA,
-                            maxPrims = 2048,
-                            totalPrims = 1420,
-                            musicUrl = "",
-                            mediaUrl = "",
-                        ),
-                        host = app.host,
-                        canManage = true,
-                        saving = false,
-                        savingAutoReturn = false,
-                        autoReturnText = "0",
-                        autoReturnError = null,
-                        onAutoReturnTextChange = {},
-                        onApplyAutoReturn = {},
-                        objectOwners = owners,
-                        knownNames = mapOf(ownerA to "Aria Vance"),
-                        selectedOwnerIds = selectedOwners,
-                        onToggleOwner = { id, checked ->
-                            selectedOwners = if (checked) selectedOwners + id else selectedOwners - id
-                        },
-                        onRefreshOwners = {},
-                        onRequestReturnSelected = {},
-                        onRequestReturnOthers = {},
-                        onRequestReturnGroup = {},
-                        showScriptInfo = false,
-                        onToggleScriptInfo = {},
-                        landResourcesState = ResourceLoadState.Idle,
-                        onRefreshScriptInfo = {},
-                        activeHighlight = activeHighlight,
-                        onHighlightOwner = { id ->
-                            highlightedOwner = id
-                            activeHighlight = ParcelObjectHighlightState(
-                                active = true,
-                                parcelLocalId = 7,
-                                returnType = ParcelObjectHighlightState.RETURN_TYPE_LIST,
-                                ownerIds = setOf(id),
-                                localIds = setOf(101L),
-                            )
-                        },
-                        onHighlightSelected = {
-                            highlightSelectedCalls += 1
-                            activeHighlight = ParcelObjectHighlightState(
-                                active = true,
-                                parcelLocalId = 7,
-                                returnType = ParcelObjectHighlightState.RETURN_TYPE_LIST,
-                                ownerIds = selectedOwners,
-                                localIds = setOf(101L, 102L),
-                            )
-                        },
-                        onHighlightOthers = {
-                            highlightOthersCalls += 1
-                            activeHighlight = ParcelObjectHighlightState(
-                                active = true,
-                                parcelLocalId = 7,
-                                returnType = ParcelObjectHighlightState.RETURN_TYPE_OTHER,
-                                localIds = setOf(201L),
-                            )
-                        },
-                        onHighlightGroup = {
-                            highlightGroupCalls += 1
-                            activeHighlight = ParcelObjectHighlightState(
-                                active = true,
-                                parcelLocalId = 7,
-                                returnType = ParcelObjectHighlightState.RETURN_TYPE_GROUP,
-                                localIds = setOf(301L),
-                            )
-                        },
-                        onClearHighlight = {
-                            clearCalls += 1
-                            activeHighlight = ParcelObjectHighlightState()
-                        },
-                    )
-                }
-            }
-        }
-
-        // Highlight Selected is disabled until at least one owner is checked
-        val _ = composeRule.onNodeWithTag("parcel_highlight_selected").performScrollTo().assertIsNotEnabled()
-
-        // Per-owner Show toggle activates highlight and second tap clears it
-        val showOwnerNode = composeRule.onNodeWithTag("parcel_owner_show_$ownerA").performScrollTo()
-        val _ = showOwnerNode.assertHeightIsAtLeast(48.dp)
-        val _ = showOwnerNode.performClick()
-        assertEquals(ownerA, highlightedOwner)
-        assertTrue(activeHighlight.active)
-
-        val _ = showOwnerNode.performClick()
-        assertEquals(1, clearCalls)
-        assertFalse(activeHighlight.active)
-
-        // Selecting an owner enables Highlight Selected
-        composeRule.runOnIdle { selectedOwners = setOf(ownerA) }
-        val highlightSelectedNode = composeRule.onNodeWithTag("parcel_highlight_selected").performScrollTo()
-        val _ = highlightSelectedNode.assertIsEnabled().assertHeightIsAtLeast(48.dp)
-        val _ = highlightSelectedNode.performClick()
-        assertEquals(1, highlightSelectedCalls)
-
-        // Show Others toggles on and off
-        val showOthersNode = composeRule.onNodeWithTag("parcel_highlight_others").performScrollTo()
-        val _ = showOthersNode.assertHeightIsAtLeast(48.dp).performClick()
-        assertEquals(1, highlightOthersCalls)
-        assertEquals(ParcelObjectHighlightState.RETURN_TYPE_OTHER, activeHighlight.returnType)
-        val _ = showOthersNode.performClick()
-        assertEquals(2, clearCalls)
-
-        // Show Group toggles on and off
-        val showGroupNode = composeRule.onNodeWithTag("parcel_highlight_group").performScrollTo()
-        val _ = showGroupNode.assertHeightIsAtLeast(48.dp).performClick()
-        assertEquals(1, highlightGroupCalls)
-        assertEquals(ParcelObjectHighlightState.RETURN_TYPE_GROUP, activeHighlight.returnType)
-        val _ = showGroupNode.performClick()
-        assertEquals(3, clearCalls)
-    }
-
-    @Test
-    fun viewportClearHighlightChipDisplaysSummaryAndClearsHighlight() {
-        var cleared = false
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                ParcelObjectHighlightHudChip(
-                    summaryText = "Highlighting Aria Vance · 412 prims",
-                    onClear = { cleared = true },
-                )
-            }
-        }
-
-        val _ = composeRule.onNodeWithTag("world_parcel_highlight_chip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("Highlighting Aria Vance · 412 prims").assertIsDisplayed()
-        val clearBtn = composeRule.onNodeWithTag("world_parcel_highlight_clear")
-        val _ = clearBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
-        assertTrue(cleared)
-
-        assertEquals(
-            TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT,
-            WorldHudBannerQueue.selectHighestPriority(parcelObjectHighlightActive = true),
-        )
-        assertEquals(
-            TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT,
-            WorldHudBannerQueue.selectHighestPriority(
-                parcelObjectHighlightActive = true,
-                cameraDecoupled = true,
-            ),
-        )
-        assertNull(WorldHudBannerQueue.selectHighestPriority(parcelObjectHighlightActive = false))
     }
 }

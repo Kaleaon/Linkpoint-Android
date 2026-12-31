@@ -6,8 +6,9 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterRenderLayers
-import app.linkpoint.viewer.world.shared.ParcelObjectHighlightCollector
-import app.linkpoint.viewer.world.shared.ParcelObjectHighlightPalette
+import app.linkpoint.viewer.world.shared.ParcelHighlightOverlayCollector
+import app.linkpoint.viewer.world.shared.ParcelHighlightOverlayPalette
+import app.linkpoint.viewer.world.shared.ParcelHighlightTarget
 import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -18,21 +19,33 @@ import com.google.android.filament.TransformManager
 import java.util.UUID
 
 /**
- * On-demand Filament 3D overlay for parcel object highlighting (`ParcelSelectObjects` / `ForceObjectSelect`).
+ * On-demand Filament 3D bounding-box overlay for About Land parcel object highlighting
+ * (`ParcelSelectObjects` / `ForceObjectSelect`).
  *
- * - Allocates zero GPU buffers or entities when [highlightedLocalIds] is empty.
- * - Renders translucent cyan bounding-box fills (`TRIANGLES`) and crisp wireframe outlines (`LINES`)
- *   bounded by [DeviceTier] for frame-pacing safety on crowded parcels.
- * - Evicts all entities, material instances, and cached unit-box buffers immediately when cleared
- *   or under memory trim.
+ * - Allocates zero GPU buffers when `highlightedLocalIds` is empty.
+ * - Renders a translucent cyan fill (`TRIANGLES`) plus a crisp luminous cyan wireframe (`LINES`)
+ *   for each matching linkset root, bounded by [DeviceTier].
+ * - Evicts all Filament entities, material instances, and the shared unit-box buffer immediately
+ *   when cleared, under memory trim, or on destroy.
  */
-internal class FilamentParcelObjectHighlightOverlayRenderer(
+internal class FilamentParcelHighlightOverlayRenderer(
     private val session: ViewerSession,
 ) {
     private var unitBoxFace: GpuFace? = null
+    private val activeEntities = ArrayList<Int>()
+    private val activeMaterials = ArrayList<MaterialInstance>()
+    private val scratchTx = FloatArray(16)
+    private var lastSignature: Long = 0L
+    private var lastSyncNanos: Long = 0L
 
     internal val estimatedGeometryBytes: Long
         get() = (unitBoxFace?.estimatedGpuBytes() ?: 0L).coerceAtLeast(0L)
+
+    internal val entities: List<Int>
+        get() = activeEntities
+
+    internal val activeEntityCount: Int
+        get() = activeEntities.size
 
     @Volatile
     internal var activeDrawCalls: Int = 0
@@ -43,26 +56,47 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
         private set
 
     @Volatile
-    internal var activeTargetCount: Int = 0
+    internal var lastTargetCount: Int = 0
         private set
 
-    private val activeEntities = ArrayList<Int>()
-    private val activeMaterials = ArrayList<MaterialInstance>()
-    private val scratchTx = FloatArray(16)
-    private var lastSyncNanos: Long = 0L
-    private var lastSignature: Long = 0L
-
     fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
+        collectActiveMaterialHandles(
+            out = out,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+            materialNativeObjectOf = ::safeMaterialNativeObject,
+        )
+    }
+
+    internal fun collectActiveMaterialHandles(
+        out: MutableSet<Long>,
+        instanceOf: (Int) -> Int,
+        primitiveCountOf: (Int) -> Int,
+        materialHandleAt: (Int, Int) -> Long,
+        materialNativeObjectOf: (MaterialInstance) -> Long = ::safeMaterialNativeObject,
+    ) {
         collectRetainedAndRenderableMaterialHandles(
             retainedMaterials = activeMaterials,
             entities = activeEntities,
             out = out,
-            materialNativeObjectOf = ::safeMaterialNativeObject,
-            instanceOf = rm::getInstance,
-            primitiveCountOf = rm::getPrimitiveCount,
-            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+            materialNativeObjectOf = materialNativeObjectOf,
+            instanceOf = instanceOf,
+            primitiveCountOf = primitiveCountOf,
+            materialHandleAt = materialHandleAt,
         )
     }
+
+    internal fun collectTargets(
+        highlightedLocalIds: Set<Long>,
+        cameraPos: Vec3,
+        deviceTier: DeviceTier,
+    ): List<ParcelHighlightTarget> = ParcelHighlightOverlayCollector.collect(
+        scene = session.scene,
+        highlightedLocalIds = highlightedLocalIds,
+        cameraPos = cameraPos,
+        deviceTier = deviceTier,
+    )
 
     fun sync(
         engine: Engine,
@@ -72,59 +106,47 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
         lighting: Lighting,
         highlightedLocalIds: Set<Long>,
         cameraPos: Vec3,
-        maxDrawDistanceMeters: Float,
         deviceTier: DeviceTier,
         nowNanos: Long,
     ) {
         if (highlightedLocalIds.isEmpty()) {
-            if (activeEntities.isNotEmpty() || unitBoxFace != null || lastSignature != 0L) {
+            if (activeEntities.isNotEmpty() || unitBoxFace != null || lastTargetCount != 0) {
                 clearGpuResources(engine, scene)
             }
             return
         }
 
         val needsRefresh = (nowNanos - lastSyncNanos) >= REFRESH_INTERVAL_NANOS ||
-            activeEntities.isEmpty() ||
-            lastSignature == 0L
+            activeEntities.isEmpty()
         if (!needsRefresh) return
 
-        val plan = ParcelObjectHighlightCollector.collect(
-            scene = session.scene,
-            highlightedLocalIds = highlightedLocalIds,
-            cameraPos = cameraPos,
-            maxRangeMeters = maxDrawDistanceMeters,
-            deviceTier = deviceTier,
-        )
-
-        var signature = 17L
-        signature = signature * 31L + deviceTier.ordinal
-        for (target in plan.targets) {
-            signature = signature * 31L + target.localId
-            signature = signature * 31L + target.worldPos.x.toBits()
-            signature = signature * 31L + target.worldPos.y.toBits()
-            signature = signature * 31L + target.worldPos.z.toBits()
-            signature = signature * 31L + target.worldRot.hashCode()
-            signature = signature * 31L + target.scale.hashCode()
-        }
+        val targets = collectTargets(highlightedLocalIds, cameraPos, deviceTier)
+        val signature = computeSignature(targets)
         lastSyncNanos = nowNanos
-        if (signature == lastSignature) return
+        if (signature == lastSignature && (targets.isEmpty() || activeEntities.isNotEmpty())) {
+            lastTargetCount = targets.size
+            return
+        }
         lastSignature = signature
+        lastTargetCount = targets.size
 
         clearActiveEntities(engine, scene)
-        if (plan.targets.isEmpty()) return
+        if (targets.isEmpty()) return
 
-        val box = ensureUnitBoxFace(engine)
-        val wireIb = box.ensureWireframeIndexBuffer(engine)
-        val fillCol = ParcelObjectHighlightPalette.FILL_COLOR
-        val wireCol = ParcelObjectHighlightPalette.WIRE_COLOR
-
+        val boxFace = ensureUnitBoxFace(engine)
+        val wireIb = boxFace.ensureWireframeIndexBuffer(engine)
         val fillMat = materials.face(
             FaceAppearance(
                 textureId = UUID(0L, 0L),
-                color = floatArrayOf(fillCol.r, fillCol.g, fillCol.b, fillCol.a),
+                color = floatArrayOf(
+                    ParcelHighlightOverlayPalette.FILL_R,
+                    ParcelHighlightOverlayPalette.FILL_G,
+                    ParcelHighlightOverlayPalette.FILL_B,
+                    ParcelHighlightOverlayPalette.FILL_A,
+                ),
                 repeatU = 1f,
                 repeatV = 1f,
-                glow = 0.15f,
+                glow = 0.18f,
                 fullbright = true,
             ),
             null,
@@ -135,7 +157,12 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
         val wireMat = materials.face(
             FaceAppearance(
                 textureId = UUID(0L, 0L),
-                color = floatArrayOf(wireCol.r, wireCol.g, wireCol.b, wireCol.a),
+                color = floatArrayOf(
+                    ParcelHighlightOverlayPalette.WIRE_R,
+                    ParcelHighlightOverlayPalette.WIRE_G,
+                    ParcelHighlightOverlayPalette.WIRE_B,
+                    ParcelHighlightOverlayPalette.WIRE_A,
+                ),
                 repeatU = 1f,
                 repeatV = 1f,
                 glow = 0.35f,
@@ -146,10 +173,11 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
             light = lighting,
             doubleSided = true,
         )
-        activeMaterials.add(fillMat)
-        activeMaterials.add(wireMat)
+        val _ = activeMaterials.add(fillMat)
+        val _ = activeMaterials.add(wireMat)
 
-        for (target in plan.targets) {
+        val fillTrianglesPerBox = boxFace.indexCount / 3
+        for (target in targets) {
             Geometry.transform(
                 target.worldPos.x,
                 target.worldPos.y,
@@ -168,9 +196,9 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
             val fillEnt = EntityManager.get().create()
             tm.create(fillEnt)
             RenderableManager.Builder(1)
-                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, box.vb, box.ib, box.indexOffset, box.indexCount)
+                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, boxFace.vb, boxFace.ib, boxFace.indexOffset, boxFace.indexCount)
                 .material(0, fillMat)
-                .boundingBox(box.bounds)
+                .boundingBox(boxFace.bounds)
                 .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
                 .culling(false)
                 .castShadows(false)
@@ -179,18 +207,18 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
                 .build(engine, fillEnt)
             tm.setTransform(tm.getInstance(fillEnt), scratchTx)
             scene.addEntity(fillEnt)
-            activeEntities.add(fillEnt)
+            val _ = activeEntities.add(fillEnt)
             activeDrawCalls += 1
-            activeTriangleCount += box.indexCount / 3
+            activeTriangleCount += fillTrianglesPerBox
 
-            // Pass 2: crisp cyan wireframe outline (LINES)
-            if (wireIb != null && box.wireframeIndexCount > 0) {
+            // Pass 2: crisp luminous cyan wireframe outline (LINES)
+            if (wireIb != null && boxFace.wireframeIndexCount > 0) {
                 val wireEnt = EntityManager.get().create()
                 tm.create(wireEnt)
                 RenderableManager.Builder(1)
-                    .geometry(0, RenderableManager.PrimitiveType.LINES, box.vb, wireIb, 0, box.wireframeIndexCount)
+                    .geometry(0, RenderableManager.PrimitiveType.LINES, boxFace.vb, wireIb, 0, boxFace.wireframeIndexCount)
                     .material(0, wireMat)
-                    .boundingBox(box.bounds)
+                    .boundingBox(boxFace.bounds)
                     .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
                     .culling(false)
                     .castShadows(false)
@@ -199,11 +227,10 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
                     .build(engine, wireEnt)
                 tm.setTransform(tm.getInstance(wireEnt), scratchTx)
                 scene.addEntity(wireEnt)
-                activeEntities.add(wireEnt)
+                val _ = activeEntities.add(wireEnt)
                 activeDrawCalls += 1
             }
         }
-        activeTargetCount = plan.targets.size
     }
 
     private fun ensureUnitBoxFace(engine: Engine): GpuFace {
@@ -211,6 +238,19 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
         return Geometry.upload(engine, WireframeEdgeIndexBuilder.buildUnitBoxFace(), retainWireframeIndices = true).also {
             unitBoxFace = it
         }
+    }
+
+    private fun computeSignature(targets: List<ParcelHighlightTarget>): Long {
+        var sig = 17L
+        for (t in targets) {
+            sig = sig * 31L + t.localId
+            sig = sig * 31L + t.worldPos.x.toBits()
+            sig = sig * 31L + t.worldPos.y.toBits()
+            sig = sig * 31L + t.worldPos.z.toBits()
+            sig = sig * 31L + t.worldRot.hashCode()
+            sig = sig * 31L + t.scale.hashCode()
+        }
+        return sig
     }
 
     private fun clearActiveEntities(engine: Engine, scene: Scene) {
@@ -223,7 +263,6 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
         activeMaterials.clear()
         activeDrawCalls = 0
         activeTriangleCount = 0
-        activeTargetCount = 0
     }
 
     fun clearGpuResources(engine: Engine, scene: Scene) {
@@ -232,6 +271,18 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
         unitBoxFace = null
         lastSignature = 0L
         lastSyncNanos = 0L
+        lastTargetCount = 0
+    }
+
+    fun abandonCpuOnly() {
+        activeEntities.clear()
+        activeMaterials.clear()
+        unitBoxFace = null
+        activeDrawCalls = 0
+        activeTriangleCount = 0
+        lastSignature = 0L
+        lastSyncNanos = 0L
+        lastTargetCount = 0
     }
 
     fun destroy(engine: Engine, scene: Scene) {
@@ -239,6 +290,6 @@ internal class FilamentParcelObjectHighlightOverlayRenderer(
     }
 
     companion object {
-        private const val REFRESH_INTERVAL_NANOS: Long = 120_000_000L
+        private const val REFRESH_INTERVAL_NANOS: Long = 120_000_000L // ~8 Hz refresh
     }
 }
