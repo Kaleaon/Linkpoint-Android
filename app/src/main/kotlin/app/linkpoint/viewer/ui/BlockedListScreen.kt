@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.audio.filterSoundHistory
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
@@ -70,6 +71,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ManualUuidDisclosure
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
@@ -928,6 +930,11 @@ private fun BlockedSoundCard(
     }
 }
 
+private data class SoundBlockSelection(
+    val soundId: UUID,
+    val label: String,
+)
+
 @Composable
 private fun AddBlockDialog(
     host: ViewerHost,
@@ -941,15 +948,38 @@ private fun AddBlockDialog(
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+    val soundHistory by host.soundController.soundHistory.collectAsStateWithLifecycle()
 
     var selectedMode by remember(initialMode) { mutableStateOf(initialMode) }
     var query by remember { mutableStateOf("") }
+    var soundSearchQuery by remember { mutableStateOf("") }
+    var soundLabelInput by remember { mutableStateOf("") }
     var uuidInput by remember { mutableStateOf("") }
     var selectedResident by remember { mutableStateOf<ResidentSuggestion?>(null) }
     var selectedObject by remember { mutableStateOf<AreaSearchItem?>(null) }
+    var selectedSound by remember { mutableStateOf<SoundBlockSelection?>(null) }
+    var showManualUuid by remember { mutableStateOf(false) }
+    var showSoundInventoryPicker by remember { mutableStateOf(false) }
     var flags by remember { mutableLongStateOf(MuteFlags.DEFAULT) }
     var nameError by remember { mutableStateOf<String?>(null) }
     var uuidError by remember { mutableStateOf<String?>(null) }
+
+    val recentSoundSuggestions =
+        remember(selectedMode, soundSearchQuery, soundHistory) {
+            if (selectedMode != AddBlockMode.SOUND) {
+                emptyList()
+            } else {
+                val trimmed = soundSearchQuery.trim()
+                filterSoundHistory(
+                    entries = soundHistory,
+                    deduplicateRepeatedAssets = true,
+                ).filter { entry ->
+                    trimmed.isEmpty() ||
+                        entry.label.contains(trimmed, ignoreCase = true) ||
+                        entry.soundId.toString().contains(trimmed, ignoreCase = true)
+                }.take(8)
+            }
+        }
 
     val selectedMuteType: MuteType? = when (selectedMode) {
         AddBlockMode.RESIDENT -> MuteType.AGENT
@@ -1019,9 +1049,17 @@ private fun AddBlockDialog(
             ThemedButton(
                 onClick = {
                     if (selectedMode == AddBlockMode.SOUND) {
+                        val effectiveUuidInput = if (uuidInput.isBlank() && selectedSound != null) {
+                            selectedSound!!.soundId.toString()
+                        } else {
+                            uuidInput
+                        }
+                        val effectiveLabel = soundLabelInput.trim().ifEmpty {
+                            selectedSound?.label.orEmpty()
+                        }
                         val resolution = resolveSoundBlockTarget(
-                            uuidInput = uuidInput,
-                            nameInput = query,
+                            uuidInput = effectiveUuidInput,
+                            nameInput = effectiveLabel,
                             selfId = host.session.selfId,
                         )
                         if (resolution.uuidErrorRes != null || resolution.uuid == null) {
@@ -1081,6 +1119,8 @@ private fun AddBlockDialog(
                         selectedMode = mode
                         selectedResident = null
                         selectedObject = null
+                        selectedSound = null
+                        showManualUuid = false
                         nameError = null
                         uuidError = null
                     },
@@ -1090,33 +1130,153 @@ private fun AddBlockDialog(
             }
         }
         if (selectedMode == AddBlockMode.SOUND) {
-            ThemedTextField(
-                value = uuidInput,
-                onValueChange = {
-                    uuidInput = it
-                    uuidError = null
+            val unnamedSoundLabel = stringResource(R.string.shell_more_block_sound_unnamed)
+            ThemedSearchTextField(
+                value = soundSearchQuery,
+                onValueChange = { soundSearchQuery = it },
+                label = { Text(stringResource(R.string.shell_more_block_search_sounds)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Search,
+                        contentDescription = null,
+                    )
                 },
-                label = { Text(stringResource(R.string.shell_more_block_sound_uuid_label)) },
-                isError = uuidError != null,
-                supportingText = uuidError?.let { err -> { Text(err) } },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .linkpointFieldError(uuidError)
-                    .testTag("block_uuid_input"),
+                    .testTag("block_sound_search_input"),
             )
-            ThemedTextField(
-                value = query,
-                onValueChange = {
-                    query = it
-                    nameError = null
-                },
-                label = { Text(stringResource(R.string.shell_more_block_sound_name_optional)) },
-                singleLine = true,
+            if (recentSoundSuggestions.isEmpty()) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.shell_more_block_no_sounds),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("block_no_sounds_status"),
+                )
+            } else {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        recentSoundSuggestions.forEachIndexed { index, entry ->
+                            val isSelected = selectedSound?.soundId == entry.soundId && uuidInput.isBlank()
+                            val displayName = entry.label.trim().ifEmpty { unnamedSoundLabel }
+                            val distanceLabel = "${entry.distanceMeters.roundToInt()} m"
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    Text(distanceLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                trailingContent = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Status.Confirm,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .background(
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    )
+                                    .testTag("block_sound_suggestion_${entry.soundId}"),
+                                role = Role.Button,
+                                onClick = {
+                                    selectedSound = SoundBlockSelection(
+                                        soundId = entry.soundId,
+                                        label = displayName,
+                                    )
+                                    uuidInput = ""
+                                    uuidError = null
+                                },
+                            )
+                            if (index < recentSoundSuggestions.lastIndex) {
+                                ThemedHorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            }
+            ThemedButton(
+                onClick = { showSoundInventoryPicker = true },
+                variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("block_name_input"),
-            )
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("block_sound_pick_inventory"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Inventory.Folder,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                Text(stringResource(R.string.sound_ui_pick_from_inventory))
+            }
+            val picked = selectedSound
+            if (picked != null && uuidInput.isBlank() && recentSoundSuggestions.none { it.soundId == picked.soundId }) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        R.string.shell_more_block_sound_selected,
+                        picked.label.ifBlank { unnamedSoundLabel },
+                    ),
+                    tone = StatusBadgeTone.PRIMARY,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("block_selected_sound_banner"),
+                )
+            }
+            ManualUuidDisclosure(
+                expanded = showManualUuid,
+                onExpandedChange = { showManualUuid = it },
+                hasError = uuidError != null,
+                toggleTestTag = "block_manual_uuid_toggle",
+            ) {
+                ThemedTextField(
+                    value = uuidInput,
+                    onValueChange = {
+                        uuidInput = it
+                        uuidError = null
+                        if (it.isNotBlank()) {
+                            selectedSound = null
+                        }
+                    },
+                    label = { Text(stringResource(R.string.shell_more_block_sound_uuid_label)) },
+                    isError = uuidError != null,
+                    supportingText = uuidError?.let { err -> { Text(err) } },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointFieldError(uuidError)
+                        .testTag("block_uuid_input"),
+                )
+                ThemedTextField(
+                    value = soundLabelInput,
+                    onValueChange = {
+                        soundLabelInput = it
+                        nameError = null
+                    },
+                    label = { Text(stringResource(R.string.shell_more_block_sound_name_optional)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("block_name_input"),
+                )
+            }
         } else {
             ThemedSearchTextField(
                 value = query,
@@ -1298,27 +1458,53 @@ private fun AddBlockDialog(
                     onToggleFlag = { flag -> flags = toggleMutePropertyFlag(flags, flag) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                ThemedTextField(
-                    value = uuidInput,
-                    onValueChange = {
-                        uuidInput = it
-                        uuidError = null
-                        if (it.isNotBlank()) {
-                            selectedResident = null
-                            selectedObject = null
-                        }
-                    },
-                    label = { Text(stringResource(R.string.shell_more_block_uuid_optional)) },
-                    isError = uuidError != null,
-                    supportingText = uuidError?.let { err -> { Text(err) } },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .linkpointFieldError(uuidError)
-                        .testTag("block_uuid_input"),
-                )
+                ManualUuidDisclosure(
+                    expanded = showManualUuid,
+                    onExpandedChange = { showManualUuid = it },
+                    hasError = uuidError != null,
+                    toggleTestTag = "block_manual_uuid_toggle",
+                ) {
+                    ThemedTextField(
+                        value = uuidInput,
+                        onValueChange = {
+                            uuidInput = it
+                            uuidError = null
+                            if (it.isNotBlank()) {
+                                selectedResident = null
+                                selectedObject = null
+                            }
+                        },
+                        label = { Text(stringResource(R.string.shell_more_block_uuid_optional)) },
+                        isError = uuidError != null,
+                        supportingText = uuidError?.let { err -> { Text(err) } },
+                        singleLine = true,
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .linkpointFieldError(uuidError)
+                            .testTag("block_uuid_input"),
+                    )
+                }
             }
         }
+    }
+
+    if (showSoundInventoryPicker) {
+        UiSoundInventoryPickerDialog(
+            host = host,
+            effect = null,
+            subtitleOverride = stringResource(R.string.shell_more_block_cta_sound),
+            onSelectSound = {},
+            onSelectSoundWithName = { assetId, itemName ->
+                selectedSound = SoundBlockSelection(
+                    soundId = assetId,
+                    label = itemName,
+                )
+                uuidInput = ""
+                uuidError = null
+                showSoundInventoryPicker = false
+            },
+            onDismiss = { showSoundInventoryPicker = false },
+        )
     }
 }

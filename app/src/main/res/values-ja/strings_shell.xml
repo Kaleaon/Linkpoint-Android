@@ -941,10 +941,14 @@
     <string name="shell_more_block_manager_title">ブロック・ミュート管理</string>
     <string name="shell_more_block_no_objects">一致する近くのオブジェクトが見つかりません。下にUUIDを入力してください。</string>
     <string name="shell_more_block_no_residents">一致する住人が見つかりません。下に名前またはUUIDを入力してください。</string>
+    <string name="shell_more_block_no_sounds">一致する最近のサウンドはありません。インベントリから選択するか、下のUUID手動入力を使用してください。</string>
     <string name="shell_more_block_search_objects">近くのオブジェクトを検索</string>
     <string name="shell_more_block_search_residents">住人を検索</string>
+    <string name="shell_more_block_search_sounds">最近のサウンドを検索</string>
     <string name="shell_more_block_sound_name_optional">サウンドラベル（任意）</string>
+    <string name="shell_more_block_sound_selected">選択中のサウンド: %1$s</string>
     <string name="shell_more_block_sound_type">サウンド</string>
+    <string name="shell_more_block_sound_unnamed">ワールドサウンド</string>
     <string name="shell_more_block_sound_uuid_label">サウンドUUID</string>
     <string name="shell_more_block_summary_counts">合計: %1$d · 住人: %2$d · オブジェクト: %3$d · サウンド: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">ブロック済みUUID</string>

@@ -106,6 +106,14 @@ class SoundUiSoundsTabRobolectricTest {
         val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_money_increase"))
         composeRule.waitForIdle()
 
+        // Pick from Inventory is shown immediately while manual UUID is hidden behind disclosure.
+        val _ = composeRule.onNodeWithTag("sound_ui_event_pick_money_increase").assertIsDisplayed()
+        composeRule.onNodeWithTag("sound_ui_event_uuid_money_increase").assertDoesNotExist()
+
+        // Expand manual UUID disclosure to test validation and persistence.
+        val _ = composeRule.onNodeWithTag("sound_ui_event_manual_uuid_toggle_money_increase").performClick()
+        composeRule.waitForIdle()
+
         // Malformed UUID must NOT be persisted
         val uuidField = composeRule.onNodeWithTag("sound_ui_event_uuid_money_increase")
         uuidField.performTextInput("not-a-valid-uuid")

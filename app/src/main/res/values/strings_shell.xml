@@ -995,10 +995,14 @@
     <string name="shell_more_block_manager_title">Block &amp; Mute Manager</string>
     <string name="shell_more_block_no_objects">No matching nearby objects found. Try entering a UUID below.</string>
     <string name="shell_more_block_no_residents">No matching residents found. Try typing a name or entering a UUID below.</string>
+    <string name="shell_more_block_no_sounds">No matching recent sounds. Pick one from inventory or enter a UUID below.</string>
     <string name="shell_more_block_search_objects">Search nearby objects</string>
     <string name="shell_more_block_search_residents">Search residents</string>
+    <string name="shell_more_block_search_sounds">Search recent sounds</string>
     <string name="shell_more_block_sound_name_optional">Sound label (optional)</string>
+    <string name="shell_more_block_sound_selected">Selected sound: %1$s</string>
     <string name="shell_more_block_sound_type">Sound</string>
+    <string name="shell_more_block_sound_unnamed">World sound</string>
     <string name="shell_more_block_sound_uuid_label">Sound UUID</string>
     <string name="shell_more_block_summary_counts">Total: %1$d · Residents: %2$d · Objects: %3$d · Sounds: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">Blocked UUID</string>

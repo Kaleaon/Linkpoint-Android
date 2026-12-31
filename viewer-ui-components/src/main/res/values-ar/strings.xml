@@ -2006,6 +2006,9 @@
     <string name="link_manager_error_unexpected_delete">حدث خطأ غير متوقع أثناء حذف الروابط.</string>
     <string name="link_manager_error_unexpected_replace">حدث خطأ غير متوقع أثناء استبدال الروابط.</string>
     <string name="link_manager_error_unknown_folder">مجلد غير معروف</string>
+    <string name="manual_uuid_disclosure_hide">إخفاء إدخال UUID اليدوي</string>
+    <string name="manual_uuid_disclosure_show">إدخال UUID يدويًا</string>
+    <string name="manual_uuid_error_invalid">أدخل معرّف UUID صالحًا من 36 حرفًا.</string>
     <string name="mic_permission_recovery_cancel">إلغاء</string>
     <string name="mic_permission_recovery_dictation_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من إملاء رسائل الدردشة.</string>
     <string name="mic_permission_recovery_sound_upload_body">إذن الميكروفون متوقف. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من تسجيل مقاطع صوتية للرفع.</string>

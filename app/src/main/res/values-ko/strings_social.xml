@@ -553,6 +553,11 @@
     <string name="social_contacts_add_name_label">주민 이름</string>
     <string name="social_contacts_add_note_label">메모 (선택 사항)</string>
     <string name="social_contacts_add_pick_section">친구 및 최근 주민</string>
+    <string name="social_contacts_add_rlva_hidden">RLVa 개인정보 제한이 활성화된 동안 주민 이름과 디렉터리 검색이 숨겨집니다.</string>
+    <string name="social_contacts_add_search_clear_cd">주민 검색 지우기</string>
+    <string name="social_contacts_add_search_empty">일치하는 주민을 찾을 수 없습니다. 필요한 경우 아래에 UUID를 직접 입력하세요.</string>
+    <string name="social_contacts_add_search_label">주민 검색</string>
+    <string name="social_contacts_add_search_placeholder">주민 이름 입력…</string>
     <string name="social_contacts_add_uuid_label">주민 UUID</string>
     <string name="social_contacts_blocked_empty">차단된 주민, 오브젝트 또는 그룹이 없습니다.</string>
     <string name="social_contacts_blocked_filter_empty">“%1$s”와 일치하는 차단 항목이 없습니다.</string>

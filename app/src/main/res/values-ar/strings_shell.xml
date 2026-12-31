@@ -1196,10 +1196,14 @@
     <string name="shell_more_block_manager_title">إدارة الحظر والكتم</string>
     <string name="shell_more_block_no_objects">لم يتم العثور على كائنات قريبة مطابقة. جرّب إدخال UUID أدناه.</string>
     <string name="shell_more_block_no_residents">لم يتم العثور على مقيمين مطابقين. جرّب كتابة اسم أو إدخال UUID أدناه.</string>
+    <string name="shell_more_block_no_sounds">لا توجد أصوات حديثة مطابقة. اختر صوتًا من المخزون أو أدخل UUID أدناه.</string>
     <string name="shell_more_block_search_objects">البحث عن الكائنات القريبة</string>
     <string name="shell_more_block_search_residents">البحث عن المقيمين</string>
+    <string name="shell_more_block_search_sounds">البحث في الأصوات الحديثة</string>
     <string name="shell_more_block_sound_name_optional">اسم الصوت (اختياري)</string>
+    <string name="shell_more_block_sound_selected">الصوت المحدد: %1$s</string>
     <string name="shell_more_block_sound_type">صوت</string>
+    <string name="shell_more_block_sound_unnamed">صوت العالم</string>
     <string name="shell_more_block_sound_uuid_label">معرّف الصوت UUID</string>
     <string name="shell_more_block_summary_counts">الإجمالي: %1$d · المقيمون: %2$d · الكائنات: %3$d · الأصوات: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">معرّف محظور</string>

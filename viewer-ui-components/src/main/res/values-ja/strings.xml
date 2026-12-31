@@ -1776,6 +1776,9 @@
     <string name="link_manager_error_unexpected_delete">リンクの削除中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unexpected_replace">リンクの置換中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unknown_folder">不明なフォルダ</string>
+    <string name="manual_uuid_disclosure_hide">手動UUIDを隠す</string>
+    <string name="manual_uuid_disclosure_show">UUIDを手動入力</string>
+    <string name="manual_uuid_error_invalid">有効な36文字のUUIDを入力してください。</string>
     <string name="mic_permission_recovery_cancel">キャンセル</string>
     <string name="mic_permission_recovery_dictation_body">マイクの権限がオフになっています。チャットメッセージを音声入力するには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_sound_upload_body">マイクの権限がオフになっています。アップロード用のサウンドクリップを録音するには、Androidの設定を開いてマイクへのアクセスを許可してください。</string>

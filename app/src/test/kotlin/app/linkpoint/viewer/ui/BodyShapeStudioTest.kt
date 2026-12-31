@@ -3598,8 +3598,11 @@ class BodyShapeStudioTest {
 
             val cancelLabel = app.getString(R.string.settings_cache_settings_cancel)
 
-            // Opening Pick for IMG_DEFAULT_AVATAR slot must leave the UUID field empty.
+            // Opening Pick for IMG_DEFAULT_AVATAR slot must leave the UUID field empty behind disclosure.
             val _ = composeRule.onNodeWithTag(headPickTag).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_texture_uuid_input").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("appearance_texture_manual_uuid_toggle").performClick()
             composeRule.waitForIdle()
             val headFieldText = composeRule.onNodeWithTag("appearance_texture_uuid_input")
                 .fetchSemanticsNode()
@@ -3609,10 +3612,13 @@ class BodyShapeStudioTest {
             val _ = composeRule.onNodeWithText(cancelLabel).performClick()
             composeRule.waitForIdle()
 
-            // Opening Pick for FaceAppearance.NULL_ID slot must also leave the UUID field empty.
+            // Opening Pick for FaceAppearance.NULL_ID slot must also leave the UUID field empty behind disclosure.
             val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(upperPickTag))
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag(upperPickTag).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_texture_uuid_input").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("appearance_texture_manual_uuid_toggle").performClick()
             composeRule.waitForIdle()
             val upperFieldText = composeRule.onNodeWithTag("appearance_texture_uuid_input")
                 .fetchSemanticsNode()
@@ -3679,9 +3685,12 @@ class BodyShapeStudioTest {
             val _ = composeRule.onNodeWithTag("appearance_editor_list").performScrollToNode(hasTestTag(pickTag))
             composeRule.waitForIdle()
 
-            // Assigned custom texture displays its short UUID and pre-fills the picker UUID input.
+            // Assigned custom texture displays its short UUID and pre-fills the picker UUID input behind disclosure.
             val _ = composeRule.onNodeWithText(customTexId.toString().take(8)).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag(pickTag).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_texture_uuid_input").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("appearance_texture_manual_uuid_toggle").performClick()
             composeRule.waitForIdle()
             val prefilledText = composeRule.onNodeWithTag("appearance_texture_uuid_input")
                 .fetchSemanticsNode()
@@ -3704,8 +3713,11 @@ class BodyShapeStudioTest {
                 .assertCountEquals(0)
             val _ = composeRule.onNodeWithText("—").assertIsDisplayed()
 
-            // Re-opening Pick after clearing leaves the UUID field empty.
+            // Re-opening Pick after clearing leaves the UUID field empty behind disclosure.
             val _ = composeRule.onNodeWithTag(pickTag).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_texture_uuid_input").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("appearance_texture_manual_uuid_toggle").performClick()
             composeRule.waitForIdle()
             val clearedFieldText = composeRule.onNodeWithTag("appearance_texture_uuid_input")
                 .fetchSemanticsNode()
