@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,9 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,7 +57,6 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.RezDayReminderSupport
-import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -77,19 +70,9 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedExpandableRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -429,8 +412,9 @@ internal fun ProfileScreen(
     }
 
     val loadedProfile = (profileState as? AsyncLoadState.Loaded)?.data
-    LaunchedEffect(loadedProfile?.partnerId) {
-        val pid = loadedProfile?.partnerId?.takeUnless { it == Messages.NULL_UUID } ?: return@LaunchedEffect
+    val loadedPartnerId = loadedProfile?.partnerId
+    LaunchedEffect(loadedPartnerId) {
+        val pid = loadedPartnerId?.takeUnless { it == Messages.NULL_UUID } ?: return@LaunchedEffect
         host.session.requestAgentName(pid)
     }
 
@@ -513,7 +497,8 @@ internal fun ProfileScreen(
 
             if (!isOwnProfile && (recentEncounter != null || sharedGroupCount > 0)) {
                 item(key = "profile_social_context") {
-                    val nowMs = remember(recentEncounter?.lastSeenAtMs) { System.currentTimeMillis() }
+                    val recentEncounterLastSeenAtMs = recentEncounter?.lastSeenAtMs
+                    val nowMs = remember(recentEncounterLastSeenAtMs) { System.currentTimeMillis() }
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()

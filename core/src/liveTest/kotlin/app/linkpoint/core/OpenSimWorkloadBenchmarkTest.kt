@@ -944,7 +944,7 @@ class OpenSimWorkloadBenchmarkTest {
                             AvatarAppearanceResolver.resolveTexture(
                                 sentinel,
                                 account.session.scene.avatarAppearance(selfId),
-                                account.session.scene.snapshot().firstOrNull { it.fullId == selfId }?.textures,
+                                account.session.scene.findByFullId(selfId)?.textures,
                             )
                         if (selfResolved.isBom &&
                             selfResolved.textureId != null &&
@@ -956,7 +956,7 @@ class OpenSimWorkloadBenchmarkTest {
                         val observerSession =
                             connected.firstOrNull { it.session !== account.session }?.session ?: s
                         val fallbackAvatarTextures =
-                            observerSession.scene.snapshot().firstOrNull { it.fullId == selfId }?.textures
+                            observerSession.scene.findByFullId(selfId)?.textures
                                 ?: avatars.firstOrNull { it.fullId == selfId }?.textures
                         return AvatarAppearanceResolver.resolveTexture(
                             sentinel,

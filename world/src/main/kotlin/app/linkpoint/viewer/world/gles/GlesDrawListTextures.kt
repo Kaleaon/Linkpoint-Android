@@ -6,6 +6,9 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.viewer.world.LitMaterial
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.RegionObjectKey
+import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import java.util.UUID
 
@@ -114,7 +117,24 @@ fun <T> rebindOrClearDrawItemsTexture(
         val matchOcclusion = item.occlusionTexGlId == oldGlId
         val matchSpecular = item.specularTexGlId == oldGlId
         val matchTransThick = item.transmissionThicknessTexGlId == oldGlId
-        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive && !matchOcclusion && !matchSpecular && !matchTransThick) continue
+        val matchClearcoat = item.clearcoatTexGlId == oldGlId
+        val matchClearcoatNormal = item.clearcoatNormalTexGlId == oldGlId
+        val matchSheen = item.sheenTexGlId == oldGlId
+        val matchAnisotropy = item.anisotropyTexGlId == oldGlId
+        if (!matchDiffuse &&
+            !matchNormal &&
+            !matchMr &&
+            !matchEmissive &&
+            !matchOcclusion &&
+            !matchSpecular &&
+            !matchTransThick &&
+            !matchClearcoat &&
+            !matchClearcoatNormal &&
+            !matchSheen &&
+            !matchAnisotropy
+        ) {
+            continue
+        }
         updated = true
         items[i] =
             if (replacement != null) {
@@ -126,6 +146,10 @@ fun <T> rebindOrClearDrawItemsTexture(
                     occlusionTexGlId = if (matchOcclusion) replacement else item.occlusionTexGlId,
                     specularTexGlId = if (matchSpecular) replacement else item.specularTexGlId,
                     transmissionThicknessTexGlId = if (matchTransThick) replacement else item.transmissionThicknessTexGlId,
+                    clearcoatTexGlId = if (matchClearcoat) replacement else item.clearcoatTexGlId,
+                    clearcoatNormalTexGlId = if (matchClearcoatNormal) replacement else item.clearcoatNormalTexGlId,
+                    sheenTexGlId = if (matchSheen) replacement else item.sheenTexGlId,
+                    anisotropyTexGlId = if (matchAnisotropy) replacement else item.anisotropyTexGlId,
                     textureFlipY = if (matchDiffuse) replacementFlipY else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) replacementFlipY else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) replacementFlipY else item.mrTexFlipY,
@@ -133,9 +157,14 @@ fun <T> rebindOrClearDrawItemsTexture(
                     occlusionTexFlipY = if (matchOcclusion) replacementFlipY else item.occlusionTexFlipY,
                     specularTexFlipY = if (matchSpecular) replacementFlipY else item.specularTexFlipY,
                     transmissionThicknessTexFlipY = if (matchTransThick) replacementFlipY else item.transmissionThicknessTexFlipY,
+                    clearcoatTexFlipY = if (matchClearcoat) replacementFlipY else item.clearcoatTexFlipY,
+                    clearcoatNormalTexFlipY = if (matchClearcoatNormal) replacementFlipY else item.clearcoatNormalTexFlipY,
+                    sheenTexFlipY = if (matchSheen) replacementFlipY else item.sheenTexFlipY,
+                    anisotropyTexFlipY = if (matchAnisotropy) replacementFlipY else item.anisotropyTexFlipY,
                     textureIsSrgb = if (matchDiffuse) replacementIsSrgb else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) replacementIsSrgb else item.emissiveTexIsSrgb,
                     specularTexIsSrgb = if (matchSpecular) replacementIsSrgb else item.specularTexIsSrgb,
+                    sheenTexIsSrgb = if (matchSheen) replacementIsSrgb else item.sheenTexIsSrgb,
                 )
             } else {
                 item.copy(
@@ -146,12 +175,20 @@ fun <T> rebindOrClearDrawItemsTexture(
                     occlusionTexGlId = if (matchOcclusion) 0 else item.occlusionTexGlId,
                     specularTexGlId = if (matchSpecular) 0 else item.specularTexGlId,
                     transmissionThicknessTexGlId = if (matchTransThick) 0 else item.transmissionThicknessTexGlId,
+                    clearcoatTexGlId = if (matchClearcoat) 0 else item.clearcoatTexGlId,
+                    clearcoatNormalTexGlId = if (matchClearcoatNormal) 0 else item.clearcoatNormalTexGlId,
+                    sheenTexGlId = if (matchSheen) 0 else item.sheenTexGlId,
+                    anisotropyTexGlId = if (matchAnisotropy) 0 else item.anisotropyTexGlId,
                     hasNormalMap = if (matchNormal) false else item.hasNormalMap,
                     hasMrMap = if (matchMr) false else item.hasMrMap,
                     hasEmissiveMap = if (matchEmissive) false else item.hasEmissiveMap,
                     hasOcclusionMap = if (matchOcclusion) false else item.hasOcclusionMap,
                     hasSpecularMap = if (matchSpecular) false else item.hasSpecularMap,
                     hasTransmissionThicknessMap = if (matchTransThick) false else item.hasTransmissionThicknessMap,
+                    hasClearcoatMap = if (matchClearcoat) false else item.hasClearcoatMap,
+                    hasClearcoatNormalMap = if (matchClearcoatNormal) false else item.hasClearcoatNormalMap,
+                    hasSheenMap = if (matchSheen) false else item.hasSheenMap,
+                    hasAnisotropyMap = if (matchAnisotropy) false else item.hasAnisotropyMap,
                     textureFlipY = if (matchDiffuse) false else item.textureFlipY,
                     normalTexFlipY = if (matchNormal) false else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) false else item.mrTexFlipY,
@@ -159,12 +196,21 @@ fun <T> rebindOrClearDrawItemsTexture(
                     occlusionTexFlipY = if (matchOcclusion) false else item.occlusionTexFlipY,
                     specularTexFlipY = if (matchSpecular) false else item.specularTexFlipY,
                     transmissionThicknessTexFlipY = if (matchTransThick) false else item.transmissionThicknessTexFlipY,
+                    clearcoatTexFlipY = if (matchClearcoat) false else item.clearcoatTexFlipY,
+                    clearcoatNormalTexFlipY = if (matchClearcoatNormal) false else item.clearcoatNormalTexFlipY,
+                    sheenTexFlipY = if (matchSheen) false else item.sheenTexFlipY,
+                    anisotropyTexFlipY = if (matchAnisotropy) false else item.anisotropyTexFlipY,
                     textureIsSrgb = if (matchDiffuse) false else item.textureIsSrgb,
                     emissiveTexIsSrgb = if (matchEmissive) false else item.emissiveTexIsSrgb,
                     specularTexIsSrgb = if (matchSpecular) false else item.specularTexIsSrgb,
+                    sheenTexIsSrgb = if (matchSheen) false else item.sheenTexIsSrgb,
                     specularChannelMask = if (matchSpecular) SpecularChannelMode.MASK_NONE else item.specularChannelMask,
                     transmissionThicknessChannelMask =
                     if (matchTransThick) TransmissionThicknessChannelMask.NONE else item.transmissionThicknessChannelMask,
+                    clearcoatChannelMask =
+                    if (matchClearcoat) ClearcoatChannelMask.NONE else item.clearcoatChannelMask,
+                    sheenChannelMask =
+                    if (matchSheen) SheenChannelMask.NONE else item.sheenChannelMask,
                 )
             }
     }
@@ -192,6 +238,7 @@ fun <T> applyUploadedTexturesToDrawItems(
     resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
     onGlIdBound: ((Int) -> Unit)? = null,
     onItemBecameTransparent: ((Long) -> Unit)? = null,
+    onRegionItemBecameTransparent: ((Long, Long) -> Unit)? = null,
 ): GlesTextureRebindResult {
     if (items.isEmpty()) return GlesTextureRebindResult()
     if (uploadedIds != null && uploadedIds.isEmpty()) return GlesTextureRebindResult()
@@ -210,6 +257,10 @@ fun <T> applyUploadedTexturesToDrawItems(
         val occId = item.occlusionTextureId
         val specId = item.specularTextureId
         val transThickId = item.transmissionThicknessTextureId
+        val clearcoatId = item.clearcoatTextureId
+        val clearcoatNormalId = item.clearcoatNormalTextureId
+        val sheenId = item.sheenTextureId
+        val anisotropyId = item.anisotropyTextureId
 
         val checkDiffuse =
             diffId != null &&
@@ -260,6 +311,34 @@ fun <T> applyUploadedTexturesToDrawItems(
                 } else {
                     item.transmissionThicknessTexGlId == 0
                 }
+        val checkClearcoat =
+            clearcoatId != null &&
+                if (uploadedIds != null) {
+                    clearcoatId in uploadedIds
+                } else {
+                    item.clearcoatTexGlId == 0
+                }
+        val checkClearcoatNormal =
+            clearcoatNormalId != null &&
+                if (uploadedIds != null) {
+                    clearcoatNormalId in uploadedIds
+                } else {
+                    item.clearcoatNormalTexGlId == 0
+                }
+        val checkSheen =
+            sheenId != null &&
+                if (uploadedIds != null) {
+                    sheenId in uploadedIds
+                } else {
+                    item.sheenTexGlId == 0
+                }
+        val checkAnisotropy =
+            anisotropyId != null &&
+                if (uploadedIds != null) {
+                    anisotropyId in uploadedIds
+                } else {
+                    item.anisotropyTexGlId == 0
+                }
 
         if (
             !checkDiffuse &&
@@ -268,7 +347,11 @@ fun <T> applyUploadedTexturesToDrawItems(
             !checkEmissive &&
             !checkOcclusion &&
             !checkSpecular &&
-            !checkTransThick
+            !checkTransThick &&
+            !checkClearcoat &&
+            !checkClearcoatNormal &&
+            !checkSheen &&
+            !checkAnisotropy
         ) {
             continue
         }
@@ -306,6 +389,21 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newHasTransThickMap = item.hasTransmissionThicknessMap
         var newTransThickFlipY = item.transmissionThicknessTexFlipY
         var newTransThickChannelMask = item.transmissionThicknessChannelMask
+        var newClearcoatGlId = item.clearcoatTexGlId
+        var newHasClearcoatMap = item.hasClearcoatMap
+        var newClearcoatFlipY = item.clearcoatTexFlipY
+        var newClearcoatChannelMask = item.clearcoatChannelMask
+        var newClearcoatNormalGlId = item.clearcoatNormalTexGlId
+        var newHasClearcoatNormalMap = item.hasClearcoatNormalMap
+        var newClearcoatNormalFlipY = item.clearcoatNormalTexFlipY
+        var newSheenGlId = item.sheenTexGlId
+        var newHasSheenMap = item.hasSheenMap
+        var newSheenFlipY = item.sheenTexFlipY
+        var newSheenIsSrgb = item.sheenTexIsSrgb
+        var newSheenChannelMask = item.sheenChannelMask
+        var newAnisotropyGlId = item.anisotropyTexGlId
+        var newHasAnisotropyMap = item.hasAnisotropyMap
+        var newAnisotropyFlipY = item.anisotropyTexFlipY
         var itemChanged = false
 
         if (checkDiffuse) {
@@ -339,7 +437,10 @@ fun <T> applyUploadedTexturesToDrawItems(
                                     newPbrDiffuseTransmissionSubsurface = false
                                     bucketChanged = true
                                     itemChanged = true
-                                    onItemBecameTransparent?.invoke(item.localId)
+                                    if (item.regionHandle == 0L) {
+                                        onItemBecameTransparent?.invoke(item.localId)
+                                    }
+                                    onRegionItemBecameTransparent?.invoke(item.regionHandle, item.localId)
                                 }
                             }
 
@@ -478,6 +579,104 @@ fun <T> applyUploadedTexturesToDrawItems(
             }
         }
 
+        if (checkClearcoat) {
+            val binding = resolveBinding(clearcoatId, GlesTextureSlot.CLEARCOAT)
+            if (binding != null && binding.glId != 0) {
+                val resolvedMask =
+                    if (newClearcoatChannelMask > 0.5f) {
+                        newClearcoatChannelMask
+                    } else {
+                        item.pendingClearcoatChannelMask
+                    }
+                if (resolvedMask <= 0.5f) {
+                    requiresFullRebuild = true
+                } else {
+                    if (
+                        newClearcoatGlId != binding.glId ||
+                        !newHasClearcoatMap ||
+                        newClearcoatFlipY != binding.isTopDown ||
+                        newClearcoatChannelMask != resolvedMask
+                    ) {
+                        if (!newHasClearcoatMap) opaqueSortKeyChanged = true
+                        newClearcoatGlId = binding.glId
+                        newHasClearcoatMap = true
+                        newClearcoatFlipY = binding.isTopDown
+                        newClearcoatChannelMask = resolvedMask
+                        itemChanged = true
+                    }
+                    onGlIdBound?.invoke(binding.glId)
+                }
+            }
+        }
+
+        if (checkClearcoatNormal) {
+            val binding = resolveBinding(clearcoatNormalId, GlesTextureSlot.CLEARCOAT_NORMAL)
+            if (binding != null && binding.glId != 0) {
+                if (
+                    newClearcoatNormalGlId != binding.glId ||
+                    !newHasClearcoatNormalMap ||
+                    newClearcoatNormalFlipY != binding.isTopDown
+                ) {
+                    if (!newHasClearcoatNormalMap) opaqueSortKeyChanged = true
+                    newClearcoatNormalGlId = binding.glId
+                    newHasClearcoatNormalMap = true
+                    newClearcoatNormalFlipY = binding.isTopDown
+                    itemChanged = true
+                }
+                onGlIdBound?.invoke(binding.glId)
+            }
+        }
+
+        if (checkSheen) {
+            val binding = resolveBinding(sheenId, GlesTextureSlot.SHEEN)
+            if (binding != null && binding.glId != 0) {
+                val resolvedMask =
+                    if (newSheenChannelMask > 0.5f) {
+                        newSheenChannelMask
+                    } else {
+                        item.pendingSheenChannelMask
+                    }
+                if (resolvedMask <= 0.5f) {
+                    requiresFullRebuild = true
+                } else {
+                    if (
+                        newSheenGlId != binding.glId ||
+                        !newHasSheenMap ||
+                        newSheenFlipY != binding.isTopDown ||
+                        newSheenIsSrgb != binding.isSrgb ||
+                        newSheenChannelMask != resolvedMask
+                    ) {
+                        if (!newHasSheenMap) opaqueSortKeyChanged = true
+                        newSheenGlId = binding.glId
+                        newHasSheenMap = true
+                        newSheenFlipY = binding.isTopDown
+                        newSheenIsSrgb = binding.isSrgb
+                        newSheenChannelMask = resolvedMask
+                        itemChanged = true
+                    }
+                    onGlIdBound?.invoke(binding.glId)
+                }
+            }
+        }
+
+        if (checkAnisotropy) {
+            val binding = resolveBinding(anisotropyId, GlesTextureSlot.ANISOTROPY)
+            if (binding != null && binding.glId != 0) {
+                if (
+                    newAnisotropyGlId != binding.glId ||
+                    !newHasAnisotropyMap ||
+                    newAnisotropyFlipY != binding.isTopDown
+                ) {
+                    if (!newHasAnisotropyMap) opaqueSortKeyChanged = true
+                    newAnisotropyGlId = binding.glId
+                    newHasAnisotropyMap = true
+                    newAnisotropyFlipY = binding.isTopDown
+                    itemChanged = true
+                }
+                onGlIdBound?.invoke(binding.glId)
+            }
+        }
+
         if (itemChanged) {
             updatedCount++
             items[i] =
@@ -496,12 +695,20 @@ fun <T> applyUploadedTexturesToDrawItems(
                     occlusionTexGlId = newOcclusionGlId,
                     specularTexGlId = newSpecularGlId,
                     transmissionThicknessTexGlId = newTransThickGlId,
+                    clearcoatTexGlId = newClearcoatGlId,
+                    clearcoatNormalTexGlId = newClearcoatNormalGlId,
+                    sheenTexGlId = newSheenGlId,
+                    anisotropyTexGlId = newAnisotropyGlId,
                     hasNormalMap = newHasNormalMap,
                     hasMrMap = newHasMrMap,
                     hasEmissiveMap = newHasEmissiveMap,
                     hasOcclusionMap = newHasOcclusionMap,
                     hasSpecularMap = newHasSpecularMap,
                     hasTransmissionThicknessMap = newHasTransThickMap,
+                    hasClearcoatMap = newHasClearcoatMap,
+                    hasClearcoatNormalMap = newHasClearcoatNormalMap,
+                    hasSheenMap = newHasSheenMap,
+                    hasAnisotropyMap = newHasAnisotropyMap,
                     textureFlipY = newTexFlipY,
                     normalTexFlipY = newNormalFlipY,
                     mrTexFlipY = newMrFlipY,
@@ -509,11 +716,18 @@ fun <T> applyUploadedTexturesToDrawItems(
                     occlusionTexFlipY = newOcclusionFlipY,
                     specularTexFlipY = newSpecularFlipY,
                     transmissionThicknessTexFlipY = newTransThickFlipY,
+                    clearcoatTexFlipY = newClearcoatFlipY,
+                    clearcoatNormalTexFlipY = newClearcoatNormalFlipY,
+                    sheenTexFlipY = newSheenFlipY,
+                    anisotropyTexFlipY = newAnisotropyFlipY,
                     textureIsSrgb = newTexIsSrgb,
                     emissiveTexIsSrgb = newEmissiveIsSrgb,
                     specularTexIsSrgb = newSpecularIsSrgb,
+                    sheenTexIsSrgb = newSheenIsSrgb,
                     specularChannelMask = newSpecularChannelMask,
                     transmissionThicknessChannelMask = newTransThickChannelMask,
+                    clearcoatChannelMask = newClearcoatChannelMask,
+                    sheenChannelMask = newSheenChannelMask,
                     usesAvatarPlaceholderTint = newUsesAvatarPlaceholder,
                 )
         }
@@ -528,16 +742,16 @@ fun <T> applyUploadedTexturesToDrawItems(
 }
 
 /**
- * Reverse index mapping pending or preview world texture UUIDs to the region-local IDs of
- * drawn objects that depend on them.
+ * Reverse index mapping pending or preview world texture UUIDs to the region-scoped
+ * [RegionObjectKey]s (`regionHandle`, `localId`) of drawn objects that depend on them.
  *
  * Intersecting newly uploaded texture UUIDs against this index ensures HUD, particle, and
  * unreferenced texture uploads perform zero draw-cache work while world uploads patch only
- * the K affected objects.
+ * the K affected objects without cross-region `localId` collisions.
  */
 class GlesPendingTextureIndex {
-    private val textureToObjects = HashMap<UUID, HashSet<Long>>()
-    private val objectToTextures = HashMap<Long, HashSet<UUID>>()
+    private val textureToObjects = HashMap<UUID, HashSet<RegionObjectKey>>()
+    private val objectToTextures = HashMap<RegionObjectKey, HashSet<UUID>>()
     private val recordedUploadedTextures = HashSet<UUID>()
 
     val isNotEmpty: Boolean
@@ -548,19 +762,19 @@ class GlesPendingTextureIndex {
 
     fun record(
         textureId: UUID,
-        localId: Long,
+        key: RegionObjectKey,
     ) {
         val objSet = textureToObjects.getOrPut(textureId) { HashSet(4) }
-        val _ = objSet.add(localId)
-        val texSet = objectToTextures.getOrPut(localId) { HashSet(4) }
+        val _ = objSet.add(key)
+        val texSet = objectToTextures.getOrPut(key) { HashSet(4) }
         val _ = texSet.add(textureId)
     }
 
-    fun clearObject(localId: Long) {
-        val texSet = objectToTextures.remove(localId) ?: return
+    fun clearObject(key: RegionObjectKey) {
+        val texSet = objectToTextures.remove(key) ?: return
         for (texId in texSet) {
             val objSet = textureToObjects[texId] ?: continue
-            val _ = objSet.remove(localId)
+            val _ = objSet.remove(key)
             if (objSet.isEmpty()) {
                 val _ = textureToObjects.remove(texId)
             }
@@ -585,26 +799,26 @@ class GlesPendingTextureIndex {
     }
 
     /** Consume pending upload notifications once, after their GPU uploads have completed. */
-    fun collectRecordedUploads(outLocalIds: MutableSet<Long>): Boolean {
-        val matched = collectAffectedObjects(recordedUploadedTextures, outLocalIds)
+    fun collectRecordedUploads(outKeys: MutableSet<RegionObjectKey>): Boolean {
+        val matched = collectAffectedObjects(recordedUploadedTextures, outKeys)
         recordedUploadedTextures.clear()
         return matched
     }
 
     /**
-     * Collects all object `localId`s affected by any texture UUID in [uploadedIds] into
-     * [outLocalIds]. Returns `true` if at least one object was matched.
+     * Collects all [RegionObjectKey]s affected by any texture UUID in [uploadedIds] into
+     * [outKeys]. Returns `true` if at least one object was matched.
      */
     fun collectAffectedObjects(
         uploadedIds: Set<UUID>,
-        outLocalIds: MutableSet<Long>,
+        outKeys: MutableSet<RegionObjectKey>,
     ): Boolean {
         if (uploadedIds.isEmpty() || textureToObjects.isEmpty()) return false
         var matched = false
         for (texId in uploadedIds) {
             val objSet = textureToObjects[texId] ?: continue
-            for (localId in objSet) {
-                val _ = outLocalIds.add(localId)
+            for (key in objSet) {
+                val _ = outKeys.add(key)
                 matched = true
             }
         }
@@ -613,19 +827,21 @@ class GlesPendingTextureIndex {
 }
 
 /**
- * Replaces all entries for [localId] inside a flat [scratchItems] build list with [newItems].
- * Used during a single-pass rebuild when foreground post-uploads finish mid-rebuild so only the
- * affected objects are rebuilt instead of running `buildDrawItems` a second time.
+ * Replaces all entries for `([regionHandle], [localId])` inside a flat [scratchItems] build list
+ * with [newItems]. Used during a single-pass rebuild when foreground post-uploads finish
+ * mid-rebuild so only the affected objects are rebuilt instead of running `buildDrawItems` a
+ * second time.
  */
 fun <T> spliceObjectItemsInScratch(
     scratchItems: MutableList<GlesDrawItem<T>>,
     localId: Long,
     newItems: List<GlesDrawItem<T>>,
+    regionHandle: Long = 0L,
 ) {
     var writeIdx = 0
     for (readIdx in scratchItems.indices) {
         val item = scratchItems[readIdx]
-        if (item.localId != localId) {
+        if (item.regionHandle != regionHandle || item.localId != localId) {
             if (writeIdx != readIdx) {
                 scratchItems[writeIdx] = item
             }
@@ -638,4 +854,18 @@ fun <T> spliceObjectItemsInScratch(
     for (i in newItems.indices) {
         val _ = scratchItems.add(newItems[i])
     }
+}
+
+/** Convenience overload of [spliceObjectItemsInScratch] accepting a [RegionObjectKey]. */
+fun <T> spliceObjectItemsInScratch(
+    scratchItems: MutableList<GlesDrawItem<T>>,
+    key: RegionObjectKey,
+    newItems: List<GlesDrawItem<T>>,
+) {
+    spliceObjectItemsInScratch(
+        scratchItems = scratchItems,
+        localId = key.localId,
+        newItems = newItems,
+        regionHandle = key.regionHandle,
+    )
 }

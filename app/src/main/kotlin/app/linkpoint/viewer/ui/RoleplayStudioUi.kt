@@ -926,18 +926,19 @@ private fun PersonaEditorForm(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
 
-    var displayName by remember(initial?.id) { mutableStateOf(initial?.displayName.orEmpty()) }
-    var selectedOutfitId by remember(initial?.id) { mutableStateOf(initial?.outfitFolderId) }
-    var selectedOutfitName by remember(initial?.id) { mutableStateOf(initial?.outfitFolderName) }
-    var selectedAoId by remember(initial?.id) { mutableStateOf(initial?.aoSetId) }
-    var selectedAoName by remember(initial?.id) { mutableStateOf(initial?.aoSetName) }
-    var titlerChannelText by remember(initial?.id) { mutableStateOf(initial?.titlerChannel?.toString().orEmpty()) }
-    var titlerCommand by remember(initial?.id) { mutableStateOf(initial?.titlerCommand.orEmpty()) }
-    var chatRange by remember(initial?.id) { mutableStateOf(initial?.defaultChatRange ?: PersonaChatRange.SAY) }
-    var oocStyle by remember(initial?.id) { mutableStateOf(initial?.oocBracketStyle ?: OocBracketStyle.DOUBLE_PAREN) }
-    var nameError by remember(initial?.id) { mutableStateOf<String?>(null) }
-    var titlerChannelError by remember(initial?.id) { mutableStateOf<String?>(null) }
-    var validationError by remember(initial?.id) { mutableStateOf<String?>(null) }
+    val initialPersonaId = initial?.id
+    var displayName by remember(initialPersonaId) { mutableStateOf(initial?.displayName.orEmpty()) }
+    var selectedOutfitId by remember(initialPersonaId) { mutableStateOf(initial?.outfitFolderId) }
+    var selectedOutfitName by remember(initialPersonaId) { mutableStateOf(initial?.outfitFolderName) }
+    var selectedAoId by remember(initialPersonaId) { mutableStateOf(initial?.aoSetId) }
+    var selectedAoName by remember(initialPersonaId) { mutableStateOf(initial?.aoSetName) }
+    var titlerChannelText by remember(initialPersonaId) { mutableStateOf(initial?.titlerChannel?.toString().orEmpty()) }
+    var titlerCommand by remember(initialPersonaId) { mutableStateOf(initial?.titlerCommand.orEmpty()) }
+    var chatRange by remember(initialPersonaId) { mutableStateOf(initial?.defaultChatRange ?: PersonaChatRange.SAY) }
+    var oocStyle by remember(initialPersonaId) { mutableStateOf(initial?.oocBracketStyle ?: OocBracketStyle.DOUBLE_PAREN) }
+    var nameError by remember(initialPersonaId) { mutableStateOf<String?>(null) }
+    var titlerChannelError by remember(initialPersonaId) { mutableStateOf<String?>(null) }
+    var validationError by remember(initialPersonaId) { mutableStateOf<String?>(null) }
     var showOutfitPicker by remember { mutableStateOf(false) }
     var showAoPicker by remember { mutableStateOf(false) }
     val isUltraCompact = rememberIsUltraCompactWidth()

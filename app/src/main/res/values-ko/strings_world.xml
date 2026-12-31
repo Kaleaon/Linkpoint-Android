@@ -1208,7 +1208,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d천 ARC</string>
     <string name="venue_profile_complexity_unlimited">무제한</string>
     <string name="venue_profile_delete_cd">장소 프로필 삭제</string>
-    <string name="venue_profile_device_caps_note">활성 기기 데이터, 배터리 또는 발열 제한은 계속 상한으로 적용됩니다.</string>
+    <string name="venue_profile_device_caps_note">활성 기기 하드웨어 등급, 데이터, 배터리 또는 발열 제한은 계속 상한으로 적용됩니다.</string>
     <string name="venue_profile_graphics_custom">사용자 지정</string>
     <string name="venue_profile_graphics_value">%1$s · 가시거리 %2$d m</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -2719,6 +2719,11 @@
     <string name="world_build_studio_remove_from_object_title">객체에서 제거?</string>
     <string name="world_build_studio_repeat_u">반복 U</string>
     <string name="world_build_studio_repeat_v">반복 V</string>
+    <string name="world_build_studio_repeats_per_meter">미터당 반복</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">모든 면 · 면별 크기</string>
+    <string name="world_build_studio_repeats_per_meter_apply">적용</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm 면</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">0.01에서 100 사이의 값을 입력하세요</string>
     <string name="world_build_studio_revolutions">회전 수</string>
     <string name="world_build_studio_rgb_channels">빨강 %1$d  초록 %2$d  파랑 %3$d</string>
     <string name="world_build_studio_rot_x">회전 X</string>
@@ -4979,7 +4984,9 @@
     <string name="world_poser_reset_all_avatars_undo">배치된 모든 아바타 포즈와 오프셋을 초기화했습니다</string>
     <string name="world_poser_reset_all_undo">모든 아바타 뼈를 재설정</string>
     <string name="world_poser_reset_joint_chip">관절 초기화</string>
+    <string name="world_poser_reset_joint_undo">%1$s 관절을 초기화했습니다</string>
     <string name="world_poser_reset_target">대상 초기화</string>
+    <string name="world_poser_reset_target_undo">대상 아바타의 포즈와 오프셋을 초기화했습니다</string>
     <string name="world_poser_save">저장</string>
     <string name="world_poser_save_group_preset_name">그룹 프리셋 이름</string>
     <string name="world_poser_save_pose_name">Pose 이름 저장</string>
@@ -5001,6 +5008,7 @@
     <string name="world_poser_target_self">나 (본인)</string>
     <string name="world_poser_timeline_add_keyframe">키프레임 추가</string>
     <string name="world_poser_timeline_delete_keyframe">삭제</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">키프레임이 삭제되었습니다</string>
     <string name="world_poser_timeline_duplicate_keyframe">복제</string>
     <string name="world_poser_timeline_empty_hint">키프레임을 추가하거나 카메라 클립을 녹화해 멀티프레임 Second Life 애니메이션(최대 60초)을 만드세요.</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s초</string>
@@ -5197,7 +5205,9 @@
     <string name="world_script_debug_command_placeholder">채널 %1$d 명령…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">클립보드에 복사됨</string>
-    <string name="world_script_debug_copy_line_cd">오류 줄 복사</string>
+    <string name="world_script_debug_copy_entry_cd">%3$s에 %2$s의 %1$s 복사</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">%2$s의 %1$s 복사</string>
+    <string name="world_script_debug_copy_outbound_cd">%2$s에 채널 %1$d로 보낸 명령 복사</string>
     <string name="world_script_debug_empty_body">LSL 런타임 오류 및 DEBUG_CHANNEL 경고가 로컬 채팅 대신 여기에 표시됩니다.</string>
     <string name="world_script_debug_empty_filtered_body">선택한 필터와 일치하는 메시지가 없습니다.</string>
     <string name="world_script_debug_empty_title">스크립트 오류 없음</string>
@@ -5230,6 +5240,8 @@
     <string name="world_script_debug_tag_error">[오류]</string>
     <string name="world_script_debug_tag_object">[오브젝트]</string>
     <string name="world_script_debug_tag_owner_say">[소유자]</string>
+    <string name="world_script_debug_tag_runtime_error">[런타임 오류]</string>
+    <string name="world_script_debug_title">스크립트 디버그</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d바이트</item>
     </plurals>

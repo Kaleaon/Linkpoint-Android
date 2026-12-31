@@ -2414,6 +2414,7 @@
         <item quantity="other">태그 %1$d / %2$d</item>
     </plurals>
     <string name="outfits_tag_editor_empty">아직 태그가 없습니다. 위에서 항목을 선택해 태그를 추가하세요.</string>
+    <string name="outfits_tag_editor_facet_label">태그 분류</string>
     <string name="outfits_tag_editor_placeholder">예: Maitreya, EvoX, Addams, 캐주얼</string>
     <string name="outfits_tag_editor_remove_cd">태그 %1$s 제거</string>
     <string name="outfits_tag_editor_title">%1$s 태그</string>
@@ -2422,6 +2423,10 @@
     <string name="outfits_tag_facet_head">헤드</string>
     <string name="outfits_tag_facet_style">스타일</string>
     <string name="outfits_tag_filter_all">모든 태그</string>
+    <string name="outfits_tag_filter_group_cd">태그로 의상 필터링</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="other">태그 %1$d개 더</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">활성 의상이 업데이트되었습니다</string>
     <string name="outfits_updating_folder_status">%1$s 업데이트 중…</string>
     <string name="pay_price_load_failed">지역은이 개체에 대한 지불 옵션을보고하지 않았다.</string>

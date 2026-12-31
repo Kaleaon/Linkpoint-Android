@@ -1208,7 +1208,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">無制限</string>
     <string name="venue_profile_delete_cd">会場プロファイルを削除</string>
-    <string name="venue_profile_device_caps_note">デバイスのデータ・バッテリー・温度制限は引き続き上限として適用されます。</string>
+    <string name="venue_profile_device_caps_note">デバイスのハードウェア階層・データ・バッテリー・温度制限は引き続き上限として適用されます。</string>
     <string name="venue_profile_graphics_custom">カスタム</string>
     <string name="venue_profile_graphics_value">%1$s · 描画 %2$d m</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -2719,6 +2719,11 @@
     <string name="world_build_studio_remove_from_object_title">オブジェクトから削除しますか?</string>
     <string name="world_build_studio_repeat_u">繰り返し U</string>
     <string name="world_build_studio_repeat_v">繰り返し V</string>
+    <string name="world_build_studio_repeats_per_meter">1メートルあたりの繰り返し</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">すべての面・面ごとの寸法</string>
+    <string name="world_build_studio_repeats_per_meter_apply">適用</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm の面</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">0.01から100までの値を入力してください</string>
     <string name="world_build_studio_revolutions">回転数</string>
     <string name="world_build_studio_rgb_channels">赤 %1$d  緑 %2$d  青 %3$d</string>
     <string name="world_build_studio_rot_x">回転 X</string>
@@ -4979,7 +4984,9 @@
     <string name="world_poser_reset_all_avatars_undo">配置した全アバターのポーズとオフセットをクリアしました</string>
     <string name="world_poser_reset_all_undo">すべてのアバターボーンをリセットする</string>
     <string name="world_poser_reset_joint_chip">関節をリセット</string>
+    <string name="world_poser_reset_joint_undo">%1$sの関節をリセットしました</string>
     <string name="world_poser_reset_target">対象をリセット</string>
+    <string name="world_poser_reset_target_undo">対象アバターのポーズとオフセットをクリアしました</string>
     <string name="world_poser_save">保存</string>
     <string name="world_poser_save_group_preset_name">グループプリセット名</string>
     <string name="world_poser_save_pose_name">ポーズ名を保存</string>
@@ -5001,6 +5008,7 @@
     <string name="world_poser_target_self">自分</string>
     <string name="world_poser_timeline_add_keyframe">キーフレームを追加</string>
     <string name="world_poser_timeline_delete_keyframe">削除</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">キーフレームを削除しました</string>
     <string name="world_poser_timeline_duplicate_keyframe">複製</string>
     <string name="world_poser_timeline_empty_hint">キーフレームを追加するかカメラクリップを録画して、複数フレームのSecond Lifeアニメーション（最大60秒）を作成します。</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s秒</string>
@@ -5197,7 +5205,9 @@
     <string name="world_script_debug_command_placeholder">ch %1$d へのコマンド…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">クリップボードにコピーしました</string>
-    <string name="world_script_debug_copy_line_cd">エラー行をコピー</string>
+    <string name="world_script_debug_copy_entry_cd">%3$s の %2$s からの %1$s をコピー</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">%2$s の %1$s をコピー</string>
+    <string name="world_script_debug_copy_outbound_cd">%2$s のチャンネル %1$d の送信コマンドをコピー</string>
     <string name="world_script_debug_empty_body">LSLランタイムエラーとDEBUG_CHANNEL警告はローカルチャットではなくここに表示されます。</string>
     <string name="world_script_debug_empty_filtered_body">選択したフィルターに一致するメッセージはありません。</string>
     <string name="world_script_debug_empty_title">スクリプトエラーはありません</string>
@@ -5230,6 +5240,8 @@
     <string name="world_script_debug_tag_error">[エラー]</string>
     <string name="world_script_debug_tag_object">[オブジェクト]</string>
     <string name="world_script_debug_tag_owner_say">[オーナー]</string>
+    <string name="world_script_debug_tag_runtime_error">[実行時エラー]</string>
+    <string name="world_script_debug_title">スクリプトデバッグ</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d バイト</item>
     </plurals>
