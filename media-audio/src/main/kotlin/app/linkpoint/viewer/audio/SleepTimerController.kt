@@ -100,6 +100,9 @@ class SleepTimerController(
     private val _volumeMultiplier = MutableStateFlow(1f)
     val volumeMultiplier: StateFlow<Float> = _volumeMultiplier.asStateFlow()
 
+    private val _isActive = MutableStateFlow(false)
+    val isActive: StateFlow<Boolean> = _isActive.asStateFlow()
+
     private var tickerJob: Job? = null
     private var generation: Long = 0L
     private var endTimeMs: Long = 0L
@@ -334,6 +337,7 @@ class SleepTimerController(
     private fun publishState(next: SleepTimerState) {
         _state.value = next
         _volumeMultiplier.value = next.volumeMultiplier
+        _isActive.value = next.isActive
     }
 
     companion object {
