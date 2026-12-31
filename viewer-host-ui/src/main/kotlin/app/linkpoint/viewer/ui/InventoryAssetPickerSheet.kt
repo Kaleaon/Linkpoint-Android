@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +14,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +36,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveListSection
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -473,41 +472,27 @@ fun InventoryAssetPickerSheet(
                         }
                     }
                 }
-                if (isUnifiedScroll) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("inventory_picker_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        for (folder in visible.folders) {
-                            key("folder_${folder.id}") {
-                                renderFolderRow(folder)
-                            }
-                        }
-                        for (item in visible.items) {
-                            key("item_${item.id}") {
-                                renderItemRow(item)
-                            }
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .testTag("inventory_picker_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        items(visible.folders, key = { "folder_${it.id}" }) { folder ->
-                            renderFolderRow(folder)
-                        }
-
-                        items(visible.items, key = { "item_${it.id}" }) { item ->
-                            renderItemRow(item)
-                        }
-                    }
-                }
+                CompactChromeAdaptiveList(
+                    sections = listOf(
+                        CompactChromeAdaptiveListSection(
+                            id = "folders",
+                            items = visible.folders,
+                            key = { "folder_${it.id}" },
+                            itemContent = { _, folder -> renderFolderRow(folder) },
+                        ),
+                        CompactChromeAdaptiveListSection(
+                            id = "items",
+                            items = visible.items,
+                            key = { "item_${it.id}" },
+                            itemContent = { _, item -> renderItemRow(item) },
+                        ),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (isUnifiedScroll) Modifier else Modifier.weight(1f, fill = false))
+                        .testTag("inventory_picker_list"),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                )
             }
         }
     }
