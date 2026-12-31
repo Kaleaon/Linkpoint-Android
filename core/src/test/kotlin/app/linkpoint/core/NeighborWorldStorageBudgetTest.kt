@@ -528,17 +528,16 @@ class NeighborWorldStorageBudgetTest {
                             timeoutMs = 5_000L,
                             what = "SW promoted into active budget",
                         ) { session.worldRegions.isStorageActive(swHandle) }
-                        val deadline = System.currentTimeMillis() + 3_000L
-                        var sawActiveFar = false
-                        while (System.currentTimeMillis() < deadline && !sawActiveFar) {
-                            sawActiveFar = swSim.receivedPackets.drop(beforePackets).any { (msgId, body) ->
+                        swSim.awaitCondition(
+                            timeoutMs = 3_000L,
+                            what = "Promoted SW neighbor must receive a non-zero farMeters AgentUpdate",
+                        ) { sim ->
+                            sim.receivedPackets.drop(beforePackets).any { (msgId, body) ->
                                 msgId == Msg.AgentUpdate &&
                                     body.size >= 109 &&
                                     ByteBuffer.wrap(body, 105, 4).order(ByteOrder.LITTLE_ENDIAN).float > 0f
                             }
-                            if (!sawActiveFar) delay(25L)
                         }
-                        assertTrue("Promoted SW neighbor must receive a non-zero farMeters AgentUpdate", sawActiveFar)
                         assertEquals("Active storage count must remain capped at 3", 3, session.worldRegions.activeStorageHandleSnapshot().size)
                     }
                 } finally {
