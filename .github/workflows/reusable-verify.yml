@@ -1553,6 +1553,22 @@ jobs:
             rm -rf "${RUNNER_TEMP}/build-cache-delta"
           fi
 
+      - name: Compute app unit test list hash
+        id: app-test-list-hash
+        run: |
+          set -euo pipefail
+          TEST_LIST_HASH="$(
+            if [ -d app/src/test/kotlin ]; then
+              (
+                cd app/src/test/kotlin
+                find . -type f -name '*Test.kt' ! -name '*BenchmarkTest.kt' \
+                  | sed 's|^\./||' \
+                  | LC_ALL=C sort
+              )
+            fi | sha256sum | awk '{print $1}'
+          )"
+          echo "hash=${TEST_LIST_HASH}" >> "$GITHUB_OUTPUT"
+
       - name: Restore Gradle configuration cache (app-unit-tests)
         id: restore-config-cache
         uses: ./.github/actions/setup-gradle-config-cache
@@ -1560,6 +1576,7 @@ jobs:
           scope: app-unit-tests-shard-${{ matrix.shard_index }}-of-4
           key-version: v5
           include-shard-timings: 'true'
+          extra-key-hash: ${{ steps.app-test-list-hash.outputs.hash }}
           task-signature: ":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
