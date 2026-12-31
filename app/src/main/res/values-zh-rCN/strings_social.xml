@@ -565,6 +565,11 @@
     <string name="social_contacts_add_name_label">居民名称</string>
     <string name="social_contacts_add_note_label">备注（可选）</string>
     <string name="social_contacts_add_pick_section">好友与最近居民</string>
+    <string name="social_contacts_add_rlva_hidden">RLVa 隐私限制生效时，居民名称和目录搜索将被隐藏。</string>
+    <string name="social_contacts_add_search_clear_cd">清除居民搜索</string>
+    <string name="social_contacts_add_search_empty">未找到匹配的居民。如有需要，请在下方手动输入 UUID。</string>
+    <string name="social_contacts_add_search_label">搜索居民</string>
+    <string name="social_contacts_add_search_placeholder">输入居民名称…</string>
     <string name="social_contacts_add_uuid_label">居民 UUID</string>
     <string name="social_contacts_blocked_empty">没有已屏蔽的居民、物体或群组。</string>
     <string name="social_contacts_blocked_filter_empty">没有与“%1$s”匹配的屏蔽项。</string>

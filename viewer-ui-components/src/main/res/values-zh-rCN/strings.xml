@@ -2097,6 +2097,9 @@
     <string name="link_manager_error_unexpected_delete">删除链接时发生意外错误。</string>
     <string name="link_manager_error_unexpected_replace">替换链接时发生意外错误。</string>
     <string name="link_manager_error_unknown_folder">未知文件夹</string>
+    <string name="manual_uuid_disclosure_hide">隐藏手动 UUID</string>
+    <string name="manual_uuid_disclosure_show">手动输入 UUID</string>
+    <string name="manual_uuid_error_invalid">请输入有效的 36 位 UUID。</string>
     <string name="mic_permission_recovery_cancel">取消</string>
     <string name="mic_permission_recovery_dictation_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而进行聊天语音输入。</string>
     <string name="mic_permission_recovery_sound_upload_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而录制用于上传的音频片段。</string>

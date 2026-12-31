@@ -958,10 +958,14 @@
     <string name="shell_more_block_manager_title">屏蔽与静音管理</string>
     <string name="shell_more_block_no_objects">未找到匹配的附近物体。请尝试在下方输入 UUID。</string>
     <string name="shell_more_block_no_residents">未找到匹配的居民。请尝试在下方输入名称或 UUID。</string>
+    <string name="shell_more_block_no_sounds">没有匹配的最近声音。请从物品栏选择或在下方手动输入 UUID。</string>
     <string name="shell_more_block_search_objects">搜索附近物体</string>
     <string name="shell_more_block_search_residents">搜索居民</string>
+    <string name="shell_more_block_search_sounds">搜索最近的声音</string>
     <string name="shell_more_block_sound_name_optional">声音标签（可选）</string>
+    <string name="shell_more_block_sound_selected">已选声音：%1$s</string>
     <string name="shell_more_block_sound_type">声音</string>
+    <string name="shell_more_block_sound_unnamed">世界声音</string>
     <string name="shell_more_block_sound_uuid_label">声音 UUID</string>
     <string name="shell_more_block_summary_counts">总计：%1$d · 居民：%2$d · 物体：%3$d · 声音：%4$d</string>
     <string name="shell_more_block_uuid_clip_label">已屏蔽 UUID</string>

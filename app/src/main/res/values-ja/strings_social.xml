@@ -565,6 +565,11 @@
     <string name="social_contacts_add_name_label">住人名</string>
     <string name="social_contacts_add_note_label">メモ（任意）</string>
     <string name="social_contacts_add_pick_section">フレンドと最近の住人</string>
+    <string name="social_contacts_add_rlva_hidden">RLVaプライバシー制限が有効な間、住人名とディレクトリ検索は非表示になります。</string>
+    <string name="social_contacts_add_search_clear_cd">住人検索をクリア</string>
+    <string name="social_contacts_add_search_empty">一致する住人が見つかりません。必要に応じて下でUUIDを手動入力してください。</string>
+    <string name="social_contacts_add_search_label">住人を検索</string>
+    <string name="social_contacts_add_search_placeholder">住人名を入力…</string>
     <string name="social_contacts_add_uuid_label">住人UUID</string>
     <string name="social_contacts_blocked_empty">ブロックした住人・オブジェクト・グループはありません。</string>
     <string name="social_contacts_blocked_filter_empty">「%1$s」に一致するブロック項目はありません。</string>

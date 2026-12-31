@@ -596,6 +596,11 @@
     <string name="social_contacts_add_name_label">Resident name</string>
     <string name="social_contacts_add_note_label">Note (optional)</string>
     <string name="social_contacts_add_pick_section">Friends &amp; recent residents</string>
+    <string name="social_contacts_add_rlva_hidden">Resident names and directory search are hidden while RLVa privacy restrictions are active.</string>
+    <string name="social_contacts_add_search_clear_cd">Clear resident search</string>
+    <string name="social_contacts_add_search_empty">No matching residents found. Enter a UUID manually below if needed.</string>
+    <string name="social_contacts_add_search_label">Search residents</string>
+    <string name="social_contacts_add_search_placeholder">Type a resident name…</string>
     <string name="social_contacts_add_uuid_label">Resident UUID</string>
     <string name="social_contacts_blocked_empty">No blocked residents, objects, or groups.</string>
     <string name="social_contacts_blocked_filter_empty">No blocked entries match “%1$s”.</string>

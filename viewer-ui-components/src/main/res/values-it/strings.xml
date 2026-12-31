@@ -2255,6 +2255,9 @@
     <string name="link_manager_error_unexpected_delete">Errore imprevisto durante l\'eliminazione dei collegamenti.</string>
     <string name="link_manager_error_unexpected_replace">Errore imprevisto durante la sostituzione dei collegamenti.</string>
     <string name="link_manager_error_unknown_folder">cartella sconosciuta</string>
+    <string name="manual_uuid_disclosure_hide">Nascondi UUID manuale</string>
+    <string name="manual_uuid_disclosure_show">Inserisci UUID manualmente</string>
+    <string name="manual_uuid_error_invalid">Inserisci un UUID valido di 36 caratteri.</string>
     <string name="mic_permission_recovery_cancel">Annulla</string>
     <string name="mic_permission_recovery_dictation_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e dettare i messaggi di chat.</string>
     <string name="mic_permission_recovery_sound_upload_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e registrare clip audio da caricare.</string>

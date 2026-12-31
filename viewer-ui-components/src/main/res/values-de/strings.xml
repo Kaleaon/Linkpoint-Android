@@ -2176,6 +2176,9 @@
     <string name="link_manager_error_unexpected_delete">Unerwarteter Fehler beim Löschen von Links.</string>
     <string name="link_manager_error_unexpected_replace">Unerwarteter Fehler beim Ersetzen von Links.</string>
     <string name="link_manager_error_unknown_folder">unbekannter Ordner</string>
+    <string name="manual_uuid_disclosure_hide">Manuelle UUID ausblenden</string>
+    <string name="manual_uuid_disclosure_show">UUID manuell eingeben</string>
+    <string name="manual_uuid_error_invalid">Gib eine gültige 36-stellige UUID ein.</string>
     <string name="mic_permission_recovery_cancel">Abbrechen</string>
     <string name="mic_permission_recovery_dictation_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Diktieren von Chatnachrichten zuzulassen.</string>
     <string name="mic_permission_recovery_sound_upload_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Aufnehmen von Audioclips für den Upload zuzulassen.</string>

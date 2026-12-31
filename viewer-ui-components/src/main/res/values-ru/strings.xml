@@ -2334,6 +2334,9 @@
     <string name="link_manager_error_unexpected_delete">Непредвиденная ошибка при удалении ссылок.</string>
     <string name="link_manager_error_unexpected_replace">Непредвиденная ошибка при замене ссылок.</string>
     <string name="link_manager_error_unknown_folder">неизвестная папка</string>
+    <string name="manual_uuid_disclosure_hide">Скрыть ручной ввод UUID</string>
+    <string name="manual_uuid_disclosure_show">Ввести UUID вручную</string>
+    <string name="manual_uuid_error_invalid">Введите корректный 36-символьный UUID.</string>
     <string name="mic_permission_recovery_cancel">Отмена</string>
     <string name="mic_permission_recovery_dictation_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы диктовать сообщения в чате.</string>
     <string name="mic_permission_recovery_sound_upload_body">Разрешение на использование микрофона отключено. Откройте настройки Android и разрешите доступ к микрофону, чтобы записывать аудиоклипы для загрузки.</string>
