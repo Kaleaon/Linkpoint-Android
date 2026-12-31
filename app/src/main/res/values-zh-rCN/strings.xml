@@ -3755,6 +3755,10 @@
         <item quantity="other">已暂停 %1$d 分钟</item>
     </plurals>
     <string name="group_mute_status_until_relog">至重新登录</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">无法将当前装扮中的物品附加到群组公告。</string>
+    <string name="group_notice_attachment_blocked_library_item">无法将资料库物品附加到群组公告。请先将物品复制到你的物品栏。</string>
+    <string name="group_notice_attachment_blocked_link_item">无法将物品栏链接附加到群组公告。</string>
+    <string name="group_notice_attachment_blocked_trash_item">附加到群组公告前请先将此物品移出回收站。</string>
     <string name="group_notice_attachment_generic">附件</string>
     <string name="group_notice_attachment_picker_close_cd">关闭附件选择器</string>
     <string name="group_notice_attachment_picker_title">附加库存物品</string>
@@ -3921,6 +3925,10 @@
     <string name="group_roles_panel_subtitle">管理角色头衔、描述和成员权限</string>
     <string name="group_roles_panel_title">群组角色</string>
     <string name="group_roles_this_group">此群组</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">附加的物品栏物品已不可用。</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">附件 ID 无效。</string>
+    <string name="group_scheduled_notice_error_invalid_group">群组 ID 无效。</string>
+    <string name="group_scheduled_notice_error_send_failed">无法发送群组公告。</string>
     <string name="group_scheduled_notice_reminder_body">%1$s — 连接后打开 Linkpoint 即可发送。</string>
     <string name="group_scheduled_notice_reminder_title">定时公告已到期：%1$s</string>
     <string name="group_scheduled_notice_send_now">立即发送</string>
@@ -5438,6 +5446,11 @@
     <string name="notecard_asset_type_settings">环境设置</string>
     <string name="notecard_asset_type_sound">声音</string>
     <string name="notecard_asset_type_texture">纹理</string>
+    <string name="notecard_attach_blocked_library_item">无法将资料库物品嵌入记事卡。</string>
+    <string name="notecard_attach_blocked_link_item">无法将物品栏链接嵌入记事卡。</string>
+    <string name="notecard_attach_blocked_no_copy">无法将不可复制的物品嵌入记事卡。</string>
+    <string name="notecard_attach_blocked_no_transfer">无法将不可转让的物品嵌入记事卡。</string>
+    <string name="notecard_attach_blocked_trash_item">无法将回收站中的物品嵌入记事卡。</string>
     <string name="notecard_attach_copy_transfer_required">嵌入此物品需要复制和转让权限。</string>
     <string name="notecard_attach_picker_attach">附加</string>
     <string name="notecard_attach_picker_back_cd">返回上级文件夹</string>
@@ -8818,6 +8831,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">按体验名称搜索或输入体验 UUID。</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">输入要添加到此列表的体验 UUID。</string>
     <string name="settings_land_experiences_add_dialog_title">添加体验</string>
+    <string name="settings_land_experiences_add_failed">无法添加此体验。请重试。</string>
     <string name="settings_land_experiences_add_item_action">添加</string>
     <string name="settings_land_experiences_already_in_list">此体验已在所选列表中。</string>
     <string name="settings_land_experiences_chip_allowed">已允许 (%1$d)</string>
@@ -8838,7 +8852,11 @@
     <string name="settings_land_experiences_read_only_notice">只读视图。只有土地所有者或经授权的管理员才能修改体验。</string>
     <string name="settings_land_experiences_remove">移除</string>
     <string name="settings_land_experiences_remove_cd">移除体验 %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">要从此列表中移除“%1$s”吗？属于此体验的脚本将不再使用此列表项。</string>
+    <string name="settings_land_experiences_remove_confirm_title">移除体验？</string>
+    <string name="settings_land_experiences_remove_failed">无法移除此体验。请重试。</string>
     <string name="settings_land_experiences_search_empty">未找到与“%1$s”匹配的体验。</string>
+    <string name="settings_land_experiences_search_failed">无法搜索体验。请重试。</string>
     <string name="settings_land_experiences_search_label">体验名称或 UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">体验 UUID</string>
     <string name="settings_land_experiences_searching">正在搜索体验…</string>
@@ -9556,6 +9574,7 @@
     <string name="settings_parcel_admin_brush_radius">画笔半径</string>
     <string name="settings_parcel_admin_brush_size">刷子大小: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
+    <string name="settings_parcel_admin_clear_highlight">清除高亮</string>
     <string name="settings_parcel_admin_confirm_return_group_message">将此地块上所有群组拥有或设为群组的对象退回至其所有者的库存中。此操作无法撤销。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">返回组对象 ?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">将其他居民拥有的此地块上的所有对象返回到其所有者的库存中。 无法撤销 。</string>
@@ -9573,6 +9592,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
+    <string name="settings_parcel_admin_hide_owner_cd">清除 %1$s 的 3D 高亮</string>
+    <string name="settings_parcel_admin_highlight_group_label">群组</string>
+    <string name="settings_parcel_admin_highlight_others_label">其他</string>
+    <string name="settings_parcel_admin_highlight_selected">高亮所选 (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d 位所有者</string>
     <string name="settings_parcel_admin_keep_editing">继续编辑</string>
     <string name="settings_parcel_admin_keep_local_edits">保留本地编辑</string>
     <string name="settings_parcel_admin_land_and_parcel">土地与地块</string>
@@ -9653,6 +9677,10 @@
     <string name="settings_parcel_admin_see_avatars_title">其他地块上的虚拟形象可以查看此地块上的虚拟形象并与其聊天</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">此区域不支持地块虚拟形象隐私设置。</string>
     <string name="settings_parcel_admin_selected_resident">选中: %1$s</string>
+    <string name="settings_parcel_admin_show_group">显示群组</string>
+    <string name="settings_parcel_admin_show_others">显示其他</string>
+    <string name="settings_parcel_admin_show_owner">显示</string>
+    <string name="settings_parcel_admin_show_owner_cd">在 3D 中高亮 %1$s 的物体</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
     <string name="settings_parcel_admin_subtitle">区域：%1$s · %2$d m² · 图元 %3$s/%4$s</string>
@@ -17500,6 +17528,14 @@
     <string name="world_parcel_flag_restrict_pushobject">限制推挤</string>
     <string name="world_parcel_flag_use_access_list">将访问限制为允许列表</string>
     <string name="world_parcel_flag_use_ban_list">执行封禁列表</string>
+    <string name="world_parcel_highlight_banner_clear">清除</string>
+    <string name="world_parcel_highlight_banner_clear_cd">清除地块物体 3D 高亮</string>
+    <string name="world_parcel_highlight_banner_default">已高亮 %1$d 个地块物体</string>
+    <string name="world_parcel_highlight_banner_label_objects">正在高亮 %1$s · %2$d 个物体</string>
+    <string name="world_parcel_highlight_banner_label_only">正在高亮 %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="other">正在高亮 %1$s · %2$d 个图元</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">允许与禁止的居民</string>
     <string name="world_parcel_section_rights_flags">地块权限与标志</string>
     <string name="world_parcel_section_terraform_brush">地形编辑画笔（化身周围）</string>

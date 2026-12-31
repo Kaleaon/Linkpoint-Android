@@ -3862,6 +3862,10 @@
         <item quantity="other">Snoozed %1$dm</item>
     </plurals>
     <string name="group_mute_status_until_relog">Until relog</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Items in Current Outfit cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_library_item">Library items cannot be attached to group notices. Copy the item to your inventory first.</string>
+    <string name="group_notice_attachment_blocked_link_item">Inventory links cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Move this item out of Trash before attaching it to a group notice.</string>
     <string name="group_notice_attachment_generic">Attachment</string>
     <string name="group_notice_attachment_picker_close_cd">Close attachment picker</string>
     <string name="group_notice_attachment_picker_title">Attach Inventory Item</string>
@@ -4037,6 +4041,10 @@
     <string name="group_roles_panel_subtitle">Manage role titles, descriptions, and member abilities</string>
     <string name="group_roles_panel_title">Group Roles</string>
     <string name="group_roles_this_group">this group</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">Attached inventory item is no longer available.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Invalid attachment ID.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Invalid group ID.</string>
+    <string name="group_scheduled_notice_error_send_failed">Could not send group notice.</string>
     <string name="group_scheduled_notice_reminder_body">%1$s — open Linkpoint when connected to send.</string>
     <string name="group_scheduled_notice_reminder_title">Scheduled notice due: %1$s</string>
     <string name="group_scheduled_notice_send_now">Send now</string>
@@ -5633,6 +5641,11 @@
     <string name="notecard_asset_type_settings">Settings</string>
     <string name="notecard_asset_type_sound">Sound</string>
     <string name="notecard_asset_type_texture">Texture</string>
+    <string name="notecard_attach_blocked_library_item">Library items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_link_item">Inventory links cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_copy">No-copy items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_transfer">No-transfer items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_trash_item">Items in Trash cannot be embedded in notecards.</string>
     <string name="notecard_attach_copy_transfer_required">Item requires Copy and Transfer permissions to embed.</string>
     <string name="notecard_attach_picker_attach">Attach</string>
     <string name="notecard_attach_picker_back_cd">Up to parent folder</string>
@@ -9126,6 +9139,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Search by Experience name or enter an Experience UUID.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Enter an Experience UUID to add to this list.</string>
     <string name="settings_land_experiences_add_dialog_title">Add Experience</string>
+    <string name="settings_land_experiences_add_failed">Could not add this Experience. Please try again.</string>
     <string name="settings_land_experiences_add_item_action">Add</string>
     <string name="settings_land_experiences_already_in_list">This Experience is already in the selected list.</string>
     <string name="settings_land_experiences_chip_allowed">Allowed (%1$d)</string>
@@ -9146,7 +9160,11 @@
     <string name="settings_land_experiences_read_only_notice">Read-only view. Only the land owner or an authorized manager can modify Experiences.</string>
     <string name="settings_land_experiences_remove">Remove</string>
     <string name="settings_land_experiences_remove_cd">Remove Experience %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">Remove \"%1$s\" from this list? Scripts belonging to this Experience will no longer use this list entry.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Remove Experience?</string>
+    <string name="settings_land_experiences_remove_failed">Could not remove this Experience. Please try again.</string>
     <string name="settings_land_experiences_search_empty">No Experiences found matching \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Could not search Experiences. Please try again.</string>
     <string name="settings_land_experiences_search_label">Experience name or UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">Experience UUID</string>
     <string name="settings_land_experiences_searching">Searching Experiences…</string>
@@ -9897,6 +9915,7 @@
     <string name="settings_parcel_admin_brush_radius">Brush Radius</string>
     <string name="settings_parcel_admin_brush_size">Brush Size: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Small</string>
+    <string name="settings_parcel_admin_clear_highlight">Clear Highlight</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Returns all group-owned or group-set objects on this parcel back to their owners\' inventories. This cannot be undone.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Return Group Objects?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Returns all objects on this parcel owned by other residents back to their owners\' inventories. This cannot be undone.</string>
@@ -9914,6 +9933,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Search and select a resident first.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Clear 3D highlight for %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Group</string>
+    <string name="settings_parcel_admin_highlight_others_label">Others</string>
+    <string name="settings_parcel_admin_highlight_selected">Highlight Selected (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d owners</string>
     <string name="settings_parcel_admin_keep_editing">Keep editing</string>
     <string name="settings_parcel_admin_keep_local_edits">Keep local edits</string>
     <string name="settings_parcel_admin_land_and_parcel">Land &amp; Parcel</string>
@@ -9994,6 +10018,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Avatars on other parcels can see and chat with avatars on this parcel</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">This region does not support parcel avatar privacy.</string>
     <string name="settings_parcel_admin_selected_resident">Selected: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Show Group</string>
+    <string name="settings_parcel_admin_show_others">Show Others</string>
+    <string name="settings_parcel_admin_show_owner">Show</string>
+    <string name="settings_parcel_admin_show_owner_cd">Highlight objects owned by %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Keeps gesture and object sounds inside parcel borders</string>
     <string name="settings_parcel_admin_sound_local_title">Restrict sound to this parcel</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -18195,6 +18223,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_flag_restrict_pushobject">Restrict Push</string>
     <string name="world_parcel_flag_use_access_list">Restrict Access to Allowed List</string>
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
+    <string name="world_parcel_highlight_banner_clear">Clear</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
+    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
+    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
+    <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="one">Highlighting %1$s · %2$d prim</item>
+        <item quantity="other">Highlighting %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>

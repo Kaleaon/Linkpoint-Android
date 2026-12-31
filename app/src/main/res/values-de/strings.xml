@@ -3848,6 +3848,10 @@
         <item quantity="other">Pausiert %1$d Min.</item>
     </plurals>
     <string name="group_mute_status_until_relog">Bis zum Relog</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Objekte im aktuellen Outfit können nicht an Gruppenmitteilungen angehängt werden.</string>
+    <string name="group_notice_attachment_blocked_library_item">Bibliotheksobjekte können nicht an Gruppenmitteilungen angehängt werden. Kopiere das Objekt zuerst in dein Inventar.</string>
+    <string name="group_notice_attachment_blocked_link_item">Inventar-Links können nicht an Gruppenmitteilungen angehängt werden.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es an eine Gruppenmitteilung anhängst.</string>
     <string name="group_notice_attachment_generic">Anhang</string>
     <string name="group_notice_attachment_picker_close_cd">Anhangsauswahl schließen</string>
     <string name="group_notice_attachment_picker_title">Inventarobjekt anhängen</string>
@@ -4022,6 +4026,10 @@
     <string name="group_roles_panel_subtitle">Rollentitel, Beschreibungen und Mitgliederrechte verwalten</string>
     <string name="group_roles_panel_title">Gruppenrollen</string>
     <string name="group_roles_this_group">diese Gruppe</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">Das angehängte Inventarobjekt ist nicht mehr verfügbar.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Ungültige Anhangs-ID.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Ungültige Gruppen-ID.</string>
+    <string name="group_scheduled_notice_error_send_failed">Gruppenmitteilung konnte nicht gesendet werden.</string>
     <string name="group_scheduled_notice_reminder_body">%1$s — öffne Linkpoint bei Verbindung zum Senden.</string>
     <string name="group_scheduled_notice_reminder_title">Geplante Mitteilung fällig: %1$s</string>
     <string name="group_scheduled_notice_send_now">Jetzt senden</string>
@@ -5616,6 +5624,11 @@
     <string name="notecard_asset_type_settings">Einstellungen</string>
     <string name="notecard_asset_type_sound">Ton</string>
     <string name="notecard_asset_type_texture">Textur</string>
+    <string name="notecard_attach_blocked_library_item">Bibliotheksobjekte können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_link_item">Inventar-Links können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_no_copy">Nicht kopierbare Objekte können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_no_transfer">Nicht übertragbare Objekte können nicht in Notizkarten eingebettet werden.</string>
+    <string name="notecard_attach_blocked_trash_item">Objekte im Papierkorb können nicht in Notizkarten eingebettet werden.</string>
     <string name="notecard_attach_copy_transfer_required">Für das Einbetten sind Kopier- und Übertragungsrechte erforderlich.</string>
     <string name="notecard_attach_picker_attach">Anhängen</string>
     <string name="notecard_attach_picker_back_cd">Zum übergeordneten Ordner</string>
@@ -9096,6 +9109,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Nach Erlebnisnamen suchen oder eine Erlebnis-UUID eingeben.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Gib eine Erlebnis-UUID ein, um sie zu dieser Liste hinzuzufügen.</string>
     <string name="settings_land_experiences_add_dialog_title">Erlebnis hinzufügen</string>
+    <string name="settings_land_experiences_add_failed">Diese Experience konnte nicht hinzugefügt werden. Bitte versuche es erneut.</string>
     <string name="settings_land_experiences_add_item_action">Hinzufügen</string>
     <string name="settings_land_experiences_already_in_list">Dieses Erlebnis befindet sich bereits in der ausgewählten Liste.</string>
     <string name="settings_land_experiences_chip_allowed">Erlaubt (%1$d)</string>
@@ -9116,7 +9130,11 @@
     <string name="settings_land_experiences_read_only_notice">Schreibgeschützte Ansicht. Nur der Landeigentümer oder ein berechtigter Verwalter kann Erlebnisse ändern.</string>
     <string name="settings_land_experiences_remove">Entfernen</string>
     <string name="settings_land_experiences_remove_cd">Erlebnis %1$s entfernen</string>
+    <string name="settings_land_experiences_remove_confirm_body">\"%1$s\" aus dieser Liste entfernen? Skripte dieser Experience verwenden diesen Listeneintrag dann nicht mehr.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Experience entfernen?</string>
+    <string name="settings_land_experiences_remove_failed">Diese Experience konnte nicht entfernt werden. Bitte versuche es erneut.</string>
     <string name="settings_land_experiences_search_empty">Keine Erlebnisse gefunden für \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">Experiences konnten nicht durchsucht werden. Bitte versuche es erneut.</string>
     <string name="settings_land_experiences_search_label">Erlebnisname oder UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">Erlebnis-UUID</string>
     <string name="settings_land_experiences_searching">Erlebnisse werden gesucht…</string>
@@ -9864,6 +9882,7 @@
     <string name="settings_parcel_admin_brush_radius">Pinselradius</string>
     <string name="settings_parcel_admin_brush_size">Pinselgröße: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Klein</string>
+    <string name="settings_parcel_admin_clear_highlight">Hervorhebung löschen</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Gibt alle gruppen-eigenen oder der Gruppe zugewiesenen Objekte auf dieser Parzelle in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Gruppenobjekte zurückgeben?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Gibt alle Objekte auf dieser Parzelle, die anderen Einwohnern gehören, in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
@@ -9881,6 +9900,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Bewohner-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Suche und wähle zuerst einen Bewohner aus.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Verstecken Sie den erweiterten UUID-Eintrag</string>
+    <string name="settings_parcel_admin_hide_owner_cd">3D-Hervorhebung für %1$s aufheben</string>
+    <string name="settings_parcel_admin_highlight_group_label">Gruppe</string>
+    <string name="settings_parcel_admin_highlight_others_label">Andere</string>
+    <string name="settings_parcel_admin_highlight_selected">Ausgewählte hervorheben (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d Eigentümer</string>
     <string name="settings_parcel_admin_keep_editing">Weiter bearbeiten</string>
     <string name="settings_parcel_admin_keep_local_edits">Lokale Änderungen behalten</string>
     <string name="settings_parcel_admin_land_and_parcel">Land &amp; Parzelle</string>
@@ -9961,6 +9985,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Avatare auf anderen Parzellen können Avatare auf dieser Parzelle sehen und mit ihnen chatten</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Diese Region unterstützt die Avatar-Privatsphäre für Parzellen nicht.</string>
     <string name="settings_parcel_admin_selected_resident">Ausgewählt: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Gruppe zeigen</string>
+    <string name="settings_parcel_admin_show_others">Andere zeigen</string>
+    <string name="settings_parcel_admin_show_owner">Zeigen</string>
+    <string name="settings_parcel_admin_show_owner_cd">Objekte von %1$s in 3D hervorheben</string>
     <string name="settings_parcel_admin_sound_local_summary">Hält Gesten- und Objektgeräusche innerhalb der Parzellengrenzen</string>
     <string name="settings_parcel_admin_sound_local_title">Ton auf diese Parzelle beschränken</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -18120,6 +18148,15 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_flag_restrict_pushobject">Schieben einschränken</string>
     <string name="world_parcel_flag_use_access_list">Zugriff auf Erlaubnisliste beschränken</string>
     <string name="world_parcel_flag_use_ban_list">Bannliste durchsetzen</string>
+    <string name="world_parcel_highlight_banner_clear">Löschen</string>
+    <string name="world_parcel_highlight_banner_clear_cd">3D-Parzellenobjekt-Hervorhebung löschen</string>
+    <string name="world_parcel_highlight_banner_default">%1$d Parzellenobjekte hervorgehoben</string>
+    <string name="world_parcel_highlight_banner_label_objects">Hervorgehoben: %1$s · %2$d Objekte</string>
+    <string name="world_parcel_highlight_banner_label_only">Hervorgehoben: %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="one">Hervorgehoben: %1$s · %2$d Prim</item>
+        <item quantity="other">Hervorgehoben: %1$s · %2$d Prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Erlaubte &amp; gebannte Bewohner</string>
     <string name="world_parcel_section_rights_flags">Parzellenrechte &amp; Optionen</string>
     <string name="world_parcel_section_terraform_brush">Terraform-Pinsel (um Avatar)</string>

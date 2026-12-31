@@ -4220,6 +4220,10 @@
         <item quantity="other">مؤجّل %1$d دقيقة</item>
     </plurals>
     <string name="group_mute_status_until_relog">حتى إعادة الدخول</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">لا يمكن إرفاق العناصر الموجودة في الزي الحالي بإشعارات المجموعة.</string>
+    <string name="group_notice_attachment_blocked_library_item">لا يمكن إرفاق عناصر المكتبة بإشعارات المجموعة. انسخ العنصر إلى مخزونك أولاً.</string>
+    <string name="group_notice_attachment_blocked_link_item">لا يمكن إرفاق روابط المخزون بإشعارات المجموعة.</string>
+    <string name="group_notice_attachment_blocked_trash_item">انقل هذا العنصر خارج سلة المهملات قبل إرفاقه بإشعار المجموعة.</string>
     <string name="group_notice_attachment_generic">مرفق</string>
     <string name="group_notice_attachment_picker_close_cd">إغلاق منتقي المرفقات</string>
     <string name="group_notice_attachment_picker_title">إرفاق عنصر من المخزون</string>
@@ -4426,6 +4430,10 @@
     <string name="group_roles_panel_subtitle">إدارة ألقاب الأدوار والأوصاف وصلاحيات الأعضاء</string>
     <string name="group_roles_panel_title">أدوار المجموعة</string>
     <string name="group_roles_this_group">هذه المجموعة</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">عنصر المخزون المرفق لم يعد متاحًا.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">معرّف المرفق غير صالح.</string>
+    <string name="group_scheduled_notice_error_invalid_group">معرّف المجموعة غير صالح.</string>
+    <string name="group_scheduled_notice_error_send_failed">تعذّر إرسال إشعار المجموعة.</string>
     <string name="group_scheduled_notice_reminder_body">%1$s — افتح Linkpoint عند الاتصال للإرسال.</string>
     <string name="group_scheduled_notice_reminder_title">موعد الإشعار المجدول: %1$s</string>
     <string name="group_scheduled_notice_send_now">إرسال الآن</string>
@@ -6328,6 +6336,11 @@
     <string name="notecard_asset_type_settings">إعدادات</string>
     <string name="notecard_asset_type_sound">صوت</string>
     <string name="notecard_asset_type_texture">نسيج</string>
+    <string name="notecard_attach_blocked_library_item">لا يمكن تضمين عناصر المكتبة في البطاقات.</string>
+    <string name="notecard_attach_blocked_link_item">لا يمكن تضمين روابط المخزون في البطاقات.</string>
+    <string name="notecard_attach_blocked_no_copy">لا يمكن تضمين العناصر غير القابلة للنسخ في البطاقات.</string>
+    <string name="notecard_attach_blocked_no_transfer">لا يمكن تضمين العناصر غير القابلة للنقل في البطاقات.</string>
+    <string name="notecard_attach_blocked_trash_item">لا يمكن تضمين العناصر الموجودة في سلة المهملات في البطاقات.</string>
     <string name="notecard_attach_copy_transfer_required">يتطلب العنصر صلاحيتي النسخ والنقل لتضمينه.</string>
     <string name="notecard_attach_picker_attach">إرفاق</string>
     <string name="notecard_attach_picker_back_cd">الانتقال إلى المجلد الأعلى</string>
@@ -10208,6 +10221,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">ابحث باسم التجربة أو أدخل UUID للتجربة.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">أدخل UUID للتجربة لإضافتها إلى هذه القائمة.</string>
     <string name="settings_land_experiences_add_dialog_title">إضافة تجربة</string>
+    <string name="settings_land_experiences_add_failed">تعذرت إضافة هذه التجربة. يُرجى المحاولة مرة أخرى.</string>
     <string name="settings_land_experiences_add_item_action">إضافة</string>
     <string name="settings_land_experiences_already_in_list">هذه التجربة موجودة بالفعل في القائمة المحددة.</string>
     <string name="settings_land_experiences_chip_allowed">مسموح بها (%1$d)</string>
@@ -10228,7 +10242,11 @@
     <string name="settings_land_experiences_read_only_notice">عرض للقراءة فقط. يمكن لمالك الأرض أو المدير المخوّل فقط تعديل التجارب.</string>
     <string name="settings_land_experiences_remove">إزالة</string>
     <string name="settings_land_experiences_remove_cd">إزالة التجربة %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">هل تريد إزالة \"%1$s\" من هذه القائمة؟ لن تستخدم البرامج النصية التابعة لهذه التجربة هذا الإدخال بعد الآن.</string>
+    <string name="settings_land_experiences_remove_confirm_title">هل تريد إزالة التجربة؟</string>
+    <string name="settings_land_experiences_remove_failed">تعذرت إزالة هذه التجربة. يُرجى المحاولة مرة أخرى.</string>
     <string name="settings_land_experiences_search_empty">لم يتم العثور على تجارب مطابقة لـ \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">تعذر البحث في التجارب. يُرجى المحاولة مرة أخرى.</string>
     <string name="settings_land_experiences_search_label">اسم التجربة أو UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">UUID للتجربة</string>
     <string name="settings_land_experiences_searching">جارٍ البحث عن التجارب…</string>
@@ -11096,6 +11114,7 @@
     <string name="settings_parcel_admin_brush_radius">نصف قطر الفرشاة</string>
     <string name="settings_parcel_admin_brush_size">حجم الفرشاة: %1$s</string>
     <string name="settings_parcel_admin_brush_small">صغير</string>
+    <string name="settings_parcel_admin_clear_highlight">مسح التمييز</string>
     <string name="settings_parcel_admin_confirm_return_group_message">يُعيد جميع العناصر المملوكة للمجموعة أو المعيّنة لها في قطعة الأرض هذه إلى مخزون مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">مجموعة العودة؟</string>
     <string name="settings_parcel_admin_confirm_return_others_message">يُعيد جميع الكائنات على هذه القطعة المملوكة لمقيمين آخرين إلى مخازن مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
@@ -11113,6 +11132,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: ⁦00000000-0000-0000-0000-000000000000⁩).</string>
     <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
+    <string name="settings_parcel_admin_hide_owner_cd">مسح التمييز ثلاثي الأبعاد لـ %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">المجموعة</string>
+    <string name="settings_parcel_admin_highlight_others_label">الآخرون</string>
+    <string name="settings_parcel_admin_highlight_selected">تمييز المحدد (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d ملاك</string>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
     <string name="settings_parcel_admin_land_and_parcel">الأرض والقطعة</string>
@@ -11193,6 +11217,10 @@
     <string name="settings_parcel_admin_see_avatars_title">يمكن للصور الرمزية في القطع الأخرى رؤية الصور الرمزية في هذه القطعة والدردشة معها</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">لا تدعم هذه المنطقة خصوصية الصور الرمزية لقطع الأراضي.</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
+    <string name="settings_parcel_admin_show_group">إظهار المجموعة</string>
+    <string name="settings_parcel_admin_show_others">إظهار الآخرين</string>
+    <string name="settings_parcel_admin_show_owner">إظهار</string>
+    <string name="settings_parcel_admin_show_owner_cd">تمييز كائنات %1$s بشكل ثلاثي الأبعاد</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
     <string name="settings_parcel_admin_subtitle">المنطقة: %1$s · %2$d م² · الأشكال %3$s/%4$s</string>
@@ -20600,6 +20628,19 @@
     <string name="world_parcel_flag_restrict_pushobject">تقييد الدفع</string>
     <string name="world_parcel_flag_use_access_list">تقييد الوصول إلى قائمة المسموح لهم</string>
     <string name="world_parcel_flag_use_ban_list">فرض قائمة الحظر</string>
+    <string name="world_parcel_highlight_banner_clear">مسح</string>
+    <string name="world_parcel_highlight_banner_clear_cd">مسح تمييز كائنات القطعة ثلاثي الأبعاد</string>
+    <string name="world_parcel_highlight_banner_default">تمييز %1$d من كائنات القطعة</string>
+    <string name="world_parcel_highlight_banner_label_objects">تمييز %1$s · %2$d كائنات</string>
+    <string name="world_parcel_highlight_banner_label_only">تمييز %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="zero">تمييز %1$s · %2$d عنصر</item>
+        <item quantity="one">تمييز %1$s · عنصر واحد (%2$d)</item>
+        <item quantity="two">تمييز %1$s · عنصران (%2$d)</item>
+        <item quantity="few">تمييز %1$s · %2$d عناصر</item>
+        <item quantity="many">تمييز %1$s · %2$d عنصرًا</item>
+        <item quantity="other">تمييز %1$s · %2$d عنصر</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">المقيمون المسموح لهم والمحظورون</string>
     <string name="world_parcel_section_rights_flags">حقوق القطعة وخياراتها</string>
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>

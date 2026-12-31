@@ -3755,6 +3755,10 @@
         <item quantity="other">일시 중지 %1$d분</item>
     </plurals>
     <string name="group_mute_status_until_relog">재로그인까지</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">현재 의상에 있는 항목은 그룹 공지에 첨부할 수 없습니다.</string>
+    <string name="group_notice_attachment_blocked_library_item">라이브러리 항목은 그룹 공지에 첨부할 수 없습니다. 먼저 인벤토리로 복사하세요.</string>
+    <string name="group_notice_attachment_blocked_link_item">인벤토리 링크는 그룹 공지에 첨부할 수 없습니다.</string>
+    <string name="group_notice_attachment_blocked_trash_item">그룹 공지에 첨부하기 전에 이 항목을 휴지통에서 꺼내세요.</string>
     <string name="group_notice_attachment_generic">첨부 파일</string>
     <string name="group_notice_attachment_picker_close_cd">첨부 파일 선택기 닫기</string>
     <string name="group_notice_attachment_picker_title">인벤토리 항목 첨부</string>
@@ -3921,6 +3925,10 @@
     <string name="group_roles_panel_subtitle">역할 칭호, 설명 및 멤버 권한 관리</string>
     <string name="group_roles_panel_title">그룹 역할</string>
     <string name="group_roles_this_group">이 그룹</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">첨부된 인벤토리 항목을 더 이상 사용할 수 없습니다.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">잘못된 첨부 파일 ID입니다.</string>
+    <string name="group_scheduled_notice_error_invalid_group">잘못된 그룹 ID입니다.</string>
+    <string name="group_scheduled_notice_error_send_failed">그룹 공지를 보내지 못했습니다.</string>
     <string name="group_scheduled_notice_reminder_body">%1$s — 연결되면 Linkpoint를 열어 보내세요.</string>
     <string name="group_scheduled_notice_reminder_title">예약 공지 발송 시간: %1$s</string>
     <string name="group_scheduled_notice_send_now">지금 보내기</string>
@@ -5438,6 +5446,11 @@
     <string name="notecard_asset_type_settings">설정</string>
     <string name="notecard_asset_type_sound">사운드</string>
     <string name="notecard_asset_type_texture">텍스처</string>
+    <string name="notecard_attach_blocked_library_item">라이브러리 항목은 노트카드에 삽입할 수 없습니다.</string>
+    <string name="notecard_attach_blocked_link_item">인벤토리 링크는 노트카드에 삽입할 수 없습니다.</string>
+    <string name="notecard_attach_blocked_no_copy">복사 불가 항목은 노트카드에 삽입할 수 없습니다.</string>
+    <string name="notecard_attach_blocked_no_transfer">전송 불가 항목은 노트카드에 삽입할 수 없습니다.</string>
+    <string name="notecard_attach_blocked_trash_item">휴지통에 있는 항목은 노트카드에 삽입할 수 없습니다.</string>
     <string name="notecard_attach_copy_transfer_required">항목을 삽입하려면 복사 및 전송 권한이 필요합니다.</string>
     <string name="notecard_attach_picker_attach">첨부</string>
     <string name="notecard_attach_picker_back_cd">상위 폴더로 이동</string>
@@ -8818,6 +8831,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">익스피리언스 이름으로 검색하거나 UUID를 입력하세요.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">이 목록에 추가할 익스피리언스 UUID를 입력하세요.</string>
     <string name="settings_land_experiences_add_dialog_title">익스피리언스 추가</string>
+    <string name="settings_land_experiences_add_failed">이 경험을 추가할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="settings_land_experiences_add_item_action">추가</string>
     <string name="settings_land_experiences_already_in_list">이 익스피리언스는 선택한 목록에 이미 있습니다.</string>
     <string name="settings_land_experiences_chip_allowed">허용됨 (%1$d)</string>
@@ -8838,7 +8852,11 @@
     <string name="settings_land_experiences_read_only_notice">읽기 전용 보기입니다. 토지 소유자 또는 권한이 있는 관리자만 익스피리언스를 수정할 수 있습니다.</string>
     <string name="settings_land_experiences_remove">제거</string>
     <string name="settings_land_experiences_remove_cd">익스피리언스 %1$s 제거</string>
+    <string name="settings_land_experiences_remove_confirm_body">이 목록에서 \"%1$s\"을(를) 제거할까요? 이 경험의 스크립트는 더 이상 이 목록 항목을 사용하지 않습니다.</string>
+    <string name="settings_land_experiences_remove_confirm_title">경험을 제거할까요?</string>
+    <string name="settings_land_experiences_remove_failed">이 경험을 제거할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="settings_land_experiences_search_empty">\"%1$s\"와 일치하는 익스피리언스를 찾지 못했습니다.</string>
+    <string name="settings_land_experiences_search_failed">경험을 검색할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="settings_land_experiences_search_label">익스피리언스 이름 또는 UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">익스피리언스 UUID</string>
     <string name="settings_land_experiences_searching">익스피리언스 검색 중…</string>
@@ -9556,6 +9574,7 @@
     <string name="settings_parcel_admin_brush_radius">브러시 반경</string>
     <string name="settings_parcel_admin_brush_size">솔 크기: %1$s</string>
     <string name="settings_parcel_admin_brush_small">작게</string>
+    <string name="settings_parcel_admin_clear_highlight">강조 표시 해제</string>
     <string name="settings_parcel_admin_confirm_return_group_message">이 구획에 있는 그룹 소유 또는 그룹 설정 오브젝트를 모두 소유자의 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">그룹 개체를 반환?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">이 구획에 있는 다른 주민 소유의 오브젝트를 모두 소유자의 인벤토리로 반환합니다. 이 작업은 되돌릴 수 없습니다.</string>
@@ -9573,6 +9592,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">올바른 주민 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">먼저 주민을 검색하여 선택해 주세요.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">UUID 항목 숨기기</string>
+    <string name="settings_parcel_admin_hide_owner_cd">%1$s의 3D 강조 표시 해제</string>
+    <string name="settings_parcel_admin_highlight_group_label">그룹</string>
+    <string name="settings_parcel_admin_highlight_others_label">기타</string>
+    <string name="settings_parcel_admin_highlight_selected">선택 항목 강조 (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">소유자 %1$d명</string>
     <string name="settings_parcel_admin_keep_editing">계속 편집</string>
     <string name="settings_parcel_admin_keep_local_edits">로컬 편집 유지</string>
     <string name="settings_parcel_admin_land_and_parcel">토지 및 구획</string>
@@ -9653,6 +9677,10 @@
     <string name="settings_parcel_admin_see_avatars_title">다른 구획의 아바타가 이 구획의 아바타를 보고 채팅할 수 있음</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">이 리전은 구획 아바타 개인정보 보호를 지원하지 않습니다.</string>
     <string name="settings_parcel_admin_selected_resident">선택: %1$s</string>
+    <string name="settings_parcel_admin_show_group">그룹 표시</string>
+    <string name="settings_parcel_admin_show_others">기타 표시</string>
+    <string name="settings_parcel_admin_show_owner">표시</string>
+    <string name="settings_parcel_admin_show_owner_cd">%1$s의 오브젝트를 3D로 강조 표시</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
     <string name="settings_parcel_admin_subtitle">지역: %1$s · %2$d m² · 프림 %3$s/%4$s</string>
@@ -17500,6 +17528,14 @@
     <string name="world_parcel_flag_restrict_pushobject">밀기 제한</string>
     <string name="world_parcel_flag_use_access_list">허용 목록으로 접근 제한</string>
     <string name="world_parcel_flag_use_ban_list">차단 목록 적용</string>
+    <string name="world_parcel_highlight_banner_clear">해제</string>
+    <string name="world_parcel_highlight_banner_clear_cd">구획 오브젝트 3D 강조 표시 해제</string>
+    <string name="world_parcel_highlight_banner_default">구획 오브젝트 %1$d개 강조 표시 중</string>
+    <string name="world_parcel_highlight_banner_label_objects">%1$s 강조 표시 중 · 오브젝트 %2$d개</string>
+    <string name="world_parcel_highlight_banner_label_only">%1$s 강조 표시 중</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="other">%1$s 강조 표시 중 · 프림 %2$d개</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">허용 및 차단된 주민</string>
     <string name="world_parcel_section_rights_flags">구획 권한 및 플래그</string>
     <string name="world_parcel_section_terraform_brush">지형 편집 브러시 (아바타 주변)</string>

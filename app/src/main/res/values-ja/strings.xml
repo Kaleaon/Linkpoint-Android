@@ -3755,6 +3755,10 @@
         <item quantity="other">スヌーズ中 %1$d分</item>
     </plurals>
     <string name="group_mute_status_until_relog">再ログインまで</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">現在のアウトフィット内のアイテムはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_library_item">ライブラリアイテムはグループ通知に添付できません。先にインベントリへコピーしてください。</string>
+    <string name="group_notice_attachment_blocked_link_item">インベントリリンクはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_trash_item">グループ通知に添付する前にこのアイテムをごみ箱から移動してください。</string>
     <string name="group_notice_attachment_generic">添付ファイル</string>
     <string name="group_notice_attachment_picker_close_cd">添付ファイルピッカーを閉じる</string>
     <string name="group_notice_attachment_picker_title">インベントリアイテムを添付</string>
@@ -3921,6 +3925,10 @@
     <string name="group_roles_panel_subtitle">役職の肩書き、説明、メンバー権限を管理</string>
     <string name="group_roles_panel_title">グループ役職</string>
     <string name="group_roles_this_group">このグループ</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">添付されたインベントリアイテムは利用できなくなりました。</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">添付ファイルのIDが無効です。</string>
+    <string name="group_scheduled_notice_error_invalid_group">グループIDが無効です。</string>
+    <string name="group_scheduled_notice_error_send_failed">グループ通知を送信できませんでした。</string>
     <string name="group_scheduled_notice_reminder_body">%1$s — 接続時にLinkpointを開いて送信してください。</string>
     <string name="group_scheduled_notice_reminder_title">予約お知らせの送信時刻です: %1$s</string>
     <string name="group_scheduled_notice_send_now">今すぐ送信</string>
@@ -5438,6 +5446,11 @@
     <string name="notecard_asset_type_settings">環境設定</string>
     <string name="notecard_asset_type_sound">サウンド</string>
     <string name="notecard_asset_type_texture">テクスチャ</string>
+    <string name="notecard_attach_blocked_library_item">ライブラリアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_link_item">インベントリリンクはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_copy">コピー不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_transfer">譲渡不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_trash_item">ごみ箱内のアイテムはノートカードに埋め込めません。</string>
     <string name="notecard_attach_copy_transfer_required">埋め込むにはアイテムにコピーおよび譲渡の権限が必要です。</string>
     <string name="notecard_attach_picker_attach">添付</string>
     <string name="notecard_attach_picker_back_cd">親フォルダへ移動</string>
@@ -8818,6 +8831,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">エクスペリエンス名で検索するか、UUIDを入力してください。</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">このリストに追加するエクスペリエンスのUUIDを入力してください。</string>
     <string name="settings_land_experiences_add_dialog_title">エクスペリエンスを追加</string>
+    <string name="settings_land_experiences_add_failed">このエクスペリエンスを追加できませんでした。もう一度お試しください。</string>
     <string name="settings_land_experiences_add_item_action">追加</string>
     <string name="settings_land_experiences_already_in_list">このエクスペリエンスはすでに選択中のリストに含まれています。</string>
     <string name="settings_land_experiences_chip_allowed">許可 (%1$d)</string>
@@ -8838,7 +8852,11 @@
     <string name="settings_land_experiences_read_only_notice">読み取り専用表示です。エクスペリエンスを変更できるのは土地所有者または権限のある管理者のみです。</string>
     <string name="settings_land_experiences_remove">削除</string>
     <string name="settings_land_experiences_remove_cd">エクスペリエンス %1$s を削除</string>
+    <string name="settings_land_experiences_remove_confirm_body">このリストから「%1$s」を削除しますか？このエクスペリエンスのスクリプトはこのリスト項目を使用しなくなります。</string>
+    <string name="settings_land_experiences_remove_confirm_title">エクスペリエンスを削除しますか？</string>
+    <string name="settings_land_experiences_remove_failed">このエクスペリエンスを削除できませんでした。もう一度お試しください。</string>
     <string name="settings_land_experiences_search_empty">「%1$s」に一致するエクスペリエンスは見つかりませんでした。</string>
+    <string name="settings_land_experiences_search_failed">エクスペリエンスを検索できませんでした。もう一度お試しください。</string>
     <string name="settings_land_experiences_search_label">エクスペリエンス名またはUUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">エクスペリエンスUUID</string>
     <string name="settings_land_experiences_searching">エクスペリエンスを検索中…</string>
@@ -9556,6 +9574,7 @@
     <string name="settings_parcel_admin_brush_radius">ブラシ半径</string>
     <string name="settings_parcel_admin_brush_size">ブラシのサイズ: %1$s</string>
     <string name="settings_parcel_admin_brush_small">小</string>
+    <string name="settings_parcel_admin_clear_highlight">ハイライトを解除</string>
     <string name="settings_parcel_admin_confirm_return_group_message">グループ所有またはグループセットのオブジェクトを、所有者の在庫に戻します。 これは、元に戻すことはできません。</string>
     <string name="settings_parcel_admin_confirm_return_group_title">グループオブジェクトを返すか?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">他の住民が保有する全てのオブジェクトを所有者の在庫に戻します。これは元に戻すことはできません。</string>
@@ -9573,6 +9592,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">有効な住人UUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">先に住人を検索して選択してください。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">高度なUUIDエントリを隠す</string>
+    <string name="settings_parcel_admin_hide_owner_cd">%1$s の3Dハイライトを解除</string>
+    <string name="settings_parcel_admin_highlight_group_label">グループ</string>
+    <string name="settings_parcel_admin_highlight_others_label">その他</string>
+    <string name="settings_parcel_admin_highlight_selected">選択中をハイライト (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d人の所有者</string>
     <string name="settings_parcel_admin_keep_editing">編集を続ける</string>
     <string name="settings_parcel_admin_keep_local_edits">ローカル編集を保持</string>
     <string name="settings_parcel_admin_land_and_parcel">土地と区画</string>
@@ -9653,6 +9677,10 @@
     <string name="settings_parcel_admin_see_avatars_title">他の区画のアバターがこの区画のアバターを見たりチャットしたりできる</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">このリージョンは区画のアバタープライバシーに対応していません。</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
+    <string name="settings_parcel_admin_show_group">グループを表示</string>
+    <string name="settings_parcel_admin_show_others">その他を表示</string>
+    <string name="settings_parcel_admin_show_owner">表示</string>
+    <string name="settings_parcel_admin_show_owner_cd">%1$s のオブジェクトを3Dでハイライト</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
     <string name="settings_parcel_admin_subtitle">リージョン: %1$s · %2$d m² · プリム %3$s/%4$s</string>
@@ -17500,6 +17528,14 @@
     <string name="world_parcel_flag_restrict_pushobject">プッシュを制限</string>
     <string name="world_parcel_flag_use_access_list">アクセスを許可リストに制限</string>
     <string name="world_parcel_flag_use_ban_list">BANリストを適用</string>
+    <string name="world_parcel_highlight_banner_clear">解除</string>
+    <string name="world_parcel_highlight_banner_clear_cd">区画オブジェクトの3Dハイライトを解除</string>
+    <string name="world_parcel_highlight_banner_default">区画オブジェクト %1$d 件をハイライト中</string>
+    <string name="world_parcel_highlight_banner_label_objects">%1$s をハイライト中 · %2$d オブジェクト</string>
+    <string name="world_parcel_highlight_banner_label_only">%1$s をハイライト中</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="other">%1$s をハイライト中 · %2$d プリム</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">許可・禁止された住人</string>
     <string name="world_parcel_section_rights_flags">区画の権限とフラグ</string>
     <string name="world_parcel_section_terraform_brush">地形編集ブラシ (アバター周辺)</string>

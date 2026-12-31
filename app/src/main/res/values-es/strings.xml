@@ -3941,6 +3941,10 @@
         <item quantity="other">Pospuesto %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Hasta reiniciar sesión</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Los elementos del atuendo actual no se pueden adjuntar a avisos de grupo.</string>
+    <string name="group_notice_attachment_blocked_library_item">Los elementos de la Biblioteca no se pueden adjuntar a avisos de grupo. Copia primero el elemento a tu inventario.</string>
+    <string name="group_notice_attachment_blocked_link_item">Los enlaces de inventario no se pueden adjuntar a avisos de grupo.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Saca este elemento de la Papelera antes de adjuntarlo a un aviso de grupo.</string>
     <string name="group_notice_attachment_generic">Adjunto</string>
     <string name="group_notice_attachment_picker_close_cd">Cerrar el selector de adjuntos</string>
     <string name="group_notice_attachment_picker_title">Adjuntar artículo del inventario</string>
@@ -4123,6 +4127,10 @@
     <string name="group_roles_panel_subtitle">Administra títulos de rol, descripciones y permisos de miembros</string>
     <string name="group_roles_panel_title">Roles del grupo</string>
     <string name="group_roles_this_group">este grupo</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">El elemento de inventario adjunto ya no está disponible.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">ID de adjunto no válido.</string>
+    <string name="group_scheduled_notice_error_invalid_group">ID de grupo no válido.</string>
+    <string name="group_scheduled_notice_error_send_failed">No se pudo enviar el aviso de grupo.</string>
     <string name="group_scheduled_notice_reminder_body">%1$s — abre Linkpoint al conectarte para enviarlo.</string>
     <string name="group_scheduled_notice_reminder_title">Aviso programado pendiente: %1$s</string>
     <string name="group_scheduled_notice_send_now">Enviar ahora</string>
@@ -5794,6 +5802,11 @@
     <string name="notecard_asset_type_settings">Ajustes</string>
     <string name="notecard_asset_type_sound">Sonido</string>
     <string name="notecard_asset_type_texture">Textura</string>
+    <string name="notecard_attach_blocked_library_item">Los elementos de la Biblioteca no se pueden incrustar en tarjetas.</string>
+    <string name="notecard_attach_blocked_link_item">Los enlaces de inventario no se pueden incrustar en tarjetas.</string>
+    <string name="notecard_attach_blocked_no_copy">Los elementos sin copia no se pueden incrustar en tarjetas.</string>
+    <string name="notecard_attach_blocked_no_transfer">Los elementos intransferibles no se pueden incrustar en tarjetas.</string>
+    <string name="notecard_attach_blocked_trash_item">Los elementos en la Papelera no se pueden incrustar en tarjetas.</string>
     <string name="notecard_attach_copy_transfer_required">El artículo requiere permisos de Copia y Transferencia para incrustarse.</string>
     <string name="notecard_attach_picker_attach">Adjuntar</string>
     <string name="notecard_attach_picker_back_cd">Subir a la carpeta superior</string>
@@ -9374,6 +9387,7 @@
     <string name="settings_land_experiences_add_dialog_subtitle">Busca por nombre de experiencia o introduce un UUID de experiencia.</string>
     <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Introduce un UUID de experiencia para añadirla a esta lista.</string>
     <string name="settings_land_experiences_add_dialog_title">Añadir experiencia</string>
+    <string name="settings_land_experiences_add_failed">No se pudo añadir esta experiencia. Inténtalo de nuevo.</string>
     <string name="settings_land_experiences_add_item_action">Añadir</string>
     <string name="settings_land_experiences_already_in_list">Esta experiencia ya está en la lista seleccionada.</string>
     <string name="settings_land_experiences_chip_allowed">Permitidas (%1$d)</string>
@@ -9394,7 +9408,11 @@
     <string name="settings_land_experiences_read_only_notice">Vista de solo lectura. Solo el propietario del terreno o un administrador autorizado puede modificar las experiencias.</string>
     <string name="settings_land_experiences_remove">Quitar</string>
     <string name="settings_land_experiences_remove_cd">Quitar experiencia %1$s</string>
+    <string name="settings_land_experiences_remove_confirm_body">¿Eliminar \"%1$s\" de esta lista? Los scripts de esta experiencia dejarán de usar esta entrada.</string>
+    <string name="settings_land_experiences_remove_confirm_title">¿Eliminar experiencia?</string>
+    <string name="settings_land_experiences_remove_failed">No se pudo eliminar esta experiencia. Inténtalo de nuevo.</string>
     <string name="settings_land_experiences_search_empty">No se encontraron experiencias que coincidan con \"%1$s\".</string>
+    <string name="settings_land_experiences_search_failed">No se pudieron buscar experiencias. Inténtalo de nuevo.</string>
     <string name="settings_land_experiences_search_label">Nombre de la experiencia o UUID</string>
     <string name="settings_land_experiences_search_label_uuid_only">UUID de la experiencia</string>
     <string name="settings_land_experiences_searching">Buscando experiencias…</string>
@@ -10172,6 +10190,7 @@
     <string name="settings_parcel_admin_brush_radius">Radio del pincel</string>
     <string name="settings_parcel_admin_brush_size">Tamaño del cepillo: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Pequeño</string>
+    <string name="settings_parcel_admin_clear_highlight">Borrar resaltado</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Devuelve todos los objetos propiedad del grupo o asignados al grupo en esta parcela a los inventarios de sus propietarios. Esta acción no se puede deshacer.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">¿Objetos del grupo de retorno?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Devuelve todos los objetos de esta parcela propiedad de otros residentes de vuelta a los inventarios de sus propietarios. Esto no puede ser deshecho.</string>
@@ -10189,6 +10208,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Introduce un UUID de residente válido (p. ej. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Busca y selecciona primero un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Ocultar entrada UUID avanzada</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Quitar resaltado 3D de %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
+    <string name="settings_parcel_admin_highlight_others_label">Otros</string>
+    <string name="settings_parcel_admin_highlight_selected">Resaltar seleccionados (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d propietarios</string>
     <string name="settings_parcel_admin_keep_editing">Seguir editando</string>
     <string name="settings_parcel_admin_keep_local_edits">Mantener cambios locales</string>
     <string name="settings_parcel_admin_land_and_parcel">Terreno y parcela</string>
@@ -10269,6 +10293,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Los avatares en otras parcelas pueden ver y chatear con los avatares en esta parcela</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Esta región no admite la privacidad de avatares en parcelas.</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Mostrar grupo</string>
+    <string name="settings_parcel_admin_show_others">Mostrar otros</string>
+    <string name="settings_parcel_admin_show_owner">Mostrar</string>
+    <string name="settings_parcel_admin_show_owner_cd">Resaltar objetos de %1$s en 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene los sonidos de gestos y objetos dentro de los límites de la parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir el sonido a esta parcela</string>
     <string name="settings_parcel_admin_subtitle">Región: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -18740,6 +18768,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_flag_restrict_pushobject">Restringir el empuje</string>
     <string name="world_parcel_flag_use_access_list">Restringir el acceso a la lista permitida</string>
     <string name="world_parcel_flag_use_ban_list">Aplicar la lista de baneados</string>
+    <string name="world_parcel_highlight_banner_clear">Borrar</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Borrar resaltado 3D de objetos de parcela</string>
+    <string name="world_parcel_highlight_banner_default">Resaltando %1$d objetos de la parcela</string>
+    <string name="world_parcel_highlight_banner_label_objects">Resaltando %1$s · %2$d objetos</string>
+    <string name="world_parcel_highlight_banner_label_only">Resaltando %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="many">Resaltando %1$s · %2$d prims</item>
+        <item quantity="one">Resaltando %1$s · %2$d prim</item>
+        <item quantity="other">Resaltando %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Residentes permitidos y bloqueados</string>
     <string name="world_parcel_section_rights_flags">Derechos e indicadores de parcela</string>
     <string name="world_parcel_section_terraform_brush">Pincel de terraformación (alrededor del avatar)</string>
