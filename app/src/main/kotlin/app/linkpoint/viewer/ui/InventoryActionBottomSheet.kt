@@ -112,6 +112,7 @@ internal fun InventoryActionBottomSheet(
     onManageTags: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
     mutationBusy: Boolean = false,
+    isCrowdDietActive: Boolean = false,
     otherPaneTarget: InventoryOtherPaneTarget? = null,
     onMoveToOtherPane: ((InventoryTarget, InventoryOtherPaneTarget) -> Unit)? = null,
     onCopyToOtherPane: ((InventoryItem, InventoryOtherPaneTarget) -> Unit)? = null,
@@ -334,9 +335,17 @@ internal fun InventoryActionBottomSheet(
                             onClick = { onWearFolderOutfit(target.folder, false) },
                         )
                         SafeListItem(
-                            enabled = canMutateOutfit,
+                            enabled = canMutateOutfit && !isCrowdDietActive,
                             headlineContent = { Text(stringResource(R.string.try_on_action_try_on_folder)) },
-                            supportingContent = { Text(stringResource(R.string.try_on_action_try_on_folder_desc)) },
+                            supportingContent = {
+                                Text(
+                                    if (isCrowdDietActive) {
+                                        stringResource(R.string.try_on_notice_crowd_diet_active)
+                                    } else {
+                                        stringResource(R.string.try_on_action_try_on_folder_desc)
+                                    },
+                                )
+                            },
                             leadingContent = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 .testTag("inventory_sheet_try_on_folder"),
@@ -948,16 +957,18 @@ internal fun InventoryActionBottomSheet(
                                     role = Role.Button,
                                     onClick = { onUnpackBox(resolved) },
                                 )
-                                val unpackTryOnEnabled = unpackEnabled && canMutateOutfit
+                                val unpackTryOnEnabled = unpackEnabled && canMutateOutfit && !isCrowdDietActive
                                 SafeListItem(
                                     enabled = unpackTryOnEnabled,
                                     headlineContent = { Text(stringResource(R.string.try_on_action_unpack_and_try_on)) },
                                     supportingContent = {
                                         Text(
-                                            if (!rlvaAllowsRez) {
-                                                stringResource(R.string.core_notice_rlva_rez_restricted)
-                                            } else {
-                                                workingUnpack?.stepLabel?.asString()
+                                            when {
+                                                !rlvaAllowsRez -> stringResource(R.string.core_notice_rlva_rez_restricted)
+
+                                                isCrowdDietActive -> stringResource(R.string.try_on_notice_crowd_diet_active)
+
+                                                else -> workingUnpack?.stepLabel?.asString()
                                                     ?: stringResource(R.string.try_on_action_unpack_and_try_on_desc)
                                             },
                                         )

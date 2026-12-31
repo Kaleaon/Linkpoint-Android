@@ -1165,6 +1165,7 @@
         <item quantity="other">Visualizzazione delle prime %1$d di %2$d texture</item>
     </plurals>
     <string name="texture_console_vram_summary">Memoria video %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Ripristina il tuo outfit dalla modalità leggera prima di avviare una prova.</string>
     <string name="unpack_banner_done_title">%1$s scompattato</string>
     <string name="unpack_banner_error_title">Impossibile scompattare %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia non confermata — scatola lasciata nel mondo</string>

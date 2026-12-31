@@ -1181,6 +1181,7 @@
         <item quantity="other">Показаны первые %1$d из %2$d текстур</item>
     </plurals>
     <string name="texture_console_vram_summary">Видеопамять %1$s / %2$s МБ (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Восстановите наряд из облегчения образа перед запуском примерки.</string>
     <string name="unpack_banner_done_title">Распаковано: %1$s</string>
     <string name="unpack_banner_error_title">Не удалось распаковать %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Копирование не подтверждено — коробка оставлена в мире</string>

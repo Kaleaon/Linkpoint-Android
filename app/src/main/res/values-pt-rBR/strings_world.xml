@@ -1165,6 +1165,7 @@
         <item quantity="other">Mostrando as %1$d principais de %2$d texturas</item>
     </plurals>
     <string name="texture_console_vram_summary">Memória de vídeo %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Restaure seu traje do modo leve antes de iniciar uma prova.</string>
     <string name="unpack_banner_done_title">%1$s desempacotado</string>
     <string name="unpack_banner_error_title">Não foi possível desempacotar %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Cópia não confirmada — caixa mantida no mundo</string>
