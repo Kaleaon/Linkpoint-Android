@@ -766,6 +766,7 @@ def run_module(
             cmd,
             cwd=str(repo_root),
             env=env,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
