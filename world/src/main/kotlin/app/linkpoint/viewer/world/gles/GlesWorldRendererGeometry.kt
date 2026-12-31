@@ -1340,3 +1340,15 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
         scratchObjectDrawItems.clear()
     }
 }
+
+internal fun GlesWorldRenderer.collectOwnedRiggedAttachments(
+    avatarLocalId: Long,
+    outKeys: MutableCollection<RegionObjectKey>,
+) {
+    for (candidateId in dynamicDrawnIndex.animatedDrawnIds) {
+        val candidate = drawn[candidateId] ?: continue
+        if (candidate.isRiggedAttachment && candidate.ownerAvatarLocalId == avatarLocalId) {
+            val _ = outKeys.add(RegionObjectKey(0L, candidateId))
+        }
+    }
+}

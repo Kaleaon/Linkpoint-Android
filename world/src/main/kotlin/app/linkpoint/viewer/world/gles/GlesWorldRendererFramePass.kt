@@ -18,7 +18,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.RegionObjectKey
 
 internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     val lib = shaders ?: return
@@ -1951,51 +1950,5 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         }
     } else {
         post?.releaseGodRaysTarget()
-    }
-}
-
-internal fun GlesWorldRenderer.collectOwnedRiggedAttachments(
-    avatarLocalId: Long,
-    outKeys: MutableCollection<RegionObjectKey>,
-) {
-    for (candidateId in dynamicDrawnIndex.animatedDrawnIds) {
-        val candidate = drawn[candidateId] ?: continue
-        if (candidate.isRiggedAttachment && candidate.ownerAvatarLocalId == avatarLocalId) {
-            val _ = outKeys.add(RegionObjectKey(0L, candidateId))
-        }
-    }
-}
-
-/**
- * Execute an offscreen mirrored reflection pass (`GL_CW` winding due to negative-determinant
- * reflection transforms) while unconditionally restoring `GL_CCW` winding,
- * `offscreenReflectionPassActive = false`, and framebuffer/viewport/clear-color state even if a
- * draw call throws.
- */
-internal inline fun runWithMirroredWindingGuard(
-    setFrontFace: (Int) -> Unit,
-    setOffscreenReflectionPassActive: (Boolean) -> Unit,
-    onCompleted: () -> Unit,
-    onAborted: () -> Unit,
-    onFinallyRestore: () -> Unit = {},
-    block: () -> Unit,
-) {
-    var completed = false
-    setFrontFace(GLES20.GL_CW)
-    try {
-        block()
-        completed = true
-    } finally {
-        setOffscreenReflectionPassActive(false)
-        setFrontFace(GLES20.GL_CCW)
-        try {
-            if (completed) {
-                onCompleted()
-            } else {
-                onAborted()
-            }
-        } finally {
-            onFinallyRestore()
-        }
     }
 }
