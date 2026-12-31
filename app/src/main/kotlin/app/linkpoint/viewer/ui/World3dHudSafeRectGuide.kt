@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 internal const val HUD_SAFE_RECT_HALO_ALPHA: Float = 0.94f
 
@@ -50,17 +51,18 @@ internal data class World3dHudSafeRectGuideColors(
 internal fun resolveWorld3dHudSafeRectGuideColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): World3dHudSafeRectGuideColors {
     val halo = ColorContrast.bestOnColor(
         container = colorScheme.primary,
         preferred = extra.reticleHalo,
         alternate = colorScheme.surface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     ).copy(alpha = HUD_SAFE_RECT_HALO_ALPHA)
     val foreground = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = halo,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return World3dHudSafeRectGuideColors(
         guideFrame = foreground,
@@ -94,8 +96,11 @@ internal fun World3dHudSafeRectGuide(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val guideGeometry = remember(layout) { resolveSafeRectGuideGeometry(layout) }
-    val colors = remember(cs, extra) { resolveWorld3dHudSafeRectGuideColors(cs, extra) }
+    val colors = remember(cs, extra, look.chromeFloor) {
+        resolveWorld3dHudSafeRectGuideColors(cs, extra, chromeFloor = look.chromeFloor)
+    }
     val framePath = remember { Path() }
     Canvas(
         modifier = Modifier
