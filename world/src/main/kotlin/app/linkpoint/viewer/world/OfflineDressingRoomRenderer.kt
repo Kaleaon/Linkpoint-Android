@@ -134,6 +134,7 @@ class OfflineDressingRoomRenderer(
     private val pacingCoordinator = SharedFramePacingCoordinator(deviceTier = deviceTier)
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val performanceHintController = RenderPerformanceHintController.create(context)
+    internal val skipFrameStats = FilamentSkipFrameStatsTracker()
 
     @Volatile
     private var currentSettings: DressingRoomRenderSettings = settings
@@ -527,9 +528,27 @@ class OfflineDressingRoomRenderer(
         }
     }
 
+    private fun recordAndSkipFrame(
+        frameTimeNanos: Long,
+        hint: Renderer.SkipFrameHint,
+    ) {
+        val activeRenderer = renderer ?: return
+        if (destroyed) return
+        skipFrameStats.record(hint)
+        activeRenderer.skipFrame(frameTimeNanos, hint)
+    }
+
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
+        val _ = reclaimFilamentMemoryOnTrimIfNeeded(
+            destroyed = destroyed,
+            hasRenderer = renderer != null,
+            aggressive = tier.isAggressive,
+            fromStoppedHandler = fromStoppedHandler,
+            inFrame = false,
+            onSkipFrame = ::recordAndSkipFrame,
+        )
         val completed = trimCoordinator.executeTrim(
             tier = tier,
             nonEssentialPbrTextureIds = decodedAssets?.nonEssentialPbrTextureIds.orEmpty(),
@@ -953,6 +972,15 @@ class OfflineDressingRoomRenderer(
         val _ = frameScheduler.onDoFrame(
             frameTimeNanos = frameTimeNanos,
             vsyncDecision = pacingCoordinator.currentVSyncDecision,
+            onSkippedFrame = { vsyncTimeNanos, reason ->
+                val _ = skipFilamentFrameIfAlive(
+                    destroyed = destroyed,
+                    hasRenderer = true,
+                    frameTimeNanos = vsyncTimeNanos,
+                    reason = reason,
+                    onSkipFrame = ::recordAndSkipFrame,
+                )
+            },
         ) { needLighting, needPose, needScene, needCamera, needSurface ->
             renderSingleFrame(
                 frameTimeNanos = frameTimeNanos,

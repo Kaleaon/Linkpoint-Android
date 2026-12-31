@@ -94,6 +94,9 @@ open class ViewerService : Service() {
     var incomingCallRinging: Boolean = false
 
     @Volatile
+    var mediaOnlyMode: Boolean = false
+
+    @Volatile
     var lastConnectionState: ConnectionState = ConnectionState.CONNECTED
 
     @Volatile
@@ -277,6 +280,7 @@ open class ViewerService : Service() {
         lastVoiceCallLabel = null
         lastMediaActive = false
         lastNowPlaying = null
+        mediaOnlyMode = false
         this.timedOutFgsTypes = 0
         if (activeInstance === this || activeInstance == null) {
             isRunning = false
@@ -311,6 +315,7 @@ open class ViewerService : Service() {
         wifiLockController?.stop(releaseLock = !keepHostSessionState)
         wifiLockController = null
         prefs = null
+        mediaOnlyMode = false
         timedOutFgsTypes = 0
         if (activeInstance === this || activeInstance == null) {
             isRunning = false
@@ -591,6 +596,21 @@ open class ViewerService : Service() {
         val _ = runCatching { nm?.cancel(MEDIA_NOTIFICATION_ID) }
     }
 
+    open fun cancelSessionNotification() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val _ = runCatching { nm?.cancel(NOTIFICATION_ID) }
+    }
+
+    open fun buildMediaOnlyNotification(
+        context: Context,
+        nowPlaying: String?,
+    ): Notification = buildMediaOnlyNotificationImpl(
+        context = context,
+        nowPlaying = nowPlaying,
+    )
+
+    fun applyMediaOnlyForegroundNotification(notification: Notification): Boolean = applyMediaOnlyForegroundNotificationImpl(notification)
+
     open fun invokeMediaPlayPause() {
         resolveHost()?.parcelAudio?.togglePlayPause()
     }
@@ -789,7 +809,7 @@ open class ViewerService : Service() {
         )
     }
 
-    fun publishCurrentPresenceSnapshot(forceImmediate: Boolean = false) {
+    open fun publishCurrentPresenceSnapshot(forceImmediate: Boolean = false) {
         val effectivePrivacyPolicy = resolveEffectivePrivacyPolicy()
         val snapshot = if (isRunning && lastConnectionState == ConnectionState.CONNECTED) {
             SessionPresenceSnapshot(
@@ -825,6 +845,7 @@ open class ViewerService : Service() {
         const val ACTION_OPEN_REGION_RESTART_EVACUATION = "app.linkpoint.viewer.action.OPEN_REGION_RESTART_EVACUATION"
         const val EXTRA_OPEN_REGION_RESTART_EVACUATION = "open_region_restart_evacuation"
         const val EXTRA_ACTIVE_SESSION = "active_session"
+        const val EXTRA_MEDIA_ONLY = "media_only"
         const val EXTRA_STATE = "connection_state"
         const val EXTRA_GRID_NAME = "grid_name"
         const val EXTRA_REGION_NAME = "region_name"
@@ -1068,6 +1089,10 @@ open class ViewerService : Service() {
 
         fun invalidateNotificationChannelCache() {
             invalidateNotificationChannelCacheImpl()
+        }
+
+        fun clearMediaNotificationSyncCache() {
+            clearMediaNotificationSyncCacheImpl()
         }
 
         @OptIn(UnstableApi::class)
