@@ -5209,7 +5209,9 @@
     <string name="world_script_debug_command_placeholder">ch %1$d へのコマンド…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">クリップボードにコピーしました</string>
-    <string name="world_script_debug_copy_line_cd">エラー行をコピー</string>
+    <string name="world_script_debug_copy_entry_cd">%3$s の %2$s からの %1$s をコピー</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">%2$s の %1$s をコピー</string>
+    <string name="world_script_debug_copy_outbound_cd">%2$s のチャンネル %1$d の送信コマンドをコピー</string>
     <string name="world_script_debug_empty_body">LSLランタイムエラーとDEBUG_CHANNEL警告はローカルチャットではなくここに表示されます。</string>
     <string name="world_script_debug_empty_filtered_body">選択したフィルターに一致するメッセージはありません。</string>
     <string name="world_script_debug_empty_title">スクリプトエラーはありません</string>
@@ -5242,6 +5244,8 @@
     <string name="world_script_debug_tag_error">[エラー]</string>
     <string name="world_script_debug_tag_object">[オブジェクト]</string>
     <string name="world_script_debug_tag_owner_say">[オーナー]</string>
+    <string name="world_script_debug_tag_runtime_error">[実行時エラー]</string>
+    <string name="world_script_debug_title">スクリプトデバッグ</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d バイト</item>
     </plurals>
