@@ -8,10 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +37,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -161,7 +158,7 @@ internal fun TouchCockpitDrivePadColumn(
                     .testTag("world_touch_cockpit_horizontal_mode_toggle"),
             ) {
                 Icon(
-                    imageVector = if (isStrafe) Icons.Filled.SwapHoriz else LinkpointIcons.Action.Restart,
+                    imageVector = if (isStrafe) ViewerExtendedIcons.SwapHoriz else LinkpointIcons.Action.Restart,
                     contentDescription = stringResource(
                         when {
                             isMouselookStrafeLocked -> R.string.world_joystick_mode_strafe
@@ -225,7 +222,7 @@ internal fun TouchCockpitDrivePadColumn(
                     ) {
                         DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
-                                Icons.Filled.KeyboardDoubleArrowLeft
+                                ViewerExtendedIcons.KeyboardDoubleArrowLeft
                             } else {
                                 LinkpointIcons.Nav.ChevronLeft
                             },
@@ -251,7 +248,7 @@ internal fun TouchCockpitDrivePadColumn(
                         Spacer(Modifier.size(LocalLinkpointDensity.current.minTouchTarget))
                         DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
-                                Icons.Filled.KeyboardDoubleArrowRight
+                                ViewerExtendedIcons.KeyboardDoubleArrowRight
                             } else {
                                 LinkpointIcons.Nav.ChevronRight
                             },

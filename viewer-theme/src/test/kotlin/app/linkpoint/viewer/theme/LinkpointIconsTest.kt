@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -333,6 +336,36 @@ class LinkpointIconsTest {
         assertEquals(317, LinkpointIcons.ICON_COUNT)
         allIcons.forEach { vector ->
             assertTrue("Expected non-empty ImageVector name", vector.name.isNotBlank())
+            assertTrue(
+                "Expected non-empty vector paths for ${vector.name}",
+                vector.root.size > 0,
+            )
+            assertEquals("Expected 24.dp defaultWidth for ${vector.name}", 24.dp, vector.defaultWidth)
+            assertEquals("Expected 24.dp defaultHeight for ${vector.name}", 24.dp, vector.defaultHeight)
+            assertEquals("Expected 24f viewportWidth for ${vector.name}", 24f, vector.viewportWidth, 0f)
+            assertEquals("Expected 24f viewportHeight for ${vector.name}", 24f, vector.viewportHeight, 0f)
+        }
+    }
+
+    @Test
+    fun viewerExtendedIconsBuildValidCachedVectorsWithoutAutoMirror() {
+        val icons =
+            listOf(
+                "KeyboardDoubleArrowLeft" to { ViewerExtendedIcons.KeyboardDoubleArrowLeft },
+                "KeyboardDoubleArrowRight" to { ViewerExtendedIcons.KeyboardDoubleArrowRight },
+                "SwapHoriz" to { ViewerExtendedIcons.SwapHoriz },
+            )
+        for ((label, provider) in icons) {
+            val first = provider()
+            val second = provider()
+            assertSame("Expected cached ImageVector instance for $label", first, second)
+            assertTrue("Expected non-empty ImageVector name for $label", first.name.isNotBlank())
+            assertTrue("Expected non-empty vector paths for $label", first.root.size > 0)
+            assertEquals(24.dp, first.defaultWidth)
+            assertEquals(24.dp, first.defaultHeight)
+            assertEquals(24f, first.viewportWidth, 0f)
+            assertEquals(24f, first.viewportHeight, 0f)
+            assertFalse("Expected $label to stay LTR-locked (autoMirror = false)", first.autoMirror)
         }
     }
 

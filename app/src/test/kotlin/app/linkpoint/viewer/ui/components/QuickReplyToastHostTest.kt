@@ -1,9 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -28,6 +24,7 @@ import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -130,9 +127,9 @@ class QuickReplyToastHostTest {
 
     @Test
     fun `channel icons are distinct per toast kind`() {
-        assertEquals(Icons.Filled.Person, quickReplyChannelIcon(QuickReplyToastKind.PRIVATE_IM))
-        assertEquals(Icons.Filled.Groups, quickReplyChannelIcon(QuickReplyToastKind.GROUP_IM))
-        assertEquals(Icons.Filled.Forum, quickReplyChannelIcon(QuickReplyToastKind.CONFERENCE_IM))
+        assertEquals(LinkpointIcons.Avatar.Profile, quickReplyChannelIcon(QuickReplyToastKind.PRIVATE_IM))
+        assertEquals(LinkpointIcons.Avatar.NearbyGroup, quickReplyChannelIcon(QuickReplyToastKind.GROUP_IM))
+        assertEquals(LinkpointIcons.Comms.ChatThread, quickReplyChannelIcon(QuickReplyToastKind.CONFERENCE_IM))
     }
 
     @Test
