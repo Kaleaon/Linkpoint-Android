@@ -109,6 +109,8 @@ import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
 import app.linkpoint.viewer.data.radarAlertToast
+import app.linkpoint.viewer.data.radarAlertYoungAvatarEnabled
+import app.linkpoint.viewer.data.radarAlertYoungAvatarMaxDays
 import app.linkpoint.viewer.data.radialPieMenuEnabled
 import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.data.renderFriendsOnly
@@ -418,6 +420,12 @@ class ViewerHostSettingsBackupController(
         host.radarAlertChatRange.value = prefs.radarAlertChatRange
         host.radarAlertDrawDistance.value = prefs.radarAlertDrawDistance
         host.radarAlertRegion.value = prefs.radarAlertRegion
+        host.radarAlertYoungAvatarEnabled.value = prefs.radarAlertYoungAvatarEnabled
+        host.radarAlertYoungAvatarMaxDays.value = prefs.radarAlertYoungAvatarMaxDays
+        host.session.setYoungAvatarAlertConfig(
+            enabled = prefs.radarAlertYoungAvatarEnabled,
+            maxDays = prefs.radarAlertYoungAvatarMaxDays,
+        )
         host.radarAlertLocalChat.value = prefs.radarAlertLocalChat
         host.radarAlertToast.value = prefs.radarAlertToast
         host.radarAlertSound.value = host.audioSettings.value.radarAlertSoundOn

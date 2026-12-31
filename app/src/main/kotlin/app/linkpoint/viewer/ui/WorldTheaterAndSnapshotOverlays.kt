@@ -114,6 +114,13 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     onTouchFirePressedChange = ::setTouchFirePressedWithHaptic,
                     onReleaseScriptControls = ::releaseScriptControlsWithHaptic,
                     onToggleMouselook = ::toggleMouselookWithHaptic,
+                    onToggleVehicleThrottleLatch = ::toggleVehicleThrottleLatch,
+                    onStopVehicleThrottle = ::stopVehicleThrottle,
+                    onToggleVehicleThrottleMode = ::toggleVehicleThrottleMode,
+                    onNudgeVehicleSteeringTrim = ::nudgeVehicleSteeringTrim,
+                    onCenterVehicleSteeringTrim = ::centerVehicleSteeringTrim,
+                    onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
+                    onSetVehiclePreferStandardPad = ::setVehiclePreferStandardPad,
                 )
             }
             WorldTouchCockpit(
@@ -146,6 +153,9 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     inputEnabled = !anyOverlayOpen,
                     touchFirePressed = touchFirePressed,
                     isMouselookForced = rlvaMouselookForced || renderer.cameraRig.isMouselookForced(),
+                    vehicleCockpitState = vehicleCockpitState,
+                    vehicleTelemetry = currentVehicleTelemetrySnapshot(),
+                    regionBorderGuard = regionBorderGuard,
                 ),
                 driveCallbacks = cockpitDriveCallbacks,
                 driveInteractions = cockpitInteractions,

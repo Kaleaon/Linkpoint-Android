@@ -1,0 +1,308 @@
+package app.linkpoint.viewer.theme
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * Semantic divider treatment for [ScreenHeaderStyle] and tool panel headers driven by
+ * [LayoutLook.head] (`HeadStyle`) and [LayoutLook.card].
+ */
+@Immutable
+enum class ScreenHeaderDividerStyle {
+    NONE,
+    SINGLE,
+    DOUBLE_EDITORIAL,
+    ART_DECO_RULE,
+    STARGATE_TACTICAL_RULE,
+}
+
+/**
+ * Semantic title casing transform for [ScreenHeaderStyle] and tool panel headers.
+ */
+@Immutable
+enum class ScreenHeaderCasing {
+    NONE,
+    UPPERCASE,
+    LOWERCASE,
+    TERMINAL_BRACKET,
+    ;
+
+    fun format(raw: String): String = when (this) {
+        NONE -> raw
+        UPPERCASE -> raw.uppercase()
+        LOWERCASE -> raw.lowercase()
+        TERMINAL_BRACKET -> "[ ${raw.uppercase()} ]"
+    }
+}
+
+/**
+ * Resolved semantic styling tokens for a screen header bar, driven by [LayoutPack.look]
+ * (`HeadStyle` + `CardStyle`) and WCAG AA contrast checks via [LookResolver.headerColorsFor]
+ * and [ColorContrast].
+ */
+@Immutable
+data class ScreenHeaderStyle(
+    val headStyle: HeadStyle,
+    val titleStyle: TextStyle,
+    val compactTitleStyle: TextStyle,
+    val subtitleStyle: TextStyle,
+    val titleCasing: ScreenHeaderCasing,
+    val containerColor: Color,
+    val opaqueReferenceBackground: Color,
+    val contentColor: Color,
+    val subtitleColor: Color,
+    val accentBandColor: Color,
+    val dividerStyle: ScreenHeaderDividerStyle,
+    val dividerColor: Color,
+    val dividerThickness: Dp,
+    val showTopRule: Boolean,
+    val showSweepEndcaps: Boolean,
+    val useRaisedBevel: Boolean,
+) {
+    fun formatTitle(raw: String): String = titleCasing.format(raw)
+}
+
+/**
+ * Shared [HeadStyle] -> [ScreenHeaderDividerStyle] mapping used by both [resolveScreenHeaderStyle]
+ * and `ThemedToolPanelChromeStyle` so screen headers and tool panel headers stay in sync.
+ */
+fun resolveHeadStyleDivider(layout: LayoutPack): ScreenHeaderDividerStyle {
+    val look = layout.look
+    return when {
+        layout.navChrome == NavChrome.BOTTOM_EDITORIAL ||
+            look.head == HeadStyle.EDITORIAL -> ScreenHeaderDividerStyle.DOUBLE_EDITORIAL
+
+        look.head == HeadStyle.RULE -> ScreenHeaderDividerStyle.ART_DECO_RULE
+
+        layout.navChrome == NavChrome.STARGATE_COMMAND -> ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE
+
+        look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> ScreenHeaderDividerStyle.NONE
+
+        look.head == HeadStyle.TITLEBAR -> ScreenHeaderDividerStyle.NONE
+
+        look.card == CardStyle.FLAT || look.card == CardStyle.TONAL -> ScreenHeaderDividerStyle.NONE
+
+        else -> ScreenHeaderDividerStyle.SINGLE
+    }
+}
+
+/**
+ * Shared [HeadStyle] -> title [TextStyle] mapping used by both [resolveScreenHeaderStyle]
+ * and `ThemedToolPanelChromeStyle`.
+ */
+fun resolveHeadStyleTitleTypography(
+    layout: LayoutPack,
+    typography: Typography,
+    lcarsSweepTitleLetterSpacing: TextUnit = 1.6.sp,
+): TextStyle {
+    val look = layout.look
+    val chromeProfile = resolveChromeProfile(layout)
+    return when (look.head) {
+        HeadStyle.SWEEP -> typography.labelLarge.copy(
+            letterSpacing = if (look.card == CardStyle.CAP) {
+                lcarsSweepTitleLetterSpacing
+            } else {
+                layout.headerLetterSpacing.sp
+            },
+            fontWeight = FontWeight.Bold,
+        )
+
+        HeadStyle.TITLEBAR -> typography.labelLarge.copy(
+            fontWeight = FontWeight.Bold,
+            letterSpacing = layout.headerLetterSpacing.sp,
+        )
+
+        HeadStyle.PIVOT -> typography.headlineSmall.copy(
+            fontWeight = FontWeight.Light,
+            letterSpacing = layout.headerLetterSpacing.sp,
+        )
+
+        HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadTitleStyle(layout, typography)
+
+        HeadStyle.RULE -> typography.labelLarge.copy(
+            letterSpacing = layout.headerLetterSpacing.sp,
+        )
+
+        HeadStyle.STACK -> when {
+            layout.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp,
+            )
+
+            chromeProfile == ChromeProfile.TERMINAL_CRT || chromeProfile == ChromeProfile.BRUTALIST ->
+                typography.labelLarge.copy(letterSpacing = layout.headerLetterSpacing.sp)
+
+            look.card == CardStyle.TONAL -> typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+
+            layout.navChrome == NavChrome.ORBITAL_HUD -> typography.titleSmall.copy(letterSpacing = 1.1.sp)
+
+            layout.navChrome == NavChrome.COMPACT_DOCK || layout.navChrome == NavChrome.MAC_AQUA ->
+                typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+
+            layout.navChrome == NavChrome.SWISS_GRID -> typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = layout.headerLetterSpacing.sp,
+            )
+
+            else -> typography.titleMedium
+        }
+    }
+}
+
+/**
+ * Shared [HeadStyle] -> title casing transform used by both [resolveScreenHeaderStyle]
+ * and `ThemedToolPanelChromeStyle`.
+ */
+fun resolveHeadStyleTitleCasing(layout: LayoutPack): ScreenHeaderCasing {
+    val look = layout.look
+    val chromeProfile = resolveChromeProfile(layout)
+    return when {
+        look.card == CardStyle.FLAT -> ScreenHeaderCasing.LOWERCASE
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> ScreenHeaderCasing.TERMINAL_BRACKET
+        layout.uppercaseHeaders -> ScreenHeaderCasing.UPPERCASE
+        else -> ScreenHeaderCasing.NONE
+    }
+}
+
+/**
+ * Resolves a complete, WCAG AA contrast-verified [ScreenHeaderStyle] for [layout] from
+ * [LayoutLook.head] (`HeadStyle`) and [LayoutLook.card].
+ */
+fun resolveScreenHeaderStyle(
+    layout: LayoutPack,
+    colorScheme: ColorScheme,
+    typography: Typography,
+    accentColor: Color = colorScheme.primary,
+    extra: LinkpointColors? = null,
+    highContrast: Boolean = false,
+): ScreenHeaderStyle {
+    val look = layout.look
+    val textFloor = ColorContrast.textFloor(highContrast)
+    val chromeFloor = if (highContrast) {
+        LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_CHROME
+    }
+
+    val (resolvedFg, resolvedBg) = resolveHeaderColors(
+        layout = layout,
+        accentColor = accentColor,
+        colorScheme = colorScheme,
+        extra = extra,
+        highContrast = highContrast,
+    )
+
+    val rawContainerColor = when (look.head) {
+        HeadStyle.EDITORIAL -> colorScheme.surface
+        else -> resolvedBg
+    }
+    val rawOpaqueRefBg = rawContainerColor.copy(alpha = 1f)
+    val initialFg = if (look.head == HeadStyle.EDITORIAL) {
+        ColorContrast.ensureMinContrast(colorScheme.onSurface, rawOpaqueRefBg, textFloor)
+    } else {
+        ColorContrast.ensureMinContrast(resolvedFg, rawOpaqueRefBg, textFloor)
+    }
+    val canMeetFloorOnRawBg = ColorContrast.contrastRatio(initialFg, rawOpaqueRefBg) >= textFloor - 0.05
+    val containerColor = if (highContrast && !canMeetFloorOnRawBg) {
+        colorScheme.surface
+    } else {
+        rawContainerColor
+    }
+    val opaqueRefBg = containerColor.copy(alpha = 1f)
+    val contentColor = if (containerColor == rawContainerColor) {
+        initialFg
+    } else {
+        ColorContrast.ensureMinContrast(colorScheme.onSurface, opaqueRefBg, textFloor)
+    }
+
+    val rawSubtitleColor = when {
+        (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
+            look.head == HeadStyle.TITLEBAR -> contentColor
+
+        else -> colorScheme.onSurfaceVariant
+    }
+    val subtitleColor = ColorContrast.ensureMinContrast(rawSubtitleColor, opaqueRefBg, textFloor)
+
+    val lcarsSweepSpacing = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) 1.6.sp else layout.headerLetterSpacing.sp
+    val baseTitleStyle = resolveHeadStyleTitleTypography(
+        layout = layout,
+        typography = typography,
+        lcarsSweepTitleLetterSpacing = lcarsSweepSpacing,
+    )
+    val titleStyle = if (look.head == HeadStyle.STACK && layout.navChrome == NavChrome.M3_EXPRESSIVE) {
+        typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+    } else {
+        baseTitleStyle
+    }
+    val compactTitleStyle = when (look.head) {
+        HeadStyle.PIVOT -> typography.titleMedium.copy(
+            fontWeight = FontWeight.Light,
+            letterSpacing = layout.headerLetterSpacing.sp,
+        )
+
+        HeadStyle.EDITORIAL -> typography.titleMedium.copy(
+            fontFamily = layout.bodyFontFamily,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        HeadStyle.STACK -> typography.titleMedium.copy(
+            fontWeight = titleStyle.fontWeight,
+            letterSpacing = titleStyle.letterSpacing,
+        )
+
+        else -> titleStyle
+    }
+
+    val subtitleStyle = when (look.head) {
+        HeadStyle.EDITORIAL -> typography.bodySmall.copy(fontFamily = layout.bodyFontFamily)
+        else -> typography.labelSmall
+    }
+
+    val dividerStyle = resolveHeadStyleDivider(layout)
+    val rawDividerColor = when (dividerStyle) {
+        ScreenHeaderDividerStyle.DOUBLE_EDITORIAL -> colorScheme.onSurface
+        ScreenHeaderDividerStyle.ART_DECO_RULE -> accentColor
+        ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE -> accentColor
+        ScreenHeaderDividerStyle.SINGLE -> colorScheme.outlineVariant
+        ScreenHeaderDividerStyle.NONE -> Color.Transparent
+    }
+    val dividerColor = if (dividerStyle == ScreenHeaderDividerStyle.NONE) {
+        Color.Transparent
+    } else {
+        ColorContrast.ensureMinContrast(rawDividerColor, opaqueRefBg, chromeFloor)
+    }
+    val dividerThickness = if (highContrast) {
+        layout.borderWidth.coerceAtLeast(2.dp)
+    } else {
+        layout.borderWidth.coerceAtLeast(1.dp)
+    }
+
+    val accentBandColor = ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, chromeFloor)
+
+    return ScreenHeaderStyle(
+        headStyle = look.head,
+        titleStyle = titleStyle,
+        compactTitleStyle = compactTitleStyle,
+        subtitleStyle = subtitleStyle,
+        titleCasing = resolveHeadStyleTitleCasing(layout),
+        containerColor = containerColor,
+        opaqueReferenceBackground = opaqueRefBg,
+        contentColor = contentColor,
+        subtitleColor = subtitleColor,
+        accentBandColor = accentBandColor,
+        dividerStyle = dividerStyle,
+        dividerColor = dividerColor,
+        dividerThickness = dividerThickness,
+        showTopRule = look.head == HeadStyle.RULE,
+        showSweepEndcaps = look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER,
+        useRaisedBevel = look.head == HeadStyle.TITLEBAR && LookResolver.isSharpBevel(layout),
+    )
+}

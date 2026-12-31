@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
+import app.linkpoint.viewer.world.resolveFaceMediaAutoScaleTransform
 import app.linkpoint.viewer.world.resolveResidentMediaTextureId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveMediaId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveTextureId
@@ -178,7 +179,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
 
     val avatarQuality = resolveAvatarQualityPolicy(budget)
     val isAvatarAttachment = ownerAv != null
-    val pbrAllowed = if (isAvatarAttachment) avatarQuality.avatarPbrEnabled else pbrMaterialsEnabled
+    val pbrAllowed = if (isAvatarAttachment) avatarQuality.avatarPbrEnabled else effectivePbrMaterialsEnabled()
 
     for (i in d.faces.indices) {
         val buf = d.faces[i]
@@ -1570,7 +1571,20 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     pendingClearcoatChannelMask = pendingClearcoatChannelMask,
                     sheenChannelMask = effectiveSheenSel.channelMask,
                     pendingSheenChannelMask = pendingSheenChannelMask,
-                    baseKhr = resolvedFaceMat.baseKhr,
+                    baseKhr = if (effectiveMediaId != null && effectiveTexId == effectiveMediaId && glesTex != null) {
+                        val mediaImpl = o.fullId?.let { session.mediaImplFor(it, buf.faceIndex) }
+                        resolveFaceMediaAutoScaleTransform(
+                            obj = o,
+                            faceIndex = buf.faceIndex,
+                            mediaImpl = mediaImpl,
+                            residentTextureWidth = glesTex.width,
+                            residentTextureHeight = glesTex.height,
+                            flipV = glesTex.isTopDown,
+                            baseTransform = resolvedFaceMat.baseKhr,
+                        )
+                    } else {
+                        resolvedFaceMat.baseKhr
+                    },
                     normalKhr = resolvedFaceMat.normalKhr,
                     mrKhr = resolvedFaceMat.mrKhr,
                     emissiveKhr = resolvedFaceMat.emissiveKhr,
@@ -1678,7 +1692,7 @@ private fun GlesWorldRenderer.buildPredictivePreloadPolicy(
     tierPolicy = RenderTierPolicy.forTier(deviceTier),
     budget = budget,
     avatarQuality = resolveAvatarQualityPolicy(budget),
-    worldPbrEnabled = pbrMaterialsEnabled,
+    worldPbrEnabled = effectivePbrMaterialsEnabled(),
     renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
     friendAvatarIds = friendAvatarIds,
     isAvatarJellyDolled = avatarTracker::isJellyDolled,

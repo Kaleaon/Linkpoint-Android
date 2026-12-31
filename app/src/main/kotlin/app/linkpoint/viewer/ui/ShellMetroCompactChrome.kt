@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.PrivacyShieldState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -410,6 +411,7 @@ internal fun metroFoldedHeaderOverflowActions(
             )
         }
         if (budget.foldedPrivacyShield) {
+            val guestHandoffLockedMessage = stringResource(R.string.guest_handoff_privacy_shield_locked_snackbar)
             add(
                 OverflowMenuAction(
                     label = privacyShieldLabel,
@@ -423,6 +425,12 @@ internal fun metroFoldedHeaderOverflowActions(
                             PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
                                 val _ = coroutineScope.launch {
                                     val _ = resolvedSnack.showSnackbar(recordingLockedMessage)
+                                }
+                            }
+
+                            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_GUEST_HANDOFF_LOCKED_NOTICE -> {
+                                val _ = coroutineScope.launch {
+                                    val _ = resolvedSnack.showSnackbar(guestHandoffLockedMessage)
                                 }
                             }
 
