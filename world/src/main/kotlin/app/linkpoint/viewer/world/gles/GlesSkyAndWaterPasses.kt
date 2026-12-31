@@ -789,30 +789,19 @@ internal fun GlesEnvironmentPasses.drawWaterImpl(
                 regionRefractPlan.eta ?: 0f,
             )
         }
-        val lvpLoc = program.uniform("uLightViewProj")
-        if (lvpLoc >= 0) {
-            GLES20.glUniformMatrix4fv(lvpLoc, 1, false, shadowLightViewProj, 0)
-        }
-        val shadowMapLoc = program.uniform("uShadowMap")
-        if (shadowMapLoc >= 0) {
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
-            GLES20.glBindTexture(
-                GLES20.GL_TEXTURE_2D,
-                if (shadowActiveThisFrame && shadowDepthTex != 0) shadowDepthTex else textures.whiteTextureId,
-            )
-            GLES20.glUniform1i(shadowMapLoc, 6)
-        }
-        val shadowParamsLoc = program.uniform("uShadowParams")
-        if (shadowParamsLoc >= 0) {
-            val texel = if (shadowSize > 0) 1f / shadowSize.toFloat() else 0.001f
-            GLES20.glUniform4f(
-                shadowParamsLoc,
-                if (shadowActiveThisFrame && shadowDepthTex != 0) 1f else 0f,
-                texel,
-                0.0025f,
-                0.68f,
-            )
-        }
+        uploadGlesSunShadowUniforms(
+            program = program,
+            textureUnit = 6,
+            shadowActive = shadowActiveThisFrame && shadowDepthTex != 0,
+            shadowMapTexId = resolveBoundShadowMapTexId(),
+            nearLightViewProj = shadowLightViewProj,
+            farLightViewProj = shadowLightViewProjFar,
+            atlasWidth = shadowMapAtlasWidth,
+            tileSize = shadowSize,
+            cascadeCount = shadowCascadeCount,
+            nearTexelWorld = shadowNearTexelWorld,
+            farTexelWorld = shadowFarTexelWorld,
+        )
     }
 
     val rippleUnit = if (isEs3) 5 else 2

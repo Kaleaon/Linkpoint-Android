@@ -610,12 +610,13 @@ fun MaterialUvTransformsCard(
                     .padding(horizontal = density.screenPadding, vertical = density.listSpacing)
                     .testTag("material_editor_uv_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(
                     text = stringResource(FeatureWorldToolsR.string.material_editor_uv_transforms),
                     style = MaterialTheme.typography.titleSmall,
                     color = contentCs.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,

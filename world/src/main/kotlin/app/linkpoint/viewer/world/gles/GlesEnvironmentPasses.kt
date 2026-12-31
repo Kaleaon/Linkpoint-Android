@@ -325,28 +325,43 @@ class GlesEnvironmentPasses(
     // ---- Directional Sun/Moon Shadow Map (ES 3.0) ----
     internal var shadowFbo = 0
     internal var shadowDepthTex = 0
+    internal var shadowDummyTex = 0
     internal var shadowSize = 0
+    internal var shadowAtlasWidth = 0
+    internal var shadowCascadeCount = 0
     internal var shadowDepthBytesPerPixel = 0
     internal val shadowLightView = FloatArray(16)
     internal val shadowLightViewScratch = FloatArray(16)
     internal val shadowLightProj = FloatArray(16)
     internal val shadowLightViewProj = FloatArray(16)
+    internal val shadowLightViewFar = FloatArray(16)
+    internal val shadowLightViewScratchFar = FloatArray(16)
+    internal val shadowLightProjFar = FloatArray(16)
+    internal val shadowLightViewProjFar = FloatArray(16)
     internal val shadowDepthClear = floatArrayOf(1.0f)
     internal val shadowUvScratch = FloatArray(DRAW_UV_SCRATCH_SIZE)
     internal val sunShadowDrawState = GlesDrawShadowState()
     internal val terrainIdentity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     internal var shadowCacheValid = false
+    internal var shadowFarCacheValid = false
     internal var shadowLastSnapX = Float.NaN
     internal var shadowLastSnapY = Float.NaN
     internal var shadowLastSnapZ = Float.NaN
+    internal var shadowFarLastSnapX = Float.NaN
+    internal var shadowFarLastSnapY = Float.NaN
+    internal var shadowFarLastSnapZ = Float.NaN
     internal var shadowLastLightDirX = Float.NaN
     internal var shadowLastLightDirY = Float.NaN
     internal var shadowLastLightDirZ = Float.NaN
     internal var shadowLastStructuralVersion = Long.MIN_VALUE
     internal var shadowLastSize = 0
     internal var shadowLastHalfExtent = Float.NaN
+    internal var shadowFarLastHalfExtent = Float.NaN
+    internal var shadowNearHalfExtent = GLES_SUN_SHADOW_NEAR_HALF_EXTENT
+    internal var shadowFarHalfExtent = GLES_SUN_SHADOW_FAR_HALF_EXTENT
     internal var shadowLastRenderTerrain = false
     internal var shadowFramesSinceLastRedraw = 0
+    internal var shadowFarFramesSinceLastRedraw = 0
     internal val shadowCastersScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     internal val shadowBatchScratch = GlesShadowBatchScratch<GlesMeshBuffer>()
     var shadowActiveThisFrame: Boolean = false
@@ -355,6 +370,12 @@ class GlesEnvironmentPasses(
         internal set
     val shadowMapTexId: Int get() = shadowDepthTex
     val shadowMapSize: Int get() = shadowSize
+    val shadowMapAtlasWidth: Int get() = if (shadowAtlasWidth > 0) shadowAtlasWidth else shadowSize
+    val shadowMapCascadeCount: Int get() = shadowCascadeCount
+    val shadowNearTexelWorld: Float
+        get() = if (shadowSize > 0) (shadowNearHalfExtent * 2f) / shadowSize.toFloat() else 0f
+    val shadowFarTexelWorld: Float
+        get() = if (shadowSize > 0 && shadowCascadeCount >= 2) (shadowFarHalfExtent * 2f) / shadowSize.toFloat() else 0f
     internal val hasAllocatedShadowTargets: Boolean
         get() = shadowFbo != 0 || shadowDepthTex != 0 || projectorShadowPass.targetBytes > 0L
     internal val hasAllocatedTerrainPbrArrays: Boolean
@@ -374,7 +395,8 @@ class GlesEnvironmentPasses(
     val shadowTargetBytes: Long
         get() = computeGlesShadowTargetBytes(
             hasShadowDepthTexture = shadowDepthTex != 0,
-            shadowSize = shadowSize,
+            width = shadowAtlasWidth.coerceAtLeast(shadowSize),
+            height = shadowSize,
             depthBytesPerPixel = shadowDepthBytesPerPixel,
         ) + projectorShadowPass.targetBytes
     val estimatedGeometryBytes: Long
@@ -435,6 +457,21 @@ class GlesEnvironmentPasses(
             return total
         }
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
+    val lightViewProjFarMatrix: FloatArray get() = shadowLightViewProjFar
+
+    /**
+     * Returns the active sun shadow depth texture when shadows are active this frame, or lazily
+     * allocates and returns the 1x1 depth-compare dummy texture on ES 3.0 when shadows are
+     * inactive so `sampler2DShadow` uniforms never bind a color texture.
+     */
+    internal fun resolveBoundShadowMapTexId(): Int {
+        if (shadowActiveThisFrame && shadowDepthTex != 0) return shadowDepthTex
+        if (!isEs3) return 0
+        if (shadowDummyTex == 0) {
+            shadowDummyTex = createGlesShadowDummyTexture()
+        }
+        return shadowDummyTex
+    }
 
     // ---- Dual-Slot Spot Projector Shadow Atlas (ES 3.0, 2 * slotSize x slotSize) ----
     internal val projectorShadowPass = GlesProjectorShadowPass(isEs3 = isEs3)
@@ -1224,7 +1261,10 @@ class GlesEnvironmentPasses(
         waterRippleField.handleContextLost()
         shadowFbo = 0
         shadowDepthTex = 0
+        shadowDummyTex = 0
         shadowSize = 0
+        shadowAtlasWidth = 0
+        shadowCascadeCount = 0
         shadowDepthBytesPerPixel = 0
         shadowActiveThisFrame = false
         skyVbo = 0
@@ -1248,6 +1288,10 @@ class GlesEnvironmentPasses(
 
     fun destroy() {
         destroyShadowResources()
+        if (shadowDummyTex != 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(shadowDummyTex), 0)
+            shadowDummyTex = 0
+        }
         projectorShadowPass.destroyResources()
         terrainChunkUpdater.destroy()
         destroyNeighborTerrains()

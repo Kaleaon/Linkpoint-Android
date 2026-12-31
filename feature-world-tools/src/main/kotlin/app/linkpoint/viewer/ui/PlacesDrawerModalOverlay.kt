@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -83,8 +84,10 @@ fun PlacesDrawerModalOverlay(
                 ),
         ) {
             ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = if (isFullWidth) RectangleShape else LocalLinkpointLayout.current.startDockedDrawerShape(),
+                containerColor = LocalLinkpointLook.current.panelSurface,
+                useDefaultBorder = !isFullWidth,
                 modifier = Modifier
                     .fillMaxSize()
                     .safeAreaChromePadding()

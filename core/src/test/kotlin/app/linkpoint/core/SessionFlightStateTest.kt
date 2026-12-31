@@ -1812,7 +1812,7 @@ class SessionFlightStateTest {
                 )
                 val _ = s.agentPosition.awaitState(what = "updated underwater z=11") { it != null && it.z < 11.5f }
                 assertTrue("custom-only AvatarAnimation must preserve isCrouching", s.locomotion.value.isCrouching)
-                assertTrue("custom-only AvatarAnimation must preserve isTyping", s.locomotion.value.isTyping)
+                assertFalse("custom-only AvatarAnimation without typing UUID must clear isTyping", s.locomotion.value.isTyping)
                 assertTrue("custom-only AvatarAnimation must keep isSwimming true underwater", s.locomotion.value.isSwimming)
                 assertEquals(AoSlot.SWIM_IDLE, s.locomotion.value.detectSlot())
 
