@@ -62,7 +62,43 @@ internal fun rememberPipBoySectionDividerColor(): Color {
     }
 }
 
-internal fun pipBoyInventoryLeadingHeaderItemCount(hasQuickRecents: Boolean): Int = if (hasQuickRecents) 1 else 0
+internal fun pipBoyInventoryLeadingHeaderItemCount(
+    hasQuickRecents: Boolean,
+    hasTopThumbTabs: Boolean = false,
+    hasFoldedCommandBar: Boolean = false,
+    hasSmartCollections: Boolean = false,
+    hasStatusBanners: Boolean = false,
+): Int {
+    var count = 0
+    if (hasTopThumbTabs) count++
+    if (hasFoldedCommandBar) count++
+    if (hasSmartCollections) count++
+    if (hasStatusBanners) count++
+    if (hasQuickRecents) count++
+    return count
+}
+
+internal fun pipBoyInventoryLeadingHeaderItems(
+    topThumbTabsContent: (@Composable () -> Unit)? = null,
+    foldedCommandBarContent: (@Composable () -> Unit)? = null,
+    smartCollectionsContent: (@Composable () -> Unit)? = null,
+    statusBannersContent: (@Composable () -> Unit)? = null,
+    quickRecentsHeaderItems: List<InventoryScrollHeaderItem> = emptyList(),
+): List<InventoryScrollHeaderItem> = buildList {
+    if (topThumbTabsContent != null) {
+        add(InventoryScrollHeaderItem(key = "pipboy_header_thumb_tabs", content = topThumbTabsContent))
+    }
+    if (foldedCommandBarContent != null) {
+        add(InventoryScrollHeaderItem(key = "pipboy_header_command_bar", content = foldedCommandBarContent))
+    }
+    if (smartCollectionsContent != null) {
+        add(InventoryScrollHeaderItem(key = "pipboy_header_smart_collections", content = smartCollectionsContent))
+    }
+    if (statusBannersContent != null) {
+        add(InventoryScrollHeaderItem(key = "pipboy_header_status_banners", content = statusBannersContent))
+    }
+    addAll(quickRecentsHeaderItems)
+}
 
 internal fun pipBoyQuickRecentsLeadingHeaderItems(
     host: ViewerHost,

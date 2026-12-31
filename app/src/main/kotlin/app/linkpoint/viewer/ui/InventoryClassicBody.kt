@@ -31,7 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import java.util.UUID
 
-private val INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT = 460.dp
+internal val INVENTORY_COMPACT_SCROLLABLE_HEADER_MAX_HEIGHT = 460.dp
 
 @Composable
 internal fun rememberQuickRecentItems(

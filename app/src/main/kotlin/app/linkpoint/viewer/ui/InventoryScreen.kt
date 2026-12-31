@@ -958,9 +958,16 @@ fun InventoryScreen(
 
         val isPipBoyTerminal = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         var scrollStickyToolbarInsideList by remember { mutableStateOf(false) }
+        var pipBoyFoldedCommandBar by remember { mutableStateOf(false) }
+        var pipBoyFoldedTopThumbTabs by remember { mutableStateOf(false) }
         if (isPipBoyTerminal) {
             SideEffect {
                 scrollStickyToolbarInsideList = false
+            }
+        } else {
+            SideEffect {
+                pipBoyFoldedCommandBar = false
+                pipBoyFoldedTopThumbTabs = false
             }
         }
         val unpackProgressState by host.unpackProgress.collectAsStateWithLifecycle()
@@ -1027,6 +1034,10 @@ fun InventoryScreen(
 
             isPipBoyTerminal -> pipBoyInventoryLeadingHeaderItemCount(
                 hasQuickRecents = quickRecentItems.isNotEmpty(),
+                hasTopThumbTabs = pipBoyFoldedTopThumbTabs,
+                hasFoldedCommandBar = pipBoyFoldedCommandBar,
+                hasSmartCollections = uiState.smartCollections.isNotEmpty() && !isLibraryTab,
+                hasStatusBanners = hasStatusBanners,
             )
 
             else -> classicInventoryLeadingHeaderItemCount(
@@ -1185,6 +1196,11 @@ fun InventoryScreen(
                         handlePrimaryItemTap = ::handlePrimaryItemTap,
                         showOutfitNotice = ::showOutfitNotice,
                         showOutfitError = ::showOutfitError,
+                        hasStatusBanners = hasStatusBanners,
+                        onLeadingHeaderStateChange = { foldedCommandBar, foldedTopThumbTabs ->
+                            pipBoyFoldedCommandBar = foldedCommandBar
+                            pipBoyFoldedTopThumbTabs = foldedTopThumbTabs
+                        },
                         onToggleSmartCollection = ::toggleSmartCollection,
                         onManageSmartCollection = { preset -> managingSmartCollection = preset },
                         otherPaneTarget = otherPaneTarget,

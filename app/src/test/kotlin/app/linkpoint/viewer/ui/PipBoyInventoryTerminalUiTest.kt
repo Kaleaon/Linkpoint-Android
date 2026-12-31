@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -49,6 +51,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -57,6 +60,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -1138,7 +1144,8 @@ class PipBoyInventoryTerminalUiTest {
         }
         composeRule.waitForIdle()
 
-        // Navigate into folder and tap an item; dock must stay auto-collapsed to its 48dp toggle header.
+        // Navigate into folder and tap an item; folding the command bar into the list preserves
+        // >= 120.dp list height even while the compact inspector is active on 412x360dp.
         composeRule.onNodeWithText("Landmarks").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Megaton Plaza").performClick()
@@ -1147,7 +1154,6 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertDoesNotExist()
 
         val listBounds = composeRule.onNodeWithTag("inventory_content_list")
             .assertIsDisplayed()
@@ -3145,5 +3151,277 @@ class PipBoyInventoryTerminalUiTest {
         val _ = searchInput.assertIsNotFocused()
         assertFalse(host.worldInput.textInputFocused)
         val _ = searchInput.assertTextContains("Vault")
+    }
+
+    private fun compactItemsState(itemCount: Int = 8): InventoryState {
+        val items = (1..itemCount).map { idx ->
+            InventoryItem(
+                id = UUID.fromString("10000000-0000-4000-8000-00000000010$idx"),
+                parentId = rootId,
+                name = "Compact Item $idx",
+                assetType = 7,
+                invType = 7,
+                description = "Compact viewport test item $idx",
+                assetId = UUID.fromString("20000000-0000-4000-8000-00000000010$idx"),
+            )
+        }
+        return InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            ),
+            items = linkedMapOf(
+                rootId to items,
+            ),
+            loaded = setOf(rootId),
+        )
+    }
+
+    @Test
+    fun compactSplitScreen412x400WithSearchFiltersAndStatusBannerPreservesListHeightAndScrolls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val state = compactItemsState(itemCount = 6)
+        setSessionInventory(host.session, state)
+        val firstItem = state.items[rootId]!!.first()
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem(
+                itemId = firstItem.id,
+                assetType = firstItem.assetType,
+                invType = firstItem.invType,
+                name = firstItem.name,
+                description = firstItem.description,
+                canOwnerCopy = true,
+                assetId = firstItem.assetId,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalWindowLayoutClass provides classifyWindowLayout(412f, 400f, WindowPostureState.FLAT),
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.PIP_BOY,
+                    ) {
+                        Box(Modifier.requiredSize(412.dp, 400.dp)) {
+                            InventoryScreen(host = host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expand search and filters while a clipboard status banner is active.
+            composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performClick()
+            composeRule.waitForIdle()
+
+            // Command bar folds inside inventory_content_list so list keeps >= 120.dp height.
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_command_bar") and hasAnyAncestor(hasTestTag("inventory_content_list")),
+            ).assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_utility_row").assertIsDisplayed()
+
+            val listBounds = composeRule.onNodeWithTag("inventory_content_list")
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertTrue(
+                "Expected inventory_content_list height >= 120.dp on 412x400dp split-screen with search+filters+banner, was ${listBounds.height}",
+                listBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+            )
+
+            // Scrolling smoothly brings item rows into view past the folded header controls.
+            composeRule.onNodeWithTag("inventory_content_list")
+                .performScrollToNode(hasText("Compact Item 5", substring = true))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Compact Item 5", substring = true).assertIsDisplayed()
+        } finally {
+            host.inventoryClipboard.value = emptyList()
+        }
+    }
+
+    @Test
+    fun landscape390dpAt135FontScaleWithSearchAndFiltersPreservesListHeightAndTwoRows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, compactItemsState(itemCount = 6))
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        val compactLandscapePolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 800.dp,
+        )
+        assertTrue("Landscape 800x390dp should use start rail so thumb tabs dock at top", compactLandscapePolicy.useStartRail)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.35f),
+                LocalWindowLayoutClass provides classifyWindowLayout(800f, 390f, WindowPostureState.FLAT),
+                LocalShellCompactHeightPolicy provides compactLandscapePolicy,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(800.dp, 390.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Top-docked thumb tabs and command bar both fold into inventory_content_list.
+        composeRule.onNode(
+            hasTestTag("inventory_pipboy_thumb_tabs") and hasAnyAncestor(hasTestTag("inventory_content_list")),
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasTestTag("inventory_pipboy_command_bar") and hasAnyAncestor(hasTestTag("inventory_content_list")),
+        ).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val listBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 800x390dp at 1.35x font scale, was ${listBounds.height}",
+            listBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        // Scroll past folded headers and verify at least two item rows are displayed simultaneously.
+        composeRule.onNodeWithTag("inventory_content_list")
+            .performScrollToNode(hasText("Compact Item 6", substring = true))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Compact Item 5", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Compact Item 6", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun portrait320dpWithOpenImeHidesTabsAndInspectorKeepsSearchFocusAndRoutesItemTapToSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, compactItemsState(itemCount = 6))
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        var containerHeight by mutableStateOf(640.dp)
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(412f, containerHeight.value, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(412.dp, containerHeight)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open search and focus search input while unfolded (640dp).
+        composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+        composeRule.waitForIdle()
+        val searchInput = composeRule.onNodeWithTag("inventory_search_input")
+        searchInput.performClick()
+        searchInput.performTextReplacement("Compact")
+        composeRule.waitForIdle()
+        val _ = searchInput.assertIsFocused()
+
+        // Open soft keyboard and shrink available viewport above IME to 320dp.
+        composeRule.runOnUiThread {
+            containerHeight = 320.dp
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 320))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(requireNotNull(hostView), insets)
+        }
+        composeRule.waitForIdle()
+
+        // Search input retains focus across compact folding and keeps accepting input.
+        val _ = composeRule.onNodeWithTag("inventory_search_input").assertIsFocused()
+        composeRule.onNodeWithTag("inventory_search_input").performTextInput(" Item")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_search_input").assertTextContains("Compact Item")
+
+        // Thumb tabs and compact inspector dock hide while IME is open.
+        composeRule.onNodeWithTag("inventory_pipboy_thumb_tabs").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+
+        val listBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 320dp portrait with IME open, was ${listBounds.height}",
+            listBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        // Tapping a matching item while the dock is hidden opens the item action sheet.
+        composeRule.onNodeWithTag("inventory_content_list")
+            .performScrollToNode(hasText("Compact Item 1", substring = true))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Compact Item 1", substring = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_read_notecard").assertIsDisplayed()
+    }
+
+    @Test
+    fun compactViewportWithUnexpandableInspectorHidesDockAndRoutesItemTapToSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, compactItemsState(itemCount = 6))
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(412f, 300f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(412.dp, 300.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // At 300dp height with 57.5dp bottom tabs, remaining 242.5dp < 276dp so inspector cannot expand
+        // and the collapsed 49.5dp dock hides to preserve list height.
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle").assertDoesNotExist()
+
+        val listBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 412x300dp compact viewport, was ${listBounds.height}",
+            listBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        // Tapping an item still opens the item action sheet when the dock is hidden.
+        composeRule.onNodeWithTag("inventory_content_list")
+            .performScrollToNode(hasText("Compact Item 1", substring = true))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Compact Item 1", substring = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_read_notecard").assertIsDisplayed()
     }
 }
