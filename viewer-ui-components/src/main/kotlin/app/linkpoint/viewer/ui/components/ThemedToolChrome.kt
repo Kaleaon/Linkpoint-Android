@@ -91,6 +91,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -117,7 +118,7 @@ enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
 typealias PanelLeadingBadge = ToolPanelLeadingBadge
 
-enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE }
+enum class PanelDividerStyle { NONE, SINGLE, DOUBLE_EDITORIAL, ART_DECO_RULE, STARGATE_TACTICAL_RULE }
 
 enum class PanelSubtitlePlacement { IN_HEADER, BELOW_HEADER }
 
@@ -290,6 +291,8 @@ fun panelChromeStyle(
             look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
 
         look.head == HeadStyle.RULE -> PanelDividerStyle.ART_DECO_RULE
+
+        pack.navChrome == NavChrome.STARGATE_COMMAND -> PanelDividerStyle.STARGATE_TACTICAL_RULE
 
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
 
@@ -1682,6 +1685,7 @@ fun SectionTitleLeadingIndicatorChrome(
     testTag: String? = null,
 ) {
     val resolvedTag = testTag ?: when (indicator) {
+        SectionTitleLeadingIndicator.STARGATE_CHEVRON -> "section_title_stargate_chevron"
         SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL -> "section_title_m3_expressive_pill"
         SectionTitleLeadingIndicator.METRO_BAR -> "section_title_metro_bar"
         else -> null
@@ -1711,12 +1715,11 @@ fun SectionTitleLeadingIndicatorChrome(
                 .then(decorativeModifier),
         )
 
-        SectionTitleLeadingIndicator.STARGATE_CHEVRON -> Box(
-            Modifier
-                .size(width = 14.dp, height = 6.dp)
-                .clip(ChamferedCornerShape(2.dp))
-                .background(color)
-                .then(decorativeModifier),
+        SectionTitleLeadingIndicator.STARGATE_CHEVRON -> StargateChevronBadge(
+            accentColor = color,
+            surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surface,
+            highContrast = LocalHighContrastEnabled.current || look.highContrast,
+            testTag = resolvedTag,
         )
 
         SectionTitleLeadingIndicator.ART_DECO_DIAMOND -> Text(
@@ -1831,6 +1834,16 @@ fun ThemedSectionTitle(
                     fallbackAccent = titleColor,
                     showSteppedTicks = true,
                     surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: cs.surface,
+                )
+            }
+
+            SectionTitleDividerKind.STARGATE_TACTICAL_RULE -> {
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+                StargateTacticalRuleDivider(
+                    modifier = Modifier.testTag("section_title_stargate_tactical_rule_divider"),
+                    accentColor = titleColor,
+                    surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: cs.surface,
+                    highContrast = LocalHighContrastEnabled.current || look.highContrast,
                 )
             }
 
