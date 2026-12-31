@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
+import android.util.Log
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
@@ -555,7 +556,7 @@ internal class WorldRendererHudDelegate(
                             val buf = directBuffer ?: return@finishOffscreenSnapshotReadbackCallback null
                             directBuffer = null
                             buf.rewind()
-                            OffscreenHiResSnapshotPolicy.decodeRgba8ToBitmap(
+                            OffscreenHiResSnapshotPolicy.decodeRgba8BufferToBitmap(
                                 rgbaBuffer = buf,
                                 width = capW,
                                 height = capH,
@@ -574,6 +575,15 @@ internal class WorldRendererHudDelegate(
                     )
                 }
                 submitted = true
+            } catch (oom: OutOfMemoryError) {
+                val _ = runCatching {
+                    Log.e(
+                        "OffscreenHiResSnapshot",
+                        "Out of memory preparing offscreen ${capW}x$capH snapshot readback; falling back to PixelCopy",
+                        oom,
+                    )
+                }
+                request.finish(null)
             } catch (_: Throwable) {
                 request.finish(null)
             } finally {
