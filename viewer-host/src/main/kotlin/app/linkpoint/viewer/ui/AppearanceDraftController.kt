@@ -286,8 +286,20 @@ class AppearanceDraftController(
         previousParams: ByteArray,
         wasSlotDirty: Boolean,
         itemId: UUID? = null,
+        expectedSlotRevision: Long? = null,
+        previousUndoStack: List<ShapeHistorySnapshot>? = null,
+        previousRedoStack: List<ShapeHistorySnapshot>? = null,
     ): BodyShapeEditorState = updateAndReturnLocked {
-        it.restoreSlotSnapshot(slot, previousWearable, previousParams, wasSlotDirty, itemId)
+        it.restoreSlotSnapshot(
+            slot = slot,
+            previousWearable = previousWearable,
+            previousParams = previousParams,
+            wasSlotDirty = wasSlotDirty,
+            itemId = itemId,
+            expectedSlotRevision = expectedSlotRevision,
+            previousUndoStack = previousUndoStack,
+            previousRedoStack = previousRedoStack,
+        )
     }
 
     private inline fun updateLocked(transform: (BodyShapeEditorState) -> BodyShapeEditorState) {
