@@ -1182,7 +1182,28 @@
         <item quantity="other">%1$d teleportes recentes limpos</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Procurem na região ou coords…</string>
+    <string name="shell_topbar_location_cluster_cd">Detalhes de localização para %1$s. Toque duas vezes para ver o status do terreno e ações rápidas.</string>
+    <string name="shell_topbar_maturity_badge_cd">Classificação: %1$s</string>
     <string name="shell_topbar_notifications_count">Notificações (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">Sobre o terreno</string>
+    <string name="shell_topbar_parcel_action_add_landmark">Adicionar marco</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">Copiar SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">Detalhes de localização e ações de compartilhamento ficam ocultos enquanto a privacidade de localização está ativa.</string>
+    <string name="shell_topbar_parcel_no_restrictions">Nenhuma restrição ativa no terreno</string>
+    <string name="shell_topbar_parcel_open_details_action">abrir status do terreno</string>
+    <string name="shell_topbar_parcel_restriction_damage">Dano ativo</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">À venda</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Sem construção</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Sem voo</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Sem empurrões</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Sem scripts</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Sem voz</string>
+    <string name="shell_topbar_parcel_restrictions_heading">Restrições do terreno</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="one">Mais %1$d restrição do terreno</item>
+        <item quantity="many">Mais %1$d restrições do terreno</item>
+        <item quantity="other">Mais %1$d restrições do terreno</item>
+    </plurals>
     <string name="shell_undo_action">Desfazer</string>
     <string name="shell_update_available_body">Você está na v%1$s. A nova versão é baixada dos lançamentos do projeto no GitHub e instalada sobre esta — suas configurações são mantidas.</string>
     <string name="shell_update_available_title">Atualizar disponível</string>

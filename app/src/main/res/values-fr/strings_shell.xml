@@ -1182,7 +1182,28 @@
         <item quantity="other">%1$d téléportations récentes effacées</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Région de recherche ou coords…</string>
+    <string name="shell_topbar_location_cluster_cd">Détails de position pour %1$s. Appuyez deux fois pour afficher l\'état de la parcelle et les actions rapides.</string>
+    <string name="shell_topbar_maturity_badge_cd">Classification : %1$s</string>
     <string name="shell_topbar_notifications_count">Notifications (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">À propos du terrain</string>
+    <string name="shell_topbar_parcel_action_add_landmark">Ajouter un repère</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">Copier le SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">Les détails de position et les actions de partage sont masqués lorsque la confidentialité de position est active.</string>
+    <string name="shell_topbar_parcel_no_restrictions">Aucune restriction de parcelle active</string>
+    <string name="shell_topbar_parcel_open_details_action">ouvrir l\'état de la parcelle</string>
+    <string name="shell_topbar_parcel_restriction_damage">Dégâts actifs</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">À vendre</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Construction interdite</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Vol interdit</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Poussée interdite</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Scripts interdits</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Voix interdite</string>
+    <string name="shell_topbar_parcel_restrictions_heading">Restrictions de la parcelle</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="one">%1$d autre restriction de parcelle</item>
+        <item quantity="many">%1$d autres restrictions de parcelle</item>
+        <item quantity="other">%1$d autres restrictions de parcelle</item>
+    </plurals>
     <string name="shell_undo_action">Annuler</string>
     <string name="shell_update_available_body">Vous êtes sur v%1$s. Les téléchargements de la nouvelle compilation à partir des versions et des installations de GitHub du projet sont conservés.</string>
     <string name="shell_update_available_title">Mise à jour disponible</string>

@@ -531,6 +531,7 @@ internal fun Main(
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
+    var showParcelStatusSheet by rememberSaveable { mutableStateOf(false) }
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(DEFAULT_WORLD_SPLIT_COCKPIT_ENABLED) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
@@ -567,6 +568,8 @@ internal fun Main(
 
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
+    val parcel by session.parcel.collectAsStateWithLifecycle()
+    val agentPosition by session.agentPosition.collectAsStateWithLifecycle()
     val balance by session.balance.collectAsStateWithLifecycle()
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
@@ -672,6 +675,16 @@ internal fun Main(
         }
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
+    val parcelStatusSnapshot =
+        remember(region, parcel, agentPosition, hideLocation, state) {
+            ParcelStatusSnapshot.from(
+                region = region,
+                parcel = parcel,
+                agentPosition = agentPosition,
+                hideLocation = hideLocation,
+                isConnected = state == ConnectionState.CONNECTED,
+            )
+        }
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val maskedBalanceLabel = stringResource(R.string.privacy_shield_masked_balance)
     val balanceText =
@@ -873,6 +886,7 @@ internal fun Main(
     val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val hasOpenModal = showAppearanceSheet ||
         showBalanceDialog ||
+        showParcelStatusSheet ||
         inventoryShareTarget != null ||
         abuseReportTarget != null ||
         teleportSession != null ||
@@ -1157,6 +1171,7 @@ internal fun Main(
                     zenMode = zenMode,
                     formattedTitle = formattedTitle,
                     residentSubtitle = residentSubtitle,
+                    parcelStatus = parcelStatusSnapshot,
                     balanceText = balanceText,
                     hideLocation = hideLocation,
                     snack = snack,
@@ -1181,6 +1196,7 @@ internal fun Main(
                     onSetShellTopLeadingClearance = { shellTopLeadingClearance = it },
                     onOpenBalanceDialog = { showBalanceDialog = true },
                     onOpenAppearanceSheet = { showAppearanceSheet = true },
+                    onOpenParcelStatusSheet = { showParcelStatusSheet = true },
                     onSelectDestination = handleSelectDestination,
                     onOpenSettingsDestination = openSettingsDestination,
                     onToggleDesktopFloater = toggleDesktopFloater,
@@ -1219,14 +1235,18 @@ internal fun Main(
 
         RootMainGlobalModalOverlays(
             host = host,
+            snack = snack,
             isInPictureInPictureMode = isInPictureInPictureMode,
             destination = destination,
             showAppearanceSheet = showAppearanceSheet,
             showBalanceDialog = showBalanceDialog,
+            showParcelStatusSheet = showParcelStatusSheet,
+            parcelStatus = parcelStatusSnapshot,
             abuseReportTarget = abuseReportTarget,
             inventoryShareTarget = inventoryShareTarget,
             onDismissAppearanceSheet = { showAppearanceSheet = false },
             onDismissBalanceDialog = { showBalanceDialog = false },
+            onDismissParcelStatusSheet = { showParcelStatusSheet = false },
             onSelectDestination = handleSelectDestination,
             onOpenSettingsDestination = openSettingsDestination,
         )

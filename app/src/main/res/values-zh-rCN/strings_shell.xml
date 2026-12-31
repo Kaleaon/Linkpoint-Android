@@ -1072,7 +1072,26 @@
         <item quantity="other">已清除 %1$d 条最近传送记录</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">搜索区域或坐标…</string>
+    <string name="shell_topbar_location_cluster_cd">%1$s 的位置详情。双击查看地块状态和快捷操作。</string>
+    <string name="shell_topbar_maturity_badge_cd">内容分级：%1$s</string>
     <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">关于土地</string>
+    <string name="shell_topbar_parcel_action_add_landmark">添加地标</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">复制 SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">启用位置隐私时，位置详情和分享操作已隐藏。</string>
+    <string name="shell_topbar_parcel_no_restrictions">当前地块无限制</string>
+    <string name="shell_topbar_parcel_open_details_action">打开地块状态</string>
+    <string name="shell_topbar_parcel_restriction_damage">允许伤害</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">出售中</string>
+    <string name="shell_topbar_parcel_restriction_no_build">禁止建造</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">禁止飞行</string>
+    <string name="shell_topbar_parcel_restriction_no_push">禁止推搡</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">禁止脚本</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">禁止语音</string>
+    <string name="shell_topbar_parcel_restrictions_heading">地块限制</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="other">另外 %1$d 项地块限制</item>
+    </plurals>
     <string name="shell_undo_action">撤销</string>
     <string name="shell_update_available_body">您正在使用 v%1$s。 从项目 GitHub 的版本中新建的下载, 并安装在这个版本上 —— 您的设置被保存 。</string>
     <string name="shell_update_available_title">更新可用</string>

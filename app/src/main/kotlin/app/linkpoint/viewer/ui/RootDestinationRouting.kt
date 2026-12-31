@@ -85,6 +85,7 @@ import app.linkpoint.viewer.ui.components.SplitCockpitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.TopBarLocationCluster
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHorizontalSplitWorldPaneBounds
@@ -1183,38 +1184,62 @@ internal fun ShellHeaderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         effectiveLeadingContent?.invoke()
+        val parcelStatus = state.parcelStatus
+        val onOpenParcelStatus = state.onOpenParcelStatus
         Column(
             modifier = Modifier
                 .weight(1f)
                 .clipToBounds()
                 .testTag("shell_header_title_slot"),
         ) {
-            ShellTitleHeading(
-                text = effectiveTitleText,
-                modifier = if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier,
-                style = titleStyle,
-                color = titleColor,
-                fontWeight = titleFontWeight,
-                letterSpacing = titleLetterSpacing,
-                textAlign = titleTextAlign,
-                contentDescription = if (subscreenHeader != null) null else titleContentDescription,
-                semanticText = if (subscreenHeader != null) null else titleSemanticText,
-            )
-            if (!compactHeight && effectiveSubtitleText.isNotBlank()) {
-                val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
-                Text(
-                    text = effectiveSubtitleText,
-                    modifier = if (subtitleMaxWidth != Dp.Unspecified) {
-                        Modifier.widthIn(max = subtitleMaxWidth)
-                    } else {
-                        Modifier
-                    },
-                    style = subtitleStyle,
-                    color = subtitleColor,
-                    fontWeight = subtitleFontWeight,
-                    maxLines = resolvedSubtitleMaxLines,
-                    overflow = if (resolvedSubtitleMaxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
+            if (subscreenHeader == null && parcelStatus != null && onOpenParcelStatus != null) {
+                TopBarLocationCluster(
+                    snapshot = parcelStatus,
+                    titleText = effectiveTitleText,
+                    fallbackSubtitle = effectiveSubtitleText,
+                    onClick = onOpenParcelStatus,
+                    titleStyle = titleStyle,
+                    titleColor = titleColor,
+                    titleFontWeight = titleFontWeight,
+                    titleLetterSpacing = titleLetterSpacing,
+                    titleTextAlign = titleTextAlign,
+                    titleContentDescription = titleContentDescription,
+                    titleSemanticText = titleSemanticText,
+                    subtitleStyle = subtitleStyle,
+                    subtitleColor = subtitleColor,
+                    subtitleFontWeight = subtitleFontWeight,
+                    subtitleMaxWidth = subtitleMaxWidth,
+                    collapseToSingleLine = compactHeight,
+                    showInlineSubtitle = showInlineSubtitle,
                 )
+            } else {
+                ShellTitleHeading(
+                    text = effectiveTitleText,
+                    modifier = if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier,
+                    style = titleStyle,
+                    color = titleColor,
+                    fontWeight = titleFontWeight,
+                    letterSpacing = titleLetterSpacing,
+                    textAlign = titleTextAlign,
+                    contentDescription = if (subscreenHeader != null) null else titleContentDescription,
+                    semanticText = if (subscreenHeader != null) null else titleSemanticText,
+                )
+                if (!compactHeight && effectiveSubtitleText.isNotBlank()) {
+                    val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
+                    Text(
+                        text = effectiveSubtitleText,
+                        modifier = if (subtitleMaxWidth != Dp.Unspecified) {
+                            Modifier.widthIn(max = subtitleMaxWidth)
+                        } else {
+                            Modifier
+                        },
+                        style = subtitleStyle,
+                        color = subtitleColor,
+                        fontWeight = subtitleFontWeight,
+                        maxLines = resolvedSubtitleMaxLines,
+                        overflow = if (resolvedSubtitleMaxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    )
+                }
             }
         }
         Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))

@@ -1072,7 +1072,26 @@
         <item quantity="other">%1$d 件の最近のテレポートを消去しました</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">地域検索やコーディネート…</string>
+    <string name="shell_topbar_location_cluster_cd">%1$s の位置詳細。ダブルタップで区画のステータスとクイックアクションを表示します。</string>
+    <string name="shell_topbar_maturity_badge_cd">レーティング: %1$s</string>
     <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">土地について</string>
+    <string name="shell_topbar_parcel_action_add_landmark">ランドマークを追加</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">SLurlをコピー</string>
+    <string name="shell_topbar_parcel_location_hidden_note">位置情報プライバシーが有効な間は、位置の詳細と共有アクションが非表示になります。</string>
+    <string name="shell_topbar_parcel_no_restrictions">有効な区画制限はありません</string>
+    <string name="shell_topbar_parcel_open_details_action">区画ステータスを開く</string>
+    <string name="shell_topbar_parcel_restriction_damage">ダメージ有効</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">販売中</string>
+    <string name="shell_topbar_parcel_restriction_no_build">建築禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">飛行禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_push">プッシュ禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">スクリプト禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">ボイス禁止</string>
+    <string name="shell_topbar_parcel_restrictions_heading">区画の制限</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="other">他 %1$d 件の区画制限</item>
+    </plurals>
     <string name="shell_undo_action">ユダ</string>
     <string name="shell_update_available_body">v%1$s にインストールします。新しいビルドは、プロジェクトの GitHub リリースからダウンロードし、このバージョンにインストールします。設定は保存されます。</string>
     <string name="shell_update_available_title">更新可能</string>
