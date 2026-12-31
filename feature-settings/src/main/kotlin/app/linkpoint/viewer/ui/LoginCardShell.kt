@@ -15,14 +15,16 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveChamferCutSize
-import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -34,7 +36,6 @@ import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceCornerGeometry
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
-import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
@@ -153,33 +154,22 @@ fun LoginCardShell(
         }
 
         CardStyle.FROSTED, CardStyle.SOFT -> {
-            val cardMod = if (glassEnabled) {
-                modifier.themedLiquidGlass(
-                    cornerRadius = layout.cornerMedium,
-                    alpha = 0.84f,
-                    refractionStrength = 1.0f,
-                )
-            } else {
-                modifier
-            }
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                modifier = cardMod,
-                shape = look.cardShape,
-                containerColor = if (glassEnabled) Color.Transparent else look.cardSurface.copy(alpha = 1f),
-                contentColor = look.cardContentColor,
-                border = if (glassEnabled) null else look.cardBorder,
-                useDefaultBorder = false,
-                tonalElevation = if (glassEnabled) 0.dp else null,
-                shadowElevation = if (glassEnabled) 0.dp else look.cardElevation,
-                applySurfaceTreatment = false,
+            CompositionLocalProvider(
+                LocalLinkpointLayout provides layout,
+                LocalLinkpointLook provides look,
+                LocalGlassEffectsEnabled provides (glassEnabled && !look.highContrast),
+                LocalHighContrastEnabled provides (LocalHighContrastEnabled.current || look.highContrast),
             ) {
-                FrostedBackdropScope(
-                    active = glassEnabled,
-                    containerTint = cs.surfaceContainerHigh,
-                    rawContentColor = look.cardContentColor,
-                    glassAlpha = 0.84f,
-                    refractionStrength = 1.0f,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    modifier = modifier,
+                    shape = look.cardShape,
+                    containerColor = look.cardSurface,
+                    contentColor = look.cardContentColor,
+                    border = null,
+                    useDefaultBorder = true,
+                    shadowElevation = look.cardElevation,
+                    applySurfaceTreatment = true,
                 ) {
                     Column(
                         modifier = Modifier.padding(LocalLinkpointDensity.current.controlHorizontalPadding),

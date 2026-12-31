@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +55,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -196,12 +197,24 @@ internal fun GriefGuardHudBanner(
     val latestIncident = griefGuardState.latestBannerIncident
     val showPanicMode = panicShield.active
 
+    val requestedContainerColor = if (showPanicMode) cs.errorContainer else cs.secondaryContainer
+    val bannerContainerColor = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        containerColor = requestedContainerColor,
+    )
+
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        containerColor = if (showPanicMode) cs.errorContainer else cs.secondaryContainer,
+        containerColor = requestedContainerColor,
         contentColor = if (showPanicMode) cs.onErrorContainer else cs.onSecondaryContainer,
         contentPadding = PaddingValues(
-            horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = look,
+                defaultHorizontal = density.cardPadding,
+                containerColor = bannerContainerColor,
+            ),
             vertical = density.listSpacing,
         ),
         modifier = modifier
@@ -359,22 +372,27 @@ internal fun GriefGuardQuarantineTraySheet(
             .testTag("grief_guard_quarantine_tray"),
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
-        val panicContainerColor = when {
+        val requestedPanicContainerColor = when {
             panicShield.active -> cs.errorContainer
             look.look.card == CardStyle.QUIET -> look.cardSurface
             else -> cs.surfaceContainerHigh
         }
-        val isTransparentPanicCard = panicContainerColor == Color.Transparent || panicContainerColor.alpha == 0f
+        val effectivePanicContainerColor = resolveThemedSurfaceContainerColor(
+            look = look,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.CARD,
+            containerColor = requestedPanicContainerColor,
+        )
         ThemedCard(
-            containerColor = panicContainerColor,
+            containerColor = requestedPanicContainerColor,
             contentColor = if (panicShield.active) cs.onErrorContainer else cs.onSurface,
             accentBarColor = if (panicShield.active) cs.error else cs.primary,
             contentPadding = PaddingValues(
-                horizontal = when (look.look.card) {
-                    CardStyle.RULE -> 2.dp
-                    CardStyle.QUIET -> if (isTransparentPanicCard) 0.dp else density.cardPadding
-                    else -> density.cardPadding
-                },
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = look,
+                    defaultHorizontal = density.cardPadding,
+                    containerColor = effectivePanicContainerColor,
+                ),
                 vertical = density.controlVerticalPadding,
             ),
             modifier = Modifier.fillMaxWidth(),

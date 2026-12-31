@@ -475,25 +475,24 @@ class DecoupledYawAccumulator(initialYaw: Float = 0f) {
  * Evaluates whether [SoundRadarOverlay] and background radar telemetry should be suppressed.
  *
  * Returns `true` during Zen mode, 360 capture, docked viewport tool hosts, AR passthrough,
- * soft keyboard (IME) input, or any open modal sheet/prompt/inspector overlay.
- * During `hud2dEditLayoutMode`, [SoundRadarOverlay] remains unsuppressed so it can render a
- * dimmed, non-interactive live preview of its radar ring and edge caption lanes.
+ * soft keyboard (IME) input, or any open non-edit modal sheet/prompt/inspector overlay.
+ * During `hud2dEditLayoutMode` with no other blocking overlay active (`anyNonEditOverlayOpen == false`),
+ * [SoundRadarOverlay] remains unsuppressed so it can render a dimmed, non-interactive live preview
+ * of its radar ring and edge caption lanes.
  */
-@Suppress("UNUSED_PARAMETER")
 fun resolveSoundRadarOverlaySuppressed(
     zenMode: Boolean,
     capturing360: Boolean,
     dockedViewportHostActive: Boolean,
-    hud2dEditLayoutMode: Boolean = false,
     showArPassthroughHud: Boolean,
     imeVisible: Boolean,
-    anyOverlayOpen: Boolean,
+    anyNonEditOverlayOpen: Boolean,
 ): Boolean = zenMode ||
     capturing360 ||
     dockedViewportHostActive ||
     showArPassthroughHud ||
     imeVisible ||
-    anyOverlayOpen
+    anyNonEditOverlayOpen
 
 /**
  * Resolves the physical foldable hinge rectangle in viewport dp coordinates so [SoundRadarOverlay]

@@ -34,6 +34,7 @@ internal fun DesktopBarViewportDividers(
     isArtDeco: Boolean,
     isCyberpunk: Boolean,
     showFullBleedFrostedDivider: Boolean,
+    showFullBleedSwissDivider: Boolean = false,
     chromeRuleWidth: Dp,
     barContainerColor: Color,
 ) {
@@ -72,6 +73,12 @@ internal fun DesktopBarViewportDividers(
         ThemedHorizontalDivider(
             thickness = chromeRuleWidth,
             modifier = Modifier.testTag("${tagPrefix}_frosted_divider"),
+        )
+    }
+    if (showFullBleedSwissDivider) {
+        ThemedHorizontalDivider(
+            thickness = chromeRuleWidth,
+            modifier = Modifier.testTag("${tagPrefix}_swiss_divider"),
         )
     }
 }

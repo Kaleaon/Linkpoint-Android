@@ -72,6 +72,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.isSwissGridLayout
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
@@ -150,6 +151,9 @@ internal fun DesktopTaskbar(
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isSwissGrid = isSwissGridLayout(state.layout)
+    val showFullBleedSwissDivider = isSwissGrid && !isFloatingDock && !showFullBleedFrostedDivider
+    val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
     val showLcarsSweep = taskbarChrome.showElbowBar
     val lcarsLeadingCapWidth = if (showLcarsSweep && leadingContent == null && !isFrutigerAero && !isWin95Classic) {
         (taskbarChrome.elbowWidth * 0.67f)
@@ -198,12 +202,25 @@ internal fun DesktopTaskbar(
         paletteOverlayBlendMode = overlayBlendMode,
         minTextContrast = state.look.textFloor,
     )
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand) {
-        null
+    val chromeRuleWidth = resolveHighContrastShellRuleWidth(
+        layoutBorderWidth = state.layout.borderWidth,
+        controlBorderWidth = state.look.controlBorderWidth,
+    )
+    val orbitalAccentBorderColor = if (isOrbitalHud) {
+        resolveOrbitalCapsuleBorderColor(cs, highContrast = state.look.highContrast)
     } else {
-        resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+        null
     }
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val barBorder = when {
+        orbitalAccentBorderColor != null ->
+            state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
+
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider ->
+            null
+
+        else ->
+            resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+    }
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = state.look.shadowPolicy,
         cardElevation = state.look.cardElevation,
@@ -266,7 +283,7 @@ internal fun DesktopTaskbar(
                             refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
                             tintOverride = barContainerColor,
                             rimWidth = chromeRuleWidth,
-                            drawRim = useFrostedCapsuleChrome,
+                            drawRim = useFrostedCapsuleChrome && barBorder == null,
                         )
                         .clip(dockShape)
                         .then(if (useFrostedCapsuleChrome) Modifier.consumeDesktopOverlayPointers() else Modifier)
@@ -309,6 +326,7 @@ internal fun DesktopTaskbar(
                     isArtDeco = isArtDeco,
                     isCyberpunk = isCyberpunk,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
+                    showFullBleedSwissDivider = showFullBleedSwissDivider,
                     chromeRuleWidth = chromeRuleWidth,
                     barContainerColor = barContainerColor,
                 )
@@ -372,7 +390,7 @@ internal fun DesktopTaskbar(
                             FrutigerAeroStartOrb(
                                 selected = state.isWideDestinationActive(NavDestination.MORE),
                                 glassEnabled = isGloss,
-                                rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
+                                rimWidth = chromeRuleWidth,
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
                                 size = DESKTOP_MIN_TARGET_SIZE,
                                 badgeCount = state.badgeCount(NavDestination.MORE),
