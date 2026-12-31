@@ -214,11 +214,15 @@ internal fun RootMainActiveContent(
                 )
                 if (useDesktopFloaters) {
                     val showDesktopMoreModal = shouldShowDesktopMoreModal(desktopMoreModalOpen, isZen)
-                    val desktopMoreModalTitle = if (showDesktopMoreModal) {
-                        val activeScreen = shellActiveMoreState.value?.let { name ->
+                    val activeMoreScreen = if (showDesktopMoreModal) {
+                        shellActiveMoreState.value?.let { name ->
                             MoreScreen.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
                         }
-                        stringResource(activeScreen?.labelRes ?: NavDestination.MORE.labelRes)
+                    } else {
+                        null
+                    }
+                    val desktopMoreModalTitle = if (showDesktopMoreModal) {
+                        stringResource(activeMoreScreen?.labelRes ?: NavDestination.MORE.labelRes)
                     } else {
                         null
                     }
@@ -243,6 +247,7 @@ internal fun RootMainActiveContent(
                         } else {
                             null
                         },
+                        modalApplyReadingMeasure = resolveDesktopMoreModalApplyReadingMeasure(activeMoreScreen),
                         desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(camHudBridge) },
                         desktopDockedToolOverlay = { HoistedDesktopDockedToolOverlay(dockedToolBridge) },
                         hasHoistedDockedTool = dockedToolBridge.visible,
@@ -406,4 +411,19 @@ internal fun RootMainActiveContent(
             onOpenSettings = { targetKey -> onOpenSettingsDestination(targetKey, false) },
         )
     }
+}
+
+/**
+ * Resolves whether the desktop More modal overlay should enforce the active layout pack's reading
+ * measure (such as Press's `520.dp`). Reading-mode screens and the More hub clamp to the reading
+ * measure; explicit wide-grid or multi-column tools opt out so they can use the full `720.dp`
+ * desktop modal width.
+ */
+internal fun resolveDesktopMoreModalApplyReadingMeasure(activeScreen: MoreScreen?): Boolean = when (activeScreen) {
+    MoreScreen.INVENTORY,
+    MoreScreen.OUTFITS,
+    MoreScreen.PERFORMANCE_DECK,
+    -> false
+
+    else -> true
 }

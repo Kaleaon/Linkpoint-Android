@@ -64,6 +64,9 @@ from check_kotlin_source_invariants import (
     raw_material_icons_allowlist_shard_name,
     should_enable_strict_manifest_checks,
 )
+from kotlin_lexing_helpers import (  # noqa: E402
+    strip_kotlin_comments_preserving_strings,
+)
 
 
 class CheckKotlinSourceInvariantsTest(unittest.TestCase):
@@ -2327,9 +2330,8 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
             if not build_file.is_file() or not (repo_root / kotlin_src_rel).is_dir():
                 continue
-            build_masked = mask_kotlin_strings_and_comments(
-                build_file.read_text(encoding="utf-8")
-            )
+            build_text = build_file.read_text(encoding="utf-8")
+            build_masked = mask_kotlin_strings_and_comments(build_text)
             is_android_library = bool(
                 re.search(
                     r"\b(?:libs\.plugins\.android\.library|com\.android\.library)\b",
@@ -2347,6 +2349,13 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
                     r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
                     r"|\bcompose\s*=\s*true\b",
                     build_masked,
+                )
+                # linkpoint.android-compose-library applies the Compose
+                # compiler plugin itself; its id is a string literal, so
+                # match it on comment-stripped, string-preserving text.
+                or re.search(
+                    r'(?<![A-Za-z0-9_])id\s*\(\s*"linkpoint\.android-compose-library"\s*\)',
+                    strip_kotlin_comments_preserving_strings(build_text),
                 )
             )
             if is_android_library and not uses_compose:
