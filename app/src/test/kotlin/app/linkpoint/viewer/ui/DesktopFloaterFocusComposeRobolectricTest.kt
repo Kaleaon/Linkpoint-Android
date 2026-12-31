@@ -806,6 +806,143 @@ class DesktopFloaterFocusComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
     }
 
+    @Test
+    fun minimizingLastNarrowFloaterFromOverflowMenuPreservesFocusUntilDisposalAndReturnsToViewport() {
+        host.floatLayoutPanel("chat", LpRect(xDp = 24, yDp = 80, widthDp = 216, heightDp = 260))
+
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
+                            Text(text = "Panel $panelId")
+                        }
+                    },
+                    onDesktopFloaterFocusChanged = { focused ->
+                        desktopFloaterFocused = focused
+                    },
+                    onReturnFocusToViewport = {
+                        returnFocusCount++
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("test_floater_content_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected Chat floater to hold focus before opening overflow menu", desktopFloaterFocused)
+        composeRule.onNodeWithTag("floater_overflow_chat").assertIsDisplayed()
+
+        // Opening the compact overflow popup must keep desktopFloaterFocused = true.
+        composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_menu_chat").assertIsDisplayed()
+        assertTrue("Opening caption overflow menu must preserve desktopFloaterFocused", desktopFloaterFocused)
+        assertEquals("Opening caption overflow menu must not return focus to viewport", 0, returnFocusCount)
+
+        // Minimising the last visible narrow floater from the overflow menu must clear focus and return to viewport.
+        composeRule.onNodeWithTag("floater_overflow_minimise_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Chat floater should be minimised", host.layoutState.value.panels["chat"]?.minimised == true)
+        assertFalse("Minimising last narrow floater must clear desktopFloaterFocused", desktopFloaterFocused)
+        assertTrue("Minimising last narrow floater must invoke onReturnFocusToViewport", returnFocusCount >= 1)
+    }
+
+    @Test
+    fun dismissingOverflowMenuRestoresTriggerFocusAndMinimisingWithAnotherFloaterTransfersFocus() {
+        host.floatLayoutPanel("radar", LpRect(xDp = 960, yDp = 40, widthDp = 340, heightDp = 320))
+        host.floatLayoutPanel("chat", LpRect(xDp = 24, yDp = 80, widthDp = 216, heightDp = 260))
+
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Box(Modifier.fillMaxSize().testTag("test_floater_content_$panelId")) {
+                            Text(text = "Panel $panelId")
+                        }
+                    },
+                    onDesktopFloaterFocusChanged = { focused ->
+                        desktopFloaterFocused = focused
+                    },
+                    onReturnFocusToViewport = {
+                        returnFocusCount++
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("test_floater_content_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue(desktopFloaterFocused)
+
+        // Opening overflow menu and switching to geometry popover keeps desktopFloaterFocused true,
+        // and dismissing restores focus to the overflow trigger.
+        composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_menu_chat").assertIsDisplayed()
+        assertTrue("Overflow menu must preserve desktopFloaterFocused", desktopFloaterFocused)
+
+        composeRule.onNodeWithTag("floater_overflow_geometry_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_chat").assertIsDisplayed()
+        assertTrue("Geometry popover must preserve desktopFloaterFocused", desktopFloaterFocused)
+
+        composeRule.onNodeWithTag("floater_geometry_done_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_chat").assertDoesNotExist()
+        assertTrue("Dismissing geometry popover must keep desktopFloaterFocused true", desktopFloaterFocused)
+        composeRule.onNodeWithTag("floater_overflow_chat").assertIsFocused()
+        assertEquals(0, returnFocusCount)
+
+        // Opening overflow menu and dismissing without minimising restores focus to the overflow trigger.
+        composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_menu_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_menu_chat").assertDoesNotExist()
+        assertTrue("Dismissing overflow menu must keep desktopFloaterFocused true", desktopFloaterFocused)
+        composeRule.onNodeWithTag("floater_overflow_chat").assertIsFocused()
+        assertEquals(0, returnFocusCount)
+
+        // Minimising narrow Chat from its overflow menu while Radar remains open transfers focus to Radar.
+        composeRule.onNodeWithTag("floater_overflow_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_overflow_minimise_chat").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Chat floater should be minimised", host.layoutState.value.panels["chat"]?.minimised == true)
+        assertTrue("Focus must transfer to remaining top floater Radar", desktopFloaterFocused)
+        assertEquals("Minimising with another floater open must not return focus to viewport", 0, returnFocusCount)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsFocused()
+    }
+
     companion object {
         private const val DESKTOP_WIDTH_DP = 1440
         private const val DESKTOP_HEIGHT_DP = 900

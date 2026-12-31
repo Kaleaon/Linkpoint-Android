@@ -601,9 +601,21 @@ fun FoldableTwoPaneScaffold(
                     latchedTabletopFocusedPane = ScaffoldFocusedPane.NONE
                 }
             }
+            val imeVisible = rememberImeVisible()
+            val isAutoCollapsedForIme =
+                tabletopLayout.relocateFocusedPaneAboveHinge &&
+                    imeVisible &&
+                    currentFocusedPane == ScaffoldFocusedPane.NONE &&
+                    latchedTabletopFocusedPane == ScaffoldFocusedPane.NONE &&
+                    tabletopLayout.relocatedUpperPaneHeightPx != null
             val activeTabletopFocusedPane = when {
                 currentFocusedPane != ScaffoldFocusedPane.NONE -> currentFocusedPane
-                tabletopLayout.relocateFocusedPaneAboveHinge -> latchedTabletopFocusedPane
+
+                tabletopLayout.relocateFocusedPaneAboveHinge && latchedTabletopFocusedPane != ScaffoldFocusedPane.NONE ->
+                    latchedTabletopFocusedPane
+
+                isAutoCollapsedForIme -> ScaffoldFocusedPane.PRIMARY
+
                 else -> ScaffoldFocusedPane.NONE
             }
             val isRelocatingFocusedPaneAboveHinge =
@@ -720,20 +732,22 @@ fun FoldableTwoPaneScaffold(
             Layout(
                 modifier = modifier.fillMaxSize(),
                 content = {
-                    CompositionLocalProvider(
-                        LocalFoldableLeadingPaneSpanDp provides providedLeadingSpanDp,
-                        LocalWindowLayoutClass provides topLayoutClass,
-                        LocalShellOverlayInsets provides topOverlayInsets,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .layoutId("tabletop_top")
-                                .then(topInsetsModifier),
+                    if (!(isAutoCollapsedForIme && !focusedIsTopSlot)) {
+                        CompositionLocalProvider(
+                            LocalFoldableLeadingPaneSpanDp provides providedLeadingSpanDp,
+                            LocalWindowLayoutClass provides topLayoutClass,
+                            LocalShellOverlayInsets provides topOverlayInsets,
                         ) {
-                            topSlot(Modifier.fillMaxSize())
+                            Box(
+                                modifier = Modifier
+                                    .layoutId("tabletop_top")
+                                    .then(topInsetsModifier),
+                            ) {
+                                topSlot(Modifier.fillMaxSize())
+                            }
                         }
                     }
-                    if (showSecondary) {
+                    if (showSecondary && !(isAutoCollapsedForIme && focusedIsTopSlot)) {
                         CompositionLocalProvider(
                             LocalFoldableLeadingPaneSpanDp provides effectiveBottomLeadingSpanDp,
                             LocalWindowLayoutClass provides effectiveBottomLayoutClass,

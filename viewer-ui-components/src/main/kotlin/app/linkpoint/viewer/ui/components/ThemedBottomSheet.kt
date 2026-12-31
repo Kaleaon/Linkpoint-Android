@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -528,7 +529,7 @@ fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when (pack
 
 /**
  * Resolves the clip shape for [SheetDragHandleStyle.ROUNDED_PILL] via [ResolvedLook.badgeShape]
- * and [SheetDragHandleStyle.CHAMFERED_BAR] via [LookResolver.sheetChamferDragHandleShape],
+ * and [SheetDragHandleStyle.CHAMFERED_BAR] via [LookResolver.sheetChamferDragHandleShapeFor],
  * keeping pack-native geometry routed through [LookResolver].
  */
 fun sheetDragHandleShapeFor(
@@ -537,7 +538,7 @@ fun sheetDragHandleShapeFor(
 ): Shape? = when (style) {
     SheetDragHandleStyle.ROUNDED_PILL -> resolvedLook.badgeShape
 
-    SheetDragHandleStyle.CHAMFERED_BAR -> LookResolver.sheetChamferDragHandleShape
+    SheetDragHandleStyle.CHAMFERED_BAR -> LookResolver.sheetChamferDragHandleShapeFor(resolvedLook)
 
     SheetDragHandleStyle.SHARP_BAR,
     SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE,
@@ -588,7 +589,10 @@ fun ThemedSheetDragHandle(
                 Modifier
                     .width(44.dp)
                     .height(4.dp)
-                    .clip(sheetDragHandleShapeFor(style, resolvedLook) ?: LookResolver.sheetChamferDragHandleShape)
+                    .clip(
+                        sheetDragHandleShapeFor(style, resolvedLook)
+                            ?: LookResolver.sheetChamferDragHandleShapeFor(resolvedLook),
+                    )
                     .background(color),
             )
 
@@ -1308,6 +1312,7 @@ private fun ThemedBottomSheetImpl(
     val currentSoftKeyRegistry by rememberUpdatedState(softKeyRegistry)
     val currentSheetCloseSoftKeyLabel by rememberUpdatedState(sheetCloseSoftKeyLabel)
     val currentResolvedLook by rememberUpdatedState(resolvedLook)
+    val currentTokens by rememberUpdatedState(tokens)
 
     val movableSheetSurfaceContent = remember {
         movableContentOf<SheetSurfaceSlotParams> { params ->
@@ -1458,10 +1463,25 @@ private fun ThemedBottomSheetImpl(
                                                     .fillMaxWidth()
                                                     .onSizeChanged { measuredFooterHeightPx = it.height },
                                             ) {
-                                                ThemedHorizontalDivider(
-                                                    modifier = Modifier.testTag("bottom_sheet_footer_divider"),
-                                                    style = resolveToolChromeFooterDividerStyle(LocalLinkpointLayout.current.navChrome),
-                                                )
+                                                val sheetPack = LocalLinkpointLayout.current
+                                                if (
+                                                    currentResolvedLook.dialogFooterChrome.dividerKind ==
+                                                    DialogFooterDividerKind.ART_DECO_RULE ||
+                                                    sheetPack.navChrome == NavChrome.LEFT_RAIL
+                                                ) {
+                                                    ArtDecoRuleHeaderDivider(
+                                                        modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+                                                        metallic = LocalLinkpoint.current.metallic,
+                                                        fallbackAccent = currentAccentColor,
+                                                        showSteppedTicks = true,
+                                                        surfaceBackground = currentTokens.opaqueSurfaceRef,
+                                                    )
+                                                } else {
+                                                    ThemedHorizontalDivider(
+                                                        modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+                                                        style = resolveToolChromeFooterDividerStyle(sheetPack.navChrome),
+                                                    )
+                                                }
                                                 Box(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     contentAlignment = Alignment.TopCenter,
@@ -1501,9 +1521,13 @@ private fun ThemedBottomSheetImpl(
                                         )
                                         val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                         val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0
-                                        val useCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
+                                        val rawUseCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
                                             hasBoundedHeight &&
                                             (constraints.maxHeight - effectiveFooterHeightPx) < minBodyHeightPx
+                                        val useCompactUnifiedScroll = rememberLatchedCompactScroll(
+                                            rawEnabled = rawUseCompactUnifiedScroll,
+                                            canLatch = currentCompactHeightScrollAdaptive && hasBoundedHeight,
+                                        )
                                         val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                                         CompositionLocalProvider(
                                             LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || useCompactUnifiedScroll),
