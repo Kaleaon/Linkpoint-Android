@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -3354,6 +3355,177 @@ class TryOnAndOutfitStateHardeningTest {
                         1,
                         result.detachedAttachmentCount,
                     )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotBudgetsOverflowWhenRlvaLockedTryOnItemRemainsWorn() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsFolderId = UUID.randomUUID()
+        val baseHatId = UUID.randomUUID()
+        val lockedTryOnId = UUID.randomUUID()
+        val staticWornIds = List(AttachmentOccupancySnapshot.MAX_ATTACHMENTS - 1) { UUID.randomUUID() }
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    val staticItems = staticWornIds.mapIndexed { idx, id ->
+                        InventoryItem(
+                            id = id,
+                            parentId = objectsFolderId,
+                            name = "Static Attachment $idx",
+                            description = "",
+                            assetType = 6,
+                            invType = 6,
+                            flags = 0,
+                            assetId = UUID.randomUUID(),
+                        )
+                    }
+                    val baseHat = InventoryItem(
+                        id = baseHatId,
+                        parentId = objectsFolderId,
+                        name = "Baseline Hat",
+                        description = "",
+                        assetType = 6,
+                        invType = 6,
+                        flags = 0,
+                        assetId = UUID.randomUUID(),
+                    )
+                    val lockedTryOn = InventoryItem(
+                        id = lockedTryOnId,
+                        parentId = objectsFolderId,
+                        name = "Locked Try-On Prop",
+                        description = "",
+                        assetType = 6,
+                        invType = 6,
+                        flags = 0,
+                        assetId = UUID.randomUUID(),
+                    )
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                objectsFolderId to (staticItems + listOf(baseHat, lockedTryOn)),
+                                cofId to emptyList(),
+                            ),
+                            loaded = setOf(rootId, cofId, objectsFolderId),
+                        ),
+                    )
+
+                    val selfLocalId = 100L
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                    staticWornIds.forEachIndexed { idx, id ->
+                        session.scene.putForTest(
+                            SimObject(
+                                localId = 200L + idx,
+                                fullId = UUID.randomUUID(),
+                                parentId = selfLocalId,
+                                attachmentPoint = 2,
+                                attachItemId = id,
+                            ),
+                        )
+                    }
+                    // Currently wearing 37 static baseline attachments + 1 RLVa-locked tried-on attachment (38 total).
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 300L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = lockedTryOnId,
+                        ),
+                    )
+
+                    val baselineAttachments = LinkedHashMap<UUID, TryOnAttachmentRecord>()
+                    staticWornIds.forEachIndexed { idx, id ->
+                        baselineAttachments[id] = TryOnAttachmentRecord(
+                            itemId = id,
+                            name = "Static Attachment $idx",
+                            pointId = 2,
+                            pointLabel = "Skull",
+                        )
+                    }
+                    baselineAttachments[baseHatId] = TryOnAttachmentRecord(
+                        itemId = baseHatId,
+                        name = "Baseline Hat",
+                        pointId = 2,
+                        pointLabel = "Skull",
+                    )
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = baselineAttachments.keys.toSet(),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = baselineAttachments,
+                    )
+
+                    // Lock detaching from Right Hand (6) so lockedTryOnId stays worn at 38/38.
+                    session.rlva.enabled = true
+                    val _ = session.rlva.processCommand(UUID.randomUUID(), "Lock", "@remattach:right hand=n")
+
+                    val packetsBefore = sim.packets.size
+                    val result = session.revertToTryOnSnapshotResult(baseline)
+
+                    assertFalse("RLVa-locked cap overflow must not report full revert", result.isFullRevert)
+                    assertTrue("RLVa-locked cap overflow must report partial revert", result.isPartialRevert)
+                    assertEquals(0, result.detachedAttachmentCount)
+                    assertEquals(0, result.restoredAttachmentCount)
+                    assertEquals(1, result.blockedSlots.size)
+                    assertEquals(lockedTryOnId, result.blockedSlots.single().itemId)
+                    assertEquals(setOf(baseHatId), result.skippedAttachmentIds)
+                    assertEquals(
+                        "Attachment limit reached (38 / 38). Detach an item before adding more attachments.",
+                        result.attachmentLimitMessage,
+                    )
+
+                    val rezPackets = sim.packets
+                        .drop(packetsBefore)
+                        .filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                    assertTrue("Skipped baseline hat must not be transmitted when at 38/38 cap", rezPackets.isEmpty())
+                    assertNull(session.wornAttachmentTracker.fallbackPointId(baseHatId))
+                    val cofTargets = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                    assertFalse("Skipped baseline hat must not write a phantom COF link", baseHatId in cofTargets)
+
+                    val cofFailureWithSkip = result.copy(
+                        failureReason = TryOnRevertFailureReason.COF_SYNC_FAILED,
+                        failureMessage = "Failed to update Current Outfit folder while reverting try-on changes.",
+                    )
+                    assertFalse(cofFailureWithSkip.isFullRevert)
+                    assertFalse(cofFailureWithSkip.isPartialRevert)
                 } finally {
                     session.logout()
                 }
