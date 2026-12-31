@@ -481,12 +481,20 @@ internal fun RootDestinationBody(
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
     visibleNavDestinations: List<NavDestination>? = null,
+    worldViewportExitDestination: NavDestination = visibleNavDestinations?.let { visible ->
+        val home = visible.firstOrNull { it != NavDestination.MORE } ?: NavDestination.WORLD
+        if (home != NavDestination.WORLD) {
+            home
+        } else {
+            visible.firstOrNull { it != NavDestination.WORLD } ?: NavDestination.MORE
+        }
+    } ?: resolveWorldViewportExitDestination(),
     destinationBadges: Map<NavDestination, Int> = emptyMap(),
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         if (currentDestination != NavDestination.WORLD && mountWorldViewport) {
-            worldViewport(false, false, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+            worldViewport(false, false, toggleZen) { onSelectDestination(worldViewportExitDestination) }
         }
         when (currentDestination) {
             NavDestination.CHAT -> {
@@ -556,7 +564,7 @@ internal fun RootDestinationBody(
                             LocalWorldHudExtraBottomClearance provides collapsedVerticalExpandClearance,
                             LocalWorldHudExtraEndClearance provides collapsedHorizontalExpandClearance,
                         ) {
-                            worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+                            worldViewport(true, isZen, toggleZen) { onSelectDestination(worldViewportExitDestination) }
                         }
                     }
                     if (!isZen && canSplit && !splitCockpitEnabled) {
