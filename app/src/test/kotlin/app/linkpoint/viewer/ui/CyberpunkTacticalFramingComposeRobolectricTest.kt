@@ -51,6 +51,7 @@ import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.AudioSettings
@@ -1332,6 +1333,15 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                     glassEnabled = false,
                 )
                 androidx.compose.foundation.layout.Column {
+                    MoreProfileCard(
+                        accountLabel = "Test Resident",
+                        presenceStatus = PresenceStatus.ONLINE,
+                        layout = activeLayout,
+                        look = look,
+                        hubChrome = hubChrome,
+                        glassEnabled = false,
+                        onClick = {},
+                    )
                     MoreHubTile(
                         tile = MoreHubTileModel(
                             testTag = "cyberpunk_hub_tile_chamfer_test",
@@ -1359,6 +1369,7 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
         }
 
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("cyberpunk_hub_tile_chamfer_test").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
 
@@ -1366,23 +1377,42 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
         val sampleSize = Size(100f, 100f)
         assertEquals(8.dp, resolveChamferCutSize(LayoutPacks.CYBERPUNK, ChamferSurfaceRole.TILE))
         assertEquals(8.dp, resolveChamferCutSize(LayoutPacks.CYBERPUNK, ChamferSurfaceRole.CARD))
+        assertEquals(8.dp, resolveMoreProfileCardChamferSize(LayoutPacks.CYBERPUNK))
         assertEquals(8f, (capturedTileShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
         assertEquals(8f, (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(
+            resolveMoreProfileCardChamferSize(LayoutPacks.CYBERPUNK).value,
+            (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density),
+            0.001f,
+        )
 
         composeRule.runOnUiThread { highContrast = true }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        assertEquals(
+            resolveMoreProfileCardChamferSize(LayoutPacks.CYBERPUNK).value,
+            (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density),
+            0.001f,
+        )
 
         composeRule.runOnUiThread {
             highContrast = false
             activeLayout = LayoutPacks.STARGATE
         }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_my_profile").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("cyberpunk_hub_tile_chamfer_test").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
         assertEquals(5.dp, resolveChamferCutSize(LayoutPacks.STARGATE, ChamferSurfaceRole.TILE))
         assertEquals(6.dp, resolveChamferCutSize(LayoutPacks.STARGATE, ChamferSurfaceRole.CARD))
+        assertEquals(6.dp, resolveMoreProfileCardChamferSize(LayoutPacks.STARGATE))
         assertEquals(5f, (capturedTileShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
         assertEquals(6f, (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(
+            resolveMoreProfileCardChamferSize(LayoutPacks.STARGATE).value,
+            (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density),
+            0.001f,
+        )
     }
 }

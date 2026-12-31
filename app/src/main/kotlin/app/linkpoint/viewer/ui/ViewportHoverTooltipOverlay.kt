@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
 import app.linkpoint.viewer.theme.LayoutPack
@@ -176,6 +177,8 @@ fun ViewportHoverTooltipOverlay(
                     width = pillW,
                     height = pillH,
                     cutPx = cornerSizePx,
+                    chamferMode = frameStyle.chamferMode,
+                    layoutDirection = layoutDirection,
                 )
                 drawPath(path = framePath, color = frameStyle.fillColor)
                 if (drawFlatOuterBorder) {
@@ -575,6 +578,7 @@ internal data class ViewportHoverTooltipFrameStyle(
     val bevelHighContrast: Boolean = false,
     val surfaceCornerFrame: SurfaceCornerFrame = SurfaceCornerFrame.NONE,
     val cornerFrameAccentColor: Color = Color.Unspecified,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 private fun resolveTooltipCornerFrameAccentColor(
@@ -632,6 +636,7 @@ internal fun resolveViewportHoverTooltipFrameStyle(
                 borderWidthDp = if (look.highContrast) look.controlBorderWidth else (look.panelBorder?.width ?: look.controlBorderWidth),
                 cornerSizeDp = layout.cornerSmall.coerceAtLeast(4.dp),
                 textColor = text,
+                chamferMode = layout.chamferMode,
             )
         }
 

@@ -1160,6 +1160,378 @@ class MaterialYouDynamicColorTest {
     }
 
     @Test
+    fun paletteFromDynamicColorsMapsAll27TokensWithoutStaticPurpleFallback() {
+        val nonPurpleCases = listOf(
+            false to darkColorScheme(
+                primary = Color(0xFF66DBB2),
+                onPrimary = Color(0xFF003828),
+                primaryContainer = Color(0xFF00513B),
+                onPrimaryContainer = Color(0xFF83F8CD),
+                secondary = Color(0xFFB3CCC0),
+                onSecondary = Color(0xFF1F352C),
+                secondaryContainer = Color(0xFF354B42),
+                onSecondaryContainer = Color(0xFFCFE9DC),
+                tertiary = Color(0xFFA7CCE0),
+                onTertiary = Color(0xFF0B3444),
+                tertiaryContainer = Color(0xFF264B5C),
+                onTertiaryContainer = Color(0xFFC3E8FC),
+                background = Color(0xFF0F1512),
+                onBackground = Color(0xFFDFE4DF),
+                surface = Color(0xFF0F1512),
+                onSurface = Color(0xFFDFE4DF),
+                surfaceVariant = Color(0xFF404944),
+                onSurfaceVariant = Color(0xFFBFC9C2),
+                error = Color(0xFFFFB4AB),
+                onError = Color(0xFF690005),
+                errorContainer = Color(0xFF93000A),
+                onErrorContainer = Color(0xFFFFDAD6),
+                outline = Color(0xFF89938D),
+                outlineVariant = Color(0xFF404944),
+                inverseSurface = Color(0xFFDFE4DF),
+                inverseOnSurface = Color(0xFF2C322E),
+                inversePrimary = Color(0xFF006C50),
+                surfaceDim = Color(0xFF0F1512),
+                surfaceBright = Color(0xFF343B37),
+                surfaceContainerLowest = Color(0xFF0A100D),
+                surfaceContainerLow = Color(0xFF171D1A),
+                surfaceContainer = Color(0xFF1B211E),
+                surfaceContainerHigh = Color(0xFF252B28),
+                surfaceContainerHighest = Color(0xFF303633),
+            ),
+            true to lightColorScheme(
+                primary = Color(0xFF006C50),
+                onPrimary = Color(0xFFFFFFFF),
+                primaryContainer = Color(0xFF83F8CD),
+                onPrimaryContainer = Color(0xFF002116),
+                secondary = Color(0xFF4C6359),
+                onSecondary = Color(0xFFFFFFFF),
+                secondaryContainer = Color(0xFFCFE9DC),
+                onSecondaryContainer = Color(0xFF092018),
+                tertiary = Color(0xFF3F6374),
+                onTertiary = Color(0xFFFFFFFF),
+                tertiaryContainer = Color(0xFFC3E8FC),
+                onTertiaryContainer = Color(0xFF001F2A),
+                background = Color(0xFFF5FBF6),
+                onBackground = Color(0xFF171D1A),
+                surface = Color(0xFFF5FBF6),
+                onSurface = Color(0xFF171D1A),
+                surfaceVariant = Color(0xFFDBE5DE),
+                onSurfaceVariant = Color(0xFF404944),
+                error = Color(0xFFBA1A1A),
+                onError = Color(0xFFFFFFFF),
+                errorContainer = Color(0xFFFFDAD6),
+                onErrorContainer = Color(0xFF410002),
+                outline = Color(0xFF707973),
+                outlineVariant = Color(0xFFBFC9C2),
+                inverseSurface = Color(0xFF2C322E),
+                inverseOnSurface = Color(0xFFEDF2ED),
+                inversePrimary = Color(0xFF66DBB2),
+                surfaceDim = Color(0xFFD6DBD7),
+                surfaceBright = Color(0xFFF5FBF6),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFFEFF5F0),
+                surfaceContainer = Color(0xFFEAEFEA),
+                surfaceContainerHigh = Color(0xFFE4EAE5),
+                surfaceContainerHighest = Color(0xFFDFE4DF),
+            ),
+        )
+
+        for ((isLight, rawDynamic) in nonPurpleCases) {
+            val darkTheme = !isLight
+            val baseline = Palettes.dynamicFallbackFor(darkTheme = darkTheme)
+            val scheme = buildLinkpointColorScheme(
+                dynamicScheme = rawDynamic,
+                isLight = isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            )
+            val extra = buildLinkpointExtraColors(
+                dynamicScheme = rawDynamic,
+                isLight = isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                scheme = scheme,
+            )
+            val dynamicPalette = CustomThemeCodec.paletteFromDynamicColors(
+                scheme = scheme,
+                extra = extra,
+                darkTheme = darkTheme,
+            )
+
+            assertEquals(baseline.c.keys, dynamicPalette.c.keys)
+            assertEquals(27, dynamicPalette.c.size)
+
+            // 15 editable roles
+            assertEquals(scheme.primary, Color(dynamicPalette.c.getValue("pri")))
+            assertEquals(scheme.secondary, Color(dynamicPalette.c.getValue("sec")))
+            assertEquals(scheme.tertiary, Color(dynamicPalette.c.getValue("sec2")))
+            assertEquals(scheme.background, Color(dynamicPalette.c.getValue("bg")))
+            assertEquals(scheme.surface, Color(dynamicPalette.c.getValue("surf")))
+            assertEquals(scheme.surfaceContainerHigh, Color(dynamicPalette.c.getValue("surf2")))
+            assertEquals(scheme.onSurface, Color(dynamicPalette.c.getValue("ink")))
+            assertEquals(scheme.onSurfaceVariant, Color(dynamicPalette.c.getValue("ink2")))
+            assertEquals(extra.ok, Color(dynamicPalette.c.getValue("ok")))
+            assertEquals(extra.warn, Color(dynamicPalette.c.getValue("warn")))
+            assertEquals(scheme.error, Color(dynamicPalette.c.getValue("err")))
+            assertEquals(scheme.onError, Color(dynamicPalette.c.getValue("onerr")))
+            assertEquals(extra.onOk, Color(dynamicPalette.c.getValue("onok")))
+            assertEquals(extra.onWarn, Color(dynamicPalette.c.getValue("onwarn")))
+            assertEquals(extra.mutedOnSurface, Color(dynamicPalette.c.getValue("muted")))
+
+            // 12 non-editable roles
+            assertEquals(scheme.onPrimary, Color(dynamicPalette.c.getValue("onpri")))
+            assertEquals(scheme.primaryContainer, Color(dynamicPalette.c.getValue("priC")))
+            assertEquals(scheme.onPrimaryContainer, Color(dynamicPalette.c.getValue("onpriC")))
+            assertEquals(scheme.onSecondary, Color(dynamicPalette.c.getValue("onsec")))
+            assertEquals(extra.badge, Color(dynamicPalette.c.getValue("bdg")))
+            assertEquals(extra.onBadge, Color(dynamicPalette.c.getValue("onbdg")))
+            assertEquals(extra.info, Color(dynamicPalette.c.getValue("info")))
+            assertEquals(scheme.outlineVariant, Color(dynamicPalette.c.getValue("outv")))
+            assertEquals(extra.sky1, Color(dynamicPalette.c.getValue("sky1")))
+            assertEquals(extra.sky2, Color(dynamicPalette.c.getValue("sky2")))
+            assertEquals(extra.ground, Color(dynamicPalette.c.getValue("gnd")))
+            assertEquals(extra.ground2, Color(dynamicPalette.c.getValue("gnd2")))
+
+            // None of the non-purple dynamic backdrop/badge/info roles remain at static purple baseline
+            assertNotEquals(baseline.c["priC"], dynamicPalette.c["priC"])
+            assertNotEquals(baseline.c["bdg"], dynamicPalette.c["bdg"])
+            assertNotEquals(baseline.c["info"], dynamicPalette.c["info"])
+            assertNotEquals(baseline.c["sky1"], dynamicPalette.c["sky1"])
+            assertNotEquals(baseline.c["sky2"], dynamicPalette.c["sky2"])
+            assertNotEquals(baseline.c["gnd"], dynamicPalette.c["gnd"])
+            assertNotEquals(baseline.c["gnd2"], dynamicPalette.c["gnd2"])
+        }
+    }
+
+    @Test
+    fun paletteFromDynamicColorsAndContrastAuditMatchLiveSchemeAcrossColorVisionModes() {
+        val standardCases = syntheticCases.filter {
+            it.name == "standard_dark_wallpaper" || it.name == "standard_light_wallpaper"
+        }
+        for (testCase in standardCases) {
+            for (mode in ColorVisionMode.entries) {
+                val liveScheme = buildLinkpointColorScheme(
+                    dynamicScheme = testCase.scheme,
+                    isLight = testCase.isLight,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    highContrast = false,
+                    colorVisionMode = mode,
+                )
+                val liveExtra = buildLinkpointExtraColors(
+                    dynamicScheme = testCase.scheme,
+                    isLight = testCase.isLight,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    scheme = liveScheme,
+                    highContrast = false,
+                    colorVisionMode = mode,
+                )
+                val studioPalette = CustomThemeCodec.paletteFromDynamicColors(
+                    scheme = liveScheme,
+                    extra = liveExtra,
+                    darkTheme = !testCase.isLight,
+                )
+                val draft = CustomThemeCodec.themeFromPalette(studioPalette, name = studioPalette.name)
+                val label = "${testCase.name} × $mode"
+
+                assertEquals("$label pri", CustomThemeCodec.colorToHex(liveScheme.primary), draft.colors["pri"])
+                assertEquals("$label sec", CustomThemeCodec.colorToHex(liveScheme.secondary), draft.colors["sec"])
+                assertEquals("$label ok", CustomThemeCodec.colorToHex(liveExtra.ok), draft.colors["ok"])
+                assertEquals("$label warn", CustomThemeCodec.colorToHex(liveExtra.warn), draft.colors["warn"])
+                assertEquals("$label err", CustomThemeCodec.colorToHex(liveScheme.error), draft.colors["err"])
+                assertEquals("$label onok", CustomThemeCodec.colorToHex(liveExtra.onOk), draft.colors["onok"])
+                assertEquals("$label onwarn", CustomThemeCodec.colorToHex(liveExtra.onWarn), draft.colors["onwarn"])
+                assertEquals("$label onerr", CustomThemeCodec.colorToHex(liveScheme.onError), draft.colors["onerr"])
+
+                val audit = CustomThemeCodec.auditRenderedThemeContrast(
+                    draftColors = draft.colors,
+                    basePalette = studioPalette,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    highContrast = false,
+                    colorVisionMode = mode,
+                )
+                assertTrue(
+                    "$label expected zero rendered contrast warnings on unmodified Material You draft, got ${audit.renderedWarnings}",
+                    audit.renderedWarnings.isEmpty(),
+                )
+                assertTrue(
+                    "$label expected zero adjusted edit warnings on unmodified Material You draft, got ${audit.adjustedUserEditWarnings}",
+                    audit.adjustedUserEditWarnings.isEmpty(),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun mergeWithPalettePreservesDynamicNonEditableRolesAndRecomputesContrastSafeOnAccents() {
+        val rawEmeraldDark = darkColorScheme(
+            primary = Color(0xFF66DBB2),
+            onPrimary = Color(0xFF003828),
+            primaryContainer = Color(0xFF00513B),
+            onPrimaryContainer = Color(0xFF83F8CD),
+            secondary = Color(0xFFB3CCC0),
+            onSecondary = Color(0xFF1F352C),
+            secondaryContainer = Color(0xFF354B42),
+            onSecondaryContainer = Color(0xFFCFE9DC),
+            tertiary = Color(0xFFA7CCE0),
+            onTertiary = Color(0xFF0B3444),
+            tertiaryContainer = Color(0xFF264B5C),
+            onTertiaryContainer = Color(0xFFC3E8FC),
+            background = Color(0xFF0F1512),
+            onBackground = Color(0xFFDFE4DF),
+            surface = Color(0xFF0F1512),
+            onSurface = Color(0xFFDFE4DF),
+            surfaceVariant = Color(0xFF404944),
+            onSurfaceVariant = Color(0xFFBFC9C2),
+            error = Color(0xFFFFB4AB),
+            onError = Color(0xFF690005),
+            errorContainer = Color(0xFF93000A),
+            onErrorContainer = Color(0xFFFFDAD6),
+            outline = Color(0xFF89938D),
+            outlineVariant = Color(0xFF404944),
+            inverseSurface = Color(0xFFDFE4DF),
+            inverseOnSurface = Color(0xFF2C322E),
+            inversePrimary = Color(0xFF006C50),
+            surfaceDim = Color(0xFF0F1512),
+            surfaceBright = Color(0xFF343B37),
+            surfaceContainerLowest = Color(0xFF0A100D),
+            surfaceContainerLow = Color(0xFF171D1A),
+            surfaceContainer = Color(0xFF1B211E),
+            surfaceContainerHigh = Color(0xFF252B28),
+            surfaceContainerHighest = Color(0xFF303633),
+        )
+        val staticPurpleFallback = Palettes.dynamicFallbackFor(darkTheme = true)
+        val dynamicScheme = buildLinkpointColorScheme(
+            dynamicScheme = rawEmeraldDark,
+            isLight = false,
+            layout = LayoutPacks.M3_EXPRESSIVE,
+        )
+        val dynamicExtra = buildLinkpointExtraColors(
+            dynamicScheme = rawEmeraldDark,
+            isLight = false,
+            layout = LayoutPacks.M3_EXPRESSIVE,
+            scheme = dynamicScheme,
+        )
+        val dynamicBase = CustomThemeCodec.paletteFromDynamicColors(
+            scheme = dynamicScheme,
+            extra = dynamicExtra,
+            darkTheme = true,
+        )
+
+        // Fork Material You and change only primary to a deep navy that clashes with dark onPrimary (0xFF003828)
+        val draftColors = CustomThemeCodec.fallbackColorsForPalette(dynamicBase).toMutableMap().apply {
+            put("pri", "#102040")
+        }
+        val mergedPriOnly = CustomThemeCodec.mergeWithPalette(
+            base = dynamicBase,
+            customTheme = CustomTheme(
+                version = CustomThemeCodec.SCHEMA_VERSION,
+                active = true,
+                name = "Emerald Fork",
+                colors = draftColors,
+            ),
+        )
+
+        // Non-editable dynamic roles stay on live emerald tokens instead of reverting to static purple
+        for (role in listOf("bdg", "onbdg", "info", "sky1", "sky2", "gnd", "gnd2")) {
+            assertEquals("Expected dynamic $role preserved", dynamicBase.c[role], mergedPriOnly.c[role])
+            assertNotEquals("Expected $role not to revert to static purple", staticPurpleFallback.c[role], mergedPriOnly.c[role])
+        }
+        // Unchanged secondary keeps dynamic onsec
+        assertEquals(dynamicBase.c["onsec"], mergedPriOnly.c["onsec"])
+        // Changed primary recomputes contrast-safe onpri
+        assertNotEquals(dynamicBase.c["onpri"], mergedPriOnly.c["onpri"])
+        assertContrast(
+            "merged onpri/pri",
+            Color(mergedPriOnly.c.getValue("onpri")),
+            Color(mergedPriOnly.c.getValue("pri")),
+            ColorContrast.WCAG_AA_TEXT,
+        )
+
+        // Changing secondary to a dark plum that clashes with dark onSecondary (0xFF1F352C) recomputes onsec
+        val secEditedColors = draftColors.toMutableMap().apply {
+            put("sec", "#241236")
+        }
+        val mergedBoth = CustomThemeCodec.mergeWithPalette(
+            base = dynamicBase,
+            customTheme = CustomTheme(
+                version = CustomThemeCodec.SCHEMA_VERSION,
+                active = true,
+                name = "Emerald Fork 2",
+                colors = secEditedColors,
+            ),
+        )
+        assertNotEquals(dynamicBase.c["onsec"], mergedBoth.c["onsec"])
+        assertContrast(
+            "merged onsec/sec",
+            Color(mergedBoth.c.getValue("onsec")),
+            Color(mergedBoth.c.getValue("sec")),
+            ColorContrast.WCAG_AA_TEXT,
+        )
+
+        // Rendered runtime schemes across all layout packs (including OLED Void) & high contrast keep WCAG floors
+        for (layout in LayoutPacks.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val renderedScheme = buildLinkpointColorScheme(
+                    palette = mergedPriOnly,
+                    layout = layout,
+                    highContrast = highContrast,
+                )
+                val renderedExtra = buildLinkpointExtraColors(
+                    palette = mergedPriOnly,
+                    layout = layout,
+                    scheme = renderedScheme,
+                    highContrast = highContrast,
+                )
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val label = "emerald_fork × ${layout.key} (hc=$highContrast)"
+                assertEquals("$label sky1", dynamicExtra.sky1, renderedExtra.sky1)
+                assertEquals("$label sky2", dynamicExtra.sky2, renderedExtra.sky2)
+                assertEquals("$label ground", dynamicExtra.ground, renderedExtra.ground)
+                assertEquals("$label ground2", dynamicExtra.ground2, renderedExtra.ground2)
+                assertContrast("$label onPrimary/primary", renderedScheme.onPrimary, renderedScheme.primary, textFloor)
+                assertContrast("$label onSecondary/secondary", renderedScheme.onSecondary, renderedScheme.secondary, textFloor)
+                assertContrast("$label onBadge/badge", renderedExtra.onBadge, renderedExtra.badge, textFloor)
+                assertContrast("$label onSurface/surface", renderedScheme.onSurface, renderedScheme.surface, textFloor)
+            }
+        }
+    }
+
+    @Test
+    fun dynamicFallbackBaseMergesCustomThemeCleanlyForApi29To30() {
+        for (darkTheme in listOf(true, false)) {
+            val fallbackBase = Palettes.dynamicFallbackFor(darkTheme = darkTheme)
+            val customColors = CustomThemeCodec.fallbackColorsForPalette(fallbackBase).toMutableMap().apply {
+                put("pri", if (darkTheme) "#1B2E4B" else "#FDE68A")
+                put("sec", if (darkTheme) "#2E1A47" else "#E2E8F0")
+            }
+            val merged = CustomThemeCodec.mergeWithPalette(
+                base = fallbackBase,
+                customTheme = CustomTheme(
+                    version = CustomThemeCodec.SCHEMA_VERSION,
+                    active = true,
+                    name = "API 29-30 Fork",
+                    colors = customColors,
+                ),
+            )
+            assertContrast(
+                "fallback merged onpri/pri (dark=$darkTheme)",
+                Color(merged.c.getValue("onpri")),
+                Color(merged.c.getValue("pri")),
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertContrast(
+                "fallback merged onsec/sec (dark=$darkTheme)",
+                Color(merged.c.getValue("onsec")),
+                Color(merged.c.getValue("sec")),
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            val scheme = buildLinkpointColorScheme(palette = merged, layout = LayoutPacks.M3_EXPRESSIVE)
+            val extra = buildLinkpointExtraColors(palette = merged, layout = LayoutPacks.M3_EXPRESSIVE, scheme = scheme)
+            assertContrast("fallback scheme onPrimary/primary", scheme.onPrimary, scheme.primary, ColorContrast.WCAG_AA_TEXT)
+            assertContrast("fallback scheme onSecondary/secondary", scheme.onSecondary, scheme.secondary, ColorContrast.WCAG_AA_TEXT)
+            assertContrast("fallback extra onBadge/badge", extra.onBadge, extra.badge, ColorContrast.WCAG_AA_TEXT)
+        }
+    }
+
+    @Test
     fun nonPurpleDynamicWallpapersHarmonizeOkInfoAndBackdropTokensWithoutPurpleLeaks() {
         val nonPurpleCases = syntheticCases.filter {
             it.name.startsWith("forest_green_") ||
