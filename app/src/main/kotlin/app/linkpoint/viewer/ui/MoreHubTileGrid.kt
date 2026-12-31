@@ -222,6 +222,7 @@ internal fun MoreHubTile(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = tileSurfaceColor,
+                    highContrast = look.highContrast,
                 )
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,

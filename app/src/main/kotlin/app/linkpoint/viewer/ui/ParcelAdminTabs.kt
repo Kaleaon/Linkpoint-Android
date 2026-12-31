@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -998,7 +999,7 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
     val activeHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
     val othersHighlightLabel = stringResource(R.string.settings_parcel_admin_highlight_others_label)
     val groupHighlightLabel = stringResource(R.string.settings_parcel_admin_highlight_group_label)
-    val selectedOwnersLabel = stringResource(R.string.settings_parcel_admin_highlight_selected_label, selectedOwnerIds.size)
+    val selectedOwnersLabel = pluralStringResource(R.plurals.settings_parcel_admin_highlight_selected_label, selectedOwnerIds.size, selectedOwnerIds.size)
     ParcelObjectsSection(
         parcel = p,
         host = host,

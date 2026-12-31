@@ -179,7 +179,10 @@ interface ViewerHostAccountGridDomain {
     ): SavedAccountProfile?
     fun openAltMonitorSheet(accountScope: String? = null)
     fun closeAltMonitorSheet()
-    fun switchToSavedAccount(profile: SavedAccountProfile)
+    fun switchToSavedAccount(
+        profile: SavedAccountProfile,
+        biometricVerified: Boolean = false,
+    )
 }
 
 internal class ViewerHostAccountGridDomainImpl(
@@ -841,6 +844,7 @@ internal class ViewerHostAccountGridDomainImpl(
             pendingInboundUpload.value = null
             pendingInboundTextShare.value = null
             pendingShortcutAction.value = null
+            pendingBiometricAccountSwitch.value = null
             shortcutOutfitEquipCoordinator.cancelPending()
             eventReadyKitCoordinator.cancelAll()
         }
@@ -1183,7 +1187,10 @@ internal class ViewerHostAccountGridDomainImpl(
      * Keystore password exists and grid ToS is already accepted, signs right in automatically,
      * otherwise lands on LoginScreen pre-filled for that alt.
      */
-    override fun switchToSavedAccount(profile: SavedAccountProfile) = with(host) {
-        switchToSavedAccountImpl(profile)
+    override fun switchToSavedAccount(
+        profile: SavedAccountProfile,
+        biometricVerified: Boolean,
+    ) = with(host) {
+        switchToSavedAccountImpl(profile, biometricVerified = biometricVerified)
     }
 }

@@ -122,3 +122,180 @@ internal fun applyResolvedThisFolderLockLocked(
     }
     return RlvaResolvedThisFolderLockResult(changed = true, effects = effects)
 }
+
+internal fun RlvaEngine.bumpObjectClearEpochLocked(objectId: UUID) {
+    val next = (objectClearEpochs[objectId] ?: 0L) + 1L
+    objectClearEpochs[objectId] = next
+    val _ = pendingThisLockObjects.remove(objectId)
+    val _ = filteredClearsByObject.remove(objectId)
+    val _ = filteredClearFloorSeqByObject.remove(objectId)
+}
+
+internal fun RlvaEngine.recordFilteredClearLocked(objectId: UUID, filter: String) {
+    val seq = ++nextCommandSeq
+    val history = filteredClearsByObject.getOrPut(objectId) { ArrayDeque() }
+    if (history.size >= RlvaEngine.MAX_FILTERED_CLEARS_PER_OBJECT) {
+        val evicted = history.removeFirst()
+        val prevFloor = filteredClearFloorSeqByObject[objectId] ?: 0L
+        if (evicted.commandSeq > prevFloor) {
+            filteredClearFloorSeqByObject[objectId] = evicted.commandSeq
+        }
+    }
+    history.addLast(RlvaFilteredClearRecord(commandSeq = seq, filter = filter))
+}
+
+internal fun RlvaEngine.applyResolvedThisFolderLockInternal(
+    objectId: UUID,
+    sourceBehaviour: String,
+    sourceOption: String,
+    canonicalBehaviour: String,
+    resolvedPaths: Collection<String>,
+    param: String,
+    globalEpoch: Long?,
+    objectEpoch: Long?,
+    commandSeq: Long?,
+    collectEffects: Boolean,
+): RlvaResolvedThisFolderLockResult {
+    val normParam = param.trim().lowercase()
+    val normSourceBehaviour = sourceBehaviour.trim().lowercase()
+    val normSourceOption = normalizeOption(sourceOption)
+    val normCanonical = canonicalBehaviour.trim().lowercase()
+    val normalizedPaths = resolvedPaths
+        .map { normalizeOption(it) }
+        .filter { it.isNotEmpty() }
+        .distinct()
+    return synchronized(thisLockStateLock) {
+        applyResolvedThisFolderLockLocked(
+            enabled = enabled,
+            store = store,
+            notifyStore = notifyStore,
+            resolvedThisFolderLocks = resolvedThisFolderLocks,
+            globalClearEpoch = globalClearEpoch,
+            objectClearEpochs = objectClearEpochs,
+            filteredClearsByObject = filteredClearsByObject,
+            filteredClearFloorSeqByObject = filteredClearFloorSeqByObject,
+            objectId = objectId,
+            normSourceBehaviour = normSourceBehaviour,
+            normSourceOption = normSourceOption,
+            normCanonical = normCanonical,
+            normalizedPaths = normalizedPaths,
+            normParam = normParam,
+            globalEpoch = globalEpoch,
+            objectEpoch = objectEpoch,
+            commandSeq = commandSeq,
+            collectEffects = collectEffects,
+        )
+    }
+}
+
+internal fun RlvaEngine.clearResolvedThisLocksForObject(objectId: UUID) {
+    val _ = resolvedThisFolderLocks.keys.removeIf { it.objectId == objectId }
+}
+
+internal fun RlvaEngine.clearResolvedThisLocksMatching(
+    objectId: UUID,
+    filter: String,
+    alreadyRemovedCanonicalKeys: List<String>,
+) {
+    val removedSet = if (alreadyRemovedCanonicalKeys.isEmpty()) emptySet() else alreadyRemovedCanonicalKeys.toSet()
+    val keysToClearFromStore = HashSet<String>()
+    val iter = resolvedThisFolderLocks.entries.iterator()
+    while (iter.hasNext()) {
+        val (lockKey, canonicalKeys) = iter.next()
+        if (lockKey.objectId != objectId) continue
+        val sourceSpec = if (lockKey.option.isEmpty()) lockKey.behaviour else "${lockKey.behaviour}:${lockKey.option}"
+        if (sourceSpec.contains(filter, ignoreCase = true)) {
+            val _ = keysToClearFromStore.addAll(canonicalKeys)
+            iter.remove()
+        } else if (removedSet.isNotEmpty()) {
+            val _ = canonicalKeys.removeAll(removedSet)
+            if (canonicalKeys.isEmpty()) {
+                iter.remove()
+            }
+        }
+    }
+    if (keysToClearFromStore.isNotEmpty()) {
+        store.clearRestrictionsMatching(objectId) { it in keysToClearFromStore }
+    }
+}
+
+internal fun RlvaEngine.emitNotifyEffects(effects: MutableList<RlvaEffect>, notificationMessage: String) {
+    if (!enabled) return
+    notifyStore.emitEffects(effects, notificationMessage)
+}
+
+internal fun RlvaEngine.releaseObjectInternal(objectId: UUID, collectEffects: Boolean): List<RlvaEffect> {
+    val hadActiveLocks = synchronized(thisLockStateLock) {
+        val _ = notifyStore.clearObject(objectId)
+        val removedFromStore = store.clearObjectAndReport(objectId)
+        val removedThisLocks = resolvedThisFolderLocks.keys.removeIf { it.objectId == objectId }
+        bumpObjectClearEpochLocked(objectId)
+        val _ = objectNames.remove(objectId)
+        val _ = objectOwners.remove(objectId)
+        val removedSphere = sphereParamsByObject.remove(objectId) != null
+        val removedDebug = debugSettingsByObject.remove(objectId)?.isNotEmpty() == true
+        removedFromStore || removedThisLocks || removedSphere || removedDebug
+    }
+    debugSettingBridge?.restoreForObject(objectId)
+    if (!collectEffects || !enabled || !hadActiveLocks || notifyStore.isEmpty()) {
+        return emptyList()
+    }
+    val effects = ArrayList<RlvaEffect>()
+    emitNotifyEffects(effects, "/clear")
+    return effects
+}
+
+internal fun RlvaEngine.trackedObjectIdsLocked(): Set<UUID> {
+    val out = LinkedHashSet<UUID>()
+    val _ = out.addAll(store.trackedObjectIds())
+    val _ = out.addAll(notifyStore.trackedObjectIds())
+    val _ = out.addAll(objectNames.keys)
+    val _ = out.addAll(objectOwners.keys)
+    val _ = out.addAll(sphereParamsByObject.keys)
+    val _ = out.addAll(debugSettingsByObject.keys)
+    val _ = out.addAll(pendingThisLockObjects)
+    return out
+}
+
+internal fun RlvaEngine.releaseObjectsInternal(
+    objectIds: Collection<UUID>,
+    collectEffects: Boolean,
+): Pair<Boolean, List<RlvaEffect>> {
+    if (objectIds.isEmpty()) return false to emptyList()
+    val idSet = objectIds.toSet()
+    var hadActiveLocks = false
+    val removed = synchronized(thisLockStateLock) {
+        val removedFromStore = store.clearObjects(idSet)
+        val removedThisLocks = resolvedThisFolderLocks.keys.removeIf { it.objectId in idSet }
+        var anyRemoved = removedFromStore || removedThisLocks
+        var removedSphere = false
+        var removedDebug = false
+        for (objectId in idSet) {
+            if (objectId in pendingThisLockObjects) anyRemoved = true
+            bumpObjectClearEpochLocked(objectId)
+            if (notifyStore.clearObject(objectId)) anyRemoved = true
+            if (objectNames.remove(objectId) != null) anyRemoved = true
+            if (objectOwners.remove(objectId) != null) anyRemoved = true
+            if (sphereParamsByObject.remove(objectId) != null) {
+                anyRemoved = true
+                removedSphere = true
+            }
+            val removedDebugEntries = debugSettingsByObject.remove(objectId)
+            if (removedDebugEntries != null) {
+                anyRemoved = true
+                if (removedDebugEntries.isNotEmpty()) removedDebug = true
+            }
+        }
+        hadActiveLocks = removedFromStore || removedThisLocks || removedSphere || removedDebug
+        anyRemoved
+    }
+    for (objectId in idSet) {
+        debugSettingBridge?.restoreForObject(objectId)
+    }
+    if (!collectEffects || !enabled || !hadActiveLocks || notifyStore.isEmpty()) {
+        return removed to emptyList()
+    }
+    val effects = ArrayList<RlvaEffect>()
+    emitNotifyEffects(effects, "/clear")
+    return removed to effects
+}

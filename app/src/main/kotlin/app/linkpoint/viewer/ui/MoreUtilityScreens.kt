@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.PresenceStatus
@@ -46,6 +47,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.localizedLabel
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -56,6 +58,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -225,6 +228,7 @@ internal fun MoreProfileCard(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.profileSurfaceColor,
+                    highContrast = look.highContrast,
                 )
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
@@ -259,7 +263,7 @@ internal fun MoreProfileCard(
                 Modifier.cyberpunkTacticalFrame(
                     borderColor = tactical.border,
                     tickColor = tactical.tick,
-                    cutSize = layout.cornerMedium.coerceAtLeast(6.dp),
+                    cutSize = resolveMoreProfileCardChamferSize(layout),
                 )
             }
 
@@ -454,3 +458,7 @@ internal fun MoreProfileCard(
         }
     }
 }
+
+internal fun resolveMoreProfileCardChamferSize(
+    layout: LayoutPack,
+): Dp = resolveChamferCutSize(layout, ChamferSurfaceRole.CARD)
