@@ -6,21 +6,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -28,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
@@ -55,6 +62,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
@@ -69,14 +77,24 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.Composer
+import app.linkpoint.viewer.ui.LinkpointNavChromeShell
 import app.linkpoint.viewer.ui.MoreScreen
+import app.linkpoint.viewer.ui.NavDestination
+import app.linkpoint.viewer.ui.NavigationLayoutProjection
+import app.linkpoint.viewer.ui.NonWorldSplitHost
+import app.linkpoint.viewer.ui.PersistentSidePaneMode
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.ShellBottomBarContainer
+import app.linkpoint.viewer.ui.ShellChromeState
+import app.linkpoint.viewer.ui.SplitCockpitMode
+import app.linkpoint.viewer.ui.WindowPostureState
 import app.linkpoint.viewer.ui.WorldChatBar
 import app.linkpoint.viewer.ui.WorldStatsAndPerformanceOverlay
 import app.linkpoint.viewer.ui.WorldTouchCockpit
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipShape
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
+import app.linkpoint.viewer.ui.resolveNonWorldSplitArtDecoStyle
+import app.linkpoint.viewer.ui.resolveShellBottomBarBorder
 import app.linkpoint.viewer.ui.resolveTouchCockpitHeaderFrameStyle
 import app.linkpoint.viewer.ui.shouldShowChatComposerTopDivider
 import app.linkpoint.viewer.world.ExternalPresentationState
@@ -1922,6 +1940,381 @@ class ArtDecoChromeTest {
         val _ = composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun artDecoToolPanelFooterRendersSteppedGoldRuleAcrossStandardHighContrastAndReducedMotion() {
+        var activePack by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var highContrast by mutableStateOf(false)
+        var reducedMotion by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                val baseMotion = LocalLinkpointMotion.current
+                val effectiveMotion = if (reducedMotion) {
+                    MotionResolver.resolve(MotionProfile.REDUCED)
+                } else {
+                    baseMotion
+                }
+                CompositionLocalProvider(LocalLinkpointMotion provides effectiveMotion) {
+                    ThemedToolPanel(
+                        title = "Quick Prefs",
+                        onClose = {},
+                        modifier = Modifier.fillMaxWidth(),
+                        footer = {
+                            Text("Apply Preferences")
+                        },
+                    ) {
+                        Text("Panel Body")
+                    }
+                }
+            }
+        }
+
+        for ((hc, rm) in listOf(false to false, true to false, false to true)) {
+            composeRule.runOnIdle {
+                activePack = LayoutPacks.RULE_RAIL
+                highContrast = hc
+                reducedMotion = rm
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("tool_panel_footer_divider")
+                .assertIsDisplayed()
+                .assertHeightIsEqualTo(6.dp)
+        }
+
+        // Non-Art-Deco packs preserve their existing footer divider styles.
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.POLISHED
+            highContrast = false
+            reducedMotion = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .assertHeightIsEqualTo(0.5.dp)
+
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.SWISS
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .assertHeightIsEqualTo(1.dp)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun artDecoTitlelessBottomSheetFooterRendersSteppedGoldRuleAcrossStandardHighContrastAndReducedMotion() {
+        var activePack by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var highContrast by mutableStateOf(false)
+        var reducedMotion by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                val baseMotion = LocalLinkpointMotion.current
+                val effectiveMotion = if (reducedMotion) {
+                    MotionResolver.resolve(MotionProfile.REDUCED)
+                } else {
+                    baseMotion
+                }
+                CompositionLocalProvider(LocalLinkpointMotion provides effectiveMotion) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            paneTitleText = "Untitled Art Deco Sheet",
+                            sheetState = sheetState,
+                            playTransitionSound = false,
+                            footer = {
+                                Text("Close Sheet")
+                            },
+                        ) {
+                            Text("Untitled Sheet Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((hc, rm) in listOf(false to false, true to false, false to true)) {
+            composeRule.runOnIdle {
+                activePack = LayoutPacks.RULE_RAIL
+                highContrast = hc
+                reducedMotion = rm
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("bottom_sheet_footer_divider")
+                .assertIsDisplayed()
+                .assertHeightIsEqualTo(6.dp)
+        }
+
+        // Non-Art-Deco titleless sheet retains its subtle divider.
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.POLISHED
+            highContrast = false
+            reducedMotion = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bottom_sheet_footer_divider")
+            .assertIsDisplayed()
+            .assertHeightIsEqualTo(0.5.dp)
+    }
+
+    @Test
+    fun artDecoRuleAndRailShellCompactBottomBarRendersSteppedRuleAndSuppressesFlatBorder() {
+        val sampleBorder = BorderStroke(1.dp, Color(0xFFD4AF37))
+        assertNull(
+            "ShellBottomBarContainer must continue suppressing chromeBorder when topDividerStyle is DOUBLE_EDITORIAL",
+            resolveShellBottomBarBorder(
+                chromeBorder = sampleBorder,
+                topDividerStyle = ThemedDividerStyle.DOUBLE_EDITORIAL,
+            ),
+        )
+        assertSame(
+            sampleBorder,
+            resolveShellBottomBarBorder(
+                chromeBorder = sampleBorder,
+                topDividerStyle = ThemedDividerStyle.SINGLE,
+            ),
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var highContrast by mutableStateOf(false)
+        var reducedMotion by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = LayoutPacks.RULE_RAIL,
+                highContrastOverride = highContrast,
+            ) {
+                val baseMotion = LocalLinkpointMotion.current
+                val effectiveMotion = if (reducedMotion) {
+                    MotionResolver.resolve(MotionProfile.REDUCED)
+                } else {
+                    baseMotion
+                }
+                CompositionLocalProvider(LocalLinkpointMotion provides effectiveMotion) {
+                    Box(Modifier.size(width = 390.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LEFT_RAIL,
+                            state = ShellChromeState(
+                                title = "Local Chat",
+                                subtitle = "Welcome Island",
+                                balance = "L$1,250",
+                                isWide = false,
+                                isCompactHeight = false,
+                                viewportWidthDp = 390.dp,
+                                isUltraCompactWidth = false,
+                                snack = SnackbarHostState(),
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.CHAT,
+                                onSelectDestination = {},
+                                destinationBadges = emptyMap(),
+                                navLayout = NavigationLayoutProjection(wideItems = NavDestination.ALL_ITEMS),
+                                layout = LocalLinkpointLayout.current,
+                                look = LocalLinkpointLook.current,
+                            ),
+                        ) {
+                            Text("Rule and Rail Compact Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((hc, rm) in listOf(false to false, true to false, false to true)) {
+            composeRule.runOnIdle {
+                highContrast = hc
+                reducedMotion = rm
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_rule_rail_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("shell_rule_rail_bottom_divider")
+                .assertIsDisplayed()
+                .assertHeightIsEqualTo(6.dp)
+        }
+    }
+
+    @Test
+    fun artDecoNonWorldSplitHostResolvesCalibratedMetallicChromeAndRendersToggleAndHingeControls() {
+        val decoPalette = Palettes.byKey("deco")
+        val metallic = decoPalette.effects?.metallic
+        val standardCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL, highContrast = false)
+        val standardExtra = buildLinkpointExtraColors(decoPalette, LayoutPacks.RULE_RAIL, standardCs, highContrast = false)
+        val standardLook = LookResolver.resolve(LayoutPacks.RULE_RAIL, standardCs, standardExtra, highContrast = false)
+        val hcCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(decoPalette, LayoutPacks.RULE_RAIL, hcCs, highContrast = true)
+        val hcLook = LookResolver.resolve(LayoutPacks.RULE_RAIL, hcCs, hcExtra, highContrast = true)
+
+        val standardStyle = requireNotNull(
+            resolveNonWorldSplitArtDecoStyle(
+                navChrome = NavChrome.LEFT_RAIL,
+                metallic = metallic,
+                fallbackAccent = standardCs.primary,
+                surfaceBackground = standardLook.panelSurface,
+                reducedMotion = false,
+                highContrast = false,
+            ),
+        )
+        assertTrue("Standard Art Deco split style must enable metallic gradient", standardStyle.useGradient)
+        val standardDivider = requireNotNull(standardStyle.perimeterColor)
+        assertTrue(
+            "Standard Art Deco split divider must meet 3.0:1 against panelSurface",
+            ColorContrast.contrastRatio(standardDivider, standardLook.panelSurface.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+        )
+        assertTrue(
+            "Standard Art Deco split icon tint must meet 3.0:1 against panelSurface",
+            ColorContrast.contrastRatio(standardStyle.solidColor, standardLook.panelSurface.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME - 0.01,
+        )
+
+        val reducedStyle = requireNotNull(
+            resolveNonWorldSplitArtDecoStyle(
+                navChrome = NavChrome.LEFT_RAIL,
+                metallic = metallic,
+                fallbackAccent = standardCs.primary,
+                surfaceBackground = standardLook.panelSurface,
+                reducedMotion = true,
+                highContrast = false,
+            ),
+        )
+        assertFalse("Reduced-motion Art Deco split style must disable gradient", reducedStyle.useGradient)
+        assertEquals(listOf(reducedStyle.solidColor), reducedStyle.gradientStops)
+
+        val highContrastStyle = requireNotNull(
+            resolveNonWorldSplitArtDecoStyle(
+                navChrome = NavChrome.LEFT_RAIL,
+                metallic = metallic,
+                fallbackAccent = hcCs.primary,
+                surfaceBackground = hcLook.panelSurface,
+                reducedMotion = false,
+                highContrast = true,
+            ),
+        )
+        assertFalse("High-contrast Art Deco split style must disable gradient", highContrastStyle.useGradient)
+        assertEquals(highContrastStyle.perimeterColor, highContrastStyle.solidColor)
+        assertTrue(
+            "High-contrast Art Deco split divider must meet 4.5:1 against panelSurface",
+            ColorContrast.contrastRatio(highContrastStyle.solidColor, hcLook.panelSurface.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT - 0.01,
+        )
+
+        for (nonArtDeco in listOf(NavChrome.STARGATE_COMMAND, NavChrome.CYBERPUNK, NavChrome.BOTTOM_DOCK)) {
+            assertNull(
+                "Expected null Art Deco split style for $nonArtDeco",
+                resolveNonWorldSplitArtDecoStyle(
+                    navChrome = nonArtDeco,
+                    metallic = metallic,
+                    fallbackAccent = standardCs.primary,
+                    surfaceBackground = standardLook.panelSurface,
+                ),
+            )
+        }
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var splitMode by mutableStateOf(SplitCockpitMode.WIDE_HORIZONTAL)
+        var sidePaneVisible by mutableStateOf(false)
+        var highContrast by mutableStateOf(false)
+        var reducedMotion by mutableStateOf(false)
+        var toggleClicks = 0
+
+        fun pumpFrames() {
+            repeat(4) {
+                Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = decoPalette,
+                layout = LayoutPacks.RULE_RAIL,
+                highContrastOverride = highContrast,
+            ) {
+                val baseMotion = LocalLinkpointMotion.current
+                val effectiveMotion = if (reducedMotion) {
+                    MotionResolver.resolve(MotionProfile.REDUCED)
+                } else {
+                    baseMotion
+                }
+                CompositionLocalProvider(LocalLinkpointMotion provides effectiveMotion) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        NonWorldSplitHost(
+                            host = app.host,
+                            destination = NavDestination.CHAT,
+                            splitMode = splitMode,
+                            posture = WindowPostureState(),
+                            containerOriginInWindow = Offset.Zero,
+                            containerWidthPx = 411f,
+                            containerHeightPx = 891f,
+                            paneMode = PersistentSidePaneMode.BOTH,
+                            onCyclePaneMode = {},
+                            onSelectPaneMode = {},
+                            sidePaneVisible = sidePaneVisible,
+                            onToggleSidePaneVisible = { toggleClicks++ },
+                        ) {
+                            Text("Art Deco Primary Pane")
+                        }
+                    }
+                }
+            }
+        }
+
+        var expectedClicks = 0
+        for ((hc, rm) in listOf(false to false, true to false, false to true)) {
+            // Collapsed WIDE_HORIZONTAL mounts the stepped-frame Art Deco side toggle rail.
+            composeRule.runOnUiThread {
+                highContrast = hc
+                reducedMotion = rm
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL
+                sidePaneVisible = false
+            }
+            pumpFrames()
+            val _ = composeRule.onNodeWithTag("non_world_split_host").assertIsDisplayed()
+            composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            pumpFrames()
+            expectedClicks++
+            assertEquals(expectedClicks, toggleClicks)
+
+            // Tabletop visible mode renders the stepped-frame hinge spacer; collapsed mode renders the toggle bar.
+            composeRule.runOnUiThread {
+                splitMode = SplitCockpitMode.TABLETOP
+                sidePaneVisible = true
+            }
+            pumpFrames()
+            val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+            composeRule.onNodeWithTag("non_world_split_hinge_stargate_chevron_accent").assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                sidePaneVisible = false
+            }
+            pumpFrames()
+            val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            pumpFrames()
+            expectedClicks++
+            assertEquals(expectedClicks, toggleClicks)
+        }
     }
 
     private data class Quad(
