@@ -133,6 +133,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                             directToneMap = probeCaptureColorSpace.directToneMap,
                             allowAurora = false,
                             counters = offscreenFrameCounters,
+                            cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
                         )
                     }
                     if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
@@ -408,6 +409,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                                 directToneMap = mirrorCaptureColorSpace.directToneMap,
                                 allowAurora = false,
                                 counters = offscreenFrameCounters,
+                                cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
                             )
                         }
                         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {

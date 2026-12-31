@@ -35,7 +35,10 @@ import app.linkpoint.viewer.setColorizeContactSetNameplates
 import app.linkpoint.viewer.setHighlightFriendsNameplates
 import app.linkpoint.viewer.setShowOwnNameplate
 import app.linkpoint.viewer.showOwnNameplate
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
@@ -269,5 +272,152 @@ class AvatarNameplateControlsComposeRobolectricTest {
         assertTrue("Expected group title to increase nameplate height ($twoLineH > $singleLineH)", twoLineH > singleLineH)
         assertNotEquals(contactSetBorder, xrayBorder)
         assertEquals(AvatarComplexitySeverity.OVER_LIMIT, AvatarComplexitySeverity.OVER_LIMIT)
+    }
+
+    @Test
+    fun projectedWorldLabelOverlay_reservesVoiceLeadingWidthAndRendersSpeakingAndMutedNameplates() {
+        val plainLabel = ProjectedWorldLabel(
+            localId = 101L,
+            kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+            text = "Maya Lin",
+            secondaryText = "4.2 m",
+            screenX = 160f,
+            screenY = 360f,
+            distanceMeters = 4.2f,
+            avatarFullId = UUID(20L, 1L),
+        )
+        val loudSpeakingLabel = plainLabel.copy(
+            voiceEnabled = true,
+            voiceSpeaking = true,
+            voiceLevel = 0.75f,
+            voiceMuted = false,
+        )
+        val normalSpeakingLabel = ProjectedWorldLabel(
+            localId = 102L,
+            kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+            text = "Devon Park",
+            secondaryText = "6.8 m",
+            screenX = 210f,
+            screenY = 280f,
+            distanceMeters = 6.8f,
+            avatarFullId = UUID(20L, 2L),
+            voiceEnabled = true,
+            voiceSpeaking = true,
+            voiceLevel = 0.50f,
+            voiceMuted = false,
+        )
+        val mutedLabel = ProjectedWorldLabel(
+            localId = 103L,
+            kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+            text = "Sora Vance",
+            secondaryText = "11.5 m",
+            screenX = 310f,
+            screenY = 210f,
+            distanceMeters = 11.5f,
+            avatarFullId = UUID(20L, 3L),
+            voiceEnabled = true,
+            voiceSpeaking = false,
+            voiceLevel = 0f,
+            voiceMuted = true,
+        )
+        val labelsFlow = MutableStateFlow(listOf(loudSpeakingLabel, normalSpeakingLabel, mutedLabel))
+
+        var plainW = 0f
+        var speakingW = 0f
+        var speakingLeadingW = 0f
+        var okContrast = 0.0
+        var warnContrast = 0.0
+        var errorContrast = 0.0
+        var mutedContrast = 0.0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                val measurer = rememberTextMeasurer()
+                val cs = MaterialTheme.colorScheme
+                val lp = LocalLinkpoint.current
+                val look = LocalLinkpointLook.current
+                val typography = MaterialTheme.typography
+                LaunchedEffect(Unit) {
+                    val mPlain = measureAvatarNameplateLayout(
+                        label = plainLabel,
+                        allowAvatarNames = true,
+                        complexityXRayEnabled = false,
+                        hasArcColors = false,
+                        textMeasurer = measurer,
+                        groupTitleStyle = typography.labelSmall,
+                        nameplateTitleStyle = typography.labelLarge,
+                        nameplateSubStyle = typography.labelSmall,
+                        arcBadgeTextStyle = typography.labelSmall,
+                        nameplateDistanceTypingFormat = "%1\$s · typing...",
+                        arcPillFormat = "ARC %1\$s",
+                        arcPillJellyDollFormat = "ARC %1\$s · J",
+                        maxTextWidthPx = 400,
+                        lineGap = 2f,
+                        arcGap = 4f,
+                        arcPadH = 8f,
+                        arcPadV = 4f,
+                        voiceIndicatorWidthPx = 0f,
+                        voiceIndicatorHeightPx = 16f,
+                        voiceIndicatorGapPx = 8f,
+                    )
+                    val mSpeaking = measureAvatarNameplateLayout(
+                        label = loudSpeakingLabel,
+                        allowAvatarNames = true,
+                        complexityXRayEnabled = false,
+                        hasArcColors = false,
+                        textMeasurer = measurer,
+                        groupTitleStyle = typography.labelSmall,
+                        nameplateTitleStyle = typography.labelLarge,
+                        nameplateSubStyle = typography.labelSmall,
+                        arcBadgeTextStyle = typography.labelSmall,
+                        nameplateDistanceTypingFormat = "%1\$s · typing...",
+                        arcPillFormat = "ARC %1\$s",
+                        arcPillJellyDollFormat = "ARC %1\$s · J",
+                        maxTextWidthPx = 400,
+                        lineGap = 2f,
+                        arcGap = 4f,
+                        arcPadH = 8f,
+                        arcPadV = 4f,
+                        voiceIndicatorWidthPx = 24f,
+                        voiceIndicatorHeightPx = 16f,
+                        voiceIndicatorGapPx = 8f,
+                    )
+                    plainW = mPlain.contentW
+                    speakingW = mSpeaking.contentW
+                    speakingLeadingW = mSpeaking.voiceLeadingWidth
+
+                    val pillFill = cs.surfaceContainer.copy(alpha = 0.86f)
+                    val voiceColors = resolveProjectedVoiceIndicatorColors(
+                        colorScheme = cs,
+                        extraColors = lp,
+                        pillFill = pillFill,
+                        look = look,
+                    )
+                    val bg = cs.surfaceContainer
+                    okContrast = ColorContrast.contrastRatio(voiceColors.okColor, bg)
+                    warnContrast = ColorContrast.contrastRatio(voiceColors.warnColor, bg)
+                    errorContrast = ColorContrast.contrastRatio(voiceColors.errorColor, bg)
+                    mutedContrast = ColorContrast.contrastRatio(voiceColors.mutedColor, bg)
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ProjectedWorldLabelOverlay(
+                        labelsFlow = labelsFlow,
+                        visible = true,
+                        allowAvatarNames = true,
+                        allowChatBubbles = false,
+                        complexityXRayEnabled = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertIsDisplayed()
+        assertEquals(32f, speakingLeadingW, 0.01f)
+        assertTrue("Expected voice indicator to widen nameplate ($speakingW > $plainW)", speakingW > plainW)
+        assertTrue("Expected ok voice indicator contrast >= 3.0 (got $okContrast)", okContrast >= ColorContrast.WCAG_AA_CHROME)
+        assertTrue("Expected warn voice indicator contrast >= 3.0 (got $warnContrast)", warnContrast >= ColorContrast.WCAG_AA_CHROME)
+        assertTrue("Expected error voice indicator contrast >= 3.0 (got $errorContrast)", errorContrast >= ColorContrast.WCAG_AA_CHROME)
+        assertTrue("Expected muted voice indicator contrast >= 3.0 (got $mutedContrast)", mutedContrast >= ColorContrast.WCAG_AA_CHROME)
     }
 }

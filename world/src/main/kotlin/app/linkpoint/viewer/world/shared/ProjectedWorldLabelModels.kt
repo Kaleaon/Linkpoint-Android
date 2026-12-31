@@ -81,6 +81,10 @@ data class ProjectedWorldLabel(
     val nameplateAccentKind: NameplateAccentKind = NameplateAccentKind.NONE,
     val nameplateAccentColorArgb: Int? = null,
     val isHud: Boolean = false,
+    val voiceEnabled: Boolean = false,
+    val voiceSpeaking: Boolean = false,
+    val voiceLevel: Float = 0f,
+    val voiceMuted: Boolean = false,
 )
 
 /**

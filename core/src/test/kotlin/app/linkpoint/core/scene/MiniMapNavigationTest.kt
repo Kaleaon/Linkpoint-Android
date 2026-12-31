@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.management.ManagementFactory
 import java.util.UUID
 import kotlin.math.PI
 
@@ -391,6 +392,132 @@ class MiniMapNavigationTest {
         assertEquals(listOf(1L, 6L), dots.map { it.localId })
         assertEquals(50f, dots[0].x, 1e-4f)
         assertEquals(60f, dots[0].y, 1e-4f)
+    }
+
+    @Test
+    fun extractSceneObjectDotsFromSceneStoreMatchesListOverloadAndStopsEarlyAtCap() {
+        val scene = SceneStore()
+        val entries = listOf(
+            SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = 9, position = Vec3(50f, 60f, 25f), parentId = 0L),
+            SimObject(localId = 2L, fullId = UUID.randomUUID(), pcode = 47, position = Vec3(70f, 80f, 25f), parentId = 0L), // avatar
+            SimObject(localId = 3L, fullId = UUID.randomUUID(), pcode = 9, position = Vec3(51f, 61f, 25f), parentId = 1L), // child prim
+            SimObject(localId = 4L, fullId = UUID.randomUUID(), pcode = 9, position = Vec3(10f, 10f, 0f), parentId = 0L, attachmentPoint = 31), // HUD
+            SimObject(localId = 5L, fullId = UUID.randomUUID(), pcode = 9, position = Vec3(300f, 60f, 25f), parentId = 0L), // out of region
+            SimObject(localId = 6L, fullId = UUID.randomUUID(), pcode = 9, position = Vec3(Float.NaN, 60f, 25f), parentId = 0L), // non-finite
+            SimObject(localId = 7L, fullId = UUID.randomUUID(), pcode = 9, position = Vec3(120f, 200f, 30f), parentId = 0L),
+        )
+        entries.forEach(scene::putObject)
+
+        val expected = MiniMapNavigation.extractSceneObjectDots(
+            objects = scene.snapshot(),
+            offsetX = 256f,
+            offsetY = 128f,
+        ).toSet()
+        val actual = MiniMapNavigation.extractSceneObjectDots(
+            scene = scene,
+            offsetX = 256f,
+            offsetY = 128f,
+        ).toSet()
+        assertEquals(expected, actual)
+        assertEquals(setOf(1L, 7L), actual.map { it.localId }.toSet())
+
+        // Verify early termination on a 5,000-object SceneStore without visiting the whole map.
+        val largeScene = SceneStore()
+        for (i in 1..5_000) {
+            largeScene.putObject(
+                SimObject(
+                    localId = i.toLong(),
+                    fullId = UUID.randomUUID(),
+                    pcode = 9,
+                    position = Vec3((i % 250).toFloat(), ((i * 7) % 250).toFloat(), 25f),
+                    parentId = 0L,
+                ),
+            )
+        }
+        val cappedDots = MiniMapNavigation.extractSceneObjectDots(largeScene)
+        assertEquals(MiniMapNavigation.DEFAULT_MAX_OBJECT_DOTS, cappedDots.size)
+
+        var visitedCount = 0
+        largeScene.forEachObjectWhile {
+            visitedCount++
+            visitedCount < MiniMapNavigation.DEFAULT_MAX_OBJECT_DOTS
+        }
+        assertEquals(
+            "forEachObjectWhile must stop immediately once predicate returns false",
+            MiniMapNavigation.DEFAULT_MAX_OBJECT_DOTS,
+            visitedCount,
+        )
+    }
+
+    @Test
+    fun benchmarkExtractSceneObjectDotsSnapshotVsZeroCopyOn5000Objects() {
+        val scene = SceneStore()
+        for (i in 1..5_000) {
+            val isChild = (i % 5 == 0)
+            val isAvatar = (i % 25 == 1)
+            val isHud = (i % 30 == 2)
+            scene.putObject(
+                SimObject(
+                    localId = i.toLong(),
+                    fullId = UUID.randomUUID(),
+                    pcode = if (isAvatar) PCode.AVATAR else PCode.PRIM,
+                    position = Vec3((i % 250).toFloat(), ((i * 13) % 250).toFloat(), 25f),
+                    parentId = if (isChild) 1L else 0L,
+                    attachmentPoint = if (isHud) 31 else 0,
+                ),
+            )
+        }
+
+        val warmupIterations = 40
+        val measuredIterations = 200
+        var sink = 0
+        repeat(warmupIterations) {
+            sink += MiniMapNavigation.extractSceneObjectDots(scene.snapshot()).size
+            sink += MiniMapNavigation.extractSceneObjectDots(scene).size
+        }
+
+        val threadMxBean = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+        val currentThreadId = Thread.currentThread().threadId()
+        val canMeasureAllocs = threadMxBean != null && threadMxBean.isThreadAllocatedMemorySupported && threadMxBean.isThreadAllocatedMemoryEnabled
+
+        val allocBeforeSnapshot = if (canMeasureAllocs) threadMxBean.getThreadAllocatedBytes(currentThreadId) else -1L
+        val snapshotStartNs = System.nanoTime()
+        repeat(measuredIterations) {
+            sink += MiniMapNavigation.extractSceneObjectDots(scene.snapshot()).size
+        }
+        val snapshotElapsedNs = System.nanoTime() - snapshotStartNs
+        val snapshotAllocBytes = if (canMeasureAllocs) {
+            threadMxBean.getThreadAllocatedBytes(currentThreadId) - allocBeforeSnapshot
+        } else {
+            -1L
+        }
+
+        val allocBeforeZeroCopy = if (canMeasureAllocs) threadMxBean.getThreadAllocatedBytes(currentThreadId) else -1L
+        val zeroCopyStartNs = System.nanoTime()
+        repeat(measuredIterations) {
+            sink += MiniMapNavigation.extractSceneObjectDots(scene).size
+        }
+        val zeroCopyElapsedNs = System.nanoTime() - zeroCopyStartNs
+        val zeroCopyAllocBytes = if (canMeasureAllocs) {
+            threadMxBean.getThreadAllocatedBytes(currentThreadId) - allocBeforeZeroCopy
+        } else {
+            -1L
+        }
+
+        assertTrue("Benchmark sink must remain positive", sink > 0)
+        assertEquals(MiniMapNavigation.DEFAULT_MAX_OBJECT_DOTS, MiniMapNavigation.extractSceneObjectDots(scene).size)
+        println(
+            "BENCHMARK extractSceneObjectDots(5000 objects, $measuredIterations iters): " +
+                "snapshot=${snapshotElapsedNs / 1_000_000.0}ms (${snapshotAllocBytes / measuredIterations} B/iter) vs " +
+                "zeroCopy=${zeroCopyElapsedNs / 1_000_000.0}ms (${zeroCopyAllocBytes / measuredIterations} B/iter)",
+        )
+        if (canMeasureAllocs && snapshotAllocBytes > 0L) {
+            assertTrue(
+                "Zero-copy extraction must allocate strictly less memory than snapshot() " +
+                    "(snapshot=${snapshotAllocBytes / measuredIterations} B/iter, zeroCopy=${zeroCopyAllocBytes / measuredIterations} B/iter)",
+                zeroCopyAllocBytes < snapshotAllocBytes,
+            )
+        }
     }
 
     @Test

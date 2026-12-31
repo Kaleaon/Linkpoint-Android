@@ -600,6 +600,32 @@ interface MessagesAgentBuilders {
 
     fun agentDataUpdateRequest(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(Msg.AgentDataUpdateRequest, Messages.agentData(agentId, sessionId).toByteArray(), true)
 
+    /** Request account privacy preferences and registered email (`UserInfoRequest`, Low 399, NotTrusted, Unencoded). */
+    fun userInfoRequest(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
+        Msg.UserInfoRequest,
+        Messages.agentData(agentId, sessionId).toByteArray(),
+        true,
+    )
+
+    /**
+     * Update account privacy preferences (`UpdateUserInfo`, Low 401, NotTrusted, Unencoded).
+     * Carries both `IMViaEMail` and `DirectoryVisibility` (`"all"` or `"hidden"`) so updating one
+     * preference never resets the other.
+     */
+    fun updateUserInfo(
+        agentId: UUID,
+        sessionId: UUID,
+        imViaEmail: Boolean,
+        directoryVisibility: String,
+    ): Outgoing = Outgoing(
+        Msg.UpdateUserInfo,
+        Messages.agentData(agentId, sessionId)
+            .bool(imViaEmail)
+            .str1(truncateUtf8Bytes(directoryVisibility, 254))
+            .toByteArray(),
+        true,
+    )
+
     fun moneyBalanceRequest(agentId: UUID, sessionId: UUID) = Outgoing(Msg.MoneyBalanceRequest, Messages.agentData(agentId, sessionId).uuid(Messages.NULL_UUID).toByteArray(), true)
 
     /** Teleport to the home location (a null landmark means "home"). */

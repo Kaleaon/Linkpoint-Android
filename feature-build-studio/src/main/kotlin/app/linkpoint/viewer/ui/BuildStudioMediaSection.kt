@@ -293,7 +293,11 @@ fun BuildStudioMediaSection(
                             onStatus(
                                 context.getString(
                                     BuildStudioR.string.world_build_studio_media_status_apply_failed,
-                                    err.message ?: capabilityUnavailableMsg,
+                                    err.toUserFacingError(
+                                        context,
+                                        fallbackMessage = capabilityUnavailableMsg,
+                                        logTag = "BuildStudioMediaSection",
+                                    ),
                                 ),
                                 true,
                             )
@@ -450,7 +454,11 @@ fun BuildStudioMediaSection(
                                 onStatus(
                                     context.getString(
                                         BuildStudioR.string.world_build_studio_media_status_remove_failed,
-                                        err.message ?: capabilityUnavailableMsg,
+                                        err.toUserFacingError(
+                                            context,
+                                            fallbackMessage = capabilityUnavailableMsg,
+                                            logTag = "BuildStudioMediaSection",
+                                        ),
                                     ),
                                     true,
                                 )
