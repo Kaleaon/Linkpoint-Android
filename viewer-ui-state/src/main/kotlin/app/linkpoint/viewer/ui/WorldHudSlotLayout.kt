@@ -626,6 +626,8 @@ object WorldHudSlotLayout {
         val trailingDrawerClearanceDp: Float = 0f,
         val imeBottomInsetDp: Float = 0f,
         val fixedObstacles: List<HudRect> = emptyList(),
+        val sideToolbarStartClearanceDp: Float = 0f,
+        val sideToolbarEndClearanceDp: Float = 0f,
     )
 
     /**
@@ -730,6 +732,8 @@ object WorldHudSlotLayout {
         trailingDrawerClearanceDp: Float = 0f,
         imeBottomInsetDp: Float = 0f,
         fixedObstacles: List<HudRect> = emptyList(),
+        sideToolbarStartClearanceDp: Float = 0f,
+        sideToolbarEndClearanceDp: Float = 0f,
     ): Hud2dDragPreviewResult = resolveHud2dDragPreview(
         clusterId = clusterId,
         candidatePosition = candidatePosition,
@@ -745,6 +749,8 @@ object WorldHudSlotLayout {
         trailingDrawerClearanceDp = trailingDrawerClearanceDp,
         imeBottomInsetDp = imeBottomInsetDp,
         fixedObstacles = fixedObstacles,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
     )
 
     /**

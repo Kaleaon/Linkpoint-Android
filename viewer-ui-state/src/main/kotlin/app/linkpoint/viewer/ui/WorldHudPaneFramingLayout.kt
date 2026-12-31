@@ -292,6 +292,28 @@ fun resolveWorldSideToolbarEdgeBandReserves(
 }
 
 /**
+ * Pure, JVM-testable guard returning whether active side toolbar dock rails should reserve
+ * horizontal edge bands in the 2D HUD safe area and cluster solver.
+ *
+ * Unlike [shouldShowWorldSideToolbarDockRails], this remains `true` while `hud2dEditLayoutMode`
+ * is active so live interactive rails stay hidden during drags while their edge-band reserves
+ * persist as shaded keep-out zones and clusters do not jump horizontally when exiting edit mode.
+ */
+fun shouldReserveWorldSideToolbarEdgeBands(
+    zenMode: Boolean,
+    hasSelectedPick: Boolean,
+    isOneHandedActive: Boolean,
+    showArPassthroughHud: Boolean,
+    anyOverlayOpen: Boolean,
+    dockedViewportHostActive: Boolean,
+): Boolean = !zenMode &&
+    !hasSelectedPick &&
+    !isOneHandedActive &&
+    !showArPassthroughHud &&
+    !anyOverlayOpen &&
+    !dockedViewportHostActive
+
+/**
  * Pure, JVM-testable visibility guard for `WorldSideToolbarDockRails`.
  *
  * Suppresses side toolbar dock rails whenever Zen mode, an active object pick, one-handed HUD
@@ -307,13 +329,15 @@ fun shouldShowWorldSideToolbarDockRails(
     showArPassthroughHud: Boolean,
     anyOverlayOpen: Boolean,
     dockedViewportHostActive: Boolean,
-): Boolean = !zenMode &&
-    !hasSelectedPick &&
-    !isOneHandedActive &&
-    !hud2dEditLayoutMode &&
-    !showArPassthroughHud &&
-    !anyOverlayOpen &&
-    !dockedViewportHostActive
+): Boolean = !hud2dEditLayoutMode &&
+    shouldReserveWorldSideToolbarEdgeBands(
+        zenMode = zenMode,
+        hasSelectedPick = hasSelectedPick,
+        isOneHandedActive = isOneHandedActive,
+        showArPassthroughHud = showArPassthroughHud,
+        anyOverlayOpen = anyOverlayOpen,
+        dockedViewportHostActive = dockedViewportHostActive,
+    )
 
 /**
  * Pure, JVM-testable resolver combining standard HUD bottom clearance, extra HUD bottom inset, and
