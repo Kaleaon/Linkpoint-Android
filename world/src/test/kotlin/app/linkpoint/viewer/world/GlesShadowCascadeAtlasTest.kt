@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -26,6 +27,7 @@ import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -34,6 +36,9 @@ import org.junit.Test
  * bounding-sphere culling, VRAM byte accounting, and ES 3.0 vs ES 2.0 shader source contracts.
  */
 class GlesShadowCascadeAtlasTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun cascadeCountAndAtlasDimensionsRespectDeviceTierAndReduction() {
         assertEquals(1, resolveGlesSunShadowCascadeCount(DeviceTier.CONSTRAINED, sunCascadeReduction = 0))
