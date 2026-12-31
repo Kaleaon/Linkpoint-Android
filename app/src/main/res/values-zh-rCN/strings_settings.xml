@@ -1216,6 +1216,8 @@
     <string name="settings_controller_stick_deflection_right">向右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">向上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
+    <string name="settings_controls_automatic_fly_summary">在地面长按跳跃开始飞行，或在飞行时长按下蹲降落</string>
+    <string name="settings_controls_automatic_fly_title">长按跳跃或下蹲以飞行</string>
     <string name="settings_controls_binding_add_alt">+ 备选</string>
     <string name="settings_controls_binding_bound">已绑定</string>
     <string name="settings_controls_binding_pad_none">手柄 —</string>
@@ -1266,6 +1268,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 手柄</string>
     <string name="settings_controls_subtitle_haptics_active">触觉振动已开启 · %1$s SL 控制</string>
     <string name="settings_controls_subtitle_haptics_off">触觉振动已关闭 · %1$s SL 控制</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">在键盘或手柄上双击并按住前进键以临时冲刺</string>
+    <string name="settings_controls_tap_tap_hold_run_title">双击并按住以奔跑</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">在 1440dp 及更宽屏幕上使用双栏分屏驾驶舱</string>

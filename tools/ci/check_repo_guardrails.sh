@@ -726,6 +726,7 @@ PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
 OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"
+APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-0}"
 
 JVM_BENCHMARK_STRICT="$JVM_BENCHMARK_STRICT" \
 EMULATOR_MACROBENCHMARK_STRICT="$EMULATOR_MACROBENCHMARK_STRICT" \
@@ -736,6 +737,7 @@ THERMAL_STABILITY_STRICT="$THERMAL_STABILITY_STRICT" \
 PHYSICAL_THERMAL_STABILITY_STRICT="$PHYSICAL_THERMAL_STABILITY_STRICT" \
 OPENSIM_WORKLOAD_STRICT="$OPENSIM_WORKLOAD_STRICT" \
 OPENSIM_LIVE_LATENCY_STRICT="$OPENSIM_LIVE_LATENCY_STRICT" \
+APP_TEST_SHARD_TIMINGS_STRICT="$APP_TEST_SHARD_TIMINGS_STRICT" \
 python3 - "$REPO_ROOT" <<'PY'
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
@@ -825,6 +827,9 @@ def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
     if kind == "commit_provenance":
         commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
         return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId"))
+
+    if kind == "shard_timings":
+        return "provenance" in data and data.get("provenance") is not None
 
     provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
     return any(bool(str(provenance.get(k) or "").strip()) for k in ("workflow", "runId"))
@@ -918,6 +923,12 @@ def run_scanners_parallel(scanners: tuple[tuple[str, list[str]], ...]) -> None:
     sys.stderr.flush()
 
 
+app_test_shard_timings_args = ["--repo-root", repo_root_str]
+if os.environ.get("APP_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/app_test_shard_timings.json", "shard_timings"
+):
+    app_test_shard_timings_args.extend(["--require-provenance", "--reject-synthetic"])
+
 run_scanners_parallel(
     (
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
@@ -930,7 +941,7 @@ run_scanners_parallel(
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
-        ("check_test_shard_timings_manifest.py", ["--repo-root", repo_root_str]),
+        ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
@@ -3008,7 +3019,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |lib_task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |lib_task|
         if lint_run.match?(/(?:^|\s)#{Regexp.escape(lib_task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): library task #{lib_task} must run in lib-lint-debug, not app-lint-debug"
         end
@@ -3052,7 +3063,7 @@ else
       errors << "reusable-verify.yml (job lib-lint-debug): must run library :lintDebug tasks"
     else
       lib_lint_run = lib_lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |task|
         unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
         end
@@ -3079,6 +3090,7 @@ else
         upload_path.include?("viewer-theme/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-ui-state/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-ui-components/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-host-ui/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-build-studio/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-settings/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
@@ -3213,6 +3225,7 @@ required_ci_baseline_tasks = %w[
   :viewer-theme:testDebugUnitTest
   :viewer-ui-state:testDebugUnitTest
   :viewer-ui-components:testDebugUnitTest
+  :viewer-host-ui:testDebugUnitTest
   :feature-build-studio:testDebugUnitTest
   :feature-settings:testDebugUnitTest
   :app:verifyRoborazziDebug
@@ -3226,6 +3239,7 @@ required_ci_baseline_tasks = %w[
   :viewer-theme:lintDebug
   :viewer-ui-state:lintDebug
   :viewer-ui-components:lintDebug
+  :viewer-host-ui:lintDebug
   :feature-build-studio:lintDebug
   :feature-settings:lintDebug
   :app:lintDebug
@@ -3237,6 +3251,7 @@ required_ci_baseline_tasks = %w[
   :viewer-theme:lintRelease
   :viewer-ui-state:lintRelease
   :viewer-ui-components:lintRelease
+  :viewer-host-ui:lintRelease
   :feature-build-studio:lintRelease
   :feature-settings:lintRelease
   :app:lintRelease
@@ -3529,10 +3544,12 @@ required_common_verification_tasks = %w[
   :viewer-ui-state:compileDebugUnitTestKotlin
   :viewer-ui-state:compileDebugTestFixturesKotlin
   :viewer-ui-components:compileDebugUnitTestKotlin
+  :viewer-host-ui:compileDebugUnitTestKotlin
   :feature-build-studio:compileDebugUnitTestKotlin
   :feature-settings:compileDebugUnitTestKotlin
   :viewer-ui-state:compileReleaseKotlin
   :viewer-ui-components:compileReleaseKotlin
+  :viewer-host-ui:compileReleaseKotlin
   :feature-build-studio:compileReleaseKotlin
   :feature-settings:compileReleaseKotlin
   :app:verifyDesignTokensParity

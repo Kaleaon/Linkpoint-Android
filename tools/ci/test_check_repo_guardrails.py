@@ -508,6 +508,105 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn("Baseline validation failed", result.stderr)
                 self.assertIn(missing_field, result.stderr)
 
+    def test_app_test_shard_timings_strict_ratchet_enforces_provenance_and_rejects_synthetic(
+        self,
+    ) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        manifest_path = fixture / "tools/ci/app_test_shard_timings.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data.pop("provenance", None)
+        manifest_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result_strict_fail = self._run_guardrails(
+            fixture,
+            env_overrides={"APP_TEST_SHARD_TIMINGS_STRICT": "1"},
+        )
+        self.assertNotEqual(result_strict_fail.returncode, 0)
+        self.assertIn("check_test_shard_timings_manifest error", result_strict_fail.stderr)
+        self.assertIn("provenance", result_strict_fail.stderr)
+
+        # Replacing synthetic weights with measured non-grid timings + valid provenance passes strict mode.
+        keys = sorted(data["classTimingsSeconds"].keys())
+        measured = {
+            key: round(0.113 + ((idx % 17) * 0.179) + ((idx % 5) * 0.017) + (idx * 0.001), 3)
+            for idx, key in enumerate(keys)
+        }
+        valid_doc = {
+            "schemaVersion": 1,
+            "source": "App Test Shard Timings Refresh (4-Shard Full Replace)",
+            "provenance": {
+                "workflow": "App Test Shard Timings Refresh",
+                "runId": "52900012345",
+                "commitSha": "a" * 40,
+                "shardCount": 4,
+            },
+            "classCount": len(measured),
+            "totalSeconds": round(sum(measured.values()), 3),
+            "classTimingsSeconds": measured,
+        }
+        manifest_path.write_text(json.dumps(valid_doc, indent=2) + "\n", encoding="utf-8")
+
+        result_strict_pass = self._run_guardrails(
+            fixture,
+            env_overrides={"APP_TEST_SHARD_TIMINGS_STRICT": "1"},
+        )
+        self.assertEqual(
+            result_strict_pass.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result_strict_pass.stdout}\nstderr:\n{result_strict_pass.stderr}",
+        )
+
+    def test_app_test_shard_timings_auto_ratchet_enforces_when_provenance_present(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
+        test_dir = fixture / "app/src/test/kotlin/app/linkpoint/viewer"
+        test_dir.mkdir(parents=True, exist_ok=True)
+        manifest_path = fixture / "tools/ci/app_test_shard_timings.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        timings = dict(data["classTimingsSeconds"])
+        for idx in range(12):
+            name = f"SyntheticRatchet{idx:02d}Test"
+            (test_dir / f"{name}.kt").write_text(
+                f"package app.linkpoint.viewer\nclass {name}\n",
+                encoding="utf-8",
+            )
+            timings[f"app/linkpoint/viewer/{name}"] = round(0.2 + 0.3 * idx, 3)
+        ordered = {k: timings[k] for k in sorted(timings)}
+        # Adding a provenance block on top of synthetic weights must auto-ratchet and fail closed
+        # even when APP_TEST_SHARD_TIMINGS_STRICT is 0.
+        doc = {
+            "schemaVersion": 1,
+            "source": "App Test Shard Timings Refresh (4-Shard Full Replace)",
+            "provenance": {
+                "workflow": "App Test Shard Timings Refresh",
+                "runId": "52900012345",
+                "commitSha": "a" * 40,
+                "shardCount": 4,
+            },
+            "classCount": len(ordered),
+            "totalSeconds": round(sum(ordered.values()), 3),
+            "classTimingsSeconds": ordered,
+        }
+        manifest_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(
+            fixture,
+            env_overrides={"APP_TEST_SHARD_TIMINGS_STRICT": "0"},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_test_shard_timings_manifest error", result.stderr)
+        self.assertIn("synthetic linear step grids", result.stderr)
+
+        # Partial provenance (missing runId) must also fail closed under auto-ratchet.
+        doc["provenance"] = {"workflow": "App Test Shard Timings Refresh"}
+        manifest_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        result_partial = self._run_guardrails(
+            fixture,
+            env_overrides={"APP_TEST_SHARD_TIMINGS_STRICT": "0"},
+        )
+        self.assertNotEqual(result_partial.returncode, 0)
+        self.assertIn("check_test_shard_timings_manifest error", result_partial.stderr)
+        self.assertIn("runId", result_partial.stderr)
+
     def test_jvm_benchmark_rejects_mismatched_digest_even_without_strict_mode(
         self,
     ) -> None:

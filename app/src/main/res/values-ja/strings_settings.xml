@@ -1216,6 +1216,8 @@
     <string name="settings_controller_stick_deflection_right">右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s、%2$s のサブキー</string>
+    <string name="settings_controls_automatic_fly_summary">地上でジャンプを長押しすると飛行開始、飛行中にしゃがみを長押しすると着地します</string>
+    <string name="settings_controls_automatic_fly_title">ジャンプまたはしゃがみ長押しで飛行</string>
     <string name="settings_controls_binding_add_alt">+ 代替</string>
     <string name="settings_controls_binding_bound">割り当て済み</string>
     <string name="settings_controls_binding_pad_none">パッド —</string>
@@ -1266,6 +1268,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$sゲームパッド</string>
     <string name="settings_controls_subtitle_haptics_active">触覚フィードバック有効 · %1$s SL操作</string>
     <string name="settings_controls_subtitle_haptics_off">触覚フィードバック無効 · %1$s SL操作</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">キーボードやコントローラーで前進を2回押して長押しすると一時的にダッシュします</string>
+    <string name="settings_controls_tap_tap_hold_run_title">2回押し長押しで走る</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">幅1440dp以上の画面で2ペイン分割コックピットを使用します</string>
