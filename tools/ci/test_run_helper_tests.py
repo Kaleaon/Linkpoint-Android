@@ -1403,6 +1403,134 @@ class RunHelperTestsTest(unittest.TestCase):
                     ),
                 )
 
+        import check_helper_test_shard_timings_manifest as helper_checker
+
+        drift_errors, drift_stats = helper_checker.check_manifest_drift(repo_root)
+        self.assertEqual(
+            drift_errors,
+            [],
+            msg=f"Committed helper timing manifest has drift errors: {drift_errors}",
+        )
+        self.assertEqual(drift_stats.get("stale_modules"), 0)
+        self.assertEqual(drift_stats.get("stale_cases"), 0)
+        self.assertLess(
+            float(drift_stats.get("unlisted_modules_pct", 100.0)),
+            helper_checker.DEFAULT_MAX_UNLISTED_PCT,
+        )
+        self.assertLess(
+            float(drift_stats.get("unlisted_cases_pct", 100.0)),
+            helper_checker.DEFAULT_MAX_UNLISTED_PCT,
+        )
+
+        all_modules = run_helper_tests.discover_test_modules(
+            repo_root,
+            run_helper_tests.DEFAULT_SUITES,
+        )
+        shard_loads = []
+        for shard_idx in range(4):
+            shard_mods = run_helper_tests.partition_modules_for_shard(
+                all_modules,
+                shard_index=shard_idx,
+                shard_count=4,
+                timings_manifest=manifest,
+            )
+            shard_loads.append(
+                sum(mod.estimated_seconds or 0.0 for mod in shard_mods)
+            )
+        self.assertGreater(min(shard_loads), 0.0)
+        overall_ratio = max(shard_loads) / min(shard_loads)
+        self.assertLessEqual(
+            overall_ratio,
+            1.15,
+            msg=(
+                f"Overall 4-shard predicted LPT ratio {overall_ratio:.3f} exceeds 1.15 "
+                f"(loads={[round(v, 3) for v in shard_loads]})"
+            ),
+        )
+
+    def test_write_and_merge_timings_manifests_with_provenance(self) -> None:
+        import json
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        sha = "a1b2c3d4" * 5
+        shard_paths: list[Path] = []
+        for idx in range(4):
+            shard_path = root / f"shards/shard_{idx}.json"
+            shard_prov = run_helper_tests.build_timings_provenance(
+                workflow="CI",
+                run_id="52900012345",
+                commit_sha=sha,
+                shard_index=idx,
+                shard_count=4,
+            )
+            run_helper_tests.write_timings_manifest(
+                shard_path,
+                module_timings={
+                    "tools/ci/test_check_repo_guardrails.py": 10.0 + idx,
+                    "tools/ci/test_audit_open_prs.py": 2.5,
+                    f"tools/ci/test_unique_{idx}.py": 1.25 + idx,
+                },
+                test_case_timings={
+                    f"tools/ci/test_check_repo_guardrails.py::test_check_repo_guardrails.T.test_s{idx}": 10.0 + idx,
+                    f"tools/ci/test_audit_open_prs.py::test_audit_open_prs.A.test_s{idx}": 2.5,
+                    f"tools/ci/test_unique_{idx}.py::test_unique_{idx}.U.test_only": 1.25 + idx,
+                },
+                provenance=shard_prov,
+            )
+            shard_paths.append(shard_path)
+
+        merged_path = root / "merged/helper_test_shard_timings.json"
+        res = self._run_cli(
+            root,
+            "--merge-timings-manifests",
+            *(str(p) for p in shard_paths),
+            "--write-timings-manifest",
+            str(merged_path),
+            "--provenance-workflow",
+            "CI",
+            "--provenance-run-id",
+            "52900012345",
+            "--commit-sha",
+            sha,
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+        self.assertTrue(merged_path.is_file())
+        doc = json.loads(merged_path.read_text(encoding="utf-8"))
+        self.assertEqual(doc["schemaVersion"], run_helper_tests.TIMINGS_MANIFEST_SCHEMA_VERSION)
+        self.assertEqual(
+            doc["provenance"],
+            {
+                "workflow": "CI",
+                "runId": "52900012345",
+                "commitSha": sha,
+                "shardCount": 4,
+            },
+        )
+        self.assertEqual(doc["moduleCount"], 6)
+        self.assertEqual(doc["testCaseCount"], 12)
+        self.assertEqual(list(doc["moduleTimingsSeconds"].keys()), sorted(doc["moduleTimingsSeconds"].keys()))
+        self.assertEqual(list(doc["testCaseTimingsSeconds"].keys()), sorted(doc["testCaseTimingsSeconds"].keys()))
+        # Sliced modules must have their per-shard durations summed.
+        self.assertAlmostEqual(doc["moduleTimingsSeconds"]["tools/ci/test_check_repo_guardrails.py"], 46.0, places=4)
+        self.assertAlmostEqual(doc["moduleTimingsSeconds"]["tools/ci/test_audit_open_prs.py"], 10.0, places=4)
+        self.assertAlmostEqual(doc["moduleTimingsSeconds"]["tools/ci/test_unique_2.py"], 3.25, places=4)
+
+        # load_timings_manifest must stay backward compatible with manifests with and without provenance.
+        loaded_with_prov = run_helper_tests.load_timings_manifest(merged_path)
+        self.assertEqual(len(loaded_with_prov.module_timings), 6)
+        self.assertEqual(len(loaded_with_prov.test_case_timings), 12)
+
+        no_prov_path = root / "legacy_no_prov.json"
+        run_helper_tests.write_timings_manifest(
+            no_prov_path,
+            module_timings={"tools/ci/test_a.py": 1.0},
+            test_case_timings={"tools/ci/test_a.py::test_a.T.test_1": 1.0},
+        )
+        no_prov_doc = json.loads(no_prov_path.read_text(encoding="utf-8"))
+        self.assertNotIn("provenance", no_prov_doc)
+        loaded_without_prov = run_helper_tests.load_timings_manifest(no_prov_path)
+        self.assertEqual(loaded_without_prov.module_timings, {"tools/ci/test_a.py": 1.0})
+
 
 if __name__ == "__main__":
     unittest.main()

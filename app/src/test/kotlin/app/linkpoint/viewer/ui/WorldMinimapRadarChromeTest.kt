@@ -638,4 +638,39 @@ class WorldMinimapRadarChromeTest {
             highContrast3x > standard3x,
         )
     }
+
+    @Test
+    fun brutalistMinimapRadarChromeResolvesOpaqueSubtlePrimaryTint() {
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST, highContrast = false)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, highContrast = false)
+
+        val brutalistTokens = resolveMinimapRadarChromeTokens(
+            navChrome = LayoutPacks.BRUTALIST.navChrome,
+            colorScheme = cs,
+            extra = extra,
+            highContrast = false,
+            brutalist = true,
+        )
+        assertEquals(
+            "Brutalist minimap subtlePrimaryTint must be opaque",
+            1f,
+            brutalistTokens.subtlePrimaryTint.alpha,
+            0.0001f,
+        )
+
+        val standardCs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT, highContrast = false)
+        val standardExtra = buildLinkpointExtraColors(palette, LayoutPacks.DEFAULT, highContrast = false)
+        val standardTokens = resolveMinimapRadarChromeTokens(
+            navChrome = LayoutPacks.DEFAULT.navChrome,
+            colorScheme = standardCs,
+            extra = standardExtra,
+            highContrast = false,
+            brutalist = false,
+        )
+        assertTrue(
+            "Non-Brutalist minimap subtlePrimaryTint must remain translucent (got ${standardTokens.subtlePrimaryTint.alpha})",
+            standardTokens.subtlePrimaryTint.alpha > 0f && standardTokens.subtlePrimaryTint.alpha < 1f,
+        )
+    }
 }

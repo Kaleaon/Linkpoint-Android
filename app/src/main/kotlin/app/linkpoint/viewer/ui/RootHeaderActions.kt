@@ -922,7 +922,7 @@ internal fun HeaderActionIcons(
                 when (decision) {
                     GateDecision.AllowDirectly,
                     is GateDecision.FallbackUnavailable,
-                    -> host.promoteCompanionToPrimary(profile)
+                    -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                     GateDecision.RequirePrompt -> {
                         BiometricGate.authenticate(
@@ -936,7 +936,7 @@ internal fun HeaderActionIcons(
                             when (authResult) {
                                 BiometricAuthResult.Succeeded,
                                 is BiometricAuthResult.NotAvailable,
-                                -> host.promoteCompanionToPrimary(profile)
+                                -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                                 BiometricAuthResult.Cancelled,
                                 is BiometricAuthResult.Failed,

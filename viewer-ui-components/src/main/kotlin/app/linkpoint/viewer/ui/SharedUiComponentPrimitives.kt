@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -49,13 +51,18 @@ object ChatDraftRecompositionHooks {
 }
 
 /**
- * Mobile bottom-bar navigation shells hide their bottom dock while the IME is active so chat
- * composers and text fields sit flush above the keyboard without wasting vertical space.
+ * Returns `true` whenever a docked or floating/undocked software IME is visible, matching
+ * `MainActivity.isImeVisible()` (`WindowInsetsCompat.Type.ime()` visibility) while also honoring
+ * positive bottom IME insets for legacy test harnesses.
+ *
+ * Mobile bottom-bar navigation shells, modal soft-key bars, and key-gating handlers rely on this
+ * helper so docks hide and hardware soft keys defer whenever an on-screen keyboard is active.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun rememberImeVisible(): Boolean {
     val density = LocalDensity.current
-    return WindowInsets.ime.getBottom(density) > 0
+    return WindowInsets.isImeVisible || WindowInsets.ime.getBottom(density) > 0
 }
 
 /**

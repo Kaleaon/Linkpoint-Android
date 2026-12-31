@@ -81,6 +81,34 @@ class OverlayChromeTokensTest {
         assertEquals(DialogFooterBackgroundRole.TRANSPARENT, cyberpunkFooter.backgroundRole)
         assertEquals(2.dp, cyberpunkFooter.horizontalInsetOffset)
 
+        // Stargate Command keeps 12.dp header start and 2.dp footer inset, and uses the Stargate tactical chevron rule over a transparent footer.
+        val stargateHeader = LookResolver.overlayHeaderPaddingFor(LayoutPacks.STARGATE)
+        assertEquals(OverlayHeaderPaddingTokens(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp), stargateHeader)
+        val stargateFooter = LookResolver.dialogFooterChromeFor(LayoutPacks.STARGATE)
+        assertTrue(stargateFooter.showDivider)
+        assertEquals(DialogFooterDividerKind.STARGATE_RULE, stargateFooter.dividerKind)
+        assertEquals(DialogFooterBackgroundRole.TRANSPARENT, stargateFooter.backgroundRole)
+        assertEquals(2.dp, stargateFooter.horizontalInsetOffset)
+
+        // Guardrail: all 15 non-custom-rule packs retain NONE divider and SURFACE_DIM_TINT background.
+        val customRuleNavChromes = setOf(
+            NavChrome.BOTTOM_EDITORIAL,
+            NavChrome.BRUTALIST,
+            NavChrome.SWISS_GRID,
+            NavChrome.LEFT_RAIL,
+            NavChrome.CYBERPUNK,
+            NavChrome.STARGATE_COMMAND,
+        )
+        val defaultFooterPacks = NavChrome.entries.filterNot { it in customRuleNavChromes }
+        assertEquals("Expected 15 default-footer NavChrome packs", 15, defaultFooterPacks.size)
+        for (navChrome in defaultFooterPacks) {
+            val defaultFooter = LookResolver.dialogFooterChromeFor(navChrome)
+            assertFalse("$navChrome must not show a token footer divider", defaultFooter.showDivider)
+            assertEquals("$navChrome must keep NONE dividerKind", DialogFooterDividerKind.NONE, defaultFooter.dividerKind)
+            assertEquals("$navChrome must keep SURFACE_DIM_TINT backgroundRole", DialogFooterBackgroundRole.SURFACE_DIM_TINT, defaultFooter.backgroundRole)
+            assertEquals("$navChrome must keep 2.dp horizontalInsetOffset", 2.dp, defaultFooter.horizontalInsetOffset)
+        }
+
         // Brutalist keeps 12.dp header start, Brutalist footer divider, transparent footer, and 2.dp inset offset.
         val brutalistHeader = LookResolver.overlayHeaderPaddingFor(LayoutPacks.BRUTALIST)
         assertEquals(OverlayHeaderPaddingTokens(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp), brutalistHeader)
