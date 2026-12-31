@@ -250,6 +250,7 @@ fun ThemedToolPanel(
     collapseToggleTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    headerActionCount: Int = if (headerActions != null) 1 else 0,
     enableReaderTypographyToggle: Boolean = false,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
@@ -294,6 +295,9 @@ fun ThemedToolPanel(
     var readerDyslexiaMode by rememberSaveable(enableReaderTypographyToggle, inheritedDyslexiaMode) {
         mutableStateOf(inheritedDyslexiaMode)
     }
+    val effectiveHeaderActionSlotCount =
+        (if (enableReaderTypographyToggle) 2 else 0) +
+            (if (headerActions != null) headerActionCount.coerceAtLeast(1) else 0)
     val effectiveHeaderActions: (@Composable () -> Unit)? = if (enableReaderTypographyToggle) {
         {
             ReaderTypographyToggle(
@@ -439,6 +443,7 @@ fun ThemedToolPanel(
                     collapseToggleTestTag = collapseToggleTestTag,
                     leadingHeaderContent = leadingHeaderContent,
                     headerActions = effectiveHeaderActions,
+                    headerActionSlotCount = effectiveHeaderActionSlotCount,
                     topStripHeightOverride = if (embeddedInSheet) 0.dp else null,
                     topStripTestTag = "tool_panel_top_strip",
                     maxMeasure = maxMeasure,
@@ -784,6 +789,7 @@ fun PanelChromeHeader(
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    headerActionSlotCount: Int = if (headerActions != null) 1 else 0,
     topStripHeightOverride: Dp? = null,
     topStripTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
@@ -872,6 +878,10 @@ fun PanelChromeHeader(
             maxWidth = effectiveHeaderWidth,
             hasHeaderActions = headerActions != null,
             fontScale = effectiveFontScale,
+            headerActionSlotCount = headerActionSlotCount,
+            hasCloseAction = onClose != null,
+            hasLeadingDecoration = leadingHeaderContent != null || style.leadingBadge != PanelLeadingBadge.NONE,
+            isCollapsible = isCollapsible,
         )
         val headerPrimaryContent: @Composable RowScope.(Boolean) -> Unit = { includeInlineActions ->
             if (leadingHeaderContent != null) {
@@ -1065,14 +1075,37 @@ val PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT: Dp = 600.dp
 
 const val PANEL_HEADER_COMPACT_FONT_SCALE_BREAKPOINT: Float = 1.5f
 
+val PANEL_HEADER_ACTION_SLOT_WIDTH: Dp = 48.dp
+
+val PANEL_HEADER_ACTION_SLOT_SPACING: Dp = 8.dp
+
+val PANEL_HEADER_MIN_SINGLE_ROW_TITLE_WIDTH: Dp = 152.dp
+
+val PANEL_HEADER_CHROME_HORIZONTAL_RESERVE: Dp = 48.dp
+
 fun shouldUseCompactTwoRowPanelHeader(
     maxWidth: Dp,
     hasHeaderActions: Boolean,
     fontScale: Float = 1f,
-): Boolean = hasHeaderActions && (
-    maxWidth < PANEL_HEADER_COMPACT_BREAKPOINT ||
-        (fontScale >= PANEL_HEADER_COMPACT_FONT_SCALE_BREAKPOINT && maxWidth < PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT)
-    )
+    headerActionSlotCount: Int = 1,
+    hasCloseAction: Boolean = false,
+    hasLeadingDecoration: Boolean = false,
+    isCollapsible: Boolean = false,
+): Boolean {
+    if (!hasHeaderActions) return false
+    if (maxWidth < PANEL_HEADER_COMPACT_BREAKPOINT) return true
+    if (fontScale >= PANEL_HEADER_COMPACT_FONT_SCALE_BREAKPOINT && maxWidth < PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT) {
+        return true
+    }
+    val effectiveActionSlots = headerActionSlotCount.coerceAtLeast(1) + (if (hasCloseAction) 1 else 0)
+    val trailingIconsReserve = if (isCollapsible) 28.dp else 0.dp
+    val leadingReserve = if (hasLeadingDecoration) 20.dp else 0.dp
+    val budgetedActionsWidth = (PANEL_HEADER_ACTION_SLOT_WIDTH + PANEL_HEADER_ACTION_SLOT_SPACING) * effectiveActionSlots
+    val requiredTitleWidth = PANEL_HEADER_MIN_SINGLE_ROW_TITLE_WIDTH * fontScale.coerceAtLeast(1f)
+    val availableTitleWidth =
+        maxWidth - PANEL_HEADER_CHROME_HORIZONTAL_RESERVE - leadingReserve - trailingIconsReserve - budgetedActionsWidth
+    return availableTitleWidth < requiredTitleWidth
+}
 
 @Composable
 fun ThemedToolPanelCollapseButton(

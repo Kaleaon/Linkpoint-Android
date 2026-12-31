@@ -1,6 +1,4 @@
-world_gestures_sheet|overlay_matrix_flip_phone_sc3218_320dp_font_scale_2.0x|collapsed_node|node#2 (ancestor='world_gestures_sheet')
 world_gestures_sheet|overlay_matrix_foldable_book_600dp|horizontal_overflow|tag='world_gestures_sheet'
 world_gestures_sheet|overlay_matrix_foldable_book_840dp|horizontal_overflow|tag='world_gestures_sheet'
 world_gestures_sheet|overlay_matrix_foldable_tabletop_600dp|vertical_clipping|tag='world_gestures_sheet'
 world_gestures_sheet|overlay_matrix_foldable_tabletop_840dp|vertical_clipping|tag='world_gestures_sheet'
-world_gestures_sheet|overlay_matrix_font_scale_2.0x_320dp|collapsed_node|node#2 (ancestor='world_gestures_sheet')

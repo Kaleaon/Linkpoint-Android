@@ -1146,11 +1146,12 @@ fun BodyShapeStudioSheet(
         embeddedInSheet = embeddedInSheet,
         modifier = sheetModifier,
     ) {
+        val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
         BodyShapeStudioContent(
             host = host,
             compactHeader = true,
             manageAutoStandLifecycle = false,
-            modifier = Modifier.weight(1f),
+            modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f),
         )
     }
 
