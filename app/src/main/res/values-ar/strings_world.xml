@@ -2385,6 +2385,7 @@
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
     <string name="world_build_remove_item_cd">إزالة العنصر</string>
     <string name="world_build_rez_platform_chip">إنشاء منصة (%1$s م)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">صافي فرق تأثير الأرض الإرشادي: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">تقدير إرشادي فقط؛ قيمة GetObjectCost من المحاكي هي المعتمدة عند الاتصال.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">الأوزان الإرشادية — التنزيل: %1$s · الفيزياء: %2$s · الخادم: %3$s</string>

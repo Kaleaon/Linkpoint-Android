@@ -1174,8 +1174,7 @@ class GltfMaterialTest {
         assertTrue(resolved.hasExtendedPbrTextures)
         val diffuseTransmissionOnly = ResolvedPbr.resolve(
             GltfMaterial(
-                textures = linkedMapOf(
-                    TextureSlot.BASE_COLOR to baseUuid,
+                textures = mapOf(
                     TextureSlot.DIFFUSE_TRANSMISSION to dtTex,
                     TextureSlot.DIFFUSE_TRANSMISSION_COLOR to dtColorTex,
                 ),
