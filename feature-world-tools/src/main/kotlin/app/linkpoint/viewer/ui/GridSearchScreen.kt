@@ -52,12 +52,14 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 val SECOND_LIFE_TIME_ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
@@ -120,6 +122,8 @@ class GridSearchScreenState(
     var adultAllowed by mutableStateOf(true)
     var disconnectedMsg by mutableStateOf("")
     var searchFailedMsg by mutableStateOf("")
+    var teleportFailedMsg by mutableStateOf("")
+    var parcelTeleportAction: suspend (UUID) -> Boolean = { host.session.teleportToParcel(it) }
     var currentFilter by mutableStateOf(GridSearchFilter())
 
     var query by queryState
@@ -159,13 +163,27 @@ class GridSearchScreenState(
             teleportingItemId = itemKey
             statusMessage = null
             statusIsError = true
+            showExactAlarmSettingsAction = false
             try {
-                val _ = runConnectedSessionAction(
+                var teleported = true
+                val dispatched = runConnectedSessionAction(
                     session = host.session,
                     disconnectedMessage = disconnectedMsg,
                     onDisconnected = { statusMessage = it },
                 ) {
-                    val _ = host.session.teleportToParcel(parcelId)
+                    teleported = try {
+                        parcelTeleportAction(parcelId)
+                    } catch (err: CancellationException) {
+                        throw err
+                    } catch (err: IllegalStateException) {
+                        throw err
+                    } catch (err: Exception) {
+                        statusMessage = err.toUserFacingError(ctx, fallbackMessage = teleportFailedMsg)
+                        true
+                    }
+                }
+                if (dispatched && !teleported && statusMessage == null) {
+                    statusMessage = teleportFailedMsg
                 }
             } finally {
                 if (teleportingItemId == itemKey) teleportingItemId = null
@@ -248,7 +266,10 @@ class GridSearchScreenState(
 }
 
 @Composable
-fun GridSearchScreen(host: ViewerHost) {
+fun GridSearchScreen(
+    host: ViewerHost,
+    onTeleportToParcel: suspend (UUID) -> Boolean = { host.session.teleportToParcel(it) },
+) {
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val accountMaturity by host.session.accountMaturity.collectAsStateWithLifecycle()
@@ -298,6 +319,7 @@ fun GridSearchScreen(host: ViewerHost) {
     val scope = rememberCoroutineScope()
     val timedOutMsg = stringResource(ViewerResourceBridge.stringResByName("grid_search_timed_out", "Search timed out waiting for the grid. Try again."))
     val searchFailedMsg = stringResource(ViewerResourceBridge.stringResByName("grid_search_failed", "Search could not be started. Please try again."))
+    val teleportFailedMsg = stringResource(FeatureWorldToolsR.string.my_land_teleport_failed)
     val teleportLabel = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_teleport", "Teleport"))
     val localizedTabLabel = stringResource(tab.localizedLabelRes())
     val searchingTabLabel = stringResource(UiComponentsR.string.commerce_grid_search_searching, localizedTabLabel)
@@ -342,6 +364,8 @@ fun GridSearchScreen(host: ViewerHost) {
     state.adultAllowed = adultAllowed
     state.disconnectedMsg = disconnectedMsg
     state.searchFailedMsg = searchFailedMsg
+    state.teleportFailedMsg = teleportFailedMsg
+    state.parcelTeleportAction = onTeleportToParcel
 
     with(state) {
         val computedFilter = remember(

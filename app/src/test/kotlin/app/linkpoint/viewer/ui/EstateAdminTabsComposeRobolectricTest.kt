@@ -62,6 +62,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -69,6 +70,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -1180,5 +1182,82 @@ class EstateAdminTabsComposeRobolectricTest {
             "Expected Object Bonus (${bonusBounds.top}) to stack below Agent Limit (${limitBounds.bottom}) at 320dp / 1.5x font scale",
             bonusBounds.top >= limitBounds.bottom,
         )
+    }
+
+    @Test
+    fun estateSettingApplyHandlesDisconnectFailureAndFalseReturnWithoutReportingApplied() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Emerald Bay",
+                access = 21,
+                handle = 1L,
+                simOwner = selfId,
+                isEstateManager = true,
+            ),
+            settingsState = EstateSettingsState(
+                estateId = 42L,
+                estateName = "Emerald Bay",
+                estateFlags = 0L,
+                loaded = true,
+            ),
+        )
+
+        val disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val appliedMsg = app.getString(R.string.world_estate_status_applied_estate_settings)
+        val genericErrorMsg = app.getString(R.string.core_error_generic)
+        val statuses = mutableListOf<String>()
+        var nextUpdate: suspend (String, Long) -> Boolean = { _, _ ->
+            throw IllegalStateException("Not connected to Second Life")
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateAdminTabs(
+                        host = app.host,
+                        isConnected = true,
+                        canManageEstate = true,
+                        disconnectedMsg = disconnectedMsg,
+                        onStatus = { statuses += it },
+                        updateEstateInfo = { name, flags -> nextUpdate(name, flags) },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_estate").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 1) IllegalStateException routes to disconnectedMsg, never appliedMsg.
+        val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(disconnectedMsg), statuses)
+
+        // 2) IOException maps through toUserFacingError without leaking raw text, never appliedMsg.
+        statuses.clear()
+        nextUpdate = { _, _ -> throw IOException("EstateChangeInfo HTTP 502 raw-estate-leak") }
+        val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, statuses.size)
+        assertTrue(statuses.single().isNotBlank())
+        assertFalse(statuses.single().contains("raw-estate-leak"))
+        assertFalse("Applied status must not be reported on IOException", statuses.single() == appliedMsg)
+
+        // 3) Returning false from updateEstateInfo reports generic failure, never appliedMsg.
+        statuses.clear()
+        nextUpdate = { _, _ -> false }
+        val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(genericErrorMsg), statuses)
+
+        // 4) Returning true from updateEstateInfo reports appliedMsg.
+        statuses.clear()
+        nextUpdate = { _, _ -> true }
+        val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(appliedMsg), statuses)
     }
 }

@@ -132,7 +132,8 @@ fun WardrobeHygieneDrawer(
     )
 
     ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        containerColor = LocalLinkpointLook.current.panelSurface,
         modifier = modifier
             .fillMaxWidth()
             .predictiveBackSheetPreview(
@@ -152,7 +153,7 @@ fun WardrobeHygieneDrawer(
             closeContentDescription = stringResource(UiComponentsR.string.outfits_hygiene_close_cd),
             headerActions = {
                 val badgeCs = MaterialTheme.colorScheme
-                ThemedSurface(
+                ThemedSurface( // guardrail-allow-non-overlay-surface: inner issue-count badge inside drawer header
                     shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = if (report.totalIssueCount > 0) {
                         badgeCs.tertiaryContainer

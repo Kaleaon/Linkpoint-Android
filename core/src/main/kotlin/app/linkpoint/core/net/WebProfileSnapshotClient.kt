@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.UUID
 
 /** Pure-JVM email format validator used by Postcard snapshot delivery. */
@@ -82,6 +83,30 @@ object WebProfileSnapshotClient {
         }
         val _ = endpointPolicy.validateUrl(trimmed, allowUnresolvedHost = true)
         return uri
+    }
+
+    private fun normalizeHost(rawHost: String?): String? {
+        val host = rawHost
+            ?.trim()
+            ?.lowercase(Locale.US)
+            ?.removeSurrounding("[", "]")
+            ?.trimEnd('.')
+            ?: return null
+        if (host.isEmpty() || host.startsWith('.') || ".." in host) return null
+        return host
+    }
+
+    internal fun validateRedirectOrigin(redirectUri: URI, baseUri: URI) {
+        val baseHost = normalizeHost(baseUri.host)
+            ?: throw EndpointBlockedException("Rejected Profile Feed redirect with invalid base host")
+        val redirectHost = normalizeHost(redirectUri.host)
+            ?: throw EndpointBlockedException("Rejected Profile Feed redirect with invalid target host")
+        val allowed = redirectHost == baseHost ||
+            redirectHost.endsWith(".$baseHost") ||
+            (TrustedGridDomains.isTrustedHost(baseHost) && TrustedGridDomains.isTrustedHost(redirectHost))
+        if (!allowed) {
+            throw EndpointBlockedException("Rejected Profile Feed redirect to untrusted host")
+        }
     }
 
     internal fun extractCookieHeader(setCookieRaw: String?): String? {
@@ -207,6 +232,7 @@ object WebProfileSnapshotClient {
         val baseUrl = webProfileBaseUrl?.takeIf { it.isNotBlank() }
             ?: credentials.webProfileUrl?.takeIf { it.isNotBlank() }
             ?: DEFAULT_WEB_PROFILE_BASE_URL
+        val baseUri = validateStrictHttpsUrl(baseUrl.trim().trimEnd('/'), "web profile base", endpointPolicy)
         val configUrl = buildS3ConfigUrl(
             baseUrl = baseUrl,
             caption = caption,
@@ -263,7 +289,8 @@ object WebProfileSnapshotClient {
             if (location.isEmpty()) {
                 throw IOException("Profile Feed upload redirect is missing Location header")
             }
-            val _ = validateStrictHttpsUrl(location, "Profile Feed redirect", endpointPolicy)
+            val redirectUri = validateStrictHttpsUrl(location, "Profile Feed redirect", endpointPolicy)
+            validateRedirectOrigin(redirectUri = redirectUri, baseUri = baseUri)
             val publishResp = http.get(
                 url = location,
                 headers = mapOf(
