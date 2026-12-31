@@ -11,11 +11,15 @@ import app.linkpoint.core.model.ResolvedLure
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.ExtractedSltTime
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.core.tools.SecondLifeTime
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.theme.ResolvedLook
+import java.time.Clock
+import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
@@ -44,6 +48,20 @@ fun extractSlurlDestinations(text: String): List<SlurlDestination> {
     }
     return results
 }
+
+/**
+ * Extracts explicit timezone-tagged time expressions (`SLT`, `PST`, `PDT`, `UTC`, `GMT`)
+ * in both 12-hour and 24-hour formats from chat or notice text for inline local-time conversion.
+ */
+fun extractSltTimeConversions(
+    text: String,
+    clock: Clock = Clock.systemUTC(),
+    localZone: ZoneId = ZoneId.systemDefault(),
+): List<ExtractedSltTime> = SecondLifeTime.extractTimeExpressions(
+    text = text,
+    clock = clock,
+    localZone = localZone,
+)
 
 private fun lureMatchesPeer(
     lure: PendingOffer.Lure,

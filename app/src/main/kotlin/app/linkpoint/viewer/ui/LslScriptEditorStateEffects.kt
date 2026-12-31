@@ -443,8 +443,11 @@ internal fun LslScriptLoadAndAnalysisEffects(
                     val detail = if (isRlvaBlocked) {
                         context.getString(R.string.core_notice_rlva_viewscript_restricted)
                     } else {
-                        err.message?.takeIf { it.isNotBlank() }
-                            ?: context.getString(R.string.world_lsl_script_editor_load_error_fallback)
+                        err.toUserFacingError(
+                            context,
+                            fallbackResId = R.string.world_lsl_script_editor_load_error_fallback,
+                            logTag = "LslScriptEditorStateEffects",
+                        )
                     }
                     onHasLoadedSourceChange(false)
                     onLoadErrorChange(detail)
@@ -794,8 +797,11 @@ internal suspend fun executeLslSimulatorSave(
                     disconnectedMsg
 
                 else ->
-                    err.message?.takeIf { it.isNotBlank() }
-                        ?: context.getString(R.string.world_lsl_script_editor_status_save_failed)
+                    err.toUserFacingError(
+                        context,
+                        fallbackResId = R.string.world_lsl_script_editor_status_save_failed,
+                        logTag = "LslScriptEditorStateEffects",
+                    )
             },
             true,
         )

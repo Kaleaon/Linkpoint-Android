@@ -310,11 +310,13 @@ object CockpitDropRouter {
      * ineligible-item exceptions) surface actionable error feedback instead of crashing.
      *
      * Rethrows [CancellationException], preserves the defensive [Messages.NULL_UUID] check,
-     * and falls back to [shareFailedMessage] when an exception has a null or blank message.
+     * and formats caught exceptions via [formatError] (falling back to [shareFailedMessage]
+     * when blank) so raw exception text never reaches the UI.
      */
     fun executeConfirmedShare(
         successMessage: String,
         shareFailedMessage: String,
+        formatError: (Throwable) -> String = { shareFailedMessage },
         share: () -> UUID,
     ): ChatDropShareOutcome = try {
         val ok = share() != Messages.NULL_UUID
@@ -326,7 +328,7 @@ object CockpitDropRouter {
         throw e
     } catch (e: Exception) {
         ChatDropShareOutcome(
-            message = e.message?.takeIf { it.isNotBlank() } ?: shareFailedMessage,
+            message = formatError(e).takeIf { it.isNotBlank() } ?: shareFailedMessage,
             isError = true,
         )
     }

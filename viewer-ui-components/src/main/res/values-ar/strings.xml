@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">تم التقاط عنصر التحكم. استخدم الأسهم للضبط وزر الرجوع للخروج.</string>
+    <string name="account_scope_grid_subtitle">%1$s · تنطبق التغييرات على هذا الحساب فقط</string>
+    <string name="account_scope_reset_action">إعادة تعيين لهذا الحساب</string>
+    <string name="account_scope_saved_for">محفوظ لحساب %1$s</string>
     <string name="alpha_body_map_action_next_zone">منطقة الجسم التالية</string>
     <string name="alpha_body_map_action_previous_zone">منطقة الجسم السابقة</string>
     <string name="alpha_body_map_action_toggle_zone">تبديل %1$s</string>
@@ -2235,6 +2238,16 @@
     <string name="parcel_audio_bar_play_cd">تشغيل موسيقى القطعة</string>
     <string name="parcel_audio_bar_retry_cd">إعادة محاولة بث موسيقى القطعة</string>
     <string name="parcel_audio_bar_unmuted_state">غير مكتوم</string>
+    <string name="parcel_video_bar_mute_cd">كتم أو إلغاء كتم فيديو القطعة</string>
+    <string name="parcel_video_bar_pause_cd">إيقاف فيديو القطعة مؤقتًا</string>
+    <string name="parcel_video_bar_play_cd">تشغيل فيديو القطعة داخل العالم</string>
+    <string name="parcel_video_bar_pop_out_cd">فتح فيديو القطعة في مشغل ثنائي الأبعاد</string>
+    <string name="parcel_video_bar_status_blocked">وسائط القطعة · محظور</string>
+    <string name="parcel_video_bar_status_buffering">وسائط القطعة · جارٍ التحميل</string>
+    <string name="parcel_video_bar_status_paused">وسائط القطعة · متوقف مؤقتًا</string>
+    <string name="parcel_video_bar_status_playing">وسائط القطعة · قيد التشغيل</string>
+    <string name="parcel_video_bar_status_stopped">وسائط القطعة · جاهز</string>
+    <string name="parcel_video_bar_title_fallback">فيديو القطعة</string>
     <string name="quick_reply_channel_group_im">مجموعة</string>
     <string name="quick_reply_channel_private_im">رسالة مباشرة</string>
     <string name="quick_reply_dismiss">تجاهل</string>

@@ -595,8 +595,11 @@ internal fun LslScriptEditorBottomActionBar(
                         }
                     } catch (e: IllegalArgumentException) {
                         onStatusChange(
-                            e.message?.takeIf { it.isNotBlank() }
-                                ?: context.getString(R.string.world_build_studio_features_read_only),
+                            e.toUserFacingError(
+                                context,
+                                fallbackResId = R.string.world_build_studio_features_read_only,
+                                logTag = "LslScriptEditorPanels",
+                            ),
                             true,
                         )
                     }

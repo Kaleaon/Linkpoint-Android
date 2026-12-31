@@ -88,6 +88,7 @@
         <item quantity="other">Se guardaron %1$d cuadros en Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Hoja de contactos guardada: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Se cerró el estudio de hoja de contacto para liberar memoria.</string>
     <string name="contact_sheet_status_upload_unavailable">Conéctate a un grid con capacidad de subida para subir al álbum de fotos de SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Hoja de contactos subida al álbum de fotos de SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -456,6 +457,37 @@
     <string name="hud_toolbar_button_style_label">Estilo de botón</string>
     <string name="hud_toolbar_style_icons_and_labels">Iconos y etiquetas</string>
     <string name="hud_toolbar_style_icons_only">Solo iconos</string>
+    <string name="im_merchant_context_collapse_cd">Contraer historial de compras del comprador</string>
+    <string name="im_merchant_context_expand_cd">Expandir historial de compras del comprador</string>
+    <string name="im_merchant_purchase_fallback_description">Pago recibido</string>
+    <string name="im_merchant_purchases_show_all">Mostrar todos (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">Mostrar menos</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="one">%1$d compra · Última %2$s</item>
+        <item quantity="many">%1$d compras · %2$s</item>
+        <item quantity="other">%1$d compras · Última %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">Reenviar</string>
+    <string name="im_merchant_redeliver_cd">Reenviar %1$s</string>
+    <string name="im_merchant_template_body_hint">Mensaje de respuesta</string>
+    <string name="im_merchant_template_delete_cd">Eliminar plantilla %1$s</string>
+    <string name="im_merchant_template_edit_cd">Editar plantilla %1$s</string>
+    <string name="im_merchant_template_insert_cd">Insertar plantilla %1$s</string>
+    <string name="im_merchant_template_item_fallback">tu artículo</string>
+    <string name="im_merchant_template_label_hint">Nombre de la plantilla</string>
+    <string name="im_merchant_template_move_down_cd">Mover plantilla %1$s hacia abajo</string>
+    <string name="im_merchant_template_move_up_cd">Mover plantilla %1$s hacia arriba</string>
+    <string name="im_merchant_template_placeholders_hint">Toca un marcador para insertar: {buyer}, {item}, {amount}</string>
+    <string name="im_merchant_templates_add_action">Añadir plantilla</string>
+    <string name="im_merchant_templates_close_cd">Cerrar plantillas de respuesta</string>
+    <string name="im_merchant_templates_edit_heading">Editar plantilla de respuesta</string>
+    <string name="im_merchant_templates_empty_hint">Aún no hay plantillas de respuesta guardadas.</string>
+    <string name="im_merchant_templates_heading">Plantillas de respuesta</string>
+    <string name="im_merchant_templates_manage_action">Gestionar</string>
+    <string name="im_merchant_templates_manager_title">Plantillas de respuesta de comerciante</string>
+    <string name="im_merchant_templates_new_heading">Nueva plantilla de respuesta</string>
+    <string name="im_merchant_templates_toggle_cd">Alternar plantillas de respuesta de comerciante</string>
+    <string name="im_merchant_templates_update_action">Guardar cambios</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Se omitió %1$d imagen mayor de %2$d MB.</item>
         <item quantity="many">Se omitieron %1$d imágenes que superan el límite de %2$d MB.</item>
@@ -790,6 +822,7 @@
     <string name="inventory_share_picker_item_confirm_body">¿Enviar \"%1$s\" a %2$s?</string>
     <string name="inventory_share_picker_open_cd">Compartir inventario con %1$s</string>
     <string name="inventory_share_picker_title">Compartir con %1$s</string>
+    <string name="inventory_share_quick_access_heading">Acceso rápido</string>
     <string name="inventory_share_search_placeholder">Filtrar amigos o cerca…</string>
     <string name="inventory_share_subtree_load_failed">No se pudo cargar todo el contenido de las subcarpetas. Inténtalo de nuevo antes de compartir.</string>
     <string name="inventory_share_success">Ofrecido \"%1$s\" a %2$s.</string>
@@ -1123,6 +1156,7 @@
     <string name="phototools_turnaround_action_cancel">Cancelar hoja</string>
     <string name="phototools_turnaround_action_capture">Capturar hoja</string>
     <string name="phototools_turnaround_backdrop_title">Fondo de estudio</string>
+    <string name="phototools_turnaround_constrained_cap">Dispositivo limitado — restringido al Lookbook de 4 ángulos con resolución reducida.</string>
     <string name="phototools_turnaround_preset_4">Lookbook de 4 ángulos (2x2)</string>
     <string name="phototools_turnaround_preset_6">Vitrina de 6 ángulos (3x2)</string>
     <string name="phototools_turnaround_preset_8">Órbita 360° de 8 ángulos (4x2)</string>
