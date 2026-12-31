@@ -131,6 +131,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -648,6 +649,13 @@ class DesktopChromeComposeRobolectricTest {
         )
         assertEquals(android.view.KeyEvent.KEYCODE_F, allItems["Search"]?.keycode)
         assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Search"]?.modifiers)
+        assertEquals(android.view.KeyEvent.KEYCODE_K, allItems["Command Palette"]?.keycode)
+        assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Command Palette"]?.modifiers)
+        assertEquals(android.view.KeyEvent.KEYCODE_K, allItems["Cycle Side Pane"]?.keycode)
+        assertEquals(
+            android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_SHIFT_ON,
+            allItems["Cycle Side Pane"]?.modifiers,
+        )
         assertEquals(android.view.KeyEvent.KEYCODE_TAB, allItems["Cycle Windows & Panes"]?.keycode)
         assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Cycle Windows & Panes"]?.modifiers)
         assertEquals(android.view.KeyEvent.KEYCODE_TAB, allItems["Cycle Windows & Panes (Reverse)"]?.keycode)
@@ -673,6 +681,8 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Schnappschuss aufnehmen"]?.keycode)
         assertEquals(android.view.KeyEvent.KEYCODE_B, allItems["Build-Tools umschalten"]?.keycode)
         assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Sitzen / Stehen"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_K, allItems["Befehlspalette"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_K, allItems["Seitenleiste wechseln"]?.keycode)
     }
 
     @Test
@@ -3259,8 +3269,8 @@ class DesktopChromeComposeRobolectricTest {
             palette.desktopAdaptation,
         )
         assertEquals(
-            "Cyberpunk focused pill indicator must use CutCornerShape(2.dp)",
-            CutCornerShape(2.dp),
+            "Cyberpunk focused pill indicator must use cyberpunkChamferShape(2.dp)",
+            cyberpunkChamferShape(2.dp),
             resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook),
         )
 
@@ -4224,7 +4234,7 @@ class DesktopChromeComposeRobolectricTest {
             "Cyberpunk taskbar focus indicator must be CutCornerShape",
             resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook) is CutCornerShape,
         )
-        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
+        assertEquals(cyberpunkChamferShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
         assertEquals(cyberpunkLook.badgeShape, cyberpunkLook.hudStatusIndicatorShape)
 
         val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
@@ -4801,25 +4811,37 @@ class DesktopChromeComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertExists()
 
             // Navigate to non-world destination with switchable PersistentRadarMapPane (FRIENDS).
-            // Pause autoAdvance because the embedded radar/map side pane runs continuous animations.
-            composeRule.mainClock.autoAdvance = false
+            host.setDesktopFloatersEnabled(false)
+            composeRule.waitForIdle()
             val _ = host.requestAppNavigation(tab = "PEOPLE")
-            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.waitForIdle()
+            // Pause autoAdvance before expanding the embedded radar/map side pane, which runs continuous animations.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+            repeat(5) {
+                composeRule.mainClock.advanceTimeBy(16L)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
             val headerTitle = composeRule.onNodeWithTag("persistent_pane_header_title")
             val bothChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
             val radarChip = composeRule.onNodeWithTag("persistent_pane_mode_radar")
             val mapChip = composeRule.onNodeWithTag("persistent_pane_mode_map")
+            val _ = bothChip.performClick()
+            repeat(3) {
+                composeRule.mainClock.advanceTimeBy(16L)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
             val _ = headerTitle.assertTextEquals("RADAR · MAP")
             val _ = bothChip.assertTextEquals("Radar · Map")
             val _ = bothChip.assertIsSelected()
             val _ = radarChip.assertIsNotSelected()
             val _ = mapChip.assertIsNotSelected()
 
-            val _ = flyDockBtn.performSemanticsAction(SemanticsActions.RequestFocus)
+            val _ = bothChip.performSemanticsAction(SemanticsActions.RequestFocus)
             composeRule.mainClock.advanceTimeBy(50L)
 
             // Ctrl+Tab cycles BOTH -> RADAR
-            val _ = flyDockBtn.performKeyInput {
+            val _ = bothChip.performKeyInput {
                 withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) }
             }
             composeRule.mainClock.advanceTimeBy(50L)
@@ -4830,7 +4852,7 @@ class DesktopChromeComposeRobolectricTest {
             val _ = bothChip.assertTextEquals("Radar · Map")
 
             // Ctrl+Shift+Tab cycles RADAR -> BOTH
-            val _ = flyDockBtn.performKeyInput {
+            val _ = bothChip.performKeyInput {
                 withKeyDown(Key.CtrlLeft) {
                     withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) }
                 }
@@ -4841,15 +4863,40 @@ class DesktopChromeComposeRobolectricTest {
             val _ = radarChip.assertIsNotSelected()
             val _ = mapChip.assertIsNotSelected()
 
-            // Ctrl+K remains functional and cycles BOTH -> RADAR
-            val _ = flyDockBtn.performKeyInput {
-                withKeyDown(Key.CtrlLeft) { pressKey(Key.K) }
+            // Ctrl+Shift+K cycles BOTH -> RADAR
+            val _ = bothChip.performKeyInput {
+                withKeyDown(Key.CtrlLeft) {
+                    withKeyDown(Key.ShiftLeft) { pressKey(Key.K) }
+                }
             }
             composeRule.mainClock.advanceTimeBy(50L)
             val _ = headerTitle.assertTextEquals("RADAR")
             val _ = radarChip.assertIsSelected()
             val _ = bothChip.assertIsNotSelected()
             val _ = mapChip.assertIsNotSelected()
+
+            // Ctrl+Alt+K does not cycle the side pane or open Command Palette
+            host.pendingWorldToolNavigation.value = null
+            val _ = bothChip.performKeyInput {
+                withKeyDown(Key.CtrlLeft) {
+                    withKeyDown(Key.AltLeft) { pressKey(Key.K) }
+                }
+            }
+            composeRule.mainClock.advanceTimeBy(50L)
+            val _ = headerTitle.assertTextEquals("RADAR")
+            val _ = radarChip.assertIsSelected()
+            assertNull(host.pendingWorldToolNavigation.value)
+
+            // Ctrl+K opens Command Palette instead of cycling the persistent side pane
+            val _ = bothChip.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.K) }
+            }
+            repeat(5) {
+                composeRule.mainClock.advanceTimeBy(16L)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
+            assertEquals("COMMAND_PALETTE", host.pendingWorldToolNavigation.value?.second)
+            val _ = composeRule.onNodeWithTag("stub_world_viewport").assertExists()
         } finally {
             composeRule.mainClock.autoAdvance = true
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
@@ -5773,7 +5820,7 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(skeuoLook))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(aeroLook))
         assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
-        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
+        assertEquals(cyberpunkChamferShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
 
         // Dropdown menu item shape: RectangleShape for sharp bevel packs, CutCornerShape for chamfer packs, RoundedCornerShape for rounded packs
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
@@ -9604,12 +9651,32 @@ class DesktopChromeComposeRobolectricTest {
             expectedSunken,
             bevels.single().sunken,
         )
-        val clickableModifier = modifiers.firstOrNull { it.javaClass.simpleName == "ClickableElement" }
-        assertNotNull(
-            "$testTag must install a ClickableElement modifier",
-            clickableModifier,
+        val focusIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "LinkpointFocusRingElement" }
+        val bevelIndex = modifiers.indexOfFirst { it is Bevel3DFrameElement }
+        assertTrue(
+            "$testTag must install LinkpointFocusRingElement in modifier chain, got ${modifiers.map { it.javaClass.simpleName }}",
+            focusIndex >= 0,
         )
-        val indicationField = clickableModifier!!.javaClass.declaredFields.firstOrNull {
+        assertTrue(
+            "$testTag LinkpointFocusRingElement ($focusIndex) must precede Bevel3DFrameElement ($bevelIndex) so focus ring paints after bevel",
+            focusIndex < bevelIndex,
+        )
+        val hoverableIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "HoverableElement" }
+        assertTrue(
+            "$testTag must install HoverableElement via themedInteractiveState, got ${modifiers.map { it.javaClass.simpleName }}",
+            hoverableIndex >= 0,
+        )
+        val clickableIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "ClickableElement" }
+        assertTrue(
+            "$testTag must install a ClickableElement modifier",
+            clickableIndex >= 0,
+        )
+        assertTrue(
+            "$testTag HoverableElement ($hoverableIndex) must sit between Bevel3DFrameElement ($bevelIndex) and ClickableElement ($clickableIndex)",
+            hoverableIndex in (bevelIndex + 1) until clickableIndex,
+        )
+        val clickableModifier = modifiers[clickableIndex]
+        val indicationField = clickableModifier.javaClass.declaredFields.firstOrNull {
             it.name == "indicationNodeFactory"
         }
         assertNotNull(
@@ -9620,6 +9687,10 @@ class DesktopChromeComposeRobolectricTest {
         assertNull(
             "$testTag must pass indication = null (no Material ripple) under LayoutPacks.RETRO_OS",
             indicationField.get(clickableModifier),
+        )
+        assertTrue(
+            "$testTag must expose SemanticsActions.RequestFocus for keyboard traversal",
+            semanticsNode.config.contains(SemanticsActions.RequestFocus),
         )
     }
 
@@ -9642,8 +9713,10 @@ class DesktopChromeComposeRobolectricTest {
     @Test
     fun desktopMenuButtonsRow_retroOsOverflowChevrons_render48dpBevelSkipFadeAndScrollInLtrAndRtl() {
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
 
         composeRule.setContent {
+            inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
@@ -9724,6 +9797,16 @@ class DesktopChromeComposeRobolectricTest {
             "Win95 RTL menu start chevron click must decrease scroll offset",
             horizontalScrollValue("desktop_menu_buttons_row") < afterRtlEndClick,
         )
+
+        // Keyboard focusability: menu overflow chevron accepts focus under InputMode.Keyboard.
+        composeRule.runOnUiThread {
+            val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end").assertIsFocused()
     }
 
     @Test
@@ -9732,8 +9815,10 @@ class DesktopChromeComposeRobolectricTest {
             floater.copy(isOpen = true, isFocused = index == 0)
         }
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
 
         composeRule.setContent {
+            inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 LinkpointTheme(
                     palette = Palettes.byKey("win95"),
@@ -9817,6 +9902,18 @@ class DesktopChromeComposeRobolectricTest {
                 "Win95 RTL $stripTag start chevron click must decrease scroll offset",
                 horizontalScrollValue(stripTag) < afterRtlEndClick,
             )
+        }
+
+        // Keyboard focusability: taskbar floater pill and dock overflow chevrons accept focus.
+        composeRule.runOnUiThread {
+            val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+        }
+        composeRule.waitForIdle()
+        for ((_, _, endTag) in strips) {
+            val _ = composeRule.onNodeWithTag(endTag)
+                .performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(endTag).assertIsFocused()
         }
     }
 
@@ -10888,6 +10985,92 @@ class DesktopChromeComposeRobolectricTest {
                 .single()
                 .drawRim,
         )
+    }
+
+    @Test
+    fun win95InlineChatInput_separatesSunkenWellAndRaisedSayButtonWithoutOverlap() {
+        var chatText by mutableStateOf("hello")
+        var currentLayout by mutableStateOf(LayoutPacks.WIN95)
+        var maxWidth by mutableStateOf(260.dp)
+        var expectedGap by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = currentLayout,
+            ) {
+                expectedGap = LocalLinkpointDensity.current.microSpacing
+                Box(Modifier.size(width = 360.dp, height = 80.dp)) {
+                    DesktopInlineChatInput(
+                        value = chatText,
+                        onValueChange = { chatText = it },
+                        onSubmit = {},
+                        minWidth = 140.dp,
+                        maxWidth = maxWidth,
+                        height = 48.dp,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val formBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_form").getUnclippedBoundsInRoot()
+        val wellBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_input_well").getUnclippedBoundsInRoot()
+        val sayBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_say").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Win95 sunken chat well right (${wellBounds.right}) must sit strictly before SAY button left (${sayBounds.left})",
+            wellBounds.right < sayBounds.left,
+        )
+        val observedGap = sayBounds.left - wellBounds.right
+        assertEquals(
+            "Win95 gap between sunken chat well and SAY button must match microSpacing ($expectedGap)",
+            expectedGap.value,
+            observedGap.value,
+            0.5f,
+        )
+        assertTrue(
+            "Win95 chat well must remain inside chat form bounds ($wellBounds vs $formBounds)",
+            wellBounds.left >= formBounds.left - 0.5.dp && wellBounds.right <= formBounds.right + 0.5.dp,
+        )
+        assertTrue(
+            "Win95 SAY button must remain inside chat form bounds ($sayBounds vs $formBounds)",
+            sayBounds.left >= formBounds.left - 0.5.dp && sayBounds.right <= formBounds.right + 0.5.dp,
+        )
+        assertTrue("Win95 SAY button must preserve >= 48dp width, got ${sayBounds.width}", sayBounds.width >= 48.dp)
+        assertTrue("Win95 SAY button must preserve >= 48dp height, got ${sayBounds.height}", sayBounds.height >= 48.dp)
+
+        // Narrow desktop widths must shrink only the text well while preserving SAY >= 48dp target size.
+        composeRule.runOnIdle { maxWidth = 140.dp }
+        composeRule.waitForIdle()
+        val narrowWellBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_input_well").getUnclippedBoundsInRoot()
+        val narrowSayBounds = composeRule.onNodeWithTag("desktop_taskbar_chat_say").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Narrow Win95 chat well right (${narrowWellBounds.right}) must not overlap SAY left (${narrowSayBounds.left})",
+            narrowWellBounds.right < narrowSayBounds.left,
+        )
+        assertTrue(
+            "Narrow Win95 chat well must shrink relative to wide width (${narrowWellBounds.width} < ${wellBounds.width})",
+            narrowWellBounds.width < wellBounds.width,
+        )
+        assertTrue(
+            "Narrow Win95 SAY button must preserve >= 48dp width, got ${narrowSayBounds.width}",
+            narrowSayBounds.width >= 48.dp,
+        )
+        assertTrue(
+            "Narrow Win95 SAY button must preserve >= 48dp height, got ${narrowSayBounds.height}",
+            narrowSayBounds.height >= 48.dp,
+        )
+
+        // Non-retro packs keep the unified ThemedSurface container without desktop_taskbar_chat_input_well.
+        composeRule.runOnIdle {
+            currentLayout = LayoutPacks.DEFAULT
+            maxWidth = 260.dp
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_taskbar_chat_input_well").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").assertIsDisplayed()
     }
 
     private fun readTextStyle(

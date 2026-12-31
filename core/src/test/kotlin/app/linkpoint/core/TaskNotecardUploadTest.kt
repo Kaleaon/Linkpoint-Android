@@ -214,11 +214,10 @@ class TaskNotecardUploadTest {
         val cache = DiskByteCache(tempFolder.newFolder("notecard_cache"), initialMaxBytes = 1024L * 1024L)
         FakeSim().use { sim ->
             val sc = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = http,
                 scope = sc,
                 assetDiskCache = cache,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(login(sim, "http://127.0.0.1/seed"))
@@ -320,7 +319,7 @@ class TaskNotecardUploadTest {
 
         FakeSim().use { sim ->
             val sc = liveIoTestScope()
-            val session = ViewerSession(http = http, scope = sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http = http, scope = sc)
             try {
                 session.connect(login(sim, "http://127.0.0.1/seed"))
                 val _ = session.capabilities.awaitState(what = "caps ready") {
@@ -472,7 +471,7 @@ class TaskNotecardUploadTest {
         )
 
         val sc = liveIoTestScope()
-        val disconnectedSession = ViewerSession(http = http, scope = sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val disconnectedSession = createTestViewerSession(http = http, scope = sc)
         try {
             val disconnectedErr = runCatching {
                 disconnectedSession.saveTaskNotecard(taskId, itemId, "hi", preserveExistingEmbeddedItems = false)
@@ -495,7 +494,7 @@ class TaskNotecardUploadTest {
         }
         FakeSim().use { sim ->
             val simScope = liveIoTestScope()
-            val session = ViewerSession(http = http, scope = simScope, endpointPolicy = openSimPolicy)
+            val session = createTestViewerSession(http = http, scope = simScope, endpointPolicy = openSimPolicy)
             try {
                 session.connect(login(sim, "http://127.0.0.1/seed"))
                 val _ = session.capabilities.awaitState(what = "http cap ready") {
@@ -569,7 +568,7 @@ class TaskNotecardUploadTest {
             },
         )
         FakeSim().use { sim ->
-            val session = ViewerSession(http = noCapHttp, scope = sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http = noCapHttp, scope = sc)
             try {
                 session.connect(login(sim, "http://127.0.0.1/seed"))
                 seedTaskNotecard(session, 104L, taskId, itemId, null, sim.agent)

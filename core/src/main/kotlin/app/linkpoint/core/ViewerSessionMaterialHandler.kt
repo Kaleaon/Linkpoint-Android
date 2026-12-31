@@ -8,7 +8,6 @@ import app.linkpoint.core.model.InventoryCreationKind
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
-import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialFetcher
 import kotlinx.coroutines.Dispatchers
@@ -244,9 +243,12 @@ internal class ViewerSessionMaterialHandler(
                 itemName = resolved.name,
             )
         }
-        val newAssetId = m2["new_asset"] as? UUID
-        if (newAssetId == Messages.NULL_UUID) {
-            throw MaterialAuthoringIoException(
+        val newAssetId = when (val parsedAsset = parseLlsdUploadUuid(m2["new_asset"])) {
+            is LlsdUploadUuidResult.Valid -> parsedAsset.uuid
+
+            LlsdUploadUuidResult.Absent -> null
+
+            LlsdUploadUuidResult.Invalid -> throw MaterialAuthoringIoException(
                 error = MaterialAuthoringError.INVALID_ASSET_ID,
                 message = "The region returned an invalid material asset ID.",
                 itemName = resolved.name,

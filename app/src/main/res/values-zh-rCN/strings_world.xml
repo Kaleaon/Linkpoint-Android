@@ -3091,7 +3091,7 @@
     <string name="world_chat_error_usage_mapto">用法：%1$smapto &lt;区域&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">在 /%1$s 后输入消息</string>
     <string name="world_chat_error_usage_message_command">用法：/%1$s &lt;消息&gt;</string>
-    <string name="world_chat_error_usage_rezplat">用法：%1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">用法：%1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">用法：/roll [private] &lt;NdS[+/-M]&gt;（例如 /roll 1d20+4）</string>
     <string name="world_chat_error_usage_tp">用法：/tp x y [z] 或 /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">用法：%1$stp2 &lt;居民名称&gt;</string>
@@ -4611,8 +4611,12 @@
     <string name="world_parcel_flag_use_ban_list">执行封禁列表</string>
     <string name="world_parcel_highlight_banner_clear">清除</string>
     <string name="world_parcel_highlight_banner_clear_cd">清除地块物体 3D 高亮</string>
-    <string name="world_parcel_highlight_banner_default">已高亮 %1$d 个地块物体</string>
-    <string name="world_parcel_highlight_banner_label_objects">正在高亮 %1$s · %2$d 个物体</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="other">已高亮 %1$d 个地块物体</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="other">正在高亮 %1$s · %2$d 个物体</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">正在高亮 %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">正在高亮 %1$s · %2$d 个图元</item>
@@ -5298,7 +5302,6 @@
     <string name="world_script_debug_tag_object">[物体]</string>
     <string name="world_script_debug_tag_owner_say">[所有者]</string>
     <string name="world_script_debug_tag_runtime_error">[运行时错误]</string>
-    <string name="world_script_debug_title">脚本调试</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d 字节</item>
     </plurals>

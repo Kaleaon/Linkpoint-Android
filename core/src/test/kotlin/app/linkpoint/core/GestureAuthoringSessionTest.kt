@@ -936,4 +936,284 @@ class GestureAuthoringSessionTest {
             dispatcher.close()
         }
     }
+
+    @Test
+    fun createAndSaveGestureAssetPersistStringEncodedNewAssetUuid() = runBlocking {
+        val sim = FakeSim()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val cacheDir = File.createTempFile("gesture-str-uuid-cache", "").apply {
+            val _ = delete()
+            val _ = mkdirs()
+        }
+        val diskCache = DiskByteCache(cacheDir, 1024L * 1024L)
+        val createdItemId = UUID.randomUUID()
+        val firstAssetId = UUID.randomUUID()
+        val secondAssetId = UUID.randomUUID()
+        val nextAssetXml = AtomicReference(
+            "<llsd><map><key>state</key><string>complete</string>" +
+                "<key>new_asset</key><string> $firstAssetId </string></map></llsd>",
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "UpdateGestureAgentInventory" to "https://sim.test/update-gesture",
+                        ),
+                    ).toByteArray(),
+                )
+
+                "https://sim.test/inv" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to gesturesFolderId,
+                                    "owner_id" to sim.agent,
+                                    "version" to 2,
+                                    "descendents" to 1,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to createdItemId,
+                                            "parent_id" to gesturesFolderId,
+                                            "name" to "OpenSim Wave",
+                                            "type" to ViewerSession.AT_GESTURE,
+                                            "inv_type" to 20,
+                                            "desc" to "String UUID gesture",
+                                            "asset_id" to UUID(0, 0),
+                                            "permissions" to mapOf(
+                                                "base_mask" to 0x7FFFFFFFL,
+                                                "owner_mask" to 0x7FFFFFFFL,
+                                                "next_owner_mask" to 0x7FFFFFFFL,
+                                                "group_mask" to 0L,
+                                                "everyone_mask" to 0L,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+
+                "https://sim.test/update-gesture" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-gesture")).toByteArray(),
+                )
+
+                "https://sim.test/upload-gesture" -> HttpResponse(
+                    200,
+                    nextAssetXml.get().toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "UpdateGestureAgentInventory cap") {
+                "UpdateGestureAgentInventory" in it
+            }
+
+            val initialDraft = GestureAsset(
+                trigger = "/oswave",
+                replaceWith = "waves",
+                steps = listOf(GestureStep.Chat("Hello from OpenSim")),
+            )
+            val createdItem = session.createGestureAsync(
+                folderId = gesturesFolderId,
+                name = "OpenSim Wave",
+                asset = initialDraft,
+                description = "String UUID gesture",
+                activate = true,
+            )
+
+            assertEquals(createdItemId, createdItem.id)
+            assertEquals(firstAssetId, createdItem.assetId)
+            assertEquals(createdItem.withRecomputedCrc32().crc32, createdItem.crc32)
+            assertNotNull(diskCache.get("gesture_$firstAssetId"))
+            assertEquals(firstAssetId, session.inventory.value.findItem(createdItemId)?.assetId)
+            val activeAfterCreate = session.activeGestures.value.single { it.itemId == createdItemId }
+            assertEquals(firstAssetId, activeAfterCreate.assetId)
+            assertEquals("/oswave", activeAfterCreate.trigger)
+
+            // Now update the gesture with another <string>-encoded UUID and verify disk cache,
+            // inventory CRC32, and active gesture state all advance to the new asset ID.
+            val prevCrc = createdItem.crc32
+            nextAssetXml.set(
+                "<llsd><map><key>state</key><string>complete</string>" +
+                    "<key>new_asset</key><string>$secondAssetId</string></map></llsd>",
+            )
+            val updatedDraft = initialDraft.copy(trigger = "/oswave2", replaceWith = "waves again")
+            val updatedAssetId = session.saveGestureAsset(createdItem, updatedDraft)
+            assertEquals(secondAssetId, updatedAssetId)
+            assertNotNull(diskCache.get("gesture_$secondAssetId"))
+            val updatedInvItem = session.inventory.value.findItem(createdItemId)
+            assertNotNull(updatedInvItem)
+            assertEquals(secondAssetId, updatedInvItem!!.assetId)
+            assertEquals(updatedInvItem.withRecomputedCrc32().crc32, updatedInvItem.crc32)
+            assertTrue("CRC32 should change when assetId changes", updatedInvItem.crc32 != prevCrc)
+            val activeAfterSave = session.activeGestures.value.single { it.itemId == createdItemId }
+            assertEquals(secondAssetId, activeAfterSave.assetId)
+            assertEquals("/oswave2", activeAfterSave.trigger)
+
+            // Absent new_asset remains non-fatal when state is complete.
+            nextAssetXml.set("<llsd><map><key>state</key><string>complete</string></map></llsd>")
+            val absentAssetId = session.saveGestureAsset(
+                updatedInvItem,
+                updatedDraft.copy(trigger = "/oswave3"),
+            )
+            assertNull(absentAssetId)
+            assertEquals(secondAssetId, session.inventory.value.findItem(createdItemId)?.assetId)
+            assertEquals("/oswave3", session.activeGestures.value.single { it.itemId == createdItemId }.trigger)
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+            dispatcher.close()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun saveGestureAssetRejectsStringNullUuidAndMalformedStringWithoutMutatingState() = runBlocking {
+        val sim = FakeSim()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val cacheDir = File.createTempFile("gesture-bad-str-cache", "").apply {
+            val _ = delete()
+            val _ = mkdirs()
+        }
+        val diskCache = DiskByteCache(cacheDir, 1024L * 1024L)
+        val itemId = UUID.randomUUID()
+        val originalAssetId = UUID.randomUUID()
+        val uploadResponseXml = AtomicReference(
+            "<llsd><map><key>state</key><string>complete</string>" +
+                "<key>new_asset</key><string>${Messages.NULL_UUID}</string></map></llsd>",
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("UpdateGestureAgentInventory" to "https://sim.test/update-gesture")).toByteArray(),
+                )
+
+                "https://sim.test/update-gesture" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("uploader" to "https://sim.test/upload-gesture")).toByteArray(),
+                )
+
+                "https://sim.test/upload-gesture" -> HttpResponse(
+                    200,
+                    uploadResponseXml.get().toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val session = createTestViewerSession(http = http, scope = scope, assetDiskCache = diskCache)
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "UpdateGestureAgentInventory cap") {
+                "UpdateGestureAgentInventory" in it
+            }
+            val item = InventoryItem(
+                id = itemId,
+                parentId = gesturesFolderId,
+                name = "Existing Wave",
+                assetType = ViewerSession.AT_GESTURE,
+                invType = 20,
+                description = "",
+                assetId = originalAssetId,
+                ownerMask = InventoryPermissions.PERM_ALL,
+            )
+            session.updateInventoryState { st, _ ->
+                st.copy(items = st.items + (gesturesFolderId to listOf(item)))
+            }
+            session._activeGestures.value = listOf(
+                ActiveGesture(
+                    itemId = itemId,
+                    assetId = originalAssetId,
+                    name = "Existing Wave",
+                    trigger = "/old",
+                    replaceWith = "old",
+                    loaded = true,
+                ),
+            )
+
+            for (badValue in listOf(Messages.NULL_UUID.toString(), "not-a-valid-uuid")) {
+                uploadResponseXml.set(
+                    "<llsd><map><key>state</key><string>complete</string>" +
+                        "<key>new_asset</key><string>$badValue</string></map></llsd>",
+                )
+                try {
+                    val _ = session.saveGestureAsset(item, GestureAsset(trigger = "/new", replaceWith = "new"))
+                    fail("Expected saveGestureAsset to reject new_asset='$badValue'")
+                } catch (e: GestureAuthoringIoException) {
+                    assertEquals(GestureAuthoringError.INVALID_ASSET_ID, e.error)
+                }
+
+                assertNull(diskCache.get("gesture_$badValue"))
+                assertNull(diskCache.get("gesture_${Messages.NULL_UUID}"))
+                assertEquals(originalAssetId, session.inventory.value.findItem(itemId)?.assetId)
+                val active = session.activeGestures.value.single { it.itemId == itemId }
+                assertEquals(originalAssetId, active.assetId)
+                assertEquals("/old", active.trigger)
+            }
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+            dispatcher.close()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
 }

@@ -1,6 +1,5 @@
 package app.linkpoint.core.tools
 
-import app.linkpoint.core.WornAttachmentTracker
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -172,29 +171,4 @@ internal fun rlvaFolderPathPrefixes(folderPath: String): List<String> {
         out += acc
     }
     return out
-}
-
-/** True if [store] contains any folder-targeted `#RLV` shared-folder lock. */
-internal fun rlvaHasAnyTargetedSharedFolderLock(store: RlvaRestrictionStore): Boolean {
-    var found = false
-    store.forEachRestrictionKey { key ->
-        if (found) return@forEachRestrictionKey
-        val sepIdx = key.indexOf(':')
-        if (sepIdx <= 0) return@forEachRestrictionKey
-        val beh = key.substring(0, sepIdx)
-        val opt = key.substring(sepIdx + 1)
-        if (opt.isEmpty()) return@forEachRestrictionKey
-        when (beh) {
-            "attachover", "attachall", "attachallover", "detachall", "sharedwear", "sharedunwear" -> {
-                found = true
-            }
-
-            "attach", "detach" -> {
-                if (!WornAttachmentTracker.isKnownPointName(opt)) {
-                    found = true
-                }
-            }
-        }
-    }
-    return found
 }

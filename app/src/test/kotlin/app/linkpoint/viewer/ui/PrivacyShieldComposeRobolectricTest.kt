@@ -215,9 +215,10 @@ class PrivacyShieldComposeRobolectricTest {
                 }
             }
 
-            // Narrow width (< 420dp) collapses secondary header actions into overflow,
-            // but keeps the Privacy Shield pill visible in the top bar.
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").assertIsDisplayed()
+            // Narrow width (< 420dp) keeps the consolidated Account Hub slot and the
+            // Privacy Shield pill visible in the top bar; no overflow trigger remains.
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
             val pill = composeRule.onNodeWithTag("topbar_privacy_shield_pill")
             val _ = pill.assertIsDisplayed()
             val _ = pill.assertWidthIsAtLeast(48.dp)

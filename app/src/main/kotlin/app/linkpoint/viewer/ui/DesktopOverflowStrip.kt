@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -37,6 +36,7 @@ import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -109,21 +109,32 @@ internal fun DesktopOverflowChevronButton(
                         )
                         .background(surfaceBackground.copy(alpha = 1f))
                 } else if (useRetroBevelChrome) {
-                    Modifier
-                        .background(surfaceBackground.copy(alpha = 1f))
-                        .retroBevelChrome(
-                            look = look,
-                            polarity = bevelPolarity,
-                        )
+                    Modifier.background(surfaceBackground.copy(alpha = 1f))
                 } else {
                     Modifier
                 },
             )
             .widthIn(min = DESKTOP_MIN_TARGET_SIZE)
-            .pointerHoverIcon(PointerIcon.Hand)
             .linkpointFocusRingIndicator(
                 interactionSource = interactionSource,
                 shape = look.navIndicatorShape,
+            )
+            .then(
+                if (!useFlatWireframeOverflowChrome && useRetroBevelChrome) {
+                    Modifier.retroBevelChrome(
+                        look = look,
+                        polarity = bevelPolarity,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = look.navIndicatorShape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = false,
             )
             .audioClickable(
                 interactionSource = interactionSource,

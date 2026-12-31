@@ -204,7 +204,7 @@ object ScreenCatalogVerifier {
             throw GradleException(
                 "screen-catalog.json provenance verification failed:\n" +
                     errors.joinToString("\n") { " - $it" } +
-                    "\nSync docs/screen-catalog.json from linkpoint-design and re-run `./gradlew :app:verifyDesignTokensParity`.",
+                    "\nSync docs/screen-catalog.json from linkpoint-design.",
             )
         }
     }

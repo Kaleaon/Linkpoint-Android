@@ -2178,10 +2178,10 @@
     <string name="world_build_section_selected_actions">選択オブジェクトの操作</string>
     <string name="world_build_section_target_face">対象面</string>
     <string name="world_build_studio_add_item">アイテムを追加</string>
-    <string name="world_build_studio_add_item_empty">積載された在庫項目は一致しません。 アイテムをロードする在庫のフォルダを開きます。</string>
+    <string name="world_build_studio_add_item_empty">一致する読み込み済みインベントリアイテムがありません。インベントリのフォルダを開いてアイテムを読み込んでください。</string>
     <string name="world_build_studio_add_item_empty_transferable">一致する読み込み済みの譲渡可能アイテムがありません。インベントリのフォルダを開いてアイテムを読み込んでください。</string>
-    <string name="world_build_studio_add_item_search">ロードされた在庫項目をフィルタリング</string>
-    <string name="world_build_studio_add_item_title">オブジェクトに在庫項目を追加する</string>
+    <string name="world_build_studio_add_item_search">読み込み済みインベントリアイテムを絞り込む</string>
+    <string name="world_build_studio_add_item_title">オブジェクトにインベントリアイテムを追加</string>
     <string name="world_build_studio_add_item_transferable_only_hint">自分が所有していないオブジェクトには、譲渡可能なアイテムのみ追加できます。</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="other">%1$d個のオブジェクトで平面を整列しました</item>
@@ -2289,7 +2289,7 @@
     <string name="world_build_studio_click_action_updated">クリック操作を %1$s に設定しました</string>
     <string name="world_build_studio_click_action_zoom">ズーム</string>
     <string name="world_build_studio_close">閉じる</string>
-    <string name="world_build_studio_copy_all_to_inventory">全てを在庫にコピーする</string>
+    <string name="world_build_studio_copy_all_to_inventory">すべてをインベントリにコピー</string>
     <string name="world_build_studio_copy_and_wear">コピー&amp;ウェア</string>
     <string name="world_build_studio_copy_center">コピーを中央揃え</string>
     <string name="world_build_studio_copy_face">面をコピー</string>
@@ -2630,7 +2630,7 @@
     <string name="world_build_studio_pbr_alpha_opaque">オパケ</string>
     <string name="world_build_studio_pbr_alpha_rendering">アルファ&amp;レンダリング</string>
     <string name="world_build_studio_pbr_apply">申し込み</string>
-    <string name="world_build_studio_pbr_apply_base_prompt">在庫から基材を選び、ベース材料UUIDを貼り付けてPBRオーバーライドコントロールを解除します。</string>
+    <string name="world_build_studio_pbr_apply_base_prompt">インベントリからベースマテリアルを選択するか、上にベースマテリアルUUIDを貼り付けてPBRオーバーライドコントロールを有効にします。</string>
     <string name="world_build_studio_pbr_apply_material">応用材料</string>
     <string name="world_build_studio_pbr_base_color">基礎色</string>
     <string name="world_build_studio_pbr_base_material">基礎材料</string>
@@ -2700,11 +2700,11 @@
     <string name="world_build_studio_perms_owner_summary">あなたの許可</string>
     <string name="world_build_studio_perms_rule_hint">次の所有者は、あなたの許可を上回ることはできませんし、コピーまたは転送を維持する必要があります。</string>
     <string name="world_build_studio_perms_share_group">グループでシェアする</string>
-    <string name="world_build_studio_picker_empty">このフォルダに一致するアセットはありません。サブフォルダまたは検索ロードされた在庫を開きます。</string>
+    <string name="world_build_studio_picker_empty">このフォルダに一致するアセットはありません。サブフォルダを開くか、読み込み済みインベントリを検索してください。</string>
     <string name="world_build_studio_picker_loading">フォルダのコンテンツを読み込む…</string>
     <string name="world_build_studio_picker_refresh">フォルダをリフレッシュ</string>
     <string name="world_build_studio_picker_root">インベントリ</string>
-    <string name="world_build_studio_picker_search_hint">読み込まれた在庫を検索…</string>
+    <string name="world_build_studio_picker_search_hint">読み込み済みインベントリを検索…</string>
     <string name="world_build_studio_picker_title_material">PBR材料を選ぶ</string>
     <string name="world_build_studio_picker_title_texture">テキストを選ぶ</string>
     <string name="world_build_studio_picker_up">アップスカート</string>
@@ -3091,7 +3091,7 @@
     <string name="world_chat_error_usage_mapto">使い方: %1$smapto &lt;リージョン&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">/%1$s の後にメッセージを入力</string>
     <string name="world_chat_error_usage_message_command">使い方: /%1$s &lt;メッセージ&gt;</string>
-    <string name="world_chat_error_usage_rezplat">使用法: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">使用法: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">使用法: /roll [private] &lt;NdS[+/-M]&gt;（例: /roll 1d20+4）</string>
     <string name="world_chat_error_usage_tp">使い方: /tp x y [z] または /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">使い方: %1$stp2 &lt;住民名&gt;</string>
@@ -3230,7 +3230,7 @@
     <string name="world_eep_editor_peek_collapse">Collapse EEP エディタで3Dシーンを検査</string>
     <string name="world_eep_editor_peek_expand">EEPエディタを拡張</string>
     <string name="world_eep_editor_revert">リバート</string>
-    <string name="world_eep_editor_save_to_inventory_settings_folder">在庫設定フォルダに保存</string>
+    <string name="world_eep_editor_save_to_inventory_settings_folder">インベントリの設定フォルダに保存</string>
     <string name="world_eep_editor_settings_asset_name">設定 アセット名</string>
     <string name="world_eep_editor_syncing_loading">EEP環境をグリッドと同期中…</string>
     <string name="world_eep_error_load_settings">設定アセットを読み込めませんでした。</string>
@@ -3429,7 +3429,7 @@
     <string name="world_gestures_loading_asset">アセットを読み込み中…</string>
     <string name="world_gestures_mode_list">リスト</string>
     <string name="world_gestures_mode_soundboard">サウンドボード</string>
-    <string name="world_gestures_no_active_gestures_yet_activate">アクティブなジェスチャーはまだありません。以下の在庫からジェスチャーを有効化します。</string>
+    <string name="world_gestures_no_active_gestures_yet_activate">アクティブなジェスチャーはまだありません。下のインベントリからジェスチャーを有効化してください。</string>
     <string name="world_gestures_no_search_matches">「%1$s」に一致するジェスチャーはありません。</string>
     <string name="world_gestures_open_manager">ジェスチャーマネージャーを開く</string>
     <string name="world_gestures_open_your_gestures_folder_in">あなたのジェスチャーがまだロードされていない場合は、インベントリーであなたのジェスチャーフォルダを開きます。</string>
@@ -4050,11 +4050,11 @@
     <plurals name="world_lsl_script_editor_status_compile_failed">
         <item quantity="other">コンパイル失敗 (%1$d エラー)</item>
     </plurals>
-    <string name="world_lsl_script_editor_status_compiled_inventory">在庫管理と保存</string>
+    <string name="world_lsl_script_editor_status_compiled_inventory">コンパイルしてインベントリに保存しました</string>
     <string name="world_lsl_script_editor_status_compiled_running">清潔でランニングをコンパイル</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">きれいにコンパイル(停止)</string>
     <string name="world_lsl_script_editor_status_compiling">スクリプトのコンパイルとアップロード…</string>
-    <string name="world_lsl_script_editor_status_inventory">在庫スクリプト・%1$s</string>
+    <string name="world_lsl_script_editor_status_inventory">インベントリスクリプト · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">スクリプトのリセットが送信されました</string>
     <string name="world_lsl_script_editor_status_running">ランニング・%1$s</string>
     <string name="world_lsl_script_editor_status_save_failed">失敗した保存</string>
@@ -4611,8 +4611,12 @@
     <string name="world_parcel_flag_use_ban_list">BANリストを適用</string>
     <string name="world_parcel_highlight_banner_clear">解除</string>
     <string name="world_parcel_highlight_banner_clear_cd">区画オブジェクトの3Dハイライトを解除</string>
-    <string name="world_parcel_highlight_banner_default">区画オブジェクト %1$d 件をハイライト中</string>
-    <string name="world_parcel_highlight_banner_label_objects">%1$s をハイライト中 · %2$d オブジェクト</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="other">区画オブジェクト %1$d 件をハイライト中</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="other">%1$s をハイライト中 · %2$d オブジェクト</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">%1$s をハイライト中</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">%1$s をハイライト中 · %2$d プリム</item>
@@ -5298,7 +5302,6 @@
     <string name="world_script_debug_tag_object">[オブジェクト]</string>
     <string name="world_script_debug_tag_owner_say">[オーナー]</string>
     <string name="world_script_debug_tag_runtime_error">[実行時エラー]</string>
-    <string name="world_script_debug_title">スクリプトデバッグ</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d バイト</item>
     </plurals>
@@ -5791,7 +5794,7 @@
     <string name="world_world_ao_import_failed">ノートカードをインポートできませんでした: %1$s</string>
     <string name="world_world_ao_import_missing_heading">未解決のアニメーション(%1$d):</string>
     <string name="world_world_ao_import_missing_hint">これらのアニメーションを含むフォルダを、インベントリで開き、それらを含めるために再びインポートします。</string>
-    <string name="world_world_ao_import_none_matched">「%1$s」からのアニメーションは、ロードされた在庫で一致していません。</string>
+    <string name="world_world_ao_import_none_matched">「%1$s」のアニメーションは読み込み済みインベントリに一致しませんでした。</string>
     <string name="world_world_ao_import_notecard">インポートノートカード</string>
     <string name="world_world_ao_import_result_title">AOのメモ帳の輸入</string>
     <string name="world_world_ao_import_summary">%2$s の %1$s を %3$s にインポートしました。</string>
@@ -5803,7 +5806,7 @@
     <string name="world_world_ao_loading_notecards_folder">Notecardsフォルダをロードする…</string>
     <string name="world_world_ao_new_ao_set">新AOセット</string>
     <string name="world_world_ao_no_animation_assigned_yet_tap">%1$s アニメーションは、まだ割り当てられません。 「アニメーションを追加」をタップするか、インベントリーでアニメーションを受け取ります。</string>
-    <string name="world_world_ao_no_loaded_animations_found_browse">ロードされたアニメーションが見つかりません。 在庫のAnimationsフォルダを参照するか、今すぐロードしてください。</string>
+    <string name="world_world_ao_no_loaded_animations_found_browse">読み込み済みアニメーションが見つかりません。インベントリのAnimationsフォルダを参照するか、今すぐ読み込んでください。</string>
     <string name="world_world_ao_no_loaded_notecards_found">読み込まれていないメモカードが見つかりません。 オープンソースの AO フォルダーを参照するか、今すぐメモ帳フォルダーをロードしてください。</string>
     <string name="world_world_ao_playing_now">今すぐプレイ</string>
     <string name="world_world_ao_set_name">設定名</string>

@@ -41,7 +41,21 @@ class UndoSnackbarTimeoutTest {
     }
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val modules = listOf(
+            "app",
+            "viewer-ui-components",
+            "viewer-host-ui",
+            "feature-settings",
+            "feature-build-studio",
+            "viewer-host",
+            "viewer-ui-state",
+            "viewer-theme",
+            "viewer-data",
+            "media-audio",
+        )
+        val candidates = listOf(File(relPath)) + modules.flatMap { module ->
+            listOf(File("$module/$relPath"), File("../$module/$relPath"))
+        }
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
