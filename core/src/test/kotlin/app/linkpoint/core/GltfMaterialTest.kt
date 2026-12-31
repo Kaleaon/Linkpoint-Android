@@ -1170,7 +1170,7 @@ class GltfMaterialTest {
         assertEquals(0.75f, assetRoundTripped.dispersion, 1e-5f)
 
         // ResolvedPbr projection + fingerprint sensitivity + extended-PBR flag includes iridescence
-        // textures (while diffuse-transmission-only textures keep it false).
+        // and diffuse-transmission textures.
         val resolved = ResolvedPbr.resolve(original, null)
         assertTrue(resolved.hasExtendedPbrTextures)
         val diffuseTransmissionOnly = ResolvedPbr.resolve(
@@ -1182,7 +1182,7 @@ class GltfMaterialTest {
             ),
             null,
         )
-        assertFalse(diffuseTransmissionOnly.hasExtendedPbrTextures)
+        assertTrue(diffuseTransmissionOnly.hasExtendedPbrTextures)
         val projected = resolved.toGltfMaterial()
         assertEquals(0.85f, projected.iridescenceFactor, 1e-5f)
         assertEquals(0.65f, projected.diffuseTransmissionFactor, 1e-5f)

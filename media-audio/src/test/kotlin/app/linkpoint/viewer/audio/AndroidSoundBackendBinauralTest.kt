@@ -1121,6 +1121,285 @@ class AndroidSoundBackendBinauralTest {
         }
     }
 
+    @Test
+    fun `setLoop false unloops active and staging binaural channels and invokes onFinished`() {
+        val decodeStarted = CountDownLatch(1)
+        val allowDecodeFinish = CountDownLatch(1)
+        val stagingSoundId = UUID.randomUUID()
+        val harness = BinauralHarness(
+            beforeDecode = { id ->
+                if (id == stagingSoundId) {
+                    decodeStarted.countDown()
+                    val _ = allowDecodeFinish.await(5, TimeUnit.SECONDS)
+                }
+            },
+        )
+        try {
+            val activeSoundId = UUID.randomUUID()
+            val shortClip = FloatArray(300) { i ->
+                (0.5 * sin(2.0 * PI * 660.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(activeSoundId, fakeOggVorbis(), shortClip)
+            harness.seedSound(stagingSoundId, fakeOggVorbis(), shortClip)
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+
+            // 1) Active binaural loop: renders multiple blocks while looping, then finishes after setLoop(false).
+            harness.backend.play(channel = 1, soundId = activeSoundId, loop = true, left = 0.8f, right = 0.8f)
+            harness.awaitBlocks(minBlocks = 4, what = "active binaural loop to wrap across blocks")
+            assertTrue("Looping channel must not finish before setLoop(false)", 1 !in harness.finishedChannels)
+
+            assertTrue(harness.backend.setLoop(channel = 1, loop = false))
+            harness.awaitFinishedChannel(1)
+
+            // 2) Staging/decoding binaural loop: setLoop(false) while decode is in flight starts as one-shot.
+            harness.backend.play(channel = 2, soundId = stagingSoundId, loop = true, left = 0.8f, right = 0.8f)
+            assertTrue("Expected decode to start for staging channel", decodeStarted.await(3, TimeUnit.SECONDS))
+            assertTrue(harness.backend.setLoop(channel = 2, loop = false))
+            allowDecodeFinish.countDown()
+            harness.awaitFinishedChannel(2)
+        } finally {
+            allowDecodeFinish.countDown()
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `setLoop false unloops active spatializer voice and invokes onFinished`() {
+        val activeMonitor = object : SpatializerMonitor {
+            private val state = MutableStateFlow(
+                SpatializerStatus(
+                    supportedByOs = true,
+                    isAvailable = true,
+                    isEnabled = true,
+                    isHeadTrackerAvailable = true,
+                    canSpatializeMultichannel = true,
+                    userPreferenceEnabled = true,
+                ),
+            )
+            override val status: StateFlow<SpatializerStatus> = state.asStateFlow()
+            override fun setUserPreferenceEnabled(enabled: Boolean) = Unit
+            override fun setOnActiveChanged(listener: (Boolean) -> Unit) = Unit
+            override fun release() = Unit
+        }
+        val spatialEngine = AndroidSpatialAudioEngine(
+            maxVoices = 4,
+            decodeOgg = { ShortArray(128) { 4000 } },
+            enableRenderThread = false,
+        )
+        val harness = BinauralHarness(
+            spatializerMonitor = activeMonitor,
+            spatialAudioEngine = spatialEngine,
+        )
+        try {
+            val soundId = UUID.randomUUID()
+            harness.seedSound(soundId, fakeOggVorbis(), FloatArray(256) { 0.3f })
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            harness.backend.play(channel = 3, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+            harness.backend.setChannelSpatial(
+                channel = 3,
+                spatial = ChannelSpatialState(
+                    worldPosition = Vec3(2f, 0f, 0f),
+                    relativeRight = 0f,
+                    relativeForward = 1f,
+                    relativeUp = 0f,
+                    distanceMeters = 2f,
+                    attenuation = 1f,
+                ),
+            )
+            harness.awaitIoDrained()
+
+            val mixBuf = FloatArray(AndroidSpatialAudioEngine.MIX_BUFFER_SAMPLES)
+            assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, spatialEngine.mixBlock(mixBuf))
+            assertTrue("Looping spatial voice must remain active", 3 !in harness.finishedChannels)
+
+            assertTrue(harness.backend.setLoop(channel = 3, loop = false))
+            assertEquals(AndroidSpatialAudioEngine.MixBlockResult.ACTIVE, spatialEngine.mixBlock(mixBuf))
+            harness.awaitFinishedChannel(3)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `setLoop false disables MediaPlayer looping and invokes onFinished on completion`() {
+        val dir = Files.createTempDirectory("android-sound-mp-unloop").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val ioExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "TestMpUnloopIO").apply { isDaemon = true }
+        }
+        val soundId = UUID.randomUUID()
+        // Exceed SOUNDPOOL_MAX_DURATION_MS so legacy backend routes directly to MediaPlayer.
+        val longOgg = fakeOggVorbis(sampleRate = 44_100, channels = 1, totalSamples = 44_100L * 8L)
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, longOgg)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+        val sounds = SoundFetcher(fakeHttp, scope, { "https://example.invalid/asset" })
+        sounds.request(soundId)
+
+        val loopingCalls = CopyOnWriteArrayList<Boolean>()
+        val preparedSignal = CountDownLatch(1)
+        val completionListener = AtomicReference<(() -> Unit)?>(null)
+        val fakePool = object : AndroidSoundBackend.PoolHandle {
+            override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) = Unit
+            override fun load(path: String): Int = 1
+            override fun unload(sampleId: Int) = Unit
+            override fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int = 1
+            override fun setVolume(streamId: Int, left: Float, right: Float) = Unit
+            override fun stop(streamId: Int) = Unit
+            override fun release() = Unit
+        }
+        val fakePlayer = object : AndroidSoundBackend.PlayerHandle {
+            private var onPrepared: (() -> Unit)? = null
+            override fun setDataSource(path: String) = Unit
+            override fun setLooping(loop: Boolean) {
+                loopingCalls += loop
+            }
+            override fun setVolume(left: Float, right: Float) = Unit
+            override fun setOnPreparedListener(listener: () -> Unit) {
+                onPrepared = listener
+            }
+            override fun setOnCompletionListener(listener: () -> Unit) {
+                completionListener.set(listener)
+            }
+            override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Unit) = Unit
+            override fun prepareAsync() {
+                onPrepared?.invoke()
+                preparedSignal.countDown()
+            }
+            override fun start() = Unit
+            override fun stopResetRelease() = Unit
+        }
+        val scheduler = object : AndroidSoundBackend.CallbackScheduler {
+            override fun post(action: Runnable) = action.run()
+            override fun postDelayed(action: Runnable, delayMs: Long) = Unit
+            override fun removeCallbacks(action: Runnable) = Unit
+            override fun shutdown() = Unit
+        }
+        val finished = CopyOnWriteArrayList<Int>()
+        val backend = AndroidSoundBackend(
+            dir = dir,
+            sounds = sounds,
+            poolFactory = { fakePool },
+            playerFactory = { fakePlayer },
+            callbackScheduler = scheduler,
+            ioExecutor = ioExecutor,
+            shutdownIoExecutorOnRelease = true,
+        ).also { it.onFinished = { ch -> finished += ch } }
+
+        try {
+            backend.play(channel = 5, soundId = soundId, loop = true, left = 0.7f, right = 0.7f)
+            assertTrue("Expected MediaPlayer to prepare", preparedSignal.await(3, TimeUnit.SECONDS))
+            assertEquals(true, loopingCalls.last())
+
+            // While looping is true, completion is ignored.
+            completionListener.get()!!.invoke()
+            assertTrue(finished.isEmpty())
+
+            assertTrue(backend.setLoop(channel = 5, loop = false))
+            assertEquals(false, loopingCalls.last())
+            completionListener.get()!!.invoke()
+            assertEquals(listOf(5), finished)
+        } finally {
+            backend.release()
+            val _ = runCatching { ioExecutor.awaitTermination(3, TimeUnit.SECONDS) }
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `setLoop false disables SoundPool looping and schedules completion callback`() {
+        val dir = Files.createTempDirectory("android-sound-pool-unloop").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val ioExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "TestPoolUnloopIO").apply { isDaemon = true }
+        }
+        val soundId = UUID.randomUUID()
+        val shortOgg = fakeOggVorbis(sampleRate = 44_100, channels = 1, totalSamples = 44_100L)
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, shortOgg)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+        val sounds = SoundFetcher(fakeHttp, scope, { "https://example.invalid/asset" })
+        sounds.request(soundId)
+
+        val playStarted = CountDownLatch(1)
+        val setLoopCalls = CopyOnWriteArrayList<Pair<Int, Boolean>>()
+        val delayedRunnables = CopyOnWriteArrayList<Pair<Runnable, Long>>()
+        var loadListener: ((Int, Int) -> Unit)? = null
+        val fakePool = object : AndroidSoundBackend.PoolHandle {
+            override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
+                loadListener = listener
+            }
+            override fun load(path: String): Int {
+                loadListener?.invoke(11, 0)
+                return 11
+            }
+            override fun unload(sampleId: Int) = Unit
+            override fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int {
+                playStarted.countDown()
+                return 77
+            }
+            override fun setVolume(streamId: Int, left: Float, right: Float) = Unit
+            override fun setLoop(streamId: Int, loop: Boolean) {
+                setLoopCalls += streamId to loop
+            }
+            override fun stop(streamId: Int) = Unit
+            override fun release() = Unit
+        }
+        val fakePlayer = object : AndroidSoundBackend.PlayerHandle {
+            override fun setDataSource(path: String) = Unit
+            override fun setLooping(loop: Boolean) = Unit
+            override fun setVolume(left: Float, right: Float) = Unit
+            override fun setOnPreparedListener(listener: () -> Unit) = Unit
+            override fun setOnCompletionListener(listener: () -> Unit) = Unit
+            override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Unit) = Unit
+            override fun prepareAsync() = Unit
+            override fun start() = Unit
+            override fun stopResetRelease() = Unit
+        }
+        val scheduler = object : AndroidSoundBackend.CallbackScheduler {
+            override fun post(action: Runnable) = action.run()
+            override fun postDelayed(action: Runnable, delayMs: Long) {
+                delayedRunnables += action to delayMs
+            }
+            override fun removeCallbacks(action: Runnable) = Unit
+            override fun shutdown() = Unit
+        }
+        val finished = CopyOnWriteArrayList<Int>()
+        val backend = AndroidSoundBackend(
+            dir = dir,
+            sounds = sounds,
+            poolFactory = { fakePool },
+            playerFactory = { fakePlayer },
+            callbackScheduler = scheduler,
+            ioExecutor = ioExecutor,
+            shutdownIoExecutorOnRelease = true,
+        ).also { it.onFinished = { ch -> finished += ch } }
+
+        try {
+            backend.play(channel = 9, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+            assertTrue("Expected SoundPool.play to be invoked", playStarted.await(3, TimeUnit.SECONDS))
+            val ioDrained = CountDownLatch(1)
+            ioExecutor.execute { ioDrained.countDown() }
+            assertTrue(ioDrained.await(3, TimeUnit.SECONDS))
+            assertTrue("Looping SoundPool channel must not schedule finishRunnable", delayedRunnables.isEmpty())
+
+            assertTrue(backend.setLoop(channel = 9, loop = false))
+            assertEquals(listOf(77 to false), setLoopCalls)
+            val (finishRunnable, delayMs) = delayedRunnables.single()
+            assertTrue("Expected positive completion delay, got $delayMs", delayMs >= 1_000L)
+            finishRunnable.run()
+            assertEquals(listOf(9), finished)
+        } finally {
+            backend.release()
+            val _ = runCatching { ioExecutor.awaitTermination(3, TimeUnit.SECONDS) }
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
     private class BinauralHarness(
         maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
         maxBinauralSources: Int = AndroidSoundBackend.MAX_STREAMS,

@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
@@ -56,6 +58,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -69,8 +72,10 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CinematicLook
@@ -625,6 +630,17 @@ internal fun ViewportLookCompareOverlay(
     badgeInsetModifier: Modifier = Modifier,
 ) {
     if (!visible) return
+    val shellOverlayInsets = LocalShellOverlayInsets.current
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val density = LocalDensity.current
+    val topSafeAreaInsetDp = if (shellOverlayInsets.calculateTopPadding() <= 0.dp) {
+        with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+    } else {
+        0.dp
+    }
+    val leadingBadgeExtraTopPadding = topLeadingClearance.resolveUnconsumedTopClearanceDp(
+        topSafeAreaInsetDp = topSafeAreaInsetDp,
+    )
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
         horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
@@ -643,8 +659,9 @@ internal fun ViewportLookCompareOverlay(
             afterBadgeTestTag = "viewport_look_compare_after_badge",
             modifier = Modifier.fillMaxSize(),
             badgeInsetModifier = Modifier
-                .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
+                .worldHudOverlayInsetPadding(shellOverlayInsets)
                 .then(badgeInsetModifier),
+            leadingBadgeExtraTopPadding = leadingBadgeExtraTopPadding,
         )
     }
 }
@@ -714,10 +731,12 @@ private fun SplitWipeDividerChrome(
     afterBadgeTestTag: String,
     modifier: Modifier = Modifier,
     badgeInsetModifier: Modifier = Modifier,
+    leadingBadgeExtraTopPadding: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val posture = LocalWindowPosture.current
     var overlayOriginInWindow by remember { mutableStateOf<IntOffset?>(null) }
     val clampedRatio = CinematicLook.clampSplitRatio(splitRatio)
@@ -803,6 +822,16 @@ private fun SplitWipeDividerChrome(
 
         // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
         // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
+        val beforeBadgeExtraTopPadding = if (layoutDirection == LayoutDirection.Ltr) {
+            leadingBadgeExtraTopPadding
+        } else {
+            0.dp
+        }
+        val afterBadgeExtraTopPadding = if (layoutDirection == LayoutDirection.Rtl) {
+            leadingBadgeExtraTopPadding
+        } else {
+            0.dp
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -813,6 +842,7 @@ private fun SplitWipeDividerChrome(
                 text = beforeLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
+                    .padding(top = beforeBadgeExtraTopPadding)
                     .padding(8.dp)
                     .testTag(beforeBadgeTestTag),
             )
@@ -820,6 +850,7 @@ private fun SplitWipeDividerChrome(
                 text = afterLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopRight)
+                    .padding(top = afterBadgeExtraTopPadding)
                     .padding(8.dp)
                     .testTag(afterBadgeTestTag),
             )

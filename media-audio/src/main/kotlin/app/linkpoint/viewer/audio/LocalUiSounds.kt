@@ -28,6 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.EnumMap
 import java.util.EnumSet
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -317,10 +318,12 @@ class LocalUiSounds constructor(
         return playProcedural(effect, cooldownBucket, vol, userInitiated, bypassCooldown, bypassDnd, replay)
     }
 
-    /** Preloads configured custom Second Life UI sound UUIDs into disk and memory caches off-thread. */
-    fun preloadConfiguredSounds(cfg: AudioSettings = settings.value) {
-        soundAssetPlayer?.preload(cfg.customUiSoundUuids.values)
-    }
+    /**
+     * Preloads configured custom Second Life UI sound UUIDs into disk and memory caches off-thread.
+     * Returns the UUIDs actually requested (a fetch entry exists or was created for each).
+     */
+    fun preloadConfiguredSounds(cfg: AudioSettings = settings.value): List<UUID> =
+        soundAssetPlayer?.preload(cfg.customUiSoundUuids.values) ?: emptyList()
 
     internal fun playProcedural(
         effect: UiSoundEffect,

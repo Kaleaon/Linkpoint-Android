@@ -35,6 +35,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.groups.ViewerHostScheduledNoticeAdapter
 import app.linkpoint.viewer.theme.HeadStyle
@@ -57,6 +58,8 @@ import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -215,8 +218,15 @@ internal fun GroupDetailView(
     }
     val composerStore = remember(host) { host.groupNoticeComposerStore }
     val composerRevision by composerStore.revision.collectAsStateWithLifecycle()
-    val scheduledNotices = remember(accountScope, current.id, composerRevision) {
-        composerStore.loadScheduledNotices(accountScope, current.id)
+    val scheduledNotices by produceState(
+        initialValue = emptyList<ScheduledGroupNotice>(),
+        key1 = accountScope,
+        key2 = current.id,
+        key3 = composerRevision,
+    ) {
+        value = withContext(GroupNoticeComposerIo.dispatcher) {
+            composerStore.loadScheduledNotices(accountScope, current.id)
+        }
     }
     LaunchedEffect(activeTab) {
         if (activeTab != GroupDetailTab.MEMBERS) {
@@ -734,27 +744,33 @@ internal fun GroupDetailView(
                                 isConnected = isConnected,
                                 scheduledNotices = scheduledNotices,
                                 onSendScheduledNoticeNow = { notice ->
-                                    val result = ScheduledGroupNoticeCoordinator.sendScheduledNoticeNow(
-                                        context = ctx,
-                                        notice = notice,
-                                        session = ViewerHostScheduledNoticeAdapter(host),
-                                    )
-                                    val err = result.exceptionOrNull()?.toUserFacingError(
-                                        ctx,
-                                        fallbackResId = R.string.group_scheduled_notice_status_failed,
-                                    )
-                                    if (result.isFailure) {
-                                        showMemberSnackbar(err ?: ctx.getString(R.string.group_scheduled_notice_status_failed))
-                                    } else {
-                                        showMemberSnackbar(ctx.getString(R.string.group_scheduled_notice_sent_snackbar))
+                                    uiScope.launch {
+                                        val result = withContext(GroupNoticeComposerIo.dispatcher) {
+                                            ScheduledGroupNoticeCoordinator.sendScheduledNoticeNow(
+                                                context = ctx,
+                                                notice = notice,
+                                                session = ViewerHostScheduledNoticeAdapter(host),
+                                            )
+                                        }
+                                        val err = result.exceptionOrNull()?.toUserFacingError(
+                                            ctx,
+                                            fallbackResId = R.string.group_scheduled_notice_status_failed,
+                                        )
+                                        if (result.isFailure) {
+                                            showMemberSnackbar(err ?: ctx.getString(R.string.group_scheduled_notice_status_failed))
+                                        } else {
+                                            showMemberSnackbar(ctx.getString(R.string.group_scheduled_notice_sent_snackbar))
+                                        }
                                     }
                                 },
                                 onCancelScheduledNotice = { notice ->
-                                    val _ = ScheduledGroupNoticeCoordinator.cancelAndDeleteNotice(
-                                        context = ctx,
-                                        accountScope = accountScope,
-                                        noticeId = notice.id,
-                                    )
+                                    host.scope.launch(GroupNoticeComposerIo.dispatcher) {
+                                        val _ = ScheduledGroupNoticeCoordinator.cancelAndDeleteNotice(
+                                            context = ctx,
+                                            accountScope = accountScope,
+                                            noticeId = notice.id,
+                                        )
+                                    }
                                 },
                                 noticeSearch = noticeSearch, onNoticeSearchChange = { noticeSearch = it },
                                 noticeAttachmentsOnly = noticeAttachmentsOnly,

@@ -52,6 +52,7 @@ fun AccountScopeBanner(
         borderColor = cs.themedBorderTint(cs.primary, 0.28f),
         contentPadding = densityTokens.cardContentPadding,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -64,8 +65,8 @@ fun AccountScopeBanner(
                 ThemedInitialsBadge(
                     text = initials,
                     baseSize = 32.dp,
-                    containerColor = cs.themedSurfaceTint(cs.primary, 0.16f),
-                    contentColor = cs.primary,
+                    containerColor = contentCs.themedSurfaceTint(contentCs.primary, 0.16f),
+                    contentColor = contentCs.primary,
                     textStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 )
                 Column(
@@ -76,14 +77,14 @@ fun AccountScopeBanner(
                         text = stringResource(UiComponentsR.string.account_scope_saved_for, cleanResident),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = stringResource(UiComponentsR.string.account_scope_grid_subtitle, cleanGrid),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

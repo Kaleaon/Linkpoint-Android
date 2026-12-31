@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocalInsideHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -714,8 +715,7 @@ internal fun InventoryItemTagEditorDialog(
                         verticalSpacing = density.microSpacing,
                     ) {
                         remainingSuggestions.forEach { suggestion ->
-                            ThemedChip(
-                                selected = false,
+                            ThemedActionChip(
                                 onClick = {
                                     if (suggestion !in tags && tags.size < InventoryItemTagEntry.MAX_TAGS_PER_ITEM) {
                                         tags = tags + suggestion

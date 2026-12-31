@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -693,5 +694,164 @@ class MediaPlaybackTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test fun autoScalePreservedInNewImplAndUpdatedOnEntryArrived() {
+        val scaledEntry = entry.copy(autoScale = true, widthPx = 1000, heightPx = 500)
+        val initial = ObjectMediaPlayback.newImpl(objectId, 0, textureId, scaledEntry)
+        assertTrue(initial.autoScale)
+        assertEquals(1000, initial.widthPx)
+        assertEquals(500, initial.heightPx)
+        assertEquals(1024, initial.textureWidth)
+        assertEquals(512, initial.textureHeight)
+
+        val created = ObjectMediaPlayback.onTextureCreated(initial)
+        assertFalse(created.needsNewTexture)
+
+        // Toggling autoScale preserves the flag without needing a new backing texture when dimensions are unchanged.
+        val toggledOff = ObjectMediaPlayback.onEntryArrived(
+            state = created,
+            entry = scaledEntry.copy(autoScale = false),
+            wasLoaded = true,
+            updateFromSelf = false,
+            parcelMediaAutoPlayEnabled = true,
+            tentativeAutoPlay = true,
+        )!!
+        assertFalse(toggledOff.autoScale)
+        assertFalse(toggledOff.needsNewTexture)
+
+        // Changing logical content dimensions within the same PoT bucket must still trigger needsNewTexture
+        // so the cleared padding area is reset when the sub-rect shrinks or grows.
+        val resizedContent = ObjectMediaPlayback.onEntryArrived(
+            state = created,
+            entry = scaledEntry.copy(widthPx = 800, heightPx = 400),
+            wasLoaded = true,
+            updateFromSelf = false,
+            parcelMediaAutoPlayEnabled = true,
+            tentativeAutoPlay = true,
+        )!!
+        assertTrue(resizedContent.autoScale)
+        assertEquals(800, resizedContent.widthPx)
+        assertEquals(400, resizedContent.heightPx)
+        assertEquals(1024, resizedContent.textureWidth)
+        assertEquals(512, resizedContent.textureHeight)
+        assertTrue(resizedContent.needsNewTexture)
+    }
+
+    @Test fun resolveSurfaceDimensionsPreservesNonPotContentAndProportionalScaling() {
+        // Non-PoT logical dimensions stay intact inside PoT backing texture.
+        val nonPot = ObjectMediaPlayback.resolveSurfaceDimensions(1000, 500, 0, 0, lowPriority = false)
+        assertEquals(1000, nonPot.contentWidth)
+        assertEquals(500, nonPot.contentHeight)
+        assertEquals(1024, nonPot.textureWidth)
+        assertEquals(512, nonPot.textureHeight)
+
+        // PoT logical dimensions match backing texture 1:1.
+        val pot = ObjectMediaPlayback.resolveSurfaceDimensions(512, 256, 0, 0, lowPriority = false)
+        assertEquals(512, pot.contentWidth)
+        assertEquals(256, pot.contentHeight)
+        assertEquals(512, pot.textureWidth)
+        assertEquals(256, pot.textureHeight)
+
+        // 0x0 falls back to natural dimensions, then default 1024x1024.
+        val fromNatural = ObjectMediaPlayback.resolveSurfaceDimensions(0, 0, 640, 360, lowPriority = false)
+        assertEquals(640, fromNatural.contentWidth)
+        assertEquals(360, fromNatural.contentHeight)
+        assertEquals(1024, fromNatural.textureWidth)
+        assertEquals(512, fromNatural.textureHeight)
+
+        val fallback = ObjectMediaPlayback.resolveSurfaceDimensions(0, 0, 0, 0, lowPriority = false)
+        assertEquals(1024, fallback.contentWidth)
+        assertEquals(1024, fallback.contentHeight)
+        assertEquals(1024, fallback.textureWidth)
+        assertEquals(1024, fallback.textureHeight)
+
+        // Single-axis 0 falls back only on that axis.
+        val singleAxis = ObjectMediaPlayback.resolveSurfaceDimensions(800, 0, 0, 0, lowPriority = false)
+        assertEquals(800, singleAxis.contentWidth)
+        assertEquals(1024, singleAxis.contentHeight)
+        assertEquals(1024, singleAxis.textureWidth)
+        assertEquals(1024, singleAxis.textureHeight)
+
+        // lowPriority scales proportionally into LOW_PRIORITY_MAX_SIZE (256).
+        val lowPrio = ObjectMediaPlayback.resolveSurfaceDimensions(1000, 600, 0, 0, lowPriority = true)
+        assertEquals(256, lowPrio.contentWidth)
+        assertEquals(154, lowPrio.contentHeight)
+        assertEquals(256, lowPrio.textureWidth)
+        assertEquals(256, lowPrio.textureHeight)
+
+        // Tier cap scales proportionally rather than squashing aspect ratio.
+        val cappedPot = ObjectMediaPlayback.resolveSurfaceDimensions(2048, 1024, 0, 0, lowPriority = false, maxTextureDimension = 1024)
+        assertEquals(1024, cappedPot.contentWidth)
+        assertEquals(512, cappedPot.contentHeight)
+        assertEquals(1024, cappedPot.textureWidth)
+        assertEquals(512, cappedPot.textureHeight)
+
+        val cappedNonPot = ObjectMediaPlayback.resolveSurfaceDimensions(1000, 500, 0, 0, lowPriority = false, maxTextureDimension = 256)
+        assertEquals(256, cappedNonPot.contentWidth)
+        assertEquals(128, cappedNonPot.contentHeight)
+        assertEquals(256, cappedNonPot.textureWidth)
+        assertEquals(128, cappedNonPot.textureHeight)
+    }
+
+    @Test fun autoScaleUvRatiosAndComposeTransformHandleFlipVAndPbrComposition() {
+        assertEquals(1f to 1f, ObjectMediaPlayback.resolveAutoScaleUvRatios(autoScale = false, widthPx = 1000, heightPx = 500, textureWidth = 1024, textureHeight = 512))
+        assertEquals(1f to 1f, ObjectMediaPlayback.resolveAutoScaleUvRatios(autoScale = true, widthPx = 512, heightPx = 256, textureWidth = 512, textureHeight = 256))
+
+        val (scaleU, scaleV) = ObjectMediaPlayback.resolveAutoScaleUvRatios(autoScale = true, widthPx = 1000, heightPx = 500, textureWidth = 1024, textureHeight = 512)
+        assertEquals(1000f / 1024f, scaleU, 1e-6f)
+        assertEquals(500f / 512f, scaleV, 1e-6f)
+
+        // Filament path (flipV = false): offsetV = 0 so v in [0, 1] maps to [0, scaleV].
+        val filamentTransform = ObjectMediaPlayback.composeMediaAutoScaleTransform(
+            baseTransform = null,
+            scaleU = scaleU,
+            scaleV = scaleV,
+            flipV = false,
+        )
+        assertNotNull(filamentTransform)
+        assertEquals(0f, filamentTransform!!.offsetU, 1e-6f)
+        assertEquals(0f, filamentTransform.offsetV, 1e-6f)
+        assertEquals(1000f / 1024f, filamentTransform.scaleU, 1e-6f)
+        assertEquals(500f / 512f, filamentTransform.scaleV, 1e-6f)
+
+        // GLES top-down path (flipV = true): offsetV = 1 - scaleV so 1 - (v * scaleV + offsetV) maps [1..0] -> [0..scaleV].
+        val glesTransform = ObjectMediaPlayback.composeMediaAutoScaleTransform(
+            baseTransform = null,
+            scaleU = scaleU,
+            scaleV = scaleV,
+            flipV = true,
+        )
+        assertNotNull(glesTransform)
+        assertEquals(0f, glesTransform!!.offsetU, 1e-6f)
+        assertEquals(1f - 500f / 512f, glesTransform.offsetV, 1e-6f)
+        assertEquals(1000f / 1024f, glesTransform.scaleU, 1e-6f)
+        assertEquals(500f / 512f, glesTransform.scaleV, 1e-6f)
+
+        // Composing with an existing PBR TextureTransform preserves rotation and scales both offset and scale.
+        val pbrBase = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 0.5f, scaleV = 0.5f, rotation = 0.25f)
+        val composed = ObjectMediaPlayback.composeMediaAutoScaleTransform(
+            baseTransform = pbrBase,
+            scaleU = scaleU,
+            scaleV = scaleV,
+            flipV = false,
+        )
+        assertNotNull(composed)
+        assertEquals(0.1f * (1000f / 1024f), composed!!.offsetU, 1e-6f)
+        assertEquals(0.2f * (500f / 512f), composed.offsetV, 1e-6f)
+        assertEquals(0.5f * (1000f / 1024f), composed.scaleU, 1e-6f)
+        assertEquals(0.5f * (500f / 512f), composed.scaleV, 1e-6f)
+        assertEquals(0.25f, composed.rotation, 1e-6f)
+
+        // Identity ratios (e.g., autoScale disabled or PoT) return baseTransform untouched.
+        assertEquals(
+            pbrBase,
+            ObjectMediaPlayback.composeMediaAutoScaleTransform(
+                baseTransform = pbrBase,
+                scaleU = 1f,
+                scaleV = 1f,
+                flipV = true,
+            ),
+        )
     }
 }

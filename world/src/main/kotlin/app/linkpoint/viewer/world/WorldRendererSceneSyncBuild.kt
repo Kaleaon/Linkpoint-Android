@@ -504,11 +504,15 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                     }
                     if (staticExtPlan.hasAnyId) {
                         staticExtPlan.clearcoatId?.let { referencedTextures += it }
+                        staticExtPlan.clearcoatRoughnessId?.let { referencedTextures += it }
                         staticExtPlan.clearcoatNormalId?.let { referencedTextures += it }
                         staticExtPlan.sheenId?.let { referencedTextures += it }
+                        staticExtPlan.sheenRoughnessId?.let { referencedTextures += it }
                         staticExtPlan.anisotropyId?.let { referencedTextures += it }
                         staticExtPlan.iridescenceId?.let { referencedTextures += it }
                         staticExtPlan.iridescenceThicknessId?.let { referencedTextures += it }
+                        staticExtPlan.diffuseTransmissionId?.let { referencedTextures += it }
+                        staticExtPlan.diffuseTransmissionColorId?.let { referencedTextures += it }
                         val _ = fetchExtendedPbrTextures(
                             plan = staticExtPlan,
                             prioritize = false,

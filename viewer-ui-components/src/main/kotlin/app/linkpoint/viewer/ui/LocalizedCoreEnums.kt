@@ -505,10 +505,36 @@ fun PoseJointSpec.labelRes(): Int = when (boneName) {
     "mHipRight" -> UiComponentsR.string.enum_pose_joint_hip_right
     "mKneeRight" -> UiComponentsR.string.enum_pose_joint_knee_right
     "mAnkleRight" -> UiComponentsR.string.enum_pose_joint_ankle_right
-    "mHandIndex1Left" -> UiComponentsR.string.enum_pose_joint_hand_index_left
     "mHandThumb1Left" -> UiComponentsR.string.enum_pose_joint_hand_thumb_left
-    "mHandIndex1Right" -> UiComponentsR.string.enum_pose_joint_hand_index_right
+    "mHandThumb2Left" -> UiComponentsR.string.enum_pose_joint_hand_thumb2_left
+    "mHandThumb3Left" -> UiComponentsR.string.enum_pose_joint_hand_thumb3_left
+    "mHandIndex1Left" -> UiComponentsR.string.enum_pose_joint_hand_index_left
+    "mHandIndex2Left" -> UiComponentsR.string.enum_pose_joint_hand_index2_left
+    "mHandIndex3Left" -> UiComponentsR.string.enum_pose_joint_hand_index3_left
+    "mHandMiddle1Left" -> UiComponentsR.string.enum_pose_joint_hand_middle1_left
+    "mHandMiddle2Left" -> UiComponentsR.string.enum_pose_joint_hand_middle2_left
+    "mHandMiddle3Left" -> UiComponentsR.string.enum_pose_joint_hand_middle3_left
+    "mHandRing1Left" -> UiComponentsR.string.enum_pose_joint_hand_ring1_left
+    "mHandRing2Left" -> UiComponentsR.string.enum_pose_joint_hand_ring2_left
+    "mHandRing3Left" -> UiComponentsR.string.enum_pose_joint_hand_ring3_left
+    "mHandPinky1Left" -> UiComponentsR.string.enum_pose_joint_hand_pinky1_left
+    "mHandPinky2Left" -> UiComponentsR.string.enum_pose_joint_hand_pinky2_left
+    "mHandPinky3Left" -> UiComponentsR.string.enum_pose_joint_hand_pinky3_left
     "mHandThumb1Right" -> UiComponentsR.string.enum_pose_joint_hand_thumb_right
+    "mHandThumb2Right" -> UiComponentsR.string.enum_pose_joint_hand_thumb2_right
+    "mHandThumb3Right" -> UiComponentsR.string.enum_pose_joint_hand_thumb3_right
+    "mHandIndex1Right" -> UiComponentsR.string.enum_pose_joint_hand_index_right
+    "mHandIndex2Right" -> UiComponentsR.string.enum_pose_joint_hand_index2_right
+    "mHandIndex3Right" -> UiComponentsR.string.enum_pose_joint_hand_index3_right
+    "mHandMiddle1Right" -> UiComponentsR.string.enum_pose_joint_hand_middle1_right
+    "mHandMiddle2Right" -> UiComponentsR.string.enum_pose_joint_hand_middle2_right
+    "mHandMiddle3Right" -> UiComponentsR.string.enum_pose_joint_hand_middle3_right
+    "mHandRing1Right" -> UiComponentsR.string.enum_pose_joint_hand_ring1_right
+    "mHandRing2Right" -> UiComponentsR.string.enum_pose_joint_hand_ring2_right
+    "mHandRing3Right" -> UiComponentsR.string.enum_pose_joint_hand_ring3_right
+    "mHandPinky1Right" -> UiComponentsR.string.enum_pose_joint_hand_pinky1_right
+    "mHandPinky2Right" -> UiComponentsR.string.enum_pose_joint_hand_pinky2_right
+    "mHandPinky3Right" -> UiComponentsR.string.enum_pose_joint_hand_pinky3_right
     else -> UiComponentsR.string.enum_pose_joint_head
 }
 

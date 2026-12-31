@@ -561,4 +561,173 @@ class InventoryLiveMergeTest {
             }
         }
     }
+
+    @Test
+    fun largeFolderBatchReplaceMultiHopDuplicatesAndUntouchedIdentity() {
+        val scope = liveIoTestScope()
+        val session = createTestViewerSession(noopHttp(), scope)
+        try {
+            val hotFolder = UUID.randomUUID()
+            val sourceOnlyFolder = UUID.randomUUID()
+            val midFolder = UUID.randomUUID()
+            val targetFolder = UUID.randomUUID()
+            val untouchedFolder = UUID.randomUUID()
+            val preservedThumb = UUID.randomUUID()
+            val preservedLastOwner = UUID.randomUUID()
+
+            val hotItems = (0 until 2_500).map { idx ->
+                makeItem(
+                    parentId = hotFolder,
+                    name = "Hot_${idx.toString().padStart(4, '0')}",
+                    lastOwnerId = preservedLastOwner,
+                    thumbnailId = preservedThumb,
+                    crc32 = 10_000L + idx,
+                )
+            }
+            val sourceOnlyItems = (0 until 100).map { idx ->
+                makeItem(
+                    parentId = sourceOnlyFolder,
+                    name = "Src_${idx.toString().padStart(3, '0')}",
+                    crc32 = 20_000L + idx,
+                )
+            }
+            val midItems = (0 until 100).map { idx ->
+                makeItem(
+                    parentId = midFolder,
+                    name = "Mid_${idx.toString().padStart(3, '0')}",
+                    lastOwnerId = preservedLastOwner,
+                    thumbnailId = preservedThumb,
+                    crc32 = 30_000L + idx,
+                )
+            }
+            val targetItems = (0 until 100).map { idx ->
+                makeItem(
+                    parentId = targetFolder,
+                    name = "Tgt_${idx.toString().padStart(3, '0')}",
+                    crc32 = 40_000L + idx,
+                )
+            }
+            val untouchedItems = (0 until 500).map { idx ->
+                makeItem(
+                    parentId = untouchedFolder,
+                    name = "Untouched_${idx.toString().padStart(3, '0')}",
+                    crc32 = 50_000L + idx,
+                )
+            }
+
+            session.mergeLiveInventoryUpdate(
+                folders = emptyList(),
+                items = hotItems + sourceOnlyItems + midItems + targetItems + untouchedItems,
+            )
+
+            // No-op batch with only NULL_UUID records must not copy st.items.
+            val itemsMapBeforeNoOp = session.inventory.value.items
+            session.mergeLiveInventoryUpdate(
+                folders = emptyList(),
+                items = listOf(
+                    makeItem(id = Messages.NULL_UUID, parentId = hotFolder, name = "SkipId", crc32 = 1L),
+                    makeItem(id = UUID.randomUUID(), parentId = Messages.NULL_UUID, name = "SkipParent", crc32 = 1L),
+                ),
+            )
+            assertTrue("No-op batch must keep st.items reference", session.inventory.value.items === itemsMapBeforeNoOp)
+
+            val untouchedListBefore = session.inventory.value.items[untouchedFolder]
+            val replaceIds = hotItems.take(300).map { it.id }.toSet()
+            val updatedHotItems = hotItems.subList(300, 600).mapIndexed { idx, item ->
+                makeItem(
+                    id = item.id,
+                    parentId = hotFolder,
+                    name = "hot_updated_${idx.toString().padStart(3, '0')}",
+                    assetId = item.assetId,
+                    lastOwnerId = Messages.NULL_UUID,
+                    thumbnailId = null,
+                    crc32 = 0L,
+                )
+            }
+            val movedFromSourceOnly = sourceOnlyItems.take(40).mapIndexed { idx, item ->
+                item.copy(parentId = targetFolder, name = "moved_src_${idx.toString().padStart(2, '0')}", crc32 = 60_000L + idx)
+            }
+            val multiHopItem = midItems[0]
+            val dupItem = hotItems[600]
+            val newHotItems = (0 until 300).map { idx ->
+                makeItem(parentId = hotFolder, name = "NewHot_${idx.toString().padStart(3, '0')}", crc32 = 70_000L + idx)
+            }
+
+            val batch = buildList {
+                add(makeItem(id = Messages.NULL_UUID, parentId = hotFolder, name = "Ignored", crc32 = 1L))
+                addAll(updatedHotItems)
+                addAll(movedFromSourceOnly)
+                // Multi-hop: midFolder -> hotFolder -> targetFolder with omitted metadata
+                add(
+                    makeItem(
+                        id = multiHopItem.id,
+                        parentId = hotFolder,
+                        name = "HopMid",
+                        assetId = multiHopItem.assetId,
+                        lastOwnerId = Messages.NULL_UUID,
+                        thumbnailId = null,
+                        crc32 = 0L,
+                    ),
+                )
+                add(
+                    makeItem(
+                        id = multiHopItem.id,
+                        parentId = targetFolder,
+                        name = "HopFinal",
+                        assetId = multiHopItem.assetId,
+                        lastOwnerId = Messages.NULL_UUID,
+                        thumbnailId = null,
+                        crc32 = 0L,
+                    ),
+                )
+                // Duplicate updates to same item in one batch
+                add(dupItem.copy(name = "DupFirst", crc32 = 80_001L))
+                add(dupItem.copy(name = "DupSecond", crc32 = 80_002L))
+                addAll(newHotItems)
+            }
+
+            val startNs = System.nanoTime()
+            session.mergeLiveInventoryUpdate(
+                folders = emptyList(),
+                items = batch,
+                replaceItemIds = replaceIds,
+            )
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+            println("InventoryLiveMergeTest.largeFolderBatch elapsedMs=$elapsedMs")
+
+            val finalItems = session.inventory.value.items
+            assertTrue("Untouched folder list must keep identity", finalItems[untouchedFolder] === untouchedListBefore)
+
+            val hotFinal = finalItems[hotFolder].orEmpty()
+            // 2500 - 300 replaced + 300 new = 2500
+            assertEquals(2_500, hotFinal.size)
+            assertTrue(hotFinal.none { it.id in replaceIds })
+            val updatedSample = hotFinal.single { it.id == updatedHotItems[0].id }
+            assertEquals(preservedThumb, updatedSample.thumbnailId)
+            assertEquals(preservedLastOwner, updatedSample.lastOwnerId)
+            assertNotEquals(0L, updatedSample.crc32)
+            assertEquals("DupSecond", hotFinal.single { it.id == dupItem.id }.name)
+            assertEquals(80_002L, hotFinal.single { it.id == dupItem.id }.crc32)
+
+            val srcFinal = finalItems[sourceOnlyFolder].orEmpty()
+            assertEquals(60, srcFinal.size)
+            assertEquals(srcFinal.map { it.name.lowercase() }.sorted(), srcFinal.map { it.name.lowercase() })
+
+            assertFalse(finalItems[midFolder].orEmpty().any { it.id == multiHopItem.id })
+            assertFalse(hotFinal.any { it.id == multiHopItem.id })
+            val hopFinal = finalItems[targetFolder].orEmpty().single { it.id == multiHopItem.id }
+            assertEquals("HopFinal", hopFinal.name)
+            assertEquals(preservedThumb, hopFinal.thumbnailId)
+            assertEquals(preservedLastOwner, hopFinal.lastOwnerId)
+            assertNotEquals(0L, hopFinal.crc32)
+
+            for ((_, list) in finalItems) {
+                val names = list.map { it.name.lowercase() }
+                assertEquals(names.sorted(), names)
+                assertEquals(list.size, list.map { it.id }.toSet().size)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
 }

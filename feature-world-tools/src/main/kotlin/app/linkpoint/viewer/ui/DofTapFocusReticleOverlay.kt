@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
@@ -89,6 +90,9 @@ fun computeDofMarkerOffsetPx(
     safeInsetTopPx: Float = 0f,
     safeInsetRightPx: Float = 0f,
     safeInsetBottomPx: Float = 0f,
+    topLeadingClearanceWidthPx: Float = 0f,
+    topLeadingClearanceHeightPx: Float = 0f,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
 ): IntOffset {
     val safeReticleSizePx = reticleSizePx.coerceAtLeast(0f)
     val effectiveWidthPx = maxOf(safeReticleSizePx, measuredWidthPx.coerceAtLeast(0).toFloat())
@@ -97,14 +101,24 @@ fun computeDofMarkerOffsetPx(
     val maxX = floor(widthPx - safeInsetRightPx.coerceAtLeast(0f) - effectiveWidthPx)
         .toInt()
         .coerceAtLeast(minX)
-    val minY = ceil(safeInsetTopPx.coerceAtLeast(0f)).toInt()
+    val rawX = normX * widthPx - effectiveWidthPx * 0.5f
+    val clampedX = rawX.roundToInt().coerceIn(minX, maxX)
+    val effectiveSafeTopPx = resolveRegionalTopLeadingExclusionClampPx(
+        baseSafeTopPx = safeInsetTopPx,
+        overlayLeftPx = clampedX.toFloat(),
+        overlayRightPx = clampedX.toFloat() + effectiveWidthPx,
+        containerWidthPx = widthPx,
+        leadingOccupiedWidthPx = topLeadingClearanceWidthPx,
+        leadingClearanceTopPx = topLeadingClearanceHeightPx,
+        layoutDirection = layoutDirection,
+    )
+    val minY = ceil(effectiveSafeTopPx.coerceAtLeast(0f)).toInt()
     val maxY = floor(heightPx - safeInsetBottomPx.coerceAtLeast(0f) - effectiveHeightPx)
         .toInt()
         .coerceAtLeast(minY)
-    val rawX = normX * widthPx - effectiveWidthPx * 0.5f
     val rawY = normY * heightPx - safeReticleSizePx * 0.5f
     return IntOffset(
-        x = rawX.roundToInt().coerceIn(minX, maxX),
+        x = clampedX,
         y = rawY.roundToInt().coerceIn(minY, maxY),
     )
 }
@@ -176,6 +190,20 @@ fun DofTapFocusReticleOverlay(
         (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
         ).coerceAtLeast(0f)
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topSafeAreaPx = (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f).coerceAtLeast(0f)
+    val topLeadingClearanceTopPx = if (topLeadingClearance.isActive) {
+        topSafeAreaPx + with(density) {
+            topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaPx.toDp()).toPx()
+        }
+    } else {
+        0f
+    }
+    val topLeadingClearanceWidthPx = if (topLeadingClearance.isActive) {
+        with(density) { topLeadingClearance.occupiedWidthDp.toPx() }.coerceAtLeast(0f)
+    } else {
+        0f
+    }
     val safeInsetRightPx = (
         (filteredSafeAreaInsets?.getRight(density, layoutDirection)?.toFloat() ?: 0f) +
             with(density) { shellOverlayInsets.calculateRightPadding(layoutDirection).toPx() }
@@ -219,6 +247,9 @@ fun DofTapFocusReticleOverlay(
                             safeInsetTopPx = safeInsetTopPx,
                             safeInsetRightPx = safeInsetRightPx,
                             safeInsetBottomPx = safeInsetBottomPx,
+                            topLeadingClearanceWidthPx = topLeadingClearanceWidthPx,
+                            topLeadingClearanceHeightPx = topLeadingClearanceTopPx,
+                            layoutDirection = layoutDirection,
                         )
                     }
                     .onSizeChanged { size ->
@@ -335,6 +366,9 @@ fun DofTapFocusReticleOverlay(
                             safeInsetTopPx = safeInsetTopPx,
                             safeInsetRightPx = safeInsetRightPx,
                             safeInsetBottomPx = safeInsetBottomPx,
+                            topLeadingClearanceWidthPx = topLeadingClearanceWidthPx,
+                            topLeadingClearanceHeightPx = topLeadingClearanceTopPx,
+                            layoutDirection = layoutDirection,
                         )
                     }
                     .onSizeChanged { size ->
@@ -521,6 +555,40 @@ fun DofTapFocusReticleOverlay(
             } else {
                 Modifier
             }
+            var promptPillWidthPx by remember { mutableIntStateOf(0) }
+            val promptTopSafeAreaDp = with(density) { safeAreaInsets.getTop(this).toDp() }
+            val promptSafeStartDp = with(density) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        safeAreaInsets.getRight(this, layoutDirection)
+                    } else {
+                        safeAreaInsets.getLeft(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
+            val promptSafeEndDp = with(density) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        safeAreaInsets.getLeft(this, layoutDirection)
+                    } else {
+                        safeAreaInsets.getRight(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
+            val effectivePromptWidthDp = if (promptPillWidthPx > 0) {
+                with(density) { promptPillWidthPx.toDp() }
+            } else {
+                320.dp
+            }
+            val promptTopPadding = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                baseTopClearanceDp = densityTokens.listSpacing,
+                topSafeAreaInsetDp = promptTopSafeAreaDp,
+                containerWidthDp = overlayMetrics.paneWidthDp,
+                centeredWidthDp = effectivePromptWidthDp,
+                startPaddingDp = promptSafeStartDp + densityTokens.screenPadding,
+                endPaddingDp = promptSafeEndDp + densityTokens.screenPadding,
+                clearanceGapDp = densityTokens.listSpacing,
+            )
             AnimatedVisibility(
                 visible = tapFocusPickMode,
                 enter = motion.bannerEnterTransition(),
@@ -560,8 +628,13 @@ fun DofTapFocusReticleOverlay(
                     shadowElevation = look.cardElevation,
                     modifier = Modifier
                         .safeTopBarPadding()
-                        .padding(top = densityTokens.listSpacing, start = densityTokens.screenPadding, end = densityTokens.screenPadding)
+                        .padding(top = promptTopPadding, start = densityTokens.screenPadding, end = densityTokens.screenPadding)
                         .then(constrainedWidthModifier)
+                        .onSizeChanged { size ->
+                            if (size.width != promptPillWidthPx) {
+                                promptPillWidthPx = size.width
+                            }
+                        }
                         .testTag("dof_tap_focus_prompt_pill"),
                 ) {
                     FlowRow(

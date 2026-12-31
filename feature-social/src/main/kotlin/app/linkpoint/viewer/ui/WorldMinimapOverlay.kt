@@ -234,13 +234,14 @@ fun WorldMinimapOverlay(
 ) {
     val selfPosState = rememberUpdatedState(selfPos)
     val cameraYawRadState = rememberUpdatedState(cameraYawRad)
+    val nearbyAvatarsState = rememberUpdatedState(nearbyAvatars)
     val sceneObjectsState = rememberUpdatedState(sceneObjects)
     WorldMinimapOverlay(
         state = state,
         selfPosState = selfPosState,
         selfId = selfId,
         cameraYawRadState = cameraYawRadState,
-        nearbyAvatars = nearbyAvatars,
+        nearbyAvatarsState = nearbyAvatarsState,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
         onTapWalk = onTapWalk,
@@ -301,9 +302,9 @@ fun WorldMinimapOverlay(
 
 /**
  * Floating 3D Mini-Map HUD overlay accepting [State] holders for [selfPosState],
- * [cameraYawRadState], and [sceneObjectsState] so high-frequency pose, yaw, and scene-object
- * dot updates stay in the draw/graphics-layer and pointer-input phases without recomposing
- * the surrounding HUD chrome.
+ * [cameraYawRadState], [nearbyAvatarsState], and [sceneObjectsState] so high-frequency pose, yaw,
+ * nearby avatar, and scene-object dot updates stay in the draw/graphics-layer and pointer-input
+ * phases without recomposing the surrounding HUD chrome.
  */
 @Composable
 fun WorldMinimapOverlay(
@@ -311,7 +312,7 @@ fun WorldMinimapOverlay(
     selfPosState: State<Vec3>,
     selfId: UUID?,
     cameraYawRadState: State<Float>,
-    nearbyAvatars: List<NearbyAvatar>,
+    nearbyAvatarsState: State<List<NearbyAvatar>>,
     rlvaCanShowMinimap: Boolean,
     rlvaCanShowLocation: Boolean,
     onTapWalk: (x: Float, y: Float) -> Unit,
@@ -411,7 +412,7 @@ fun WorldMinimapOverlay(
         }
     }
     val pipsState = remember(
-        nearbyAvatars,
+        nearbyAvatarsState,
         selfId,
         friendIds,
         mutedIds,
@@ -421,7 +422,7 @@ fun WorldMinimapOverlay(
     ) {
         derivedStateOf {
             MiniMapNavigation.buildAvatarPips(
-                nearby = nearbyAvatars,
+                nearby = nearbyAvatarsState.value,
                 selfId = selfId,
                 selfZ = quantizedSelfZState.value.toFloat(),
                 friendIds = friendIds,
