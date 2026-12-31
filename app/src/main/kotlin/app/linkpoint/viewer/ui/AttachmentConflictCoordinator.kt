@@ -62,6 +62,7 @@ internal class AttachmentConflictCoordinator(
     private val wearItemExecutor: (item: InventoryItem, replace: Boolean) -> OutfitActionResult,
     private val formatStatus: (result: OutfitActionResult, itemName: String, add: Boolean, isLibraryItem: Boolean) -> OutfitStatusMessage,
     private val onStatus: (OutfitStatusMessage) -> Unit,
+    private val onAttachResult: (InventoryItem, OutfitActionResult) -> Unit = { _, _ -> },
 ) {
     var pendingAttachConflict by mutableStateOf<AttachConflictPreview?>(null)
         private set
@@ -105,6 +106,7 @@ internal class AttachmentConflictCoordinator(
             }
         }
         onStatus(formatStatus(result, itemName, add, isLibraryItem))
+        onAttachResult(item, result)
     }
 
     /**
@@ -179,9 +181,11 @@ internal class AttachmentConflictCoordinator(
 internal fun rememberAttachmentConflictCoordinator(
     host: ViewerHost,
     onStatus: (OutfitStatusMessage) -> Unit,
+    onAttachResult: (InventoryItem, OutfitActionResult) -> Unit = { _, _ -> },
 ): AttachmentConflictCoordinator {
     val ctx = LocalContext.current
     val currentOnStatus by rememberUpdatedState(onStatus)
+    val currentOnAttachResult by rememberUpdatedState(onAttachResult)
     return remember(host, ctx) {
         AttachmentConflictCoordinator(
             inventoryProvider = { host.session.inventory.value },
@@ -212,6 +216,7 @@ internal fun rememberAttachmentConflictCoordinator(
                 )
             },
             onStatus = { status -> currentOnStatus(status) },
+            onAttachResult = { item, result -> currentOnAttachResult(item, result) },
         )
     }
 }
@@ -229,6 +234,7 @@ internal fun AttachmentConflictCoordinatorHost(
     isConnected: Boolean,
     isOutfitMutationBusy: Boolean,
     onStatus: (OutfitStatusMessage) -> Unit,
+    onAttachResult: (InventoryItem, OutfitActionResult) -> Unit = { _, _ -> },
 ) {
     val attachPickerItem = coordinator.attachPickerItem
     val pendingAttachConflict = coordinator.pendingAttachConflict
@@ -269,5 +275,6 @@ internal fun AttachmentConflictCoordinatorHost(
         onShowAttachPickerForFreeSlot = coordinator::showAttachPickerForFreeSlot,
         onSetPendingAttachConflict = coordinator::updatePendingAttachConflict,
         onStatus = onStatus,
+        onAttachResult = onAttachResult,
     )
 }

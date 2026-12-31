@@ -7540,7 +7540,10 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertNotIn("label", verify_if)
         ci_group_expr = str((ci_jobs["verify"].get("concurrency") or {}).get("group") or "")
         guardrails_conc = ci_jobs["main-static-guardrails"].get("concurrency") or {}
-        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        guardrails_group = str(guardrails_conc.get("group") or "").strip()
+        self.assertIn("github.ref", guardrails_group)
+        self.assertNotIn("github.run_id", guardrails_group)
+        self.assertNotEqual(guardrails_group, ci_group_expr.strip())
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         eval_group = WorkflowConfigTest._eval_gha_concurrency_group
 

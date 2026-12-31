@@ -151,6 +151,8 @@ fun AccessibleModalOverlayHost(
             LocalDensity provides hostDensity,
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
             LocalInsideModalWindow provides true,
+            LocalEmbeddedInPanelSpine provides false,
+            LocalPanelSpineHeaderHeightReporter provides null,
             dialogBackOwner?.let { LocalOnBackPressedDispatcherOwner provides it },
         ).toTypedArray()
         CompositionLocalProvider(*providedLocals) {

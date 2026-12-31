@@ -2189,7 +2189,6 @@ class SystemDialogAndCsubTest {
             "LocalTextureSketchpadDialog.kt",
             "OutfitColorMatcherUi.kt",
             "SpatialPinSheets.kt",
-            "components/PoseStandControlCard.kt",
         )
     }
 }

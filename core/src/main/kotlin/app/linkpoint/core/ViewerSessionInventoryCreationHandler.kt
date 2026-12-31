@@ -328,10 +328,13 @@ internal suspend fun ViewerSession.createNotecardAsyncImpl(
         requireRlvaCanViewNote()
     }
     requireConnected()
-    requireNotLibraryFolder(folderId, "Cannot create notecards inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.NOTECARD))
-    requireNotTrashFolder(folderId, "Cannot create notecards inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.NOTECARD))
-    requireNotCurrentOutfitFolder(folderId, "Cannot create notecards inside Current Outfit.")
-    requireRlvaDestinationAllowed(folderId)
+    requireCreationDestinationAllowed(
+        folderId = folderId,
+        kind = InventoryCreationKind.NOTECARD,
+        libraryMessage = "Cannot create notecards inside the Library.",
+        trashMessage = "Cannot create notecards inside Trash.",
+        currentOutfitMessage = "Cannot create notecards inside Current Outfit.",
+    )
     NotecardParser.requireValidBodyByteLength(bodyText)
     val serializedAttachments = embeddedItems?.let { serializeValidatedNotecardAttachments(it) }
     val resolvedEmbeddedBlock = serializedAttachments ?: embeddedItemsBlock
@@ -388,10 +391,13 @@ internal suspend fun ViewerSession.createScriptAsyncImpl(
     description: String = "",
 ): InventoryItem {
     requireConnected()
-    requireNotLibraryFolder(folderId, "Cannot create scripts inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.SCRIPT))
-    requireNotTrashFolder(folderId, "Cannot create scripts inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.SCRIPT))
-    requireNotCurrentOutfitFolder(folderId, "Cannot create scripts inside Current Outfit.")
-    requireRlvaDestinationAllowed(folderId)
+    requireCreationDestinationAllowed(
+        folderId = folderId,
+        kind = InventoryCreationKind.SCRIPT,
+        libraryMessage = "Cannot create scripts inside the Library.",
+        trashMessage = "Cannot create scripts inside Trash.",
+        currentOutfitMessage = "Cannot create scripts inside Current Outfit.",
+    )
     val cleanName = name.trim().ifBlank { "New Script" }.take(63)
     val cleanDesc = description.trim().take(127)
     val outcome = createInventoryItemViaUdpWithDiagnostics(
@@ -426,10 +432,13 @@ internal suspend fun ViewerSession.createWearableAsyncImpl(
         isBodyPart = wearableType.isBodyPart,
         targetFolderId = folderId,
     )
-    requireNotLibraryFolder(targetFolder, "Cannot create wearables inside the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.WEARABLE))
-    requireNotTrashFolder(targetFolder, "Cannot create wearables inside Trash.", SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.WEARABLE))
-    requireNotCurrentOutfitFolder(targetFolder, "Cannot create wearables inside Current Outfit.")
-    requireRlvaDestinationAllowed(targetFolder)
+    requireCreationDestinationAllowed(
+        folderId = targetFolder,
+        kind = InventoryCreationKind.WEARABLE,
+        libraryMessage = "Cannot create wearables inside the Library.",
+        trashMessage = "Cannot create wearables inside Trash.",
+        currentOutfitMessage = "Cannot create wearables inside Current Outfit.",
+    )
     val cleanName = name.trim().ifBlank { "New ${wearableType.label}" }.take(63)
     val cleanDesc = description.trim().take(127)
     val wearable = LLWearable.createDefault(
