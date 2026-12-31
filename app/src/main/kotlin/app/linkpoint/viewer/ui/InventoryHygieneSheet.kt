@@ -1064,7 +1064,7 @@ internal fun buildDuplicateRetargetBatches(
 }
 
 @Composable
-private fun HygieneFindingsBadge(
+internal fun HygieneFindingsBadge(
     findingsCount: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -1096,107 +1096,6 @@ private fun HygieneFindingsBadge(
                 vertical = 2.dp,
             ),
         )
-    }
-}
-
-@Composable
-private fun HygieneCrawlStatusBanner(
-    isCrawlComplete: Boolean,
-    isCrawling: Boolean,
-    loadedFolders: Int,
-    totalFolders: Int,
-    isConnected: Boolean,
-    onScanRemainingFolders: () -> Unit,
-    findingsCount: Int? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = LocalLinkpointDensity.current
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        shape = look.cardShape,
-        containerColor = cs.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = density.listSpacing)
-            .testTag("inventory_hygiene_crawl_banner"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        if (isCrawlComplete) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus()
-                    .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.CheckCircle,
-                    contentDescription = null,
-                    tint = contentCs.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.inventory_hygiene_folders_scanned,
-                        totalFolders,
-                        totalFolders,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                if (findingsCount != null) {
-                    HygieneFindingsBadge(findingsCount = findingsCount)
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.linkpointPoliteStatus(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Warning,
-                        contentDescription = null,
-                        tint = contentCs.secondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.inventory_hygiene_crawl_incomplete_progress,
-                            totalFolders,
-                            loadedFolders,
-                            totalFolders,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (findingsCount != null) {
-                        HygieneFindingsBadge(findingsCount = findingsCount)
-                    }
-                }
-                ThemedButton(
-                    onClick = onScanRemainingFolders,
-                    enabled = isConnected && !isCrawling,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_hygiene_scan_remaining_btn"),
-                ) {
-                    Text(stringResource(R.string.link_manager_scan_remaining_folders))
-                }
-            }
-        }
     }
 }
 
