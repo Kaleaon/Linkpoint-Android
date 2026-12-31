@@ -220,6 +220,17 @@ fun BuildStudioSheet(
             .distinctUntilChanged()
     }
     val hasObjectCostCap by hasObjectCostCapFlow.collectAsStateWithLifecycle(initialValue = initialHasObjectCostCap)
+    val initialHasUpdateNotecardTaskCap = remember(session) {
+        !session.capabilities.value["UpdateNotecardTaskInventory"].isNullOrBlank()
+    }
+    val hasUpdateNotecardTaskCapFlow = remember(session) {
+        session.capabilities
+            .map { !it["UpdateNotecardTaskInventory"].isNullOrBlank() }
+            .distinctUntilChanged()
+    }
+    val hasUpdateNotecardTaskCap by hasUpdateNotecardTaskCapFlow.collectAsStateWithLifecycle(
+        initialValue = initialHasUpdateNotecardTaskCap,
+    )
     val objectCostController = rememberObjectCostUiController(
         session = session,
         selectionKey = selectedObjectId,
@@ -349,8 +360,17 @@ fun BuildStudioSheet(
     var notecardEmbeddedItems by remember(selectedObjectId, objId) {
         mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
     }
+    var notecardEmbeddedItemsBlock by remember(selectedObjectId, objId) { mutableStateOf<ByteArray?>(null) }
+    var notecardEmbeddedItemCount by remember(selectedObjectId, objId) { mutableIntStateOf(0) }
     var notecardLoading by remember(selectedObjectId, objId) { mutableStateOf(false) }
     var notecardError by remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
+    var editingNotecard by remember(selectedObjectId, objId) { mutableStateOf<TaskInventoryItem?>(null) }
+    var editingNotecardInitialBody by remember(selectedObjectId, objId) { mutableStateOf("") }
+    var editingNotecardEmbeddedItemsBlock by remember(selectedObjectId, objId) { mutableStateOf<ByteArray?>(null) }
+    var editingNotecardEmbeddedItemCount by remember(selectedObjectId, objId) { mutableIntStateOf(0) }
+    var editingNotecardEmbeddedItems by remember(selectedObjectId, objId) {
+        mutableStateOf<List<NotecardEmbeddedItem>>(emptyList())
+    }
     val notecardLoadFailedMsg = viewerStringResource("world_build_studio_notecard_load_failed", "Could not load notecard.")
     var notecardReloadNonce by remember(selectedObjectId, objId) { mutableIntStateOf(0) }
     var showAddItemDialog by remember { mutableStateOf(false) }
@@ -367,10 +387,14 @@ fun BuildStudioSheet(
         notecardError = null
         notecardBody = null
         notecardEmbeddedItems = emptyList()
+        notecardEmbeddedItemsBlock = null
+        notecardEmbeddedItemCount = 0
         try {
             val parsed = session.fetchTaskNotecard(taskId, card.itemId, card.ownerId, card.assetId)
             notecardBody = parsed.bodyText
             notecardEmbeddedItems = parsed.embeddedItems
+            notecardEmbeddedItemsBlock = parsed.embeddedItemsBlock
+            notecardEmbeddedItemCount = parsed.embeddedItemCount
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1609,7 +1633,17 @@ fun BuildStudioSheet(
     }
 
     val openNotecard = readingNotecard
-    if (openNotecard != null && objId != null) {
+    if (openNotecard != null && editingNotecard == null && objId != null) {
+        val canEditOpenNotecard = canEditLiveTaskNotecard(
+            isConnected = isConnected,
+            hasUpdateNotecardTaskCap = hasUpdateNotecardTaskCap,
+            rlvaAllowsViewNote = rlvaAllowsViewNote,
+            rlvaAllowsEdit = rlvaAllowsEdit,
+            inspectInfo = inspectInfo,
+            item = openNotecard,
+            agentId = session.selfId,
+            activeGroupId = activeGroupId,
+        )
         FeatureBuildStudioHostBridge.modals.NotecardReader(
             notecardKey = Triple(objId, openNotecard.itemId, notecardReloadNonce),
             title = openNotecard.name,
@@ -1617,10 +1651,18 @@ fun BuildStudioSheet(
             error = notecardError,
             body = notecardBody,
             embeddedItems = notecardEmbeddedItems,
-            canEdit = false,
+            canEdit = canEditOpenNotecard,
             onDismiss = { readingNotecard = null },
             onRetryLoad = { notecardReloadNonce++ },
-            onEdit = {},
+            onEdit = {
+                if (!canEditOpenNotecard) return@NotecardReader
+                val currentBody = notecardBody ?: return@NotecardReader
+                editingNotecardInitialBody = currentBody
+                editingNotecardEmbeddedItemsBlock = notecardEmbeddedItemsBlock
+                editingNotecardEmbeddedItemCount = notecardEmbeddedItemCount
+                editingNotecardEmbeddedItems = notecardEmbeddedItems
+                editingNotecard = openNotecard
+            },
             onTeleportSlurl = { dest ->
                 readingNotecard = null
                 host.pendingTeleportPrompt.value = dest
@@ -1634,6 +1676,29 @@ fun BuildStudioSheet(
             },
             translationController = host.chatTranslationController,
             documentAudioReader = host.documentAudioReader,
+        )
+    }
+
+    val activeEditingNotecard = editingNotecard
+    if (activeEditingNotecard != null && objId != null) {
+        FeatureBuildStudioHostBridge.modals.NotecardEditor(
+            host = host,
+            taskId = objId,
+            notecardItem = activeEditingNotecard,
+            initialText = editingNotecardInitialBody,
+            embeddedItemsBlock = editingNotecardEmbeddedItemsBlock,
+            embeddedItemCount = editingNotecardEmbeddedItemCount,
+            embeddedItems = editingNotecardEmbeddedItems,
+            onSaved = { updatedBody ->
+                notecardBody = updatedBody
+                val refreshedItem = session.taskInventories.value[objId]
+                    ?.firstOrNull { it.itemId == activeEditingNotecard.itemId }
+                if (refreshedItem != null) {
+                    readingNotecard = refreshedItem
+                }
+                editingNotecard = null
+            },
+            onDismiss = { editingNotecard = null },
         )
     }
 
@@ -1708,3 +1773,23 @@ fun BuildStudioSheet(
         )
     }
 }
+
+internal fun canEditLiveTaskNotecard(
+    isConnected: Boolean,
+    hasUpdateNotecardTaskCap: Boolean,
+    rlvaAllowsViewNote: Boolean,
+    rlvaAllowsEdit: Boolean,
+    inspectInfo: ObjectInspectInfo?,
+    item: TaskInventoryItem,
+    agentId: UUID?,
+    activeGroupId: UUID?,
+): Boolean = isConnected &&
+    hasUpdateNotecardTaskCap &&
+    rlvaAllowsViewNote &&
+    rlvaAllowsEdit &&
+    ObjectPermissionsLogic.canModifyTaskItem(
+        inspectInfo = inspectInfo,
+        item = item,
+        agentId = agentId,
+        activeGroupId = activeGroupId,
+    )
