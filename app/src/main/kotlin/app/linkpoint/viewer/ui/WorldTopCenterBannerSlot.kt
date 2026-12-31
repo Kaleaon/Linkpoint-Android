@@ -93,6 +93,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     thumbDockBottomPadding: Dp = 0.dp,
     active2dDragGuide: Hud2dActiveDragGuide? = null,
     topBannerBoundsDp: HudRect? = null,
+    dockedTrailingDrawerActive: Boolean = false,
 ) {
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
@@ -116,15 +117,22 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     }
     HingeSafeOverlayFrame(
         verticalAnchor = verticalAnchor,
+        horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
         paneContentAlignment = slotAlignment,
         paneTestTag = "world_top_center_banner_hinge_pane",
         modifier = Modifier.fillMaxSize(),
     ) { overlayMetrics ->
+        val isBookConstrained = overlayMetrics.isConstrained &&
+            overlayMetrics.postureKind == DevicePostureKind.BOOK
+        val paneEndPaddingCandidate = if (isBookConstrained && dockedTrailingDrawerActive) {
+            12.dp
+        } else {
+            topBannerEndPadding
+        }
         val effectiveStartPadding = if (
             !anchorAboveThumbDock &&
-            overlayMetrics.isConstrained &&
-            overlayMetrics.postureKind == DevicePostureKind.BOOK &&
-            (overlayMetrics.paneWidthDp - topBannerStartPadding - topBannerEndPadding) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+            isBookConstrained &&
+            (overlayMetrics.paneWidthDp - topBannerStartPadding - paneEndPaddingCandidate) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
         ) {
             12.dp
         } else {
@@ -132,13 +140,15 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
         }
         val effectiveEndPadding = if (
             !anchorAboveThumbDock &&
-            overlayMetrics.isConstrained &&
-            overlayMetrics.postureKind == DevicePostureKind.BOOK &&
-            (overlayMetrics.paneWidthDp - effectiveStartPadding - topBannerEndPadding) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+            isBookConstrained &&
+            (
+                dockedTrailingDrawerActive ||
+                    (overlayMetrics.paneWidthDp - effectiveStartPadding - paneEndPaddingCandidate) < HUD_TOP_BANNER_MIN_CLEAR_SPAN
+                )
         ) {
             12.dp
         } else {
-            topBannerEndPadding
+            paneEndPaddingCandidate
         }
         val effectiveMaxWidth = if (overlayMetrics.isConstrained) {
             val horizontalMargins = if (anchorAboveThumbDock) 24.dp else (effectiveStartPadding + effectiveEndPadding)
