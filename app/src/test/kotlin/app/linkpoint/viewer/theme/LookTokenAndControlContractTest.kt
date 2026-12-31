@@ -1457,7 +1457,10 @@ class LookTokenAndControlContractTest {
 
     @Test
     fun refactoredChromeAndScreensUseLocalLinkpointLookAndLookResolver() {
-        val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val chrome = KotlinPackageSourceLookup.readPackageSource(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+        )
         assertTrue("ThemedToolChrome must use LocalLinkpointLook", chrome.contains("LocalLinkpointLook"))
         assertTrue("ThemedToolChrome must delegate to LookResolver", chrome.contains("LookResolver."))
 
@@ -1479,7 +1482,11 @@ class LookTokenAndControlContractTest {
         assertTrue("AdaptiveSplitCockpit must use LocalLinkpointLook", cockpit.contains("LocalLinkpointLook"))
         assertFalse("AdaptiveSplitCockpit must not switch on navChrome", cockpit.contains("when (pack.navChrome)"))
 
-        val segBar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt")
+        val segBar = KotlinPackageSourceLookup.readPackageSource(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+            symbolName = "ThemedSegmentedSubViewBar",
+        )
         assertTrue("ThemedSegmentedSubViewBar must import LocalLinkpointLook", segBar.contains("import app.linkpoint.viewer.theme.LocalLinkpointLook"))
         assertTrue("ThemedSegmentedSubViewBar must import SegStyle", segBar.contains("import app.linkpoint.viewer.theme.SegStyle"))
         assertFalse("ThemedSegmentedSubViewBar must not switch on navChrome", segBar.contains("when (navChrome)"))
@@ -2463,19 +2470,24 @@ class LookTokenAndControlContractTest {
 
                 val editorial = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.DOUBLE_EDITORIAL)
                 assertTrue("$tag DOUBLE_EDITORIAL primary thickness must be >= 1.5.dp", editorial.thickness >= 1.5.dp)
-                assertEquals("$tag DOUBLE_EDITORIAL secondary thickness must be 0.5.dp", 0.5.dp, editorial.secondaryThickness)
+                val expectedEditorialSecondary = if (resolved.usesWireframeHudChrome) 1.dp else 0.5.dp
+                assertEquals(
+                    "$tag DOUBLE_EDITORIAL secondary thickness must match wireframe HUD contract",
+                    expectedEditorialSecondary,
+                    editorial.secondaryThickness,
+                )
                 assertEquals("$tag DOUBLE_EDITORIAL gap must be 2.dp", 2.dp, editorial.doubleRuleGap)
                 assertFalse("$tag DOUBLE_EDITORIAL must not use etched bevel groove", editorial.isEtchedBevel)
                 assertMinContrast("$tag DOUBLE_EDITORIAL primary color", editorial.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag DOUBLE_EDITORIAL secondary color", editorial.secondaryColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
 
                 val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
-                if (layout.key == LayoutPacks.BRUTALIST.key) {
-                    assertEquals("$tag Brutalist SUBTLE thickness must keep 1.dp floor", 1.dp, subtle.thickness)
-                    assertEquals("$tag Brutalist SUBTLE secondaryThickness must keep 1.dp floor", 1.dp, subtle.secondaryThickness)
+                if (resolved.usesWireframeHudChrome) {
+                    assertEquals("$tag wireframe HUD SUBTLE thickness must keep 1.dp floor", 1.dp, subtle.thickness)
+                    assertEquals("$tag wireframe HUD SUBTLE secondaryThickness must keep 1.dp floor", 1.dp, subtle.secondaryThickness)
                 } else {
                     val expectedSubtle = (resolved.controlBorderWidth * 0.5f).coerceAtLeast(0.5.dp)
-                    assertEquals("$tag non-Brutalist SUBTLE thickness must follow hairline formula", expectedSubtle, subtle.thickness)
+                    assertEquals("$tag non-wireframe SUBTLE thickness must follow hairline formula", expectedSubtle, subtle.thickness)
                 }
                 assertTrue("$tag SUBTLE thickness must be >= 0.5.dp", subtle.thickness >= 0.5.dp)
                 assertTrue("$tag SUBTLE thickness must be <= controlBorderWidth", subtle.thickness <= resolved.controlBorderWidth)
@@ -3714,6 +3726,19 @@ class LookTokenAndControlContractTest {
                 0.dp,
                 topRadii.bottomEnd,
             )
+            if (pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER) {
+                assertEquals(
+                    "${pack.key} asymmetric bottom sheet shader must cut only topEnd at 8.dp",
+                    SurfaceCornerRadii(topStart = 0.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+                    topRadii,
+                )
+            } else if (pack.chamferMode == ChamferMode.SYMMETRIC_FOUR_CORNER) {
+                assertEquals(
+                    "${pack.key} symmetric bottom sheet shader must cut both top corners at 8.dp",
+                    SurfaceCornerRadii(topStart = 8.dp, topEnd = 8.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+                    topRadii,
+                )
+            }
 
             val sideShape = sheetLeadingEdgeShapeFor(pack)
             val sideRadii = resolveSheetShaderCornerRadii(pack, sideShape)
@@ -3727,18 +3752,30 @@ class LookTokenAndControlContractTest {
                 0.dp,
                 sideRadii.bottomEnd,
             )
-            if (pack.look.card == CardStyle.CAP) {
-                assertEquals(
-                    "${pack.key} CAP trailing side sheet shader must preserve asymmetric 24dp/10dp leading radii",
-                    SurfaceCornerRadii(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
-                    sideRadii,
-                )
-            } else {
-                assertEquals(
-                    "${pack.key} trailing side sheet shader topStart must match bottomStart",
-                    sideRadii.topStart,
-                    sideRadii.bottomStart,
-                )
+            when {
+                pack.look.card == CardStyle.CAP -> {
+                    assertEquals(
+                        "${pack.key} CAP trailing side sheet shader must preserve asymmetric 24dp/10dp leading radii",
+                        SurfaceCornerRadii(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
+                        sideRadii,
+                    )
+                }
+
+                pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER -> {
+                    assertEquals(
+                        "${pack.key} asymmetric trailing side sheet shader must cut only bottomStart at 8.dp",
+                        SurfaceCornerRadii(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 8.dp),
+                        sideRadii,
+                    )
+                }
+
+                else -> {
+                    assertEquals(
+                        "${pack.key} trailing side sheet shader topStart must match bottomStart",
+                        sideRadii.topStart,
+                        sideRadii.bottomStart,
+                    )
+                }
             }
 
             val palette = Palettes.ALL.first()
@@ -3747,6 +3784,29 @@ class LookTokenAndControlContractTest {
                 buildLinkpointColorScheme(palette, pack),
                 buildLinkpointExtraColors(palette, pack),
             )
+            if (pack.chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER) {
+                assertEquals(
+                    "${pack.key} chamfer drag handle must use cyberpunkChamferShape(2.dp)",
+                    cyberpunkChamferShape(2.dp),
+                    sheetDragHandleShapeFor(SheetDragHandleStyle.CHAMFERED_BAR, look),
+                )
+                assertEquals(
+                    "${pack.key} desktop taskbar focus indicator must use cyberpunkChamferShape(2.dp)",
+                    cyberpunkChamferShape(2.dp),
+                    LookResolver.desktopTaskbarFocusIndicatorShapeFor(look),
+                )
+            } else if (pack.chamferMode == ChamferMode.SYMMETRIC_FOUR_CORNER) {
+                assertEquals(
+                    "${pack.key} chamfer drag handle must keep symmetric CutCornerShape(2.dp)",
+                    CutCornerShape(2.dp),
+                    sheetDragHandleShapeFor(SheetDragHandleStyle.CHAMFERED_BAR, look),
+                )
+                assertEquals(
+                    "${pack.key} desktop taskbar focus indicator must keep symmetric CutCornerShape(2.dp)",
+                    CutCornerShape(2.dp),
+                    LookResolver.desktopTaskbarFocusIndicatorShapeFor(look),
+                )
+            }
             assertEquals(
                 "${pack.key} floating world drawer must use pack panelShape",
                 look.panelShape,
@@ -5814,6 +5874,7 @@ class LookTokenAndControlContractTest {
                             colorScheme = scheme,
                             accentColor = accent,
                             surfaceBackground = chrome.windowSurface,
+                            highContrast = false,
                         )
                         assertMinContrast(
                             "$tag stargate tactical frame border on windowSurface",
@@ -6642,9 +6703,27 @@ class LookTokenAndControlContractTest {
             assertEquals("brutalist tileSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.tileSurface)
             assertEquals("brutalist sectionSurface must remain surfaceContainer for ${palette.key}", brutalistCs.surfaceContainer, brutalistLook.sectionSurface)
             assertEquals(
-                "brutalist panelSurface must remain surfaceContainer at 0.97 alpha for ${palette.key}",
-                brutalistCs.surfaceContainer.copy(alpha = 0.97f),
+                "brutalist panelSurface must remain opaque surfaceContainer for ${palette.key}",
+                brutalistCs.surfaceContainer.copy(alpha = 1f),
                 brutalistLook.panelSurface,
+            )
+            assertEquals(
+                "brutalist viewportOverlaySurface must remain opaque surfaceContainer for ${palette.key}",
+                brutalistCs.surfaceContainer.copy(alpha = 1f),
+                brutalistLook.viewportOverlaySurface,
+            )
+            val brutalistFloaterChrome = LookResolver.resolveFloaterChrome(
+                layout = LayoutPacks.BRUTALIST,
+                colorScheme = brutalistCs,
+                isActive = true,
+                isShaded = false,
+                highContrast = false,
+            )
+            assertEquals(
+                "brutalist floater actionButtonAlpha must be 1.0f for ${palette.key}",
+                1f,
+                brutalistFloaterChrome.actionButtonAlpha,
+                0.0001f,
             )
             val expectedBrutalistDivider = ColorContrast.ensureMinContrast(
                 brutalistCs.outlineVariant,
@@ -10349,9 +10428,10 @@ class LookTokenAndControlContractTest {
                 File(repoRoot, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfaceStyleModels.kt").readText(),
                 "fun resolveThemedSurfaceStyle(",
             ),
-            "resolveThemedTabColors" to extractFunctionBody(
-                File(repoRoot, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt").readText(),
-                "fun resolveThemedTabColors(",
+            "resolveThemedTabColors" to KotlinPackageSourceLookup.readDeclarationBlock(
+                moduleDir = "viewer-theme",
+                packageName = "app.linkpoint.viewer.ui.components",
+                symbolName = "resolveThemedTabColors",
             ),
             "calibrateFrostedControlLook" to extractFunctionBody(
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),

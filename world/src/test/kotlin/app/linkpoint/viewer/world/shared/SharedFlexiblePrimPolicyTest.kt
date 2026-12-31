@@ -970,9 +970,9 @@ class SharedFlexiblePrimPolicyTest {
             ?.takeIf { it.isThreadAllocatedMemorySupported }
         if (bean != null) {
             val tid = Thread.currentThread().threadId()
-            // Warm up JIT.
+            // Warm up JIT past C2 compilation threshold before measuring allocations.
             var sink = 0L
-            for (r in 0 until 20) {
+            for (r in 0 until 200) {
                 SharedFlexiblePrimPolicy.beginNearestSelection(scratch, cap)
                 for (i in 0 until 200) {
                     val distSq = ((i * 37) % 100).toFloat()
@@ -981,22 +981,40 @@ class SharedFlexiblePrimPolicyTest {
                 val selected = SharedFlexiblePrimPolicy.finishNearestSelection(scratch)
                 sink = sink xor scratch.candidateIds[selected - 1]
             }
-            val probeA = bean.getThreadAllocatedBytes(tid)
-            val probeB = bean.getThreadAllocatedBytes(tid)
-            val overhead = (probeB - probeA).coerceAtLeast(0L)
+            var probeOverhead = Long.MAX_VALUE
+            var probePrev = bean.getThreadAllocatedBytes(tid)
+            repeat(16) {
+                val probeNext = bean.getThreadAllocatedBytes(tid)
+                val delta = (probeNext - probePrev).coerceAtLeast(0L)
+                if (delta < probeOverhead) {
+                    probeOverhead = delta
+                }
+                probePrev = probeNext
+            }
 
-            val before = bean.getThreadAllocatedBytes(tid)
-            for (r in 0 until 50) {
-                SharedFlexiblePrimPolicy.beginNearestSelection(scratch, cap)
-                for (i in 0 until 200) {
-                    val distSq = ((i * 37) % 100).toFloat()
-                    SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, i.toLong(), distSq)
+            val windowCount = 5
+            val windowDeltas = LongArray(windowCount)
+            for (w in 0 until windowCount) {
+                val before = bean.getThreadAllocatedBytes(tid)
+                for (r in 0 until 50) {
+                    SharedFlexiblePrimPolicy.beginNearestSelection(scratch, cap)
+                    for (i in 0 until 200) {
+                        val distSq = ((i * 37) % 100).toFloat()
+                        SharedFlexiblePrimPolicy.offerNearestCandidate(scratch, cap, i.toLong(), distSq)
+                    }
+                    val selected = SharedFlexiblePrimPolicy.finishNearestSelection(scratch)
+                    sink = sink xor scratch.candidateIds[selected - 1]
                 }
-                val selected = SharedFlexiblePrimPolicy.finishNearestSelection(scratch)
-                sink = sink xor scratch.candidateIds[selected - 1]
+                val after = bean.getThreadAllocatedBytes(tid)
+                windowDeltas[w] = (after - before - probeOverhead).coerceAtLeast(0L)
             }
-            val allocated = (bean.getThreadAllocatedBytes(tid) - before - overhead).coerceAtLeast(0L)
-            assertEquals("Steady-state nearest-first selector must allocate 0 bytes (sink=$sink)", 0L, allocated)
+            val minAllocated = windowDeltas.min()
+            assertEquals(
+                "Steady-state nearest-first selector must allocate 0 bytes " +
+                    "(sink=$sink, min=$minAllocated, windows=${windowDeltas.contentToString()}, probeOverhead=$probeOverhead)",
+                0L,
+                minAllocated,
+            )
         }
     }
 

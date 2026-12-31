@@ -387,17 +387,35 @@ fun HingeSafeModalFrame(
             content = { stablePaneContent(resolvedMetrics) },
             modifier = Modifier.fillMaxSize(),
         ) { measurables, constraints ->
-            val maxW = constraints.maxWidth
-            val maxH = constraints.maxHeight
+            val maxW = if (constraints.hasBoundedWidth) {
+                constraints.maxWidth
+            } else {
+                (safePanePx.leftPx + safePanePx.widthPx).roundToInt().coerceAtLeast(0)
+            }
             val paneLeft = safePanePx.leftPx.roundToInt().coerceIn(0, maxW)
-            val paneTop = safePanePx.topPx.roundToInt().coerceIn(0, maxH)
             val paneWidth = safePanePx.widthPx.roundToInt().coerceIn(0, (maxW - paneLeft).coerceAtLeast(0))
-            val paneHeight = safePanePx.heightPx.roundToInt().coerceIn(0, (maxH - paneTop).coerceAtLeast(0))
-            val placeable = measurables.first().measure(
-                Constraints.fixed(width = paneWidth, height = paneHeight),
-            )
-            layout(maxW, maxH) {
-                placeable.place(x = paneLeft, y = paneTop)
+            if (constraints.hasBoundedHeight) {
+                val maxH = constraints.maxHeight
+                val paneTop = safePanePx.topPx.roundToInt().coerceIn(0, maxH)
+                val paneHeight = safePanePx.heightPx.roundToInt().coerceIn(0, (maxH - paneTop).coerceAtLeast(0))
+                val placeable = measurables.first().measure(
+                    Constraints.fixed(width = paneWidth, height = paneHeight),
+                )
+                layout(maxW, maxH) {
+                    placeable.place(x = paneLeft, y = paneTop)
+                }
+            } else {
+                val placeable = measurables.first().measure(
+                    Constraints(
+                        minWidth = paneWidth,
+                        maxWidth = paneWidth,
+                        minHeight = 0,
+                        maxHeight = Constraints.Infinity,
+                    ),
+                )
+                layout(maxW, placeable.height) {
+                    placeable.place(x = paneLeft, y = 0)
+                }
             }
         }
     }

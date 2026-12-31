@@ -60,7 +60,10 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -107,6 +110,34 @@ fun LinkpointApp(
                     activity = activeActivity,
                     id = pending.id,
                     password = pending.password,
+                )
+            }
+        }
+    }
+    LaunchedEffect(host, hostActivity) {
+        val activeActivity = hostActivity ?: return@LaunchedEffect
+        host.pendingBiometricAccountSwitch.collect { profile ->
+            if (profile != null) {
+                host.consumePendingBiometricAccountSwitch(profile)
+                val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
+                BiometricGatePolicy.dispatchSavedAccountSwitch(
+                    enabled = host.biometricSavedAccountUnlockEnabled.value,
+                    hasSavedCredential = hasSavedPwd,
+                    capability = BiometricGate.capability(activeActivity),
+                    prompt = { onResult ->
+                        BiometricGate.authenticate(
+                            context = activeActivity,
+                            title = activeActivity.getString(R.string.social_alt_switch_biometric_title),
+                            subtitle = activeActivity.getString(
+                                R.string.social_alt_switch_biometric_subtitle,
+                                profile.residentName,
+                            ),
+                            onResult = onResult,
+                        )
+                    },
+                    onAuthorized = { biometricVerified ->
+                        host.switchToSavedAccount(profile, biometricVerified = biometricVerified)
+                    },
                 )
             }
         }
@@ -838,6 +869,7 @@ internal fun Main(
     val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
     val shellActiveMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
     val shellActiveMoreState = rememberUpdatedState(shellActiveMore)
+    val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val hasOpenModal = showAppearanceSheet ||
         showBalanceDialog ||
         inventoryShareTarget != null ||
@@ -850,39 +882,29 @@ internal fun Main(
 
     val isPersistentRadarMapPaneVisible: (NavDestination, RootPostRailSplitState) -> Boolean =
         { targetDestination, postRailSplitState ->
-            val effectiveDestination = resolveEffectiveSplitDestination(
+            isPersistentRadarMapPaneVisible(
                 destination = targetDestination,
+                postRailSplitState = postRailSplitState,
+                sidePaneVisible = sidePaneVisible,
                 activeMoreSubscreen = shellActiveMore,
+                activePeopleHubTab = shellActivePeopleHubTab,
             )
-            !effectiveDestination.isDetailSplitDestination() &&
-                allowedSidePaneModesFor(effectiveDestination).size > 1 &&
-                isSwitchableSecondaryPaneVisible(
-                    destination = effectiveDestination,
-                    windowClass = postRailSplitState.windowClass,
-                    containerWidthDp = postRailSplitState.containerWidthDp,
-                    sidePaneVisible = sidePaneVisible,
-                )
         }
 
     val cyclePersistentSidePane: (NavDestination, Boolean) -> Unit = { targetDestination, reverse ->
-        if (allowedSidePaneModesFor(targetDestination).size > 1) {
-            val currentEffectiveMode = resolveEffectiveSidePaneMode(
-                destination = targetDestination,
-                paneMode = persistentSidePaneMode,
-                hasExplicitModeForDestination = explicitSidePaneModeDestination == targetDestination,
-            )
-            persistentSidePaneMode = if (reverse) {
-                previousAllowedSidePaneMode(
-                    destination = targetDestination,
-                    currentMode = currentEffectiveMode,
-                )
-            } else {
-                nextAllowedSidePaneMode(
-                    destination = targetDestination,
-                    currentMode = currentEffectiveMode,
-                )
-            }
-            explicitSidePaneModeDestination = targetDestination
+        val next = cyclePersistentSidePane(
+            destination = targetDestination,
+            paneMode = persistentSidePaneMode,
+            explicitSidePaneModeDestination = explicitSidePaneModeDestination,
+            reverse = reverse,
+            activeMoreSubscreen = shellActiveMore,
+            activePeopleHubTab = shellActivePeopleHubTab,
+        )
+        if (next.paneMode != persistentSidePaneMode) {
+            persistentSidePaneMode = next.paneMode
+        }
+        if (next.explicitSidePaneModeDestination != explicitSidePaneModeDestination) {
+            explicitSidePaneModeDestination = next.explicitSidePaneModeDestination
         }
     }
 

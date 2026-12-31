@@ -173,6 +173,10 @@ internal fun resolveBuildStudioExtendedPbrPlan(
     }
     val anisoId = pbr.textures[TextureSlot.ANISOTROPY]?.takeUnless { it == FaceAppearance.NULL_ID }
     val anisoKhr = if (anisoId != null) pbr.transforms[TextureSlot.ANISOTROPY] else null
+    val iridId = pbr.textures[TextureSlot.IRIDESCENCE]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
+    val iridThickId = pbr.textures[TextureSlot.IRIDESCENCE_THICKNESS]?.takeUnless { it == FaceAppearance.NULL_ID }
+    val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
     return ExtendedPbrPlan(
         clearcoatId = clearcoatId,
         clearcoatKhr = clearcoatKhr,
@@ -185,6 +189,10 @@ internal fun resolveBuildStudioExtendedPbrPlan(
         sheenUsesSrgb = sheenUsesSrgb,
         anisotropyId = anisoId,
         anisotropyKhr = anisoKhr,
+        iridescenceId = iridId,
+        iridescenceKhr = iridKhr,
+        iridescenceThicknessId = iridThickId,
+        iridescenceThicknessKhr = iridThickKhr,
     )
 }
 
@@ -222,11 +230,11 @@ internal fun buildStudioColorSpaceForPbrSlot(
         TextureSlot.CLEARCOAT_NORMAL,
         TextureSlot.SHEEN_ROUGHNESS,
         TextureSlot.ANISOTROPY,
+        TextureSlot.IRIDESCENCE,
+        TextureSlot.IRIDESCENCE_THICKNESS,
         -> if (extendedEnabled) TextureColorSpace.LINEAR else null
 
         TextureSlot.SPECULAR,
-        TextureSlot.IRIDESCENCE,
-        TextureSlot.IRIDESCENCE_THICKNESS,
         TextureSlot.DIFFUSE_TRANSMISSION,
         TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
         -> null
@@ -351,6 +359,8 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                             if (extPlan.sheenUsesSrgb) TextureColorSpace.SRGB else TextureColorSpace.LINEAR,
                         )
                         record(extPlan.anisotropyId, TextureColorSpace.LINEAR)
+                        record(extPlan.iridescenceId, TextureColorSpace.LINEAR)
+                        record(extPlan.iridescenceThicknessId, TextureColorSpace.LINEAR)
                     }
                 }
             }

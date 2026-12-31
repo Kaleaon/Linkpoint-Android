@@ -1,3 +1,2 @@
-rlva_texture_view_locked_modal_dialog|overlay_catalog_foldable_book_600dp|text_visual_overflow|text='Emergency Clear All Restrictions'
 rlva_texture_view_locked_modal_dialog|overlay_catalog_font_scale_1.5x|text_visual_overflow|text='Emergency Clear All Restrictions'
 rlva_texture_view_locked_modal_dialog|overlay_catalog_font_scale_2.0x|text_visual_overflow|text='Emergency Clear All Restrictions'

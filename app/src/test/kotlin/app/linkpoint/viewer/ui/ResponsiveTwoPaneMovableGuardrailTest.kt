@@ -533,4 +533,100 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             ResponsiveTwoPaneMovableScanner.scanUiSource("HoistedScrollScreen.kt", hoistedScrollState).isEmpty(),
         )
     }
+
+    @Test
+    fun scannerFlagsUnguardedWhenPostureSwapAndAcceptsAllBranchMovableWhen() {
+        val unguardedWhen =
+            """
+            @Composable
+            fun PostureWhenScreen(postureKind: DevicePostureKind) {
+                when (postureKind) {
+                    DevicePostureKind.BOOK -> {
+                        Row(Modifier.fillMaxSize()) {
+                            PrimaryPane()
+                            SecondaryPane()
+                        }
+                    }
+                    DevicePostureKind.TABLETOP -> {
+                        Column(Modifier.fillMaxSize()) {
+                            PrimaryPane()
+                            SecondaryPane()
+                        }
+                    }
+                    else -> {
+                        Column(Modifier.fillMaxSize()) {
+                            PrimaryPane()
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val guardedWhen =
+            """
+            @Composable
+            fun GuardedPostureWhenScreen(postureKind: DevicePostureKind) {
+                val primarySlot = remember { movableContentOf { PrimaryPane() } }
+                when (postureKind) {
+                    DevicePostureKind.BOOK -> {
+                        Row(Modifier.fillMaxSize()) { primarySlot() }
+                    }
+                    DevicePostureKind.TABLETOP -> {
+                        Column(Modifier.fillMaxSize()) { primarySlot() }
+                    }
+                    else -> {
+                        Column(Modifier.fillMaxSize()) { primarySlot() }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        assertFalse(
+            "Expected unguarded when(postureKind) swap to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("PostureWhenScreen.kt", unguardedWhen).isEmpty(),
+        )
+        assertTrue(
+            "Expected all-branch movable when(postureKind) swap to pass guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("GuardedPostureWhenScreen.kt", guardedWhen).isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsPartialMovableGuardAndSingleBranchContainerSwap() {
+        val partialMovableGuard =
+            """
+            @Composable
+            fun PartialMovableScreen(postureKind: DevicePostureKind) {
+                val slot = remember { movableContentOf { PrimaryPane() } }
+                if (postureKind == DevicePostureKind.BOOK) {
+                    Row(Modifier.fillMaxSize()) { slot() }
+                } else {
+                    Column(Modifier.fillMaxSize()) { PrimaryPane() }
+                }
+            }
+            """.trimIndent()
+
+        val singleBranchContainerSwap =
+            """
+            @Composable
+            fun SingleBranchContainerScreen(isCompactHeight: Boolean) {
+                if (isCompactHeight) {
+                    Row(Modifier.fillMaxSize()) {
+                        PrimaryPane()
+                    }
+                } else {
+                    PrimaryPane()
+                }
+            }
+            """.trimIndent()
+
+        assertFalse(
+            "Expected partial movable guard (only one branch guarded) to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("PartialMovableScreen.kt", partialMovableGuard).isEmpty(),
+        )
+        assertFalse(
+            "Expected non-twoColumn split with container in one branch to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("SingleBranchContainerScreen.kt", singleBranchContainerSwap).isEmpty(),
+        )
+    }
 }

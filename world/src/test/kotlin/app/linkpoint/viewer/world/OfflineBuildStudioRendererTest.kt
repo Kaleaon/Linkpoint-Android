@@ -5436,6 +5436,419 @@ class OfflineBuildStudioRendererTest {
         assertTrue(uvUpdatesOnMirrorFlip.isEmpty())
     }
 
+    @Test
+    fun canonicalFlexibleRotationKeyNormalizesAndCanonicalizesSign() {
+        val flex = FlexibleParams(softness = 2, gravity = 1.0f, drag = 2.0f, wind = 0.5f, tension = 1.0f)
+        assertNull(canonicalFlexibleRotationKey(flexible = null, worldRot = Quat.IDENTITY))
+
+        val identityKey = canonicalFlexibleRotationKey(flex, Quat.IDENTITY)
+        assertNotNull(identityKey)
+        assertEquals(identityKey, canonicalFlexibleRotationKey(flex, Quat(0f, 0f, 0f, -1f)))
+        assertEquals(identityKey, canonicalFlexibleRotationKey(flex, Quat(-0.0f, -0.0f, -0.0f, 1.0f)))
+        assertEquals(identityKey, canonicalFlexibleRotationKey(flex, Quat(0f, 0f, 0f, 2.5f)))
+        assertEquals(identityKey, canonicalFlexibleRotationKey(flex, Quat(0f, 0f, 0f, 0f)))
+        assertEquals(identityKey, canonicalFlexibleRotationKey(flex, Quat(Float.NaN, 0f, 0f, 1f)))
+        assertEquals(identityKey, canonicalFlexibleRotationKey(flex, Quat(Float.POSITIVE_INFINITY, 0f, 0f, 1f)))
+
+        // Equivalent general quaternions q, -q, and unnormalized k*q / -k*q share one key.
+        val q = Quat(0.5f, -0.5f, 0.5f, 0.5f)
+        val negQ = Quat(-0.5f, 0.5f, -0.5f, -0.5f)
+        val scaledQ = Quat(1.5f, -1.5f, 1.5f, 1.5f)
+        val negScaledQ = Quat(-2.0f, 2.0f, -2.0f, -2.0f)
+        val qKey = canonicalFlexibleRotationKey(flex, q)
+        assertNotNull(qKey)
+        assertEquals(qKey, canonicalFlexibleRotationKey(flex, negQ))
+        assertEquals(qKey, canonicalFlexibleRotationKey(flex, scaledQ))
+        assertEquals(qKey, canonicalFlexibleRotationKey(flex, negScaledQ))
+        assertNotEquals(identityKey, qKey)
+
+        // 180-degree rotations (w == 0f) canonicalize q and -q identically on each axis.
+        assertEquals(
+            canonicalFlexibleRotationKey(flex, Quat(1f, 0f, 0f, 0f)),
+            canonicalFlexibleRotationKey(flex, Quat(-1f, 0f, 0f, 0f)),
+        )
+        assertEquals(
+            canonicalFlexibleRotationKey(flex, Quat(0f, 1f, 0f, 0f)),
+            canonicalFlexibleRotationKey(flex, Quat(0f, -1f, 0f, 0f)),
+        )
+        assertEquals(
+            canonicalFlexibleRotationKey(flex, Quat(0f, 0f, 1f, 0f)),
+            canonicalFlexibleRotationKey(flex, Quat(0f, 0f, -1f, 0f)),
+        )
+    }
+
+    @Test
+    fun classifyStudioPrimTransformSyncHandlesFlexibleRotationAndPlanarCombinations() {
+        val flex = FlexibleParams(softness = 2, gravity = 1.0f)
+        val rotA = Quat(0f, 0f, 0f, 1f)
+        val rotANeg = Quat(0f, 0f, 0f, -1f)
+        val halfSqrt2 = sqrt(0.5f)
+        val rotB = Quat(halfSqrt2, 0f, 0f, halfSqrt2)
+        val keyA = canonicalFlexibleRotationKey(flex, rotA)
+        val keyANeg = canonicalFlexibleRotationKey(flex, rotANeg)
+        val keyB = canonicalFlexibleRotationKey(flex, rotB)
+
+        val planarTextures = TextureEntry(
+            default = FaceAppearance(
+                textureId = FaceAppearance.NULL_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_PLANAR,
+            ),
+            faces = emptyMap(),
+        )
+        val planarKey1 = PlanarUvProjector.cacheKey(planarTextures, Vec3(1f, 1f, 1f))
+        val planarKey2 = PlanarUvProjector.cacheKey(planarTextures, Vec3(2f, 1f, 1f))
+
+        // Flexible rotation unchanged (or negated -q) -> MATRIX_ONLY.
+        assertEquals(
+            StudioPrimSyncAction.MATRIX_ONLY,
+            classifyStudioPrimTransformSync(
+                currentMirrorMask = 0,
+                currentPlanarKey = null,
+                nextMirrorMask = 0,
+                nextPlanarKey = null,
+                currentFlexibleRotationKey = keyA,
+                nextFlexibleRotationKey = keyANeg,
+            ),
+        )
+
+        // Flexible rotation changed -> REBUILD_PRIM.
+        assertEquals(
+            StudioPrimSyncAction.REBUILD_PRIM,
+            classifyStudioPrimTransformSync(
+                currentMirrorMask = 0,
+                currentPlanarKey = null,
+                nextMirrorMask = 0,
+                nextPlanarKey = null,
+                currentFlexibleRotationKey = keyA,
+                nextFlexibleRotationKey = keyB,
+            ),
+        )
+
+        // Flexible + planar prim rotating -> REBUILD_PRIM takes precedence over in-place UV update.
+        assertEquals(
+            StudioPrimSyncAction.REBUILD_PRIM,
+            classifyStudioPrimTransformSync(
+                currentMirrorMask = 0,
+                currentPlanarKey = planarKey1,
+                nextMirrorMask = 0,
+                nextPlanarKey = planarKey2,
+                currentFlexibleRotationKey = keyA,
+                nextFlexibleRotationKey = keyB,
+            ),
+        )
+
+        // Flexible + planar prim scaling without rotating -> UPDATE_PLANAR_UVS_IN_PLACE.
+        assertEquals(
+            StudioPrimSyncAction.UPDATE_PLANAR_UVS_IN_PLACE,
+            classifyStudioPrimTransformSync(
+                currentMirrorMask = 0,
+                currentPlanarKey = planarKey1,
+                nextMirrorMask = 0,
+                nextPlanarKey = planarKey2,
+                currentFlexibleRotationKey = keyA,
+                nextFlexibleRotationKey = keyANeg,
+            ),
+        )
+
+        // Toggling flexible on/off -> REBUILD_PRIM.
+        assertEquals(
+            StudioPrimSyncAction.REBUILD_PRIM,
+            classifyStudioPrimTransformSync(
+                currentMirrorMask = 0,
+                currentPlanarKey = null,
+                nextMirrorMask = 0,
+                nextPlanarKey = null,
+                currentFlexibleRotationKey = null,
+                nextFlexibleRotationKey = keyA,
+            ),
+        )
+    }
+
+    @Test
+    fun syncUploadedStudioPrimsInPlaceRebuildsRotatedFlexiblePrimsAndPreservesFastPaths() {
+        val flex = FlexibleParams(softness = 3, gravity = 1.5f, drag = 1.0f, wind = 0.0f, tension = 1.0f)
+        val planarTextures = TextureEntry(
+            default = FaceAppearance(
+                textureId = FaceAppearance.NULL_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_PLANAR,
+            ),
+            faces = emptyMap(),
+        )
+        val defaultTextures = TextureEntry(
+            default = FaceAppearance(
+                textureId = FaceAppearance.NULL_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_DEFAULT,
+            ),
+            faces = emptyMap(),
+        )
+
+        val scene = SceneStore()
+        val flexInitial = SimObject(
+            localId = 1L,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 2f),
+            textures = defaultTextures,
+            flexible = flex,
+        )
+        val rigidInitial = SimObject(
+            localId = 2L,
+            pcode = PCode.PRIM,
+            position = Vec3(2f, 0f, 1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            textures = defaultTextures,
+            flexible = null,
+        )
+        val flexPlanarInitial = SimObject(
+            localId = 3L,
+            pcode = PCode.PRIM,
+            position = Vec3(-2f, 0f, 1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 2f),
+            textures = planarTextures,
+            flexible = flex,
+        )
+        scene.putObject(flexInitial)
+        scene.putObject(rigidInitial)
+        scene.putObject(flexPlanarInitial)
+
+        fun uploadEntry(obj: SimObject, worldRot: Quat, entityBase: Int): UploadedStudioPrim<String> {
+            val unprojected = buildOfflineStudioUnprojectedPrimFaces(obj, worldRot)
+            val planarKey = PlanarUvProjector.cacheKey(obj.textures, obj.scale)
+            return UploadedStudioPrim(
+                localId = obj.localId,
+                mirrorMask = Geometry.mirrorMask(obj.scale.x, obj.scale.y, obj.scale.z),
+                planarUvCacheKey = planarKey,
+                faces = unprojected.mapIndexed { idx, face ->
+                    UploadedStudioPrimFace(
+                        entity = entityBase + idx,
+                        gpuFace = "prim-${obj.localId}-face-$idx",
+                        faceIndex = face.faceIndex,
+                        unprojectedFace = if (planarKey != null) face else null,
+                    )
+                },
+                flexibleRotationKey = canonicalFlexibleRotationKey(obj.flexible, worldRot),
+            )
+        }
+
+        val uploaded = LinkedHashMap<Long, UploadedStudioPrim<String>>()
+        uploaded[1L] = uploadEntry(flexInitial, Quat.IDENTITY, 100)
+        uploaded[2L] = uploadEntry(rigidInitial, Quat.IDENTITY, 200)
+        uploaded[3L] = uploadEntry(flexPlanarInitial, Quat.IDENTITY, 300)
+
+        // 1. Translate + negate quaternion (-q) on flexible prim 1, translate rigid prim 2,
+        // and scale flexible+planar prim 3 without rotating -> 0 rebuilds.
+        val flexTranslated = flexInitial.copy(
+            position = Vec3(1f, 2f, 3f),
+            rotation = Quat(0f, 0f, 0f, -1f),
+        )
+        val rigidTranslated = rigidInitial.copy(position = Vec3(4f, 0f, 1f))
+        val flexPlanarScaled = flexPlanarInitial.copy(scale = Vec3(2f, 1f, 2f))
+        scene.putObject(flexTranslated)
+        scene.putObject(rigidTranslated)
+        scene.putObject(flexPlanarScaled)
+
+        val rebuiltStep1 = ArrayList<Long>()
+        val summary1 = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploaded,
+            getObject = scene::get,
+            worldTransformOf = { obj -> scene.worldTransform(obj) ?: (obj.position to obj.rotation) },
+            setEntityTransform = { _, _ -> },
+            updateFaceVertices = { _, _ -> true },
+            rebuildSinglePrim = { localId, _, _, _ -> val _ = rebuiltStep1.add(localId) },
+        )
+        assertEquals(2, summary1.matrixOnlyCount)
+        assertEquals(1, summary1.planarUpdatedInPlaceCount)
+        assertEquals(0, summary1.rebuiltPrimCount)
+        assertTrue(rebuiltStep1.isEmpty())
+
+        // 2. Rotate flexible prim 1 and rigid prim 2 -> ONLY flexible prim 1 rebuilds.
+        val halfSqrt2 = sqrt(0.5f)
+        val rotX90 = Quat(halfSqrt2, 0f, 0f, halfSqrt2)
+        val rotY90 = Quat(0f, halfSqrt2, 0f, halfSqrt2)
+        val flexRotated = flexTranslated.copy(rotation = rotX90)
+        val rigidRotated = rigidTranslated.copy(rotation = rotY90)
+        scene.putObject(flexRotated)
+        scene.putObject(rigidRotated)
+
+        val rebuiltStep2 = ArrayList<Long>()
+        val summary2 = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploaded,
+            getObject = scene::get,
+            worldTransformOf = { obj -> scene.worldTransform(obj) ?: (obj.position to obj.rotation) },
+            setEntityTransform = { _, _ -> },
+            updateFaceVertices = { _, _ -> true },
+            rebuildSinglePrim = { localId, obj, _, worldRot ->
+                val _ = rebuiltStep2.add(localId)
+                uploaded[localId] = uploadEntry(obj, worldRot, 1000)
+            },
+        )
+        assertEquals(2, summary2.matrixOnlyCount)
+        assertEquals(0, summary2.planarUpdatedInPlaceCount)
+        assertEquals(1, summary2.rebuiltPrimCount)
+        assertEquals(listOf(1L), rebuiltStep2)
+        assertEquals(canonicalFlexibleRotationKey(flex, rotX90), uploaded[1L]!!.flexibleRotationKey)
+
+        // Subsequent sync with equivalent -rotX90 stays MATRIX_ONLY.
+        scene.putObject(flexRotated.copy(rotation = Quat(-rotX90.x, -rotX90.y, -rotX90.z, -rotX90.w)))
+        val rebuiltStep2b = ArrayList<Long>()
+        val summary2b = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploaded,
+            getObject = scene::get,
+            worldTransformOf = { obj -> scene.worldTransform(obj) ?: (obj.position to obj.rotation) },
+            setEntityTransform = { _, _ -> },
+            updateFaceVertices = { _, _ -> true },
+            rebuildSinglePrim = { localId, _, _, _ -> val _ = rebuiltStep2b.add(localId) },
+        )
+        assertEquals(3, summary2b.matrixOnlyCount)
+        assertEquals(0, summary2b.rebuiltPrimCount)
+        assertTrue(rebuiltStep2b.isEmpty())
+
+        // 3. Rotate flexible + planar prim 3 -> REBUILD_PRIM (not in-place UV update) so both
+        // rest-pose bend and planar UVs reflect the new orientation.
+        val facesBefore = buildOfflineStudioPrimFaces(flexPlanarScaled, Quat.IDENTITY)
+        val flexPlanarRotated = flexPlanarScaled.copy(rotation = rotY90)
+        scene.putObject(flexPlanarRotated)
+        val rebuiltStep3 = ArrayList<Long>()
+        val uvUpdatesStep3 = ArrayList<String>()
+        var rebuiltFacesAfter: List<MeshFace>? = null
+        val summary3 = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploaded,
+            getObject = scene::get,
+            worldTransformOf = { obj -> scene.worldTransform(obj) ?: (obj.position to obj.rotation) },
+            setEntityTransform = { _, _ -> },
+            updateFaceVertices = { gpuFace, _ ->
+                val _ = uvUpdatesStep3.add(gpuFace)
+                true
+            },
+            rebuildSinglePrim = { localId, obj, _, worldRot ->
+                val _ = rebuiltStep3.add(localId)
+                rebuiltFacesAfter = buildOfflineStudioPrimFaces(obj, worldRot)
+                uploaded[localId] = uploadEntry(obj, worldRot, 3000)
+            },
+        )
+        assertEquals(2, summary3.matrixOnlyCount)
+        assertEquals(0, summary3.planarUpdatedInPlaceCount)
+        assertEquals(1, summary3.rebuiltPrimCount)
+        assertEquals(listOf(3L), rebuiltStep3)
+        assertTrue(uvUpdatesStep3.isEmpty())
+        assertNotNull(rebuiltFacesAfter)
+        val maxPosDelta = facesBefore.zip(rebuiltFacesAfter!!).maxOf { (before, after) ->
+            before.positions.indices.maxOf { i -> abs(before.positions[i] - after.positions[i]) }
+        }
+        assertTrue("Expected rest-pose flexible bend to change after rotation, delta=$maxPosDelta", maxPosDelta > 1e-3f)
+    }
+
+    @Test
+    fun syncUploadedStudioPrimsInPlaceRebuildsFlexibleLinksetChildrenOnParentRotation() {
+        val flex = FlexibleParams(softness = 2, gravity = 1.0f)
+        val scene = SceneStore()
+        val root = SimObject(
+            localId = 10L,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val rigidChild = SimObject(
+            localId = 11L,
+            parentId = 10L,
+            pcode = PCode.PRIM,
+            position = Vec3(1f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        val flexChild = SimObject(
+            localId = 12L,
+            parentId = 10L,
+            pcode = PCode.PRIM,
+            position = Vec3(-1f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.25f, 0.25f, 1.5f),
+            flexible = flex,
+        )
+        scene.putObject(root)
+        scene.putObject(rigidChild)
+        scene.putObject(flexChild)
+
+        val uploaded = LinkedHashMap<Long, UploadedStudioPrim<String>>()
+        for (obj in listOf(root, rigidChild, flexChild)) {
+            val (_, worldRot) = scene.worldTransform(obj) ?: (obj.position to obj.rotation)
+            val faces = buildOfflineStudioUnprojectedPrimFaces(obj, worldRot)
+            uploaded[obj.localId] = UploadedStudioPrim(
+                localId = obj.localId,
+                mirrorMask = Geometry.mirrorMask(obj.scale.x, obj.scale.y, obj.scale.z),
+                planarUvCacheKey = null,
+                faces = faces.mapIndexed { idx, face ->
+                    UploadedStudioPrimFace(
+                        entity = obj.localId.toInt() * 100 + idx,
+                        gpuFace = "linkset-${obj.localId}-$idx",
+                        faceIndex = face.faceIndex,
+                        unprojectedFace = null,
+                    )
+                },
+                flexibleRotationKey = canonicalFlexibleRotationKey(obj.flexible, worldRot),
+            )
+        }
+
+        // 1. Translating the linkset root leaves all prims on MATRIX_ONLY.
+        val translatedRoot = root.copy(position = Vec3(3f, 4f, 1f))
+        scene.putObject(translatedRoot)
+        val rebuiltOnTranslate = ArrayList<Long>()
+        val translateSummary = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploaded,
+            getObject = scene::get,
+            worldTransformOf = { obj -> scene.worldTransform(obj) ?: (obj.position to obj.rotation) },
+            setEntityTransform = { _, _ -> },
+            updateFaceVertices = { _, _ -> true },
+            rebuildSinglePrim = { localId, _, _, _ -> val _ = rebuiltOnTranslate.add(localId) },
+        )
+        assertEquals(3, translateSummary.matrixOnlyCount)
+        assertEquals(0, translateSummary.rebuiltPrimCount)
+        assertTrue(rebuiltOnTranslate.isEmpty())
+
+        // 2. Rotating the linkset root rebuilds ONLY the flexible child while rigid root & sibling
+        // stay on MATRIX_ONLY.
+        val halfSqrt2 = sqrt(0.5f)
+        val rootRotY90 = Quat(0f, halfSqrt2, 0f, halfSqrt2)
+        scene.putObject(translatedRoot.copy(rotation = rootRotY90))
+        val rebuiltOnRotate = ArrayList<Long>()
+        var rebuiltChildRot: Quat? = null
+        val rotateSummary = syncUploadedStudioPrimsInPlace(
+            uploadedPrimsByLocalId = uploaded,
+            getObject = scene::get,
+            worldTransformOf = { obj -> scene.worldTransform(obj) ?: (obj.position to obj.rotation) },
+            setEntityTransform = { _, _ -> },
+            updateFaceVertices = { _, _ -> true },
+            rebuildSinglePrim = { localId, _, _, worldRot ->
+                val _ = rebuiltOnRotate.add(localId)
+                rebuiltChildRot = worldRot
+            },
+        )
+        assertEquals(2, rotateSummary.matrixOnlyCount)
+        assertEquals(0, rotateSummary.planarUpdatedInPlaceCount)
+        assertEquals(1, rotateSummary.rebuiltPrimCount)
+        assertEquals(listOf(12L), rebuiltOnRotate)
+        assertEquals(
+            canonicalFlexibleRotationKey(flex, rootRotY90),
+            canonicalFlexibleRotationKey(flex, rebuiltChildRot!!),
+        )
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun asyncAssetResolverDiscardsInFlightResultsAndSuppressesCallbackOnClearAll() = runTest {
@@ -5866,5 +6279,164 @@ class OfflineBuildStudioRendererTest {
         val facesB = session.pickingSupport.cpuFacesForPick(sculptPrim, 3f)
         assertNotNull(facesB)
         assertNotEquals(firstVertexXA, facesB!!.single().positions[0], 1e-4f)
+    }
+
+    @Test
+    fun pickGroundPlaneAtPixelsUsesStageAnchorElevationForGroundElevatedSkyboxEmptyAndExplicitOverride() {
+        // 1. Ground-level scene (prim bottom at z = 0m).
+        val groundSession = OfflineBuildStudioSession()
+        groundSession.scene.putObject(
+            SimObject(
+                localId = 100L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(0f, 0f, 0.5f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(),
+            ),
+        )
+        val groundCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 24f,
+            distanceMeters = 4.5f,
+            target = Vec3(0f, 0f, 0.5f),
+        )
+        val groundHit = groundSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = groundCamera,
+        )
+        assertNotNull(groundHit)
+        assertEquals(0f, groundHit!!.z, 1e-4f)
+
+        // 2. Elevated region scene (prim at z = 25m, scale.z = 0.5m -> floorOrigin.z = 24.75m).
+        val elevatedSession = OfflineBuildStudioSession()
+        elevatedSession.scene.putObject(
+            SimObject(
+                localId = 101L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+        )
+        val elevatedCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 24f,
+            distanceMeters = 4.5f,
+            target = Vec3(128f, 128f, 25f),
+        )
+        val expectedElevatedZ = resolveBuildStudioStageAnchor(
+            scene = elevatedSession.scene,
+            cameraTarget = elevatedCamera.target,
+        ).floorOrigin.z
+        val elevatedHit = elevatedSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = elevatedCamera,
+        )
+        assertNotNull(elevatedHit)
+        assertEquals(expectedElevatedZ, elevatedHit!!.z, 1e-4f)
+
+        // Explicit groundZ override intersects the requested elevation instead of the stage anchor.
+        val overrideHit = elevatedSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = elevatedCamera,
+            groundZ = 20f,
+        )
+        assertNotNull(overrideHit)
+        assertEquals(20f, overrideHit!!.z, 1e-4f)
+
+        // 3. High-altitude skybox scene (prim at z = 2500m, scale.z = 2m -> floorOrigin.z = 2499m).
+        val skyboxSession = OfflineBuildStudioSession()
+        skyboxSession.scene.putObject(
+            SimObject(
+                localId = 102L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(40f, 210f, 2500f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(4f, 4f, 2f),
+                params = PrimParams(),
+            ),
+        )
+        val skyboxCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 30f,
+            distanceMeters = 8f,
+            target = Vec3(40f, 210f, 2500f),
+        )
+        val expectedSkyboxZ = resolveBuildStudioStageAnchor(
+            scene = skyboxSession.scene,
+            cameraTarget = skyboxCamera.target,
+        ).floorOrigin.z
+        val skyboxHit = skyboxSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = skyboxCamera,
+        )
+        assertNotNull(skyboxHit)
+        assertEquals(expectedSkyboxZ, skyboxHit!!.z, 1e-3f)
+
+        // 160m horizon limit is still enforced when targeting a distant explicit plane.
+        val beyondHorizonHit = skyboxSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 600f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = skyboxCamera,
+            groundZ = 0f,
+        )
+        assertNull(beyondHorizonHit)
+
+        // Above-horizon ray from a camera above the floor pointing upward returns null.
+        val shallowCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 5f,
+            distanceMeters = 8f,
+            target = Vec3(40f, 210f, 2500f),
+        )
+        val aboveHorizonMiss = skyboxSession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 0f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = shallowCamera,
+        )
+        assertNull(aboveHorizonMiss)
+
+        // 4. Empty scene falls back to camera target height from resolveBuildStudioStageAnchor.
+        val emptySession = OfflineBuildStudioSession()
+        val emptyCamera = BuildStudioCameraState(
+            yawDeg = 45f,
+            pitchDeg = 30f,
+            distanceMeters = 6f,
+            target = Vec3(128f, 128f, 42f),
+        )
+        val expectedEmptyZ = resolveBuildStudioStageAnchor(
+            scene = emptySession.scene,
+            cameraTarget = emptyCamera.target,
+        ).floorOrigin.z
+        val emptyHit = emptySession.pickGroundPlaneAtPixels(
+            xPx = 500f,
+            yPx = 500f,
+            viewportWidth = 1000,
+            viewportHeight = 1000,
+            cameraState = emptyCamera,
+        )
+        assertNotNull(emptyHit)
+        assertEquals(expectedEmptyZ, emptyHit!!.z, 1e-4f)
     }
 }

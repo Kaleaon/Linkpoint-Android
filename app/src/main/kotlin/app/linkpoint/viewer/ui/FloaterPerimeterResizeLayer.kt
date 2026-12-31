@@ -453,16 +453,18 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
             .width(edgeThickness)
             .height(cornerSize - topThickness),
     )
+    val secondaryBottomEdge = if (isRtl) FloaterResizeEdge.BOTTOM_RIGHT else FloaterResizeEdge.BOTTOM_LEFT
+    val secondaryBottomAlignment = if (isRtl) AbsoluteAlignment.BottomRight else AbsoluteAlignment.BottomLeft
     FloaterResizeHandle(
         panelId = panelId,
-        edge = FloaterResizeEdge.BOTTOM_LEFT,
+        edge = secondaryBottomEdge,
         chrome = chrome,
         canClose = canClose,
         resizeCd = resizeCd,
         resizeCustomActions = resizeCustomActions,
-        isResizing = activeResizeEdge == FloaterResizeEdge.BOTTOM_LEFT,
+        isResizing = activeResizeEdge == secondaryBottomEdge,
         onResizingChange = { resizing ->
-            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.BOTTOM_LEFT else null)
+            onActiveResizeEdgeChange(if (resizing) secondaryBottomEdge else null)
         },
         currentRect = currentRect,
         currentViewport = currentViewport,
@@ -473,9 +475,9 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onTransientRectChange = onTransientRectChange,
         onRectCommit = onRectCommit,
         onClose = onClose,
-        showGripIcon = showPrimaryGripIcon && isRtl,
+        showGripIcon = false,
         modifier = Modifier
-            .align(AbsoluteAlignment.BottomLeft)
+            .align(secondaryBottomAlignment)
             .size(cornerSize),
     )
     FloaterPrimaryResizeHandle(
@@ -497,7 +499,7 @@ internal fun BoxScope.FloaterPerimeterResizeLayer(
         onRectCommit = onRectCommit,
         onClose = onClose,
         onMinimise = onMinimise,
-        showPrimaryGripIcon = showPrimaryGripIcon && !isRtl,
+        showPrimaryGripIcon = showPrimaryGripIcon,
     )
 }
 
@@ -523,17 +525,20 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
     onMinimise: () -> Unit = {},
     showPrimaryGripIcon: Boolean = true,
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val primaryEdge = if (isRtl) FloaterResizeEdge.BOTTOM_LEFT else FloaterResizeEdge.BOTTOM_RIGHT
+    val primaryAlignment = if (isRtl) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
     FloaterResizeHandle(
         panelId = panelId,
-        edge = FloaterResizeEdge.BOTTOM_RIGHT,
+        edge = primaryEdge,
         chrome = chrome,
         canClose = canClose,
         canMinimise = canMinimise,
         resizeCd = resizeCd,
         resizeCustomActions = resizeCustomActions,
-        isResizing = activeResizeEdge == FloaterResizeEdge.BOTTOM_RIGHT,
+        isResizing = activeResizeEdge == primaryEdge,
         onResizingChange = { resizing ->
-            onActiveResizeEdgeChange(if (resizing) FloaterResizeEdge.BOTTOM_RIGHT else null)
+            onActiveResizeEdgeChange(if (resizing) primaryEdge else null)
         },
         currentRect = currentRect,
         currentViewport = currentViewport,
@@ -546,7 +551,7 @@ internal fun BoxScope.FloaterPrimaryResizeHandle(
         onClose = onClose,
         onMinimise = onMinimise,
         modifier = Modifier
-            .align(AbsoluteAlignment.BottomRight)
+            .align(primaryAlignment)
             .size(FLOATER_RESIZE_CORNER_SIZE),
         showGripIcon = showPrimaryGripIcon,
     )
@@ -586,7 +591,7 @@ private fun FloaterResizeHandle(
     val stateTokens = rememberThemedControlStateTokens()
     val interactionSource = remember(panelId, edge, pointerInputKeySuffix) { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
-    val isPrimaryHandle = edge == FloaterResizeEdge.BOTTOM_RIGHT
+    val isPrimaryHandle = edge == if (isRtl) FloaterResizeEdge.BOTTOM_LEFT else FloaterResizeEdge.BOTTOM_RIGHT
     val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
     val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
 

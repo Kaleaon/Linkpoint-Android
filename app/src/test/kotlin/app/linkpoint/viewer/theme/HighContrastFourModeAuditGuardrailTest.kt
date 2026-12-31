@@ -201,6 +201,7 @@ class HighContrastFourModeAuditGuardrailTest {
                     surfaceTreatment = look.surfaceTreatment,
                     isSharpBevel = LookResolver.isSharpBevel(mode.layout),
                     glassEnabled = false,
+                    isPressEditorial = mode.layout.navChrome == NavChrome.BOTTOM_EDITORIAL,
                 )
                 val taskbarCases = listOf(
                     Triple("focusedPill", cs.primaryContainer, true to false),
@@ -561,6 +562,7 @@ class HighContrastFourModeAuditGuardrailTest {
                     surfaceTreatment = look.surfaceTreatment,
                     isSharpBevel = LookResolver.isSharpBevel(mode.layout),
                     glassEnabled = false,
+                    isPressEditorial = mode.layout.navChrome == NavChrome.BOTTOM_EDITORIAL,
                 )
                 val taskbarCases = listOf(
                     Triple("focusedPill", cs.primaryContainer, true to false),
