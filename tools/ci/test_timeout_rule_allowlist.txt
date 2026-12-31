@@ -685,7 +685,6 @@ viewer-data/src/test/kotlin/app/linkpoint/viewer/data/GroupNoticeComposerStoreTe
 viewer-data/src/test/kotlin/app/linkpoint/viewer/data/GroupNoticeDigestCacheStoreTest.kt
 viewer-data/src/test/kotlin/app/linkpoint/viewer/data/GroupNotificationPolicyEvaluatorTest.kt
 viewer-data/src/test/kotlin/app/linkpoint/viewer/data/HypergridPassportStoreTest.kt
-viewer-data/src/test/kotlin/app/linkpoint/viewer/data/InventoryHygieneScannerTest.kt
 viewer-data/src/test/kotlin/app/linkpoint/viewer/data/InventoryItemTagStoreTest.kt
 viewer-data/src/test/kotlin/app/linkpoint/viewer/data/InventorySmartCollectionStoreTest.kt
 viewer-data/src/test/kotlin/app/linkpoint/viewer/data/LslChannelMacroPrefsTest.kt

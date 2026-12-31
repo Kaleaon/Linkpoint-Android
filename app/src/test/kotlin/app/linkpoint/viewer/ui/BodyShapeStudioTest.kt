@@ -5288,6 +5288,107 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun composeNonShapeCopySavePostUploadFailureRetryRebakesWithoutDuplicatingCopy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val skinItemId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111101")
+        val skinAssetId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111102")
+        val wornMap = mapOf(
+            WearableType.SKIN to listOf(WornWearable(WearableType.SKIN, skinItemId, skinAssetId, "Locked Skin")),
+        )
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Locked Skin")
+        val copyNames = mutableListOf<String>()
+        var rebakeCalls = 0
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", wornMap)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            host.appearanceDraft.onWearableLoaded(WearableType.SKIN, baseSkin, skinItemId)
+            val _ = host.appearanceDraft.onWearableEdited(
+                WearableType.SKIN,
+                baseSkin.withTexture(AvatarTextureSlots.HEAD_BODYPAINT, UUID.randomUUID()),
+                host.appearanceDraft.state.value.params,
+                skinItemId,
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(
+                        host = host,
+                        canModifyWearableOverride = { _, _ -> false },
+                        canSaveWearableInPlaceOverride = { _, _ -> false },
+                        saveWearableAsCopyAction = { _, _, newName, _, _ ->
+                            copyNames += newName
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Failed(
+                                    failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                                        isCopy = true,
+                                        detail = "COF sync failed",
+                                    ),
+                                    retryable = true,
+                                    persisted = true,
+                                ),
+                            )
+                            throw java.io.IOException("COF sync failed")
+                        },
+                        rebakeAction = {
+                            rebakeCalls++
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SyncedToGrid),
+                            )
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_skin").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_confirm_save_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(listOf("Locked Skin (Copy)"), copyNames)
+            val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("shape_sync_retry_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Retry must NOT re-run saveWearableAsCopyAction when post-upload failure is persisted",
+                listOf("Locked Skin (Copy)"),
+                copyNames,
+            )
+            assertEquals("Retry must invoke rebakeAction once when post-upload copy failure is persisted", 1, rebakeCalls)
+            composeRule.onNodeWithTag("shape_sync_error_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("shape_sync_success_banner").assertIsDisplayed()
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
     fun composeBodyShapeStudioSaveAsNewPrePersistenceAndOfflineRetryReplaysSaveAsNewAndCustomName() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

@@ -905,6 +905,15 @@ val LocalMoreSubscreenHeaderHost =
     compositionLocalOf<((ShellSubscreenHeader?) -> Unit)?> { null }
 
 /**
+ * Canonical [app.linkpoint.viewer.ScreenSubViewRegistry] key currently hosted by outer shell
+ * chrome (top/bottom [SubViewBarHost], LCARS spine rail, or split-cockpit header). Screens that
+ * also support standalone rendering (unit tests, previews, startup overlays) suppress their
+ * duplicate inline tab/chip bars whenever `LocalShellHostedSubViewKey.current` matches their key.
+ */
+val LocalShellHostedSubViewKey =
+    compositionLocalOf<String?> { null }
+
+/**
  * Shared navigation and chrome state passed from [Main] to all 21 Linkpoint layout-pack shells.
  */
 data class ShellChromeState(

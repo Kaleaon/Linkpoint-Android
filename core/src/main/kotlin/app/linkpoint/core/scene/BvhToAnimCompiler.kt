@@ -86,6 +86,7 @@ object BvhToAnimCompiler {
         val isRoot: Boolean,
         val channelStart: Int,
         val channels: List<Channel>,
+        val offset: Vec3 = Vec3.ZERO,
     )
 
     /** True when [bytes] starts with a BVH `HIERARCHY` header (after optional UTF-8 BOM/whitespace). */
@@ -162,6 +163,7 @@ object BvhToAnimCompiler {
         var endSiteDepth = 0
         var currentJointName: String? = null
         var currentIsRoot = false
+        var currentJointOffset = Vec3.ZERO
 
         var motionLineIdx = -1
         while (idx < lines.size) {
@@ -189,18 +191,27 @@ object BvhToAnimCompiler {
                     require(tokens.size >= 2) { "Malformed ROOT declaration in BVH." }
                     currentJointName = mapBoneName(tokens[1])
                     currentIsRoot = true
+                    currentJointOffset = Vec3.ZERO
                 }
 
                 "JOINT" -> {
                     require(tokens.size >= 2) { "Malformed JOINT declaration in BVH." }
                     currentJointName = mapBoneName(tokens[1])
                     currentIsRoot = false
+                    currentJointOffset = Vec3.ZERO
                 }
 
                 "END" -> {
                     inEndSite = true
                     endSiteDepth = if (raw.contains("{")) 1 else 0
                     currentJointName = null
+                    currentJointOffset = Vec3.ZERO
+                }
+
+                "OFFSET" -> {
+                    if (currentJointName != null) {
+                        currentJointOffset = parseOffset(tokens)
+                    }
                 }
 
                 "CHANNELS" -> {
@@ -218,9 +229,11 @@ object BvhToAnimCompiler {
                         isRoot = currentIsRoot,
                         channelStart = totalChannels,
                         channels = chList,
+                        offset = currentJointOffset,
                     )
                     totalChannels += count
                     currentJointName = null
+                    currentJointOffset = Vec3.ZERO
                 }
             }
         }
@@ -293,7 +306,11 @@ object BvhToAnimCompiler {
             val rotKeys = if (hasRot) ArrayList<KeyframeAnim.RotKey>(emittedFrames) else emptyList()
             val posKeys = if (hasPos) ArrayList<KeyframeAnim.PosKey>(emittedFrames) else emptyList()
 
-            val basePos = if (hasPos) extractBvhPosition(frames[0], joint) else Vec3.ZERO
+            val basePos = when {
+                !hasPos -> Vec3.ZERO
+                startFrame > 0 -> extractBvhPosition(frames[0], joint)
+                else -> extractBvhOffset(joint)
+            }
             val baseRot = if (hasRot && startFrame > 0) extractSlRotation(frames[0], joint) else Quat.IDENTITY
 
             for (f in startFrame until frames.size) {
@@ -391,6 +408,35 @@ object BvhToAnimCompiler {
         "yrotation" -> Channel.YROT
         "zrotation" -> Channel.ZROT
         else -> throw IllegalArgumentException("Unsupported BVH channel: $token")
+    }
+
+    private fun parseOffset(tokens: List<String>): Vec3 {
+        require(tokens.size >= 4) { "Malformed OFFSET declaration in BVH." }
+        val x = tokens[1].toFloatOrNull()
+            ?: throw IllegalArgumentException("Non-numeric OFFSET value '${tokens[1]}' in BVH.")
+        val y = tokens[2].toFloatOrNull()
+            ?: throw IllegalArgumentException("Non-numeric OFFSET value '${tokens[2]}' in BVH.")
+        val z = tokens[3].toFloatOrNull()
+            ?: throw IllegalArgumentException("Non-numeric OFFSET value '${tokens[3]}' in BVH.")
+        require(x.isFinite() && y.isFinite() && z.isFinite()) {
+            "Non-finite OFFSET value in BVH."
+        }
+        return Vec3(x, y, z)
+    }
+
+    private fun extractBvhOffset(joint: BvhJoint): Vec3 {
+        var x = 0f
+        var y = 0f
+        var z = 0f
+        for (ch in joint.channels) {
+            when (ch) {
+                Channel.XPOS -> x = joint.offset.x
+                Channel.YPOS -> y = joint.offset.y
+                Channel.ZPOS -> z = joint.offset.z
+                else -> {}
+            }
+        }
+        return Vec3(x, y, z)
     }
 
     private fun extractBvhPosition(row: FloatArray, joint: BvhJoint): Vec3 {

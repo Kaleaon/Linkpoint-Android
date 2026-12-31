@@ -147,7 +147,7 @@ fun WearableTextureThumbnail(
                 if (hasTex && !textureViewLocked) cs.surfaceContainerHigh else cs.surfaceContainerLow,
                 shape,
             )
-            .themedBorder(color = cs.outlineVariant, shape = shape),
+            .themedBorder(shape = shape),
     ) {
         val bmp = if (textureViewLocked) null else imageBitmap
         if (bmp != null) {

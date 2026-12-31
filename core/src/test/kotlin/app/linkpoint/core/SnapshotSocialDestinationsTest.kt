@@ -319,6 +319,144 @@ class SnapshotSocialDestinationsTest {
     }
 
     @Test
+    fun profileFeedUploadAllowsSameHostNormalizedSubdomainAndTrustedGridRedirects() = runTest {
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        val testCases = listOf(
+            // Same host with uppercase and trailing DNS root dot
+            Triple(
+                "https://my.secondlife.com",
+                "https://MY.SECONDLIFE.COM./snapshots/publish?id=42",
+                "https://MY.SECONDLIFE.COM./snapshots/publish",
+            ),
+            // Strict subdomain of custom grid baseUrl
+            Triple(
+                "https://profiles.customgrid.example",
+                "https://uploads.profiles.customgrid.example/snapshots/publish?id=7",
+                "https://uploads.profiles.customgrid.example/snapshots/publish",
+            ),
+            // Cross-subdomain on trusted Linden Lab domain
+            Triple(
+                "https://my.secondlife.com",
+                "https://snapshots.secondlife.com/publish?id=9",
+                "https://snapshots.secondlife.com/publish",
+            ),
+            // Cross-domain between trusted Linden Lab domains
+            Triple(
+                "https://my.secondlife.com",
+                "https://web.secondlife.io/snapshots/publish?id=11",
+                "https://web.secondlife.io/snapshots/publish",
+            ),
+        )
+
+        for ((baseUrl, redirectLocation, expectedPublishedUrl) in testCases) {
+            val creds = WebProfileCredentials(
+                openIdUrl = "https://id.secondlife.com/openid/loginsubmit",
+                openIdToken = "secret-tok",
+                webProfileUrl = baseUrl,
+            )
+            val http = RecordingHttp { req ->
+                when {
+                    req.url.startsWith("$baseUrl/snapshots/s3_upload_config") -> HttpResponse(
+                        status = 200,
+                        body = """{"url":"https://s3.amazonaws.com/sl","form_elements":{"key":"k"}}""".toByteArray(),
+                    )
+
+                    req.url == "https://s3.amazonaws.com/sl" -> HttpResponse(
+                        status = 303,
+                        body = ByteArray(0),
+                        headers = mapOf("location" to redirectLocation),
+                    )
+
+                    req.url == redirectLocation -> HttpResponse(
+                        status = 200,
+                        body = """{"status":"ok"}""".toByteArray(),
+                    )
+
+                    else -> error("Unexpected request: ${req.method} ${req.url}")
+                }
+            }
+
+            val (result, cookie) = WebProfileSnapshotClient.uploadSnapshot(
+                http = http,
+                credentials = creds,
+                cachedCookie = "_sl_session=abc",
+                pngBytes = pngBytes,
+                caption = "Test",
+                includeLocation = false,
+            )
+
+            assertEquals(expectedPublishedUrl, result.publishedUrl)
+            assertEquals("_sl_session=abc", cookie)
+            assertEquals(3, http.requests.size)
+            assertEquals(redirectLocation, http.requests[2].url)
+            assertEquals("_sl_session=abc", http.requests[2].headers["Cookie"])
+        }
+    }
+
+    @Test
+    fun profileFeedUploadRejectsOffOriginAndSpoofedRedirectHostsBeforeSendingCookie() = runTest {
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        val blockedCases = listOf(
+            // Off-origin HTTPS host from trusted SL baseUrl
+            "https://my.secondlife.com" to "https://attacker.example/steal?id=1",
+            // Suffix-spoofed host without dot separator
+            "https://my.secondlife.com" to "https://evilsecondlife.com/steal",
+            // Prefix-spoofed host
+            "https://my.secondlife.com" to "https://my.secondlife.com.evil.example/steal",
+            // Custom OpenSim grid must not redirect cookies to Linden Lab trusted domains
+            "https://profiles.customgrid.example" to "https://my.secondlife.com/snapshots/publish",
+            // Suffix-spoofed custom grid host without dot separator
+            "https://profiles.customgrid.example" to "https://evilprofiles.customgrid.example/steal",
+        )
+
+        for ((baseUrl, redirectLocation) in blockedCases) {
+            val creds = WebProfileCredentials(
+                openIdUrl = "https://id.secondlife.com/openid/loginsubmit",
+                openIdToken = "super-secret-openid-token",
+                webProfileUrl = baseUrl,
+            )
+            val http = RecordingHttp { req ->
+                when {
+                    req.url == creds.openIdUrl -> HttpResponse(
+                        status = 200,
+                        body = ByteArray(0),
+                        headers = mapOf("set-cookie" to "_sl_session=secret-cookie-value; Path=/; HttpOnly"),
+                    )
+
+                    req.url.startsWith("$baseUrl/snapshots/s3_upload_config") -> HttpResponse(
+                        status = 200,
+                        body = """{"url":"https://s3.amazonaws.com/sl","form_elements":{"key":"k"}}""".toByteArray(),
+                    )
+
+                    req.url == "https://s3.amazonaws.com/sl" -> HttpResponse(
+                        status = 303,
+                        body = ByteArray(0),
+                        headers = mapOf("location" to redirectLocation),
+                    )
+
+                    else -> error("Should not issue follow-up GET to untrusted redirect host: ${req.url}")
+                }
+            }
+
+            val err = assertFailsWith<EndpointBlockedException> {
+                WebProfileSnapshotClient.uploadSnapshot(
+                    http = http,
+                    credentials = creds,
+                    cachedCookie = null,
+                    pngBytes = pngBytes,
+                    caption = "Test",
+                    includeLocation = false,
+                )
+            }
+            // Only OpenID POST, s3_upload_config GET, and S3 POST should have been sent (no 4th request).
+            assertEquals("Expected no 4th request for blocked redirect $redirectLocation", 3, http.requests.size)
+            val msg = err.message.orEmpty()
+            assertFalse("Error message must not leak openIdToken", msg.contains("super-secret-openid-token"))
+            assertFalse("Error message must not leak cookie", msg.contains("secret-cookie-value"))
+        }
+    }
+
+    @Test
     fun profileFeedUploadHandlesS3AndConfigErrorsWithoutLeakingSecrets() = runTest {
         val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
         val creds = WebProfileCredentials(

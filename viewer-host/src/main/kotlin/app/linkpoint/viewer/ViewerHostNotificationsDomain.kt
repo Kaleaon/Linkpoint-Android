@@ -1319,56 +1319,56 @@ internal class ViewerHostNotificationsDomainImpl(
 
     override fun setKeywordAlertsEnabled(enabled: Boolean) {
         with(host) {
-            prefs.keywordAlertsEnabled = enabled
+            prefs.setKeywordAlertsEnabledForAccount(activeAccountKey(), enabled)
             keywordAlertConfig.update { it.copy(enabled = enabled) }
         }
     }
 
     override fun setKeywordAlertsList(rawKeywords: String) {
         with(host) {
-            prefs.keywordAlertsList = rawKeywords
+            prefs.setKeywordAlertsListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawKeywords = rawKeywords) }
         }
     }
 
     override fun setKeywordAlertsNegativeList(rawKeywords: String) {
         with(host) {
-            prefs.keywordAlertsNegativeList = rawKeywords
+            prefs.setKeywordAlertsNegativeListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawNegativeKeywords = rawKeywords) }
         }
     }
 
     override fun setKeywordAlertsIncludeAvatarName(include: Boolean) {
         with(host) {
-            prefs.keywordAlertsIncludeAvatarName = include
+            prefs.setKeywordAlertsIncludeAvatarNameForAccount(activeAccountKey(), include)
             keywordAlertConfig.update { it.copy(includeAvatarName = include) }
         }
     }
 
     override fun setKeywordAlertsWholeWords(wholeWords: Boolean) {
         with(host) {
-            prefs.keywordAlertsWholeWords = wholeWords
+            prefs.setKeywordAlertsWholeWordsForAccount(activeAccountKey(), wholeWords)
             keywordAlertConfig.update { it.copy(wholeWordsOnly = wholeWords) }
         }
     }
 
     override fun setKeywordAlertsWatchLocal(watch: Boolean) {
         with(host) {
-            prefs.keywordAlertsWatchLocal = watch
+            prefs.setKeywordAlertsWatchLocalForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchLocalChat = watch) }
         }
     }
 
     override fun setKeywordAlertsWatchPrivateIm(watch: Boolean) {
         with(host) {
-            prefs.keywordAlertsWatchPrivateIm = watch
+            prefs.setKeywordAlertsWatchPrivateImForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchPrivateIm = watch) }
         }
     }
 
     override fun setKeywordAlertsWatchGroup(watch: Boolean) {
         with(host) {
-            prefs.keywordAlertsWatchGroup = watch
+            prefs.setKeywordAlertsWatchGroupForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchGroupChat = watch) }
         }
     }
