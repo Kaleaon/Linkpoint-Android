@@ -670,6 +670,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Пространственный звук с отслеживанием головы для совместимых наушников</string>
     <string name="settings_audio_voice_master_note">Управляет звуком мира, музыкой и медиа участка.</string>
     <string name="settings_audio_voice_master_volume_label">Общая громкость</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Отключать 3D-звук мира, музыку и медиа участка при переключении приложений</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Отключать звук при сворачивании</string>
     <string name="settings_audio_voice_open_mixer_button">Открыть аудиомикшер</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Открыть звуки интерфейса и предпросмотр</string>
     <string name="settings_audio_voice_open_voice_button">Открыть голосовой микшер и маршрутизацию</string>
@@ -1037,7 +1039,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Разбивать сообщения длиннее 1 023 байт по границам слов на упорядоченные пакеты</string>
     <string name="settings_chat_auto_split_long_messages_title">Авторазбиение длинных сообщений</string>
     <string name="settings_chat_bar_command_line_summary_off">Требовать косую черту для команд чата; обычные слова отправляются в локальный чат</string>
-    <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) без косой черты в начале</string>
+    <string name="settings_chat_bar_command_line_summary_on">Выполнять команды Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) без косой черты в начале</string>
     <string name="settings_chat_bar_command_line_title">Командная строка панели чата</string>
     <string name="settings_chat_behavior_panel_title">Поведение и ввод чата</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Автозамена</string>
@@ -1068,6 +1070,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Выкл. — аватар сохраняет текущую позу при наборе в локальном чате</string>
     <string name="settings_chat_play_typing_animation_summary_on">Вкл. — воспроизводить анимацию набора текста аватара в локальном чате</string>
     <string name="settings_chat_play_typing_animation_title">Анимация набора текста</string>
+    <string name="settings_chat_rez_platform_size_summary">Ширина в метрах по умолчанию для /rezplat и Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Размер платформы по умолчанию</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Выкл. — скрывать индикатор набора в личных сообщениях 1-на-1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Вкл. — уведомлять собеседника о наборе текста в личных сообщениях 1-на-1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Уведомления о наборе в ЛС</string>
@@ -1311,6 +1315,8 @@
     <string name="settings_controller_stick_deflection_right">вправо %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">вверх %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, дополнительная клавиша для %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Удерживайте Прыжок на земле, чтобы взлететь, или Приседание в полёте, чтобы приземлиться</string>
+    <string name="settings_controls_automatic_fly_title">Удержание прыжка или приседания для полёта</string>
     <string name="settings_controls_binding_add_alt">+ Альт.</string>
     <string name="settings_controls_binding_bound">Назначено</string>
     <string name="settings_controls_binding_pad_none">Геймпад —</string>
@@ -1361,6 +1367,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Геймпад %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Тактильный отклик включён · Управление SL: %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Тактильный отклик выключен · Управление SL: %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Дважды нажмите и удерживайте Вперёд на клавиатуре или геймпаде для временного спринта</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Двойное нажатие с удержанием для бега</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Использовать двухпанельную компоновку на экранах шириной от 1440dp</string>

@@ -1953,6 +1953,20 @@
         <item quantity="many">عنصر تحكم محتجز</item>
         <item quantity="other">عنصر تحكم محتجز</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">يحفظ في أزيائي قبل إعادة التعيين</string>
+    <string name="world_avatar_health_character_test_backup_title">حفظ نسخة احتياطية للزي الحالي أولاً</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">استعد وضع تخفيف الزحام قبل تشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">أنهِ أو تراجع عن التجربة قبل تشغيل اختبار الشخصية.</string>
+    <string name="world_avatar_health_character_test_cancel_button">إلغاء</string>
+    <string name="world_avatar_health_character_test_confirm_button">إعادة تعيين الأفاتار</string>
+    <string name="world_avatar_health_character_test_description">استبدل زيك الحالي بأفاتار مبدئي نظيف من المكتبة لإصلاح حالات السحابة.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بالأفاتار الأنثوي المبدئي النظيف من المكتبة.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">سيؤدي هذا إلى استبدال مجلد الزي الحالي والملحقات المرتداة بالأفاتار الذكوري المبدئي النظيف من المكتبة.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">إعادة التعيين إلى الأفاتار الأنثوي الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">إعادة التعيين إلى الأفاتار الذكوري الافتراضي؟</string>
+    <string name="world_avatar_health_character_test_female_button">اختبار أنثى</string>
+    <string name="world_avatar_health_character_test_male_button">اختبار ذكر</string>
+    <string name="world_avatar_health_character_test_title">اختبار الشخصية (الأفاتار الافتراضي)</string>
     <string name="world_avatar_health_close_cd">إغلاق حالة الصورة الرمزية</string>
     <string name="world_avatar_health_complexity_detach">فصل</string>
     <string name="world_avatar_health_complexity_empty">لم يتم اكتشاف مرفقات جسم مرتداة.</string>
@@ -2322,6 +2336,7 @@
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_refresh_contents_cd">تحديث المحتويات</string>
     <string name="world_build_remove_item_cd">إزالة العنصر</string>
+    <string name="world_build_rez_platform_chip">إنشاء منصة (%1$s م)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">تقدير إرشادي فقط؛ قيمة GetObjectCost من المحاكي هي المعتمدة عند الاتصال.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">الأوزان الإرشادية — التنزيل: %1$s · الفيزياء: %2$s · الخادم: %3$s</string>
@@ -3578,6 +3593,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_status_removed_item">تمت إزالة %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">تم إنشاء %1$s</string>
+    <string name="world_build_studio_status_rezzed_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <string name="world_build_studio_status_rezzed_preset">تم إظهار %1$s على بُعد 2 متر للأمام</string>
     <string name="world_build_studio_status_rezzed_random_grass">تم إنشاء عشب عشوائي</string>
     <string name="world_build_studio_status_rezzed_random_tree">تم إنشاء شجرة عشوائية</string>
@@ -3721,6 +3737,7 @@
     <string name="world_chat_error_invalid_slash_command">أمر شرطة مائلة غير صالح: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
+    <string name="world_chat_error_rez_platform_failed">تعذر إنشاء المنصة</string>
     <string name="world_chat_error_teleport_altitude_not_started">تعذر بدء الانتقال الفوري إلى الارتفاع</string>
     <string name="world_chat_error_teleport_camera_not_started">تعذر بدء الانتقال الفوري إلى الكاميرا</string>
     <string name="world_chat_error_teleport_ground_not_started">تعذر بدء الانتقال الفوري إلى الأرض</string>
@@ -3742,6 +3759,7 @@
     <string name="world_chat_error_usage_mapto">الاستخدام: %1$smapto &lt;منطقة&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد /%1$s</string>
     <string name="world_chat_error_usage_message_command">الاستخدام: /%1$s &lt;رسالة&gt;</string>
+    <string name="world_chat_error_usage_rezplat">الاستخدام: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">الاستخدام: /roll [private] &lt;NdS[+/-M]&gt; (مثال: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">الاستخدام: /tp x y [z] أو /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">الاستخدام: %1$stp2 &lt;اسم المقيم&gt;</string>
@@ -3768,6 +3786,7 @@
     <string name="world_chat_status_landmark_created">تم إنشاء العلامة</string>
     <string name="world_chat_status_landmark_created_named">تم إنشاء العلامة \"%1$s\"</string>
     <string name="world_chat_status_looking_at">جارٍ النظر إلى %1$s</string>
+    <string name="world_chat_status_rez_platform">تم إنشاء منصة %1$s م أسفل الأفاتار</string>
     <string name="world_chat_status_teleport_altitude">جارٍ الانتقال الفوري إلى ارتفاع %1$d م</string>
     <string name="world_chat_status_teleport_camera">جارٍ الانتقال الفوري إلى الكاميرا (%1$d، %2$d، %3$d)</string>
     <string name="world_chat_status_teleport_coords">جارٍ الانتقال الفوري إلى %1$d، %2$d، %3$d</string>
@@ -4399,11 +4418,13 @@
     <string name="world_inline_cam_orbit">مداري</string>
     <string name="world_inline_cam_orbit_cd">تبديل الكاميرا إلى الوضع المداري</string>
     <string name="world_inline_gfx_battery_cd">وضع البطارية: %1$s. انقر للتبديل.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">وضع البطارية: %1$s. يُدار بواسطة %2$s.</string>
     <string name="world_inline_gfx_battery_full">كامل</string>
     <string name="world_inline_gfx_battery_full_simple">طاقة كاملة</string>
     <string name="world_inline_gfx_battery_label">البطارية</string>
     <string name="world_inline_gfx_battery_saver">توفير</string>
     <string name="world_inline_gfx_battery_saver_simple">وضع التوفير</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. غير متاح حاليًا.</string>
     <string name="world_inline_gfx_draw_cd">مسافة العرض: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_draw_cd_simple">مسافة الرؤية: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_draw_label">المدى</string>
@@ -4412,12 +4433,14 @@
     <string name="world_inline_gfx_fps_cd_simple">معدل الإطارات: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">معدل الإطارات</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s مقيد بواسطة %2$s.</string>
     <string name="world_inline_gfx_quality_cd">جودة الرسوميات: %1$s. انقر للتبديل.</string>
     <string name="world_inline_gfx_quality_label">الجودة</string>
     <string name="world_inline_gfx_quality_label_simple">الرسوميات</string>
     <string name="world_inline_gfx_shadows_all">الكل</string>
     <string name="world_inline_gfx_shadows_all_simple">الكل</string>
     <string name="world_inline_gfx_shadows_cd">الظلال: %1$s. انقر للتبديل.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">الظلال: %1$s. غير متاحة بسبب %2$s.</string>
     <string name="world_inline_gfx_shadows_label">الظلال</string>
     <string name="world_inline_gfx_shadows_off">إيقاف</string>
     <string name="world_inline_gfx_shadows_off_simple">معطّل</string>

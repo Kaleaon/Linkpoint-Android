@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
 import androidx.annotation.StringRes
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /**
  * Second Life–standard 7-step Quality & Speed graphics presets (`Low` through `Ultra`),
@@ -105,9 +107,9 @@ enum class GraphicsPreset(
         avatarPbrMaterialsMode = AvatarPbrMaterialsMode.OFF,
         avatarDrawDistanceMeters = 48f,
         maxAttachmentsPerAvatar = 12,
-        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL),
-        summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW),
+        shortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL),
+        summaryRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY),
     ),
     LOW_MID(
         level = 1,
@@ -147,9 +149,9 @@ enum class GraphicsPreset(
         avatarPbrMaterialsMode = AvatarPbrMaterialsMode.BASE_COLOR_ONLY,
         avatarDrawDistanceMeters = 64f,
         maxAttachmentsPerAvatar = 20,
-        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SHORT_LABEL),
-        summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SUMMARY),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_MID),
+        shortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SHORT_LABEL),
+        summaryRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_MID_SUMMARY),
     ),
     MID(
         level = 2,
@@ -181,9 +183,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 640,
         anisotropyLevel = 4f,
         avatarPhysicsDetail = 0.50f,
-        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_SHORT_LABEL),
-        summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_SUMMARY),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID),
+        shortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_SHORT_LABEL),
+        summaryRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_SUMMARY),
     ),
     MID_HIGH(
         level = 3,
@@ -215,9 +217,9 @@ enum class GraphicsPreset(
         maxWeatherDrops = 768,
         anisotropyLevel = 4f,
         avatarPhysicsDetail = 0.75f,
-        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SHORT_LABEL),
-        summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SUMMARY),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH),
+        shortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SHORT_LABEL),
+        summaryRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_MID_HIGH_SUMMARY),
     ),
     HIGH(
         level = 4,
@@ -253,9 +255,9 @@ enum class GraphicsPreset(
         terrainTriplanarFadeEndMeters = 96f,
         volumetricCloudsEnabled = true,
         avatarPhysicsDetail = 1.0f,
-        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_SHORT_LABEL),
-        summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_SUMMARY),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH),
+        shortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_SHORT_LABEL),
+        summaryRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_SUMMARY),
     ),
     HIGH_ULTRA(
         level = 5,
@@ -291,9 +293,9 @@ enum class GraphicsPreset(
         terrainTriplanarFadeEndMeters = 144f,
         volumetricCloudsEnabled = true,
         avatarPhysicsDetail = 1.0f,
-        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SHORT_LABEL),
-        summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SUMMARY),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA),
+        shortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SHORT_LABEL),
+        summaryRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_HIGH_ULTRA_SUMMARY),
     ),
     ULTRA(
         level = 6,
@@ -329,9 +331,9 @@ enum class GraphicsPreset(
         terrainTriplanarFadeEndMeters = 192f,
         volumetricCloudsEnabled = true,
         avatarPhysicsDetail = 1.0f,
-        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL),
-        summaryRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA),
+        shortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL),
+        summaryRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY),
     ),
     ;
 

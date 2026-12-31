@@ -8,9 +8,9 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.viewer.TriggerSource
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /**
  * Typed `@StringRes` mappings for [BuiltInRoutines] names, summaries, and step labels.
@@ -22,25 +22,25 @@ object LocalizedQuickRoutines {
 
     @StringRes
     fun nameResOrNull(routineId: String): Int? = when (routineId) {
-        BuiltInRoutines.PHOTO_STUDIO.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_NAME)
-        BuiltInRoutines.CLUB_ARRIVAL.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_NAME)
-        BuiltInRoutines.BATTERY_SAVER.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_NAME)
-        BuiltInRoutines.STEALTH_AWAY.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_NAME)
-        BuiltInRoutines.SAFETY_CHECK.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_NAME)
-        BuiltInRoutines.PRIVACY_SHIELD.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PRIVACY_SHIELD_NAME)
-        BuiltInRoutines.COMMUTE_MODE.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_NAME)
+        BuiltInRoutines.PHOTO_STUDIO.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_NAME)
+        BuiltInRoutines.CLUB_ARRIVAL.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_NAME)
+        BuiltInRoutines.BATTERY_SAVER.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_NAME)
+        BuiltInRoutines.STEALTH_AWAY.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_NAME)
+        BuiltInRoutines.SAFETY_CHECK.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_NAME)
+        BuiltInRoutines.PRIVACY_SHIELD.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PRIVACY_SHIELD_NAME)
+        BuiltInRoutines.COMMUTE_MODE.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_NAME)
         else -> null
     }
 
     @StringRes
     fun summaryResOrNull(routineId: String): Int? = when (routineId) {
-        BuiltInRoutines.PHOTO_STUDIO.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_SUMMARY)
-        BuiltInRoutines.CLUB_ARRIVAL.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_SUMMARY)
-        BuiltInRoutines.BATTERY_SAVER.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_SUMMARY)
-        BuiltInRoutines.STEALTH_AWAY.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_SUMMARY)
-        BuiltInRoutines.SAFETY_CHECK.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_SUMMARY)
-        BuiltInRoutines.PRIVACY_SHIELD.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PRIVACY_SHIELD_SUMMARY)
-        BuiltInRoutines.COMMUTE_MODE.id -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_SUMMARY)
+        BuiltInRoutines.PHOTO_STUDIO.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_SUMMARY)
+        BuiltInRoutines.CLUB_ARRIVAL.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_SUMMARY)
+        BuiltInRoutines.BATTERY_SAVER.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_SUMMARY)
+        BuiltInRoutines.STEALTH_AWAY.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_SUMMARY)
+        BuiltInRoutines.SAFETY_CHECK.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_SUMMARY)
+        BuiltInRoutines.PRIVACY_SHIELD.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PRIVACY_SHIELD_SUMMARY)
+        BuiltInRoutines.COMMUTE_MODE.id -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_SUMMARY)
         else -> null
     }
 
@@ -51,50 +51,50 @@ object LocalizedQuickRoutines {
     @StringRes
     fun stepLabelResOrNull(routineId: String, stepIndex: Int): Int? = when (routineId) {
         BuiltInRoutines.PHOTO_STUDIO.id -> when (stepIndex) {
-            0 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_0)
-            1 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_1)
-            2 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_2)
-            3 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_3)
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_0)
+            1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_1)
+            2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_2)
+            3 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PHOTO_STUDIO_STEP_3)
             else -> null
         }
 
         BuiltInRoutines.CLUB_ARRIVAL.id -> when (stepIndex) {
-            0 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_STEP_0)
-            1 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_STEP_1)
-            2 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_STEP_2)
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_STEP_0)
+            1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_STEP_1)
+            2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_CLUB_ARRIVAL_STEP_2)
             else -> null
         }
 
         BuiltInRoutines.BATTERY_SAVER.id -> when (stepIndex) {
-            0 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_0)
-            1 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_1)
-            2 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_2)
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_0)
+            1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_1)
+            2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_2)
             else -> null
         }
 
         BuiltInRoutines.STEALTH_AWAY.id -> when (stepIndex) {
-            0 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_STEP_0)
-            1 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_STEP_1)
-            2 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_STEP_2)
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_STEP_0)
+            1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_STEP_1)
+            2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STEALTH_AWAY_STEP_2)
             else -> null
         }
 
         BuiltInRoutines.SAFETY_CHECK.id -> when (stepIndex) {
-            0 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_STEP_0)
-            1 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_STEP_1)
-            2 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_STEP_2)
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_STEP_0)
+            1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_STEP_1)
+            2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_SAFETY_CHECK_STEP_2)
             else -> null
         }
 
         BuiltInRoutines.PRIVACY_SHIELD.id -> when (stepIndex) {
-            0 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PRIVACY_SHIELD_STEP_0)
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_PRIVACY_SHIELD_STEP_0)
             else -> null
         }
 
         BuiltInRoutines.COMMUTE_MODE.id -> when (stepIndex) {
-            0 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_STEP_0)
-            1 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_STEP_1)
-            2 -> ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_STEP_2)
+            0 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_STEP_0)
+            1 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_STEP_1)
+            2 -> ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_COMMUTE_MODE_STEP_2)
             else -> null
         }
 
@@ -137,23 +137,23 @@ object LocalizedQuickRoutines {
     }
 
     fun localizedTriggerSource(context: Context, source: TriggerSource): String = when (source) {
-        TriggerSource.Uri -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_URI))
+        TriggerSource.Uri -> context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_URI))
 
-        TriggerSource.Nfc -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_NFC))
+        TriggerSource.Nfc -> context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_NFC))
 
-        TriggerSource.VoiceAssistant -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_VOICE_ASSISTANT))
+        TriggerSource.VoiceAssistant -> context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_VOICE_ASSISTANT))
 
         is TriggerSource.Qr -> {
             val cleanTitle = source.title?.trim()?.takeIf { it.isNotEmpty() }
             if (cleanTitle != null) {
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VISUAL_LENS_QR_SOURCE_WITH_TITLE), cleanTitle)
+                context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.VISUAL_LENS_QR_SOURCE_WITH_TITLE), cleanTitle)
             } else {
-                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VISUAL_LENS_QR_SOURCE))
+                context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.VISUAL_LENS_QR_SOURCE))
             }
         }
 
         is TriggerSource.Custom -> source.label.trim().ifEmpty {
-            context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_URI))
+            context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_TRIGGER_SOURCE_URI))
         }
     }
 
@@ -175,7 +175,7 @@ object LocalizedQuickRoutines {
         val defaultEnglishSummary = "${status.routineName} complete (${status.stepsExecuted} steps)"
         return if (status.summary.isBlank() || status.summary == defaultEnglishSummary) {
             context.resources.getQuantityString(
-                ViewerHostBridge.pluralRes(ViewerHostPluralKey.QUICK_ROUTINE_STATUS_COMPLETED),
+                ViewerResourceBridge.pluralRes(ViewerHostPluralKey.QUICK_ROUTINE_STATUS_COMPLETED),
                 status.stepsExecuted,
                 localizedRoutineName,
                 status.stepsExecuted,
@@ -189,8 +189,8 @@ object LocalizedQuickRoutines {
         context: Context,
         reason: String,
     ): String = when (reason) {
-        QuickRoutineRunner.DEFAULT_STOP_REASON -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STATUS_STOPPED_BY_USER))
-        QuickRoutineRunner.KILL_SWITCH_REASON -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STATUS_HALTED_BY_KILL_SWITCH))
+        QuickRoutineRunner.DEFAULT_STOP_REASON -> context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STATUS_STOPPED_BY_USER))
+        QuickRoutineRunner.KILL_SWITCH_REASON -> context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STATUS_HALTED_BY_KILL_SWITCH))
         else -> reason
     }
 
@@ -201,7 +201,7 @@ object LocalizedQuickRoutines {
         val blockedEnglishMessage =
             "Blocked: Quick Routines cannot execute world-building or restricted tool '${status.failedToolName}'."
         return if (status.errorMessage == blockedEnglishMessage) {
-            context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STATUS_BLOCKED_TOOL), status.failedToolName)
+            context.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.QUICK_ROUTINE_STATUS_BLOCKED_TOOL), status.failedToolName)
         } else {
             status.errorMessage
         }
