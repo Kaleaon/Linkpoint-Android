@@ -622,7 +622,7 @@ class OfflineGridControlCardsComposeRobolectricTest {
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ProgressBarRangeInfo,
-                        ProgressBarRangeInfo(current = 0.5f, range = 0f..1f),
+                        ProgressBarRangeInfo(current = 0.5f, range = 0f..1f, steps = 24),
                     ),
                 )
             val _ = composeRule.onNodeWithText("50%").assertIsDisplayed()
