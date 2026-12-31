@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
@@ -231,7 +232,6 @@ fun AppearanceBottomSheet(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var validationErrors by remember { mutableStateOf<List<ThemeValidationError>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
-    var pendingExportJson by remember { mutableStateOf<String?>(null) }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -327,36 +327,36 @@ fun AppearanceBottomSheet(
         )
     }
 
-    val exportDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri: Uri? ->
-        val json = pendingExportJson
-        pendingExportJson = null
-        if (uri != null && json != null) {
-            scope.launch {
-                val writeOutcome = withContext(Dispatchers.IO) {
-                    writeThemeTextToUri(context, uri, json)
-                }
-                writeOutcome.fold(
-                    onSuccess = {
-                        errorMessage = null
-                        validationErrors = emptyList()
-                        statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_exported)
-                    },
-                    onFailure = { err ->
-                        statusMessage = null
-                        validationErrors = emptyList()
-                        errorMessage = context.getString(
-                            FeatureSettingsR.string.theme_studio_error_export_failed,
-                            err.toUserFacingError(
-                                context = context,
-                                fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
-                                logTag = "ThemeStudio",
-                            ),
-                        )
-                    },
+    val exportDocLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "application/json",
+    ) { uri, token, _ ->
+        val _ = scope.launch {
+            val writeOutcome = withContext(Dispatchers.IO) {
+                SafPendingActionStore.writeStagedPayloadToUri(
+                    context = context,
+                    uri = uri,
+                    token = token,
                 )
             }
+            writeOutcome.fold(
+                onSuccess = {
+                    errorMessage = null
+                    validationErrors = emptyList()
+                    statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_exported)
+                },
+                onFailure = { err ->
+                    statusMessage = null
+                    validationErrors = emptyList()
+                    errorMessage = context.getString(
+                        FeatureSettingsR.string.theme_studio_error_export_failed,
+                        err.toUserFacingError(
+                            context = context,
+                            fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                            logTag = "ThemeStudio",
+                        ),
+                    )
+                },
+            )
         }
     }
 
@@ -560,13 +560,28 @@ fun AppearanceBottomSheet(
                             },
                             onExportJson = {
                                 val toExport = draftTheme.copy(version = CustomThemeCodec.SCHEMA_VERSION, active = true)
-                                pendingExportJson = CustomThemeCodec.toJsonString(toExport, pretty = true)
-                                val _ = exportDocLauncher.safeLaunch(CustomThemeCodec.exportFileName(toExport)) {
-                                    pendingExportJson = null
-                                    statusMessage = null
-                                    validationErrors = emptyList()
-                                    errorMessage = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
-                                }
+                                val json = CustomThemeCodec.toJsonString(toExport, pretty = true)
+                                exportDocLauncher.launchWithStagedText(
+                                    suggestedFileName = CustomThemeCodec.exportFileName(toExport),
+                                    content = json,
+                                    onStageFailed = { err ->
+                                        statusMessage = null
+                                        validationErrors = emptyList()
+                                        errorMessage = context.getString(
+                                            FeatureSettingsR.string.theme_studio_error_export_failed,
+                                            err.toUserFacingError(
+                                                context = context,
+                                                fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                                                logTag = "ThemeStudio",
+                                            ),
+                                        )
+                                    },
+                                    onUnavailable = {
+                                        statusMessage = null
+                                        validationErrors = emptyList()
+                                        errorMessage = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                    },
+                                )
                             },
                             onImportJson = {
                                 errorMessage = null

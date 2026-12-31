@@ -18,6 +18,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1372,6 +1373,8 @@ class ThemedControlStateTokensTest {
                         minTextContrast = ColorContrast.textFloor(highContrast),
                     )
 
+                    val textFloor = ColorContrast.textFloor(highContrast)
+                    val chromeFloor = ColorContrast.chromeFloor(highContrast)
                     val errorFloor = ColorContrast.WCAG_AA_TEXT
                     val disabledContentFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
                     val disabledBorderFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else 2.0
@@ -1379,6 +1382,7 @@ class ThemedControlStateTokensTest {
                     val checkedTokens = listOf(
                         Triple("errorSupportingTextColor", frostedTokens.errorSupportingTextColor, errorFloor),
                         Triple("disabledSupportingTextColor", frostedTokens.disabledSupportingTextColor, disabledContentFloor),
+                        Triple("dropdownUnselectedContentColor", frostedTokens.dropdownUnselectedContentColor, textFloor),
                         Triple("dropdownDisabledContentColor", frostedTokens.dropdownDisabledContentColor, disabledContentFloor),
                         Triple("buttonOutlinedDisabledContentColor", frostedTokens.buttonOutlinedDisabledContentColor, disabledContentFloor),
                         Triple("buttonOutlinedDisabledBorderColor", frostedTokens.buttonOutlinedDisabledBorderColor, disabledBorderFloor),
@@ -1388,6 +1392,15 @@ class ThemedControlStateTokensTest {
                         Triple("destructiveDisabledBorderColor", frostedTokens.destructiveDisabledBorderColor, disabledBorderFloor),
                         Triple("listRowDisabledTitleColor", frostedTokens.listRowDisabledTitleColor, disabledContentFloor),
                         Triple("listRowDisabledIconColor", frostedTokens.listRowDisabledIconColor, disabledContentFloor),
+                        Triple("switchUncheckedAccentBorderColor", frostedTokens.switchUncheckedAccentBorderColor, chromeFloor),
+                        Triple("switchUncheckedLedIndicatorColor", frostedTokens.switchUncheckedLedIndicatorColor, chromeFloor),
+                        Triple("switchUncheckedOutlineColor", frostedTokens.switchUncheckedOutlineColor, chromeFloor),
+                        Triple("switchUncheckedTrackColor", frostedTokens.switchUncheckedTrackColor, chromeFloor),
+                        Triple("radioUnselectedAccentBorderColor", frostedTokens.radioUnselectedAccentBorderColor, chromeFloor),
+                        Triple("sliderUnfilledSegmentBorderColor", frostedTokens.sliderUnfilledSegmentBorderColor, chromeFloor),
+                        Triple("hoveredBorderColor", frostedTokens.hoveredBorderColor, chromeFloor),
+                        Triple("pressedBorderColor", frostedTokens.pressedBorderColor, chromeFloor),
+                        Triple("draggedBorderColor", frostedTokens.draggedBorderColor, chromeFloor),
                     )
 
                     for ((tokenName, color, minRatio) in checkedTokens) {
@@ -1404,6 +1417,131 @@ class ThemedControlStateTokensTest {
 
         assertTrue(
             "Frosted control state tokens failed contrast checks across 64 palettes:\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun frostedInsetBordersMeetChromeContrastAcrossAll64PalettesInStandardAndHighContrast() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        val frostedPacks = LayoutPacks.ALL.filter { LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED }
+        assertTrue("Expected at least one frosted layout pack", frostedPacks.isNotEmpty())
+
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val lp = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(
+                        layout = pack,
+                        colorScheme = cs,
+                        extra = lp,
+                        paletteEffects = palette.effects,
+                        paletteDesktopAdaptation = palette.desktopAdaptation,
+                        highContrast = highContrast,
+                    )
+                    val ctx = "${palette.key}/${pack.key}/hc=$highContrast"
+                    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                    val textFloor = ColorContrast.textFloor(highContrast)
+                    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+
+                    // 1. resolveFrostedInsetBorder & ThemedSegmentedSubViewBar nested caller
+                    val insetBorder = resolveFrostedInsetBorder(look = look, colorScheme = cs)
+                    val segmentedBorder = resolveSegmentedSubViewBarContainerBorder(
+                        look = look,
+                        colorScheme = cs,
+                        nestedInFrostedHost = true,
+                    )
+                    if (insetBorder.width != 1.dp) {
+                        failures += "$ctx resolveFrostedInsetBorder width ${insetBorder.width} != 1.dp"
+                    }
+                    if (segmentedBorder != insetBorder) {
+                        failures += "$ctx segmented bar nested border diverged from resolveFrostedInsetBorder"
+                    }
+                    val insetBorderColor = (insetBorder.brush as? SolidColor)?.value
+                    if (insetBorderColor == null) {
+                        failures += "$ctx resolveFrostedInsetBorder brush is not SolidColor"
+                    } else {
+                        val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
+                        val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                            baseSurface = look.cardContrastSurface,
+                            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                            highlight = look.specularHighlight,
+                            isLight = look.isLight,
+                            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                            overlayColor = overlayColor,
+                            overlayOpacity = overlayOpacity,
+                            overlayBlendMode = overlayBlendMode,
+                            minTextContrast = textFloor,
+                        )
+                        val insetEnvelope = hostEnvelope.map { bg -> ColorContrast.compositeOver(insetFill, bg) }
+                        for ((idx, bg) in (hostEnvelope + insetEnvelope).withIndex()) {
+                            val effectiveBorder = ColorContrast.compositeOver(insetBorderColor, bg)
+                            val ratio = ColorContrast.contrastRatio(effectiveBorder, bg)
+                            if (ratio < chromeFloor - 0.01) {
+                                failures += "$ctx resolveFrostedInsetBorder vs env[$idx] contrast ${"%.2f".format(ratio)}:1 < $chromeFloor:1"
+                            }
+                        }
+                    }
+
+                    // 2. Nested ThemedSurface / ThemedCard backdrop policy border
+                    val policy = resolveThemedSurfaceBackdropPolicy(
+                        surfaceTreatment = SurfaceTreatment.FROSTED,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        resolvedContainerColor = look.cardSurface,
+                        defaultBorder = look.cardBorder,
+                        useDefaultBorder = true,
+                        inFrostedHost = true,
+                        highContrast = highContrast,
+                        minTextContrast = textFloor,
+                        minChromeContrast = chromeFloor,
+                        chromeProfile = look.chromeProfile,
+                    )
+                    val policyBorder = policy.surfaceBorder
+                    if (policyBorder == null) {
+                        failures += "$ctx nested resolveThemedSurfaceBackdropPolicy returned null surfaceBorder"
+                    } else {
+                        if (policyBorder.width != 1.dp) {
+                            failures += "$ctx nested policy surfaceBorder width ${policyBorder.width} != 1.dp"
+                        }
+                        val policyBorderColor = (policyBorder.brush as? SolidColor)?.value
+                        if (policyBorderColor == null) {
+                            failures += "$ctx nested policy surfaceBorder brush is not SolidColor"
+                        } else {
+                            val contrastRef = look.cardSurface.copy(alpha = 1f)
+                            val isLightBackdrop = ColorContrast.relativeLuminance(contrastRef) >= 0.35
+                            val highlight = ColorContrast.defaultLiquidGlassHighlight(cs.onSurface, isLightBackdrop)
+                            val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = isLightBackdrop)
+                            val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                                baseSurface = contrastRef,
+                                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                                highlight = highlight,
+                                isLight = isLightBackdrop,
+                                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                                minTextContrast = textFloor,
+                            )
+                            val insetEnvelope = hostEnvelope.map { bg -> ColorContrast.compositeOver(insetFill, bg) }
+                            for ((idx, bg) in (hostEnvelope + insetEnvelope).withIndex()) {
+                                val effectiveBorder = ColorContrast.compositeOver(policyBorderColor, bg)
+                                val ratio = ColorContrast.contrastRatio(effectiveBorder, bg)
+                                if (ratio < chromeFloor - 0.01) {
+                                    failures += "$ctx nested policy surfaceBorder vs env[$idx] contrast ${"%.2f".format(ratio)}:1 < $chromeFloor:1"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Frosted nested inset borders failed contrast checks across 64 palettes:\n" +
                 failures.take(25).joinToString("\n"),
             failures.isEmpty(),
         )

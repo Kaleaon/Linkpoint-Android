@@ -1492,6 +1492,99 @@ class ReportPssSoakTest(unittest.TestCase):
                 missing_comp["failures"],
             )
 
+    def test_validate_baseline_rejects_blinding_noise_floor_and_respects_metric_thresholds_and_opt_out(self) -> None:
+        baseline = _sample_baseline()
+        baseline["defaults"]["minDeltaRelCap"] = 0.0  # Uncapped -> raw minDeltaAbs applies
+        baseline["defaults"]["minDeltaAbs"]["slopeKbPerCycle"] = 256.0
+        baseline["backends"]["filament"]["slopeKbPerCycle"] = 512.0  # 50% >= 20% soft
+        with self.assertRaisesRegex(ValueError, "slopeKbPerCycle.*blinding effective noise floor"):
+            report_pss_soak.validate_baseline_document(baseline)
+
+        # Tighter defaults.metricThresholds.softThresholdPct catches a cap that is below global soft
+        # but at or above the metric-specific soft threshold.
+        tight_override = _sample_baseline()
+        tight_override["defaults"]["minDeltaRelCap"] = 0.12
+        tight_override["defaults"]["metricThresholds"] = {
+            "peakNativeAndGraphicsPssKb": {"softThresholdPct": 10.0, "hardThresholdPct": 20.0},
+        }
+        tight_override["defaults"]["minDeltaAbs"]["peakNativeAndGraphicsPssKb"] = 50_000.0
+        tight_override["backends"]["filament"]["peakNativeAndGraphicsPssKb"] = 200_000.0
+        with self.assertRaisesRegex(ValueError, "peakNativeAndGraphicsPssKb.*blinding effective noise floor"):
+            report_pss_soak.validate_baseline_document(tight_override)
+
+        # Per-metric opt-out via metricThresholds.allowUncappedNoiseFloor allows the entry.
+        tight_override["defaults"]["metricThresholds"]["peakNativeAndGraphicsPssKb"]["allowUncappedNoiseFloor"] = True
+        report_pss_soak.validate_baseline_document(tight_override)
+
+        # Zero baseline metric does not trigger blinding rejection.
+        zero_base = _sample_baseline()
+        zero_base["defaults"]["minDeltaRelCap"] = 0.08
+        zero_base["backends"]["filament"]["slopeKbPerCycle"] = 0.0
+        report_pss_soak.validate_baseline_document(zero_base)
+
+    def test_build_baseline_document_preserves_min_delta_rel_cap(self) -> None:
+        existing = _sample_baseline()
+        existing["defaults"]["minDeltaRelCap"] = 0.06
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_json(
+                os.path.join(tmp, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+            reports, parse_errors, _ = report_pss_soak.parse_soak_reports([tmp])
+            self.assertEqual(parse_errors, [])
+            built = report_pss_soak.build_baseline_document(
+                reports,
+                existing_baseline=existing,
+                provenance_commit_sha="d" * 40,
+                provenance_timestamp_utc="2026-12-30T00:00:00Z",
+            )
+            self.assertEqual(built["defaults"]["minDeltaRelCap"], 0.06)
+            report_pss_soak.validate_baseline_document(built)
+
+    def test_committed_physical_baseline_catches_synthetic_regressions(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "pss_soak_baseline_physical.json")
+        baseline = report_pss_soak.load_baseline(baseline_path)
+        assert baseline is not None
+
+        fil_base = baseline["backends"]["filament"]
+        gles_base = baseline["backends"]["gles"]
+        with tempfile.TemporaryDirectory() as tmp:
+            # Inject +49% slopeKbPerCycle, +49% medianGrowthKb, and +99% regression on
+            # uiHiddenTrimCacheResidencyDeltaBytes (higher_is_better -> 1% of baseline).
+            regressed_fil = _sample_soak_report(
+                "filament",
+                peak_total_pss_kb=fil_base["peakTotalPssKb"],
+                peak_native_graphics_pss_kb=fil_base["peakNativeAndGraphicsPssKb"],
+                slope_kb_per_cycle=fil_base["slopeKbPerCycle"] * 1.49,
+                median_growth_kb=fil_base["medianGrowthKb"] * 1.49,
+                ui_hidden_trim_delta_bytes=fil_base["uiHiddenTrimCacheResidencyDeltaBytes"] * 0.01,
+                bg_trim_delta_bytes=fil_base["backgroundTrimCacheResidencyDeltaBytes"],
+                low_mem_trim_delta_bytes=fil_base["lowMemoryTrimCacheResidencyDeltaBytes"],
+            )
+            clean_gles = _sample_soak_report(
+                "gles",
+                peak_total_pss_kb=gles_base["peakTotalPssKb"],
+                peak_native_graphics_pss_kb=gles_base["peakNativeAndGraphicsPssKb"],
+                slope_kb_per_cycle=gles_base["slopeKbPerCycle"],
+                median_growth_kb=gles_base["medianGrowthKb"],
+                ui_hidden_trim_delta_bytes=gles_base["uiHiddenTrimCacheResidencyDeltaBytes"],
+                bg_trim_delta_bytes=gles_base["backgroundTrimCacheResidencyDeltaBytes"],
+                low_mem_trim_delta_bytes=gles_base["lowMemoryTrimCacheResidencyDeltaBytes"],
+            )
+            _write_json(os.path.join(tmp, "multi-teleport-pss-soak-report-filament.json"), regressed_fil)
+            _write_json(os.path.join(tmp, "multi-teleport-pss-soak-report-gles.json"), clean_gles)
+
+            reports, parse_errors, _ = report_pss_soak.parse_soak_reports([tmp])
+            self.assertEqual(parse_errors, [])
+            comp = report_pss_soak.compare_against_baseline(reports, baseline)
+            by_key = {row["key"]: row["status"] for row in comp["rows"]}
+            self.assertEqual(by_key["filament::slopeKbPerCycle"], report_pss_soak.STATUS_FAIL)
+            self.assertEqual(by_key["filament::medianGrowthKb"], report_pss_soak.STATUS_FAIL)
+            self.assertEqual(
+                by_key["filament::uiHiddenTrimCacheResidencyDeltaBytes"],
+                report_pss_soak.STATUS_FAIL,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
