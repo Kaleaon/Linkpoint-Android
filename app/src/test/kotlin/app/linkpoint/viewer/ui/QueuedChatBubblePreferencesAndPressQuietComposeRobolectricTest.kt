@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import app.linkpoint.core.OutboundChatTarget
@@ -27,14 +30,19 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -55,7 +63,15 @@ class QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     private val pressPack by lazy { LayoutPacks.byKey("press") }
-    private val nonPressPack by lazy { LayoutPacks.ALL.first { it.look.card != CardStyle.QUIET } }
+    private val pipBoyPack by lazy { LayoutPacks.PIP_BOY }
+    private val terminalPack by lazy { LayoutPacks.byKey("terminal") }
+    private val nonPressPack by lazy {
+        LayoutPacks.ALL.first {
+            it.look.card != CardStyle.QUIET &&
+                it.navChrome != NavChrome.PIP_BOY &&
+                it.navChrome != NavChrome.BOTTOM_TERMINAL
+        }
+    }
 
     private fun sampleQueuedMessage(
         clientId: String = "q1",
@@ -72,13 +88,15 @@ class QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest {
         status = status,
     )
 
-    private fun renderedFontSizeSp(text: String): Float {
-        val node = composeRule.onNodeWithText(text).fetchSemanticsNode()
+    private fun renderedTextLayout(text: String, useUnmergedTree: Boolean = false): TextLayoutResult {
+        val node = composeRule.onNodeWithText(text, useUnmergedTree = useUnmergedTree).fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
         val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         assertTrue("Expected text layout result for '$text'", layouts.isNotEmpty())
-        return layouts.first().layoutInput.style.fontSize.value
+        return layouts.first()
     }
+
+    private fun renderedFontSizeSp(text: String): Float = renderedTextLayout(text).layoutInput.style.fontSize.value
 
     @Test
     fun queuedChatBubbleScalesTextWithLargeFontSizeInTranscriptList() {
@@ -131,6 +149,22 @@ class QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest {
     @Test
     fun queuedChatBubbleHidesTimestampWhenShowChatTimestampsIsFalse() {
         val queued = sampleQueuedMessage(clientId = "hide_ts", text = "No timestamp queued message")
+        val hiddenTime = requireNotNull(
+            formatChatTimestamp(
+                timestampMs = queued.enqueuedAtMs,
+                showTimestamps = true,
+                showSeconds = false,
+                locale = Locale.getDefault(),
+            ),
+        )
+        val hiddenTimeWithSeconds = requireNotNull(
+            formatChatTimestamp(
+                timestampMs = queued.enqueuedAtMs,
+                showTimestamps = true,
+                showSeconds = true,
+                locale = Locale.getDefault(),
+            ),
+        )
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -148,7 +182,8 @@ class QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithText(queued.text).assertIsDisplayed()
-        val _ = composeRule.onAllNodesWithText("·", substring = true).assertCountEquals(0)
+        val _ = composeRule.onAllNodesWithText(hiddenTime, substring = true, useUnmergedTree = true).assertCountEquals(0)
+        val _ = composeRule.onAllNodesWithText(hiddenTimeWithSeconds, substring = true, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -328,5 +363,179 @@ class QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest {
             "Non-Press queued bubble should stay right-aligned with row right edge",
             abs(surfaceBounds.right.value - rowBounds.right.value) <= 2f,
         )
+    }
+
+    @Test
+    fun pipBoyQueuedRowStyleUsesRuntimeContrastTokensAndVerifiedBorderAcrossAllPalettesHighContrastAndStates() {
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val textFloor = ColorContrast.textFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pipBoyPack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pipBoyPack, highContrast = highContrast)
+                val look = LookResolver.resolve(pipBoyPack, cs, extra, highContrast = highContrast)
+                val tokens = resolvePipBoyRuntimeContrastTokens(
+                    colorScheme = cs,
+                    highContrast = highContrast,
+                )
+                assertTrue("${palette.key}: Pip-Boy look must be command-prompt chrome", look.isCommandPromptChrome)
+
+                for (status in QueuedChatStatus.entries) {
+                    val isFailed = status == QueuedChatStatus.FAILED
+                    val rawAccent = if (isFailed) cs.error else extra.warn
+                    val bubbleBg = if (isFailed) {
+                        cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast)
+                    } else {
+                        cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f, highContrast = highContrast)
+                    }
+                    val style = resolveQueuedChatRowSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        rawAccentColor = rawAccent,
+                        bubbleBg = bubbleBg,
+                        bubbleBorder = rawAccent.copy(alpha = 0.50f),
+                    )
+                    val ctx = "${palette.key}/hc=$highContrast/$status"
+
+                    assertEquals("$ctx: containerColor must use outgoingLiveRowFill", tokens.outgoingLiveRowFill, style.containerColor)
+                    assertNotNull("$ctx: border must be non-null", style.border)
+                    assertEquals("$ctx: bottomRuleWidth must be 0.dp", 0.dp, style.bottomRuleWidth)
+                    assertEquals("$ctx: startAccentBarWidth must be 0.dp", 0.dp, style.startAccentBarWidth)
+
+                    val borderColor = (style.border?.brush as? SolidColor)?.value
+                    assertNotNull("$ctx: border brush must be SolidColor", borderColor)
+                    val resolvedBorder = requireNotNull(borderColor)
+                    assertTrue(
+                        "$ctx: border contrast against background must be >= $chromeFloor",
+                        ColorContrast.contrastRatio(resolvedBorder, cs.background) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "$ctx: border contrast against row fill must be >= $chromeFloor",
+                        ColorContrast.contrastRatio(resolvedBorder, style.containerColor) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "$ctx: onSurface contrast against row fill must be >= $textFloor",
+                        ColorContrast.contrastRatio(cs.onSurface, style.containerColor) >= textFloor,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun pipBoyQueuedChatRowRendersFullWidthLeftAlignedWithBracketedTimestampMonospaceAndCancelTarget() {
+        val pending = sampleQueuedMessage(clientId = "pb_p1", text = "Pip-Boy pending dispatch", status = QueuedChatStatus.PENDING)
+        val sending = sampleQueuedMessage(clientId = "pb_s1", text = "Pip-Boy sending dispatch", status = QueuedChatStatus.SENDING)
+        val failed = sampleQueuedMessage(clientId = "pb_f1", text = "Pip-Boy failed dispatch", status = QueuedChatStatus.FAILED)
+        val expectedTime = requireNotNull(
+            formatChatTimestamp(
+                timestampMs = pending.enqueuedAtMs,
+                showTimestamps = true,
+                showSeconds = false,
+                locale = Locale.getDefault(),
+            ),
+        )
+        val cancelledIds = mutableListOf<String>()
+        var expectedMonoFont: FontFamily? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pipBoyPack) {
+                expectedMonoFont = LocalLinkpointLook.current.monoFontFamily
+                TranscriptList(
+                    messages = emptyList(),
+                    emptyMessage = "Empty",
+                    clipboardLabel = "Chat",
+                    rowTestTagPrefix = "test_row_",
+                    queuedMessages = listOf(pending, sending, failed),
+                    onCancelQueued = { cancelledIds += it },
+                    showChatTimestamps = true,
+                    showChatTimestampSeconds = false,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        for (id in listOf("pb_p1", "pb_s1", "pb_f1")) {
+            val rowBounds = composeRule.onNodeWithTag("chat_queued_row_$id", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val surfaceBounds = composeRule.onNodeWithTag("chat_queued_surface_$id", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Pip-Boy queued surface ($id) width (${surfaceBounds.width}) should match row width (${rowBounds.width})",
+                abs(surfaceBounds.width.value - rowBounds.width.value) <= 2f,
+            )
+            assertTrue(
+                "Pip-Boy queued surface ($id) should be left-aligned with row left edge",
+                abs(surfaceBounds.left.value - rowBounds.left.value) <= 2f,
+            )
+        }
+
+        val _ = composeRule.onAllNodesWithText(expectedTime, useUnmergedTree = true)
+            .assertCountEquals(3)
+        val _ = composeRule.onAllNodesWithText("· $expectedTime", substring = true, useUnmergedTree = true)
+            .assertCountEquals(0)
+
+        val bodyLayout = renderedTextLayout(pending.text)
+        assertEquals(expectedMonoFont, bodyLayout.layoutInput.style.fontFamily)
+
+        val _ = composeRule.onNodeWithTag("chat_queued_cancel_pb_p1")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("chat_queued_cancel_pb_f1")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithTag("chat_queued_cancel_pb_s1").assertDoesNotExist()
+        assertEquals(listOf("pb_p1", "pb_f1"), cancelledIds)
+    }
+
+    @Test
+    fun pipBoyQueuedChatRowHandlesDisabledTimestampsDyslexiaModeAndBottomTerminalChrome() {
+        val queued = sampleQueuedMessage(clientId = "pb_edge", text = "Dyslexia and no timestamp queued text")
+        var expectedMonoFont: FontFamily? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pipBoyPack) {
+                expectedMonoFont = LocalLinkpointLook.current.monoFontFamily
+                CompositionLocalProvider(LocalDyslexiaReadingModeEnabled provides true) {
+                    TranscriptList(
+                        messages = emptyList(),
+                        emptyMessage = "Empty",
+                        clipboardLabel = "Chat",
+                        rowTestTagPrefix = "test_row_",
+                        queuedMessages = listOf(queued),
+                        onCancelQueued = null,
+                        showChatTimestamps = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithText(queued.text).assertIsDisplayed()
+        assertNotEquals(
+            "Dyslexia reading mode should avoid forcing monospace font on queued body text",
+            expectedMonoFont,
+            renderedTextLayout(queued.text).layoutInput.style.fontFamily,
+        )
+        val _ = composeRule.onAllNodesWithText("[", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onNodeWithTag("chat_queued_cancel_pb_edge").assertDoesNotExist()
+
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, terminalPack)
+        val extra = buildLinkpointExtraColors(palette, terminalPack)
+        val terminalLook = LookResolver.resolve(terminalPack, cs, extra)
+        assertTrue(terminalLook.isCommandPromptChrome)
+        val terminalStyle = resolveQueuedChatRowSurfaceStyle(
+            look = terminalLook,
+            colorScheme = cs,
+            rawAccentColor = extra.warn,
+            bubbleBg = cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f),
+            bubbleBorder = extra.warn.copy(alpha = 0.50f),
+        )
+        assertNotNull("Bottom terminal queued row should resolve contrast-verified border", terminalStyle.border)
     }
 }

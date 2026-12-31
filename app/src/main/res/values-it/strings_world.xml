@@ -1262,7 +1262,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d mila ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimitato</string>
     <string name="venue_profile_delete_cd">Elimina profilo luogo</string>
-    <string name="venue_profile_device_caps_note">I limiti attivi di dati, batteria o temperatura del dispositivo restano applicati come soglie massime.</string>
+    <string name="venue_profile_device_caps_note">I limiti attivi di fascia hardware, dati, batteria o temperatura del dispositivo restano applicati come soglie massime.</string>
     <string name="venue_profile_graphics_custom">Personalizzato</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m disegno</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -5631,7 +5631,9 @@
     <string name="world_script_debug_command_placeholder">Comando sul can. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copiato negli appunti</string>
-    <string name="world_script_debug_copy_line_cd">Copia riga di errore</string>
+    <string name="world_script_debug_copy_entry_cd">Copia %1$s da %2$s alle %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copia %1$s alle %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copia comando in uscita sul canale %1$d alle %2$s</string>
     <string name="world_script_debug_empty_body">Gli errori di runtime LSL e gli avvisi DEBUG_CHANNEL appaiono qui invece che nella chat locale.</string>
     <string name="world_script_debug_empty_filtered_body">Nessun messaggio corrisponde al filtro selezionato.</string>
     <string name="world_script_debug_empty_title">Nessun errore di script</string>
@@ -5666,6 +5668,8 @@
     <string name="world_script_debug_tag_error">[Errore]</string>
     <string name="world_script_debug_tag_object">[Oggetto]</string>
     <string name="world_script_debug_tag_owner_say">[Proprietario]</string>
+    <string name="world_script_debug_tag_runtime_error">[Errore di runtime]</string>
+    <string name="world_script_debug_title">Debug script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d di %2$d byte</item>
         <item quantity="many">%1$d di %2$d byte</item>

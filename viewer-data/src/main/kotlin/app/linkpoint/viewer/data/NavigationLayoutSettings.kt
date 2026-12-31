@@ -249,6 +249,21 @@ data class NavigationLayoutSettings(
     /** Applies [preset], replacing destination order, hidden set, and compact primary slots. */
     fun withPreset(preset: NavigationLayoutPreset): NavigationLayoutSettings = preset.toSettings()
 
+    /**
+     * Returns the effective normalized layout after applying an optional legacy
+     * [compactGroupsSlot] override. When this layout is still at [DEFAULT] and
+     * [compactGroupsSlot] resolves to a swappable slot in [COMPACT_SWAPPABLE_SLOT_KEYS],
+     * [KEY_GROUPS] is swapped into that slot; otherwise returns [normalized].
+     */
+    fun withLegacyCompactGroupsSlot(compactGroupsSlot: String?): NavigationLayoutSettings {
+        val n = normalized()
+        if (!n.isDefault || compactGroupsSlot.isNullOrBlank()) return n
+        val legacySlot = normalizeKey(compactGroupsSlot)
+            ?.takeIf { it in COMPACT_SWAPPABLE_SLOT_KEYS }
+            ?: return n
+        return n.swap(legacySlot, KEY_GROUPS)
+    }
+
     /** Returns the matching [NavigationLayoutPreset], or `null` when custom edits are active. */
     fun matchingPreset(): NavigationLayoutPreset? {
         val n = normalized()
