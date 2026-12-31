@@ -1333,6 +1333,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa 限制已启用：已穿戴的 HUD 已被隐藏（@showhud=n）。</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa 限制已启用：HUD 交互已被锁定（@touchhud=n）。</string>
     <string name="world_hud_show_all">全部显示</string>
+    <string name="world_hud_slt_clock_cd">Second Life 时间 %1$s，本地时间 %2$s。点按可切换时钟显示模式。</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="other">%1$d 粒子</item>
     </plurals>

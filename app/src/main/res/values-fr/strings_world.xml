@@ -1599,6 +1599,7 @@
     <string name="world_hud_rlva_hidden_notice">Restriction RLVa active : les HUD portés sont masqués (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Restriction RLVa active : l\'interaction avec les HUD est verrouillée (@touchhud=n).</string>
     <string name="world_hud_show_all">Afficher tout</string>
+    <string name="world_hud_slt_clock_cd">Heure Second Life %1$s, heure locale %2$s. Touchez pour changer le mode d’affichage de l’horloge.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d particule</item>
         <item quantity="many">%1$d particules</item>

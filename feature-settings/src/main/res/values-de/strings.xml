@@ -601,6 +601,9 @@
     <string name="settings_clear_history_summary">Teleports, Suchindex, Chat-Protokolle, Cookies oder gespeicherte Passwörter gezielt entfernen, ohne 3D-Caches zu löschen.</string>
     <string name="settings_clear_history_summary_done">Gelöscht: %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Verlauf löschen</string>
+    <string name="settings_clock_display_mode_both">Beide</string>
+    <string name="settings_clock_display_mode_label">Zeitzone für Uhr und Zeitstempel</string>
+    <string name="settings_clock_display_mode_local">Lokal</string>
     <string name="settings_color_vision_mode_off">Aus</string>
     <string name="settings_color_vision_mode_protanopia">Protanopie</string>
     <string name="settings_color_vision_mode_tritanopia">Tritanopie</string>

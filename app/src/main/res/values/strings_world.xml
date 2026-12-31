@@ -1469,6 +1469,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa restriction active: worn HUDs are hidden (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa restriction active: HUD interaction is locked (@touchhud=n).</string>
     <string name="world_hud_show_all">Show All</string>
+    <string name="world_hud_slt_clock_cd">Second Life Time %1$s, local time %2$s. Tap to switch clock display mode.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d particle</item>
         <item quantity="other">%1$d particles</item>

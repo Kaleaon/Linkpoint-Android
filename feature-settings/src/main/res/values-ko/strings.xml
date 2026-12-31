@@ -601,6 +601,9 @@
     <string name="settings_clear_history_summary">3D 캐시를 삭제하지 않고 텔레포트 기록, 검색 색인, 채팅 로그, 쿠키 또는 저장된 비밀번호를 선택적으로 지웁니다.</string>
     <string name="settings_clear_history_summary_done">%1$s 지움 (%2$s).</string>
     <string name="settings_clear_history_title">기록 지우기</string>
+    <string name="settings_clock_display_mode_both">둘 다</string>
+    <string name="settings_clock_display_mode_label">시계 및 타임스탬프 시간대</string>
+    <string name="settings_clock_display_mode_local">로컬</string>
     <string name="settings_color_vision_mode_off">꺼짐</string>
     <string name="settings_color_vision_mode_protanopia">적색맹</string>
     <string name="settings_color_vision_mode_tritanopia">청색맹</string>

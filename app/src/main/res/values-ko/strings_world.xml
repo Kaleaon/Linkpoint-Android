@@ -1333,6 +1333,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa 제한 활성: 착용 중인 HUD가 숨겨졌습니다(@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa 제한 활성: HUD 상호작용이 잠겼습니다(@touchhud=n).</string>
     <string name="world_hud_show_all">모두보기</string>
+    <string name="world_hud_slt_clock_cd">Second Life 시간 %1$s, 현지 시간 %2$s. 탭하여 시계 표시 모드를 전환합니다.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="other">%1$d 파티클</item>
     </plurals>

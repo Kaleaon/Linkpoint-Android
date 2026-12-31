@@ -1333,6 +1333,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa制限が有効です：装着中のHUDは非表示です（@showhud=n）。</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa制限が有効です：HUDの操作はロックされています（@touchhud=n）。</string>
     <string name="world_hud_show_all">すべて表示</string>
+    <string name="world_hud_slt_clock_cd">Second Life 時刻 %1$s、現地時刻 %2$s。タップして時計表示モードを切り替えます。</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="other">%1$d パーティクル</item>
     </plurals>

@@ -601,6 +601,9 @@
     <string name="settings_clear_history_summary">Apague seletivamente teleportes, índice de pesquisa, registros de chat, cookies ou senhas salvas sem limpar caches 3D.</string>
     <string name="settings_clear_history_summary_done">Limpo: %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Limpar histórico</string>
+    <string name="settings_clock_display_mode_both">Ambos</string>
+    <string name="settings_clock_display_mode_label">Fuso horário do relógio e carimbos de data/hora</string>
+    <string name="settings_clock_display_mode_local">Local</string>
     <string name="settings_color_vision_mode_off">Desativado</string>
     <string name="settings_color_vision_mode_protanopia">Protanopia (vermelho)</string>
     <string name="settings_color_vision_mode_tritanopia">Tritanopia (azul)</string>

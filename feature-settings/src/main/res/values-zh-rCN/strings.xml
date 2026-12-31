@@ -601,6 +601,9 @@
     <string name="settings_clear_history_summary">在不清除 3D 缓存的情况下，按需清除传送历史、搜索索引、聊天记录、Cookie 或已保存密码。</string>
     <string name="settings_clear_history_summary_done">已清除 %1$s（%2$s）。</string>
     <string name="settings_clear_history_title">清除历史记录</string>
+    <string name="settings_clock_display_mode_both">两者</string>
+    <string name="settings_clock_display_mode_label">时钟与时间戳时区</string>
+    <string name="settings_clock_display_mode_local">本地</string>
     <string name="settings_color_vision_mode_off">关闭</string>
     <string name="settings_color_vision_mode_protanopia">红色盲</string>
     <string name="settings_color_vision_mode_tritanopia">蓝色盲</string>

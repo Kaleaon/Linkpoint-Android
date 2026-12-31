@@ -601,6 +601,9 @@
     <string name="settings_clear_history_summary">3D キャッシュを残したまま、テレポート履歴、検索インデックス、チャットログ、Cookie、保存済みパスワードを選択して消去します。</string>
     <string name="settings_clear_history_summary_done">%1$s を消去しました (%2$s)。</string>
     <string name="settings_clear_history_title">履歴を消去</string>
+    <string name="settings_clock_display_mode_both">両方</string>
+    <string name="settings_clock_display_mode_label">時計とタイムスタンプのタイムゾーン</string>
+    <string name="settings_clock_display_mode_local">ローカル</string>
     <string name="settings_color_vision_mode_off">オフ</string>
     <string name="settings_color_vision_mode_protanopia">1型色覚</string>
     <string name="settings_color_vision_mode_tritanopia">3型色覚</string>

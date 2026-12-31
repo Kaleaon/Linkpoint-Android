@@ -258,6 +258,7 @@
     <string name="group_notice_schedule_action">جدولة الإشعار</string>
     <string name="group_notice_schedule_must_be_future">اختر تاريخًا ووقتًا في المستقبل.</string>
     <string name="group_notice_schedule_offline_hint">يُرسل تلقائيًا عند الاتصال؛ ويعرض تذكيرًا محليًا عند عدم الاتصال.</string>
+    <string name="group_notice_schedule_zone_local">محلي</string>
     <string name="group_notice_template_delete">حذف القالب</string>
     <string name="group_notice_template_saved">تم حفظ القالب لهذه المجموعة.</string>
     <string name="group_notice_templates_empty">لا توجد قوالب محفوظة بعد.</string>
@@ -395,6 +396,9 @@
     <string name="group_sort_alphabetical">أبجدي</string>
     <string name="group_sort_recent_activity">النشاط الأخير</string>
     <string name="group_sort_unread_first">غير المقروء أولاً</string>
+    <string name="inline_slt_time_chip_cd">%1$s بتوقيتك المحلي: %2$s. انقر للتصدير إلى التقويم.</string>
+    <string name="inline_slt_time_tomorrow">غدًا</string>
+    <string name="inline_slt_time_yesterday">أمس</string>
     <string name="pocket_mode_hold_to_talk">اضغط للتحدث</string>
     <string name="pocket_mode_mic_muted">الميكروفون مكتوم</string>
     <string name="pocket_mode_mute_mic">كتم الميكروفون</string>

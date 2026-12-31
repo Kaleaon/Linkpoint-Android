@@ -1732,6 +1732,7 @@
     <string name="world_hud_rlva_hidden_notice">Ограничение RLVa активно: надетые HUD скрыты (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Ограничение RLVa активно: взаимодействие с HUD заблокировано (@touchhud=n).</string>
     <string name="world_hud_show_all">Показать все</string>
+    <string name="world_hud_slt_clock_cd">Время Second Life %1$s, местное время %2$s. Нажмите, чтобы переключить режим часов.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="one">%1$d частица</item>
         <item quantity="few">%1$d частицы</item>

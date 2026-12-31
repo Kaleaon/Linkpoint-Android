@@ -601,6 +601,9 @@
     <string name="settings_clear_history_summary">Выборочно удаляйте телепорты, поисковый индекс, журналы чата, cookie или сохранённые пароли без очистки 3D-кэшей.</string>
     <string name="settings_clear_history_summary_done">Очищено: %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Очистить историю</string>
+    <string name="settings_clock_display_mode_both">Оба</string>
+    <string name="settings_clock_display_mode_label">Часовой пояс часов и меток времени</string>
+    <string name="settings_clock_display_mode_local">Местное</string>
     <string name="settings_color_vision_mode_off">Выкл.</string>
     <string name="settings_color_vision_mode_protanopia">Протанопия</string>
     <string name="settings_color_vision_mode_tritanopia">Тританопия</string>

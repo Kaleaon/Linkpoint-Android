@@ -604,6 +604,10 @@
     <string name="settings_clear_history_summary">Selectively wipe teleports, search index, chat logs, cookies, or saved passwords without clearing 3D caches.</string>
     <string name="settings_clear_history_summary_done">Cleared %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Clear History</string>
+    <string name="settings_clock_display_mode_both">Both</string>
+    <string name="settings_clock_display_mode_label">Clock &amp; timestamp timezone</string>
+    <string name="settings_clock_display_mode_local">Local</string>
+    <string name="settings_clock_display_mode_slt" translatable="false">SLT</string>
     <string name="settings_color_vision_mode_off">Off</string>
     <string name="settings_color_vision_mode_protanopia">Protanopia</string>
     <string name="settings_color_vision_mode_tritanopia">Tritanopia</string>
