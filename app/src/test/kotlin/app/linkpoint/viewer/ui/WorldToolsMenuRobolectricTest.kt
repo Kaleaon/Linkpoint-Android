@@ -13,9 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -44,6 +46,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -810,6 +813,331 @@ class WorldToolsMenuRobolectricTest {
         }
     }
 
+    @Test
+    fun toggleTilesExposeSwitchRoleToggleableStateAndNonColorIndicatorOnClick() {
+        var pictureInPictureEnabled by mutableStateOf(false)
+        var liveFaceStreaming by mutableStateOf(false)
+        var miniMapVisible by mutableStateOf(false)
+        var quickTouch by mutableStateOf(false)
+        var lagMeterVisible by mutableStateOf(false)
+        var statsVisible by mutableStateOf(false)
+        var complexityXRayEnabled by mutableStateOf(false)
+        var objectBudgetXRayEnabled by mutableStateOf(false)
+        var diagnosticPickMode by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        developerMode = true,
+                        aoEnabled = false,
+                        pictureInPictureEnabled = pictureInPictureEnabled,
+                        liveFaceStreaming = liveFaceStreaming,
+                        miniMapVisible = miniMapVisible,
+                        quickTouch = quickTouch,
+                        lagMeterVisible = lagMeterVisible,
+                        statsVisible = statsVisible,
+                        complexityXRayEnabled = complexityXRayEnabled,
+                        objectBudgetXRayEnabled = objectBudgetXRayEnabled,
+                        diagnosticPickMode = diagnosticPickMode,
+                        onTogglePictureInPicture = { pictureInPictureEnabled = !pictureInPictureEnabled },
+                        onToggleLiveFace = { liveFaceStreaming = !liveFaceStreaming },
+                        onToggleMiniMap = { miniMapVisible = !miniMapVisible },
+                        onToggleQuickTouch = { quickTouch = !quickTouch },
+                        onToggleLagMeter = { lagMeterVisible = !lagMeterVisible },
+                        onToggleStats = { statsVisible = !statsVisible },
+                        onToggleComplexityXRay = { complexityXRayEnabled = !complexityXRayEnabled },
+                        onToggleObjectBudgetXRay = { objectBudgetXRayEnabled = !objectBudgetXRayEnabled },
+                        onToggleDiagnosticPick = { diagnosticPickMode = !diagnosticPickMode },
+                    )
+                }
+            }
+        }
+
+        expandCategoryAccordion("world_tools_accordion_camera_photo")
+        expandCategoryAccordion("world_tools_accordion_avatar_appearance")
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
+
+        val toggleTags = listOf(
+            "world_pip_chip",
+            "world_tools_live_face_chip",
+            "world_minimap_chip",
+            "world_quick_touch_chip",
+            "world_lag_meter_toggle_chip",
+            "world_stats_toggle_chip",
+            "world_tools_complexity_xray_chip",
+            "world_tools_object_budget_xray_chip",
+            "world_inspect_3d_button",
+        )
+        assertEquals(9, toggleTags.size)
+
+        for (tag in toggleTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.performScrollTo().assertIsDisplayed()
+            assertToggleTileSemantics(tag = tag, expectedChecked = false)
+            assertActiveIndicatorVisible(chipTag = tag, expectedVisible = false)
+
+            val _ = node.performClick()
+            composeRule.waitForIdle()
+
+            assertToggleTileSemantics(tag = tag, expectedChecked = true)
+            assertActiveIndicatorVisible(chipTag = tag, expectedVisible = true)
+
+            val _ = node.performClick()
+            composeRule.waitForIdle()
+
+            assertToggleTileSemantics(tag = tag, expectedChecked = false)
+            assertActiveIndicatorVisible(chipTag = tag, expectedVisible = false)
+        }
+    }
+
+    @Test
+    fun selectableAndActionTilesExposeExpectedSemanticsAndIndicators() {
+        var activeTool by mutableStateOf(ActiveWorldTool.TOOLS_MENU)
+        var avatarPoseEnabled by mutableStateOf(false)
+        var aoEnabled by mutableStateOf(false)
+        var lslBridgeActive by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        developerMode = true,
+                        activeTool = activeTool,
+                        avatarPoseEnabled = avatarPoseEnabled,
+                        aoEnabled = aoEnabled,
+                        lslBridgeActive = lslBridgeActive,
+                    )
+                }
+            }
+        }
+
+        expandCategoryAccordion("world_tools_accordion_camera_photo")
+        expandCategoryAccordion("world_tools_accordion_avatar_appearance")
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
+
+        // All 9 one-shot action tiles must expose Role.Button with neither ToggleableState nor Selected.
+        val actionTags = listOf(
+            "world_phototools_chip",
+            "world_snapshot_chip",
+            "world_camera_presets_chip",
+            "world_map_chip",
+            "world_wishlist_chip",
+            "world_tools_drop_pin_chip",
+            "world_cache_assets_chip",
+            "world_quick_snapshot_chip",
+            "world_quick_map_chip",
+        )
+        assertEquals(9, actionTags.size)
+        for (tag in actionTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+            assertActionTileSemantics(tag)
+            assertActiveIndicatorVisible(chipTag = tag, expectedVisible = false)
+        }
+
+        // All 19 selectable tiles start unselected.
+        val activeToolSelectableChips = listOf(
+            "world_terrain_sculpt_chip" to ActiveWorldTool.TERRAIN_SCULPT,
+            "world_outfits_chip" to ActiveWorldTool.OUTFITS,
+            "world_body_shape_chip" to ActiveWorldTool.BODY_SHAPE,
+            "world_gestures_chip" to ActiveWorldTool.GESTURES,
+            "world_avatar_health_chip" to ActiveWorldTool.AVATAR_HEALTH,
+            "world_places_chip" to ActiveWorldTool.PLACES,
+            "world_tools_target_picker_chip" to ActiveWorldTool.TARGET_PICKER,
+            "world_tools_command_palette_chip" to ActiveWorldTool.COMMAND_PALETTE,
+            "world_lsl_bridge_chip" to ActiveWorldTool.LSL_BRIDGE,
+            "world_quick_routines_chip" to ActiveWorldTool.QUICK_PREFS,
+            "world_tools_parcel_budget_chip" to ActiveWorldTool.PARCEL_BUDGET,
+            "world_animation_explorer_chip" to ActiveWorldTool.ANIMATION_EXPLORER,
+            "world_script_debug_tools_chip" to ActiveWorldTool.SCRIPT_DEBUG,
+            "world_quick_phototools_chip" to ActiveWorldTool.PHOTOTOOLS,
+            "world_quick_places_chip" to ActiveWorldTool.PLACES,
+            "world_quick_target_picker_chip" to ActiveWorldTool.TARGET_PICKER,
+            "world_quick_routines_quick_chip" to ActiveWorldTool.QUICK_PREFS,
+        )
+        val allSelectableTags = activeToolSelectableChips.map { it.first } + listOf("world_poser_chip", "world_ao_chip")
+        assertEquals(19, allSelectableTags.size)
+
+        for (tag in allSelectableTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+            assertSelectableTileSemantics(tag = tag, expectedSelected = false)
+            assertActiveIndicatorVisible(chipTag = tag, expectedVisible = false)
+        }
+
+        // Verify each active-tool selectable tile transitions to Selected = true with checkmark indicator.
+        for ((tag, tool) in activeToolSelectableChips) {
+            composeRule.runOnIdle { activeTool = tool }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+            assertSelectableTileSemantics(tag = tag, expectedSelected = true)
+            assertActiveIndicatorVisible(chipTag = tag, expectedVisible = true)
+        }
+
+        // Verify Poser, AO, and LSL bridge state-driven selectable tiles.
+        composeRule.runOnIdle {
+            activeTool = ActiveWorldTool.TOOLS_MENU
+            avatarPoseEnabled = true
+            aoEnabled = true
+            lslBridgeActive = true
+        }
+        composeRule.waitForIdle()
+        for (tag in listOf("world_poser_chip", "world_ao_chip", "world_lsl_bridge_chip")) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+            assertSelectableTileSemantics(tag = tag, expectedSelected = true)
+            assertActiveIndicatorVisible(chipTag = tag, expectedVisible = true)
+        }
+    }
+
+    @Test
+    fun activeIndicatorDoesNotOverlapIconOrLabelAcrossFontScales() {
+        var fontScale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = fontScale) {
+                    RenderDefaultToolsMenu(
+                        developerMode = true,
+                        activeTool = ActiveWorldTool.ANIMATION_EXPLORER,
+                        aoEnabled = true,
+                        statsVisible = true,
+                        complexityXRayEnabled = true,
+                    )
+                }
+            }
+        }
+
+        expandCategoryAccordion("world_tools_accordion_avatar_appearance")
+        expandCategoryAccordion("world_tools_accordion_diagnostics")
+
+        val activeTags = listOf(
+            "world_ao_chip",
+            "world_stats_toggle_chip",
+            "world_tools_complexity_xray_chip",
+            "world_animation_explorer_chip",
+        )
+
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnIdle { fontScale = scale }
+            composeRule.waitForIdle()
+
+            for (tag in activeTags) {
+                val tileNode = composeRule.onNodeWithTag(tag)
+                val _ = tileNode.performScrollTo().assertIsDisplayed()
+                val _ = tileNode.assertWidthIsAtLeast(48.dp)
+                val _ = tileNode.assertHeightIsAtLeast(56.dp)
+                val _ = assertChipLabelWrappedWithoutTruncation("$tag@${scale}x", tileNode)
+
+                val iconNode = composeRule.onNode(
+                    hasTestTag(WORLD_TOOL_CHIP_ICON_TAG) and hasAnyAncestor(hasTestTag(tag)),
+                    useUnmergedTree = true,
+                )
+                val indicatorNode = composeRule.onNode(
+                    hasTestTag(WORLD_TOOL_CHIP_ACTIVE_INDICATOR_TAG) and hasAnyAncestor(hasTestTag(tag)),
+                    useUnmergedTree = true,
+                )
+                val _ = iconNode.assertIsDisplayed()
+                val _ = indicatorNode.assertIsDisplayed()
+
+                val tileBounds = tileNode.getUnclippedBoundsInRoot()
+                val iconBounds = iconNode.getUnclippedBoundsInRoot()
+                val indicatorBounds = indicatorNode.getUnclippedBoundsInRoot()
+
+                assertTrue(
+                    "Active checkmark indicator must not overlap tile icon on $tag at ${scale}x " +
+                        "(iconRight=${iconBounds.right}, indicatorLeft=${indicatorBounds.left})",
+                    indicatorBounds.left >= iconBounds.right,
+                )
+                assertTrue(
+                    "Active checkmark indicator must stay inside tile bounds on $tag at ${scale}x " +
+                        "(indicator=$indicatorBounds, tile=$tileBounds)",
+                    indicatorBounds.top >= tileBounds.top &&
+                        indicatorBounds.bottom <= tileBounds.bottom &&
+                        indicatorBounds.right <= tileBounds.right,
+                )
+            }
+        }
+    }
+
+    private fun assertToggleTileSemantics(tag: String, expectedChecked: Boolean) {
+        val config = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config
+        assertEquals(
+            "Toggle tile $tag must expose Role.Switch",
+            Role.Switch,
+            config.getOrNull(SemanticsProperties.Role),
+        )
+        assertEquals(
+            "Toggle tile $tag must expose ToggleableState($expectedChecked)",
+            ToggleableState(expectedChecked),
+            config.getOrNull(SemanticsProperties.ToggleableState),
+        )
+        assertNull(
+            "Toggle tile $tag must not expose Selected semantics",
+            config.getOrNull(SemanticsProperties.Selected),
+        )
+        assertNull(
+            "Toggle tile $tag must not attach manual StateDescription",
+            config.getOrNull(SemanticsProperties.StateDescription),
+        )
+    }
+
+    private fun assertSelectableTileSemantics(tag: String, expectedSelected: Boolean) {
+        val config = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config
+        assertEquals(
+            "Selectable tile $tag must expose Role.Button",
+            Role.Button,
+            config.getOrNull(SemanticsProperties.Role),
+        )
+        assertEquals(
+            "Selectable tile $tag must expose Selected=$expectedSelected",
+            expectedSelected,
+            config.getOrNull(SemanticsProperties.Selected),
+        )
+        assertNull(
+            "Selectable tile $tag must not expose ToggleableState semantics",
+            config.getOrNull(SemanticsProperties.ToggleableState),
+        )
+    }
+
+    private fun assertActionTileSemantics(tag: String) {
+        val config = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config
+        assertEquals(
+            "Action tile $tag must expose Role.Button",
+            Role.Button,
+            config.getOrNull(SemanticsProperties.Role),
+        )
+        assertNull(
+            "Action tile $tag must not expose ToggleableState semantics",
+            config.getOrNull(SemanticsProperties.ToggleableState),
+        )
+        assertNull(
+            "Action tile $tag must not expose Selected semantics",
+            config.getOrNull(SemanticsProperties.Selected),
+        )
+    }
+
+    private fun assertActiveIndicatorVisible(chipTag: String, expectedVisible: Boolean) {
+        val indicatorNode = composeRule.onNode(
+            hasTestTag(WORLD_TOOL_CHIP_ACTIVE_INDICATOR_TAG) and hasAnyAncestor(hasTestTag(chipTag)),
+            useUnmergedTree = true,
+        )
+        if (expectedVisible) {
+            val _ = indicatorNode.assertIsDisplayed()
+            val config = indicatorNode.fetchSemanticsNode().config
+            assertNull(
+                "Active checkmark indicator on $chipTag must be decorative (no contentDescription)",
+                config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertNull(
+                "Active checkmark indicator on $chipTag must not expose spoken text",
+                config.getOrNull(SemanticsProperties.Text),
+            )
+        } else {
+            indicatorNode.assertDoesNotExist()
+        }
+    }
+
     private fun expandCategoryAccordion(accordionTag: String) {
         val _ = composeRule.onNodeWithTag(accordionTag)
             .performScrollTo()
@@ -821,7 +1149,16 @@ class WorldToolsMenuRobolectricTest {
     private fun RenderDefaultToolsMenu(
         developerMode: Boolean = false,
         activeTool: ActiveWorldTool = ActiveWorldTool.TOOLS_MENU,
+        avatarPoseEnabled: Boolean = false,
+        aoEnabled: Boolean = true,
+        miniMapVisible: Boolean = false,
+        quickTouch: Boolean = false,
         statsVisible: Boolean = false,
+        lagMeterVisible: Boolean = false,
+        pictureInPictureEnabled: Boolean = false,
+        diagnosticPickMode: Boolean = false,
+        liveFaceStreaming: Boolean = false,
+        lslBridgeActive: Boolean = false,
         rlvaEnabled: Boolean = false,
         lovenseEnabled: Boolean = false,
         mcpActiveOrKilled: Boolean = false,
@@ -829,23 +1166,33 @@ class WorldToolsMenuRobolectricTest {
         onCaptureSnapshot: () -> Unit = {},
         onOpenCameraPresets: () -> Unit = {},
         onOpenWorldMap: () -> Unit = {},
+        onToggleMiniMap: () -> Unit = {},
+        onToggleQuickTouch: () -> Unit = {},
+        onTogglePictureInPicture: () -> Unit = {},
+        onToggleStats: () -> Unit = {},
+        onToggleLagMeter: () -> Unit = {},
+        onToggleDiagnosticPick: () -> Unit = {},
+        onToggleLiveFace: () -> Unit = {},
         onOpenMoreDestination: (String) -> Unit = {},
         onPanicStopLovense: () -> Unit = {},
         onTriggerMcpKillSwitch: () -> Unit = {},
         complexityXRayEnabled: Boolean = false,
         onToggleComplexityXRay: () -> Unit = {},
+        objectBudgetXRayEnabled: Boolean = false,
+        onToggleObjectBudgetXRay: () -> Unit = {},
     ) {
         WorldToolsMenuSheetContent(
-            avatarPoseEnabled = false,
-            aoEnabled = true,
+            avatarPoseEnabled = avatarPoseEnabled,
+            aoEnabled = aoEnabled,
             aoSlotShortLabel = "Stand",
             activeTool = activeTool,
-            miniMapVisible = false,
-            quickTouch = false,
+            miniMapVisible = miniMapVisible,
+            quickTouch = quickTouch,
             statsVisible = statsVisible,
-            pictureInPictureEnabled = false,
+            lagMeterVisible = lagMeterVisible,
+            pictureInPictureEnabled = pictureInPictureEnabled,
             developerMode = developerMode,
-            diagnosticPickMode = false,
+            diagnosticPickMode = diagnosticPickMode,
             rlvaEnabled = rlvaEnabled,
             rlvaRestrictionsCount = if (rlvaEnabled) 2 else 0,
             lovenseEnabled = lovenseEnabled,
@@ -859,11 +1206,12 @@ class WorldToolsMenuRobolectricTest {
             onCaptureSnapshot = onCaptureSnapshot,
             onOpenCameraPresets = onOpenCameraPresets,
             onOpenWorldMap = onOpenWorldMap,
-            onToggleMiniMap = {},
-            onToggleQuickTouch = {},
-            onTogglePictureInPicture = {},
-            onToggleStats = {},
-            onToggleDiagnosticPick = {},
+            onToggleMiniMap = onToggleMiniMap,
+            onToggleQuickTouch = onToggleQuickTouch,
+            onTogglePictureInPicture = onTogglePictureInPicture,
+            onToggleStats = onToggleStats,
+            onToggleLagMeter = onToggleLagMeter,
+            onToggleDiagnosticPick = onToggleDiagnosticPick,
             onPanicStopLovense = onPanicStopLovense,
             onTriggerMcpKillSwitch = onTriggerMcpKillSwitch,
             onOpenMoreDestination = onOpenMoreDestination,
@@ -873,8 +1221,13 @@ class WorldToolsMenuRobolectricTest {
             onOpenFullTeleportHistory = {},
             onClose = {},
             onHapticChipTap = {},
+            liveFaceStreaming = liveFaceStreaming,
+            onToggleLiveFace = onToggleLiveFace,
+            lslBridgeActive = lslBridgeActive,
             complexityXRayEnabled = complexityXRayEnabled,
             onToggleComplexityXRay = onToggleComplexityXRay,
+            objectBudgetXRayEnabled = objectBudgetXRayEnabled,
+            onToggleObjectBudgetXRay = onToggleObjectBudgetXRay,
         )
     }
 }
