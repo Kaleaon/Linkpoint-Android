@@ -794,6 +794,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">Default time an agent action prompt stays open before safely timing out. Active prompts can also be extended by 45s up to 10 times.</string>
     <string name="settings_mcp_control_center_approval_timeout_title">Approval Prompt Timeout</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">Bearer Token (Android Keystore)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearer token hidden</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearer token rotated</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearer Token</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCP Client JSON</string>
@@ -820,6 +821,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">Quick Permission Profiles</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">Re-Arm MCP Server</string>
     <string name="settings_mcp_control_center_relay_registration_token">Relay Registration Token (WSS Handshake)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">Relay registration token hidden</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">Relay registration token rotated</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">Sent only during the wss:// relay handshake. Separate from your local MCP Bearer token, which is verified per-frame inside client envelopes.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">Rotate Relay Token</string>

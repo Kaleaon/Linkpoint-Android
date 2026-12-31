@@ -1177,7 +1177,7 @@ _INLINE_RAW_BEVEL3D_EXEMPTION_RE = re.compile(
 )
 
 _THEMED_SURFACE_CALL_RE = re.compile(r"\bThemedSurface\s*\(")
-_PANEL_SURFACE_ROLE_RE = re.compile(r"\brole\s*=\s*ThemedSurfaceRole\.PANEL\b")
+_PANEL_SURFACE_ROLE_RE = re.compile(r"\brole\s*=\s*ThemedSurfaceRole\.(?:PANEL|VIEWPORT_OVERLAY)\b")
 _PANEL_SURFACE_OVERRIDE_ARG_RE = re.compile(r"\b(shape|borderColor)\s*=")
 
 _ON_CONTAINER_COPY_CALL_START_RE = re.compile(

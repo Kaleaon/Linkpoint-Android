@@ -15,19 +15,39 @@ internal fun ViewerHost.syncVoiceAndMediaForegroundService(
     allowBackgroundMicrophonePromotion: Boolean = false,
     startIfNotRunning: Boolean = true,
 ): Job? {
+    val mediaActive = resolveForegroundServiceMediaActive(
+        mediaActive = snapshot.mediaActive,
+        mediaContinuityActive = snapshot.mediaContinuityActive,
+    )
+    val effectiveState = resolveForegroundServiceConnectionState(
+        connectionState = session.state.value,
+        loginInProgress = loginUi.value is LoginUi.Working,
+        autoReconnectState = autoReconnectState.value,
+        autoReconnectActive = isAutoReconnectActive(),
+        companionState = companionSessionManager.effectiveConnectionState(),
+    )
+    val isDisconnectedMediaOnly = (
+        effectiveState == ConnectionState.DISCONNECTED ||
+            effectiveState == ConnectionState.LOGGING_OUT
+        ) && mediaActive
+    if (isDisconnectedMediaOnly) {
+        connectivityObserver?.start()
+    }
+    val canStartInMediaOnlyBackground = isDisconnectedMediaOnly && !foregroundServiceTimedOut
     var syncJob: Job? = null
-    val _ = reconcileForegroundServiceOnForegroundReturn(
+    val reconciled = reconcileForegroundServiceOnForegroundReturn(
         connectionState = session.state.value,
         serviceRunning = ViewerService.isRunning && !ViewerService.stopPending,
         loginInProgress = loginUi.value is LoginUi.Working,
         autoReconnectState = autoReconnectState.value,
         autoReconnectActive = isAutoReconnectActive(),
         companionState = companionSessionManager.effectiveConnectionState(),
-        onStartService = if (startIfNotRunning && foregroundEligible) {
+        mediaActive = mediaActive,
+        onStartService = if (startIfNotRunning && (foregroundEligible || canStartInMediaOnlyBackground)) {
             { statusText ->
                 syncForegroundService(
                     statusOverride = statusText,
-                    foregroundEligible = true,
+                    foregroundEligible = foregroundEligible,
                 )
             }
         } else {
@@ -37,10 +57,6 @@ internal fun ViewerHost.syncVoiceAndMediaForegroundService(
             val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
                 snapshot.voiceState == VoiceSessionState.CONNECTING ||
                 snapshot.voiceContinuityActive
-            val mediaActive = resolveForegroundServiceMediaActive(
-                mediaActive = snapshot.mediaActive,
-                mediaContinuityActive = snapshot.mediaContinuityActive,
-            )
             syncJob = scope.launch(Dispatchers.Main.immediate) {
                 val _ = ViewerService.syncMediaAndVoice(
                     context = app,
@@ -60,6 +76,9 @@ internal fun ViewerHost.syncVoiceAndMediaForegroundService(
             }
         },
     )
+    if (!reconciled && ViewerService.isRunning && !ViewerService.stopPending) {
+        stopSessionForegroundService(mediaActive = false)
+    }
     return syncJob
 }
 
@@ -116,6 +135,18 @@ internal fun ViewerHost.syncForegroundServiceImpl(
         mediaActive = pa.isAnyStreamActive,
         mediaContinuityActive = pa.mediaContinuityActive,
     )
+    val isDisconnected = st == ConnectionState.DISCONNECTED || st == ConnectionState.LOGGING_OUT
+    val isMediaOnly = isDisconnected && mediaActive
+    val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
+    if (st == ConnectionState.DISCONNECTED && !mediaActive) {
+        if (serviceRunning) {
+            stopViewerService()
+        }
+        return
+    }
+    if (isMediaOnly) {
+        connectivityObserver?.start()
+    }
     val gridLabel = activeGridLabel()
     val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
     val effectiveAutoReconnect = resolveEffectiveAutoReconnectState(
@@ -129,10 +160,9 @@ internal fun ViewerHost.syncForegroundServiceImpl(
     val companionCount = companionSessionManager.activeSessionCount()
     val liveSetNotificationState = performanceDeckController.currentNotificationState()
     val privacyPolicy = currentNotificationPrivacyPolicy()
-    val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
     if (serviceRunning) {
         scope.launch(Dispatchers.Main) {
-            ViewerService.updateNotification(
+            val _ = ViewerService.updateNotification(
                 context = app,
                 statusText = resolvedStatus,
                 clearStatusText = resolvedStatus == null,
@@ -157,7 +187,12 @@ internal fun ViewerHost.syncForegroundServiceImpl(
         }
         return
     }
-    if (!shouldStartForegroundServiceInSync(serviceRunning = false, foregroundEligible = foregroundEligible)) {
+    if (!shouldStartForegroundServiceInSync(
+            serviceRunning = false,
+            foregroundEligible = foregroundEligible,
+            allowMediaOnlyBackgroundStart = isMediaOnly && !foregroundServiceTimedOut,
+        )
+    ) {
         bugReporter.recordBreadcrumb(
             "service",
             "Foreground service start skipped while backgrounded (timedOut=$foregroundServiceTimedOut)",
@@ -165,30 +200,33 @@ internal fun ViewerHost.syncForegroundServiceImpl(
         return
     }
     val intent = Intent(app, ViewerService::class.java)
-        .putExtra(ViewerService.EXTRA_ACTIVE_SESSION, true)
+        .putExtra(ViewerService.EXTRA_ACTIVE_SESSION, !isMediaOnly)
+        .putExtra(ViewerService.EXTRA_MEDIA_ONLY, isMediaOnly)
         .putExtra(ViewerService.EXTRA_STATE, st.name)
         .putExtra(ViewerService.EXTRA_GRID_NAME, gridLabel)
         .putExtra(ViewerService.EXTRA_REGION_NAME, regionName)
-        .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, voiceActive)
-        .putExtra(ViewerService.EXTRA_VOICE_CONNECTING, vs == VoiceSessionState.CONNECTING)
+        .putExtra(ViewerService.EXTRA_VOICE_ACTIVE, if (isMediaOnly) false else voiceActive)
+        .putExtra(ViewerService.EXTRA_VOICE_CONNECTING, if (isMediaOnly) false else vs == VoiceSessionState.CONNECTING)
         .putExtra(ViewerService.EXTRA_VOICE_MUTED, session.voice.microphoneMuted.value)
         .putExtra(ViewerService.EXTRA_VOICE_SPEAKER_ON, voiceEngine.audioRoutingState.value.isSpeakerActive)
-        .putExtra(ViewerService.EXTRA_VOICE_CALL_LABEL, session.voice.activeCallLabel.value)
+        .putExtra(ViewerService.EXTRA_VOICE_CALL_LABEL, if (isMediaOnly) null else session.voice.activeCallLabel.value)
         .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
         .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
         .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, foregroundEligible)
         .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
-        .putExtra(ViewerService.EXTRA_COMPANION_COUNT, companionCount)
+        .putExtra(ViewerService.EXTRA_COMPANION_COUNT, if (isMediaOnly) 0 else companionCount)
         .putExtra(ViewerService.EXTRA_HIDE_NAMES, privacyPolicy.hideNames)
         .putExtra(ViewerService.EXTRA_HIDE_LOCATION, privacyPolicy.hideLocation)
         .apply {
-            putLiveSetNotificationExtras(liveSetNotificationState)
-            if (resolvedStatus != null) {
-                putExtra(ViewerService.EXTRA_STATUS, resolvedStatus)
+            if (!isMediaOnly) {
+                putLiveSetNotificationExtras(liveSetNotificationState)
+                if (resolvedStatus != null) {
+                    putExtra(ViewerService.EXTRA_STATUS, resolvedStatus)
+                }
             }
         }
     scope.launch(Dispatchers.Main.immediate) {
-        runCatching { app.startForegroundService(intent) }
+        val _ = runCatching { app.startForegroundService(intent) }
             .onFailure { t ->
                 bugReporter.recordBreadcrumb("service", "Foreground service sync skipped: ${t.message ?: t::class.simpleName}")
             }
@@ -201,8 +239,20 @@ internal fun ViewerHost.stopSessionForegroundService(
     primaryAutoReconnectActive: Boolean = isAutoReconnectActive(),
     hasActiveCompanionSessions: Boolean = companionSessionManager.hasActiveCompanionSessions(),
     hasCompanionAutoReconnect: Boolean = companionSessionManager.hasActiveAutoReconnect(),
+    mediaActive: Boolean = resolveForegroundServiceMediaActive(
+        mediaActive = parcelAudio.state.value.isAnyStreamActive,
+        mediaContinuityActive = parcelAudio.state.value.mediaContinuityActive,
+    ),
 ) {
-    if (shouldRetainSessionForegroundService(primaryConnectionState, primaryLoginInProgress, primaryAutoReconnectActive, hasActiveCompanionSessions, hasCompanionAutoReconnect)) {
+    if (shouldRetainSessionForegroundService(
+            primaryConnectionState = primaryConnectionState,
+            primaryLoginInProgress = primaryLoginInProgress,
+            primaryAutoReconnectActive = primaryAutoReconnectActive,
+            hasActiveCompanionSessions = hasActiveCompanionSessions,
+            hasCompanionAutoReconnect = hasCompanionAutoReconnect,
+            mediaActive = mediaActive,
+        )
+    ) {
         syncForegroundService()
         syncPowerWifiLock(state = primaryConnectionState, loginInProgress = primaryLoginInProgress, autoReconnectActive = primaryAutoReconnectActive)
         syncBackgroundKeepalive()
