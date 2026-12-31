@@ -1282,6 +1282,8 @@
     <string name="settings_controller_stick_deflection_right">droite %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">haut %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, touche secondaire de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Maintenez Sauter au sol pour commencer à voler, ou maintenez S\'accroupir en vol pour atterrir</string>
+    <string name="settings_controls_automatic_fly_title">Maintenir sauter ou s\'accroupir pour voler</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Assigné</string>
     <string name="settings_controls_binding_pad_none">Manette —</string>
@@ -1332,6 +1334,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Manette %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Haptique tactile active · Contrôles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Haptique tactile désactivée · Contrôles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Appuyez deux fois et maintenez Avancer sur le clavier ou la manette pour sprinter temporairement</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Double appui maintenu pour courir</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Utiliser le cockpit divisé en deux volets sur les écrans de 1440dp ou plus</string>
@@ -2400,6 +2404,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Échange annulé pour %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Sélectionnez une autre destination à échanger avec %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s et %2$s échangés</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Aperçu de la barre inférieure</string>
     <string name="settings_nav_layout_compact_preview_title">Aperçu de la barre compacte</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d emplacement</item>
@@ -2433,10 +2438,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Aperçu de la disposition hors bureau enregistrée</string>
     <string name="settings_nav_layout_show_cd">Afficher %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Barre inférieure et rail</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Barre inférieure uniquement</string>
     <string name="settings_nav_layout_status_compact_bar">Barre compacte et rail</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Pivot supérieur, barre inférieure et rail</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Pivot supérieur et barre inférieure</string>
     <string name="settings_nav_layout_status_hidden">Masqué</string>
     <string name="settings_nav_layout_status_more_hub">Centre Plus</string>
     <string name="settings_nav_layout_status_pivot_bar">Barre pivot et rail</string>
+    <string name="settings_nav_layout_status_pivot_only">Barre pivot uniquement</string>
     <string name="settings_nav_layout_status_pivot_overflow">Plus et rail large</string>
     <string name="settings_nav_layout_status_protected">Requis · toujours accessible</string>
     <string name="settings_nav_layout_status_rail_only">Rail large et débordement</string>
@@ -2444,10 +2454,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Enregistré · hub Plus</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Enregistré · rail large</string>
     <string name="settings_nav_layout_status_swap_source">Sélectionné pour échanger · choisissez une autre destination</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Pivot supérieur et rail large</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Pivot supérieur uniquement</string>
     <string name="settings_nav_layout_status_wide_rail">Rail large</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annuler l\'échange pour %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Échanger %1$s avec %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Échanger %1$s avec une autre destination</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Aperçu du pivot supérieur</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Aperçu du rail large</string>
     <string name="settings_notification_channel_shortcut">Paramètres du canal Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Paramètres de notification</string>

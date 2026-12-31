@@ -169,8 +169,18 @@ object SharedSceneCuller {
         // Reusable zero-per-frame-allocation buffers for per-avatar attachment ranking & capping.
         internal var attCandidateIndices: IntArray = IntArray(0)
         internal var attOwnerIds: LongArray = LongArray(0)
+        internal var attRootIds: LongArray = LongArray(0)
         internal var attRiggedFlags: BooleanArray = BooleanArray(0)
         internal var attRadii: FloatArray = FloatArray(0)
+        internal var attGroupIds: IntArray = IntArray(0)
+        internal var attGroupOwnerIds: LongArray = LongArray(0)
+        internal var attGroupRootIds: LongArray = LongArray(0)
+        internal var attGroupRiggedFlags: BooleanArray = BooleanArray(0)
+        internal var attGroupRadii: FloatArray = FloatArray(0)
+        internal var attGroupPrimStarts: IntArray = IntArray(0)
+        internal var attGroupPrimEnds: IntArray = IntArray(0)
+        internal var attGroupOrder: IntArray = IntArray(0)
+        internal var attGroupKeepFlags: BooleanArray = BooleanArray(0)
         internal var attKeepFlags: BooleanArray = BooleanArray(0)
 
         internal fun ensureAttachmentRankBuffers(
@@ -181,8 +191,18 @@ object SharedSceneCuller {
                 val nextSize = maxOf(attachmentCount, 64)
                 attCandidateIndices = IntArray(nextSize)
                 attOwnerIds = LongArray(nextSize)
+                attRootIds = LongArray(nextSize)
                 attRiggedFlags = BooleanArray(nextSize)
                 attRadii = FloatArray(nextSize)
+                attGroupIds = IntArray(nextSize)
+                attGroupOwnerIds = LongArray(nextSize)
+                attGroupRootIds = LongArray(nextSize)
+                attGroupRiggedFlags = BooleanArray(nextSize)
+                attGroupRadii = FloatArray(nextSize)
+                attGroupPrimStarts = IntArray(nextSize)
+                attGroupPrimEnds = IntArray(nextSize)
+                attGroupOrder = IntArray(nextSize)
+                attGroupKeepFlags = BooleanArray(nextSize)
             }
             if (candidateCount > 0 && attKeepFlags.size < candidateCount) {
                 attKeepFlags = BooleanArray(maxOf(candidateCount, 256))
@@ -320,6 +340,7 @@ object SharedSceneCuller {
         isRiggedMesh: (UUID) -> Boolean = { false },
         alwaysShowFriends: Boolean = false,
         retainMouselookSelfForReflections: Boolean = false,
+        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val avatarVisibility = AvatarVisibilityFilter(
@@ -361,8 +382,8 @@ object SharedSceneCuller {
             val dz = pz - camZ
             val d2 = dx * dx + dy * dy + dz * dz
             val isIsolated = filter.isolatedLocalId == o.localId
-            val exceedsAvatarLimit = maxAvatarDistSq != null && o.localId != selfLocalId && d2 > maxAvatarDistSq
-            if (!isIsolated && (d2 > maxDistSq || exceedsAvatarLimit)) {
+            val limitDistSq = if (o.localId == selfLocalId) maxDistSq else (maxAvatarDistSq ?: maxDistSq)
+            if (!isIsolated && d2 > limitDistSq) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += o.localId
                 continue
@@ -512,8 +533,8 @@ object SharedSceneCuller {
                 val dz = posBuf[2] - camZ
                 val d2 = dx * dx + dy * dy + dz * dz
                 val isSelfAtt = ownerAvatar.localId == selfLocalId
-                val exceedsAvatarLimit = maxAvatarDistSq != null && !isSelfAtt && d2 > maxAvatarDistSq
-                if (!isIsolated && (d2 > maxDistSq || exceedsAvatarLimit)) continue
+                val limitDistSq = if (isSelfAtt) maxDistSq else (maxAvatarDistSq ?: maxDistSq)
+                if (!isIsolated && d2 > limitDistSq) continue
                 val isFriendAtt = !isSelfAtt && ownerAvatar.fullId != null && ownerAvatar.fullId in friendAvatarIds
                 val isRiggedHeadAtt = isSelfAtt && attachRoot.localId in selfHeadRiggedRootIds
                 val isNonMirrorProbeAtt = o.isReflectionProbe && o.reflectionProbe?.isMirror != true
@@ -707,6 +728,7 @@ object SharedSceneCuller {
                 maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                 isRiggedMesh = isRiggedMesh,
                 scratch = s,
+                avatarOverrides = avatarOverrides,
             )
         }
 
@@ -784,6 +806,7 @@ object SharedSceneCuller {
         isRiggedMesh: (UUID) -> Boolean = { false },
         alwaysShowFriends: Boolean = false,
         retainMouselookSelfForReflections: Boolean = false,
+        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val avatarVisibility = AvatarVisibilityFilter(
@@ -852,8 +875,8 @@ object SharedSceneCuller {
             val dy = py - camY
             val dz = pz - camZ
             val d2 = dx * dx + dy * dy + dz * dz
-            val exceedsAvatarLimit = maxAvatarDistSq != null && av.localId != selfLocalId && d2 > maxAvatarDistSq
-            if (d2 > maxDistSq || exceedsAvatarLimit) {
+            val limitDistSq = if (av.localId == selfLocalId) maxDistSq else (maxAvatarDistSq ?: maxDistSq)
+            if (d2 > limitDistSq) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += av.localId
                 continue
@@ -974,7 +997,11 @@ object SharedSceneCuller {
             } else {
                 emptySet()
             }
+            val isAlwaysRenderAv = !isSelfAv &&
+                av.fullId != null &&
+                avatarOverrides[av.fullId] == AvatarRenderOverride.ALWAYS_RENDER
             val capRemoteAttachments = !isSelfAv &&
+                !isAlwaysRenderAv &&
                 !(alwaysShowFriends && isFriendAv) &&
                 maxAttachmentsPerAvatar in 1 until RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR
             val avatarAttachmentsStartIdx = candidates.size
