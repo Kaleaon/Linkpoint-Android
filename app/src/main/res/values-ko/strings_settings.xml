@@ -2746,7 +2746,9 @@
     <string name="settings_parcel_admin_highlight_group_label">그룹</string>
     <string name="settings_parcel_admin_highlight_others_label">기타</string>
     <string name="settings_parcel_admin_highlight_selected">선택 항목 강조 (%1$d)</string>
-    <string name="settings_parcel_admin_highlight_selected_label">소유자 %1$d명</string>
+    <plurals name="settings_parcel_admin_highlight_selected_label">
+        <item quantity="other">소유자 %1$d명</item>
+    </plurals>
     <string name="settings_parcel_admin_keep_editing">계속 편집</string>
     <string name="settings_parcel_admin_keep_local_edits">로컬 편집 유지</string>
     <string name="settings_parcel_admin_land_and_parcel">토지 및 구획</string>

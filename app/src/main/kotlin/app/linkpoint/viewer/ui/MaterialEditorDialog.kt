@@ -759,7 +759,7 @@ internal fun MaterialEditorContent(
                 ) {
                     PanelSpineContainer(
                         spine = panelStyle.spine,
-                        accentColor = cs.primary,
+                        accentColor = MaterialTheme.colorScheme.primary,
                         fillHeight = true,
                     ) { spineContentModifier ->
                         editorBodyContent(spineContentModifier)
