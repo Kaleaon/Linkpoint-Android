@@ -86,6 +86,7 @@
         <item quantity="other">Saved %1$d frames to Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Closed Contact Sheet Studio to free memory.</string>
     <string name="contact_sheet_status_upload_unavailable">Connect to a grid with upload capability to upload to SL Photo Album.</string>
     <string name="contact_sheet_status_uploaded_sl">Uploaded contact sheet to SL Photo Album.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -1077,6 +1078,7 @@
     <string name="phototools_turnaround_action_cancel">Cancel Sheet</string>
     <string name="phototools_turnaround_action_capture">Capture Sheet</string>
     <string name="phototools_turnaround_backdrop_title">Studio Backdrop</string>
+    <string name="phototools_turnaround_constrained_cap">Constrained device — limited to 4-Angle Lookbook at reduced tile resolution.</string>
     <string name="phototools_turnaround_preset_4">4-Angle Lookbook (2x2)</string>
     <string name="phototools_turnaround_preset_6">6-Angle Vendor (3x2)</string>
     <string name="phototools_turnaround_preset_8">8-Angle 360° (4x2)</string>

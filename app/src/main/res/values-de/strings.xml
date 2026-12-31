@@ -85,6 +85,7 @@
         <item quantity="other">%1$d Bilder in Pictures/Linkpoint gespeichert</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Kontaktbogen gespeichert: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Kontaktbogen-Studio geschlossen, um Speicher freizugeben.</string>
     <string name="contact_sheet_status_upload_unavailable">Verbinde dich mit einem Grid mit Upload-Funktion, um in das SL-Fotoalbum hochzuladen.</string>
     <string name="contact_sheet_status_uploaded_sl">Kontaktbogen in das SL-Fotoalbum hochgeladen.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -1076,6 +1077,7 @@
     <string name="phototools_turnaround_action_cancel">Bogen abbrechen</string>
     <string name="phototools_turnaround_action_capture">Bogen aufnehmen</string>
     <string name="phototools_turnaround_backdrop_title">Studio-Hintergrund</string>
+    <string name="phototools_turnaround_constrained_cap">Eingeschränktes Gerät — begrenzt auf 4-Winkel-Lookbook mit reduzierter Kachelauflösung.</string>
     <string name="phototools_turnaround_preset_4">4-Winkel-Lookbook (2x2)</string>
     <string name="phototools_turnaround_preset_6">6-Winkel-Vendor (3x2)</string>
     <string name="phototools_turnaround_preset_8">8-Winkel-360° (4x2)</string>

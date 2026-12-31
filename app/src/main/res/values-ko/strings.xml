@@ -82,6 +82,7 @@
         <item quantity="other">%1$d개 프레임을 Pictures/Linkpoint에 저장했습니다</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">컨택트 시트 저장됨: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">메모리를 확보하기 위해 콘택트 시트 스튜디오를 닫았습니다.</string>
     <string name="contact_sheet_status_upload_unavailable">SL 사진 앨범에 업로드하려면 업로드 기능을 지원하는 그리드에 연결하세요.</string>
     <string name="contact_sheet_status_uploaded_sl">컨택트 시트를 SL 사진 앨범에 업로드했습니다.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -1030,6 +1031,7 @@
     <string name="phototools_turnaround_action_cancel">시트 취소</string>
     <string name="phototools_turnaround_action_capture">시트 촬영</string>
     <string name="phototools_turnaround_backdrop_title">스튜디오 배경</string>
+    <string name="phototools_turnaround_constrained_cap">제한된 기기 — 낮춘 타일 해상도의 4각도 룩북으로 제한됩니다.</string>
     <string name="phototools_turnaround_preset_4">4각도 룩북 (2×2)</string>
     <string name="phototools_turnaround_preset_6">6각도 벤더 (3×2)</string>
     <string name="phototools_turnaround_preset_8">8각도 360° (4×2)</string>

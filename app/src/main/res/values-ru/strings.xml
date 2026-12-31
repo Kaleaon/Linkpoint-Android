@@ -91,6 +91,7 @@
         <item quantity="other">Сохранено %1$d кадра в Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Контрольный лист сохранён: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Студия контрольного листа закрыта для освобождения памяти.</string>
     <string name="contact_sheet_status_upload_unavailable">Подключитесь к гриду с поддержкой загрузки, чтобы отправить в фотоальбом SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Контрольный лист загружен в фотоальбом SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -1168,6 +1169,7 @@
     <string name="phototools_turnaround_action_cancel">Отменить лист</string>
     <string name="phototools_turnaround_action_capture">Снять лист</string>
     <string name="phototools_turnaround_backdrop_title">Студийный фон</string>
+    <string name="phototools_turnaround_constrained_cap">Ограниченное устройство — доступен только лукбук из 4 ракурсов с пониженным разрешением.</string>
     <string name="phototools_turnaround_preset_4">Лукбук 4 ракурса (2×2)</string>
     <string name="phototools_turnaround_preset_6">Витрина 6 ракурсов (3×2)</string>
     <string name="phototools_turnaround_preset_8">Орбита 360° 8 ракурсов (4×2)</string>

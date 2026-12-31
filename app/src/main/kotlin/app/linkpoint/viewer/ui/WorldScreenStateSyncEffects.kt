@@ -397,6 +397,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                 val trimTier = mapTrimMemoryLevel(level, deviceTier)
                 if (trimTier != null) {
                     clearHudLoupeSession()
+                    handleContactSheetMemoryTrim(trimTier)
                     if (cameraPassthroughState.isCameraXActive) {
                         passthroughMemoryTrimPaused = true
                     }
@@ -409,6 +410,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
             @Deprecated("Deprecated in Android ComponentCallbacks")
             override fun onLowMemory() {
                 clearHudLoupeSession()
+                handleContactSheetMemoryTrim(MemoryTrimTier.AGGRESSIVE)
                 if (cameraPassthroughState.isCameraXActive) {
                     passthroughMemoryTrimPaused = true
                 }
@@ -504,6 +506,13 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                 },
                 clearPreview = { clearSnapshotPreview() },
             )
+            handleContactSheetMemoryTrim(event.tier)
+        }
+    }
+    LaunchedEffect(contactSheetCanDismiss, retakingTurnaroundTileIndex, contactSheetTrimPending) {
+        if (contactSheetCanDismiss && retakingTurnaroundTileIndex == null && contactSheetTrimPending) {
+            clearContactSheetStudio()
+            captureStatus = ctx.getString(R.string.contact_sheet_status_trimmed_memory)
         }
     }
     DisposableEffect(owner) {
