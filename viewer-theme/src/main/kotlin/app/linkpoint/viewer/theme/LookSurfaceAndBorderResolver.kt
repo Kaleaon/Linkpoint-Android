@@ -1306,13 +1306,28 @@ fun resolveHeaderColors(
         }
 
         look.card == CardStyle.CHAMFER -> {
-            val bg = if (highContrast) {
-                colorScheme.surfaceContainerLow
+            if (highContrast) {
+                val bg = colorScheme.surfaceContainerLow
+                val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+                fg to bg
             } else {
-                ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
+                val bg = ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
+                val panelSurface = colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
+                val headerTint = accentColor.copy(alpha = 0.14f)
+                val headerEnvelope = listOf(
+                    bg,
+                    ColorContrast.compositeOver(
+                        headerTint,
+                        ColorContrast.compositeOver(panelSurface, ColorContrast.BLACK),
+                    ),
+                    ColorContrast.compositeOver(
+                        headerTint,
+                        ColorContrast.compositeOver(panelSurface, ColorContrast.WHITE),
+                    ),
+                )
+                val fg = ColorContrast.ensureMinContrastAgainstAll(accentColor, headerEnvelope, textFloor)
+                fg to bg
             }
-            val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
-            fg to bg
         }
 
         chromeProfile == ChromeProfile.TERMINAL_CRT -> {
