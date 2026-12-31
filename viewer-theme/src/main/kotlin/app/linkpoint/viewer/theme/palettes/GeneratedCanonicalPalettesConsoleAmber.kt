@@ -413,11 +413,11 @@ internal fun paletteLcarsTng(): PaletteDef =
         ),
         surfaceDim = 0xFF000000,
         surfaceContainerLowest = 0xFF000000,
-        surfaceContainerLow = 0xFF000000,
-        surfaceContainer = 0xFF000000,
+        surfaceContainerLow = 0xFF0C0C1A,
+        surfaceContainer = 0xFF141429,
         surfaceContainerHigh = 0xFF1F1F3D,
-        surfaceContainerHighest = 0xFF1F1F3D,
-        surfaceBright = 0xFF1F1F3D,
+        surfaceContainerHighest = 0xFF29294F,
+        surfaceBright = 0xFF333366,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = false,
@@ -529,11 +529,11 @@ internal fun paletteStargateAtlantis(): PaletteDef =
         ),
         surfaceDim = 0xFF0B1B2E,
         surfaceContainerLowest = 0xFF0B1B2E,
-        surfaceContainerLow = 0xFF133355,
-        surfaceContainer = 0xFF133355,
-        surfaceContainerHigh = 0xFF1A4068,
-        surfaceContainerHighest = 0xFF1A4068,
-        surfaceBright = 0xFF1A4068,
+        surfaceContainerLow = 0xFF0F2742,
+        surfaceContainer = 0xFF123356,
+        surfaceContainerHigh = 0xFF163B62,
+        surfaceContainerHighest = 0xFF1A436E,
+        surfaceBright = 0xFF225080,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = true,
@@ -613,7 +613,7 @@ internal fun paletteStargateAtlantis(): PaletteDef =
             onTertiaryContainer = 0xFF0B1B2E,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
-            surfaceVariant = 0xFF1A4068,
+            surfaceVariant = 0xFF133F69,
             outline = 0xFF609ED7,
         ),
     )
@@ -655,11 +655,11 @@ internal fun paletteStargateSg1(): PaletteDef =
         ),
         surfaceDim = 0xFF04141C,
         surfaceContainerLowest = 0xFF04141C,
-        surfaceContainerLow = 0xFF0E2C3E,
+        surfaceContainerLow = 0xFF09202D,
         surfaceContainer = 0xFF0E2C3E,
         surfaceContainerHigh = 0xFF143A52,
-        surfaceContainerHighest = 0xFF143A52,
-        surfaceBright = 0xFF143A52,
+        surfaceContainerHighest = 0xFF1A4763,
+        surfaceBright = 0xFF225676,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = true,
@@ -1077,7 +1077,7 @@ internal fun paletteStargateDestiny(): PaletteDef =
             onTertiaryContainer = 0xFFEDF3FA,
             errorContainer = 0xFF592929,
             onErrorContainer = 0xFFFFDAD6,
-            surfaceVariant = 0xFF222E3D,
+            surfaceVariant = 0xFF212E3C,
             outline = 0xFF8694A4,
         ),
     )

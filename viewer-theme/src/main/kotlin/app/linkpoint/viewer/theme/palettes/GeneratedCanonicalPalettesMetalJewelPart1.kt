@@ -400,7 +400,7 @@ internal fun paletteNoir(): PaletteDef =
             onTertiaryContainer = 0xFFFFD1EA,
             errorContainer = 0xFFCC0000,
             onErrorContainer = 0xFFFFDADA,
-            surfaceVariant = 0xFF1C2130,
+            surfaceVariant = 0xFF1C202B,
             outline = 0xFFA0A7B7,
         ),
     )

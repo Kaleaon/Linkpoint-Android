@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
-  "sourceCommit": "35617e794f0e59e721aa9e4d888f4266fefcd711",
-  "contentHash": "sha256:840c0fc5fc12bfc30ece93b83dbf69ddec3d82566a2cadd35b5ac7ad859660b2",
+  "sourceCommit": "bc20458f12e6dc16cd959977c507f8ddc2514ddb",
+  "contentHash": "sha256:4816789d0e6778374cc96e7d3baf8d2ab0798d16d8cc3a03e221e476081e7b16",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -3071,9 +3071,9 @@
       "surfaceTokens": {
         "surfaceDim": "#D5E8F5",
         "surfaceContainerLowest": "#FFFFFF",
-        "surfaceContainerLow": "#F2F9FF",
-        "surfaceContainer": "#EAF7FF",
-        "surfaceContainerHigh": "#E0F1FD",
+        "surfaceContainerLow": "#F7FCFF",
+        "surfaceContainer": "#F1FAFF",
+        "surfaceContainerHigh": "#E3F3FE",
         "surfaceContainerHighest": "#DDF1FF",
         "surfaceBright": "#F7FCFF"
       },
@@ -3370,7 +3370,7 @@
         "surfaceDim": "#E2E1DC",
         "surfaceContainerLowest": "#FFFFFF",
         "surfaceContainerLow": "#FAF9F6",
-        "surfaceContainer": "#F0F0EB",
+        "surfaceContainer": "#F5F4F0",
         "surfaceContainerHigh": "#EBEAE4",
         "surfaceContainerHighest": "#E5E4DE",
         "surfaceBright": "#FAF9F6"
@@ -3714,7 +3714,7 @@
         "onTertiaryContainer": "#FFD1EA",
         "errorContainer": "#CC0000",
         "onErrorContainer": "#FFDADA",
-        "surfaceVariant": "#1C2130",
+        "surfaceVariant": "#1C202B",
         "outline": "#A0A7B7"
       }
     },
@@ -4364,7 +4364,7 @@
         "onTertiaryContainer": "#D5FFEF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
-        "surfaceVariant": "#1D2B4A",
+        "surfaceVariant": "#00294E",
         "outline": "#8F9EBF"
       }
     },
@@ -5655,7 +5655,7 @@
         "onTertiaryContainer": "#EBF4F4",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
-        "surfaceVariant": "#354444",
+        "surfaceVariant": "#414F4E",
         "outline": "#94ABA8"
       }
     },
@@ -5818,7 +5818,7 @@
         "onTertiaryContainer": "#5A420F",
         "errorContainer": "#FFDAD6",
         "onErrorContainer": "#410002",
-        "surfaceVariant": "#E2F2E8",
+        "surfaceVariant": "#DDF5EE",
         "outline": "#668977"
       }
     },
@@ -5861,11 +5861,11 @@
       "surfaceTokens": {
         "surfaceDim": "#030712",
         "surfaceContainerLowest": "#030712",
-        "surfaceContainerLow": "#111827",
+        "surfaceContainerLow": "#0C1322",
         "surfaceContainer": "#111827",
-        "surfaceContainerHigh": "#1F2937",
+        "surfaceContainerHigh": "#1A2333",
         "surfaceContainerHighest": "#1F2937",
-        "surfaceBright": "#1F2937"
+        "surfaceBright": "#2B374B"
       },
       "effects": {
         "metallic": {
@@ -5990,11 +5990,11 @@
       "surfaceTokens": {
         "surfaceDim": "#0A0D14",
         "surfaceContainerLowest": "#0A0D14",
-        "surfaceContainerLow": "#141722",
+        "surfaceContainerLow": "#10141E",
         "surfaceContainer": "#141722",
-        "surfaceContainerHigh": "#1F293D",
+        "surfaceContainerHigh": "#1A2131",
         "surfaceContainerHighest": "#1F293D",
-        "surfaceBright": "#1F293D"
+        "surfaceBright": "#2A364F"
       },
       "effects": {
         "metallic": {
@@ -6119,11 +6119,11 @@
       "surfaceTokens": {
         "surfaceDim": "#000000",
         "surfaceContainerLowest": "#000000",
-        "surfaceContainerLow": "#000000",
-        "surfaceContainer": "#000000",
+        "surfaceContainerLow": "#0C0C1A",
+        "surfaceContainer": "#141429",
         "surfaceContainerHigh": "#1F1F3D",
-        "surfaceContainerHighest": "#1F1F3D",
-        "surfaceBright": "#1F1F3D"
+        "surfaceContainerHighest": "#29294F",
+        "surfaceBright": "#333366"
       },
       "effects": {
         "shadows": {
@@ -6237,11 +6237,11 @@
       "surfaceTokens": {
         "surfaceDim": "#000000",
         "surfaceContainerLowest": "#000000",
-        "surfaceContainerLow": "#0F0F0F",
-        "surfaceContainer": "#0F0F0F",
-        "surfaceContainerHigh": "#1F1F1F",
-        "surfaceContainerHighest": "#1F1F1F",
-        "surfaceBright": "#2A2A2A"
+        "surfaceContainerLow": "#061E24",
+        "surfaceContainer": "#0A2930",
+        "surfaceContainerHigh": "#0E333C",
+        "surfaceContainerHighest": "#14404A",
+        "surfaceBright": "#1B4E5A"
       },
       "effects": {
         "shadows": {
@@ -6355,11 +6355,11 @@
       "surfaceTokens": {
         "surfaceDim": "#0B1B2E",
         "surfaceContainerLowest": "#0B1B2E",
-        "surfaceContainerLow": "#133355",
-        "surfaceContainer": "#133355",
-        "surfaceContainerHigh": "#1A4068",
-        "surfaceContainerHighest": "#1A4068",
-        "surfaceBright": "#1A4068"
+        "surfaceContainerLow": "#0F2742",
+        "surfaceContainer": "#123356",
+        "surfaceContainerHigh": "#163B62",
+        "surfaceContainerHighest": "#1A436E",
+        "surfaceBright": "#225080"
       },
       "effects": {
         "shadows": {
@@ -6440,7 +6440,7 @@
         "onTertiaryContainer": "#0B1B2E",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
-        "surfaceVariant": "#1A4068",
+        "surfaceVariant": "#133F69",
         "outline": "#609ED7"
       }
     },
@@ -6483,11 +6483,11 @@
       "surfaceTokens": {
         "surfaceDim": "#04141C",
         "surfaceContainerLowest": "#04141C",
-        "surfaceContainerLow": "#0E2C3E",
+        "surfaceContainerLow": "#09202D",
         "surfaceContainer": "#0E2C3E",
         "surfaceContainerHigh": "#143A52",
-        "surfaceContainerHighest": "#143A52",
-        "surfaceBright": "#143A52"
+        "surfaceContainerHighest": "#1A4763",
+        "surfaceBright": "#225676"
       },
       "effects": {
         "shadows": {
@@ -6835,12 +6835,12 @@
         "gnd2": "#E5E5EA"
       },
       "surfaceTokens": {
-        "surfaceDim": "#F2F2F7",
+        "surfaceDim": "#E5E5EA",
         "surfaceContainerLowest": "#FFFFFF",
-        "surfaceContainerLow": "#FFFFFF",
-        "surfaceContainer": "#FFFFFF",
-        "surfaceContainerHigh": "#F2F2F7",
-        "surfaceContainerHighest": "#F2F2F7",
+        "surfaceContainerLow": "#F9F9FC",
+        "surfaceContainer": "#F4F4F9",
+        "surfaceContainerHigh": "#ECECF2",
+        "surfaceContainerHighest": "#E5E5EA",
         "surfaceBright": "#FFFFFF"
       },
       "effects": {
@@ -6965,11 +6965,11 @@
       "surfaceTokens": {
         "surfaceDim": "#000000",
         "surfaceContainerLowest": "#000000",
-        "surfaceContainerLow": "#000000",
-        "surfaceContainer": "#000000",
-        "surfaceContainerHigh": "#1C1C1E",
-        "surfaceContainerHighest": "#1C1C1E",
-        "surfaceBright": "#1C1C1E"
+        "surfaceContainerLow": "#111113",
+        "surfaceContainer": "#1C1C1E",
+        "surfaceContainerHigh": "#262629",
+        "surfaceContainerHighest": "#2C2C2E",
+        "surfaceBright": "#3A3A3C"
       },
       "effects": {
         "shadows": {
@@ -7168,7 +7168,7 @@
         "onTertiaryContainer": "#EDE8FF",
         "errorContainer": "#592531",
         "onErrorContainer": "#FFDAD6",
-        "surfaceVariant": "#211E3A",
+        "surfaceVariant": "#26213F",
         "outline": "#837DA0"
       }
     },
@@ -7533,7 +7533,7 @@
         "onTertiaryContainer": "#EAF3FF",
         "errorContainer": "#592B32",
         "onErrorContainer": "#FFDAD6",
-        "surfaceVariant": "#1C2D49",
+        "surfaceVariant": "#1F3048",
         "outline": "#7C8CA5"
       }
     },
@@ -7651,7 +7651,7 @@
         "onTertiaryContainer": "#172A3A",
         "errorContainer": "#F3D6D6",
         "onErrorContainer": "#410002",
-        "surfaceVariant": "#DDE8F3",
+        "surfaceVariant": "#DEE9F1",
         "outline": "#728597"
       }
     },
@@ -7769,7 +7769,7 @@
         "onTertiaryContainer": "#2A1F18",
         "errorContainer": "#F3D6D6",
         "onErrorContainer": "#410002",
-        "surfaceVariant": "#EBE1CE",
+        "surfaceVariant": "#F4EBD8",
         "outline": "#8B7E6D"
       }
     },
@@ -7887,7 +7887,7 @@
         "onTertiaryContainer": "#D8F5FF",
         "errorContainer": "#59272F",
         "onErrorContainer": "#FFDAD6",
-        "surfaceVariant": "#112A40",
+        "surfaceVariant": "#00273D",
         "outline": "#6E97AE"
       }
     },
@@ -8005,7 +8005,7 @@
         "onTertiaryContainer": "#F2FAF5",
         "errorContainer": "#59292F",
         "onErrorContainer": "#FFDAD6",
-        "surfaceVariant": "#1D2622",
+        "surfaceVariant": "#0B1300",
         "outline": "#8D9C95"
       }
     },
@@ -8477,7 +8477,7 @@
         "onTertiaryContainer": "#EDF3FA",
         "errorContainer": "#592929",
         "onErrorContainer": "#FFDAD6",
-        "surfaceVariant": "#222E3D",
+        "surfaceVariant": "#212E3C",
         "outline": "#8694A4"
       }
     },
@@ -8638,9 +8638,9 @@
       "surfaceTokens": {
         "surfaceDim": "#D1DCE8",
         "surfaceContainerLowest": "#FFFFFF",
-        "surfaceContainerLow": "#FFFFFF",
-        "surfaceContainer": "#FFFFFF",
-        "surfaceContainerHigh": "#F1F6FB",
+        "surfaceContainerLow": "#FAFCFF",
+        "surfaceContainer": "#F5F9FE",
+        "surfaceContainerHigh": "#EBF3FC",
         "surfaceContainerHighest": "#E2ECF7",
         "surfaceBright": "#FFFFFF"
       },
@@ -8723,7 +8723,7 @@
         "onTertiaryContainer": "#10243B",
         "errorContainer": "#F4D7DC",
         "onErrorContainer": "#410002",
-        "surfaceVariant": "#E2ECF7",
+        "surfaceVariant": "#E5F1FF",
         "outline": "#72859A"
       }
     },
@@ -9098,7 +9098,7 @@
         "onTertiaryContainer": "#F0F5FF",
         "errorContainer": "#592B31",
         "onErrorContainer": "#FFDAD6",
-        "surfaceVariant": "#1F2E52",
+        "surfaceVariant": "#242D50",
         "outline": "#8C9CBC"
       }
     },
@@ -9334,7 +9334,7 @@
         "onTertiaryContainer": "#141B26",
         "errorContainer": "#F2D6D9",
         "onErrorContainer": "#410002",
-        "surfaceVariant": "#DEE5F0",
+        "surfaceVariant": "#E1EAF8",
         "outline": "#535F6F"
       }
     }

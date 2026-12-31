@@ -159,11 +159,11 @@ internal fun paletteLiquidGlassDark(): PaletteDef =
         ),
         surfaceDim = 0xFF000000,
         surfaceContainerLowest = 0xFF000000,
-        surfaceContainerLow = 0xFF000000,
-        surfaceContainer = 0xFF000000,
-        surfaceContainerHigh = 0xFF1C1C1E,
-        surfaceContainerHighest = 0xFF1C1C1E,
-        surfaceBright = 0xFF1C1C1E,
+        surfaceContainerLow = 0xFF111113,
+        surfaceContainer = 0xFF1C1C1E,
+        surfaceContainerHigh = 0xFF262629,
+        surfaceContainerHighest = 0xFF2C2C2E,
+        surfaceBright = 0xFF3A3A3C,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = true,
@@ -359,7 +359,7 @@ internal fun paletteCyberv(): PaletteDef =
             onTertiaryContainer = 0xFFEDE8FF,
             errorContainer = 0xFF592531,
             onErrorContainer = 0xFFFFDAD6,
-            surfaceVariant = 0xFF211E3A,
+            surfaceVariant = 0xFF26213F,
             outline = 0xFF837DA0,
         ),
     )
@@ -591,7 +591,7 @@ internal fun palettePipboyBlue(): PaletteDef =
             onTertiaryContainer = 0xFFD8F5FF,
             errorContainer = 0xFF59272F,
             onErrorContainer = 0xFFFFDAD6,
-            surfaceVariant = 0xFF112A40,
+            surfaceVariant = 0xFF00273D,
             outline = 0xFF6E97AE,
         ),
     )
@@ -707,7 +707,7 @@ internal fun palettePipboyWhite(): PaletteDef =
             onTertiaryContainer = 0xFFF2FAF5,
             errorContainer = 0xFF59292F,
             onErrorContainer = 0xFFFFDAD6,
-            surfaceVariant = 0xFF1D2622,
+            surfaceVariant = 0xFF0B1300,
             outline = 0xFF8D9C95,
         ),
     )
