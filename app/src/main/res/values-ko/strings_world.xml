@@ -2394,6 +2394,10 @@
     <string name="world_build_studio_flag_physical">물리</string>
     <string name="world_build_studio_flag_shadows">그림자</string>
     <string name="world_build_studio_flag_temporary">임시</string>
+    <string name="world_build_studio_flip_h">좌우 반전</string>
+    <string name="world_build_studio_flip_h_cd">텍스처 좌우 반전</string>
+    <string name="world_build_studio_flip_v">상하 반전</string>
+    <string name="world_build_studio_flip_v_cd">텍스처 상하 반전</string>
     <string name="world_build_studio_fullbright">최대 밝기</string>
     <string name="world_build_studio_glossiness">광택도</string>
     <string name="world_build_studio_glow">발광</string>
