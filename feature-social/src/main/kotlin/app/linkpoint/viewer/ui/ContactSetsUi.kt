@@ -197,9 +197,9 @@ fun ContactSetsManagerContent(
                         onClick = { mode = ContactSetManagerMode.EditSet(existing = null) },
                         enabled = sets.size < ContactSets.MAX_SETS,
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("contact_sets_create_button"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("contact_sets_create_button"),
                     ) {
                         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))

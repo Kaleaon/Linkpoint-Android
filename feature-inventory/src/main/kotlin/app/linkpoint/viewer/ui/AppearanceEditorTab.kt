@@ -1317,9 +1317,9 @@ private fun AppearanceShapeHoverHeightPanel(
                     onClick = { host.setLocalHoverHeight(0f, syncImmediately = true) },
                     enabled = abs(hoverHeight) > 0.004f,
                     modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("shape_hover_reset"),
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("shape_hover_reset"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(FeatureInventoryR.string.world_quick_prefs_reset_0_00m))

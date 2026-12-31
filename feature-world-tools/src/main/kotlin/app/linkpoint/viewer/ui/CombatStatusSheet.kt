@@ -221,9 +221,9 @@ fun CombatStatusSheetContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(compactSpacing),
                                 modifier =
-                                    Modifier
-                                        .semantics(mergeDescendants = true) {}
-                                        .testTag("combat_status_low_health_indicator"),
+                                Modifier
+                                    .semantics(mergeDescendants = true) {}
+                                    .testTag("combat_status_low_health_indicator"),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Warning,
@@ -245,11 +245,11 @@ fun CombatStatusSheetContent(
                             color = if (isLowHealth) cs.error else cs.onSurface,
                             fontWeight = FontWeight.SemiBold,
                             modifier =
-                                Modifier
-                                    .semantics {
-                                        if (isLowHealth) liveRegion = LiveRegionMode.Polite
-                                    }
-                                    .testTag("combat_status_health_value"),
+                            Modifier
+                                .semantics {
+                                    if (isLowHealth) liveRegion = LiveRegionMode.Polite
+                                }
+                                .testTag("combat_status_health_value"),
                         )
                     }
                 },

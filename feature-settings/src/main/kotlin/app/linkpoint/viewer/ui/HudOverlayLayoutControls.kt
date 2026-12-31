@@ -463,24 +463,24 @@ fun HudOverlayLayoutControls(
                 )
             },
             trailing =
-                if (activePreset == null) {
-                    {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            containerColor = cs.secondaryContainer,
-                            contentColor = cs.onSecondaryContainer,
-                            modifier = Modifier.testTag("${tagPrefix}_padding_custom_badge"),
-                        ) {
-                            Text(
-                                text = stringResource(FeatureSettingsR.string.hud_layout_padding_custom_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
-                            )
-                        }
+            if (activePreset == null) {
+                {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.secondaryContainer,
+                        contentColor = cs.onSecondaryContainer,
+                        modifier = Modifier.testTag("${tagPrefix}_padding_custom_badge"),
+                    ) {
+                        Text(
+                            text = stringResource(FeatureSettingsR.string.hud_layout_padding_custom_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
+                        )
                     }
-                } else {
-                    null
-                },
+                }
+            } else {
+                null
+            },
         )
 
         ThemedFlowActionRow(

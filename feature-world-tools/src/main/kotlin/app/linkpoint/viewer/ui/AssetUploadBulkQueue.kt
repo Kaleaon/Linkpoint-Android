@@ -676,11 +676,11 @@ fun BulkUploadBottomTray(
                         Text(
                             text = AssetUploadLogic.formatLindenOrPlaceholder(quotedTotalFee),
                             style =
-                                MaterialTheme.typography.titleLarge.copy(
-                                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                    fontFeatureSettings = "tnum",
-                                    fontWeight = FontWeight.Bold,
-                                ),
+                            MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                fontFeatureSettings = "tnum",
+                                fontWeight = FontWeight.Bold,
+                            ),
                             color = if (shortfall > 0) contentCs.error else contentCs.onSurface,
                             modifier = Modifier.testTag("bulk_total_fee_text"),
                         )
@@ -689,16 +689,16 @@ fun BulkUploadBottomTray(
                 trailing = {
                     Text(
                         text =
-                            pluralStringResource(
-                                FeatureWorldToolsR.plurals.upload_bulk_fee_subtext,
-                                summary.compatibleCount,
-                                summary.compatibleCount,
-                                AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden),
-                            ),
+                        pluralStringResource(
+                            FeatureWorldToolsR.plurals.upload_bulk_fee_subtext,
+                            summary.compatibleCount,
+                            summary.compatibleCount,
+                            AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden),
+                        ),
                         style =
-                            MaterialTheme.typography.bodySmall.copy(
-                                fontFeatureSettings = "tnum",
-                            ),
+                        MaterialTheme.typography.bodySmall.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
                         color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("bulk_fee_subtext"),
                     )

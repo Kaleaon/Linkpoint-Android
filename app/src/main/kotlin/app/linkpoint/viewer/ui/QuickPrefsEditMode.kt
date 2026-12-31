@@ -120,9 +120,9 @@ internal fun QuickPrefsEditModeContent(
                     role = ThemedSurfaceRole.BADGE,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     modifier =
-                        Modifier
-                            .semantics(mergeDescendants = true) {}
-                            .testTag("quick_prefs_edit_pinned_count"),
+                    Modifier
+                        .semantics(mergeDescendants = true) {}
+                        .testTag("quick_prefs_edit_pinned_count"),
                 ) {
                     val contentCs = MaterialTheme.colorScheme
                     Text(

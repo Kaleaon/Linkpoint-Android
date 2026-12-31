@@ -1033,30 +1033,30 @@ fun AvatarHealthCrowdDietCard(
                     )
                 },
                 trailing =
-                    if (crowdDietState.active) {
-                        {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
-                                containerColor = cs.secondaryContainer,
-                                shape = LocalLinkpointLook.current.chipShape,
-                                modifier = Modifier.testTag("avatar_health_crowd_diet_active_badge"),
-                            ) {
-                                Text(
-                                    text = stringResource(FeatureWorldToolsR.string.crowd_diet_active_badge),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.onSecondaryContainer,
-                                    modifier =
-                                        Modifier.padding(
-                                            horizontal = densityTokens.listSpacing,
-                                            vertical = densityTokens.microSpacing,
-                                        ),
-                                )
-                            }
+                if (crowdDietState.active) {
+                    {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            containerColor = cs.secondaryContainer,
+                            shape = LocalLinkpointLook.current.chipShape,
+                            modifier = Modifier.testTag("avatar_health_crowd_diet_active_badge"),
+                        ) {
+                            Text(
+                                text = stringResource(FeatureWorldToolsR.string.crowd_diet_active_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSecondaryContainer,
+                                modifier =
+                                Modifier.padding(
+                                    horizontal = densityTokens.listSpacing,
+                                    vertical = densityTokens.microSpacing,
+                                ),
+                            )
                         }
-                    } else {
-                        null
-                    },
+                    }
+                } else {
+                    null
+                },
             )
 
             Text(

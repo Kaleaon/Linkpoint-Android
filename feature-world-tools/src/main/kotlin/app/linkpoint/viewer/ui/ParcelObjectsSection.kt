@@ -216,9 +216,9 @@ fun ParcelObjectsSection(
                 onClick = onRefreshOwners,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("parcel_owners_refresh"),
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_owners_refresh"),
             ) {
                 Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_refresh_owners))
             }

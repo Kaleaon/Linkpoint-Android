@@ -1106,9 +1106,9 @@ private fun PbrScannerSliderControls(
                     onCheckedChange = { onParamsChange(params.copy(invertNormalY = it)) },
                     enabled = enabled,
                     modifier =
-                        Modifier
-                            .testTag("camera_pbr_invert_normal_y")
-                            .semantics { contentDescription = invertNormalYLabel },
+                    Modifier
+                        .testTag("camera_pbr_invert_normal_y")
+                        .semantics { contentDescription = invertNormalYLabel },
                 )
             },
         )

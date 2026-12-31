@@ -478,9 +478,9 @@ fun WorldChatMiniFeed(
                     ThemedButton(
                         onClick = onOpenFullChat,
                         modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_chat_open_full"),
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_chat_open_full"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Text(stringResource(ViewerResourceBridge.stringResByName("world_world_chat_bar_full_chat", "Full Chat")), style = headerLabelStyle)

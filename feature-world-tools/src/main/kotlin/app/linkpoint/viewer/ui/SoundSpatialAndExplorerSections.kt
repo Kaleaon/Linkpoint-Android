@@ -123,22 +123,22 @@ fun LiveSpatialMixerSection(
                 )
             },
             trailing =
-                if (overrides.hasOverrides) {
-                    {
-                        ThemedButton(
-                            onClick = onResetAllOverrides,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("live_spatial_mixer_reset_all"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_reset_all))
-                        }
+            if (overrides.hasOverrides) {
+                {
+                    ThemedButton(
+                        onClick = onResetAllOverrides,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("live_spatial_mixer_reset_all"),
+                    ) {
+                        Text(stringResource(FeatureWorldToolsR.string.world_sound_live_mixer_reset_all))
                     }
-                } else {
-                    null
-                },
+                }
+            } else {
+                null
+            },
         )
 
         Text(

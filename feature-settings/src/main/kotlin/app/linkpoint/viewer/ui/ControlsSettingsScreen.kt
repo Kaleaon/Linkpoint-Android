@@ -537,9 +537,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                     }
                                 },
                                 modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("controls_reset_defaults_button"),
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("controls_reset_defaults_button"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))

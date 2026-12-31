@@ -458,17 +458,16 @@ fun BuildStudioPbrSection(
                             )
                         }
                 }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Layout.Layers,
-                    contentDescription = null,
-                    tint = contentCs.primary,
-                )
-                Column(modifier = Modifier.weight(1f)) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                leading = {
+                    Icon(
+                        imageVector = LinkpointIcons.Layout.Layers,
+                        contentDescription = null,
+                        tint = contentCs.primary,
+                    )
+                },
+                title = {
                     Text(
                         text =
                         resolvedBaseName
@@ -501,26 +500,28 @@ fun BuildStudioPbrSection(
                             ),
                         )
                     }
-                }
-                ThemedButton(
-                    enabled = isConnected && backend.supportsServerInventory && !pbrCommitInFlight,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    onClick = {
-                        onOpenAssetPicker(InventoryActionLogic.ASSET_MATERIAL, pickMaterialTitle) { assetId, itemName ->
-                            baseMatUuidStr = assetId.toString()
-                            pickedBaseMatName = itemName
-                            baseMatUuidError = null
-                            applyBaseMaterial(assetId)
-                        }
-                    },
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("build_pbr_base_browse"),
-                ) {
-                    Text(stringResource(BuildStudioR.string.world_build_studio_browse))
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        enabled = isConnected && backend.supportsServerInventory && !pbrCommitInFlight,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        onClick = {
+                            onOpenAssetPicker(InventoryActionLogic.ASSET_MATERIAL, pickMaterialTitle) { assetId, itemName ->
+                                baseMatUuidStr = assetId.toString()
+                                pickedBaseMatName = itemName
+                                baseMatUuidError = null
+                                applyBaseMaterial(assetId)
+                            }
+                        },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("build_pbr_base_browse"),
+                    ) {
+                        Text(stringResource(BuildStudioR.string.world_build_studio_browse))
+                    }
+                },
+            )
 
             if (showBaseManualUuid || baseMatUuidError != null) {
                 ThemedTextField(

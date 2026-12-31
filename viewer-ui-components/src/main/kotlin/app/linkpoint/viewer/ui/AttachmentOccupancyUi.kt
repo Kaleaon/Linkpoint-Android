@@ -798,27 +798,27 @@ private fun SlotPointHeaderRow(slot: AttachmentSlotOccupancy) {
             )
         },
         trailing =
-            if (slot.isStacked) {
-                {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
-                        borderColor = cs.tertiary,
-                        modifier = Modifier.testTag("slot_point_stack_badge_${slot.pointId}"),
-                    ) {
-                        val contentCs = MaterialTheme.colorScheme
-                        Text(
-                            text = stringResource(UiComponentsR.string.outfits_slot_stacked_badge, slot.count),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            color = contentCs.tertiary,
-                            modifier = Modifier.padding(horizontal = densityTokens.compactSpacing, vertical = 2.dp),
-                        )
-                    }
+        if (slot.isStacked) {
+            {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
+                    borderColor = cs.tertiary,
+                    modifier = Modifier.testTag("slot_point_stack_badge_${slot.pointId}"),
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Text(
+                        text = stringResource(UiComponentsR.string.outfits_slot_stacked_badge, slot.count),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentCs.tertiary,
+                        modifier = Modifier.padding(horizontal = densityTokens.compactSpacing, vertical = 2.dp),
+                    )
                 }
-            } else {
-                null
-            },
+            }
+        } else {
+            null
+        },
     )
 }
 
