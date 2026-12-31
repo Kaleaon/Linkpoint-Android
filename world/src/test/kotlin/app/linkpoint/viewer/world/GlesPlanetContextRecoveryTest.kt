@@ -12,18 +12,24 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.PlanetMesh
 import app.linkpoint.core.worlds.PlanetParams
+import app.linkpoint.core.worlds.Vec3d
+import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.world.gles.GlesEglStatus
 import app.linkpoint.viewer.world.gles.GlesPlanetContext
 import app.linkpoint.viewer.world.gles.GlesPlanetGlOps
 import app.linkpoint.viewer.world.gles.GlesPlanetMeshBuffers
 import app.linkpoint.viewer.world.gles.GlesPlanetRenderer
 import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -36,6 +42,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.shadows.ShadowDisplayManager
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Behavioral Robolectric unit tests verifying [GlesPlanetRenderer] EGL_CONTEXT_LOST recovery,
@@ -306,21 +316,28 @@ class GlesPlanetContextRecoveryTest {
 
     private fun createRenderer(
         glContext: FakeGlesPlanetContext,
-        glOps: RecordingGlOps,
+        glOps: GlesPlanetGlOps,
         settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
         performanceHintController: RenderPerformanceHintController? = null,
+        autoLoadMeshes: Boolean = false,
+        session: WorldSession = LocalWorldSession(PlanetParams(seed = 42L), "Tester"),
+        meshComputeDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        meshUploadDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     ): GlesPlanetRenderer {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val session = LocalWorldSession(PlanetParams(seed = 42L), "Tester")
         return GlesPlanetRenderer(
             context = context,
             session = session,
             settings = settings,
+            deviceTier = deviceTier,
             input = { MoveInput.NONE },
             glContext = glContext,
             glOps = glOps,
-            autoLoadMeshes = false,
+            autoLoadMeshes = autoLoadMeshes,
             performanceHintController = performanceHintController ?: RenderPerformanceHintController.create(context),
+            meshComputeDispatcher = meshComputeDispatcher,
+            meshUploadDispatcher = meshUploadDispatcher,
         )
     }
 
@@ -1402,6 +1419,303 @@ class GlesPlanetContextRecoveryTest {
             renderer.handleContextLost()
             assertEquals(0, renderer.frameCounters.drawCalls)
             assertEquals(0, renderer.frameCounters.triangleCount)
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    private fun expectedIndexCount(resolution: Int): Int = 12 * resolution * resolution * 3
+
+    private fun expectedVertexCount(resolution: Int): Int = 6 * (resolution + 1) * (resolution + 1)
+
+    @Test
+    fun `runtime tier downgrade to CONSTRAINED reloads planet meshes to 24x16 and replaces GL buffers`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(
+            glContext = glContext,
+            glOps = glOps,
+            settings = PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH),
+            deviceTier = DeviceTier.STANDARD,
+            autoLoadMeshes = true,
+        )
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+
+        try {
+            assertEquals(PlanetMeshResolution(48, 32), renderer.requestedMeshResolution)
+            attachAndCreateSurface(renderer, holder)
+            assertEquals(
+                listOf(24, expectedIndexCount(48), expectedIndexCount(32)),
+                glOps.uploadedIndexCounts,
+            )
+            assertTrue(glOps.deletedBuffers.isEmpty())
+
+            // Async GPU reclassification downgrades to CONSTRAINED; next frame drains tier and reloads 24/16 meshes.
+            renderer.applyDeviceTier(DeviceTier.CONSTRAINED)
+            renderer.doFrame(100_000_000L)
+
+            assertEquals(PlanetMeshResolution(24, 16), renderer.requestedMeshResolution)
+            val meshes = checkNotNull(renderer.retainedMeshes)
+            assertEquals(expectedVertexCount(24), meshes.terrain.vertexCount)
+            assertEquals(expectedVertexCount(16), meshes.sea.vertexCount)
+            assertEquals(
+                listOf(expectedIndexCount(48), expectedIndexCount(32)),
+                glOps.deletedBuffers.map { it.indexCount },
+            )
+            assertEquals(
+                listOf(
+                    24,
+                    expectedIndexCount(48),
+                    expectedIndexCount(32),
+                    expectedIndexCount(24),
+                    expectedIndexCount(16),
+                ),
+                glOps.uploadedIndexCounts,
+            )
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `battery saver toggle and graphics preset changes reload planet meshes at runtime`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(
+            glContext = glContext,
+            glOps = glOps,
+            settings = PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH),
+            deviceTier = DeviceTier.STANDARD,
+            autoLoadMeshes = true,
+        )
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+
+        try {
+            attachAndCreateSurface(renderer, holder)
+            assertEquals(PlanetMeshResolution(48, 32), renderer.requestedMeshResolution)
+
+            // Enabling Battery Saver downgrades meshes to 24/16 immediately.
+            renderer.updateSettings(PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH, batterySaverEnabled = true))
+            assertEquals(PlanetMeshResolution(24, 16), renderer.requestedMeshResolution)
+            assertEquals(expectedVertexCount(24), renderer.retainedMeshes?.terrain?.vertexCount)
+            assertEquals(expectedVertexCount(16), renderer.retainedMeshes?.sea?.vertexCount)
+
+            // Disabling Battery Saver on LOW_MID preset reloads to 36/24.
+            renderer.updateSettings(PlanetRenderSettings.fromPreset(GraphicsPreset.LOW_MID, batterySaverEnabled = false))
+            assertEquals(PlanetMeshResolution(36, 24), renderer.requestedMeshResolution)
+            assertEquals(expectedVertexCount(36), renderer.retainedMeshes?.terrain?.vertexCount)
+            assertEquals(expectedVertexCount(24), renderer.retainedMeshes?.sea?.vertexCount)
+
+            // Switching to LOW preset reloads to 24/16.
+            renderer.updateSettings(PlanetRenderSettings.fromPreset(GraphicsPreset.LOW))
+            assertEquals(PlanetMeshResolution(24, 16), renderer.requestedMeshResolution)
+            assertEquals(expectedVertexCount(24), renderer.retainedMeshes?.terrain?.vertexCount)
+            assertEquals(expectedVertexCount(16), renderer.retainedMeshes?.sea?.vertexCount)
+
+            // Switching back to HIGH restores 48/32.
+            renderer.updateSettings(PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH))
+            assertEquals(PlanetMeshResolution(48, 32), renderer.requestedMeshResolution)
+            assertEquals(expectedVertexCount(48), renderer.retainedMeshes?.terrain?.vertexCount)
+            assertEquals(expectedVertexCount(32), renderer.retainedMeshes?.sea?.vertexCount)
+            assertEquals(
+                listOf(
+                    expectedIndexCount(48),
+                    expectedIndexCount(32),
+                    expectedIndexCount(24),
+                    expectedIndexCount(16),
+                    expectedIndexCount(36),
+                    expectedIndexCount(24),
+                    expectedIndexCount(24),
+                    expectedIndexCount(16),
+                ),
+                glOps.deletedBuffers.map { it.indexCount },
+            )
+        } finally {
+            renderer.destroy()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `stale in-flight mesh reload is discarded when superseded by a newer resolution`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val baseSession = LocalWorldSession(PlanetParams(seed = 42L), "Tester")
+        val firstReloadStarted = CountDownLatch(1)
+        val releaseFirstReload = CountDownLatch(1)
+        val latestReloadUploaded = CountDownLatch(1)
+        val blockNextLoad = AtomicInteger(0)
+
+        val instrumentedSession = object : WorldSession by baseSession {
+            override fun heightAt(direction: Vec3d): Double {
+                if (blockNextLoad.compareAndSet(1, 0)) {
+                    firstReloadStarted.countDown()
+                    val _ = releaseFirstReload.await(5, TimeUnit.SECONDS)
+                }
+                return baseSession.heightAt(direction)
+            }
+        }
+
+        val computeExecutor = Executors.newFixedThreadPool(2) { r -> Thread(r, "gles-mesh-reload-test") }
+        val computeDispatcher = computeExecutor.asCoroutineDispatcher()
+        val uploadExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "gles-mesh-upload-test") }
+        val uploadDispatcher = uploadExecutor.asCoroutineDispatcher()
+
+        val initialUploaded = CountDownLatch(1)
+        val trackingGlOps = object : GlesPlanetGlOps by glOps {
+            override fun uploadMesh(
+                positions: FloatArray,
+                normals: FloatArray,
+                indices: IntArray,
+            ): GlesPlanetMeshBuffers {
+                val res = glOps.uploadMesh(positions, normals, indices)
+                if (indices.size == expectedIndexCount(32)) {
+                    initialUploaded.countDown()
+                } else if (indices.size == expectedIndexCount(16)) {
+                    latestReloadUploaded.countDown()
+                }
+                return res
+            }
+        }
+
+        val renderer = createRenderer(
+            glContext = glContext,
+            glOps = trackingGlOps,
+            settings = PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH),
+            deviceTier = DeviceTier.STANDARD,
+            autoLoadMeshes = true,
+            session = instrumentedSession,
+            meshComputeDispatcher = computeDispatcher,
+            meshUploadDispatcher = uploadDispatcher,
+        )
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+
+        try {
+            attachAndCreateSurface(renderer, holder)
+            assertTrue("initial 48/32 meshes uploaded", initialUploaded.await(5, TimeUnit.SECONDS))
+
+            // Start a LOW_MID (36/24) reload that blocks in heightAt, then supersede with LOW (24/16).
+            blockNextLoad.set(1)
+            renderer.updateSettings(PlanetRenderSettings.fromPreset(GraphicsPreset.LOW_MID))
+            assertTrue("first reload entered heightAt", firstReloadStarted.await(5, TimeUnit.SECONDS))
+
+            renderer.updateSettings(PlanetRenderSettings.fromPreset(GraphicsPreset.LOW))
+            assertTrue("superseding 24/16 reload uploaded", latestReloadUploaded.await(5, TimeUnit.SECONDS))
+
+            // Unblock the stale 36/24 load and wait for upload thread to drain.
+            releaseFirstReload.countDown()
+            val drained = CountDownLatch(1)
+            uploadExecutor.execute { drained.countDown() }
+            assertTrue(drained.await(5, TimeUnit.SECONDS))
+
+            assertEquals(PlanetMeshResolution(24, 16), renderer.requestedMeshResolution)
+            assertEquals(expectedVertexCount(24), renderer.retainedMeshes?.terrain?.vertexCount)
+            assertEquals(expectedVertexCount(16), renderer.retainedMeshes?.sea?.vertexCount)
+            assertFalse(
+                "stale 36/24 mesh must never be uploaded",
+                glOps.uploadedIndexCounts.contains(expectedIndexCount(36)),
+            )
+        } finally {
+            releaseFirstReload.countDown()
+            renderer.destroy()
+            computeDispatcher.close()
+            uploadDispatcher.close()
+            computeExecutor.shutdownNow()
+            uploadExecutor.shutdownNow()
+            surface.release()
+            tex.release()
+        }
+    }
+
+    @Test
+    fun `mesh reload while detached or NOT_READY marks dirty and re-uploads on next surfaceCreated or doFrame`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(
+            glContext = glContext,
+            glOps = glOps,
+            settings = PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH),
+            deviceTier = DeviceTier.STANDARD,
+            autoLoadMeshes = true,
+        )
+        val (tex, surface) = createValidSurface()
+        val holder = FakeSurfaceHolder(surface)
+
+        try {
+            attachAndCreateSurface(renderer, holder)
+            assertEquals(
+                listOf(24, expectedIndexCount(48), expectedIndexCount(32)),
+                glOps.uploadedIndexCounts,
+            )
+
+            // 1. Detach window surface; reload completes while detached (meshesUploadDirty = true).
+            renderer.surfaceDestroyed(holder)
+            renderer.updateSettings(PlanetRenderSettings.fromPreset(GraphicsPreset.LOW))
+            assertEquals(expectedVertexCount(24), renderer.retainedMeshes?.terrain?.vertexCount)
+            assertEquals(
+                "no GL upload while detached",
+                listOf(24, expectedIndexCount(48), expectedIndexCount(32)),
+                glOps.uploadedIndexCounts,
+            )
+            assertTrue("old buffers retained until surface re-attaches", glOps.deletedBuffers.isEmpty())
+
+            // Re-attaching surface uploads the dirty 24/16 meshes and deletes old 48/32 buffers.
+            renderer.surfaceCreated(holder)
+            assertEquals(
+                listOf(expectedIndexCount(48), expectedIndexCount(32)),
+                glOps.deletedBuffers.map { it.indexCount },
+            )
+            assertEquals(
+                listOf(
+                    24,
+                    expectedIndexCount(48),
+                    expectedIndexCount(32),
+                    expectedIndexCount(24),
+                    expectedIndexCount(16),
+                ),
+                glOps.uploadedIndexCounts,
+            )
+
+            // Subsequent frame does not re-upload cleanly uploaded meshes.
+            renderer.doFrame(100_000_000L)
+            assertEquals(5, glOps.uploadedIndexCounts.size)
+
+            // 2. Reload completes while makeCurrentWindowStatus() returns NOT_READY; next doFrame re-uploads.
+            glContext.nextMakeCurrentStatus = GlesEglStatus.NOT_READY
+            renderer.updateSettings(PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH))
+            assertEquals(expectedVertexCount(48), renderer.retainedMeshes?.terrain?.vertexCount)
+            assertEquals("upload deferred on NOT_READY", 5, glOps.uploadedIndexCounts.size)
+
+            renderer.doFrame(200_000_000L)
+            assertEquals(
+                listOf(
+                    expectedIndexCount(48),
+                    expectedIndexCount(32),
+                    expectedIndexCount(24),
+                    expectedIndexCount(16),
+                ),
+                glOps.deletedBuffers.map { it.indexCount },
+            )
+            assertEquals(
+                listOf(
+                    24,
+                    expectedIndexCount(48),
+                    expectedIndexCount(32),
+                    expectedIndexCount(24),
+                    expectedIndexCount(16),
+                    expectedIndexCount(48),
+                    expectedIndexCount(32),
+                ),
+                glOps.uploadedIndexCounts,
+            )
         } finally {
             renderer.destroy()
             surface.release()
