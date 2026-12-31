@@ -206,12 +206,22 @@ class Bevel3DFrameTest {
             specularHighlight = retroLp.specularHighlight,
             surfaceBright = retroCs.surfaceBright,
             scrim = retroCs.scrim,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(
+                colorScheme = retroCs,
+                isLight = false,
+                themeIsLight = retroLp.isLight,
+            ),
         )
         val expectedLightBevel = resolveBevel3DColors(
             isLight = true,
             specularHighlight = retroLp.specularHighlight,
             surfaceBright = retroCs.surfaceBright,
             scrim = retroCs.scrim,
+            hostSurfaces = bevel3DHostSurfaceEnvelope(
+                colorScheme = retroCs,
+                isLight = true,
+                themeIsLight = retroLp.isLight,
+            ),
         )
         lateinit var rootView: View
         var darkSurfaceTreatmentMod: Modifier = Modifier

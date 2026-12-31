@@ -1095,12 +1095,22 @@ data class ResolvedBevel3DColors(
     val innerDark: Color,
 )
 
-fun bevel3DHostSurfaceEnvelope(colorScheme: ColorScheme): List<Color> = listOf(
-    colorScheme.background,
-    colorScheme.surface,
-    colorScheme.surfaceContainerHigh,
-    colorScheme.surfaceContainerHighest,
-)
+fun bevel3DHostSurfaceEnvelope(
+    colorScheme: ColorScheme,
+    isLight: Boolean? = null,
+    themeIsLight: Boolean = ColorContrast.isLightSurface(colorScheme.surface),
+): List<Color> = if (isLight == null || isLight == themeIsLight) {
+    listOf(
+        colorScheme.background,
+        colorScheme.surface,
+        colorScheme.surfaceContainerHigh,
+        colorScheme.surfaceContainerHighest,
+    )
+} else if (ColorContrast.isLightSurface(colorScheme.inverseSurface) == isLight) {
+    listOf(colorScheme.inverseSurface)
+} else {
+    emptyList()
+}
 
 fun resolveBevel3DStrokeWidth(
     baseStrokeWidth: Dp,
@@ -1278,8 +1288,9 @@ class Bevel3DFrameNode(
 
         val lp = currentValueOf(LocalLinkpoint)
         val cs = currentValueOf(LocalLinkpointColorScheme)
+        val resolvedIsLight = isLightSurface ?: lp.isLight
         val resolved = resolveBevel3DColors(
-            isLight = isLightSurface ?: lp.isLight,
+            isLight = resolvedIsLight,
             specularHighlight = lp.specularHighlight,
             surfaceBright = cs.surfaceBright,
             scrim = cs.scrim,
@@ -1287,7 +1298,11 @@ class Bevel3DFrameNode(
             darkEdge = darkEdge,
             innerLight = innerLight,
             innerDark = innerDark,
-            hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
+            hostSurfaces = bevel3DHostSurfaceEnvelope(
+                colorScheme = cs,
+                isLight = resolvedIsLight,
+                themeIsLight = lp.isLight,
+            ),
             highContrast = highContrast,
         )
         val topLeftOuter = if (sunken) resolved.outerDark else resolved.outerLight

@@ -188,4 +188,46 @@ class Bevel3DColorContrastContractTest {
         assertEquals(2.dp, resolveCircularSunkenBevelStrokeWidth(1.5.dp, highContrast = true))
         assertEquals(2.dp, resolveCircularSunkenBevelStrokeWidth(2.dp, highContrast = true))
     }
+
+    @Test
+    fun invertedPolarityBevelUsesInverseSurfaceEnvelopeAndPreservesHighlightPolarity() {
+        val retroPalette = Palettes.byKey("retro_os")
+        val retroCs = buildLinkpointColorScheme(retroPalette, LayoutPacks.WIN95)
+        val retroLp = buildLinkpointExtraColors(retroPalette, LayoutPacks.WIN95, retroCs)
+        assertTrue("Expected retro_os to be a light palette", retroLp.isLight)
+        assertTrue(
+            "Expected retro_os inverseSurface to be dark",
+            !ColorContrast.isLightSurface(retroCs.inverseSurface),
+        )
+
+        val invertedEnvelope = bevel3DHostSurfaceEnvelope(
+            colorScheme = retroCs,
+            isLight = false,
+            themeIsLight = retroLp.isLight,
+        )
+        assertEquals(listOf(retroCs.inverseSurface), invertedEnvelope)
+
+        for (highContrast in listOf(false, true)) {
+            val resolved = resolveBevel3DColors(
+                isLight = false,
+                specularHighlight = retroLp.specularHighlight,
+                surfaceBright = retroCs.surfaceBright,
+                scrim = retroCs.scrim,
+                hostSurfaces = invertedEnvelope,
+                highContrast = highContrast,
+            )
+            val compositedLight = resolved.outerLight.compositeOver(retroCs.inverseSurface)
+            assertTrue(
+                "Inverted dark bevel outerLight must remain brighter than inverseSurface (hc=$highContrast)",
+                ColorContrast.relativeLuminance(compositedLight) >
+                    ColorContrast.relativeLuminance(retroCs.inverseSurface),
+            )
+            val ratio = ColorContrast.contrastRatio(compositedLight, retroCs.inverseSurface)
+            val floor = ColorContrast.chromeFloor(highContrast)
+            assertTrue(
+                "Inverted dark bevel outerLight must meet $floor:1 on inverseSurface, got $ratio:1",
+                ratio >= floor - 0.01,
+            )
+        }
+    }
 }
