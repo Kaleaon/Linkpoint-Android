@@ -70,6 +70,7 @@ import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -1649,13 +1650,17 @@ fun ThemedDialog(
                         tonalElevation = resolvedTonalElevation,
                         shadowElevation = elevation.shadow,
                     ) {
-                        CompositionLocalProvider(LocalTonalContainerTier provides dialogTonalTier) {
+                        val decorationKind = resolveChromeSurfaceDecorationKind(
+                            pack = pack,
+                            glassEnabled = glassEnabled,
+                            highContrast = resolvedLook.highContrast,
+                        )
+                        CompositionLocalProvider(
+                            LocalTonalContainerTier provides dialogTonalTier,
+                            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
+                        ) {
                             FrostedBackdropScope(
-                                active = resolveChromeSurfaceDecorationKind(
-                                    pack = pack,
-                                    glassEnabled = glassEnabled,
-                                    highContrast = resolvedLook.highContrast,
-                                ) == ChromeSurfaceDecorationKind.FROSTED,
+                                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
                                 containerTint = cs.surfaceContainerHigh,
                                 rawContentColor = resolvedContentColor,
                                 glassAlpha = 0.88f,
