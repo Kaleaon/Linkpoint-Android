@@ -5043,8 +5043,12 @@ class LookTokenAndControlContractTest {
                                 ),
                             )
                             assertEquals(
-                                "$modeTag CardStyle.QUIET neutral TILE fill must stay excluded from card normalization",
-                                modeScheme.surfaceContainerHigh,
+                                if (highContrast) {
+                                    "$modeTag CardStyle.QUIET high-contrast neutral TILE fill must stay excluded from card normalization"
+                                } else {
+                                    "$modeTag CardStyle.QUIET standard neutral TILE fill must normalize to transparent tileSurface"
+                                },
+                                if (highContrast) modeScheme.surfaceContainerHigh else modeLook.tileSurface,
                                 resolveThemedSurfaceContainerColor(
                                     look = modeLook,
                                     colorScheme = modeScheme,

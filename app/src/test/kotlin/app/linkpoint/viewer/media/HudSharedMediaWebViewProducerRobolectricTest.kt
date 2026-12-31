@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.media
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.view.View
 import android.webkit.WebResourceRequest
@@ -11,6 +13,8 @@ import android.widget.FrameLayout
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainDecision
@@ -24,12 +28,16 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.mediaaudio.AppMediaAudioHostBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -42,6 +50,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -138,11 +147,11 @@ class HudSharedMediaWebViewProducerRobolectricTest {
             assertEquals(32, frame.textureHeight)
             assertEquals(64 * 32 * 4, frame.rgba.size)
 
-            // Second capture at same size reuses the exact same Bitmap instance.
+            // Second capture at same size with unchanged pixels reuses Bitmap and skips duplicate frame submission.
             nowMs += 200L
-            assertEquals(1, producer.pollAndProduce())
+            assertEquals(0, producer.pollAndProduce())
             assertSame(firstBitmap, surface.reusableBitmap)
-            val _ = session.drainMediaFrames()
+            assertTrue(session.drainMediaFrames().isEmpty())
 
             // Resize recycles previous Bitmap and allocates a new ARGB_8888 Bitmap on next capture.
             surface.resize(32, 32)
@@ -582,6 +591,303 @@ class HudSharedMediaWebViewProducerRobolectricTest {
             assertEquals(0, producer.pollAndProduce())
             assertEquals(0, producer.activePoolSize)
             assertTrue(createdSurfaces.all { it.isDestroyed })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun androidOffscreenSurfaceSkipsUnchangedFramesAndResumesWhenRenderedPixelsChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.CONSTRAINED)
+            val hudId = UUID.randomUUID()
+            session.scene.putForTest(
+                SimObject(
+                    localId = 730L,
+                    fullId = hudId,
+                    attachmentPoint = AttachmentPoint.HUD_TOP,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            homeUrl = "https://example.com/static-hud",
+                            currentUrl = "https://example.com/static-hud",
+                            autoPlay = true,
+                            autoLoop = true,
+                            widthPx = 32,
+                            heightPx = 16,
+                        ),
+                    ),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            session.focusObjectMedia(hudId, 0)
+            session.playObjectMedia(hudId, 0)
+
+            var fillColorArgb = 0xFF112233.toInt()
+            var nowMs = 1_000L
+            val createdSurfaces = mutableListOf<AndroidOffscreenWebViewSurface>()
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.CONSTRAINED },
+                surfaceFactory = { width, height, onCrash ->
+                    AndroidOffscreenWebViewSurface(
+                        context = app,
+                        initialWidth = width,
+                        initialHeight = height,
+                        onRenderProcessGone = onCrash,
+                        webViewFactory = { ctx ->
+                            object : WebView(ctx) {
+                                override fun onDraw(canvas: Canvas) {
+                                    super.onDraw(canvas)
+                                    canvas.drawColor(fillColorArgb)
+                                }
+                            }
+                        },
+                    ).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+            )
+
+            // Initial tick submits a frame.
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, session.drainMediaFrames().size)
+
+            // Consecutive tick with identical pixels skips allocation and submits 0 duplicate frames.
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertTrue(session.drainMediaFrames().isEmpty())
+
+            // Direct captureRgba with identical background also returns null, and resumes when pixels change.
+            val surface = createdSurfaces.single()
+            assertNull(surface.captureRgba(0xFF000000.toInt()))
+            fillColorArgb = 0xFF445566.toInt()
+            val changedRgba = surface.captureRgba(0xFF445566.toInt())
+            assertNotNull(changedRgba)
+            assertEquals(32 * 16 * 4, changedRgba!!.size)
+            assertNull(surface.captureRgba(0xFF445566.toInt()))
+
+            // Changing rendered pixel content resumes submission on the next producer tick.
+            fillColorArgb = 0xFF778899.toInt()
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, session.drainMediaFrames().size)
+
+            // Subsequent unchanged tick is suppressed again.
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertTrue(session.drainMediaFrames().isEmpty())
+
+            producer.dispose()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun viewerHostAggressiveTrimDestroysOffscreenWebViewsRecyclesBitmapsAndEnforcesCooldown() {
+        val activityController = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = activityController.get()
+        val hostContainer = FrameLayout(activity)
+        activity.setContentView(hostContainer)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sp = app.getSharedPreferences("shared_media_trim_robolectric_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, deviceTierDefaults = DeviceTierDefaults.CONSTRAINED)
+        val host = ViewerHost(app, prefs)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val hudId = UUID.randomUUID()
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 740L,
+                    fullId = hudId,
+                    attachmentPoint = AttachmentPoint.HUD_TOP,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            homeUrl = "https://example.com/hud-trim",
+                            currentUrl = "https://example.com/hud-trim",
+                            autoPlay = true,
+                            autoLoop = true,
+                            widthPx = 64,
+                            heightPx = 32,
+                        ),
+                    ),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            host.session.focusObjectMedia(hudId, 0)
+            host.session.playObjectMedia(hudId, 0)
+
+            val createdSurfaces = mutableListOf<AndroidOffscreenWebViewSurface>()
+            var nowMs = 3_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = host.session,
+                deviceTierProvider = { DeviceTier.CONSTRAINED },
+                surfaceFactory = { width, height, onCrash ->
+                    AndroidOffscreenWebViewSurface(
+                        context = activity,
+                        initialWidth = width,
+                        initialHeight = height,
+                        hostContainer = hostContainer,
+                        onRenderProcessGone = onCrash,
+                        webViewFactory = WebViewLocaleGuard::createWebView,
+                    ).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                aggressiveTrimCooldownMs = 15_000L,
+            )
+
+            val collectJob = scope.launch {
+                host.sharedMediaTrimEvent.drop(1).collect { event ->
+                    producer.trimMemory(event.tier)
+                }
+            }
+
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, producer.activePoolSize)
+            assertEquals(1, hostContainer.childCount)
+            val surface = createdSurfaces.single()
+            val bitmap = surface.reusableBitmap
+            assertNotNull(bitmap)
+            assertFalse(bitmap!!.isRecycled)
+            val _ = host.session.drainMediaFrames()
+
+            // ViewerHost.trimMemory(AGGRESSIVE) emits sharedMediaTrimEvent -> destroys WebView and recycles Bitmap.
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertEquals(1L, host.sharedMediaTrimEvent.value.sequence)
+            assertEquals(MemoryTrimTier.AGGRESSIVE, host.sharedMediaTrimEvent.value.tier)
+            assertEquals(0, producer.activePoolSize)
+            assertEquals(0, hostContainer.childCount)
+            assertTrue(surface.isDestroyed)
+            assertTrue(bitmap.isRecycled)
+            assertTrue(producer.isInTrimCooldown(nowMs))
+
+            // Polling during cooldown does not recreate offscreen WebViews.
+            nowMs += 10_000L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertEquals(1, createdSurfaces.size)
+
+            // Polling resumes once cooldown expires.
+            nowMs += 5_000L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, producer.activePoolSize)
+            assertEquals(2, createdSurfaces.size)
+
+            collectJob.cancel()
+            producer.dispose()
+        } finally {
+            scope.cancel()
+            val _ = activityController.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun powerAndCellularDataSaverGatesClearWebViewsWithoutMutatingSavedMediaPreference() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sp = app.getSharedPreferences("shared_media_power_gate_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, deviceTierDefaults = DeviceTierDefaults.CONSTRAINED)
+        val host = ViewerHost(app, prefs)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val savedMediaOnBefore = host.audioSettings.value.mediaOn
+            val hudId = UUID.randomUUID()
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 750L,
+                    fullId = hudId,
+                    attachmentPoint = AttachmentPoint.HUD_TOP,
+                    position = Vec3.ZERO,
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            homeUrl = "https://example.com/hud-power",
+                            currentUrl = "https://example.com/hud-power",
+                            autoPlay = true,
+                            autoLoop = true,
+                            widthPx = 64,
+                            heightPx = 32,
+                        ),
+                    ),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            host.session.focusObjectMedia(hudId, 0)
+            host.session.playObjectMedia(hudId, 0)
+
+            var batterySaver = false
+            var thermalProtection = false
+            var severeThermal = false
+            var cellularDataSaver = false
+            val createdSurfaces = mutableListOf<AndroidOffscreenWebViewSurface>()
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = host.session,
+                deviceTierProvider = { DeviceTier.CONSTRAINED },
+                surfaceFactory = { width, height, onCrash ->
+                    AndroidOffscreenWebViewSurface(
+                        context = app,
+                        initialWidth = width,
+                        initialHeight = height,
+                        onRenderProcessGone = onCrash,
+                        webViewFactory = WebViewLocaleGuard::createWebView,
+                    ).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                powerModeProvider = {
+                    resolveSharedMediaPowerMode(
+                        deviceTier = DeviceTier.CONSTRAINED,
+                        effectiveBatterySaver = batterySaver,
+                        thermalProtectionActive = thermalProtection,
+                        severeThermalActive = severeThermal,
+                        cellularDataSaverActive = cellularDataSaver,
+                    )
+                },
+            )
+
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, producer.activePoolSize)
+            val firstBitmap = createdSurfaces.single().reusableBitmap
+            assertNotNull(firstBitmap)
+            val _ = host.session.drainMediaFrames()
+
+            // Battery Saver on CONSTRAINED clears pooled WebView and recycles Bitmap without changing saved prefs.
+            batterySaver = true
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.single().isDestroyed)
+            assertTrue(firstBitmap!!.isRecycled)
+            assertEquals(savedMediaOnBefore, host.audioSettings.value.mediaOn)
+
+            // Recovering resumes polling; cellular data saver on CONSTRAINED clears again.
+            batterySaver = false
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, producer.activePoolSize)
+            val _ = host.session.drainMediaFrames()
+
+            cellularDataSaver = true
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.last().isDestroyed)
+            assertEquals(savedMediaOnBefore, host.audioSettings.value.mediaOn)
+
+            // Severe thermal pauses as well.
+            cellularDataSaver = false
+            thermalProtection = true
+            severeThermal = true
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertEquals(savedMediaOnBefore, host.audioSettings.value.mediaOn)
+
+            producer.dispose()
         } finally {
             scope.cancel()
         }
