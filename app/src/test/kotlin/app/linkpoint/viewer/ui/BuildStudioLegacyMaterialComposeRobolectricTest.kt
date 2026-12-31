@@ -28,14 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
-import app.linkpoint.core.scene.PrimParams
-import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme

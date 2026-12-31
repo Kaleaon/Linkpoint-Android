@@ -5,7 +5,6 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.RenderTierPolicy
-import com.google.android.filament.Viewport
 
 /**
  * Viewport contract consumed by `ArSpatialInspectorSheet` so Compose UI and Robolectric tests

@@ -9,7 +9,6 @@ import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
-import kotlin.math.floor
 
 val HUD_MIN_TOUCH_TARGET: Dp = 48.dp
 val HUD_SLOT_VERTICAL_GUTTER: Dp = 8.dp
