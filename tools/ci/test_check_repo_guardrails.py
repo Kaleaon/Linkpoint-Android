@@ -246,12 +246,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             allowlist_path = root / "tools/ci/source_scraping_test_allowlist.txt"
             allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
 
-            kotlin_file_size_allowlist_path = root / "tools/ci/kotlin_file_size_allowlist.txt"
-            kotlin_file_size_allowlist_path.write_text(
-                "# Stub kotlin file size allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
-
             ime_branch_swaps_allowlist_path = root / "tools/ci/ime_branch_swaps_allowlist.txt"
             ime_branch_swaps_allowlist_path.write_text(
                 "# Stub IME branch swaps allowlist for fixture tests.\n",
@@ -8640,22 +8634,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_aggregates_multiple_python_guardrail_failures_before_exiting(self) -> None:
         with self.subTest(case="two-guardrail-scripts-fail"):
             fixture = self._create_repo_fixture(
-                writable_dirs=("app/src/main/kotlin", "tools/ci"),
+                writable_dirs=("app/src/main/kotlin",),
             )
             stub_rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/AggregationStub.kt"
             stub_path = fixture / stub_rel
             stub_path.parent.mkdir(parents=True, exist_ok=True)
+            padding_lines = "\n".join(f"// padding {i}" for i in range(1, 2006))
             stub_path.write_text(
                 "package app.linkpoint.viewer.ui\n"
                 "\n"
                 "import java.util.UUID\n"
                 "\n"
-                "internal fun aggregationStub(): Int = 1\n",
-                encoding="utf-8",
-            )
-            allowlist_path = fixture / "tools/ci/kotlin_file_size_allowlist.txt"
-            allowlist_path.write_text(
-                allowlist_path.read_text(encoding="utf-8") + f"{stub_rel} 2100\n",
+                "internal fun aggregationStub(): Int = 1\n"
+                f"{padding_lines}\n",
                 encoding="utf-8",
             )
 
