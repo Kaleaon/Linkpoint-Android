@@ -1248,6 +1248,8 @@ class WorldRenderer(
             }
         }
 
+    internal fun effectivePbrMaterialsEnabled(): Boolean = pbrMaterialsEnabled && deviceTier != DeviceTier.CONSTRAINED
+
     internal fun resolveAvatarQualityPolicy(
         budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
     ): AvatarQualityResolution = SharedAvatarQualityPolicy.resolve(
@@ -1255,7 +1257,7 @@ class WorldRenderer(
         budget = budget,
         worldLodFactor = lodFactor,
         userAvatarLodFactor = avatarLodFactor,
-        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        worldPbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
         worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
@@ -1267,11 +1269,12 @@ class WorldRenderer(
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        if (deviceTier == DeviceTier.CONSTRAINED) return false
         val attachRoot = session.scene.attachmentRoot(o)
         return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
             resolveAvatarQualityPolicy().avatarPbrEnabled
         } else {
-            pbrMaterialsEnabled
+            effectivePbrMaterialsEnabled()
         }
     }
 

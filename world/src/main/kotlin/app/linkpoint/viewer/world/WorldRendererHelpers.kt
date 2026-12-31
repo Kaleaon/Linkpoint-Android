@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.os.Build
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.parcel.BanLineMode
@@ -82,7 +83,18 @@ internal fun buildPointShadowOptions(
     return shadowOptions
 }
 
-internal fun effectiveWorldLodFactor(lodFactor: Float, lodScaleMultiplier: Float): Float = (lodFactor * lodScaleMultiplier).coerceAtLeast(0.25f)
+internal fun effectiveWorldLodFactor(
+    lodFactor: Float,
+    lodScaleMultiplier: Float,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Float {
+    val tierCapped = if (deviceTier == DeviceTier.CONSTRAINED) {
+        minOf(lodFactor, DeviceTierDefaults.CONSTRAINED.lodFactor)
+    } else {
+        lodFactor
+    }
+    return (tierCapped * lodScaleMultiplier).coerceAtLeast(0.25f)
+}
 
 internal fun avatarReskinMaxDistanceSq(
     isGpuSkinned: Boolean,

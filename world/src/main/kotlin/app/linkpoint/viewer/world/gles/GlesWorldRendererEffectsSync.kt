@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.StudioLight
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ThermalHeadroomTier
+import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -320,7 +321,7 @@ internal fun GlesWorldRenderer.syncWaterPrims(nowMs: Long) {
         eepWater = latestEnvSample.water,
         eye = lastCameraPose.eye,
         drawDistanceMeters = effectiveDrawDistanceMeters(),
-        lodFactor = lodFactor,
+        lodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier),
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
         batterySaver = effectiveBatterySaver,
@@ -459,7 +460,7 @@ internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
         lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
         retainedDrawCache.invalidate()
     }
-    val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+    val currentPbrMaterialsEnabled = effectivePbrMaterialsEnabled()
     if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
         lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
         retainedDrawCache.invalidate()

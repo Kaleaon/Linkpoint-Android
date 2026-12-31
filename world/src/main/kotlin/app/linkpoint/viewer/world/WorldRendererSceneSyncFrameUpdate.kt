@@ -257,7 +257,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         ) {
             forceSync = true
         }
-        val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+        val currentPbrMaterialsEnabled = effectivePbrMaterialsEnabled()
         if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
             lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
             staticInstancePool.destroyAll()
@@ -394,7 +394,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
             val terrainPowerPolicy = currentPowerLoadPolicy()
             val terrainPbrEnabled = resolveTerrainPbrEnabled(
-                pbrMaterialsEnabled = pbrMaterialsEnabled,
+                pbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
                 allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = terrainPowerPolicy.thermalThrottling,

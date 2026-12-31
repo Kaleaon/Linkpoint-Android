@@ -617,4 +617,40 @@ class SharedEffectsBudgetResolverTest {
         assertTrue(batterySaver.textureAnimStepDivisor >= standardConserve.textureAnimStepDivisor)
         assertTrue(batterySaver.hudTextureAnimStepDivisor >= standardConserve.hudTextureAnimStepDivisor)
     }
+
+    @Test
+    fun `CONSTRAINED caps maxLightRangeMeters at 64m for ULTRA and CLUB_ARRIVAL without altering STANDARD or HIGH_END`() {
+        val fullGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.FULL)
+
+        val constrainedUltra = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        assertEquals(DeviceTierDefaults.CONSTRAINED.drawDistanceMeters, constrainedUltra.maxLightRangeMeters, 1e-4f)
+
+        val constrainedClubArrival = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.MID,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = 96f,
+            governorBudget = fullGov,
+        )
+        assertEquals(DeviceTierDefaults.CONSTRAINED.drawDistanceMeters, constrainedClubArrival.maxLightRangeMeters, 1e-4f)
+
+        val standardUltra = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        val highEndUltra = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        assertEquals(SharedEffectsBudgetResolver.DEFAULT_LIGHT_FAR_CLIP_METERS, standardUltra.maxLightRangeMeters, 1e-4f)
+        assertEquals(SharedEffectsBudgetResolver.DEFAULT_LIGHT_FAR_CLIP_METERS, highEndUltra.maxLightRangeMeters, 1e-4f)
+    }
 }

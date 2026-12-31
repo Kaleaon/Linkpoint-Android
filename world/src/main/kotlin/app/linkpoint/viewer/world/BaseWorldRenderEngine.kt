@@ -537,7 +537,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         meshes,
         sculpts,
         sharedPool,
-        lodFactorProvider = { lodFactor },
+        lodFactorProvider = { effectiveWorldLodFactor(lodFactor, 1f, deviceTier) },
         animeshPoseProvider = { animeshPoseFor(it) },
         avatarPoseProvider = { avatarPoseFor(it) },
         heightmapProvider = { session.heightmap },
