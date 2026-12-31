@@ -891,6 +891,7 @@ internal suspend fun ViewerSession.onEvent(e: SimEvent) {
                     val sameParcel = prev != null && prev.localId == info.localId
                     if (prev != null && !sameParcel) {
                         _parcelObjectOwners.value = emptyList()
+                        clearParcelObjectHighlightImpl()
                     }
                     _parcel.value = info.copy(dwell = if (sameParcel) prev.dwell else null)
                     cancelRegionEntryParcelPropertiesFallback()

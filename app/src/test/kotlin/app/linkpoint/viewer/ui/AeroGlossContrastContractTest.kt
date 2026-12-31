@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonColors
@@ -10,6 +11,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.HudChipBorderColorRole
 import app.linkpoint.viewer.theme.HudChipInactiveColorRole
@@ -20,6 +22,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -44,7 +48,9 @@ import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderColors
 import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderShape
 import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedButtonGlossStyle
+import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedFilledTonalIconButtonColors
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.components.resolveThemedTabColors
@@ -2429,6 +2435,196 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "HUD overlay badge Aero gloss & high-contrast contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun nestedAeroGlossBackdropPolicyAndTabRowSuppressDoubleGlossAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val failures = mutableListOf<String>()
+        val epsilon = 0.01
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = false)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                val tag = "${palette.key}×${pack.key}"
+
+                // 1. Standalone surface outside Aero gloss host owns shader backdrop
+                val (_, outerPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    inAeroGlossHost = false,
+                )
+                if (!outerPolicy.useShaderBackdrop || outerPolicy.surfaceColor != Color.Transparent) {
+                    failures += "$tag outer surface must activate Aero gloss shader backdrop"
+                }
+
+                // 2. Neutral nested surface & card suppress second gloss pass, zero elevation, keep tonal inset + 1dp hairline border
+                val (nestedStyle, nestedPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.TILE,
+                    inAeroGlossHost = true,
+                )
+                val isLightRef = ColorContrast.relativeLuminance(nestedStyle.containerColor.copy(alpha = 1f)) >= 0.35
+                val expectedInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = isLightRef)
+                if (nestedPolicy.useShaderBackdrop) {
+                    failures += "$tag nested surface must disable useShaderBackdrop"
+                }
+                if (nestedPolicy.tonalElevation != 0.dp || nestedPolicy.shadowElevation != 0.dp) {
+                    failures += "$tag nested surface must zero elevations (tonal=${nestedPolicy.tonalElevation}, shadow=${nestedPolicy.shadowElevation})"
+                }
+                if (nestedPolicy.surfaceColor != expectedInset) {
+                    failures += "$tag nested neutral surface must use tonal inset fill"
+                }
+                if (nestedPolicy.surfaceBorder?.width != 1.dp) {
+                    failures += "$tag nested neutral surface must retain 1dp hairline border"
+                }
+
+                val nestedCardPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    inAeroGlossHost = true,
+                )
+                if (nestedCardPolicy.useShaderBackdrop) {
+                    failures += "$tag nested card must disable useShaderBackdrop"
+                }
+                if (nestedCardPolicy.tonalElevation != 0.dp || nestedCardPolicy.shadowElevation != 0.dp) {
+                    failures += "$tag nested card must zero elevations"
+                }
+                if (nestedCardPolicy.surfaceBorder?.width != 1.dp) {
+                    failures += "$tag nested card must retain 1dp hairline border"
+                }
+
+                // 3. Semantic banner action buttons (ShowFriendsOnlyHudBanner / WorldFrozenBanner) keep semantic fill and caller border without second gloss
+                for ((toneName, tone) in listOf("PRIMARY" to ContainerTone.PRIMARY, "SECONDARY" to ContainerTone.SECONDARY)) {
+                    val actionColors = cs.opaqueContainerColors(tone)
+                    val callerBorder = BorderStroke(1.dp, cs.primary)
+                    val (bannerActionStyle, bannerActionPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        containerColor = actionColors.container,
+                        contentColor = actionColors.content,
+                        border = callerBorder,
+                        inAeroGlossHost = true,
+                    )
+                    if (bannerActionPolicy.useShaderBackdrop) {
+                        failures += "$tag nested $toneName banner action must skip second gloss pass"
+                    }
+                    if (bannerActionPolicy.surfaceColor != actionColors.container) {
+                        failures += "$tag nested $toneName banner action must preserve semantic container color"
+                    }
+                    if (bannerActionPolicy.surfaceBorder != bannerActionStyle.border || bannerActionPolicy.surfaceBorder?.width != 1.dp) {
+                        failures += "$tag nested $toneName banner action must preserve caller border"
+                    }
+                    val actionTextRatio = ColorContrast.contrastRatio(actionColors.content, actionColors.container)
+                    if (actionTextRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                        failures += "$tag nested $toneName banner action contrast ${"%.2f".format(actionTextRatio)}:1 < 4.5:1"
+                    }
+                }
+
+                // 4. Nested ThemedTabRow inside an Aero gloss host uses tonal inset fill and passes 4.5:1 text / 3.0:1 chrome
+                val nestedTabRow = resolveThemedTabRowStyle(
+                    look = look,
+                    inFrostedHost = false,
+                    glassEnabled = true,
+                    colorScheme = cs,
+                    inAeroGlossHost = true,
+                )
+                val expectedTabInset = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = look.isLight)
+                if (nestedTabRow.containerColor != expectedTabInset) {
+                    failures += "$tag nested tab row must use tonal inset container color"
+                }
+                val hostBase = cs.surfaceContainerHigh.copy(alpha = 1f)
+                val hostGlossed = ColorContrast.aeroGlossCompositedSurface(
+                    base = hostBase,
+                    highlight = look.specularHighlight,
+                )
+                val tabEnvelope = listOf(
+                    hostBase,
+                    hostGlossed,
+                    ColorContrast.compositeOver(expectedTabInset, hostBase),
+                    ColorContrast.compositeOver(expectedTabInset, hostGlossed),
+                )
+                for (bg in tabEnvelope) {
+                    val contentRatio = ColorContrast.contrastRatio(nestedTabRow.contentColor, bg)
+                    if (contentRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                        failures += "$tag nested tab row contentColor ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                    }
+                    val unselectedRatio = ColorContrast.contrastRatio(nestedTabRow.unselectedContentColor, bg)
+                    if (unselectedRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                        failures += "$tag nested tab row unselectedContentColor ${"%.2f".format(unselectedRatio)}:1 < 4.5:1"
+                    }
+                    val dividerRatio = ColorContrast.contrastRatio(nestedTabRow.dividerColor, bg)
+                    if (dividerRatio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                        failures += "$tag nested tab row dividerColor ${"%.2f".format(dividerRatio)}:1 < 3.0:1"
+                    }
+                }
+
+                // 5. High-contrast mode resolves STANDARD treatment and passes 7.0:1 text / 4.5:1 chrome
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+                val hcTabRow = resolveThemedTabRowStyle(
+                    look = hcLook,
+                    inFrostedHost = false,
+                    glassEnabled = true,
+                    colorScheme = hcCs,
+                    inAeroGlossHost = true,
+                )
+                val hcBg = hcTabRow.containerColor.copy(alpha = 1f)
+                val hcContentRatio = ColorContrast.contrastRatio(hcTabRow.contentColor, hcBg)
+                if (hcContentRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                    failures += "$tag high-contrast nested tab row contentColor ${"%.2f".format(hcContentRatio)}:1 < 7.0:1"
+                }
+                val hcUnselectedRatio = ColorContrast.contrastRatio(hcTabRow.unselectedContentColor, hcBg)
+                if (hcUnselectedRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                    failures += "$tag high-contrast nested tab row unselectedContentColor ${"%.2f".format(hcUnselectedRatio)}:1 < 7.0:1"
+                }
+                val hcDividerRatio = ColorContrast.contrastRatio(hcTabRow.dividerColor, hcBg)
+                if (hcDividerRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - epsilon) {
+                    failures += "$tag high-contrast nested tab row dividerColor ${"%.2f".format(hcDividerRatio)}:1 < 4.5:1"
+                }
+            }
+        }
+
+        // 6. Non-gloss packs (FROSTED, AQUA_PORCELAIN, BEVEL, STANDARD) are unaffected by inAeroGlossHost
+        val samplePalette = Palettes.ALL.first()
+        for (nonGlossPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.MAC_AQUA, LayoutPacks.WIN95, LayoutPacks.DEFAULT)) {
+            val cs = buildLinkpointColorScheme(samplePalette, nonGlossPack)
+            val extra = buildLinkpointExtraColors(samplePalette, nonGlossPack, cs)
+            val look = LookResolver.resolve(nonGlossPack, cs, extra)
+            val baseline = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = cs,
+                glassEnabled = true,
+                resolvedContainerColor = cs.surfaceContainerHigh,
+                defaultBorder = look.cardBorder,
+                inAeroGlossHost = false,
+            )
+            val withFlag = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = cs,
+                glassEnabled = true,
+                resolvedContainerColor = cs.surfaceContainerHigh,
+                defaultBorder = look.cardBorder,
+                inAeroGlossHost = true,
+            )
+            assertEquals("${nonGlossPack.key} must be unaffected by inAeroGlossHost", baseline, withFlag)
+        }
+
+        assertTrue(
+            "Nested Aero gloss backdrop & tab row contract failures (${failures.size}):\n" +
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )

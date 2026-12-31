@@ -200,7 +200,8 @@ internal fun GlesWorldRenderer.appendNeighborDrawItems(
     var anyPending = false
     for ((key, d) in neighborDrawn.entries) {
         val entry = session.worldRegions.get(key.regionHandle) ?: continue
-        val o = entry.scene.get(key.localId) ?: continue
+        val regionScene = entry.sceneOrNull ?: continue
+        val o = regionScene.get(key.localId) ?: continue
         val startIdx = outItems.size
         if (buildDrawItemsForObject(
                 tex = tex,
@@ -215,7 +216,7 @@ internal fun GlesWorldRenderer.appendNeighborDrawItems(
                 highlightTransparent = highlightTransparent,
                 outItems = outItems,
                 regionHandle = key.regionHandle,
-                sourceScene = entry.scene,
+                sourceScene = regionScene,
             )
         ) {
             anyPending = true

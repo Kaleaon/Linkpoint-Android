@@ -141,44 +141,20 @@ internal class ViewerSessionMaterialHandler(
     }
 
     private fun requireWritableMaterialFolder(folderId: UUID) {
-        val inv = session._inventory.value
-        if (inv.isLibraryFolder(folderId)) {
-            val msg = "Cannot create materials inside the Library."
-            val _ = session._notices.tryEmit(
-                ViewerNotice.Error(
-                    text = msg,
-                    typedReason = SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.MATERIAL),
-                ),
-            )
+        session.requireCreationDestinationAllowed(
+            folderId = folderId,
+            kind = InventoryCreationKind.MATERIAL,
+            libraryMessage = "Cannot create materials inside the Library.",
+            trashMessage = "Cannot create materials inside Trash.",
+            currentOutfitMessage = "Cannot create materials inside Current Outfit.",
+        ) { rejection, msg ->
+            val error = when (rejection) {
+                CreationDestinationRejection.LIBRARY -> MaterialAuthoringError.LIBRARY_FOLDER_READ_ONLY
+                CreationDestinationRejection.TRASH -> MaterialAuthoringError.TRASH_FOLDER_READ_ONLY
+                CreationDestinationRejection.CURRENT_OUTFIT -> MaterialAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY
+            }
             throw MaterialAuthoringValidationException(
-                error = MaterialAuthoringError.LIBRARY_FOLDER_READ_ONLY,
-                message = msg,
-            )
-        }
-        val trashId = inv.trashFolderId()
-        if ((trashId != null && folderId == trashId) || inv.isFolderInTrash(folderId)) {
-            val msg = "Cannot create materials inside Trash."
-            val _ = session._notices.tryEmit(
-                ViewerNotice.Error(
-                    text = msg,
-                    typedReason = SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.MATERIAL),
-                ),
-            )
-            throw MaterialAuthoringValidationException(
-                error = MaterialAuthoringError.TRASH_FOLDER_READ_ONLY,
-                message = msg,
-            )
-        }
-        if (inv.isCurrentOutfitFolder(folderId)) {
-            val msg = "Cannot create materials inside Current Outfit."
-            val _ = session._notices.tryEmit(
-                ViewerNotice.Error(
-                    text = msg,
-                    typedReason = SessionNoticeReason.CannotCreateInCurrentOutfit,
-                ),
-            )
-            throw MaterialAuthoringValidationException(
-                error = MaterialAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY,
+                error = error,
                 message = msg,
             )
         }
