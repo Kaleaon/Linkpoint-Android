@@ -27,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.Vec3
@@ -910,6 +912,29 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     )
                     val topEssentialsTopPadPx = with(density) { topEssentialsInsets.topPadding.roundToPx() }
                     val topLeadingChromeClearancePx = with(density) { topLeadingChromeClearanceDp.roundToPx() }
+                    var topEssentialsContentHeightPx by remember { mutableIntStateOf(0) }
+                    val updateTopEssentialsHeight: (Int) -> Unit = { contentHeightPx ->
+                        val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) {
+                            contentHeightPx + topEssentialsTopPadPx
+                        } else {
+                            contentHeightPx
+                        }
+                        val defaultSlotHeightPx = if (topEssentialsCustom) 0 else measuredHeightPx
+                        topEssentialsHeightPx = defaultSlotHeightPx
+                        val sharedTopBarHeightPx = if (topLeadingChromeClearancePx > 0) 0 else defaultSlotHeightPx
+                        topHudHeightPx = maxOf(sharedTopBarHeightPx, topEndHudHeightPx)
+                    }
+                    LaunchedEffect(
+                        topEssentialsContentHeightPx,
+                        topEssentialsTopPadPx,
+                        topLeadingChromeClearancePx,
+                        hud2dEditLayoutMode,
+                        topEssentialsCustom,
+                    ) {
+                        if (topEssentialsContentHeightPx > 0) {
+                            updateTopEssentialsHeight(topEssentialsContentHeightPx)
+                        }
+                    }
                     WorldHud2dClusterSlot(
                         boxScope = boxScope,
                         metrics = metrics,
@@ -917,11 +942,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         defaultAlignment = Alignment.TopStart,
                         modifierProvider = {
                             Modifier.onSizeChanged {
-                                val measuredHeightPx = if (!hud2dEditLayoutMode && !topEssentialsCustom) it.height + topEssentialsTopPadPx else it.height
-                                val defaultSlotHeightPx = if (topEssentialsCustom) 0 else measuredHeightPx
-                                topEssentialsHeightPx = defaultSlotHeightPx
-                                val sharedTopBarHeightPx = if (topLeadingChromeClearancePx > 0) 0 else defaultSlotHeightPx
-                                topHudHeightPx = maxOf(sharedTopBarHeightPx, topEndHudHeightPx)
+                                topEssentialsContentHeightPx = it.height
+                                updateTopEssentialsHeight(it.height)
                             }
                         },
                         defaultModeModifierProvider = { overlayMetrics ->
@@ -1276,7 +1298,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             McpHudKillSwitchChip(
                                 killSwitchEngaged = mcpKillSwitchEngaged,
                                 pendingCount = mcpPendingApprovals.size,
-                                onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                                onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.WORLD_HUD) },
                                 onOpenCenter = {
                                     selectedPick = null
                                     lastToolTriggerFocus = mcpKillChipFocusRequester
@@ -1387,7 +1409,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             McpHudKillSwitchChip(
                                 killSwitchEngaged = mcpKillSwitchEngaged,
                                 pendingCount = mcpPendingApprovals.size,
-                                onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                                onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.WORLD_HUD) },
                                 onOpenCenter = {
                                     selectedPick = null
                                     lastToolTriggerFocus = mcpKillChipFocusRequester
