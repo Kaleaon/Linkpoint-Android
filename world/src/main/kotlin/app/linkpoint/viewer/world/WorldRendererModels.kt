@@ -44,6 +44,7 @@ internal class Drawn(
     val morphTargetBuffer: MorphTargetBuffer? = null,
     val activeJointIndices: IntArray? = null,
     var appliedCastShadows: Boolean = true,
+    var appliedTransparentShadows: Boolean = false,
     val isSelfAvatar: Boolean = false,
     val isBodyAttachment: Boolean = false,
     val isSelfAttachment: Boolean = false,
@@ -102,6 +103,10 @@ internal class Drawn(
     val appliedClearcoatNormal = arrayOfNulls<UUID>(faces.size)
     val appliedSheen = arrayOfNulls<UUID>(faces.size)
     val appliedAnisotropy = arrayOfNulls<UUID>(faces.size)
+    val appliedIridescence = arrayOfNulls<UUID>(faces.size)
+    val appliedIridescenceThickness = arrayOfNulls<UUID>(faces.size)
+    val appliedIridescenceChannelMask = FloatArray(faces.size)
+    val appliedClearcoatIridescencePacked = BooleanArray(faces.size)
     val appliedExtPbrReady = BooleanArray(faces.size)
     val appliedTransmission = arrayOfNulls<UUID>(faces.size)
     val appliedThickness = arrayOfNulls<UUID>(faces.size)

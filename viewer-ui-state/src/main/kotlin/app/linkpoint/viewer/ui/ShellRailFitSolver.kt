@@ -35,6 +35,30 @@ data class ShellRailChromeBudget(
 fun sanitizeShellRailBudgetDp(value: Dp): Dp = if (value.isSpecified && value.isFinite) value.coerceAtLeast(0.dp) else 0.dp
 
 /**
+ * Computes the font- and typography-scaled floor increment added to rail item minimum heights
+ * when [fontScale] or [labelLineHeight] expands single-line `labelSmall` text above the baseline
+ * [SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT] (`16.dp`).
+ *
+ * Non-finite or `< 1f` [fontScale] values are clamped to `1f`, and non-positive, unspecified, or
+ * non-finite [labelLineHeight] values fall back to [SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT].
+ */
+fun resolveShellRailScaledFloorIncrement(
+    fontScale: Float = 1f,
+    labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
+): Dp {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeLabelLineHeight = sanitizeShellRailBudgetDp(labelLineHeight)
+        .let { if (it > 0.dp) it else SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT }
+    val textHeightGrowth = (safeLabelLineHeight * safeFontScale - SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT)
+        .coerceAtLeast(0.dp)
+    return if (textHeightGrowth > 0.dp) {
+        ceil(textHeightGrowth.value.toDouble()).toFloat().dp
+    } else {
+        0.dp
+    }
+}
+
+/**
  * Shared rail chrome budget resolver for wide-screen shells rendering a conditional
  * [ShellCompactRailHeaderSection] + [ThemedHorizontalDivider] and/or a persistent custom header
  * (such as [ShellStackedRailWordmark]).
@@ -138,6 +162,7 @@ fun computeFitRailMetrics(
     extraFixedHeight: Dp = 0.dp,
     pinnedPrimaryItemCount: Int = 0,
     fontScale: Float = 1f,
+    labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
 ): FitRailMetrics {
     val safeItemCount = itemCount.coerceAtLeast(0)
     val safeSubCount = subItemCount.coerceAtLeast(0)
@@ -145,16 +170,30 @@ fun computeFitRailMetrics(
     val compressibleItemCount = safeItemCount - safePinnedCount
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     val fontScaleDelta = safeFontScale - 1f
-    val scaledFloorIncrement = if (fontScaleDelta > 0f) {
-        ceil((SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT.value * fontScaleDelta).toDouble()).toFloat().dp
-    } else {
-        0.dp
+    val scaledFloorIncrement = resolveShellRailScaledFloorIncrement(
+        fontScale = safeFontScale,
+        labelLineHeight = labelLineHeight,
+    )
+    val scaledPrimaryItemMin = primaryItemMinHeight.coerceAtLeast(0.dp).let {
+        if (it > 0.dp) it + scaledFloorIncrement else 0.dp
+    }
+    val scaledPrimarySubMin = primarySubItemMinHeight.coerceAtLeast(0.dp).let {
+        if (it > 0.dp) it + scaledFloorIncrement else 0.dp
     }
     val rawBaseItem = baseItemHeight.coerceAtLeast(0.dp)
-    val safeBaseItem = if (rawBaseItem > 0.dp && fontScaleDelta > 0f) {
-        ceil((rawBaseItem.value * safeFontScale).toDouble()).toFloat().dp
+    val safeBaseItem = if (rawBaseItem > 0.dp) {
+        val scaledBase = if (fontScaleDelta > 0f) {
+            ceil((rawBaseItem.value * safeFontScale).toDouble()).toFloat().dp
+        } else {
+            rawBaseItem
+        }
+        if (rawBaseItem >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT) {
+            maxOf(scaledBase, scaledPrimaryItemMin)
+        } else {
+            scaledBase
+        }
     } else {
-        rawBaseItem
+        0.dp
     }
     val rawBaseSub = if (safeSubCount > 0) baseSubItemHeight.coerceAtLeast(0.dp) else 0.dp
     val safeBaseSub = if (rawBaseSub > 0.dp && fontScaleDelta > 0f) {
@@ -203,12 +242,6 @@ fun computeFitRailMetrics(
     val targetHeight = availableHeight.coerceAtLeast(0.dp)
 
     // Pass 1: proportionally compress item & sub-item heights down to primary floors.
-    val scaledPrimaryItemMin = primaryItemMinHeight.coerceAtLeast(0.dp).let {
-        if (it > 0.dp) it + scaledFloorIncrement else 0.dp
-    }
-    val scaledPrimarySubMin = primarySubItemMinHeight.coerceAtLeast(0.dp).let {
-        if (it > 0.dp) it + scaledFloorIncrement else 0.dp
-    }
     val primaryItemFloor = minOf(safeBaseItem, scaledPrimaryItemMin)
     val primarySubFloor = if (safeSubCount > 0) minOf(safeBaseSub, scaledPrimarySubMin) else 0.dp
     val pass1Fixed = headerH + gap * gapCount + safeExtraFixed
@@ -381,6 +414,7 @@ fun resolveAdaptiveM3RailMetrics(
     minHeaderHeight: Dp,
     extraFixedHeight: Dp,
     fontScale: Float = 1f,
+    labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
 ): AdaptiveM3RailMetrics {
     val safeTopSpacer = sanitizeShellRailBudgetDp(topSpacerHeight)
     val fullAvailableHeight = if (availableHeight.isSpecified && availableHeight.isFinite) {
@@ -403,6 +437,7 @@ fun resolveAdaptiveM3RailMetrics(
         minHeaderHeight = minHeaderHeight,
         extraFixedHeight = extraFixedHeight,
         fontScale = fontScale,
+        labelLineHeight = labelLineHeight,
     )
     val useTopSpacer = safeTopSpacer > 0.dp && uncompressedMetrics.compressionPass == 0
     val resolvedMetrics = if (useTopSpacer || safeTopSpacer <= 0.dp) {
@@ -418,6 +453,7 @@ fun resolveAdaptiveM3RailMetrics(
             minHeaderHeight = minHeaderHeight,
             extraFixedHeight = extraFixedHeight,
             fontScale = fontScale,
+            labelLineHeight = labelLineHeight,
         )
     }
     return AdaptiveM3RailMetrics(
@@ -503,6 +539,8 @@ fun shouldDockPipBoyTelemetryInRail(
     dividerThickness: Dp,
     fontScale: Float = 1f,
     itemCount: Int = NavDestination.PRIMARY_ITEMS.size,
+    primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+    labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
     telemetryLineHeight: Dp = Dp.Unspecified,
     telemetrySpacing: Dp = 2.dp,
 ): Boolean {
@@ -523,9 +561,11 @@ fun shouldDockPipBoyTelemetryInRail(
         baseItemHeight = PIPBOY_RAIL_BASE_ITEM_HEIGHT,
         baseHeaderHeight = dockedBudget.baseHeaderHeight,
         baseGap = baseGap,
+        primaryItemMinHeight = primaryItemMinHeight,
         minHeaderHeight = dockedBudget.minHeaderHeight,
         extraFixedHeight = dockedBudget.extraFixedHeight,
         fontScale = fontScale,
+        labelLineHeight = labelLineHeight,
     )
     return !metrics.requiresScroll
 }
@@ -536,6 +576,7 @@ fun shouldRelocatePipBoyRailTelemetry(
     baseGap: Dp,
     dividerThickness: Dp,
     fontScale: Float,
+    labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
     telemetryLineHeight: Dp = Dp.Unspecified,
     telemetrySpacing: Dp = 2.dp,
 ): Boolean {
@@ -558,6 +599,7 @@ fun shouldRelocatePipBoyRailTelemetry(
             baseGap = baseGap,
             extraFixedHeight = budget.extraFixedHeight,
             fontScale = fontScale,
+            labelLineHeight = labelLineHeight,
         ).requiresScroll
     }
     return !requiresScroll(dockTelemetry = false) && requiresScroll(dockTelemetry = true)

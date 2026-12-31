@@ -185,5 +185,15 @@ class OverflowChromeDecorationsTest {
         val modernExtra = buildLinkpointExtraColors(palette, LayoutPacks.DEFAULT)
         val modernLook = LookResolver.resolve(LayoutPacks.DEFAULT, modernCs, modernExtra)
         assertFalse("DEFAULT layout should preserve gradient overflow chrome", modernLook.usesFlatWireframeOverflowChrome())
+
+        for (retroLayout in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)) {
+            val retroCs = buildLinkpointColorScheme(palette, retroLayout)
+            val retroExtra = buildLinkpointExtraColors(palette, retroLayout)
+            val retroLook = LookResolver.resolve(retroLayout, retroCs, retroExtra)
+            assertFalse(
+                "${retroLayout.key} retro-bevel pack must not enable flat wireframe divider overflow chrome",
+                retroLook.usesFlatWireframeOverflowChrome(),
+            )
+        }
     }
 }

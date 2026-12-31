@@ -187,6 +187,7 @@ internal fun DesktopCameraHud(
         stargateTacticalColors(
             colorScheme = MaterialTheme.colorScheme,
             surfaceBackground = look.viewportOverlaySurface,
+            highContrast = look.highContrast,
         )
     } else {
         null

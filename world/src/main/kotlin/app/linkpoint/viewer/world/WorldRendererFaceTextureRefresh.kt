@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.WorldRenderer.Companion.HIGHLIGHT_TRANSPARENT_APPEARANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.INVISIBLE_APPEARANCE
+import app.linkpoint.viewer.world.shared.ClearcoatIridescenceChannelMask
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
@@ -72,6 +73,12 @@ internal fun WorldRendererMaterialTextureDelegate.hideWaterPrimFaces(
                 d.appliedSheen[i] = null
                 touchIfUnbound(d.appliedAnisotropy[i], null)
                 d.appliedAnisotropy[i] = null
+                touchIfUnbound(d.appliedIridescence[i], null)
+                d.appliedIridescence[i] = null
+                touchIfUnbound(d.appliedIridescenceThickness[i], null)
+                d.appliedIridescenceThickness[i] = null
+                d.appliedIridescenceChannelMask[i] = ClearcoatIridescenceChannelMask.NONE
+                d.appliedClearcoatIridescencePacked[i] = false
                 touchIfUnbound(d.appliedTransmission[i], null)
                 d.appliedTransmission[i] = null
                 touchIfUnbound(d.appliedThickness[i], null)
@@ -143,6 +150,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
             clearcoatNormalReady: Boolean,
             sheenReady: Boolean,
             anisotropyReady: Boolean,
+            iridescenceReady: Boolean,
+            iridescenceThicknessReady: Boolean,
             transmissionId: UUID?,
             transmissionReady: Boolean,
             thicknessId: UUID?,
@@ -153,6 +162,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
             if (extPlan.clearcoatNormalId != null && !clearcoatNormalReady) recordPendingExtended(extPlan.clearcoatNormalId)
             if (extPlan.sheenId != null && !sheenReady) recordPendingExtended(extPlan.sheenId)
             if (extPlan.anisotropyId != null && !anisotropyReady) recordPendingExtended(extPlan.anisotropyId)
+            if (extPlan.iridescenceId != null && !iridescenceReady) recordPendingExtended(extPlan.iridescenceId)
+            if (extPlan.iridescenceThicknessId != null && !iridescenceThicknessReady) recordPendingExtended(extPlan.iridescenceThicknessId)
             if (transmissionId != null && !transmissionReady) recordPendingExtended(transmissionId)
             if (thicknessId != null && !thicknessReady) recordPendingExtended(thicknessId)
         }
@@ -210,6 +221,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 d.appliedClearcoatNormal[i] != null ||
                 d.appliedSheen[i] != null ||
                 d.appliedAnisotropy[i] != null ||
+                d.appliedIridescence[i] != null ||
+                d.appliedIridescenceThickness[i] != null ||
                 d.appliedTransmission[i] != null ||
                 d.appliedThickness[i] != null
             val allowSecondaryMaps = SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
@@ -343,6 +356,36 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                     localBomOverride = ownerBomOverride,
                 )
             }
+            val clearcoatIridNeedsPacked = extPlan.buildClearcoatIridescencePackKey(1) != null
+            val expectedIridMask = when {
+                extPlan.iridescenceId == null && extPlan.iridescenceThicknessId == null ->
+                    ClearcoatIridescenceChannelMask.NONE
+
+                extPlan.clearcoatId != null -> when {
+                    !clearcoatIridNeedsPacked -> ClearcoatIridescenceChannelMask.NONE
+
+                    extPlan.iridescenceId != null && extPlan.iridescenceThicknessId != null ->
+                        ClearcoatIridescenceChannelMask.FACTOR_AND_THICKNESS_BA
+
+                    extPlan.iridescenceId != null -> ClearcoatIridescenceChannelMask.FACTOR_BA
+
+                    else -> ClearcoatIridescenceChannelMask.THICKNESS_BA
+                }
+
+                extPlan.iridescenceId != null && extPlan.iridescenceThicknessId != null -> {
+                    val sameDirect = extPlan.iridescenceId == extPlan.iridescenceThicknessId &&
+                        extPlan.iridescenceKhr == extPlan.iridescenceThicknessKhr
+                    if (sameDirect || clearcoatIridNeedsPacked) {
+                        ClearcoatIridescenceChannelMask.FACTOR_AND_THICKNESS_RG
+                    } else {
+                        ClearcoatIridescenceChannelMask.FACTOR_RG
+                    }
+                }
+
+                extPlan.iridescenceId != null -> ClearcoatIridescenceChannelMask.FACTOR_RG
+
+                else -> ClearcoatIridescenceChannelMask.THICKNESS_RG
+            }
             val extPbrReadyForFace = materials.isExtPbrReadyForFace(
                 hasExtendedTexture = extPlan.hasAnyId,
                 alphaMode = pbr?.alphaMode,
@@ -454,6 +497,10 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 d.appliedClearcoatNormal[i] == extPlan.clearcoatNormalId &&
                 d.appliedSheen[i] == extPlan.sheenId &&
                 d.appliedAnisotropy[i] == extPlan.anisotropyId &&
+                d.appliedIridescence[i] == extPlan.iridescenceId &&
+                d.appliedIridescenceThickness[i] == extPlan.iridescenceThicknessId &&
+                d.appliedIridescenceChannelMask[i] == expectedIridMask &&
+                d.appliedClearcoatIridescencePacked[i] == clearcoatIridNeedsPacked &&
                 d.appliedTransmission[i] == transmissionId &&
                 d.appliedThickness[i] == thicknessId &&
                 d.appliedTransmissionThicknessChannelMask[i] == expectedRefractMask &&
@@ -529,6 +576,12 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 d.appliedSheen[i] = extPlan.sheenId
                 touchIfUnbound(d.appliedAnisotropy[i], extPlan.anisotropyId)
                 d.appliedAnisotropy[i] = extPlan.anisotropyId
+                touchIfUnbound(d.appliedIridescence[i], extPlan.iridescenceId)
+                d.appliedIridescence[i] = extPlan.iridescenceId
+                touchIfUnbound(d.appliedIridescenceThickness[i], extPlan.iridescenceThicknessId)
+                d.appliedIridescenceThickness[i] = extPlan.iridescenceThicknessId
+                d.appliedIridescenceChannelMask[i] = ClearcoatIridescenceChannelMask.NONE
+                d.appliedClearcoatIridescencePacked[i] = false
                 touchIfUnbound(d.appliedTransmission[i], transmissionId)
                 d.appliedTransmission[i] = transmissionId
                 touchIfUnbound(d.appliedThickness[i], thicknessId)
@@ -686,6 +739,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                     clearcoatNormalReady = extPlan.clearcoatNormalId == d.appliedClearcoatNormal[i],
                     sheenReady = extPlan.sheenId == d.appliedSheen[i],
                     anisotropyReady = extPlan.anisotropyId == d.appliedAnisotropy[i],
+                    iridescenceReady = extPlan.iridescenceId == d.appliedIridescence[i],
+                    iridescenceThicknessReady = extPlan.iridescenceThicknessId == d.appliedIridescenceThickness[i],
                     transmissionId = transmissionId,
                     transmissionReady = transmissionId == d.appliedTransmission[i],
                     thicknessId = thicknessId,
@@ -929,6 +984,10 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 d.appliedClearcoatNormal[i] == extPlan.clearcoatNormalId &&
                 d.appliedSheen[i] == extPlan.sheenId &&
                 d.appliedAnisotropy[i] == extPlan.anisotropyId &&
+                d.appliedIridescence[i] == extPlan.iridescenceId &&
+                d.appliedIridescenceThickness[i] == extPlan.iridescenceThicknessId &&
+                d.appliedIridescenceChannelMask[i] == fetchedExtPbr.iridescenceChannelMask &&
+                d.appliedClearcoatIridescencePacked[i] == fetchedExtPbr.clearcoatIridescencePacked &&
                 d.appliedTransmission[i] == transmissionId &&
                 d.appliedThickness[i] == thicknessId &&
                 d.appliedTransmissionThicknessChannelMask[i] == fetchedRefractSel.channelMask &&
@@ -966,6 +1025,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                     clearcoatNormalReady = fetchedExtPbr.clearcoatNormalTex != null,
                     sheenReady = fetchedExtPbr.sheenTex != null,
                     anisotropyReady = fetchedExtPbr.anisotropyTex != null,
+                    iridescenceReady = fetchedExtPbr.iridescenceRawTex != null || fetchedExtPbr.clearcoatIridescencePacked,
+                    iridescenceThicknessReady = fetchedExtPbr.iridescenceThicknessRawTex != null || fetchedExtPbr.clearcoatIridescencePacked,
                     transmissionId = transmissionId,
                     transmissionReady = transmissionTex != null || fetchedRefractSel.usingPackedRg,
                     thicknessId = thicknessId,
@@ -1025,6 +1086,12 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 d.appliedSheen[i] = extPlan.sheenId
                 touchIfUnbound(d.appliedAnisotropy[i], extPlan.anisotropyId)
                 d.appliedAnisotropy[i] = extPlan.anisotropyId
+                touchIfUnbound(d.appliedIridescence[i], extPlan.iridescenceId)
+                d.appliedIridescence[i] = extPlan.iridescenceId
+                touchIfUnbound(d.appliedIridescenceThickness[i], extPlan.iridescenceThicknessId)
+                d.appliedIridescenceThickness[i] = extPlan.iridescenceThicknessId
+                d.appliedIridescenceChannelMask[i] = ClearcoatIridescenceChannelMask.NONE
+                d.appliedClearcoatIridescencePacked[i] = false
                 touchIfUnbound(d.appliedTransmission[i], transmissionId)
                 d.appliedTransmission[i] = transmissionId
                 touchIfUnbound(d.appliedThickness[i], thicknessId)
@@ -1089,7 +1156,7 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 packedTexture = liveSplitSpecGpu?.let { FilamentSpecularBinding(it.texture, it.requiresShaderSrgbDecode, false) },
                 packedTransform = liveSplitSpecGpu?.outputTransform,
             )
-            val liveExtPbr = sceneSyncDelegate.peekResidentExtendedPbrTextures(extPlan)
+            val liveExtPbr = sceneSyncDelegate.peekResidentExtendedPbrTextures(extPlan, secondaryTargetDim)
             val liveOrmSel = peekOrmRepackForFace(pbr, extPlan.hasAnyId, mrId, occlusionId, liveMrTex, liveOcclusionTex, secondaryTargetDim)
             val liveTransmissionTex = if (transmissionId != null) {
                 gpuTextures.peekResident(transmissionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
@@ -1137,6 +1204,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                     clearcoatNormalReady = liveExtPbr.clearcoatNormalTex != null,
                     sheenReady = liveExtPbr.sheenTex != null,
                     anisotropyReady = liveExtPbr.anisotropyTex != null,
+                    iridescenceReady = liveExtPbr.iridescenceRawTex != null || liveExtPbr.clearcoatIridescencePacked,
+                    iridescenceThicknessReady = liveExtPbr.iridescenceThicknessRawTex != null || liveExtPbr.clearcoatIridescencePacked,
                     transmissionId = transmissionId,
                     transmissionReady = liveTransmissionTex != null || liveRefractSel.usingPackedRg,
                     thicknessId = thicknessId,
@@ -1281,6 +1350,16 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 touchIfUnbound(d.appliedAnisotropy[i], extPlan.anisotropyId)
                 d.appliedAnisotropy[i] = extPlan.anisotropyId
             }
+            if (extPlan.iridescenceId == null || liveExtPbr.iridescenceRawTex != null || liveExtPbr.clearcoatIridescencePacked) {
+                touchIfUnbound(d.appliedIridescence[i], extPlan.iridescenceId)
+                d.appliedIridescence[i] = extPlan.iridescenceId
+            }
+            if (extPlan.iridescenceThicknessId == null || liveExtPbr.iridescenceThicknessRawTex != null || liveExtPbr.clearcoatIridescencePacked) {
+                touchIfUnbound(d.appliedIridescenceThickness[i], extPlan.iridescenceThicknessId)
+                d.appliedIridescenceThickness[i] = extPlan.iridescenceThicknessId
+            }
+            d.appliedIridescenceChannelMask[i] = liveExtPbr.iridescenceChannelMask
+            d.appliedClearcoatIridescencePacked[i] = liveExtPbr.clearcoatIridescencePacked
             if (transmissionId == null || liveTransmissionTex != null || liveRefractSel.usingPackedRg) {
                 touchIfUnbound(d.appliedTransmission[i], transmissionId)
                 d.appliedTransmission[i] = transmissionId
@@ -1297,6 +1376,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 clearcoatNormalReady = liveExtPbr.clearcoatNormalTex != null,
                 sheenReady = liveExtPbr.sheenTex != null,
                 anisotropyReady = liveExtPbr.anisotropyTex != null,
+                iridescenceReady = liveExtPbr.iridescenceRawTex != null || liveExtPbr.clearcoatIridescencePacked,
+                iridescenceThicknessReady = liveExtPbr.iridescenceThicknessRawTex != null || liveExtPbr.clearcoatIridescencePacked,
                 transmissionId = transmissionId,
                 transmissionReady = liveTransmissionTex != null || liveRefractSel.usingPackedRg,
                 thicknessId = thicknessId,

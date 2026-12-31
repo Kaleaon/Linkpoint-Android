@@ -132,6 +132,9 @@
   "canonical_theme_registry_files": [
     "GeneratedCanonicalLayoutPacks.kt",
     "GeneratedCanonicalPalettes.kt",
+    "LayoutPackDesktopAdaptations.kt",
+    "LayoutPackModels.kt",
+    "LayoutPackTypographyAndShapes.kt",
     "LayoutPacks.kt",
     "Palettes.kt"
   ],
@@ -240,7 +243,7 @@
     "ChatTranslationComponents.kt",
     "EventReminderDialog.kt",
     "ExperiencesScreen.kt",
-    "FloaterWindowFrame.kt",
+    "FloaterWindowCaptionChrome.kt",
     "FriendLocationUi.kt",
     "GroupsActiveTitleBanner.kt",
     "InboundShareDestinationSheet.kt",
