@@ -706,6 +706,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
             val _ = runCatching { incomingCallRingtone.release() }
             val _ = runCatching { voiceTelecomCoordinator.close() }
             val _ = runCatching { castCoordinator.release() }
+            val _ = runCatching { voiceEngine.release() }
             val _ = runCatching { audioFocusCoordinator.release() }
             val _ = runCatching { sharedRenderPool.shutdown() }
         }
