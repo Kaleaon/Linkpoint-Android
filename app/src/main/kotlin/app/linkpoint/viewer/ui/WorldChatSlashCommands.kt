@@ -5,8 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import app.linkpoint.core.REZ_PLATFORM_DEFAULT_WIDTH_METERS
 import app.linkpoint.core.REZ_PLATFORM_MAX_WIDTH_METERS
