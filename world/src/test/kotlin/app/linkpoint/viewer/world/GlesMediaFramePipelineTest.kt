@@ -18,8 +18,10 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesHudDrawPlanner
 import app.linkpoint.viewer.world.gles.GlesHudFaceCandidate
 import app.linkpoint.viewer.world.gles.GlesTexture
@@ -1584,5 +1586,164 @@ class GlesMediaFramePipelineTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun glesHudDrawPlannerAppliesAutoScaleUvTransformWithTopDownFlipAndPreservesDisabledOrPot() {
+        val mediaId = UUID.randomUUID()
+        val nonPotTex = GlesTexture(glId = 901, hasAlpha = false, width = 1024, height = 512, isTopDown = true)
+        val potTex = GlesTexture(glId = 902, hasAlpha = false, width = 512, height = 256, isTopDown = true)
+        val faceApp = FaceAppearance(
+            textureId = mediaId,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val candidates = listOf(
+            // 1. autoScale = true on non-PoT 1000x500 in 1024x512 top-down media texture.
+            GlesHudFaceCandidate(
+                orderIndex = 0,
+                viewZ = 0f,
+                modelMatrix = identityMatrix,
+                mesh = "hud-auto-scale",
+                appearance = faceApp,
+                mediaTextureId = mediaId,
+                mediaAutoScale = true,
+                mediaWidthPx = 1000,
+                mediaHeightPx = 500,
+            ),
+            // 2. autoScale = false on non-PoT 1000x500 -> leaves khrBase null.
+            GlesHudFaceCandidate(
+                orderIndex = 1,
+                viewZ = 0f,
+                modelMatrix = identityMatrix,
+                mesh = "hud-no-auto-scale",
+                appearance = faceApp,
+                mediaTextureId = mediaId,
+                mediaAutoScale = false,
+                mediaWidthPx = 1000,
+                mediaHeightPx = 500,
+            ),
+            // 3. autoScale = true on PoT 512x256 in 512x256 -> identity, khrBase stays null.
+            GlesHudFaceCandidate(
+                orderIndex = 2,
+                viewZ = 0f,
+                modelMatrix = identityMatrix,
+                mesh = "hud-pot",
+                appearance = faceApp,
+                mediaTextureId = mediaId,
+                mediaAutoScale = true,
+                mediaWidthPx = 512,
+                mediaHeightPx = 256,
+            ),
+        )
+
+        val planned = GlesHudDrawPlanner.plan(
+            candidates = candidates,
+            whiteTextureId = 1,
+            resolveTexture = { id -> if (id == mediaId) nonPotTex else null },
+        )
+
+        assertEquals(3, planned.opaque.size)
+        val scaledKhr = planned.opaque[0].khrBase
+        assertNotNull("autoScale=true non-PoT HUD media must produce khrBase", scaledKhr)
+        val expectedScaleU = 1000f / 1024f
+        val expectedScaleV = 500f / 512f
+        val expectedOffsetV = 1f - expectedScaleV
+        assertEquals(0f, scaledKhr!!.offsetU, 1e-6f)
+        assertEquals(expectedOffsetV, scaledKhr.offsetV, 1e-6f)
+        assertEquals(expectedScaleU, scaledKhr.scaleU, 1e-6f)
+        assertEquals(expectedScaleV, scaledKhr.scaleV, 1e-6f)
+
+        // Verify shader sampling math: baseUv.y = vUv.y * scaleV + offsetV, sampleUv.y = 1 - baseUv.y
+        val topSampleY = 1f - (1f * scaledKhr.scaleV + scaledKhr.offsetV)
+        val bottomSampleY = 1f - (0f * scaledKhr.scaleV + scaledKhr.offsetV)
+        assertEquals("Top of HUD quad must sample top of WebView content (y=0)", 0f, topSampleY, 1e-6f)
+        assertEquals("Bottom of HUD quad must sample bottom of WebView content (y=scaleV)", expectedScaleV, bottomSampleY, 1e-6f)
+
+        assertNull("autoScale=false must not inject khrBase", planned.opaque[1].khrBase)
+
+        // Verify PoT texture produces no UV transform when resident texture matches 512x256.
+        val plannedPot = GlesHudDrawPlanner.plan(
+            candidates = listOf(candidates[2]),
+            whiteTextureId = 1,
+            resolveTexture = { id -> if (id == mediaId) potTex else null },
+        )
+        assertNull("PoT media texture must not inject redundant khrBase", plannedPot.opaque.single().khrBase)
+    }
+
+    @Test
+    fun resolveFaceMediaAutoScaleAndGlesFullbrightRoutingWorkForNonPbrAndPbrMedia() {
+        val objectId = UUID.randomUUID()
+        val mediaId = UUID.randomUUID()
+        val mediaEntry = app.linkpoint.core.scene.MediaEntry(
+            homeUrl = "https://example.invalid/moap",
+            currentUrl = "https://example.invalid/moap",
+            autoScale = true,
+            widthPx = 1000,
+            heightPx = 500,
+        )
+        val obj = app.linkpoint.core.scene.SimObject(
+            localId = 42L,
+            fullId = objectId,
+            mediaEntries = listOf(mediaEntry),
+            mediaTextureIds = listOf(mediaId),
+        )
+        val impl = ObjectMediaPlayback.newImpl(
+            objectId = objectId,
+            faceIndex = 0,
+            mediaTextureId = mediaId,
+            entry = mediaEntry,
+        )
+
+        // Filament (flipV = false) with no base PBR transform.
+        val filamentUv = resolveFaceMediaAutoScaleTransform(
+            obj = obj,
+            faceIndex = 0,
+            mediaImpl = impl,
+            residentTextureWidth = 1024,
+            residentTextureHeight = 512,
+            flipV = false,
+            baseTransform = null,
+        )
+        assertNotNull(filamentUv)
+        assertEquals(0f, filamentUv!!.offsetV, 1e-6f)
+        assertEquals(1000f / 1024f, filamentUv.scaleU, 1e-6f)
+        assertEquals(500f / 512f, filamentUv.scaleV, 1e-6f)
+
+        // GLES top-down (flipV = true) composing with existing PBR transform.
+        val pbrBase = TextureTransform(offsetU = 0.05f, offsetV = 0.1f, scaleU = 0.5f, scaleV = 0.5f)
+        val glesUv = resolveFaceMediaAutoScaleTransform(
+            obj = obj,
+            faceIndex = 0,
+            mediaImpl = impl,
+            residentTextureWidth = 1024,
+            residentTextureHeight = 512,
+            flipV = true,
+            baseTransform = pbrBase,
+        )
+        assertNotNull(glesUv)
+        assertEquals(0.05f * (1000f / 1024f), glesUv!!.offsetU, 1e-6f)
+        assertEquals((1f - 500f / 512f) + 0.1f * (500f / 512f), glesUv.offsetV, 1e-6f)
+        assertEquals(0.5f * (1000f / 1024f), glesUv.scaleU, 1e-6f)
+        assertEquals(0.5f * (500f / 512f), glesUv.scaleV, 1e-6f)
+
+        // Non-PBR fullbright media item with baseKhr != null must route through lit fullbright shader so baseKhr applies.
+        val nonPbrFullbrightMedia = GlesDrawItem(
+            localId = 42L,
+            mesh = "moap-prim",
+            modelMatrix = identityMatrix,
+            textureGlId = 901,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+            fullbright = true,
+            isPbr = false,
+            baseKhr = glesUv,
+        )
+        assertTrue(GlesDrawListPlanner.requiresLitFullbright(nonPbrFullbrightMedia))
     }
 }

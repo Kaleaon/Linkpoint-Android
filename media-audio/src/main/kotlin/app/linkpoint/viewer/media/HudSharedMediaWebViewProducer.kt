@@ -640,12 +640,14 @@ class HudSharedMediaWebViewProducer(
         var submittedBytesThisTick = 0L
         val queueBudget = queueByteBudgetProvider(tier).coerceAtLeast(1L)
         for (candidate in selected) {
-            val (targetWidth, targetHeight) = resolveCappedDimensions(
+            val dims = resolveCappedDimensions(
                 impl = candidate.impl,
                 maxMediaTextureDimension = maxDim,
                 lowPriority = candidate.isLowPriority,
             )
-            val slot = getOrCreateSlot(candidate.key, targetWidth, targetHeight) ?: continue
+            val contentWidth = dims.contentWidth
+            val contentHeight = dims.contentHeight
+            val slot = getOrCreateSlot(candidate.key, contentWidth, contentHeight) ?: continue
             slot.isFocused = candidate.impl.focused
             slot.isHud = candidate.isHud
 
@@ -653,8 +655,8 @@ class HudSharedMediaWebViewProducer(
             // Only the user-visible Shared Media overlay may acquire audio focus and play audio.
             slot.surface.ensureMuted()
 
-            if (slot.surface.width != targetWidth || slot.surface.height != targetHeight) {
-                slot.surface.resize(targetWidth, targetHeight)
+            if (slot.surface.width != contentWidth || slot.surface.height != contentHeight) {
+                slot.surface.resize(contentWidth, contentHeight)
                 slot.lastCaptureMs = null
             }
             if (slot.surface.loadedUrl != candidate.url) {
@@ -671,7 +673,7 @@ class HudSharedMediaWebViewProducer(
             // Respect DeviceTierDefaults.mediaFrameQueueMaxBytes (matching ViewerSession's
             // effectiveMaxMediaFrameQueueBytes) before rasterizing; ViewerSession.submitMediaFrame
             // also enforces the queue byte budget with drop-oldest semantics if the renderer stalls.
-            val frameBytes = targetWidth.toLong() * targetHeight.toLong() * 4L
+            val frameBytes = contentWidth.toLong() * contentHeight.toLong() * 4L
             if (frameBytes > queueBudget || submittedBytesThisTick + frameBytes > queueBudget) {
                 continue
             }
@@ -679,12 +681,12 @@ class HudSharedMediaWebViewProducer(
             slot.lastCaptureMs = nowMs
             val rgba = slot.surface.captureRgba(candidate.impl.backgroundColorArgb) ?: continue
             val frame = ObjectMediaPlayback.MediaFrame(
-                textureWidth = targetWidth,
-                textureHeight = targetHeight,
+                textureWidth = dims.textureWidth,
+                textureHeight = dims.textureHeight,
                 dirtyX = 0,
                 dirtyY = 0,
-                dirtyWidth = targetWidth,
-                dirtyHeight = targetHeight,
+                dirtyWidth = contentWidth,
+                dirtyHeight = contentHeight,
                 rgba = rgba,
             )
             if (session.submitMediaFrame(candidate.impl.objectId, candidate.impl.faceIndex, frame)) {
@@ -920,37 +922,14 @@ class HudSharedMediaWebViewProducer(
             impl: MediaImplState,
             maxMediaTextureDimension: Int,
             lowPriority: Boolean = false,
-        ): Pair<Int, Int> {
-            val safeMax = maxMediaTextureDimension.coerceIn(1, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
-            val effectiveCap = if (lowPriority) {
-                minOf(safeMax, ObjectMediaPlayback.LOW_PRIORITY_MAX_SIZE)
-            } else {
-                safeMax
-            }
-            val baseW = if (impl.textureWidth > 0) impl.textureWidth else impl.widthPx
-            val baseH = if (impl.textureHeight > 0) impl.textureHeight else impl.heightPx
-            val (resolvedW, resolvedH) = if (baseW > 0 && baseH > 0) {
-                var w = baseW
-                var h = baseH
-                if (lowPriority) {
-                    while (maxOf(w, h) > effectiveCap) {
-                        w = (w / 2).coerceAtLeast(1)
-                        h = (h / 2).coerceAtLeast(1)
-                    }
-                }
-                w.coerceAtMost(effectiveCap) to h.coerceAtMost(effectiveCap)
-            } else {
-                ObjectMediaPlayback.resolveTextureSize(
-                    entryWidth = impl.widthPx,
-                    entryHeight = impl.heightPx,
-                    naturalWidth = 0,
-                    naturalHeight = 0,
-                    lowPriority = lowPriority,
-                    maxTextureDimension = effectiveCap,
-                )
-            }
-            return resolvedW.coerceIn(1, effectiveCap) to resolvedH.coerceIn(1, effectiveCap)
-        }
+        ): ObjectMediaPlayback.MediaSurfaceDimensions = ObjectMediaPlayback.resolveSurfaceDimensions(
+            entryWidth = impl.widthPx,
+            entryHeight = impl.heightPx,
+            naturalWidth = if (impl.widthPx <= 0) impl.textureWidth else 0,
+            naturalHeight = if (impl.heightPx <= 0) impl.textureHeight else 0,
+            lowPriority = lowPriority,
+            maxTextureDimension = maxMediaTextureDimension,
+        )
 
         /** Production factory creating offscreen Android [WebView] surfaces via [MediaAudioHostBridge]. */
         fun createAndroid(

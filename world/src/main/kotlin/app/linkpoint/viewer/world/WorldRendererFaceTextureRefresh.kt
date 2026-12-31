@@ -471,6 +471,21 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 currentCoreLitGeneration = currentCoreLitGeneration,
                 appliedShaderPath = d.appliedShaderPath[i],
             )
+            val faceMediaImpl = if (isBaseMedia) o.fullId?.let { session.mediaImplFor(it, f.faceIndex) } else null
+            val earlyMediaUvTransform = if (isBaseMedia && effectiveId != null) {
+                gpuTextures.getResidentMedia(effectiveId)?.let { residentMedia ->
+                    resolveFaceMediaAutoScaleTransform(
+                        obj = o,
+                        faceIndex = f.faceIndex,
+                        mediaImpl = faceMediaImpl,
+                        residentTextureWidth = residentMedia.width,
+                        residentTextureHeight = residentMedia.height,
+                        flipV = false,
+                    )
+                }
+            } else {
+                null
+            }
             if (!hasRefreshFaceShaderTierChange(
                     gateStateChanged = gateStateChanged,
                     mirrorTierChanged = mirrorTierChanged,
@@ -482,7 +497,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                     blendTierChanged = earlyGuard.blendTierChanged,
                     extPbrRoutingChanged = extPbrRoutingChanged,
                 ) &&
-                d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
+                d.applied[i] == effectiveId && d.appliedMediaUvTransform[i] == earlyMediaUvTransform &&
+                d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                 d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId &&
                 d.appliedLuminanceBump[i] == luminanceBumpId && d.appliedLuminanceBumpUsage[i] == luminanceBumpUsage &&
@@ -548,6 +564,7 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 applyRefreshedFaceMaterial(d, i, hiddenMi, nextShaderPath, hud, splitDirty)
                 touchIfUnbound(d.applied[i], null)
                 d.applied[i] = null
+                d.appliedMediaUvTransform[i] = null
                 d.desiredBase[i] = null
                 d.appliedHidden[i] = !wantStaticHighlight
                 d.appliedHighlightTransparent[i] = wantStaticHighlight
@@ -958,6 +975,18 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
             )
             val readyLuminanceBumpId = if (luminanceBumpTex != null) luminanceBumpId else null
             val readyLuminanceBumpUsage = if (luminanceBumpTex != null) luminanceBumpUsage else null
+            val fetchedMediaUvTransform = if (isBaseMedia && tex != null) {
+                resolveFaceMediaAutoScaleTransform(
+                    obj = o,
+                    faceIndex = f.faceIndex,
+                    mediaImpl = faceMediaImpl,
+                    residentTextureWidth = tex.width,
+                    residentTextureHeight = tex.height,
+                    flipV = false,
+                )
+            } else {
+                null
+            }
             if (!hasRefreshFaceShaderTierChange(
                     gateStateChanged = gateStateChanged,
                     mirrorTierChanged = mirrorTierChanged,
@@ -969,7 +998,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                     blendTierChanged = blendTierChanged,
                     extPbrRoutingChanged = extPbrRoutingChanged,
                 ) &&
-                d.applied[i] == effectiveId && d.appliedHidden[i] == ((texHidden || isRiggedDisplayGated) && !wantHighlightForFace) &&
+                d.applied[i] == effectiveId && d.appliedMediaUvTransform[i] == fetchedMediaUvTransform &&
+                d.appliedHidden[i] == ((texHidden || isRiggedDisplayGated) && !wantHighlightForFace) &&
                 d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
                 d.appliedNormal[i] == normalId &&
                 d.appliedLuminanceBump[i] == readyLuminanceBumpId && d.appliedLuminanceBumpUsage[i] == readyLuminanceBumpUsage &&
@@ -1058,6 +1088,7 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 applyRefreshedFaceMaterial(d, i, hiddenMi, nextShaderPath, hud, splitDirty)
                 touchIfUnbound(d.applied[i], effectiveId)
                 d.applied[i] = effectiveId
+                d.appliedMediaUvTransform[i] = null
                 d.desiredBase[i] = null
                 d.appliedHidden[i] = !wantTexHighlight
                 d.appliedHighlightTransparent[i] = wantTexHighlight
@@ -1276,6 +1307,18 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
             applyRefreshedFaceMaterial(d, i, mi, shaderLabel, hud, splitDirty)
             touchIfUnbound(d.applied[i], effectiveId)
             d.applied[i] = effectiveId
+            d.appliedMediaUvTransform[i] = if (isBaseMedia && liveTex != null) {
+                resolveFaceMediaAutoScaleTransform(
+                    obj = o,
+                    faceIndex = f.faceIndex,
+                    mediaImpl = faceMediaImpl,
+                    residentTextureWidth = liveTex.width,
+                    residentTextureHeight = liveTex.height,
+                    flipV = false,
+                )
+            } else {
+                null
+            }
             d.desiredBase[i] = null
             d.appliedHidden[i] = false
             d.appliedHighlightTransparent[i] = applyHighlight
