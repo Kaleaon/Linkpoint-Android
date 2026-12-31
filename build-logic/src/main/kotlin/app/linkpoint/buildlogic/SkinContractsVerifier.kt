@@ -5,8 +5,11 @@ import groovy.json.JsonSlurper
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -596,6 +599,14 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val navigationTaxonomyFile: RegularFileProperty
 
+    @get:Optional
+    @get:Input
+    abstract val upstreamDesignRepoDir: Property<String>
+
+    @get:Optional
+    @get:Input
+    abstract val verifyUpstreamRemote: Property<Boolean>
+
     @get:OutputFile
     abstract val resultFile: RegularFileProperty
 
@@ -898,8 +909,18 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
                 )
             }
 
-            // 13. Navigation taxonomy live snapshot passes offline provenance verification.
-            NavigationTaxonomyVerifier.verify(liveNavigationTaxonomy)
+            // 13. Navigation taxonomy live snapshot passes offline and optional upstream provenance verification.
+            val configuredUpstreamDir =
+                upstreamDesignRepoDir.orNull
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let(::File)
+            val configuredVerifyRemote = verifyUpstreamRemote.getOrElse(false)
+            NavigationTaxonomyVerifier.verify(
+                navigationTaxonomyFile = liveNavigationTaxonomy,
+                upstreamDesignRepoDir = configuredUpstreamDir,
+                verifyUpstreamRemote = configuredVerifyRemote,
+            )
 
             // 14. Hand-editing navigation-taxonomy.v1.json fails offline on contentHash mismatch.
             val tamperedTaxonomyMap =

@@ -97,23 +97,16 @@ class MoreHubTaxonomyContractTest {
             "ASSET_UPLOAD" to MoreScreen.ASSET_UPLOAD,
             "CONTROLS" to MoreScreen.CONTROLS,
             "SOUND" to MoreScreen.SOUND,
+            "PERFORMANCE_DECK" to MoreScreen.PERFORMANCE_DECK,
             "ASSET_BLACKLIST" to MoreScreen.ASSET_BLACKLIST,
+            "AVATAR_RENDER_SETTINGS" to MoreScreen.AVATAR_RENDER_SETTINGS,
+            "MY_LAND" to MoreScreen.MY_LAND,
+            "EXPERIENCES" to MoreScreen.EXPERIENCES,
             "CALENDAR" to MoreScreen.CALENDAR,
             "MCP_AGENT" to MoreScreen.MCP_AGENT,
             "HELP_GRID_STATUS" to MoreScreen.HELP_GRID_STATUS,
             "REPORT_ABUSE" to MoreScreen.REPORT_ABUSE,
             "DEVELOPER_SETTINGS" to MoreScreen.DEVELOPER_SETTINGS,
-        )
-
-        /**
-         * Reviewed ceiling allowlist of shipped Android-only More hub screens not yet modeled in
-         * upstream `linkpoint-design/docs/navigation-taxonomy.v1.json`.
-         */
-        private val ANDROID_ONLY_MORE_SCREENS: Set<MoreScreen> = setOf(
-            MoreScreen.PERFORMANCE_DECK,
-            MoreScreen.AVATAR_RENDER_SETTINGS,
-            MoreScreen.MY_LAND,
-            MoreScreen.EXPERIENCES,
         )
 
         private val TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION: Map<String, NavDestination> = linkedMapOf(
@@ -346,12 +339,7 @@ class MoreHubTaxonomyContractTest {
             }
         }
 
-        val overlapAllowlist = seenAndroidScreens.intersect(ANDROID_ONLY_MORE_SCREENS)
-        if (overlapAllowlist.isNotEmpty()) {
-            violations += "ANDROID_ONLY_MORE_SCREENS allowlist overlaps upstream taxonomy entries: $overlapAllowlist"
-        }
-
-        val unaccountedScreens = MoreScreen.entries.toSet() - seenAndroidScreens - ANDROID_ONLY_MORE_SCREENS - ANDROID_INTERNAL_SUBROUTES
+        val unaccountedScreens = MoreScreen.entries.toSet() - seenAndroidScreens - ANDROID_INTERNAL_SUBROUTES
         if (unaccountedScreens.isNotEmpty()) {
             violations += "MoreScreen entries not accounted for in taxonomy contract: $unaccountedScreens"
         }
@@ -443,7 +431,6 @@ class MoreHubTaxonomyContractTest {
             expectedCategoryTitles,
             actualCategoryTitles,
         )
-        assertEquals(4, ANDROID_ONLY_MORE_SCREENS.size)
         assertEquals(
             setOf(
                 MoreScreen.DIAGNOSTICS,

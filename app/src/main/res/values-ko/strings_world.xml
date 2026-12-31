@@ -2389,6 +2389,7 @@
     <string name="world_screen_parcel_media_no_media_on">%1$s에 사용 가능한 미디어가 없습니다</string>
     <string name="world_screen_parcel_media_none_available">필지 미디어를 사용할 수 없습니다</string>
     <string name="world_screen_parcel_media_opening">필지 미디어 여는 중</string>
+    <string name="world_screen_parcel_media_paused">구획 미디어가 일시정지됨</string>
     <string name="world_screen_parcel_media_playing">필지 미디어 재생 중</string>
     <string name="world_screen_parcel_media_stopped">필지 미디어 중지됨</string>
     <string name="world_screen_parcel_media_unable_open">필지 미디어를 열 수 없습니다</string>
@@ -2496,12 +2497,15 @@
     <string name="world_sound_media_kind_audio">오디오</string>
     <string name="world_sound_media_kind_video_or_web">비디오 또는 웹 페이지</string>
     <string name="world_sound_media_meta_loops">%1$s · 반복</string>
+    <string name="world_sound_mute_in_world">비디오 음소거</string>
     <string name="world_sound_mute_world_audio">월드 오디오 음소거</string>
     <string name="world_sound_open_externally">외부로 열기</string>
     <string name="world_sound_parcel_media_none_subtitle">구획에 미디어 없음</string>
     <string name="world_sound_parcel_media_panel_title">구획 미디어 (오디오 및 비디오)</string>
     <string name="world_sound_parcel_media_volume_label">구획 미디어 볼륨</string>
     <string name="world_sound_parcel_video_stream_title">구획 비디오 스트림</string>
+    <string name="world_sound_pause_in_world">인월드 일시정지</string>
+    <string name="world_sound_play_in_world">인월드 재생</string>
     <string name="world_sound_play_media">미디어 재생</string>
     <string name="world_sound_radar_blip_cd">%1$s, %2$s 거리. 탭하여 빠른 음량 및 음소거 제어를 엽니다.</string>
     <string name="world_sound_radar_open_mixer">믹서 열기</string>
@@ -2535,6 +2539,7 @@
     <string name="world_sound_texture_only_no_url">(텍스처 전용, URL 없음)</string>
     <string name="world_sound_this_parcel_has_no_media">이 구획에는 미디어 스트림이 없습니다.</string>
     <string name="world_sound_underwater_rolloff_factor">수중 감쇠</string>
+    <string name="world_sound_unmute_in_world">비디오 음소거 해제</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_uuid_clip_label">사운드 UUID</string>
     <string name="world_sound_video_playback_error">동영상 재생 오류: %1$s</string>
