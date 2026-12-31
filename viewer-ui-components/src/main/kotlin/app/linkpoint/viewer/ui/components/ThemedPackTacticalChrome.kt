@@ -916,12 +916,14 @@ fun StargateChevronTelemetryAccent(
     chevronCount: Int = 7,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = LocalHighContrastEnabled.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val tactical = stargateTacticalColors(
         colorScheme = cs,
         accentColor = accentColor,
         surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
     )
     val chevronPath = remember { Path() }
     val segmentCache = remember { StargateChevronSegmentCache() }

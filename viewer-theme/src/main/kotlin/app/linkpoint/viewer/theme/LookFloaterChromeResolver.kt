@@ -31,6 +31,8 @@ fun isBrutalistLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChro
 
 fun isCyberpunkLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.CYBERPUNK
 
+fun isStargateCommandLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.STARGATE_COMMAND
+
 fun resolveFloaterChromeInternal(
     layout: LayoutPack,
     colorScheme: ColorScheme,
@@ -52,11 +54,13 @@ fun resolveFloaterChromeInternal(
     val isSwissGrid = isSwissGridLayout(layout)
     val isBrutalist = isBrutalistLayout(layout)
     val isCyberpunk = isCyberpunkLayout(layout)
+    val isStargateTacticalFrame = isStargateCommandLayout(layout)
     val rawHeaderStyle = when {
         isEditorialPress -> DesktopHeaderStyle.EDITORIAL
         isSwissGrid -> DesktopHeaderStyle.RULE
         isBrutalist -> DesktopHeaderStyle.FLAT
         isCyberpunk -> DesktopHeaderStyle.STANDARD
+        isStargateTacticalFrame -> DesktopHeaderStyle.STARGATE_TACTICAL
         else -> wc.headerStyle
     }
     val cornerStyle = when {
@@ -87,7 +91,6 @@ fun resolveFloaterChromeInternal(
         layout.cornerMedium <= 0.dp &&
         cornerStyle == DesktopCornerStyle.SHARP
     val isChamferFrame = layout.look.card == CardStyle.CHAMFER
-    val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
     val isMacAquaChrome = !isEditorialPress &&
         !isSwissGrid &&
         !isBrutalist &&
@@ -124,6 +127,7 @@ fun resolveFloaterChromeInternal(
         !isSweepDesk &&
         !isTitlebarChrome &&
         !isGeometricStepped &&
+        !isStargateTacticalFrame &&
         !isMacAquaChrome &&
         (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment || isFrostedTreatment)
 
@@ -323,6 +327,12 @@ fun resolveFloaterChromeInternal(
 
             DesktopHeaderStyle.FLAT -> if (isActive) colorScheme.primary else windowSurface
 
+            DesktopHeaderStyle.STARGATE_TACTICAL -> if (isActive) {
+                colorScheme.surfaceContainerHigh
+            } else {
+                colorScheme.surfaceContainer
+            }
+
             DesktopHeaderStyle.STANDARD,
             DesktopHeaderStyle.GEOMETRIC_STEPPED,
             DesktopHeaderStyle.TERMINAL_BAR,
@@ -396,6 +406,7 @@ fun resolveFloaterChromeInternal(
     } else {
         val preferredTitleFg = when {
             headerStyle == DesktopHeaderStyle.RULE || headerStyle == DesktopHeaderStyle.EDITORIAL -> colorScheme.onSurface
+            headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL -> if (isActive) colorScheme.onSurface else colorScheme.onSurfaceVariant
             headerStyle == DesktopHeaderStyle.GLASS && isActive && !highContrast -> colorScheme.onPrimaryContainer
             headerStyle == DesktopHeaderStyle.FLAT && !isActive -> colorScheme.onSurfaceVariant
             isActive -> colorScheme.onPrimary
@@ -419,6 +430,24 @@ fun resolveFloaterChromeInternal(
         bg = opaqueTitleBarBackground,
         minRatio = chromeFloor,
     )
+    val stargateChevronLockColor: Color = if (headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL) {
+        ColorContrast.ensureMinContrast(
+            fg = if (isActive) colorScheme.primary else colorScheme.outlineVariant,
+            bg = opaqueTitleBarBackground,
+            minRatio = chromeFloor,
+        )
+    } else {
+        Color.Unspecified
+    }
+    val stargateTacticalDividerColor: Color = if (headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = if (isActive) colorScheme.primary else colorScheme.outlineVariant,
+            backgrounds = listOf(windowSurface.copy(alpha = 1f), opaqueTitleBarBackground),
+            minRatio = chromeFloor,
+        )
+    } else {
+        Color.Unspecified
+    }
     val useMonospaceTitle = headerStyle == DesktopHeaderStyle.TERMINAL_BAR
 
     val titleBarGap = when {
@@ -567,6 +596,8 @@ fun resolveFloaterChromeInternal(
         titleLetterSpacingEm = titleLetterSpacingEm,
         headerAccentRuleColor = headerAccentRuleColor,
         headerSecondaryRuleColor = headerSecondaryRuleColor,
+        stargateChevronLockColor = stargateChevronLockColor,
+        stargateTacticalDividerColor = stargateTacticalDividerColor,
         useMonospaceTitle = useMonospaceTitle,
         showElbowBar = showElbowBar,
         elbowWidth = sweep.elbowWidth,

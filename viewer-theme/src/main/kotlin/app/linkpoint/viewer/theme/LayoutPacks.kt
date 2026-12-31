@@ -467,7 +467,7 @@ object LayoutPacks {
     private val STARGATE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         windowChrome = DesktopWindowChromeTokens(
             titleBarHeight = 26.dp,
-            headerStyle = DesktopHeaderStyle.STANDARD,
+            headerStyle = DesktopHeaderStyle.STARGATE_TACTICAL,
             cornerStyle = DesktopCornerStyle.SHARP,
             panelRadius = 6.dp,
             controlRadius = 4.dp,

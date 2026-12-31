@@ -9,14 +9,15 @@ import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 /**
  * Returns whether an expanded desktop floater should emit a separate [ThemedHorizontalDivider]
  * below its titlebar row. Headers that already draw their own bottom rule (`RULE`, `EDITORIAL`,
- * `TERMINAL_BAR`), omit header rules (`FLAT`), or join the titlebar badge directly to the body
- * rail (`LCARS_ELBOW`) return `false` to prevent double or severing dividers.
+ * `TERMINAL_BAR`, `STARGATE_TACTICAL`), omit header rules (`FLAT`), or join the titlebar badge
+ * directly to the body rail (`LCARS_ELBOW`) return `false` to prevent double or severing dividers.
  */
 internal fun shouldEmitFloaterHeaderDivider(headerStyle: DesktopHeaderStyle): Boolean = headerStyle != DesktopHeaderStyle.FLAT &&
     headerStyle != DesktopHeaderStyle.RULE &&
     headerStyle != DesktopHeaderStyle.EDITORIAL &&
     headerStyle != DesktopHeaderStyle.TERMINAL_BAR &&
-    headerStyle != DesktopHeaderStyle.LCARS_ELBOW
+    headerStyle != DesktopHeaderStyle.LCARS_ELBOW &&
+    headerStyle != DesktopHeaderStyle.STARGATE_TACTICAL
 
 /**
  * Resolves the bottom rule stroke width for [DesktopHeaderStyle.RULE] floater titlebars.
@@ -83,4 +84,52 @@ internal fun resolveEditorialHeaderRuleGeometry(
             secondaryStrokeWidth = 0.5.dp,
         )
     }
+}
+
+@Immutable
+internal data class StargateHeaderRuleGeometry(
+    val dividerStrokeWidth: Dp,
+    val chevronStripHeight: Dp,
+    val horizontalInset: Dp = 8.dp,
+    val verticalPadding: Dp = 2.dp,
+    val chevronCount: Int = 7,
+    val activeChevronIndex: Int = 0,
+)
+
+/**
+ * Resolves the tactical header divider and chevron telemetry strip geometry for
+ * [DesktopHeaderStyle.STARGATE_TACTICAL] floater titlebars.
+ *
+ * Returns `null` when [shaded] is `true` (so the bottom rule does not collide with the outer
+ * chamfered tactical frame) or when [chrome.headerStyle] is not
+ * [DesktopHeaderStyle.STARGATE_TACTICAL]. Scales rule stroke width and chevron strip height up
+ * for focused and High Contrast states.
+ */
+internal fun resolveStargateHeaderRuleGeometry(
+    chrome: ResolvedFloaterChrome,
+    shaded: Boolean,
+    highContrast: Boolean = false,
+): StargateHeaderRuleGeometry? {
+    if (shaded || chrome.headerStyle != DesktopHeaderStyle.STARGATE_TACTICAL) return null
+    val effectiveHighContrast = highContrast || chrome.borderWidth >= 2.dp
+    val dividerStrokeWidth = when {
+        effectiveHighContrast && chrome.isActive -> 3.dp
+        effectiveHighContrast -> 2.dp
+        chrome.isActive -> maxOf(2.dp, chrome.borderWidth)
+        else -> chrome.borderWidth.coerceAtLeast(1.dp)
+    }
+    val chevronStripHeight = when {
+        effectiveHighContrast && chrome.isActive -> 5.dp
+        effectiveHighContrast -> 4.dp
+        chrome.isActive -> 4.dp
+        else -> 3.dp
+    }
+    val chevronCount = 7
+    val activeChevronIndex = if (chrome.isActive) chevronCount - 1 else 0
+    return StargateHeaderRuleGeometry(
+        dividerStrokeWidth = dividerStrokeWidth,
+        chevronStripHeight = chevronStripHeight,
+        chevronCount = chevronCount,
+        activeChevronIndex = activeChevronIndex,
+    )
 }

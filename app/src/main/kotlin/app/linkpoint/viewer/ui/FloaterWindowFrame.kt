@@ -710,6 +710,7 @@ internal fun FloaterWindowFrame(
                             DesktopHeaderStyle.LCARS_ELBOW,
                             DesktopHeaderStyle.FLAT,
                             DesktopHeaderStyle.STANDARD,
+                            DesktopHeaderStyle.STARGATE_TACTICAL,
                             -> Modifier
                         }
                     }
@@ -926,6 +927,19 @@ internal fun FloaterWindowFrame(
                             }
                             if (isMacAqua && !useTrafficLightControls) {
                                 MacAquaTrafficLights()
+                            }
+                            if (chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL) {
+                                val badgeColor = if (chrome.stargateChevronLockColor != Color.Unspecified) {
+                                    chrome.stargateChevronLockColor
+                                } else {
+                                    chrome.headerAccentRuleColor
+                                }
+                                StargateFloaterChevronBadge(
+                                    panelId = panelId,
+                                    chevronColor = badgeColor,
+                                    isFocused = isFocused,
+                                    highContrast = look.highContrast,
+                                )
                             }
                             Text(
                                 text = renderedTitle,
@@ -1150,6 +1164,20 @@ internal fun FloaterWindowFrame(
                                 isFocused = isFocused,
                                 surfaceBackground = chrome.windowSurface,
                             )
+                        } else if (chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL) {
+                            val stargateRuleGeometry = resolveStargateHeaderRuleGeometry(
+                                chrome = chrome,
+                                shaded = shaded,
+                                highContrast = look.highContrast,
+                            )
+                            if (stargateRuleGeometry != null) {
+                                StargateTacticalFloaterHeaderDivider(
+                                    panelId = panelId,
+                                    chrome = chrome,
+                                    geometry = stargateRuleGeometry,
+                                    highContrast = look.highContrast,
+                                )
+                            }
                         } else if (shouldEmitFloaterHeaderDivider(chrome.headerStyle)) {
                             ThemedHorizontalDivider(
                                 modifier = Modifier.testTag("floater_header_divider_$panelId"),
