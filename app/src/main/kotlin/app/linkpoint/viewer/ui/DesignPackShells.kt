@@ -332,6 +332,8 @@ internal fun LiquidGlassShell(
                             mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                             dividerThickness = chromeRuleWidth,
                         )
+                        val effectiveFontScale = currentEffectiveFontScale()
+                        val railLabelLineHeight = currentRailLabelLineHeight()
                         ScrollableShellRail(
                             modifier = Modifier.fillMaxWidth(),
                             applySystemBarPadding = false,
@@ -344,8 +346,13 @@ internal fun LiquidGlassShell(
                             itemCount = state.navLayout.wideItems.size,
                             baseItemHeight = 64.dp,
                             baseHeaderHeight = railBudget.baseHeaderHeight,
+                            primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                                fontScale = effectiveFontScale,
+                                labelLineHeight = railLabelLineHeight,
+                            ),
                             minHeaderHeight = railBudget.minHeaderHeight,
                             extraFixedHeight = railBudget.extraFixedHeight,
+                            labelLineHeight = railLabelLineHeight,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
                         ) {
