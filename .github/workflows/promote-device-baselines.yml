@@ -74,7 +74,7 @@ on:
         default: ''
         type: string
       app_unit_tests_run_id:
-        description: 'Optional GitHub Actions run ID for CI main run (4-shard timings) or App Test Shard Timings Refresh run (defaults to latest successful main CI run, falling back to App Test Shard Timings Refresh)'
+        description: 'Optional GitHub Actions run ID for CI main run (4-shard timings) or App Test Shard Timings Refresh run (defaults to latest completed main CI run with all 4 verified shard artifacts, falling back to App Test Shard Timings Refresh)'
         required: false
         default: ''
         type: string
@@ -245,7 +245,14 @@ jobs:
 
           has_verified_shard_timings_candidate() {
             local workflow_file="ci.yml"
-            local workflow_json workflow_id run_id run_json attempt head_sha artifacts_json
+            local refresh_workflow_file="app-test-shard-timings-refresh.yml"
+            local workflow_json workflow_id run_id run_json attempt head_sha workflow_name artifacts_json
+            local artifact_json artifact_id artifact_digest archive inspect_json inspect_rc
+            local inspect_reason legacy_flag missing_fields mismatched_fields
+
+            CANDIDATE_SKIP_REASON="no verified main candidate artifact found"
+            CANDIDATE_SKIP_SUMMARY=""
+
             if workflow_json="$(gh api "repos/${REPO}/actions/workflows/${workflow_file}" 2>/dev/null)" &&
                workflow_id="$(jq -er '.id' <<< "${workflow_json}" 2>/dev/null)"; then
               while IFS= read -r run_id; do
@@ -258,7 +265,8 @@ jobs:
                     .workflow_id == $workflow_id and
                     (.path|split("@")[0]) == (".github/workflows/" + $file) and
                     .repository.full_name == $repo and .head_repository.full_name == $repo and
-                    .head_branch == "main" and .status == "completed" and .conclusion == "success" and
+                    .head_branch == "main" and .status == "completed" and
+                    (.conclusion == "success" or .conclusion == "failure") and
                     (.event == "push" or .event == "workflow_dispatch") and
                     (.head_sha|test("^[0-9a-f]{40}$"))
                   ' <<< "${run_json}" >/dev/null; then
@@ -283,18 +291,104 @@ jobs:
                     .[0].workflow_run.head_sha == $sha
                   )
                 ' <<< "${artifacts_json}" >/dev/null; then
+                  CANDIDATE_SKIP_REASON=""
+                  CANDIDATE_SKIP_SUMMARY=""
                   return 0
                 fi
               done < <(gh run list \
                 --repo "${REPO}" \
                 --workflow "${workflow_file}" \
                 --branch main \
-                --status success \
+                --status completed \
                 --limit 10 \
                 --json databaseId \
                 --jq '.[].databaseId // empty')
             fi
-            has_verified_candidate "app-test-shard-timings-refresh.yml" "app-test-shard-timings-candidate-" "app-test-shard-timings"
+
+            if workflow_json="$(gh api "repos/${REPO}/actions/workflows/${refresh_workflow_file}" 2>/dev/null)" &&
+               workflow_id="$(jq -er '.id' <<< "${workflow_json}" 2>/dev/null)"; then
+              while IFS= read -r run_id; do
+                [ -n "${run_id}" ] || continue
+                run_json="$(gh api "repos/${REPO}/actions/runs/${run_id}")" || continue
+                if ! jq -e --arg repo "${REPO}" --arg file "${refresh_workflow_file}" \
+                  --argjson workflow_id "${workflow_id}" \
+                  --arg run_id "${run_id}" '
+                    (.id|tostring) == $run_id and
+                    .workflow_id == $workflow_id and
+                    (.path|split("@")[0]) == (".github/workflows/" + $file) and
+                    .repository.full_name == $repo and .head_repository.full_name == $repo and
+                    .head_branch == "main" and .status == "completed" and
+                    (.conclusion == "success" or .conclusion == "failure") and
+                    (.event == "schedule" or .event == "workflow_dispatch") and
+                    (.head_sha|test("^[0-9a-f]{40}$"))
+                  ' <<< "${run_json}" >/dev/null; then
+                  continue
+                fi
+                attempt="$(jq -er '.run_attempt' <<< "${run_json}")" || continue
+                head_sha="$(jq -er '.head_sha' <<< "${run_json}")" || continue
+                workflow_name="$(jq -er '.name' <<< "${run_json}")" || continue
+                if ! gh api "repos/${REPO}/compare/${head_sha}...${GITHUB_SHA}" --jq '.status' | grep -Exq "ahead|identical"; then
+                  continue
+                fi
+                if ! artifact_json="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/artifacts?per_page=100" | jq -es \
+                  --arg name "app-test-shard-timings-candidate-${attempt}" --arg run_id "${run_id}" --arg sha "${head_sha}" '
+                    [.[].artifacts[] | select(.name == $name)] |
+                    if length == 1 and
+                       .[0].expired == false and
+                       (.[0].digest|test("^sha256:[0-9a-f]{64}$")) and
+                       (.[0].workflow_run.id|tostring) == $run_id and
+                       .[0].workflow_run.head_sha == $sha
+                    then .[0] else empty end')" || [ -z "${artifact_json}" ]; then
+                  continue
+                fi
+                artifact_id="$(jq -er '.id' <<< "${artifact_json}")" || continue
+                artifact_digest="$(jq -er '.digest | split(":")[1]' <<< "${artifact_json}")" || continue
+                archive="$(mktemp)"
+                if ! gh api "repos/${REPO}/actions/artifacts/${artifact_id}/zip" > "${archive}"; then
+                  rm -f "${archive}"
+                  CANDIDATE_SKIP_REASON="failed to download candidate artifact ${artifact_id} from run ${run_id}"
+                  continue
+                fi
+                if ! printf '%s  %s\n' "${artifact_digest}" "${archive}" | sha256sum -c - >/dev/null 2>&1; then
+                  rm -f "${archive}"
+                  CANDIDATE_SKIP_REASON="candidate artifact ${artifact_id} from run ${run_id} failed SHA-256 verification"
+                  continue
+                fi
+                inspect_rc=0
+                inspect_json="$(python3 tools/ci/inspect_promotion_candidate.py \
+                  --archive "${archive}" \
+                  --suite "app-test-shard-timings" \
+                  --run-id "${run_id}" \
+                  --sha "${head_sha}" \
+                  --workflow "${workflow_name}" \
+                  --json-result)" || inspect_rc=$?
+                rm -f "${archive}"
+                if [ "${inspect_rc}" -eq 0 ]; then
+                  CANDIDATE_SKIP_REASON=""
+                  CANDIDATE_SKIP_SUMMARY=""
+                  return 0
+                fi
+                inspect_reason="$(jq -r '.reason // "candidate provenance check failed"' <<< "${inspect_json}" 2>/dev/null || echo "candidate provenance check failed")"
+                legacy_flag="$(jq -r '.legacyPreProvenance // false' <<< "${inspect_json}" 2>/dev/null || echo "false")"
+                missing_fields="$(jq -r '(.missingFields // []) | join(", ")' <<< "${inspect_json}" 2>/dev/null || echo "")"
+                mismatched_fields="$(jq -r '(.mismatchedFields // []) | join(", ")' <<< "${inspect_json}" 2>/dev/null || echo "")"
+                if [ "${legacy_flag}" = "true" ]; then
+                  CANDIDATE_SKIP_REASON="legacy pre-provenance metadata in run ${run_id} (${refresh_workflow_file}; missing ${missing_fields:-provenance fields})"
+                  CANDIDATE_SKIP_SUMMARY="- Skipped \`app-test-shard-timings\` (\`${refresh_workflow_file}\`, run \`${run_id}\`): legacy pre-provenance metadata (missing \`${missing_fields:-provenance fields}\`). Re-run \`${refresh_workflow_file}\` on \`main\` to publish a provenance-stamped candidate."
+                else
+                  CANDIDATE_SKIP_REASON="run ${run_id} (${refresh_workflow_file}) failed candidate provenance validation: ${inspect_reason}"
+                  CANDIDATE_SKIP_SUMMARY="- Skipped \`app-test-shard-timings\` (\`${refresh_workflow_file}\`, run \`${run_id}\`): ${inspect_reason}${mismatched_fields:+ (mismatched: \`${mismatched_fields}\`)}."
+                fi
+              done < <(gh run list \
+                --repo "${REPO}" \
+                --workflow "${refresh_workflow_file}" \
+                --branch main \
+                --status completed \
+                --limit 10 \
+                --json databaseId \
+                --jq '.[].databaseId // empty')
+            fi
+            return 1
           }
 
           if [ "${EVENT_NAME}" = "schedule" ] || [ "${INPUT_SCOPE}" = "available" ]; then
@@ -591,7 +685,7 @@ jobs:
                     --repo "${REPO}" \
                     --workflow "${workflow_file}" \
                     --branch main \
-                    --status success \
+                    --status completed \
                     --limit 10 \
                     --json databaseId \
                     --jq '.[].databaseId // empty')
@@ -606,7 +700,8 @@ jobs:
                       .workflow_id == $workflow_id and
                       (.path|split("@")[0]) == (".github/workflows/" + $file) and
                       .repository.full_name == $repo and .head_repository.full_name == $repo and
-                      .head_branch == "main" and .status == "completed" and .conclusion == "success" and
+                      .head_branch == "main" and .status == "completed" and
+                      (.conclusion == "success" or .conclusion == "failure") and
                       (.event == "push" or .event == "workflow_dispatch") and
                       (.head_sha|test("^[0-9a-f]{40}$"))
                     ' <<< "${run_json}" >/dev/null; then
@@ -705,7 +800,7 @@ jobs:
               fi
 
               # Fallback: accept a verified app-test-shard-timings-candidate-* artifact from
-              # app-test-shard-timings-refresh.yml when no passing 4-shard ci.yml run exists.
+              # app-test-shard-timings-refresh.yml when no completed 4-shard ci.yml run exists.
               local refresh_workflow_json refresh_workflow_id
               local refresh_run_id="" refresh_run_json="" refresh_artifact_json=""
               if refresh_workflow_json="$(gh api "repos/${REPO}/actions/workflows/${refresh_workflow_file}" 2>/dev/null)" &&
@@ -720,7 +815,7 @@ jobs:
                     --repo "${REPO}" \
                     --workflow "${refresh_workflow_file}" \
                     --branch main \
-                    --status success \
+                    --status completed \
                     --limit 10 \
                     --json databaseId \
                     --jq '.[].databaseId // empty')
@@ -735,7 +830,8 @@ jobs:
                       .workflow_id == $workflow_id and
                       (.path|split("@")[0]) == (".github/workflows/" + $file) and
                       .repository.full_name == $repo and .head_repository.full_name == $repo and
-                      .head_branch == "main" and .status == "completed" and .conclusion == "success" and
+                      .head_branch == "main" and .status == "completed" and
+                      (.conclusion == "success" or .conclusion == "failure") and
                       (.event == "schedule" or .event == "workflow_dispatch") and
                       (.head_sha|test("^[0-9a-f]{40}$"))
                     ' <<< "${run_json}" >/dev/null; then
@@ -767,7 +863,7 @@ jobs:
               fi
 
               if [ -z "${refresh_run_id}" ]; then
-                echo "::error::No successful main CI run with all 4 verified app-unit-tests-shard-timings artifacts or verified app-test-shard-timings-refresh.yml candidate artifact found."
+                echo "::error::No completed main CI run with all 4 verified app-unit-tests-shard-timings artifacts or verified app-test-shard-timings-refresh.yml candidate artifact found."
                 exit 1
               fi
 

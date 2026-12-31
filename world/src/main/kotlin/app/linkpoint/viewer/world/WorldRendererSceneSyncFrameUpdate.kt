@@ -453,6 +453,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = waterPowerPolicy.thermalThrottling,
                 conserveMode = waterPowerPolicy.conserveMode,
+                gpuOverloaded = waterPowerPolicy.gpuOverloaded,
             )
         } else {
             UnderwaterCausticsConfig.DISABLED
