@@ -991,4 +991,59 @@ class SceneDepthPassAndMonoScopingTest {
         assertFalse("depth_only.mat must keep skinning enabled", variantFilterLine.contains("skinning"))
         assertFalse("depth_only.mat must not filter ssr per Filament 1.82.0 guardrails", variantFilterLine.contains("ssr"))
     }
+
+    @Test
+    fun shouldUnbindParticleSceneDepthBeforeSnapshotOffscreenPassesCoversAllDepthConsumers() {
+        // Snapshot refraction redraw always requires unbinding scene depth to prevent feedback loops.
+        assertTrue(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = true,
+                redrawLocalProbe = false,
+                redrawPlanarMirror = false,
+                redrawWaterPlanarReflection = false,
+                hasBoundParticleSceneDepthTexture = false,
+                hasActiveParticles = false,
+            ),
+        )
+        // Snapshot planar mirror or water planar reflection redraw unbinds when god rays or vision sphere hold depth.
+        assertTrue(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = false,
+                redrawLocalProbe = false,
+                redrawPlanarMirror = true,
+                redrawWaterPlanarReflection = false,
+                hasBoundParticleSceneDepthTexture = false,
+                hasActiveParticles = false,
+                hasBoundGodRaysSceneDepthTexture = true,
+                hasActiveGodRays = true,
+            ),
+        )
+        assertTrue(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = false,
+                redrawLocalProbe = false,
+                redrawPlanarMirror = false,
+                redrawWaterPlanarReflection = true,
+                hasBoundParticleSceneDepthTexture = false,
+                hasActiveParticles = false,
+                hasBoundVisionSphereSceneDepthTexture = true,
+                hasActiveVisionSphere = true,
+            ),
+        )
+        // No offscreen pass redraws -> no redundant unbind needed.
+        assertFalse(
+            shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                redrawRefraction = false,
+                redrawLocalProbe = false,
+                redrawPlanarMirror = false,
+                redrawWaterPlanarReflection = false,
+                hasBoundParticleSceneDepthTexture = true,
+                hasActiveParticles = true,
+                hasBoundGodRaysSceneDepthTexture = true,
+                hasActiveGodRays = true,
+                hasBoundVisionSphereSceneDepthTexture = true,
+                hasActiveVisionSphere = true,
+            ),
+        )
+    }
 }

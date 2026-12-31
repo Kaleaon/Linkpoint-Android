@@ -22,14 +22,14 @@
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">左摇杆移动和转向，方向键环绕相机，LT/RT 缩放，LB 坐下/站起，RB 第一人称视角，R3 重置相机</string>
     <string name="enum_gamepad_preset_sl_standard">SL 标准</string>
     <string name="enum_gamepad_preset_sl_standard_summary">双摇杆移动与视角旋转，A 跳跃，B 蹲下，X 交互，Y 飞行，LB 坐下/站起，LT/RT 缩放，方向键移动</string>
-    <string name="enum_inventory_asset_filter_all">全部( A)</string>
+    <string name="enum_inventory_asset_filter_all">全部</string>
     <string name="enum_inventory_asset_filter_clothing">服装</string>
     <string name="enum_inventory_asset_filter_landmarks">地标</string>
     <string name="enum_inventory_asset_filter_notecards">便笺卡</string>
     <string name="enum_inventory_asset_filter_objects">物体</string>
     <string name="enum_inventory_asset_filter_settings">环境设置</string>
     <string name="enum_inventory_asset_filter_textures">纹理</string>
-    <string name="enum_inventory_view_mode_all">全部( A)</string>
+    <string name="enum_inventory_view_mode_all">全部</string>
     <string name="enum_inventory_view_mode_recent">近期</string>
     <string name="enum_left_stick_mode_sl_strafe">双摇杆（移动与平移）</string>
     <string name="enum_left_stick_mode_sl_strafe_summary">左摇杆移动与平移；右摇杆旋转相机</string>

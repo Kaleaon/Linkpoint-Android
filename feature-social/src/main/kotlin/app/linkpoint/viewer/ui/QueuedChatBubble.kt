@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -56,6 +57,7 @@ fun QueuedChatBubble(
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
     showChatTimestamps: Boolean = true,
     showChatTimestampSeconds: Boolean = false,
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -83,8 +85,14 @@ fun QueuedChatBubble(
         bubbleBorder = cs.themedBorderTint(accentColor, alpha = 0.50f),
     )
     val locale = Locale.getDefault()
-    val time = remember(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale) {
-        formatChatTimestamp(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, locale = locale)
+    val time = remember(queued.enqueuedAtMs, showChatTimestamps, showChatTimestampSeconds, clockDisplayMode, locale) {
+        formatChatTimestamp(
+            timestampMs = queued.enqueuedAtMs,
+            showTimestamps = showChatTimestamps,
+            showSeconds = showChatTimestampSeconds,
+            locale = locale,
+            clockDisplayMode = clockDisplayMode,
+        )
     }
 
     if (isCommandPromptChrome) {

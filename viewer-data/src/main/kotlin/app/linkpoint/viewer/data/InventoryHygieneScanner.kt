@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.inventory.BrokenLinkEntry
 import app.linkpoint.core.inventory.BrokenLinkScope
 import app.linkpoint.core.inventory.InventoryLinkScanner
@@ -84,6 +85,71 @@ data class DemoHygieneEntry(
 }
 
 /**
+ * Per-category display caps for [InventoryHygieneScanner.scan], scaled by [DeviceTier] so
+ * constrained devices stay within tight memory budgets while high-end devices can inspect larger
+ * cleanup batches.
+ */
+data class InventoryHygieneScanLimits(
+    val duplicateGroupLimit: Int = STANDARD_DUPLICATE_GROUP_LIMIT,
+    val emptyFolderLimit: Int = STANDARD_EMPTY_FOLDER_LIMIT,
+    val bloatLimit: Int = STANDARD_BLOAT_LIMIT,
+    val brokenLinkLimit: Int = STANDARD_BROKEN_LINK_LIMIT,
+    val demoLimit: Int = STANDARD_DEMO_LIMIT,
+) {
+    companion object {
+        const val CONSTRAINED_DUPLICATE_GROUP_LIMIT: Int = 50
+        const val STANDARD_DUPLICATE_GROUP_LIMIT: Int = 150
+        const val HIGH_END_DUPLICATE_GROUP_LIMIT: Int = 300
+
+        const val CONSTRAINED_EMPTY_FOLDER_LIMIT: Int = 100
+        const val STANDARD_EMPTY_FOLDER_LIMIT: Int = 250
+        const val HIGH_END_EMPTY_FOLDER_LIMIT: Int = 500
+
+        const val CONSTRAINED_BLOAT_LIMIT: Int = 50
+        const val STANDARD_BLOAT_LIMIT: Int = 100
+        const val HIGH_END_BLOAT_LIMIT: Int = 200
+
+        const val CONSTRAINED_BROKEN_LINK_LIMIT: Int = 100
+        const val STANDARD_BROKEN_LINK_LIMIT: Int = 250
+        const val HIGH_END_BROKEN_LINK_LIMIT: Int = 500
+
+        const val CONSTRAINED_DEMO_LIMIT: Int = 100
+        const val STANDARD_DEMO_LIMIT: Int = 250
+        const val HIGH_END_DEMO_LIMIT: Int = 500
+
+        val CONSTRAINED: InventoryHygieneScanLimits = InventoryHygieneScanLimits(
+            duplicateGroupLimit = CONSTRAINED_DUPLICATE_GROUP_LIMIT,
+            emptyFolderLimit = CONSTRAINED_EMPTY_FOLDER_LIMIT,
+            bloatLimit = CONSTRAINED_BLOAT_LIMIT,
+            brokenLinkLimit = CONSTRAINED_BROKEN_LINK_LIMIT,
+            demoLimit = CONSTRAINED_DEMO_LIMIT,
+        )
+
+        val STANDARD: InventoryHygieneScanLimits = InventoryHygieneScanLimits(
+            duplicateGroupLimit = STANDARD_DUPLICATE_GROUP_LIMIT,
+            emptyFolderLimit = STANDARD_EMPTY_FOLDER_LIMIT,
+            bloatLimit = STANDARD_BLOAT_LIMIT,
+            brokenLinkLimit = STANDARD_BROKEN_LINK_LIMIT,
+            demoLimit = STANDARD_DEMO_LIMIT,
+        )
+
+        val HIGH_END: InventoryHygieneScanLimits = InventoryHygieneScanLimits(
+            duplicateGroupLimit = HIGH_END_DUPLICATE_GROUP_LIMIT,
+            emptyFolderLimit = HIGH_END_EMPTY_FOLDER_LIMIT,
+            bloatLimit = HIGH_END_BLOAT_LIMIT,
+            brokenLinkLimit = HIGH_END_BROKEN_LINK_LIMIT,
+            demoLimit = HIGH_END_DEMO_LIMIT,
+        )
+
+        fun forDeviceTier(deviceTier: DeviceTier): InventoryHygieneScanLimits = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> CONSTRAINED
+            DeviceTier.STANDARD -> STANDARD
+            DeviceTier.HIGH_END -> HIGH_END
+        }
+    }
+}
+
+/**
  * Aggregated whole-inventory hygiene audit report produced off the main thread from an immutable
  * [InventoryState] snapshot.
  */
@@ -96,13 +162,34 @@ data class InventoryHygieneReport(
     val isCrawlComplete: Boolean = false,
     val loadedPersonalFolderCount: Int = 0,
     val totalPersonalFolderCount: Int = 0,
+    val totalDuplicateGroupCount: Int = duplicateGroups.size,
+    val totalDuplicateSurplusCount: Int = duplicateGroups.sumOf { it.copies.size - 1 },
+    val totalEmptyFolderCount: Int = emptyFolders.size,
+    val totalBloatFolderCount: Int = bloatFolders.size,
+    val totalBrokenLinkCount: Int = brokenLinks.size,
+    val totalDemoEntryCount: Int = demoEntries.size,
 ) {
     /** Total findings across actionable cleanup categories (surplus duplicates, empty folders, broken links, demos). */
     val totalFindingsCount: Int
-        get() = duplicateGroups.sumOf { it.copies.size - 1 } +
-            emptyFolders.size +
-            brokenLinks.size +
-            demoEntries.size
+        get() = totalDuplicateSurplusCount +
+            totalEmptyFolderCount +
+            totalBrokenLinkCount +
+            totalDemoEntryCount
+
+    val hasMoreDuplicateGroups: Boolean
+        get() = totalDuplicateGroupCount > duplicateGroups.size
+
+    val hasMoreEmptyFolders: Boolean
+        get() = totalEmptyFolderCount > emptyFolders.size
+
+    val hasMoreBloatFolders: Boolean
+        get() = totalBloatFolderCount > bloatFolders.size
+
+    val hasMoreBrokenLinks: Boolean
+        get() = totalBrokenLinkCount > brokenLinks.size
+
+    val hasMoreDemoEntries: Boolean
+        get() = totalDemoEntryCount > demoEntries.size
 }
 
 /**
@@ -115,7 +202,7 @@ data class InventoryHygieneReport(
  */
 object InventoryHygieneScanner {
     private val ZERO_UUID: UUID = UUID(0L, 0L)
-    private const val DEFAULT_BLOAT_LIMIT: Int = 100
+    private const val CANCELLATION_CHECK_MASK: Int = 0x3F
     private val DEMO_MARKER_REGEX = Regex("""(?i)(?:^|[^a-z])(?:demo|try[\s_-]+me)(?:[^a-z]|$)""")
 
     fun defaultIsDemoText(text: String?): Boolean {
@@ -172,8 +259,16 @@ object InventoryHygieneScanner {
         activeWornItemIds: Set<UUID> = state.activeWornItemIds(),
         isDemoItem: (InventoryState, InventoryItem) -> Boolean = ::defaultIsDemoItem,
         isDemoFolder: (InventoryFolder) -> Boolean = ::defaultIsDemoFolder,
-        bloatLimit: Int = DEFAULT_BLOAT_LIMIT,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        limits: InventoryHygieneScanLimits = InventoryHygieneScanLimits.forDeviceTier(deviceTier),
+        bloatLimit: Int = limits.bloatLimit,
+        duplicateGroupLimit: Int = limits.duplicateGroupLimit,
+        emptyFolderLimit: Int = limits.emptyFolderLimit,
+        brokenLinkLimit: Int = limits.brokenLinkLimit,
+        demoLimit: Int = limits.demoLimit,
+        checkCancelled: () -> Unit = {},
     ): InventoryHygieneReport {
+        checkCancelled()
         val myOutfitsId = state.personalSystemFolderId(InventoryLinkScanner.FOLDER_TYPE_MY_OUTFITS)
         val trashId = state.trashFolderId()
         val lostAndFoundId = state.lostAndFoundFolderId()
@@ -193,7 +288,11 @@ object InventoryHygieneScanner {
         var loadedPersonalFolderCount = 0
         var totalPersonalFolderCount = 0
         val personalFolderIds = ArrayList<UUID>(state.folders.size)
+        var inspectedFolders = 0
         for ((folderId, _) in state.folders) {
+            if ((inspectedFolders++ and CANCELLATION_CHECK_MASK) == 0) {
+                checkCancelled()
+            }
             if (isExcludedPersonalFolder(folderId)) continue
             totalPersonalFolderCount++
             if (folderId in state.loaded) {
@@ -214,7 +313,9 @@ object InventoryHygieneScanner {
         val seenDuplicateItemIds = HashSet<UUID>()
         val seenDemoItemIds = HashSet<UUID>()
 
+        var inspectedItems = 0
         for ((folderId, folderItems) in state.items) {
+            checkCancelled()
             val folderInTrash = folderId == trashId || state.isFolderInTrash(folderId)
             val folderExcludedForPersonal = folderInTrash ||
                 folderId == state.libraryRootId ||
@@ -222,6 +323,9 @@ object InventoryHygieneScanner {
                 state.isCurrentOutfitFolder(folderId)
 
             for (item in folderItems) {
+                if ((inspectedItems++ and CANCELLATION_CHECK_MASK) == 0) {
+                    checkCancelled()
+                }
                 if (item.isLink) {
                     if (folderInTrash || state.isItemInTrash(item)) continue
                     if (item.assetType == InventoryLinkScanner.ASSET_LINK) {
@@ -279,10 +383,17 @@ object InventoryHygieneScanner {
         }
 
         // Build duplicate groups with safety guards and Keep recommendation.
+        checkCancelled()
         val stringComparator = LocaleCollation.stringComparator()
-        val duplicateGroups = ArrayList<DuplicateAssetGroup>()
+        val allDuplicateGroups = ArrayList<DuplicateAssetGroup>()
+        var totalDuplicateSurplusCount = 0
+        var inspectedDuplicateBuckets = 0
         for ((assetId, groupItems) in itemsByAssetId) {
+            if ((inspectedDuplicateBuckets++ and CANCELLATION_CHECK_MASK) == 0) {
+                checkCancelled()
+            }
             if (groupItems.size < 2) continue
+            totalDuplicateSurplusCount += groupItems.size - 1
 
             val sortedForKeep = groupItems.sortedWith(
                 compareByDescending<InventoryItem> { it.id in activeWornItemIds }
@@ -323,7 +434,7 @@ object InventoryHygieneScanner {
                 .filter { it.isAutoSelectedForTrash }
                 .map { it.item.id }
 
-            duplicateGroups += DuplicateAssetGroup(
+            allDuplicateGroups += DuplicateAssetGroup(
                 assetId = assetId,
                 displayName = sortedForKeep.first().name,
                 assetType = sortedForKeep.first().assetType,
@@ -332,12 +443,15 @@ object InventoryHygieneScanner {
                 defaultSurplusItemIds = defaultSurplusIds,
             )
         }
-        duplicateGroups.sortWith(
+        checkCancelled()
+        allDuplicateGroups.sortWith(
             compareByDescending<DuplicateAssetGroup> { it.trashableSurplusCount }
                 .thenByDescending { it.copyCount }
                 .thenBy(stringComparator) { it.displayName }
                 .thenBy { it.assetId.toString() },
         )
+        val totalDuplicateGroupCount = allDuplicateGroups.size
+        val duplicateGroups = allDuplicateGroups.take(duplicateGroupLimit.coerceAtLeast(1))
 
         // Bottom-up folder metrics for Folder Bloat and Empty Folders (cycle-safe iterative postorder).
         val metricsByFolder = computeFolderMetrics(
@@ -346,9 +460,11 @@ object InventoryHygieneScanner {
             trashId = trashId,
             lostAndFoundId = lostAndFoundId,
             isExcluded = ::isExcludedPersonalFolder,
+            checkCancelled = checkCancelled,
         )
 
-        val emptyFolders = if (!isCrawlComplete) {
+        checkCancelled()
+        val allEmptyFolders = if (!isCrawlComplete) {
             emptyList()
         } else {
             val emptySet = metricsByFolder.entries
@@ -357,7 +473,11 @@ object InventoryHygieneScanner {
                 .map { it.key }
                 .toHashSet()
 
+            var inspectedEmpty = 0
             emptySet.mapNotNull { folderId ->
+                if ((inspectedEmpty++ and CANCELLATION_CHECK_MASK) == 0) {
+                    checkCancelled()
+                }
                 val folder = state.folders[folderId] ?: return@mapNotNull null
                 val metric = metricsByFolder[folderId] ?: return@mapNotNull null
                 EmptyFolderEntry(
@@ -372,10 +492,17 @@ object InventoryHygieneScanner {
                     .thenBy { it.folder.id.toString() },
             )
         }
+        val totalEmptyFolderCount = allEmptyFolders.size
+        val emptyFolders = allEmptyFolders.take(emptyFolderLimit.coerceAtLeast(1))
 
-        val bloatFolders = metricsByFolder.entries
+        checkCancelled()
+        var inspectedBloat = 0
+        val allBloatFolders = metricsByFolder.entries
             .asSequence()
             .filter { (folderId, metric) ->
+                if ((inspectedBloat++ and CANCELLATION_CHECK_MASK) == 0) {
+                    checkCancelled()
+                }
                 folderId != state.rootId && metric.totalDescendantItemCount > 0
             }
             .mapNotNull { (folderId, metric) ->
@@ -394,20 +521,33 @@ object InventoryHygieneScanner {
                     .thenBy(stringComparator) { it.folderBreadcrumb }
                     .thenBy { it.folder.id.toString() },
             )
-            .take(bloatLimit.coerceAtLeast(1))
             .toList()
+        val totalBloatFolderCount = allBloatFolders.size
+        val bloatFolders = allBloatFolders.take(bloatLimit.coerceAtLeast(1))
 
         // Reuse InventoryLinkScanner.findBrokenLinks with BrokenLinkScope.ALL_INVENTORY.
-        val brokenLinks = InventoryLinkScanner.findBrokenLinks(
+        checkCancelled()
+        val allBrokenLinks = InventoryLinkScanner.findBrokenLinks(
             state = state,
             scope = BrokenLinkScope.ALL_INVENTORY,
             isCrawlComplete = isCrawlComplete,
+            isActive = {
+                checkCancelled()
+                true
+            },
         )
+        val totalBrokenLinkCount = allBrokenLinks.size
+        val brokenLinks = allBrokenLinks.take(brokenLinkLimit.coerceAtLeast(1))
 
         // Collect demo folders and standalone demo items (omitting items already covered by a demo folder).
+        checkCancelled()
         val demoFolderIds = LinkedHashSet<UUID>()
-        val demoEntries = ArrayList<DemoHygieneEntry>()
+        val allDemoEntries = ArrayList<DemoHygieneEntry>()
+        var inspectedDemoFolders = 0
         for (folderId in personalFolderIds) {
+            if ((inspectedDemoFolders++ and CANCELLATION_CHECK_MASK) == 0) {
+                checkCancelled()
+            }
             val folder = state.folders[folderId] ?: continue
             if (folder.id == state.rootId ||
                 folder.id == lostAndFoundId ||
@@ -421,7 +561,7 @@ object InventoryHygieneScanner {
                 val hasWorn = state.hasWornDescendant(folder.id, activeWornItemIds)
                 val hasProtectedChild = state.hasProtectedDescendant(folder.id)
                 val inUserProtected = state.isInUserProtectedSubtree(folder.id)
-                demoEntries += DemoHygieneEntry(
+                allDemoEntries += DemoHygieneEntry(
                     id = folder.id,
                     isFolder = true,
                     folder = folder,
@@ -443,11 +583,15 @@ object InventoryHygieneScanner {
             return false
         }
 
+        var inspectedDemoItems = 0
         for (item in candidateDemoItems) {
+            if ((inspectedDemoItems++ and CANCELLATION_CHECK_MASK) == 0) {
+                checkCancelled()
+            }
             if (hasDemoAncestor(item.parentId)) continue
             val isWorn = item.id in activeWornItemIds
             val inUserProtected = state.isInUserProtectedSubtree(item.parentId)
-            demoEntries += DemoHygieneEntry(
+            allDemoEntries += DemoHygieneEntry(
                 id = item.id,
                 isFolder = false,
                 item = item,
@@ -458,12 +602,15 @@ object InventoryHygieneScanner {
             )
         }
 
-        demoEntries.sortWith(
+        checkCancelled()
+        allDemoEntries.sortWith(
             compareBy<DemoHygieneEntry> { it.isLockedFromTrash }
                 .thenByDescending { it.isFolder }
                 .thenBy(stringComparator) { it.name }
                 .thenBy { it.id.toString() },
         )
+        val totalDemoEntryCount = allDemoEntries.size
+        val demoEntries = allDemoEntries.take(demoLimit.coerceAtLeast(1))
 
         return InventoryHygieneReport(
             duplicateGroups = duplicateGroups,
@@ -474,6 +621,12 @@ object InventoryHygieneScanner {
             isCrawlComplete = isCrawlComplete,
             loadedPersonalFolderCount = loadedPersonalFolderCount,
             totalPersonalFolderCount = totalPersonalFolderCount,
+            totalDuplicateGroupCount = totalDuplicateGroupCount,
+            totalDuplicateSurplusCount = totalDuplicateSurplusCount,
+            totalEmptyFolderCount = totalEmptyFolderCount,
+            totalBloatFolderCount = totalBloatFolderCount,
+            totalBrokenLinkCount = totalBrokenLinkCount,
+            totalDemoEntryCount = totalDemoEntryCount,
         )
     }
 
@@ -490,16 +643,24 @@ object InventoryHygieneScanner {
         trashId: UUID?,
         lostAndFoundId: UUID?,
         isExcluded: (UUID) -> Boolean,
+        checkCancelled: () -> Unit = {},
     ): Map<UUID, FolderMetric> {
         val metrics = HashMap<UUID, FolderMetric>(personalFolderIds.size)
         val personalSet = personalFolderIds.toHashSet()
         val stateStack = ArrayList<Pair<UUID, Boolean>>(personalFolderIds.size)
         val activePath = HashSet<UUID>()
+        var stackSteps = 0
 
         for (rootCandidate in personalFolderIds) {
+            if ((stackSteps++ and CANCELLATION_CHECK_MASK) == 0) {
+                checkCancelled()
+            }
             if (rootCandidate in metrics) continue
             val _ = stateStack.add(rootCandidate to false)
             while (stateStack.isNotEmpty()) {
+                if ((stackSteps++ and CANCELLATION_CHECK_MASK) == 0) {
+                    checkCancelled()
+                }
                 val (folderId, expanded) = stateStack.removeAt(stateStack.lastIndex)
                 if (!expanded) {
                     if (folderId in metrics || !activePath.add(folderId)) continue

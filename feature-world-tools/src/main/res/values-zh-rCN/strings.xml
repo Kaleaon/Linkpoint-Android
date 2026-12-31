@@ -322,7 +322,7 @@
     <string name="enum_eep_tab_day_cycle">昼夜循环</string>
     <string name="enum_eep_tab_sky">天空</string>
     <string name="enum_eep_tab_water">水体</string>
-    <string name="enum_mesh_scan_filter_all">全部( A)</string>
+    <string name="enum_mesh_scan_filter_all">全部</string>
     <string name="enum_mesh_scan_filter_flagged">已标记</string>
     <string name="enum_mesh_scan_filter_inverted_uvs">反转 UV</string>
     <string name="enum_mesh_scan_filter_negative_scale">负缩放</string>
@@ -1065,6 +1065,7 @@
     <string name="settings_land_experiences_unsupported_title">此处不支持体验</string>
     <string name="settings_parcel_admin_auto_return_apply">应用</string>
     <string name="settings_parcel_admin_auto_return_label">自动退回分钟数（0 = 关闭）</string>
+    <string name="settings_parcel_admin_category_actions_title">按类别高亮与退回</string>
     <string name="settings_parcel_admin_no_object_owners">此地块尚未报告任何物体。</string>
     <string name="settings_parcel_admin_no_object_owners_title">地块上暂无物体</string>
     <string name="settings_parcel_admin_object_owners_title">物体所有者</string>
@@ -1072,6 +1073,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">群组 · 图元：%1$d</string>
     <string name="settings_parcel_admin_refresh_owners">刷新</string>
     <string name="settings_parcel_admin_return_selected">退回所选 (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">显示所有者</string>
     <string name="settings_parcel_bounds_area">已选面积：%1$s m²</string>
     <string name="settings_parcel_bounds_area_none">已选面积：—</string>
     <string name="settings_sound_music_stream_summary">Media3 引擎 · 支持 SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS 与 .pls/.m3u</string>
@@ -1828,6 +1830,22 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">保存预处理后的 LSL…</string>
     <string name="world_lsl_script_editor_goto_action">跳转</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">行号</string>
+    <string name="world_lsl_script_editor_history_badge_compiled">已编译</string>
+    <string name="world_lsl_script_editor_history_badge_failed">编译失败</string>
+    <string name="world_lsl_script_editor_history_button">修订历史与差异对比</string>
+    <string name="world_lsl_script_editor_history_compare_current">对比当前草稿</string>
+    <string name="world_lsl_script_editor_history_compare_live">对比线上源码</string>
+    <string name="world_lsl_script_editor_history_current_vs_live">当前草稿与线上源码对比</string>
+    <string name="world_lsl_script_editor_history_diff_identical">没有行差异。</string>
+    <string name="world_lsl_script_editor_history_diff_summary">+%1$d / -%2$d</string>
+    <string name="world_lsl_script_editor_history_diff_truncated">大型脚本的差异已简化显示。</string>
+    <string name="world_lsl_script_editor_history_empty">暂无已保存的修订。编辑和编译检查点将自动显示在此处。</string>
+    <string name="world_lsl_script_editor_history_kind_autosave">自动保存</string>
+    <string name="world_lsl_script_editor_history_kind_post_compile">编译检查点</string>
+    <string name="world_lsl_script_editor_history_kind_pre_save">保存前备份</string>
+    <string name="world_lsl_script_editor_history_rollback">回滚</string>
+    <string name="world_lsl_script_editor_history_rolled_back">已将修订恢复到编辑器。保存以编译到世界，或撤销以还原。</string>
+    <string name="world_lsl_script_editor_history_title">修订历史</string>
     <string name="world_lsl_script_editor_indent">增加缩进</string>
     <string name="world_lsl_script_editor_jump_to_error_action">跳转到第 %1$d 行，第 %2$d 列</string>
     <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
@@ -1841,6 +1859,10 @@
     </plurals>
     <string name="world_lsl_script_editor_match_case">区分大小写</string>
     <string name="world_lsl_script_editor_outdent">减少缩进</string>
+    <string name="world_lsl_script_editor_recovered_draft_compare">对比</string>
+    <string name="world_lsl_script_editor_recovered_draft_dismiss">忽略</string>
+    <string name="world_lsl_script_editor_recovered_draft_restore">恢复</string>
+    <string name="world_lsl_script_editor_recovered_draft_title">检测到已保存的本地草稿</string>
     <string name="world_lsl_script_editor_replace_toggle">切换替换控件</string>
     <string name="world_lsl_script_editor_signature_hint_cd">参数签名：%1$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">此区域不支持 SLua</string>
@@ -1920,6 +1942,19 @@
     <string name="world_perf_overlay_asset_http">HTTP: 纹理 %1$s · 网格 %2$s · 材质 %3$s · 雕塑 %4$s</string>
     <string name="world_perf_overlay_asset_streamer">流式: %1$s 队列 · %2$s 活动 · %3$s GPU (%4$sMB) · %5$s 失败</string>
     <string name="world_perf_overlay_hide_cd">隐藏性能监控悬浮层</string>
+    <string name="world_perf_overlay_mobile_health_data">主要流量：%1$s · %2$s</string>
+    <string name="world_perf_overlay_mobile_health_preset_balanced">均衡</string>
+    <string name="world_perf_overlay_mobile_health_preset_strict">严格</string>
+    <string name="world_perf_overlay_mobile_health_preset_ultra">极致</string>
+    <string name="world_perf_overlay_mobile_health_thermal">温度状态：%1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_off">温控自动：关</string>
+    <string name="world_perf_overlay_mobile_health_thermal_auto_on">温控自动：开</string>
+    <string name="world_perf_overlay_mobile_health_thermal_cool">凉爽</string>
+    <string name="world_perf_overlay_mobile_health_thermal_critical">严重过热</string>
+    <string name="world_perf_overlay_mobile_health_thermal_hot">过热</string>
+    <string name="world_perf_overlay_mobile_health_thermal_stepdown">温控降档：%1$s</string>
+    <string name="world_perf_overlay_mobile_health_thermal_warm">微热</string>
+    <string name="world_perf_overlay_mobile_health_title">移动健康</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (均值 %3$s, 峰值 %4$s)</string>
     <string name="world_perf_overlay_network_sim">模拟器: %1$s FPS · TD %2$s · 物理 %3$s · Ag:%4$s Scr:%5$s</string>
     <string name="world_perf_overlay_network_sim_times">耗时: 帧 %1$s · 网络 %2$s · 物理 %3$s · 脚本 %4$s · 代理 %5$s · 图像 %6$s</string>

@@ -7,6 +7,7 @@ package app.linkpoint.viewer.world.gles
 object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
     override val programIds: Set<GlesShaderProgramId> = setOf(
         GlesShaderProgramId.SKY,
+        GlesShaderProgramId.SKY_CLOUDS,
         GlesShaderProgramId.TERRAIN,
         GlesShaderProgramId.WATER,
         GlesShaderProgramId.WEATHER_PRECIP,
@@ -15,18 +16,67 @@ object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
     override fun requiredUniforms(id: GlesShaderProgramId): List<String>? = when (id) {
         GlesShaderProgramId.SKY -> listOf(
             "uViewProj",
-            "uHorizonColor",
-            "uZenithColor",
+            "uBlueHorizon",
+            "uBlueDensity",
+            "uAmbient",
+            "uSunlight",
+            "uGlow",
+            "uLightNorm",
+            "uHazeHorizon",
+            "uHazeDensity",
+            "uDensityMultiplier",
+            "uMaxY",
+            "uCloudShadow",
+            "uSunUp",
+            "uSunMoonGlow",
             "uSunDir",
-            "uSunColor",
             "uMoonDir",
-            "uCloudTint",
+            "uSunScale",
+            "uMoonScale",
+            "uMoonBrightness",
+            "uMoonUp",
+            "uSunTexture",
+            "uSunTextureNext",
+            "uMoonTexture",
+            "uSunBlend",
+            "uUseSunTexture",
+            "uUseMoonTexture",
+            "uRainbowTexture",
+            "uHaloTexture",
+            "uMoistureLevel",
+            "uDropletRadius",
+            "uIceLevel",
+            "uUseRainbowTexture",
+            "uUseHaloTexture",
             "uStarIntensity",
             "uTime",
             "uAuroraStrength",
             "uAuroraPhase",
             "uAuroraPrimary",
             "uAuroraSecondary",
+        )
+
+        GlesShaderProgramId.SKY_CLOUDS -> listOf(
+            "uViewProj",
+            "uBlueHorizon",
+            "uBlueDensity",
+            "uAmbient",
+            "uSunlight",
+            "uGlow",
+            "uLightNorm",
+            "uHazeHorizon",
+            "uHazeDensity",
+            "uDensityMultiplier",
+            "uCloudShadow",
+            "uSunMoonGlow",
+            "uCloudColor",
+            "uCloudPosDensity1",
+            "uCloudPosDensity2",
+            "uCloudScale",
+            "uCloudVariance",
+            "uBlendFactor",
+            "uCloudNoise",
+            "uCloudNoiseNext",
         )
 
         GlesShaderProgramId.TERRAIN -> listOf(
@@ -117,7 +167,9 @@ object GlesEnvironmentShaderTestFixtures : GlesShaderUniformFixtureGroup {
     }
 
     override fun requiredEs3Uniforms(id: GlesShaderProgramId): List<String>? = when (id) {
-        GlesShaderProgramId.SKY -> listOf("uLinearOutput")
+        GlesShaderProgramId.SKY,
+        GlesShaderProgramId.SKY_CLOUDS,
+        -> listOf("uLinearOutput")
 
         GlesShaderProgramId.TERRAIN -> listOf(
             "uDetailArray",

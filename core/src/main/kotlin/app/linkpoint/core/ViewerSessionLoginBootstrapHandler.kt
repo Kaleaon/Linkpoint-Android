@@ -61,6 +61,9 @@ internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? 
     }
     setDisplayNameWait?.cancel()
     setDisplayNameWait = null
+    userInfoReplyWait?.cancel()
+    userInfoReplyWait = null
+    _userInfo.value = UserInfoState()
     _groups.value = emptyList()
     _parcel.value = null
     cancelRegionEntryParcelPropertiesFallback()
@@ -248,6 +251,7 @@ internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? 
         rlvaSharedEffectsChannel = rlvCh
         addSessionJob(scope.launch { processRlvaSharedEffectsLoop(rlvCh) })
         requestMuteListFromServer()
+        requestUserInfoImpl()
         val initialSync = wornWearablesStore.resolveInitialSyncAction {
             wearablesRequestSent.compareAndSet(false, true)
         }

@@ -351,6 +351,157 @@ internal class WorldRendererHudDelegate(
         }
     }
 
+    /**
+     * Returns `true` when [request] will render at an aspect ratio differing from
+     * `[liveWidth] x [liveHeight]` beyond [OffscreenHiResSnapshotPolicy.ASPECT_MISMATCH_TOLERANCE]
+     * and therefore must execute in an isolated headless `beginFrame`/`endFrame` window so
+     * snapshot-aspect offscreen pass refreshes never corrupt live-view draw calls.
+     */
+    fun needsIsolatedAspectSnapshotRefresh(
+        request: PendingHiResSnapshotRequest,
+        liveWidth: Int,
+        liveHeight: Int,
+    ): Boolean = with(host) {
+        if (request.cancelled.get() || destroyed || teardownAbandoned || !isOffscreenSnapshotEligible()) {
+            return false
+        }
+        val maxDim = resolveMaxOffscreenSnapshotDimensionPx()
+        val (capW, capH, _) = OffscreenHiResSnapshotPolicy.clampDimensionsPreservingAspect(
+            requestedWidth = request.width,
+            requestedHeight = request.height,
+            maxDimensionPx = maxDim,
+        )
+        OffscreenHiResSnapshotPolicy.requiresAspectOffscreenRefresh(
+            liveViewportWidth = liveWidth,
+            liveViewportHeight = liveHeight,
+            snapshotWidth = capW,
+            snapshotHeight = capH,
+            arCoreCustomProjectionActive = arCoreSessionActive && arCoreCustomProjection != null,
+        )
+    }
+
+    /**
+     * Executes an aspect-mismatched offscreen hi-res snapshot in a dedicated headless-swapchain
+     * `renderer.beginFrame`..`renderer.endFrame` window after the live frame finishes, refreshing
+     * active offscreen passes and god-ray uniforms for `capW / capH` and unconditionally restoring
+     * live camera projection, god-ray uniforms, offscreen target dimensions, and cache validity
+     * flags in `finally`.
+     */
+    fun executeIsolatedAspectOffscreenHiResSnapshotPass(
+        request: PendingHiResSnapshotRequest,
+        liveWidth: Int,
+        liveHeight: Int,
+        liveAspect: Double,
+        prepared: PreparedOffscreenFrame,
+        frameTimeNanos: Long,
+    ) {
+        with(host) {
+            if (
+                request.cancelled.get() ||
+                destroyed ||
+                teardownAbandoned ||
+                !isOffscreenSnapshotEligible()
+            ) {
+                request.finish(null)
+                return
+            }
+            val maxDim = resolveMaxOffscreenSnapshotDimensionPx()
+            val (capW, capH, _) = OffscreenHiResSnapshotPolicy.clampDimensionsPreservingAspect(
+                requestedWidth = request.width,
+                requestedHeight = request.height,
+                maxDimensionPx = maxDim,
+            )
+            if (capW <= 0 || capH <= 0) {
+                request.finish(null)
+                return
+            }
+            val hsc = swapChainCoordinator.ensureHeadlessSwapChain {
+                runCatching { engine.createSwapChain(1, 1, 0L) }.getOrNull()
+            }
+            if (hsc == null) {
+                request.finish(null)
+                return
+            }
+            if (!renderer.beginFrame(hsc, frameTimeNanos)) {
+                if (request.cancelled.get() || !pendingHiResSnapshotCapture.compareAndSet(null, request)) {
+                    request.finish(null)
+                }
+                return
+            }
+            val snapshotAspect = capW.toDouble() / capH.toDouble()
+            try {
+                OffscreenSnapshotAspectRefreshScope.execute(
+                    refreshForSnapshotAspect = true,
+                    applySnapshotCameraProjection = {
+                        camera.setProjection(
+                            fovDegrees.toDouble(),
+                            snapshotAspect,
+                            CAMERA_NEAR.toDouble(),
+                            CAMERA_FAR.toDouble(),
+                            Camera.Fov.VERTICAL,
+                        )
+                    },
+                    applySnapshotAuroraUniforms = {
+                        val _ = applyAuroraAndGodRaysForAspect(
+                            aspectRatio = snapshotAspect,
+                            powerPolicy = prepared.powerPolicy,
+                        )
+                    },
+                    refreshSnapshotOffscreenPasses = {
+                        frameLoopDelegate.refreshOffscreenPassesForSnapshotAspect(
+                            renderer = renderer,
+                            snapshotWidth = capW,
+                            snapshotHeight = capH,
+                            snapshotAspect = snapshotAspect,
+                            prepared = prepared,
+                        )
+                    },
+                    renderSnapshotView = {
+                        executeOffscreenHiResSnapshotPass(request)
+                    },
+                    endSnapshotFrame = {
+                        renderer.endFrame()
+                    },
+                    restoreLiveCameraProjection = {
+                        val customProjection = arCoreCustomProjection
+                        if (arCoreSessionActive && customProjection != null) {
+                            camera.setCustomProjection(
+                                customProjection,
+                                CAMERA_NEAR.toDouble(),
+                                CAMERA_FAR.toDouble(),
+                            )
+                        } else if (liveAspect.isFinite() && liveAspect > 0.0) {
+                            camera.setProjection(
+                                fovDegrees.toDouble(),
+                                liveAspect,
+                                CAMERA_NEAR.toDouble(),
+                                CAMERA_FAR.toDouble(),
+                                Camera.Fov.VERTICAL,
+                            )
+                        }
+                        lastAppliedFov = -1.0
+                    },
+                    restoreLiveAuroraUniforms = {
+                        if (liveAspect.isFinite() && liveAspect > 0.0) {
+                            val _ = applyAuroraAndGodRaysForAspect(
+                                aspectRatio = liveAspect,
+                                powerPolicy = prepared.powerPolicy,
+                            )
+                        }
+                    },
+                    restoreLiveOffscreenTargetsAndInvalidateCaches = {
+                        frameLoopDelegate.restoreLiveOffscreenPassesAfterSnapshot(
+                            liveWidth = liveWidth,
+                            liveHeight = liveHeight,
+                        )
+                    },
+                )
+            } catch (_: Throwable) {
+                request.finish(null)
+            }
+        }
+    }
+
     fun executeOffscreenHiResSnapshotPass(
         request: PendingHiResSnapshotRequest,
     ) {
