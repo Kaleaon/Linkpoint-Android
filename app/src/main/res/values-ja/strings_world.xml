@@ -986,6 +986,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UVテクスチャ描画キャンバス</string>
     <string name="sketchpad_canvas_state">ズーム %1$d%%、%2$s</string>
+    <string name="sketchpad_canvas_state_pan">ズーム %1$d%%、%2$s、パンモード</string>
+    <string name="sketchpad_canvas_state_pen_down">ズーム %1$d%%、%2$s、ペンダウン</string>
+    <string name="sketchpad_canvas_state_pen_up">ズーム %1$d%%、%2$s、ペンアップ</string>
     <string name="sketchpad_clear_cd">スケッチパッドのキャンバスをクリア</string>
     <string name="sketchpad_clear_undo_action">元に戻す</string>
     <string name="sketchpad_cleared_undo_banner">キャンバスを消去しました</string>
@@ -1000,6 +1003,8 @@
     <string name="sketchpad_color_teal">ティール</string>
     <string name="sketchpad_color_violet">バイオレット</string>
     <string name="sketchpad_color_warm_terracotta">ウォームテラコッタ</string>
+    <string name="sketchpad_mode_draw">描画</string>
+    <string name="sketchpad_mode_pan">パン</string>
     <string name="sketchpad_opacity_label">不透明度</string>
     <string name="sketchpad_promote_action">昇格</string>
     <string name="sketchpad_redo_cd">ストロークをやり直す</string>
@@ -1007,7 +1012,7 @@
     <string name="sketchpad_reload_retry_action">再試行</string>
     <string name="sketchpad_reset_view_cd">ズームとパンをリセット</string>
     <string name="sketchpad_resolution_status">キャンバス: %1$d×%2$d px (上限 %3$d px) · L$0 ライブリロード</string>
-    <string name="sketchpad_status_finger_fallback">タッチで描画 · 2本指でパン/ズーム · ライブリロード: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">タッチまたは十字キーで描画 · 2本指またはパンモードで移動 · ライブリロード: %1$d</string>
     <string name="sketchpad_status_stylus_active">スタイラス有効 (パーム拒否・指でパン/ズーム) · ライブリロード: %1$d</string>
     <string name="sketchpad_title">UV テクスチャスケッチパッド</string>
     <string name="sketchpad_tool_brush">ブラシ</string>
@@ -1970,6 +1975,7 @@
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
     <string name="world_build_rez_platform_chip">プラットフォームをRez (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">参考ランドインパクト純増分: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">推定ランドインパクト (参考): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値のみです。接続時はシミュレーターの GetObjectCost が正式値です。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考ウェイト — ダウンロード: %1$s · 物理: %2$s · サーバー: %3$s</string>

@@ -25,6 +25,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -147,6 +148,8 @@ class ThemedToolPanelStyleTest {
                     NavChrome.BOTTOM_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
 
                     NavChrome.LEFT_RAIL -> PanelDividerStyle.ART_DECO_RULE
+
+                    NavChrome.STARGATE_COMMAND -> PanelDividerStyle.STARGATE_TACTICAL_RULE
 
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
@@ -1121,16 +1124,19 @@ class ThemedToolPanelStyleTest {
                 extra = extra,
             )
 
+            val expectedTitleSize = if (largeType) 32.sp else 28.sp
+            val expectedSubtitleSize = if (largeType) 15.sp else 12.sp
             assertEquals(
                 "Press panel title must use Source Serif 4 (largeType=$largeType)",
                 PackFontRegistry.SOURCE_SERIF_4,
                 style.titleStyle.fontFamily,
             )
             assertEquals(FontWeight.SemiBold, style.titleStyle.fontWeight)
+            assertEquals(expectedTitleSize, style.titleStyle.fontSize)
             assertEquals((-0.25f).sp, style.titleStyle.letterSpacing)
             assertTrue("Press panel title tracking must be negative", style.titleStyle.letterSpacing.value < 0f)
             assertEquals(
-                typo.titleLarge.fontSize.value * 1.12f,
+                expectedTitleSize.value * 1.12f,
                 style.titleStyle.lineHeight.value,
                 0.01f,
             )
@@ -1139,9 +1145,15 @@ class ThemedToolPanelStyleTest {
                 style.titleStyle,
             )
             assertEquals(PackFontRegistry.SOURCE_SERIF_4, style.subtitleStyle.fontFamily)
+            assertEquals(expectedSubtitleSize, style.subtitleStyle.fontSize)
+            assertEquals(0.sp, style.subtitleStyle.letterSpacing)
             assertTrue(
                 "Press panel subtitle lineHeight must be >= 1.5x (largeType=$largeType)",
                 style.subtitleStyle.lineHeight.value / style.subtitleStyle.fontSize.value >= 1.5f,
+            )
+            assertEquals(
+                LayoutPacks.editorialMastheadSubtitleStyle(press, typo),
+                style.subtitleStyle,
             )
         }
     }
@@ -1223,6 +1235,11 @@ class ThemedToolPanelStyleTest {
         assertEquals("INVENTORY", style.formatTitle("Inventory"))
         assertEquals(pack.headerLetterSpacing.sp, style.titleStyle.letterSpacing)
         assertNull(sectionTitleDividerStyle(NavChrome.LEFT_RAIL))
+        assertNull(sectionTitleDividerStyle(NavChrome.STARGATE_COMMAND))
+        assertEquals(
+            SectionTitleDividerKind.STARGATE_TACTICAL_RULE,
+            LookResolver.sectionTitleChromeFor(NavChrome.STARGATE_COMMAND).dividerKind,
+        )
         assertEquals(ThemedDividerStyle.DOUBLE_EDITORIAL, sectionTitleDividerStyle(NavChrome.BOTTOM_EDITORIAL))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.SWISS_GRID))

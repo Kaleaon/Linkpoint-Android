@@ -1500,6 +1500,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_build_rotate">Rotate</string>
     <string name="shell_desktop_shortcut_build_stretch">Stretch</string>
     <string name="shell_desktop_shortcut_command_palette">Command Palette</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Cycle Side Pane</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cycle Windows &amp; Panes</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cycle Windows &amp; Panes (Reverse)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics &amp; Stats</string>
@@ -2106,6 +2107,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_renderer_closed">Web preview renderer closed — tap Reload or Open in Browser.</string>
     <string name="shell_soft_key_back">Back</string>
     <string name="shell_soft_key_close">Close</string>
+    <string name="shell_soft_key_dismiss">Dismiss</string>
     <string name="shell_soft_key_options">Options</string>
     <string name="shell_soft_key_select">Select</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
@@ -2252,7 +2254,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_inventory_trash_confirm_body">Move \"%1$s\" to Trash?</string>
     <string name="split_detail_inventory_trash_failed">Could not move \"%1$s\" to Trash</string>
     <string name="split_detail_inventory_trashed_notice">Moved \"%1$s\" to Trash</string>
-    <string name="split_detail_inventory_wear_failed">Could not wear \"%1$s\"</string>
     <string name="split_detail_label_area">Area</string>
     <string name="split_detail_label_balance">Balance</string>
     <string name="split_detail_label_blocked_objects">Objects</string>

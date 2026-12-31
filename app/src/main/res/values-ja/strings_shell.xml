@@ -1440,6 +1440,7 @@
     <string name="shell_desktop_shortcut_build_rotate">回転</string>
     <string name="shell_desktop_shortcut_build_stretch">引き伸ばす</string>
     <string name="shell_desktop_shortcut_command_palette">コマンドパレット</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">サイドペインを切り替え</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">ウィンドウとペインを切り替え</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">ウィンドウとペインを逆順に切り替え</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">診断と統計</string>
@@ -2024,6 +2025,7 @@
     <string name="shell_slurl_webview_renderer_closed">ウェブプレビューのレンダラーが閉じました — 再読み込みまたはブラウザで開くをタップしてください。</string>
     <string name="shell_soft_key_back">戻る</string>
     <string name="shell_soft_key_close">閉じる</string>
+    <string name="shell_soft_key_dismiss">閉じる</string>
     <string name="shell_soft_key_options">オプション</string>
     <string name="shell_soft_key_select">選択</string>
     <string name="shell_split_cockpit_pane_search">検索</string>
@@ -2162,7 +2164,6 @@
     <string name="split_detail_inventory_trash_confirm_body">「%1$s」をゴミ箱に移動しますか？</string>
     <string name="split_detail_inventory_trash_failed">「%1$s」をゴミ箱に移動できませんでした</string>
     <string name="split_detail_inventory_trashed_notice">「%1$s」をゴミ箱に移動しました</string>
-    <string name="split_detail_inventory_wear_failed">「%1$s」を装着できませんでした</string>
     <string name="split_detail_label_area">面積</string>
     <string name="split_detail_label_balance">残高</string>
     <string name="split_detail_label_blocked_objects">オブジェクト</string>

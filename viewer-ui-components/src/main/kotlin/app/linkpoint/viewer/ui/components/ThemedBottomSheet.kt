@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -92,6 +93,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
@@ -984,7 +986,7 @@ fun ThemedBottomSheet(
     scrollableBody: Boolean = false,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
-    compactBodyHeaderReserve: Dp = 0.dp,
+    compactBodyHeaderReserve: Dp = COMPACT_TITLELESS_SHEET_DEFAULT_HEADER_RESERVE_DP,
     showDragHandle: Boolean = true,
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
@@ -1219,6 +1221,7 @@ private fun ThemedBottomSheetImpl(
     val currentSoftKeyRegistry by rememberUpdatedState(softKeyRegistry)
     val currentSheetCloseSoftKeyLabel by rememberUpdatedState(sheetCloseSoftKeyLabel)
     val currentResolvedLook by rememberUpdatedState(resolvedLook)
+    val currentTokens by rememberUpdatedState(tokens)
 
     val movableSheetSurfaceContent = remember {
         movableContentOf<SheetSurfaceSlotParams> { params ->
@@ -1233,6 +1236,7 @@ private fun ThemedBottomSheetImpl(
                 } else {
                     null
                 },
+                priority = app.linkpoint.viewer.ui.SoftKeyPriority.MODAL,
             )
             val modalSheetTonalTier = resolveTonalSurfaceTier(
                 containerColor = tokens.opaqueSurfaceRef,
@@ -1369,10 +1373,25 @@ private fun ThemedBottomSheetImpl(
                                                     .fillMaxWidth()
                                                     .onSizeChanged { measuredFooterHeightPx = it.height },
                                             ) {
-                                                ThemedHorizontalDivider(
-                                                    modifier = Modifier.testTag("bottom_sheet_footer_divider"),
-                                                    style = resolveToolChromeFooterDividerStyle(LocalLinkpointLayout.current.navChrome),
-                                                )
+                                                val sheetPack = LocalLinkpointLayout.current
+                                                if (
+                                                    currentResolvedLook.dialogFooterChrome.dividerKind ==
+                                                    DialogFooterDividerKind.ART_DECO_RULE ||
+                                                    sheetPack.navChrome == NavChrome.LEFT_RAIL
+                                                ) {
+                                                    ArtDecoRuleHeaderDivider(
+                                                        modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+                                                        metallic = LocalLinkpoint.current.metallic,
+                                                        fallbackAccent = currentAccentColor,
+                                                        showSteppedTicks = true,
+                                                        surfaceBackground = currentTokens.opaqueSurfaceRef,
+                                                    )
+                                                } else {
+                                                    ThemedHorizontalDivider(
+                                                        modifier = Modifier.testTag("bottom_sheet_footer_divider"),
+                                                        style = resolveToolChromeFooterDividerStyle(sheetPack.navChrome),
+                                                    )
+                                                }
                                                 Box(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     contentAlignment = Alignment.TopCenter,
@@ -1409,12 +1428,17 @@ private fun ThemedBottomSheetImpl(
                                         val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
                                             compactMinBodyHeight = currentCompactMinBodyHeight,
                                             compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
+                                            fontScale = currentEffectiveFontScale(),
                                         )
                                         val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                                         val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0
-                                        val useCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
+                                        val rawUseCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
                                             hasBoundedHeight &&
                                             (constraints.maxHeight - effectiveFooterHeightPx) < minBodyHeightPx
+                                        val useCompactUnifiedScroll = rememberLatchedCompactScroll(
+                                            rawEnabled = rawUseCompactUnifiedScroll,
+                                            canLatch = currentCompactHeightScrollAdaptive && hasBoundedHeight,
+                                        )
                                         val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
                                         CompositionLocalProvider(
                                             LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || useCompactUnifiedScroll),

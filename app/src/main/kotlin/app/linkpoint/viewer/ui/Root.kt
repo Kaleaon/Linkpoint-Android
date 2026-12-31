@@ -60,7 +60,10 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -107,6 +110,34 @@ fun LinkpointApp(
                     activity = activeActivity,
                     id = pending.id,
                     password = pending.password,
+                )
+            }
+        }
+    }
+    LaunchedEffect(host, hostActivity) {
+        val activeActivity = hostActivity ?: return@LaunchedEffect
+        host.pendingBiometricAccountSwitch.collect { profile ->
+            if (profile != null) {
+                host.consumePendingBiometricAccountSwitch(profile)
+                val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
+                BiometricGatePolicy.dispatchSavedAccountSwitch(
+                    enabled = host.biometricSavedAccountUnlockEnabled.value,
+                    hasSavedCredential = hasSavedPwd,
+                    capability = BiometricGate.capability(activeActivity),
+                    prompt = { onResult ->
+                        BiometricGate.authenticate(
+                            context = activeActivity,
+                            title = activeActivity.getString(R.string.social_alt_switch_biometric_title),
+                            subtitle = activeActivity.getString(
+                                R.string.social_alt_switch_biometric_subtitle,
+                                profile.residentName,
+                            ),
+                            onResult = onResult,
+                        )
+                    },
+                    onAuthorized = { biometricVerified ->
+                        host.switchToSavedAccount(profile, biometricVerified = biometricVerified)
+                    },
                 )
             }
         }
@@ -1170,6 +1201,17 @@ internal fun Main(
                     shellTopLeadingClearance = shellTopLeadingClearance,
                     dismissedRestartId = dismissedTopOverlayRestartId,
                     onDismissRestartId = { dismissedTopOverlayRestartId = it },
+                    onOpenOptions = if (!zenMode) {
+                        {
+                            if (destination != NavDestination.MORE) {
+                                handleSelectDestination(NavDestination.MORE)
+                            } else {
+                                showAppearanceSheet = true
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }

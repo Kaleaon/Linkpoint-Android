@@ -55,8 +55,6 @@ import app.linkpoint.core.model.GridSearchLandType
 import app.linkpoint.core.model.GridSearchSortOrder
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
-import app.linkpoint.core.model.GroupInfo
-import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
@@ -64,19 +62,14 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LandStatReportState
 import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.model.LandmarkFolderTree
-import app.linkpoint.core.model.NotificationCategory
-import app.linkpoint.core.model.NotificationKind
-import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.model.PathfindingLinkset
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
-import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionDebugConsoleCapability
 import app.linkpoint.core.model.RegionDebugConsoleEntry
 import app.linkpoint.core.model.RegionDebugConsoleEntryKind
 import app.linkpoint.core.model.RegionDebugConsoleState
-import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.SimTelemetry
@@ -148,8 +141,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
-import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
@@ -2028,31 +2021,38 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { _ ->
-                VisualLensSheet(
-                    title = "Visual Lens",
-                    scanState = VisualLensScanState.Content(
-                        result = VisualLensScanResult(
-                            extractedText = "Ahern Welcome Hub · Open Sandbox",
-                            qrPayloads = emptyList(),
-                            actionItems = emptyList(),
-                            sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    paneContentAlignment = Alignment.BottomCenter,
+                    paneTestTag = "visual_lens_sheet_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    VisualLensSheet(
+                        title = "Visual Lens",
+                        scanState = VisualLensScanState.Content(
+                            result = VisualLensScanResult(
+                                extractedText = "Ahern Welcome Hub · Open Sandbox",
+                                qrPayloads = emptyList(),
+                                actionItems = emptyList(),
+                                sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+                            ),
                         ),
-                    ),
-                    translationState = VisualLensTranslationState.Idle,
-                    canSwitchToPrimTexture = false,
-                    statusNotice = null,
-                    onSwitchToViewportCrop = {},
-                    onSwitchToPrimTexture = {},
-                    onRetryScan = {},
-                    onRecaptureViewport = {},
-                    onActionItemClick = {},
-                    onCopyText = {},
-                    onShareText = {},
-                    onTranslate = {},
-                    onToggleShowOriginal = {},
-                    onConfirmModelDownload = {},
-                    onDismiss = {},
-                )
+                        translationState = VisualLensTranslationState.Idle,
+                        canSwitchToPrimTexture = false,
+                        statusNotice = null,
+                        onSwitchToViewportCrop = {},
+                        onSwitchToPrimTexture = {},
+                        onRetryScan = {},
+                        onRecaptureViewport = {},
+                        onActionItemClick = {},
+                        onCopyText = {},
+                        onShareText = {},
+                        onTranslate = {},
+                        onToggleShowOriginal = {},
+                        onConfirmModelDownload = {},
+                        onDismiss = {},
+                    )
+                }
             },
         ),
         // 88. poser/PoseCaptureDialog.kt
@@ -2468,7 +2468,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             surfaceId = "local_mesh_manager_sheet",
             displayName = "Local Mesh Manager Sheet",
             relativeFilePath = "LocalMeshManagerSheet.kt",
-            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "local_mesh_manager_sheet",
             rendersAsDialog = true,
             content = { host ->

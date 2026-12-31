@@ -444,6 +444,7 @@ fun Modifier.themedChromeSurfaceDecoration(
                 cornerRadius = cornerRadius,
                 bottomCornerRadius = bottomCornerRadius,
             ),
+            highContrast = highContrast,
         )
 
         SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
@@ -506,11 +507,10 @@ fun PanelLeadingDecoration(
             )
         }
 
-        PanelLeadingBadge.STARGATE_CHEVRON -> Box(
-            Modifier
-                .size(width = 14.dp, height = 6.dp)
-                .clip(ChamferedCornerShape(2.dp))
-                .background(accentColor),
+        PanelLeadingBadge.STARGATE_CHEVRON -> StargateChevronBadge(
+            accentColor = accentColor,
+            surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surfaceContainerLow,
+            testTag = "panel_leading_stargate_chevron",
         )
 
         PanelLeadingBadge.WINAMP_BAR -> Box(
@@ -595,6 +595,19 @@ fun PanelDividerRule(style: PanelChromeStyle) {
                 metallic = LocalLinkpoint.current.metallic,
                 fallbackAccent = MaterialTheme.colorScheme.primary,
                 showSteppedTicks = true,
+                surfaceBackground = panelBg,
+            )
+        }
+
+        PanelDividerStyle.STARGATE_TACTICAL_RULE -> {
+            val panelBg = if (style.containerColor.alpha > 0f) {
+                style.containerColor
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+            StargateTacticalRuleDivider(
+                modifier = Modifier.testTag("panel_stargate_tactical_rule_divider"),
+                accentColor = style.leadingBadgeColor,
                 surfaceBackground = panelBg,
             )
         }

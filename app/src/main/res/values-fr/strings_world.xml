@@ -1014,6 +1014,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Toile de dessin de texture UV</string>
     <string name="sketchpad_canvas_state">Zoom %1$d %%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom %1$d %%, %2$s, mode déplacement</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom %1$d %%, %2$s, stylet abaissé</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom %1$d %%, %2$s, stylet relevé</string>
     <string name="sketchpad_clear_cd">Effacer la toile d\'esquisse</string>
     <string name="sketchpad_clear_undo_action">Annuler</string>
     <string name="sketchpad_cleared_undo_banner">Canevas effacé</string>
@@ -1028,6 +1031,8 @@
     <string name="sketchpad_color_teal">Sarcelle</string>
     <string name="sketchpad_color_violet">Violet vif</string>
     <string name="sketchpad_color_warm_terracotta">Terre cuite chaude</string>
+    <string name="sketchpad_mode_draw">Dessiner</string>
+    <string name="sketchpad_mode_pan">Déplacer</string>
     <string name="sketchpad_opacity_label">Opacité</string>
     <string name="sketchpad_promote_action">Promouvoir</string>
     <string name="sketchpad_redo_cd">Rétablir le trait</string>
@@ -1035,7 +1040,7 @@
     <string name="sketchpad_reload_retry_action">Réessayer</string>
     <string name="sketchpad_reset_view_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="sketchpad_resolution_status">Toile : %1$d×%2$d px (plafond %3$d px) · Rechargement en direct L$0</string>
-    <string name="sketchpad_status_finger_fallback">Toucher dessine · 2 doigts déplacent/zooment · Rechargements : %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Toucher ou croix dessine · 2 doigts ou mode déplacement déplace · Rechargements : %1$d</string>
     <string name="sketchpad_status_stylus_active">Stylet actif (paume ignorée, doigt déplace/zoome) · Rechargements : %1$d</string>
     <string name="sketchpad_title">Carnet d\'esquisse de texture UV</string>
     <string name="sketchpad_tool_brush">Pinceau</string>
@@ -2134,6 +2139,7 @@
     <string name="world_build_refresh_contents_cd">Actualiser le contenu</string>
     <string name="world_build_remove_item_cd">Supprimer l\'élément</string>
     <string name="world_build_rez_platform_chip">Rezzer plateforme (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Delta net indicatif d\'impact terrain : ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Impact terrain est. (indicatif) : ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Estimation indicative uniquement ; GetObjectCost du simulateur fait foi une fois connecté.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Poids indicatifs — Téléchargement : %1$s · Physique : %2$s · Serveur : %3$s</string>

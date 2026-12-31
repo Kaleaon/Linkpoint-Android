@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -922,7 +921,7 @@ internal fun HeaderActionIcons(
                 when (decision) {
                     GateDecision.AllowDirectly,
                     is GateDecision.FallbackUnavailable,
-                    -> host.promoteCompanionToPrimary(profile)
+                    -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                     GateDecision.RequirePrompt -> {
                         BiometricGate.authenticate(
@@ -936,7 +935,7 @@ internal fun HeaderActionIcons(
                             when (authResult) {
                                 BiometricAuthResult.Succeeded,
                                 is BiometricAuthResult.NotAvailable,
-                                -> host.promoteCompanionToPrimary(profile)
+                                -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
                                 BiometricAuthResult.Cancelled,
                                 is BiometricAuthResult.Failed,
