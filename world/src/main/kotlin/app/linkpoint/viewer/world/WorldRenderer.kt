@@ -33,6 +33,7 @@ import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
+import app.linkpoint.viewer.world.shared.RendererScratchLifecycleCoordinator
 import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
@@ -654,6 +655,32 @@ class WorldRenderer(
         computeUnderwater = true,
     )
     internal val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
+    internal val scratchLifecycleCoordinator = RendererScratchLifecycleCoordinator().apply {
+        register(
+            onMemoryTrim = { tier ->
+                if (tier.isAggressive) {
+                    avatarRenderer.trimBoneStagingBuffers()
+                }
+            },
+            onRegionChange = {
+                avatarRenderer.trimBoneStagingBuffers()
+            },
+            onDestroy = {
+                avatarRenderer.trimBoneStagingBuffers()
+            },
+        )
+        register(
+            onMemoryTrim = {
+                bgPrepWorker.invalidate()
+            },
+            onRegionChange = {
+                bgPrepWorker.invalidate()
+            },
+            onDestroy = {
+                bgPrepWorker.shutdown()
+            },
+        )
+    }
     internal val avatarRevealCoordinator = SharedAvatarRevealCoordinator()
     internal val pendingRiggedAttachmentOwners = HashSet<Long>()
 

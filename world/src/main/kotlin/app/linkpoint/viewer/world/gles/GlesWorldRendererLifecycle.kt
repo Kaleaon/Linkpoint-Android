@@ -1164,6 +1164,7 @@ internal fun GlesWorldRenderer.drainPendingTrim(
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
         releaseTerrainStagingBuffers = { envPasses?.trimTerrainMemory(trimTier) },
         releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
+        onScratchLifecycleTrim = scratchLifecycleCoordinator::onMemoryTrim,
         clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
         releasePostTargets = ::releaseOffscreenPostTargets,
         releaseShadowTargets = { envPasses?.releaseShadowTargets() },
@@ -1539,6 +1540,7 @@ internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
         releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
+        onScratchLifecycleRegionChange = scratchLifecycleCoordinator::onRegionChange,
     )
 }
 
@@ -1727,7 +1729,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
     cachedHeightmapSnapshotVersion = -1
     pickingSupport.clearSculptFaceCache()
     viewportPicker.shutdown()
-    bgPrepWorker.shutdown()
+    scratchLifecycleCoordinator.onDestroy()
     performanceHintController.close()
     surfaceScaleState.reset()
     attachedSurface?.holder?.removeCallback(this)
