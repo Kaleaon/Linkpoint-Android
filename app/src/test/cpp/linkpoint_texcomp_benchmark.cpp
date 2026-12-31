@@ -27,31 +27,39 @@ std::vector<uint8_t> build_deterministic_rgba(int32_t width, int32_t height) {
     return rgba;
 }
 
-}  // namespace
+struct TexcompSamples {
+    std::vector<int64_t> astc_ns;
+    std::vector<int64_t> etc2_ns;
+    std::vector<int64_t> downsample_ns;
+};
 
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::cerr << "Usage: " << argv[0] << " <report_json_path>\n";
-        return 2;
+TexcompSamples benchmark_dimensions(
+    int32_t width,
+    int32_t height,
+    int downsample_iters,
+    int samples,
+    linkpoint::bench::Blackhole& bh) {
+    const std::vector<uint8_t> rgba = build_deterministic_rgba(width, height);
+    const size_t astc_bytes =
+        linkpoint::texcomp::compressed_level_bytes(width, height, linkpoint::texcomp::Format::kAstc4x4);
+    const size_t etc2_bytes =
+        linkpoint::texcomp::compressed_level_bytes(width, height, linkpoint::texcomp::Format::kEtc2EacRgba8);
+    const size_t mip_bytes =
+        static_cast<size_t>(width / 2) * static_cast<size_t>(height / 2) * 4u;
+    if (rgba.size() != static_cast<size_t>(width) * static_cast<size_t>(height) * 4u ||
+        astc_bytes == 0 || etc2_bytes == 0 || mip_bytes == 0) {
+        std::cerr << "FAIL: invalid texcomp benchmark dimensions " << width << "x" << height << "\n";
+        std::exit(1);
     }
-    const std::filesystem::path report_path(argv[1]);
 
-    constexpr int32_t kWidth = 256;
-    constexpr int32_t kHeight = 256;
-    const std::vector<uint8_t> rgba = build_deterministic_rgba(kWidth, kHeight);
-    std::vector<uint8_t> astc_out(
-        linkpoint::texcomp::compressed_level_bytes(kWidth, kHeight, linkpoint::texcomp::Format::kAstc4x4));
-    std::vector<uint8_t> etc2_out(
-        linkpoint::texcomp::compressed_level_bytes(kWidth, kHeight, linkpoint::texcomp::Format::kEtc2EacRgba8));
-    std::vector<uint8_t> mip_out(static_cast<size_t>(kWidth / 2) * static_cast<size_t>(kHeight / 2) * 4u);
-
-    linkpoint::bench::Blackhole bh;
-    const uint64_t initial_state = bh.flush();
+    std::vector<uint8_t> astc_out(astc_bytes);
+    std::vector<uint8_t> etc2_out(etc2_bytes);
+    std::vector<uint8_t> mip_out(mip_bytes);
 
     auto run_astc = [&]() -> uint64_t {
         if (!linkpoint::texcomp::compress_level_rgba(
-                rgba.data(), kWidth, kHeight, linkpoint::texcomp::Format::kAstc4x4, astc_out.data(), astc_out.size())) {
-            std::cerr << "FAIL: ASTC4x4 compression failed\n";
+                rgba.data(), width, height, linkpoint::texcomp::Format::kAstc4x4, astc_out.data(), astc_out.size())) {
+            std::cerr << "FAIL: ASTC4x4 compression failed for " << width << "x" << height << "\n";
             std::exit(1);
         }
         return static_cast<uint64_t>(astc_out[0]) + astc_out[astc_out.size() / 2] + astc_out.back();
@@ -59,8 +67,8 @@ int main(int argc, char** argv) {
 
     auto run_etc2 = [&]() -> uint64_t {
         if (!linkpoint::texcomp::compress_level_rgba(
-                rgba.data(), kWidth, kHeight, linkpoint::texcomp::Format::kEtc2EacRgba8, etc2_out.data(), etc2_out.size())) {
-            std::cerr << "FAIL: ETC2 EAC RGBA8 compression failed\n";
+                rgba.data(), width, height, linkpoint::texcomp::Format::kEtc2EacRgba8, etc2_out.data(), etc2_out.size())) {
+            std::cerr << "FAIL: ETC2 EAC RGBA8 compression failed for " << width << "x" << height << "\n";
             std::exit(1);
         }
         return static_cast<uint64_t>(etc2_out[0]) + etc2_out[etc2_out.size() / 2] + etc2_out.back();
@@ -68,9 +76,9 @@ int main(int argc, char** argv) {
 
     auto run_downsample_srgb = [&]() -> uint64_t {
         uint64_t acc = 0;
-        for (int i = 0; i < 16; ++i) {
+        for (int i = 0; i < downsample_iters; ++i) {
             linkpoint::texcomp::downsample_rgba_2x2(
-                rgba.data(), kWidth, kHeight, mip_out.data(), linkpoint::texcomp::Usage::kSrgbColor);
+                rgba.data(), width, height, mip_out.data(), linkpoint::texcomp::Usage::kSrgbColor);
             acc += mip_out[0] + mip_out.back();
         }
         return acc;
@@ -83,27 +91,49 @@ int main(int argc, char** argv) {
         bh.consume(run_downsample_srgb());
     }
 
-    constexpr int kSamples = 30;
-    std::vector<int64_t> astc_ns(kSamples);
-    std::vector<int64_t> etc2_ns(kSamples);
-    std::vector<int64_t> downsample_ns(kSamples);
+    TexcompSamples out;
+    out.astc_ns.resize(static_cast<size_t>(samples));
+    out.etc2_ns.resize(static_cast<size_t>(samples));
+    out.downsample_ns.resize(static_cast<size_t>(samples));
 
-    for (int s = 0; s < kSamples; ++s) {
+    for (int s = 0; s < samples; ++s) {
         const auto t0 = std::chrono::steady_clock::now();
         bh.consume(run_astc());
         const auto t1 = std::chrono::steady_clock::now();
-        astc_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
+        out.astc_ns[static_cast<size_t>(s)] =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
 
         const auto t2 = std::chrono::steady_clock::now();
         bh.consume(run_etc2());
         const auto t3 = std::chrono::steady_clock::now();
-        etc2_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t3 - t2).count();
+        out.etc2_ns[static_cast<size_t>(s)] =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(t3 - t2).count();
 
         const auto t4 = std::chrono::steady_clock::now();
         bh.consume(run_downsample_srgb());
         const auto t5 = std::chrono::steady_clock::now();
-        downsample_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t5 - t4).count();
+        out.downsample_ns[static_cast<size_t>(s)] =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(t5 - t4).count();
     }
+
+    return out;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::cerr << "Usage: " << argv[0] << " <report_json_path>\n";
+        return 2;
+    }
+    const std::filesystem::path report_path(argv[1]);
+
+    linkpoint::bench::Blackhole bh;
+    const uint64_t initial_state = bh.flush();
+
+    constexpr int kSamples = 30;
+    const TexcompSamples samples_256 = benchmark_dimensions(256, 256, 16, kSamples, bh);
+    const TexcompSamples samples_1024 = benchmark_dimensions(1024, 1024, 1, kSamples, bh);
 
     if (bh.flush() == initial_state) {
         std::cerr << "FAIL: blackhole did not advance\n";
@@ -111,9 +141,12 @@ int main(int argc, char** argv) {
     }
 
     const std::vector<linkpoint::bench::BenchmarkCaseResult> results = {
-        linkpoint::bench::summarize_nanos(kSuiteName, "compress_256x256_astc_4x4", astc_ns),
-        linkpoint::bench::summarize_nanos(kSuiteName, "compress_256x256_etc2_eac_rgba8", etc2_ns),
-        linkpoint::bench::summarize_nanos(kSuiteName, "downsample_256x256_srgb_x16", downsample_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "compress_256x256_astc_4x4", samples_256.astc_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "compress_256x256_etc2_eac_rgba8", samples_256.etc2_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "downsample_256x256_srgb_x16", samples_256.downsample_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "compress_1024x1024_astc_4x4", samples_1024.astc_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "compress_1024x1024_etc2_eac_rgba8", samples_1024.etc2_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "downsample_1024x1024_srgb", samples_1024.downsample_ns),
     };
     if (!linkpoint::bench::write_suite_report_json(report_path, kSuiteName, results)) {
         return 1;
