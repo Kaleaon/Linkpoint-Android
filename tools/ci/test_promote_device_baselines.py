@@ -217,7 +217,7 @@ def _build_valid_pss_soak_candidate(
             "runId": run_id,
         },
         "workloadContract": baseline_common.build_baseline_workload_contract(
-            (report_pss_soak.EXPECTED_WORKLOAD_TIER_ID,)
+            report_pss_soak.REQUIRED_BASELINE_WORKLOAD_TIERS
         ),
         "defaults": {
             "softThresholdPct": 15.0 if physical else 20.0,
@@ -1409,10 +1409,15 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
             pending_pss = _build_valid_pss_soak_candidate(physical=physical)
             pending_pss["workloadContract"]["manifestSha256"] = "0" * 64
-            pending_pss["workloadContract"]["tierFingerprints"]["teleport-churn"] = "1" * 64
+            pending_pss["workloadContract"]["tierFingerprints"] = {
+                "teleport-churn": "1" * 64,
+            }
             pending_pss["workloadContract"]["pendingCalibration"] = {
                 "targetManifestSha256": canonical_manifest_sha,
-                "targetTierFingerprints": {"teleport-churn": canonical_fps["teleport-churn"]},
+                "targetTierFingerprints": {
+                    "teleport-churn": canonical_fps["teleport-churn"],
+                    "region-crossing": canonical_fps["region-crossing"],
+                },
                 "reason": "Pending PSS soak recalibration.",
             }
             pending_pss_path = self._write_candidate(
@@ -1426,7 +1431,20 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 )
             self.assertIn("pendingCalibration", str(ctx.exception))
 
-        # Thermal stability (emulator and physical): stale manifestSha256 and pendingCalibration fail closed.
+            missing_crossing_pss = _build_valid_pss_soak_candidate(physical=physical)
+            del missing_crossing_pss["workloadContract"]["tierFingerprints"]["region-crossing"]
+            missing_crossing_pss_path = self._write_candidate(
+                f"bad-{artifact_key}-missing-region-crossing",
+                f"{artifact_key}_candidate.json",
+                missing_crossing_pss,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_pss_soak_candidate(
+                    missing_crossing_pss_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("region-crossing", str(ctx.exception))
+
+        # Thermal stability (emulator and physical): stale manifestSha256, pendingCalibration, and omitted region-crossing fail closed.
         for artifact_key, physical in (
             ("thermal_stability", False),
             ("physical_thermal_stability", True),
@@ -1455,6 +1473,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 "targetTierFingerprints": {
                     "teleport-churn": canonical_fps["teleport-churn"],
                     "dense-pbr": canonical_fps["dense-pbr"],
+                    "region-crossing": canonical_fps["region-crossing"],
                 },
                 "reason": "Pending thermal recalibration.",
             }
@@ -1468,6 +1487,19 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                     pending_thermal_path, repo_root=self.root, artifact_key=artifact_key
                 )
             self.assertIn("pendingCalibration", str(ctx.exception))
+
+            missing_crossing_thermal = _build_valid_thermal_candidate(physical=physical)
+            del missing_crossing_thermal["workloadContract"]["tierFingerprints"]["region-crossing"]
+            missing_crossing_thermal_path = self._write_candidate(
+                f"bad-{artifact_key}-missing-region-crossing",
+                f"{artifact_key}_candidate.json",
+                missing_crossing_thermal,
+            )
+            with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                promote_device_baselines.validate_thermal_stability_candidate(
+                    missing_crossing_thermal_path, repo_root=self.root, artifact_key=artifact_key
+                )
+            self.assertIn("region-crossing", str(ctx.exception))
 
     def test_rejects_opensim_live_latency_hardcoded_2500ms_login_placeholder_cluster(self) -> None:
         candidate = _build_valid_opensim_live_latency_candidate()
