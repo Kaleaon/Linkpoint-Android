@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui
 
 import android.view.View
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -19,6 +21,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -28,6 +31,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -455,5 +462,100 @@ class WorldImeHideViewportFocusComposeRobolectricTest {
         )
         assertFalse(worldState.surfaceHasViewFocus)
         val _ = input.assertIsFocused()
+    }
+
+    @Test
+    fun floatingKeyboardSetsImeVisibleWithZeroBottomInsetAndReleasesViewportFocus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val renderer = FakeWorldRenderEngine()
+        val testInputModeManager = TestInputModeManager(InputMode.Touch)
+        lateinit var worldState: WorldScreenState
+        var hostView: View? = null
+
+        composeRule.setContent {
+            val baseFocusManager = LocalFocusManager.current
+            val recordingFocusManager = remember(baseFocusManager) { RecordingFocusManager(baseFocusManager) }
+            val density = LocalDensity.current
+            hostView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("obsidian"),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                worldState = rememberTestWorldScreenState(
+                    app = app,
+                    renderer = renderer,
+                    focusManager = recordingFocusManager,
+                    inputModeManager = testInputModeManager,
+                )
+                val imeBottomPx = WindowInsets.ime.getBottom(density)
+                worldState.imeVisible = rememberImeVisible()
+                worldState.imeBottomInsetDp = with(density) { imeBottomPx.toDp() }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = checkNotNull(hostView)
+        assertFalse(worldState.imeVisible)
+        assertEquals(0.dp, worldState.imeBottomInsetDp)
+        assertTrue(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = worldState.imeVisible,
+            ),
+        )
+
+        // Dispatch floating keyboard: visible == true with 0 px bottom inset.
+        composeRule.runOnUiThread {
+            val floatingImeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, floatingImeInsets)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Floating keyboard must set worldState.imeVisible == true", worldState.imeVisible)
+        assertEquals("Floating keyboard must keep imeBottomInsetDp at 0.dp", 0.dp, worldState.imeBottomInsetDp)
+        assertFalse(
+            "Floating keyboard must release viewport focus in resolveViewportHoldsFocus",
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = worldState.imeVisible,
+            ),
+        )
+
+        // Dismiss floating keyboard -> imeVisible returns to false and viewport can reclaim focus.
+        composeRule.runOnUiThread {
+            val hiddenImeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .setVisible(WindowInsetsCompat.Type.ime(), false)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, hiddenImeInsets)
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(worldState.imeVisible)
+        assertEquals(0.dp, worldState.imeBottomInsetDp)
+        assertTrue(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = worldState.imeVisible,
+            ),
+        )
     }
 }

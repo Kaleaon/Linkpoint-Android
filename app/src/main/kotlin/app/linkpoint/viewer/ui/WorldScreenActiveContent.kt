@@ -222,7 +222,7 @@ internal fun WorldScreenActiveContent(
     state.performUiAudio = performUiAudio
     state.worldReducedMotion = worldReducedMotion
     val imeBottomPx = WindowInsets.ime.getBottom(density)
-    state.imeVisible = imeBottomPx > 0
+    state.imeVisible = rememberImeVisible()
     state.imeBottomInsetDp = with(density) { imeBottomPx.toDp() }
 
     var hudSharedMediaHost by remember { mutableStateOf<ViewGroup?>(null) }
