@@ -12,11 +12,9 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.ChatOutboundOptions
-import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
-import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.MiniMapSpatialPin
@@ -54,7 +52,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -703,7 +700,7 @@ internal class ViewerHostChatDomainImpl(
     /** Firestorm-compatible bare chat bar command line toggle (default on). */
     override val chatBarCommandLineEnabled = MutableStateFlow(prefs.chatBarCommandLineEnabled)
 
-    /** Default platform width in meters for `/rezplat` and Build Studio (default 5 m, range 5..64 m). */
+    /** Default platform width in meters for `/rezplat` and Build Studio Rez Platform (5..64m, default 5m). */
     override val rezPlatformSizeMeters = MutableStateFlow(prefs.rezPlatformSizeMeters)
 
     /** Firestorm-compatible MU* pose expansion (`:` / `:'` -> `/me `) toggle (default on). */
@@ -1076,8 +1073,7 @@ internal class ViewerHostChatDomainImpl(
 
     override fun setRezPlatformSizeMeters(meters: Float) {
         with(host) {
-            val clamped = (if (meters.isFinite()) meters else Prefs.DEFAULT_REZ_PLATFORM_SIZE_METERS)
-                .coerceIn(Prefs.MIN_REZ_PLATFORM_SIZE_METERS, Prefs.MAX_REZ_PLATFORM_SIZE_METERS)
+            val clamped = Prefs.clampRezPlatformSizeMeters(meters)
             prefs.rezPlatformSizeMeters = clamped
             rezPlatformSizeMeters.value = clamped
         }
