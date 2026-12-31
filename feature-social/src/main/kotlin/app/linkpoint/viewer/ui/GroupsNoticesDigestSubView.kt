@@ -25,6 +25,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -34,6 +35,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
@@ -685,15 +687,14 @@ fun GroupsNoticesDigestSubView(
                                     color = cs.error,
                                     modifier = Modifier.weight(1f),
                                 )
-                                ThemedButton(
+                                ThemedEntityActionButton(
+                                    actionLabel = stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")),
+                                    entityName = item.subject,
+                                    fallbackEntity = item.groupName,
                                     onClick = { requestNoticeBodySafe(item.groupId, item.noticeId) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("groups_digest_retry_${item.noticeId}"),
-                                ) {
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
-                                }
+                                    style = EntityActionButtonStyle.OUTLINED,
+                                    modifier = Modifier.testTag("groups_digest_retry_${item.noticeId}"),
+                                )
                             }
                         }
                     }

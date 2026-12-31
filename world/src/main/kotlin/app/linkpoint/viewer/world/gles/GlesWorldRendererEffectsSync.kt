@@ -498,7 +498,7 @@ internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
         lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
         retainedDrawCache.invalidate()
     }
-    val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+    val currentPbrMaterialsEnabled = effectivePbrMaterialsEnabled()
     if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
         lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
         retainedDrawCache.invalidate()

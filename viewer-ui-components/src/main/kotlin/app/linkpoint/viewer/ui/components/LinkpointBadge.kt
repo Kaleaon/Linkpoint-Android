@@ -15,8 +15,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -128,6 +130,7 @@ fun LinkpointBadge(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     tag: String? = null,
+    includeSemantics: Boolean = true,
 ) {
     val label = formatBadgeCount(count) ?: return
     val extra = LocalLinkpoint.current
@@ -144,13 +147,23 @@ fun LinkpointBadge(
         hostBackdropColor = hostBackdropColor,
     )
     val minSize = scaledAvatarSize(18.dp)
-    val cd = contentDescription ?: pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, count, count)
-    val baseModifier = modifier
-        .defaultMinSize(minWidth = minSize, minHeight = minSize)
-        .semantics(mergeDescendants = true) {
-            this.contentDescription = cd
-        }
-    val badgeModifier = if (tag != null) baseModifier.testTag(tag) else baseModifier
+    val badgeModifier = if (includeSemantics) {
+        val cd = contentDescription ?: pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, count, count)
+        val baseModifier = modifier
+            .defaultMinSize(minWidth = minSize, minHeight = minSize)
+            .semantics(mergeDescendants = true) {
+                this.contentDescription = cd
+            }
+        if (tag != null) baseModifier.testTag(tag) else baseModifier
+    } else {
+        modifier
+            .defaultMinSize(minWidth = minSize, minHeight = minSize)
+            .clearAndSetSemantics {
+                if (tag != null) {
+                    testTag = tag
+                }
+            }
+    }
     ThemedSurface(
         modifier = badgeModifier,
         role = ThemedSurfaceRole.BADGE,

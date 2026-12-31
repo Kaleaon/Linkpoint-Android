@@ -403,10 +403,11 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
         }
         val distSq = distance * distance
         val lodFovDegrees = effectiveLodFovDegrees()
+        val fallbackLodFactor = effectiveWorldLodFactor(lodFactor, 1f, deviceTier)
         if (PCode.isFoliage(o.pcode)) {
             val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
             val detailTier = MeshLod.detailFromName(lodOverride)
-                ?: MeshLod.selectDetail(distance, meshRadius(o), lodFactor, fovDegrees = lodFovDegrees)
+                ?: MeshLod.selectDetail(distance, meshRadius(o), fallbackLodFactor, fovDegrees = lodFovDegrees)
             val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
             val terrainKey = FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap)
             val sharedKey = SharedGeometryKey.Foliage(o.pcode, species, detailTier, mask, terrainKey)
@@ -442,7 +443,7 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
             val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
             if (s.kind != SculptKind.MESH) {
                 val detailTier = MeshLod.detailFromName(lodOverride)
-                    ?: MeshLod.selectDetail(distance, meshRadius(o), lodFactor, fovDegrees = lodFovDegrees)
+                    ?: MeshLod.selectDetail(distance, meshRadius(o), fallbackLodFactor, fovDegrees = lodFovDegrees)
                 val gridSize = MeshLod.sculptGridForTier(detailTier)
                 val sharedKey = SharedGeometryKey.Sculpt(s.assetId, s.type, mask, gridSize, planarKey)
                 sculptCache[sharedKey]?.let { return it }
@@ -461,7 +462,7 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
                 sculptCache[sharedKey] = up
                 return up
             }
-            val lod = resolveWorldMeshLod(distance, meshRadius(o), lodFactor, lodOverride, fovDegrees = lodFovDegrees)
+            val lod = resolveWorldMeshLod(distance, meshRadius(o), fallbackLodFactor, lodOverride, fovDegrees = lodFovDegrees)
             val key = MeshCacheKey(s.assetId, lod, mask, planarKey)
             meshCache[key]?.let { return it }
             val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask, planarKey)
@@ -482,7 +483,7 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
             return up
         }
         val detailTier = MeshLod.detailFromName(lodOverride)
-            ?: MeshLod.selectDetail(distance, meshRadius(o), lodFactor, fovDegrees = lodFovDegrees)
+            ?: MeshLod.selectDetail(distance, meshRadius(o), fallbackLodFactor, fovDegrees = lodFovDegrees)
         val detail = MeshLod.primDetailForTier(detailTier)
         val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
         val cacheKey = PrimCacheKey(o.params, mask, detail, planarKey)

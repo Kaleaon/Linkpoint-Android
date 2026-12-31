@@ -1238,6 +1238,7 @@ object IconRegistryCodegen {
         iconRegistryFile: File,
         upstreamDesignRepoDir: File? = null,
         verifyUpstreamRemote: Boolean = false,
+        requireDesignHead: Boolean = false,
     ) {
         if (!iconRegistryFile.isFile) {
             throw GradleException(
@@ -1290,23 +1291,15 @@ object IconRegistryCodegen {
             declaredSourceHash != null &&
             contentHashRegex.matches(declaredSourceHash)
         ) {
-            val upstreamParsed =
-                SkinContractsVerifier.loadUpstreamDesignJson(
-                    repoRelativePath = "docs/icon-registry.v1.json",
-                    sourceCommit = sourceCommit,
-                    upstreamDesignRepoDir = upstreamDesignRepoDir,
-                    verifyUpstreamRemote = verifyUpstreamRemote,
-                    errors = errors,
-                )
-            if (upstreamParsed != null) {
-                val upstreamHash = SkinContractsVerifier.computeContentHash(upstreamParsed)
-                if (declaredSourceHash != upstreamHash) {
-                    errors +=
-                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
-                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit docs/icon-registry.v1.json. " +
-                        "Update linkpoint-design/docs/icon-registry.v1.json first and re-sync Android."
-                }
-            }
+            SkinContractsVerifier.verifyUpstreamDesignProvenance(
+                repoRelativePath = "docs/icon-registry.v1.json",
+                sourceCommit = sourceCommit,
+                declaredSourceHash = declaredSourceHash,
+                upstreamDesignRepoDir = upstreamDesignRepoDir,
+                verifyUpstreamRemote = verifyUpstreamRemote,
+                requireDesignHead = requireDesignHead,
+                errors = errors,
+            )
         }
 
         if (errors.isNotEmpty()) {

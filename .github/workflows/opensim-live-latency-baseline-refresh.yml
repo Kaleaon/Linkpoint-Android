@@ -31,7 +31,7 @@ on:
       min_abs_noise_floor_ms:
         description: 'Minimum absolute noise floor (ms) for small non-zero baselines to record in candidate baseline defaults'
         required: false
-        default: '100'
+        default: '0'
         type: string
       samples:
         description: 'Number of live suite samples to capture and aggregate by median'
@@ -118,7 +118,7 @@ jobs:
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '150' }}
           MIN_DELTA_MS: ${{ inputs.min_delta_ms || '250' }}
           MIN_DELTA_REL_CAP: ${{ inputs.min_delta_rel_cap || '0.15' }}
-          MIN_ABS_NOISE_FLOOR_MS: ${{ inputs.min_abs_noise_floor_ms || '100' }}
+          MIN_ABS_NOISE_FLOOR_MS: ${{ inputs.min_abs_noise_floor_ms || '0' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports

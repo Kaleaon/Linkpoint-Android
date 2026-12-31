@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -151,6 +152,14 @@ fun InventoryActionBottomSheet(
                 wornWearableType = uiState.wornHeaderEntry?.wearableType,
                 onDismiss = onDismiss,
                 showTitleAndClose = false,
+            )
+
+            InventoryMutationGateNotice(
+                gateState = uiState.mutationGate,
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
             )
 
             Column(
@@ -584,6 +593,11 @@ private fun InventoryActionObjectMeshSection(
     onToggleWearableFavorite: (InventoryItem, Boolean) -> Unit,
 ) {
     val caps = uiState.caps
+    val selfAttachmentRevision = if (caps.canUseItemActions || uiState.isAttachedItem) {
+        host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle().value
+    } else {
+        0L
+    }
     if (caps.canUseItemActions) {
         val attachFailedMsg = stringResource(ViewerResourceBridge.stringResByName("inventory_attach_failed"), LocaleFormatters.isolateBidi(item.name))
         val rezEnabled = uiState.itemEligibility?.isRezEligible == true
@@ -645,7 +659,7 @@ private fun InventoryActionObjectMeshSection(
             uiState.rlvaEnabled,
             uiState.rlvaRestrictions,
             uiState.wornAttachmentIds,
-            uiState.sceneStructuralRevision,
+            selfAttachmentRevision,
         ) {
             host.session.queryRlvaAttachInventoryItemBlockReason(
                 item = item,
@@ -690,7 +704,7 @@ private fun InventoryActionObjectMeshSection(
             uiState.rlvaEnabled,
             uiState.rlvaRestrictions,
             uiState.wornAttachmentIds,
-            uiState.sceneStructuralRevision,
+            selfAttachmentRevision,
         ) {
             host.session.queryRlvaAttachInventoryItemBlockReason(
                 item = item,
@@ -745,7 +759,7 @@ private fun InventoryActionObjectMeshSection(
         )
     }
     val liveAttachedObj = if (uiState.isAttachedItem) {
-        remember(targetId, item.id, host.session.selfId, uiState.sceneStructuralRevision) {
+        remember(targetId, item.id, host.session.selfId, selfAttachmentRevision) {
             InventoryActionLogic.findSelfAttachedSceneObject(
                 scene = host.session.scene,
                 selfId = host.session.selfId,
@@ -857,7 +871,7 @@ private fun InventoryActionObjectMeshSection(
         uiState.rlvaEnabled,
         uiState.rlvaRestrictions,
         uiState.wornAttachmentIds,
-        uiState.sceneStructuralRevision,
+        selfAttachmentRevision,
     ) {
         val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
         host.session.queryRlvaDetachBlockReason(
@@ -1158,88 +1172,6 @@ private fun InventoryActionClothingBodyPartSection(
 }
 
 @Composable
-private fun InventoryActionSettingsSection(
-    resolved: InventoryItem,
-    uiState: InventoryActionSheetUiState,
-    onApplySettingsLocally: (InventoryItem) -> Unit,
-    onApplySettingsToParcelRequest: (InventoryItem) -> Unit,
-    onOpenSettingsInEepEditor: (InventoryItem) -> Unit,
-    onUseSharedEnvironment: () -> Unit,
-) {
-    if (!uiState.caps.canUseItemActions) return
-    SafeListItem(
-        headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_settings_apply_local"))) },
-        supportingContent = {
-            Text(
-                stringResource(
-                    if (uiState.envLockedByRlva) {
-                        ViewerResourceBridge.stringResByName("world_phototools_sky_env_locked_rlva")
-                    } else {
-                        FeatureInventoryR.string.inventory_settings_apply_local_desc
-                    },
-                ),
-            )
-        },
-        leadingContent = {
-            val stateTokens = rememberThemedControlStateTokens()
-            Icon(
-                LinkpointIcons.World.EnvironmentSun,
-                contentDescription = null,
-                tint = if (uiState.envLockedByRlva) {
-                    stateTokens.listRowDisabledIconColor
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-            )
-        },
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            .testTag("inventory_sheet_settings_apply_local"),
-        enabled = !uiState.envLockedByRlva,
-        role = Role.Button,
-        onClick = {
-            onApplySettingsLocally(resolved)
-        },
-    )
-    if (uiState.parcel != null) {
-        SafeListItem(
-            headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_settings_apply_parcel)) },
-            supportingContent = { Text(stringResource(FeatureInventoryR.string.inventory_settings_apply_parcel_desc)) },
-            leadingContent = { Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                .testTag("inventory_sheet_settings_apply_parcel"),
-            role = Role.Button,
-            onClick = {
-                onApplySettingsToParcelRequest(resolved)
-            },
-        )
-    }
-    SafeListItem(
-        headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_settings_open_eep)) },
-        supportingContent = { Text(stringResource(FeatureInventoryR.string.inventory_settings_open_eep_desc)) },
-        leadingContent = { Icon(LinkpointIcons.System.Sliders, contentDescription = null) },
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            .testTag("inventory_sheet_settings_open_eep"),
-        enabled = !uiState.envLockedByRlva,
-        role = Role.Button,
-        onClick = {
-            onOpenSettingsInEepEditor(resolved)
-        },
-    )
-    SafeListItem(
-        headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_settings_use_shared)) },
-        supportingContent = { Text(stringResource(FeatureInventoryR.string.inventory_settings_use_shared_desc)) },
-        leadingContent = { Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null) },
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            .testTag("inventory_sheet_settings_use_shared"),
-        enabled = !uiState.envLockedByRlva,
-        role = Role.Button,
-        onClick = {
-            onUseSharedEnvironment()
-        },
-    )
-}
-
-@Composable
 private fun InventoryActionCommonManagementSection(
     target: InventoryTarget,
     inv: InventoryState,
@@ -1278,6 +1210,7 @@ private fun InventoryActionCommonManagementSection(
     onEmptyLostAndFoundRequest: () -> Unit,
 ) {
     val caps = uiState.caps
+    val canMutate = uiState.mutationGate.canMutate
     // Share action (enabled for transferable items & user folders; disabled with explanation when blocked)
     InventoryActionSheetShareRow(
         inv = inv,
@@ -1353,7 +1286,10 @@ private fun InventoryActionCommonManagementSection(
             SafeListItem(
                 headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_copy_to_suitcase)) },
                 leadingContent = { Icon(LinkpointIcons.Inventory.Package, contentDescription = null) },
-                modifier = Modifier.testTag("inventory_sheet_copy_to_suitcase"),
+                modifier = Modifier
+                    .themedEnabledState(canMutate)
+                    .testTag("inventory_sheet_copy_to_suitcase"),
+                enabled = canMutate,
                 role = Role.Button,
                 onClick = { onCopyToSuitcase(target.item, suitcaseFolderId) },
             )
@@ -1362,7 +1298,10 @@ private fun InventoryActionCommonManagementSection(
             SafeListItem(
                 headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_move_to_suitcase)) },
                 leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
-                modifier = Modifier.testTag("inventory_sheet_move_to_suitcase"),
+                modifier = Modifier
+                    .themedEnabledState(canMutate)
+                    .testTag("inventory_sheet_move_to_suitcase"),
+                enabled = canMutate,
                 role = Role.Button,
                 onClick = { onMoveToSuitcase(target.item, suitcaseFolderId) },
             )
@@ -1373,7 +1312,10 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_create_link)) },
             leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
-            modifier = Modifier.testTag("inventory_sheet_create_link"),
+            modifier = Modifier
+                .themedEnabledState(canMutate)
+                .testTag("inventory_sheet_create_link"),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onCreateLink(target.item) },
         )
@@ -1394,7 +1336,10 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_restore_from_trash)) },
             leadingContent = { Icon(LinkpointIcons.Inventory.RestoreTrash, contentDescription = null) },
-            modifier = Modifier.testTag("inventory_sheet_restore_from_trash"),
+            modifier = Modifier
+                .themedEnabledState(canMutate)
+                .testTag("inventory_sheet_restore_from_trash"),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onRestoreFromTrash(target) },
         )
@@ -1408,6 +1353,8 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(ViewerResourceBridge.stringResByName("social_info_new_folder"))) },
             leadingContent = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
+            modifier = Modifier.themedEnabledState(canMutate),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onCreateSubfolder(parentForNew) },
         )
@@ -1437,7 +1384,10 @@ private fun InventoryActionCommonManagementSection(
                     contentDescription = null,
                 )
             },
-            modifier = Modifier.testTag("inventory_sheet_toggle_protection"),
+            modifier = Modifier
+                .themedEnabledState(canMutate)
+                .testTag("inventory_sheet_toggle_protection"),
+            enabled = canMutate,
             role = Role.Button,
             onClick = {
                 onToggleProtection(target.folder, protectNext)
@@ -1449,6 +1399,8 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_rename)) },
             leadingContent = { Icon(LinkpointIcons.Action.Edit, contentDescription = null) },
+            modifier = Modifier.themedEnabledState(canMutate),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onRename(target) },
         )
@@ -1458,6 +1410,8 @@ private fun InventoryActionCommonManagementSection(
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_move_to_folder)) },
             leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
+            modifier = Modifier.themedEnabledState(canMutate),
+            enabled = canMutate,
             role = Role.Button,
             onClick = { onMove(target) },
         )
@@ -1469,7 +1423,7 @@ private fun InventoryActionCommonManagementSection(
             leadingContent = { Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null) },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_ungroup_folder"),
-            enabled = !mutationBusy && uiState.isConnected,
+            enabled = canMutate,
             role = Role.Button,
             onClick = {
                 onUngroupFolder(target.folder)

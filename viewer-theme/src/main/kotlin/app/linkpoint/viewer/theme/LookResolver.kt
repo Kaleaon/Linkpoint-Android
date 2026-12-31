@@ -6,10 +6,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -571,6 +574,40 @@ object LookResolver {
         extra = extra,
         highContrast = highContrast,
     )
+
+    /** Resolves complete [ScreenHeaderStyle] tokens from [LayoutLook.head] and [LayoutLook.card]. */
+    fun resolveScreenHeaderStyle(
+        layout: LayoutPack,
+        colorScheme: ColorScheme,
+        typography: Typography,
+        accentColor: Color = colorScheme.primary,
+        extra: LinkpointColors? = null,
+        highContrast: Boolean = false,
+    ): ScreenHeaderStyle = app.linkpoint.viewer.theme.resolveScreenHeaderStyle(
+        layout = layout,
+        colorScheme = colorScheme,
+        typography = typography,
+        accentColor = accentColor,
+        extra = extra,
+        highContrast = highContrast,
+    )
+
+    /** Resolves shared [HeadStyle] divider treatment for screen and tool panel headers. */
+    fun resolveHeadStyleDivider(layout: LayoutPack): ScreenHeaderDividerStyle = app.linkpoint.viewer.theme.resolveHeadStyleDivider(layout)
+
+    /** Resolves shared [HeadStyle] title typography for screen and tool panel headers. */
+    fun resolveHeadStyleTitleTypography(
+        layout: LayoutPack,
+        typography: Typography,
+        lcarsSweepTitleLetterSpacing: TextUnit = 1.6.sp,
+    ): TextStyle = app.linkpoint.viewer.theme.resolveHeadStyleTitleTypography(
+        layout = layout,
+        typography = typography,
+        lcarsSweepTitleLetterSpacing = lcarsSweepTitleLetterSpacing,
+    )
+
+    /** Resolves shared [HeadStyle] title casing transform for screen and tool panel headers. */
+    fun resolveHeadStyleTitleCasing(layout: LayoutPack): ScreenHeaderCasing = app.linkpoint.viewer.theme.resolveHeadStyleTitleCasing(layout)
 
     /** Resolves semantic switch/toggle track shape for [layout]. */
     fun controlTrackShapeFor(layout: LayoutPack): Shape = resolveControlTrackShape(layout)

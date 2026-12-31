@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.os.Build
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.parcel.BanLineMode
@@ -82,7 +83,18 @@ internal fun buildPointShadowOptions(
     return shadowOptions
 }
 
-internal fun effectiveWorldLodFactor(lodFactor: Float, lodScaleMultiplier: Float): Float = (lodFactor * lodScaleMultiplier).coerceAtLeast(0.25f)
+internal fun effectiveWorldLodFactor(
+    lodFactor: Float,
+    lodScaleMultiplier: Float,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): Float {
+    val tierCapped = if (deviceTier == DeviceTier.CONSTRAINED) {
+        minOf(lodFactor, DeviceTierDefaults.CONSTRAINED.lodFactor)
+    } else {
+        lodFactor
+    }
+    return (tierCapped * lodScaleMultiplier).coerceAtLeast(0.25f)
+}
 
 internal fun avatarReskinMaxDistanceSq(
     isGpuSkinned: Boolean,
@@ -648,6 +660,38 @@ internal fun resolveLegacyNormalUv(
     legacyMaterial: LegacyMaterial?,
     hud: Boolean = false,
 ): Boolean = !hud && pbr == null && legacyMaterial?.normMap != null
+
+/**
+ * Resolves and composes a Shared Media auto-scale UV transform onto [baseTransform] for a face
+ * whose resident media texture has dimensions [residentTextureWidth] x [residentTextureHeight].
+ */
+internal fun resolveFaceMediaAutoScaleTransform(
+    obj: SimObject,
+    faceIndex: Int,
+    mediaImpl: ObjectMediaPlayback.MediaImplState?,
+    residentTextureWidth: Int,
+    residentTextureHeight: Int,
+    flipV: Boolean = false,
+    baseTransform: TextureTransform? = null,
+): TextureTransform? {
+    val mediaEntry = obj.mediaEntries.getOrNull(faceIndex)
+    val autoScale = mediaImpl?.autoScale ?: mediaEntry?.autoScale ?: false
+    val widthPx = mediaImpl?.widthPx ?: mediaEntry?.widthPx ?: 0
+    val heightPx = mediaImpl?.heightPx ?: mediaEntry?.heightPx ?: 0
+    val (scaleU, scaleV) = ObjectMediaPlayback.resolveAutoScaleUvRatios(
+        autoScale = autoScale,
+        widthPx = widthPx,
+        heightPx = heightPx,
+        textureWidth = residentTextureWidth,
+        textureHeight = residentTextureHeight,
+    )
+    return ObjectMediaPlayback.composeMediaAutoScaleTransform(
+        baseTransform = baseTransform,
+        scaleU = scaleU,
+        scaleV = scaleV,
+        flipV = flipV,
+    )
+}
 
 internal fun resolveWorldMeshLod(
     distance: Float,

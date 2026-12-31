@@ -13,12 +13,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @Composable
 internal fun InventoryActionFolderSection(
@@ -98,6 +98,7 @@ internal fun InventoryActionFolderSection(
     if (uiState.caps.canCreateSubfolder) {
         InventoryActionFolderCreateRows(
             folderId = folder.id,
+            actionsEnabled = uiState.mutationGate.canMutate,
             onNewNotecard = onNewNotecard,
             onNewScript = onNewScript,
             onNewGesture = onNewGesture,

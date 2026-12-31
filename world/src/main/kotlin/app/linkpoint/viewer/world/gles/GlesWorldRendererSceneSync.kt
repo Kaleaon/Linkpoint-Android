@@ -461,7 +461,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             displayPowerMonitor.telemetry.value.powerState.thermalThrottling ||
                 appliedThermalTier != ThermalHeadroomTier.NORMAL
         val terrainPbrEnabled = resolveTerrainPbrEnabled(
-            pbrMaterialsEnabled = pbrMaterialsEnabled,
+            pbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
             allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
             batterySaverEnabled = effectiveBatterySaver,
             thermalThrottling = terrainThermalThrottling,
@@ -496,7 +496,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
         val rootScaleX = (region.regionSizeX.coerceAtLeast(256f)) / 256f
         val rootScaleY = (region.regionSizeY.coerceAtLeast(256f)) / 256f
-        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
+        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
+        val terrainMaterialsAllowed = effectivePbrMaterialsEnabled()
         envPasses?.updateTerrain(
             session.heightmap,
             region.terrain,
@@ -504,8 +505,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             region.gridY,
             nowNanos,
             step = minTerrainStep,
-            requestMaterial = if (pbrMaterialsEnabled) requestTerrainMaterial else null,
-            peekMaterial = if (pbrMaterialsEnabled) peekTerrainMaterial else null,
+            requestMaterial = if (terrainMaterialsAllowed) requestTerrainMaterial else null,
+            peekMaterial = if (terrainMaterialsAllowed) peekTerrainMaterial else null,
             pbrEnabled = terrainPbrEnabled,
             textureCapabilityUrl = session.capabilities.value["GetTexture"],
             useTriplanar = terrainTriplanar,
@@ -843,7 +844,7 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
     var anyDrawnMoved = false
     val sunShadowVol = reflectionCulling.sunShadowCullingVolume
     val projectorFrustums = reflectionCulling.projectorShadowFrustums
-    val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+    val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
     val lodFovDegrees = effectiveLodFovDegrees()
     val avatarQuality = resolveAvatarQualityPolicy()
     for (i in movedIds.indices) {
@@ -1287,7 +1288,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val maxBonesSupported = shaders?.maxBonesForRiggedMesh() ?: GlesShaderCatalog.MAX_GPU_BONES_ES2
     lastAppliedMaxBonesSupported = maxBonesSupported
     val canGpuSkin = gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning
-    val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
+    val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier, deviceTier)
     val lodFovDegrees = effectiveLodFovDegrees()
 
     val totalKeepLimit = maxObjects + secondaryBudget + shadowBudget

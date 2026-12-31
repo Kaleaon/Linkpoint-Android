@@ -35,7 +35,7 @@ internal fun WorldRendererSceneSyncDelegate.syncMultiRegionTerrain(
 ) {
     with(host) {
         val effectiveDrawDist = effectiveDrawDistanceMeters()
-        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
+        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
         val visibleNeighbors = session.worldRegions.neighborEntries(excludeHandle = region.handle)
         val regionSnapshots = TerrainEdgeStitcher.buildRegionSnapshots(
             rootHandle = region.handle,
@@ -203,7 +203,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
         var created = 0
         val maxCreatePerSync = (currentBudget.maxCreatePerSync / 2).coerceAtLeast(2)
         val wireframeForSync = filter.showWireframe
-        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
+        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
         val lodFovDegrees = effectiveLodFovDegrees()
 
         for (candidate in candidates) {
