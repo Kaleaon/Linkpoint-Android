@@ -1365,11 +1365,19 @@ class HudOverlayContrastAndSafeAreaTest {
                     baseFill = washFill,
                     minRatio = minRatio,
                 )
+                assertDualLayerSceneContrast(
+                    "$tag minimap tracking line",
+                    radar.trackingLineColor,
+                    radar.trackingLineHalo,
+                    baseFill = washFill,
+                    minRatio = minRatio,
+                )
 
                 val surfaceBackdrop = cs.surfaceContainerLow.copy(alpha = 1f)
                 val surfacePairs = listOf(
                     "FOV cone outline" to (radar.fovConeOutlineColor to radar.fovConeOutlineHalo),
                     "waypoint line" to (radar.waypointLineColor to radar.waypointLineHalo),
+                    "tracking line" to (radar.trackingLineColor to radar.trackingLineHalo),
                 )
                 for ((layerName, pair) in surfacePairs) {
                     val (fg, halo) = pair
