@@ -543,6 +543,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var hypergridPassportStoreRef: HypergridPassportStore? = null
 
+    @Volatile
+    internal var regionTrackerStoreRef: RegionTrackerStore? = null
+
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
     internal val inventoryItemTagStore: InventoryItemTagStore = InventoryItemTagStore(app)
