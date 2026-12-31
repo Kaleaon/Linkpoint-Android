@@ -1,19 +1,43 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ChatDraftStore
@@ -24,6 +48,7 @@ import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
+import app.linkpoint.viewer.QuickReplyToastPolicy
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -48,6 +73,34 @@ class QuickReplyToastHostTest {
     private val groupId = UUID.fromString("22222222-2222-2222-2222-222222222222")
     private val confId = UUID.fromString("33333333-3333-3333-3333-333333333333")
 
+    private class FakeAccessibilityManager(
+        private val transform: (Long) -> Long,
+    ) : AccessibilityManager {
+        val calls = mutableListOf<TimeoutQuery>()
+
+        data class TimeoutQuery(
+            val originalTimeoutMillis: Long,
+            val containsIcons: Boolean,
+            val containsText: Boolean,
+            val containsControls: Boolean,
+        )
+
+        override fun calculateRecommendedTimeoutMillis(
+            originalTimeoutMillis: Long,
+            containsIcons: Boolean,
+            containsText: Boolean,
+            containsControls: Boolean,
+        ): Long {
+            calls += TimeoutQuery(
+                originalTimeoutMillis = originalTimeoutMillis,
+                containsIcons = containsIcons,
+                containsText = containsText,
+                containsControls = containsControls,
+            )
+            return transform(originalTimeoutMillis)
+        }
+    }
+
     private fun offerToast(
         controller: QuickReplyToastController,
         kind: QuickReplyToastKind = QuickReplyToastKind.PRIVATE_IM,
@@ -60,6 +113,7 @@ class QuickReplyToastHostTest {
         title: String = "Ada Resident",
         text: String = "See you at the landing",
         nowMs: Long = System.currentTimeMillis(),
+        replyPeerName: String? = null,
     ) {
         val _ = controller.offer(
             candidate = QuickReplyToastCandidate(
@@ -76,6 +130,7 @@ class QuickReplyToastHostTest {
                 doNotDisturb = false,
             ),
             replyTargetId = targetId,
+            replyPeerName = replyPeerName,
         )
     }
 
@@ -305,5 +360,263 @@ class QuickReplyToastHostTest {
         composeRule.waitForIdle()
         assertTrue(controller.items.value.isEmpty())
         assertEquals("Keep this draft", draftStore.draftFor(ChatDraftKey.Group(groupId)))
+    }
+
+    @Test
+    fun `accessibility timeout scales toast ttl and indefinite Long MAX_VALUE never auto-dismisses`() {
+        composeRule.mainClock.autoAdvance = false
+        var fakeNowMs = 100_000L
+        val scaledA11y = FakeAccessibilityManager { original -> original * 3L }
+        val controller = QuickReplyToastController()
+        offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId, nowMs = fakeNowMs)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides scaledA11y) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    QuickReplyToastHost(
+                        controller = controller,
+                        onSend = { _, _ -> QuickReplySendResult.Sent },
+                        onOpen = {},
+                        nowMsProvider = { fakeNowMs },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            scaledA11y.calls.any {
+                it.originalTimeoutMillis == QuickReplyToastPolicy.TOAST_TTL_MS &&
+                    it.containsIcons &&
+                    it.containsText &&
+                    it.containsControls
+            },
+        )
+        assertTrue(
+            scaledA11y.calls.any {
+                it.originalTimeoutMillis == QuickReplyToastController.UNFOCUS_GRACE_MS &&
+                    it.containsIcons &&
+                    it.containsText &&
+                    it.containsControls
+            },
+        )
+
+        // Still visible past the default 10s TTL because OS recommended 30s.
+        fakeNowMs += 15_000L
+        composeRule.mainClock.advanceTimeBy(15_000L)
+        composeRule.waitForIdle()
+        assertEquals(1, controller.items.value.size)
+
+        // Expires once the scaled 30s TTL elapses.
+        fakeNowMs += 15_000L
+        composeRule.mainClock.advanceTimeBy(15_000L)
+        composeRule.waitForIdle()
+        assertTrue(controller.items.value.isEmpty())
+    }
+
+    @Test
+    fun `indefinite accessibility timeout skips auto-dismissal`() {
+        composeRule.mainClock.autoAdvance = false
+        var fakeNowMs = 100_000L
+        val indefiniteA11y = FakeAccessibilityManager { Long.MAX_VALUE }
+        val controller = QuickReplyToastController()
+        offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId, nowMs = fakeNowMs)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides indefiniteA11y) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    QuickReplyToastHost(
+                        controller = controller,
+                        onSend = { _, _ -> QuickReplySendResult.Sent },
+                        onOpen = {},
+                        nowMsProvider = { fakeNowMs },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        fakeNowMs += 3_600_000L
+        composeRule.mainClock.advanceTimeBy(3_600_000L)
+        composeRule.waitForIdle()
+        assertEquals(1, controller.items.value.size)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `card focus on dismiss button pauses expiry and escape dismisses only the focused card`() {
+        val controller = QuickReplyToastController()
+        offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId, title = "Ada")
+        offerToast(controller, kind = QuickReplyToastKind.GROUP_IM, targetId = groupId, title = "Builders")
+        val outsideFocusRequester = FocusRequester()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column {
+                    ThemedButton(
+                        onClick = {},
+                        modifier = Modifier
+                            .focusRequester(outsideFocusRequester)
+                            .testTag("outside_focus_target"),
+                    ) {
+                        androidx.compose.material3.Text("Outside")
+                    }
+                    QuickReplyToastHost(
+                        controller = controller,
+                        onSend = { _, _ -> QuickReplySendResult.Sent },
+                        onOpen = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstKey = "im:$peerId"
+        val secondKey = "group:$groupId"
+        assertFalse(controller.items.value.first { it.conversationKey == firstKey }.expiryPaused)
+
+        // Focusing Dismiss button on the collapsed card pauses expiry at the card container level.
+        composeRule.onNodeWithTag("quick_reply_dismiss_$firstKey").requestFocus()
+        composeRule.waitForIdle()
+        assertTrue(controller.items.value.first { it.conversationKey == firstKey }.expiryPaused)
+        assertFalse(controller.items.value.first { it.conversationKey == secondKey }.expiryPaused)
+
+        // Moving focus outside the card resumes expiry.
+        composeRule.runOnIdle {
+            val _ = runCatching { outsideFocusRequester.requestFocus() }
+        }
+        composeRule.waitForIdle()
+        assertFalse(controller.items.value.first { it.conversationKey == firstKey }.expiryPaused)
+
+        // Re-focusing the first card and pressing Escape dismisses only that card.
+        composeRule.onNodeWithTag("quick_reply_dismiss_$firstKey").requestFocus()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_reply_dismiss_$firstKey").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(secondKey), controller.items.value.map { it.conversationKey })
+    }
+
+    @Test
+    fun `stacked toasts expose entity-qualified labels using RLVa-gated title`() {
+        val controller = QuickReplyToastController()
+        offerToast(
+            controller,
+            kind = QuickReplyToastKind.PRIVATE_IM,
+            targetId = peerId,
+            title = "Someone",
+            replyPeerName = "Secret Real Name",
+        )
+        offerToast(
+            controller,
+            kind = QuickReplyToastKind.GROUP_IM,
+            targetId = groupId,
+            title = "Builders",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                QuickReplyToastHost(
+                    controller = controller,
+                    onSend = { _, _ -> QuickReplySendResult.Sent },
+                    onOpen = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstKey = "im:$peerId"
+        val secondKey = "group:$groupId"
+
+        // Collapsed controls carry entity-qualified labels using item.title (never raw replyPeerName).
+        composeRule.onNodeWithTag("quick_reply_dismiss_$firstKey")
+            .assertContentDescriptionEquals("Dismiss, Someone")
+        composeRule.onNodeWithTag("quick_reply_toggle_$firstKey")
+            .assertContentDescriptionEquals("Reply…, Someone")
+        composeRule.onNodeWithTag("quick_reply_open_$firstKey").assert(
+            SemanticsMatcher("onClick label is Open, Someone") { node ->
+                node.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label == "Open, Someone"
+            },
+        )
+        composeRule.onNodeWithTag("quick_reply_dismiss_$secondKey")
+            .assertContentDescriptionEquals("Dismiss, Builders")
+
+        // Expanding both exposes entity-qualified Open, Send, and Reply field labels.
+        composeRule.onNodeWithTag("quick_reply_toggle_$firstKey").performClick()
+        composeRule.onNodeWithTag("quick_reply_toggle_$secondKey").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("quick_reply_open_action_$firstKey")
+            .assertContentDescriptionEquals("Open, Someone")
+        composeRule.onNodeWithTag("quick_reply_send_$firstKey")
+            .assertContentDescriptionEquals("Send, Someone")
+        composeRule.onNodeWithTag("quick_reply_field_$firstKey")
+            .assertContentDescriptionEquals("Reply…, Someone")
+
+        composeRule.onNodeWithTag("quick_reply_open_action_$secondKey")
+            .assertContentDescriptionEquals("Open, Builders")
+        composeRule.onNodeWithTag("quick_reply_send_$secondKey")
+            .assertContentDescriptionEquals("Send, Builders")
+        composeRule.onNodeWithTag("quick_reply_field_$secondKey")
+            .assertContentDescriptionEquals("Reply…, Builders")
+    }
+
+    @Test
+    fun `expanded reply composer reflows cleanly at 320dp width and 200 percent font scale`() {
+        val controller = QuickReplyToastController()
+        offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId, title = "Ada")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        QuickReplyToastHost(
+                            controller = controller,
+                            onSend = { _, _ -> QuickReplySendResult.Sent },
+                            onOpen = {},
+                            applyTopInsetPadding = false,
+                            applyHorizontalPadding = false,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val key = "im:$peerId"
+        composeRule.onNodeWithTag("quick_reply_toggle_$key").performClick()
+        composeRule.waitForIdle()
+
+        val fieldBounds = composeRule.onNodeWithTag("quick_reply_field_$key").getUnclippedBoundsInRoot()
+        val openActionBounds = composeRule.onNodeWithTag("quick_reply_open_action_$key").getUnclippedBoundsInRoot()
+        val sendBounds = composeRule.onNodeWithTag("quick_reply_send_$key").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Reply field width (${fieldBounds.width}) must stay wide and uncollapsed at 320dp",
+            fieldBounds.width >= 240.dp,
+        )
+        assertTrue(
+            "Open action (${openActionBounds.top}) must sit below the full-width reply field (${fieldBounds.bottom})",
+            openActionBounds.top >= fieldBounds.bottom,
+        )
+        assertTrue(
+            "Send action (${sendBounds.top}) must sit below the full-width reply field (${fieldBounds.bottom})",
+            sendBounds.top >= fieldBounds.bottom,
+        )
+        assertTrue(
+            "Open action right (${openActionBounds.right}) must fit within 320dp viewport",
+            openActionBounds.right <= 320.dp,
+        )
+        assertTrue(
+            "Send action right (${sendBounds.right}) must fit within 320dp viewport",
+            sendBounds.right <= 320.dp,
+        )
+        composeRule.onNodeWithTag("quick_reply_open_action_$key")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("quick_reply_send_$key")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 }
