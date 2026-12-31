@@ -6559,12 +6559,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "app-unit-tests",
                 "            -Plinkpoint.testShardCount=4 \\\n"
+                "            -Plinkpoint.unitTestTimeoutMinutes=30 \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.testShardCount=4 \\\n"
+                "            -Plinkpoint.unitTestTimeoutMinutes=30 \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
@@ -6618,9 +6620,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ),
             (
                 "unit-tests missing excludeRoborazzi flag",
-                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
-                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.enableSpotless=false \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.unitTestTimeoutMinutes=30 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.unitTestTimeoutMinutes=30 \\\n            -Plinkpoint.enableSpotless=false \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
+            ),
+            (
+                "unit-tests missing unitTestTimeoutMinutes flag",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.unitTestTimeoutMinutes=30 \\\n            -Plinkpoint.enableSpotless=false \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.enableSpotless=false \\\n",
+                "job app-unit-tests, step app-unit-tests): must pass an explicit positive integer -Plinkpoint.unitTestTimeoutMinutes=<N>",
+            ),
+            (
+                "unit-tests timeout not strictly below job timeout-minutes",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.unitTestTimeoutMinutes=30 \\\n            -Plinkpoint.enableSpotless=false \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.unitTestTimeoutMinutes=45 \\\n            -Plinkpoint.enableSpotless=false \\\n",
+                "job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes=45 must be strictly below job timeout-minutes (45)",
+            ),
+            (
+                "unit-tests restore-config-cache task-signature missing timeout flag",
+                "task-signature: \":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.unitTestTimeoutMinutes=30 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true\"",
+                "task-signature: \":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true\"",
+                "job app-unit-tests, step restore-config-cache): task-signature must include -Plinkpoint.unitTestTimeoutMinutes=30 to match step app-unit-tests",
             ),
             (
                 "roborazzi missing roborazziOnly flag",

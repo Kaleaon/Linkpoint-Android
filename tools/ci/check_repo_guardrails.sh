@@ -2747,6 +2747,28 @@ else
       unless app_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass --continue"
       end
+      app_unit_job_timeout = app_unit_tests_job["timeout-minutes"]
+      timeout_match = app_unit_run.match(/(?:^|\s)"?-Plinkpoint\.unitTestTimeoutMinutes=(\d+)"?(?:\s|$)/)
+      if timeout_match.nil?
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass an explicit positive integer -Plinkpoint.unitTestTimeoutMinutes=<N>"
+      else
+        unit_timeout_minutes = timeout_match[1].to_i
+        if unit_timeout_minutes <= 0
+          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes must be positive (got #{unit_timeout_minutes})"
+        elsif !app_unit_job_timeout.is_a?(Integer) || app_unit_job_timeout <= 0
+          errors << "reusable-verify.yml (job app-unit-tests): timeout-minutes must be a positive integer (got #{app_unit_job_timeout.inspect})"
+        elsif unit_timeout_minutes >= app_unit_job_timeout
+          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes=#{unit_timeout_minutes} must be strictly below job timeout-minutes (#{app_unit_job_timeout})"
+        end
+      end
+      app_unit_restore_config_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
+      if app_unit_restore_config_step.is_a?(Hash) && timeout_match
+        restore_task_signature = (app_unit_restore_config_step["with"].is_a?(Hash) ? app_unit_restore_config_step["with"]["task-signature"] : nil).to_s
+        expected_timeout_flag = "-Plinkpoint.unitTestTimeoutMinutes=#{timeout_match[1]}"
+        unless restore_task_signature.include?(expected_timeout_flag)
+          errors << "reusable-verify.yml (job app-unit-tests, step restore-config-cache): task-signature must include #{expected_timeout_flag} to match step app-unit-tests"
+        end
+      end
     end
   end
 
