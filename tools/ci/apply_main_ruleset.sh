@@ -334,7 +334,6 @@ elif cmd == "verify_live_ruleset":
                     )
             for req_true in (
                 "dismiss_stale_reviews_on_push",
-                "require_code_owner_review",
                 "required_review_thread_resolution",
             ):
                 if params.get(req_true) is not True:

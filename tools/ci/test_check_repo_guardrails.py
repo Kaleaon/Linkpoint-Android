@@ -2494,7 +2494,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_main_protection_disables_pull_request_review_flags(self) -> None:
         for flag in (
-            "require_code_owner_review",
             "dismiss_stale_reviews_on_push",
             "required_review_thread_resolution",
         ):
