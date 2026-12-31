@@ -918,6 +918,7 @@ internal fun WorldScreenState.SyncInspectorPromptAndIntegrationFlows() {
     val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
     val lovenseStatus by host.lovenseStatus.collectAsStateWithLifecycle()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsStateWithLifecycle()
+    val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
     val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsStateWithLifecycle()
     val pendingRoutineTrigger by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val groupInspectorState by host.groupInspectorState.collectAsStateWithLifecycle()
@@ -936,6 +937,7 @@ internal fun WorldScreenState.SyncInspectorPromptAndIntegrationFlows() {
     this.lovenseConfig = lovenseConfig
     this.lovenseStatus = lovenseStatus
     this.pendingTeleportPrompt = pendingTeleportPrompt
+    this.pendingLeasePrompt = pendingLeasePrompt
     this.pendingChatCommandPrompt = pendingChatCommandPrompt
     this.pendingRoutineTrigger = pendingRoutineTrigger
     this.groupInspectorState = groupInspectorState

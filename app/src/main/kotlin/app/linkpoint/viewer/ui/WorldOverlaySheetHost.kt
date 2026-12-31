@@ -48,7 +48,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
     with(boxScope) {
         with(metrics) {
             val activeToolbarPickerEdge = toolbarButtonsPickerEdge
-            if (activeToolbarPickerEdge != null) {
+            if (activeToolbarPickerEdge != null && viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
                 HudToolbarToyboxSheet(
                     host = host,
                     initialEdge = activeToolbarPickerEdge,

@@ -1083,7 +1083,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         },
                     ) { overlayMetrics ->
                         if (perfLagActive) {
-                            var showTextureConsoleSheet by remember { mutableStateOf(false) }
                             val isBookConstrained = overlayMetrics.isConstrained &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
                             val isTabletopConstrained = overlayMetrics.isConstrained &&
@@ -1184,7 +1183,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     onToggleThermalCoordination = host::setCellularThermalCoordinationEnabled,
                                 )
                             }
-                            if (showTextureConsoleSheet) {
+                            if (showTextureConsoleSheet && viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
                                 TextureConsoleHostSheet(
                                     host = host,
                                     onDismiss = { showTextureConsoleSheet = false },
@@ -1589,7 +1588,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             }
 
             // Slot 3 banner slot & land watchdog lease prompt
-            val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
             val minimapTopClearance = minimapClearance.minimapTopClearance
             val minimapBudget = minimapClearance.minimapBudget
             val topBannerLayout = minimapClearance.topBannerLayout
@@ -1814,7 +1812,9 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     },
                 )
             }
-            LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
+            if (viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
+                LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
+            }
         }
     }
 }

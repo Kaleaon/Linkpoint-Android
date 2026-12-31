@@ -17,6 +17,7 @@ class ViewportOverlayIsolationPolicyTest {
         val allowsCaptureChrome: Boolean,
         val allowsProjectedWorldUi: Boolean,
         val allowsViewportLookCompare: Boolean,
+        val allowsModalSheet: Boolean,
     )
 
     private val isolatedModeMatrix = listOf(
@@ -26,6 +27,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = true,
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = true,
+            allowsModalSheet = true,
         ),
         ModeCase(
             name = "zenMode",
@@ -33,6 +35,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = false,
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
+            allowsModalSheet = false,
         ),
         ModeCase(
             name = "capturingPhoto",
@@ -40,6 +43,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = false,
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
+            allowsModalSheet = false,
         ),
         ModeCase(
             name = "capturing360",
@@ -47,6 +51,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = false,
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
+            allowsModalSheet = false,
         ),
         ModeCase(
             name = "isHidingCaptureOverlaysForSnapshot",
@@ -54,6 +59,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = false,
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
+            allowsModalSheet = false,
         ),
         ModeCase(
             name = "2D UI window snapshot (capturingPhoto + isHidingCaptureOverlaysForSnapshot)",
@@ -64,6 +70,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = false,
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
+            allowsModalSheet = false,
         ),
         ModeCase(
             name = "showSnapshotPreview",
@@ -71,6 +78,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = false,
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
+            allowsModalSheet = false,
         ),
         ModeCase(
             name = "hud2dEditLayoutMode",
@@ -78,6 +86,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = false,
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
+            allowsModalSheet = false,
         ),
         ModeCase(
             name = "hudEditLayoutMode",
@@ -85,6 +94,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = true,
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
+            allowsModalSheet = true,
         ),
         ModeCase(
             name = "cameraPassthroughActive",
@@ -92,6 +102,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = false,
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
+            allowsModalSheet = true,
         ),
         ModeCase(
             name = "isInPip",
@@ -99,6 +110,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsCaptureChrome = true,
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
+            allowsModalSheet = false,
         ),
     )
 
@@ -119,6 +131,11 @@ class ViewportOverlayIsolationPolicyTest {
                 "VIEWPORT_LOOK_COMPARE mismatch for ${case.name}",
                 case.allowsViewportLookCompare,
                 case.state.allows(ViewportOverlayTier.VIEWPORT_LOOK_COMPARE),
+            )
+            assertEquals(
+                "MODAL_SHEET mismatch for ${case.name}",
+                case.allowsModalSheet,
+                case.state.allows(ViewportOverlayTier.MODAL_SHEET),
             )
         }
     }
@@ -385,5 +402,43 @@ class ViewportOverlayIsolationPolicyTest {
                 cameraPassthroughActive = true,
             ),
         )
+    }
+
+    @Test
+    fun modalSheetRegistryTracksAllTenSheetsAndRespectsModalSheetIsolationTier() {
+        val clearIsolation = ViewportOverlayIsolationState()
+        assertFalse(
+            hasVisibleViewportModalSheet(
+                isolationState = clearIsolation,
+                modalSheetState = ViewportModalSheetState(),
+            ),
+        )
+
+        val tenModalCases = listOf(
+            "sharedMediaTarget" to ViewportModalSheetState(hasSharedMediaTarget = true),
+            "visualLensTarget" to ViewportModalSheetState(hasVisualLensTarget = true),
+            "inspectAvatarAttachmentsTarget" to ViewportModalSheetState(hasInspectAvatarAttachmentsTarget = true),
+            "arSpatialInspectorSubject" to ViewportModalSheetState(hasArSpatialInspectorSubject = true),
+            "inspectedSpatialPinId" to ViewportModalSheetState(hasInspectedSpatialPin = true),
+            "editorSpatialPinDraft" to ViewportModalSheetState(hasEditorSpatialPinDraft = true),
+            "quickBuyTarget" to ViewportModalSheetState(hasQuickBuyTarget = true),
+            "toolbarButtonsPickerEdge" to ViewportModalSheetState(hasToolbarButtonsPickerEdge = true),
+            "showTextureConsoleSheet" to ViewportModalSheetState(showTextureConsoleSheet = true),
+            "pendingLeasePrompt" to ViewportModalSheetState(hasPendingLeasePrompt = true),
+        )
+
+        for ((sheetName, modalState) in tenModalCases) {
+            assertTrue("hasAnyOpenModalSheet must be true for $sheetName", modalState.hasAnyOpenModalSheet)
+            for (modeCase in isolatedModeMatrix) {
+                assertEquals(
+                    "hasVisibleViewportModalSheet mismatch for $sheetName under ${modeCase.name}",
+                    modeCase.allowsModalSheet,
+                    hasVisibleViewportModalSheet(
+                        isolationState = modeCase.state,
+                        modalSheetState = modalState,
+                    ),
+                )
+            }
+        }
     }
 }
