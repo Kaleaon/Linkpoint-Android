@@ -297,7 +297,7 @@ class McpApprovalNotificationTest {
             val _ = withTimeout(2_000L) { longPolicy.pendingApprovals.first { it.isNotEmpty() } }
             assertEquals(1, poster2.posted.size)
 
-            longPolicy.triggerKillSwitch("Test")
+            longPolicy.triggerKillSwitch(app.linkpoint.core.mcp.McpKillSwitchSource.USER)
             val killedRes = withTimeout(2_000L) { killedCall.await() }
             assertTrue(killedRes.isError)
             assertEquals(1, poster2.cancelCount)

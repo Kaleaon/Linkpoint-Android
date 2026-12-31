@@ -494,7 +494,7 @@ fun resolveSurfaceAndBorderTokens(
 
     val cardAccentBarWidth = when (look.card) {
         CardStyle.CAP -> lcarsTokens.cardAccentBarWidth
-        CardStyle.FLAT -> 4.dp
+        CardStyle.FLAT, CardStyle.SOFT -> 4.dp
         else -> 0.dp
     }
     val cardAccentBarColor = when (look.card) {
