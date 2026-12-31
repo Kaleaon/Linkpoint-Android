@@ -1365,11 +1365,19 @@ class HudOverlayContrastAndSafeAreaTest {
                     baseFill = washFill,
                     minRatio = minRatio,
                 )
+                assertDualLayerSceneContrast(
+                    "$tag minimap tracking line",
+                    radar.trackingLineColor,
+                    radar.trackingLineHalo,
+                    baseFill = washFill,
+                    minRatio = minRatio,
+                )
 
                 val surfaceBackdrop = cs.surfaceContainerLow.copy(alpha = 1f)
                 val surfacePairs = listOf(
                     "FOV cone outline" to (radar.fovConeOutlineColor to radar.fovConeOutlineHalo),
                     "waypoint line" to (radar.waypointLineColor to radar.waypointLineHalo),
+                    "tracking line" to (radar.trackingLineColor to radar.trackingLineHalo),
                 )
                 for ((layerName, pair) in surfacePairs) {
                     val (fg, halo) = pair
@@ -2863,5 +2871,115 @@ class HudOverlayContrastAndSafeAreaTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun pipBoyProjectedWorldLabelAndChatBubbleBordersMeetCompositedContrastFloors() {
+        val pipBoyPaletteKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        val pack = LayoutPacks.PIP_BOY
+        val failures = mutableListOf<String>()
+        var translucentFrameCount = 0
+
+        for (paletteKey in pipBoyPaletteKeys) {
+            val palette = Palettes.byKey(paletteKey)
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
+                val expectedBorderWidth = if (highContrast) 2.dp else (look.viewportOverlayBorder?.width ?: look.controlBorderWidth)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val modeTag = "$paletteKey(hc=$highContrast,glass=$glassEnabled)"
+                    val frameStyle = resolveProjectedWorldLabelFrameStyle(
+                        layout = pack,
+                        look = look,
+                        colorScheme = cs,
+                        extraColors = extra,
+                        glassEnabled = glassEnabled,
+                    )
+
+                    if (frameStyle.borderWidthDp != expectedBorderWidth) {
+                        failures += "$modeTag/frame: borderWidthDp=${frameStyle.borderWidthDp} != $expectedBorderWidth"
+                    }
+                    if (frameStyle.bubbleCornerDp != 2.dp || frameStyle.nameplateCornerDp != 2.dp || frameStyle.hoverCornerDp != 2.dp) {
+                        failures += "$modeTag/frame: expected 2.dp corners, got " +
+                            "(${frameStyle.bubbleCornerDp}, ${frameStyle.nameplateCornerDp}, ${frameStyle.hoverCornerDp})"
+                    }
+                    if (!glassEnabled || highContrast) {
+                        if (frameStyle.borderColor.alpha != 1f) {
+                            failures += "$modeTag/frame: expected opaque 1.0f border, got alpha=${frameStyle.borderColor.alpha}"
+                        }
+                    } else if (frameStyle.borderColor.alpha < 1f) {
+                        translucentFrameCount++
+                    }
+
+                    val nameplateBackdrops = resolveProjectedOverlayBackdropEnvelope(frameStyle.nameplateFill)
+                    val hoverBackdrops = resolveProjectedOverlayBackdropEnvelope(frameStyle.hoverFill)
+                    for (bg in nameplateBackdrops) {
+                        val ratio = ColorContrast.compositedContrastRatio(frameStyle.borderColor, bg)
+                        if (ratio < expectedFloor) {
+                            failures += "$modeTag/nameplate: composited border contrast %.2f < %.2f (alpha=%.3f)".format(
+                                ratio,
+                                expectedFloor,
+                                frameStyle.borderColor.alpha,
+                            )
+                        }
+                    }
+                    for (bg in hoverBackdrops) {
+                        val ratio = ColorContrast.compositedContrastRatio(frameStyle.borderColor, bg)
+                        if (ratio < expectedFloor) {
+                            failures += "$modeTag/hover: composited border contrast %.2f < %.2f (alpha=%.3f)".format(
+                                ratio,
+                                expectedFloor,
+                                frameStyle.borderColor.alpha,
+                            )
+                        }
+                    }
+
+                    for (bubbleOpacity in listOf(0.80f, 0.40f)) {
+                        val bubbleChrome = resolveProjectedBubbleChromeColors(
+                            frameStyle = frameStyle,
+                            colorScheme = cs,
+                            extraColors = extra,
+                            look = look,
+                            clampedBubbleOpacity = bubbleOpacity,
+                            glassEnabled = glassEnabled,
+                        )
+                        if ((!glassEnabled || highContrast) && bubbleChrome.chatBubbleBorderBaseColor.alpha != 1f) {
+                            failures += "$modeTag/chat(op=$bubbleOpacity): expected opaque 1.0f border, got " +
+                                "alpha=${bubbleChrome.chatBubbleBorderBaseColor.alpha}"
+                        }
+                        val chatBackdrops = resolveProjectedOverlayBackdropEnvelope(bubbleChrome.chatBubbleBaseFill)
+                        for (bg in chatBackdrops) {
+                            val ratio = ColorContrast.compositedContrastRatio(bubbleChrome.chatBubbleBorderBaseColor, bg)
+                            if (ratio < expectedFloor) {
+                                failures += "$modeTag/chat(op=$bubbleOpacity): composited border contrast %.2f < %.2f (alpha=%.3f)".format(
+                                    ratio,
+                                    expectedFloor,
+                                    bubbleChrome.chatBubbleBorderBaseColor.alpha,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Expected at least one Pip-Boy palette in default glass mode to preserve translucent nameplate/hover borders",
+            translucentFrameCount > 0,
+        )
+        assertTrue(
+            "Pip-Boy projected border contrast failures (${failures.size}):\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }
