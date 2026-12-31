@@ -1552,6 +1552,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_build_rotate">Pivoter</string>
     <string name="shell_desktop_shortcut_build_stretch">Étirer</string>
     <string name="shell_desktop_shortcut_command_palette">Palette de commandes</string>
+    <string name="shell_desktop_shortcut_cycle_persistent_side_pane">Basculer le panneau latéral</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Basculer entre fenêtres et panneaux</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Basculer entre fenêtres et panneaux (inversé)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics et statistiques</string>
@@ -2371,6 +2372,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_friends">Amis</string>
     <string name="tab_groups">Groupes</string>
     <string name="tab_inventory">Inventaire</string>
+    <string name="tab_inventory_compact">Inv.</string>
     <string name="tab_map">Carte</string>
     <string name="tab_more">Plus</string>
     <string name="tab_mute_list">Liste ignorée</string>
