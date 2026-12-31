@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -16,6 +17,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -374,6 +377,150 @@ class OfflineGridControlCardsComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(
             app.getString(R.string.offline_grid_asset_upload_succeeded, "Brick Wall", uploadedAssetId.toString()),
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun assetUploadConfirmationFailureDismissesDialogAndShowsSanitizedAssertiveError() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val sampleAssetId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val rawDetail = "HTTP 502 raw internal uploader error token-991"
+        val confirmFailure = IllegalStateException(rawDetail)
+        var quoteRequests = 0
+        var confirmAttempts = 0
+        val staged = listOf(
+            StagedOfflineAsset(
+                id = sampleAssetId,
+                title = "Brick Wall",
+                assetType = "Texture",
+                sizeBytes = mapStagedAssetUploadSpec("Texture").defaultSizeBytes,
+            ),
+        )
+        val sampleQuote = AssetUploadQuote(
+            assetType = "texture",
+            inventoryType = "texture",
+            assetTypeCode = 0,
+            invTypeCode = 0,
+            folderId = UUID(0, 0),
+            name = "Brick Wall",
+            description = "Uploaded from Linkpoint",
+            nextOwnerMask = 581632,
+            uploaderUrl = "https://sim.example.test/upload",
+            uploadPrice = 10,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridAssetUploadCard(
+                        host = host,
+                        stagedAssets = staged,
+                        onStageAsset = { _, _ -> },
+                        onRequestUploadQuote = { _, _ ->
+                            quoteRequests++
+                            sampleQuote
+                        },
+                        onConfirmUpload = { _, _ ->
+                            confirmAttempts++
+                            throw confirmFailure
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_upload_$sampleAssetId").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { quoteRequests == 1 }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_fee_confirm_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_fee_confirm").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { confirmAttempts == 1 }
+        composeRule.waitForIdle()
+
+        // Confirmation failure dismisses the fee modal and reveals the sanitized parent error banner.
+        composeRule.onNodeWithTag("offline_grid_asset_fee_confirm_dialog").assertDoesNotExist()
+        val expectedNotice = app.getString(
+            R.string.offline_grid_asset_upload_failed,
+            confirmFailure.toUserFacingError(
+                context = app,
+                fallbackResId = R.string.shell_dest_unknown_error,
+                logTag = "OfflineGridUpload",
+            ),
+        )
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_upload_notice")
+            .assertIsDisplayed()
+            .assertTextContains(expectedNotice)
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Assertive,
+                ),
+            )
+        composeRule.onNodeWithText(rawDetail, substring = true).assertDoesNotExist()
+        // Upload button re-enables so the user can request a fresh quote.
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_upload_$sampleAssetId").assertIsEnabled()
+    }
+
+    @Test
+    fun assetUploadQuoteFailureShowsSanitizedAssertiveErrorWithoutOpeningDialog() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val sampleAssetId = UUID.fromString("44444444-5555-6666-7777-888888888888")
+        val rawDetail = "raw internal quote failure token-882"
+        val quoteFailure = IllegalStateException(rawDetail)
+        var quoteAttempts = 0
+        val staged = listOf(
+            StagedOfflineAsset(
+                id = sampleAssetId,
+                title = "Stone Arch",
+                assetType = "Mesh",
+                sizeBytes = mapStagedAssetUploadSpec("Mesh").defaultSizeBytes,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridAssetUploadCard(
+                        host = host,
+                        stagedAssets = staged,
+                        onStageAsset = { _, _ -> },
+                        onRequestUploadQuote = { _, _ ->
+                            quoteAttempts++
+                            throw quoteFailure
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_upload_$sampleAssetId").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { quoteAttempts == 1 }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("offline_grid_asset_fee_confirm_dialog").assertDoesNotExist()
+        val expectedNotice = app.getString(
+            R.string.offline_grid_asset_upload_failed,
+            quoteFailure.toUserFacingError(
+                context = app,
+                fallbackResId = R.string.shell_dest_unknown_error,
+                logTag = "OfflineGridUpload",
+            ),
+        )
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_upload_notice")
+            .assertIsDisplayed()
+            .assertTextContains(expectedNotice)
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.LiveRegion,
+                    LiveRegionMode.Assertive,
+                ),
+            )
+        composeRule.onNodeWithText(rawDetail, substring = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_grid_asset_upload_$sampleAssetId").assertIsEnabled()
     }
 
     @Test

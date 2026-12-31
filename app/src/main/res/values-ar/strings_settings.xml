@@ -694,6 +694,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">الصوت المكاني بتتبع الرأس مفعل لسماعات الرأس المدعومة</string>
     <string name="settings_audio_voice_master_note">يتحكم في صوت العالم والموسيقى ووسائط القطعة.</string>
     <string name="settings_audio_voice_master_volume_label">مستوى الصوت الرئيسي</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">كتم صوت العالم ثلاثي الأبعاد وموسيقى القطعة ووسائطها عند التبديل بين التطبيقات</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">كتم الصوت عند التصغير</string>
     <string name="settings_audio_voice_open_mixer_button">فتح مازج الصوت المباشر</string>
     <string name="settings_audio_voice_open_ui_sounds_button">فتح أصوات الواجهة والمعاينات</string>
     <string name="settings_audio_voice_open_voice_button">فتح مازج الصوت والتوجيه</string>
@@ -1379,6 +1381,8 @@
     <string name="settings_controller_stick_deflection_right">يمين %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">أعلى %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s، المفتاح البديل لـ %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">اضغط مطولاً على القفز على الأرض لبدء الطيران، أو على الجلوس أثناء الطيران للهبوط</string>
+    <string name="settings_controls_automatic_fly_title">الضغط المطوّل على القفز أو الجلوس للطيران</string>
     <string name="settings_controls_binding_add_alt">+ بديل</string>
     <string name="settings_controls_binding_bound">مرتبط</string>
     <string name="settings_controls_binding_pad_none">وحدة تحكم —</string>
@@ -1429,6 +1433,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · وحدة تحكم %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">الاهتزاز اللمسي نشط · تحكم SL (%1$s)</string>
     <string name="settings_controls_subtitle_haptics_off">الاهتزاز اللمسي متوقف · تحكم SL (%1$s)</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">انقر مرتين مع الاستمرار على التقدم في لوحة المفاتيح أو وحدة التحكم للركض مؤقتاً</string>
+    <string name="settings_controls_tap_tap_hold_run_title">النقر المزدوج مع الاستمرار للجري</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">استخدم قمرة القيادة المقسمة إلى جزأين على الشاشات بعرض 1440dp فأكثر</string>
@@ -2572,6 +2578,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">تم إلغاء التبديل لـ %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">اختر وجهة أخرى للتبديل مع %1$s</string>
     <string name="settings_nav_layout_announce_swapped">تم تبديل %1$s و%2$s</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">معاينة الشريط السفلي</string>
     <string name="settings_nav_layout_compact_preview_title">معاينة الشريط المضغوط</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="zero">%1$d خانة</item>
@@ -2611,10 +2618,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">معاينة التخطيط المحفوظ لغير سطح المكتب</string>
     <string name="settings_nav_layout_show_cd">إظهار %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">الشريط السفلي والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">الشريط السفلي فقط</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">المحوري العلوي والسفلي والجانبي</string>
+    <string name="settings_nav_layout_status_dual_bars_only">الشريط المحوري العلوي والسفلي</string>
     <string name="settings_nav_layout_status_hidden">مخفي</string>
     <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
     <string name="settings_nav_layout_status_pivot_bar">الشريط المحوري والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_pivot_only">الشريط المحوري فقط</string>
     <string name="settings_nav_layout_status_pivot_overflow">المزيد والشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
@@ -2622,11 +2634,14 @@
     <string name="settings_nav_layout_status_saved_more_hub">محفوظ · مركز المزيد</string>
     <string name="settings_nav_layout_status_saved_wide_rail">محفوظ · الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">الشريط المحوري العلوي والجانبي العريض</string>
+    <string name="settings_nav_layout_status_top_pivot_only">الشريط المحوري العلوي فقط</string>
     <string name="settings_nav_layout_status_visible">مرئي</string>
     <string name="settings_nav_layout_status_wide_rail">الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_swap_cancel_cd">إلغاء التبديل لـ %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">تبديل %1$s مع %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">تبديل %1$s مع وجهة أخرى</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">معاينة الشريط المحوري العلوي</string>
     <string name="settings_nav_layout_wide_rail_preview_title">معاينة الشريط الجانبي العريض</string>
     <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">بـاء - أطر الإخطار</string>

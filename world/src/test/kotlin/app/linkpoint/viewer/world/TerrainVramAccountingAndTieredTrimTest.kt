@@ -81,7 +81,12 @@ class TerrainVramAccountingAndTieredTrimTest {
         val deleted = ArrayList<Int>()
         val uploads = ArrayList<Pair<Int, Int>>()
 
-        override fun createArrayTexture(dim: Int, levels: Int, srgb: Boolean): Int {
+        override fun createArrayTexture(
+            dim: Int,
+            levels: Int,
+            srgb: Boolean,
+            anisotropy: Float,
+        ): Int {
             val id = nextId.getAndIncrement()
             created += Triple(id, dim, srgb)
             return id
@@ -1161,7 +1166,7 @@ class TerrainVramAccountingAndTieredTrimTest {
             )
             env.terrainChunkUpdater.chunkSlots[0] = rootChunk
 
-            // Two neighbor terrains: one with allocated GL_RGBA compTex (4 Bpp = 262,144 bytes)
+            // Two neighbor terrains: one with allocated GL_LUMINANCE compTex (1 Bpp = 65,536 bytes)
             // and 2 chunks; one with unallocated compTex (handle 0) and 1 chunk.
             val noOpSink = object : GlesTerrainChunkSink<GlesMeshBuffer> {
                 override fun chunkVertexCount(chunk: GlesMeshBuffer): Int = chunk.vertexCount
@@ -1232,8 +1237,8 @@ class TerrainVramAccountingAndTieredTrimTest {
             env.neighborTerrains[1L] = neighbor1
             env.neighborTerrains[2L] = neighbor2
 
-            val neighbor1CompBytes = Heightmap.SIZE.toLong() * Heightmap.SIZE.toLong() * 4L
-            assertEquals(262_144L, neighbor1CompBytes)
+            val neighbor1CompBytes = Heightmap.SIZE.toLong() * Heightmap.SIZE.toLong()
+            assertEquals(65_536L, neighbor1CompBytes)
             val expectedTexBytes = rootCompBytes + neighbor1CompBytes
             val expectedGeomBytes =
                 rootChunk.estimatedGpuBytes() +
