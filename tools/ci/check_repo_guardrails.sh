@@ -1055,7 +1055,10 @@ physical_pss_args = [
 if os.environ.get("PHYSICAL_PSS_SOAK_STRICT") == "1" or baseline_has_calibrated_metadata(
     "tools/ci/pss_soak_baseline_physical.json", "provenance"
 ):
-    physical_pss_args.append("--require-run-provenance")
+    physical_pss_args.extend([
+        "--require-run-provenance",
+        "--reject-duplicate-backends-from", "tools/ci/pss_soak_baseline.json",
+    ])
 run_tool("report_pss_soak.py", physical_pss_args)
 
 physical_thermal_args = [

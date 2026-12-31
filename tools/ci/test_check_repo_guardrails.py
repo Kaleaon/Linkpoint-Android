@@ -7817,6 +7817,34 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("workflow", result.stderr)
 
+        with self.subTest(case="PHYSICAL_PSS_SOAK_STRICT=1 rejects duplicate emulator backends"):
+            fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+            phys_pss_path = fixture / "tools/ci/pss_soak_baseline_physical.json"
+            phys_pss = json.loads(phys_pss_path.read_text(encoding="utf-8"))
+            phys_pss["provenance"]["workflow"] = "Physical Device Lab (Vulkan & OpenGL ES)"
+            phys_pss["provenance"]["runId"] = "555123456"
+            phys_pss_path.write_text(json.dumps(phys_pss, indent=2) + "\n", encoding="utf-8")
+            result = self._run_guardrails(
+                fixture,
+                env_overrides={"PHYSICAL_PSS_SOAK_STRICT": "1"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("duplicates", result.stderr)
+
+        with self.subTest(case="PHYSICAL_PSS_SOAK_STRICT=1 accepts distinct hardware backends"):
+            fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+            phys_pss_path = fixture / "tools/ci/pss_soak_baseline_physical.json"
+            phys_pss = json.loads(phys_pss_path.read_text(encoding="utf-8"))
+            phys_pss["provenance"]["workflow"] = "Physical Device Lab (Vulkan & OpenGL ES)"
+            phys_pss["provenance"]["runId"] = "555123456"
+            phys_pss["backends"]["filament"]["peakTotalPssKb"] = 412345.0
+            phys_pss_path.write_text(json.dumps(phys_pss, indent=2) + "\n", encoding="utf-8")
+            result = self._run_guardrails(
+                fixture,
+                env_overrides={"PHYSICAL_PSS_SOAK_STRICT": "1"},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
         with self.subTest(case="PHYSICAL_THERMAL_STABILITY_STRICT=1 requires run provenance"):
             fixture = self._create_repo_fixture()
             result = self._run_guardrails(
