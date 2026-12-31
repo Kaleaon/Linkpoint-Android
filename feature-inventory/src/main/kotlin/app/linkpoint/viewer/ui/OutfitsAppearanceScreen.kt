@@ -98,8 +98,9 @@ fun OutfitsAppearanceScreen(
     }
 
     val contentWidthPolicy = if (
-        !showLayerManager &&
-        (activeSubView == "saved" || activeSubView == "starters")
+        showLayerManager ||
+        activeSubView == "saved" ||
+        activeSubView == "starters"
     ) {
         PanelContentWidthPolicy.WIDE_GRID
     } else {

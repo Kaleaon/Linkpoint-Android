@@ -1,0 +1,381 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.FloorplanDocument
+import app.linkpoint.core.scene.FloorplanEditorTool
+import app.linkpoint.core.scene.FloorplanOpeningKind
+import app.linkpoint.core.scene.FloorplanPoint
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.round
+
+private const val DEFAULT_PIXELS_PER_METER = 22f
+private const val MIN_PIXELS_PER_METER = 6f
+private const val MAX_PIXELS_PER_METER = 96f
+
+/**
+ * Interactive 2D touch-first architectural floorplan canvas with pan, pinch-zoom, meter grid
+ * aligned to [BuildGridSettings], snapped wall drawing, opening indicators, and dimension labels.
+ */
+@Composable
+fun FloorplanCanvas(
+    document: FloorplanDocument,
+    activeTool: FloorplanEditorTool,
+    gridSettings: BuildGridSettings,
+    chainAnchor: FloorplanPoint?,
+    onCanvasTapMeters: (FloorplanPoint) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val textMeasurer = rememberTextMeasurer()
+
+    var pixelsPerMeter by remember { mutableFloatStateOf(DEFAULT_PIXELS_PER_METER) }
+    var panOffsetPx by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val latestTool by rememberUpdatedState(activeTool)
+    val latestOnTap by rememberUpdatedState(onCanvasTapMeters)
+
+    val gridStepMeters = gridSettings.effectiveLinearStepMeters.coerceIn(0.1f, 5f)
+    val canvasCd = viewerStringResource(
+        "world_build_floorplan_canvas_cd",
+        "2D floorplan drawing canvas",
+    )
+
+    val surfaceColor = cs.surfaceContainerLowest
+    val minorGridColor = cs.surfaceContainerHigh
+    val majorGridColor = cs.outlineVariant
+    val axisColor = cs.primary
+    val slabFillColor = cs.surfaceContainerLow
+    val wallColor = cs.onSurface
+    val vertexColor = cs.primary
+    val anchorColor = cs.tertiary
+    val doorColor = cs.tertiary
+    val windowColor = cs.secondary
+    val baseLabelStyle = MaterialTheme.typography.labelSmall
+    val labelStyle = remember(baseLabelStyle, cs.onSurfaceVariant) {
+        baseLabelStyle.copy(color = cs.onSurfaceVariant)
+    }
+
+    ThemedSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 260.dp, max = 320.dp)
+            .testTag("floorplan_canvas"),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(surfaceColor)
+                .clipToBounds()
+                .onSizeChanged { canvasSize = it }
+                .semantics { contentDescription = canvasCd },
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val isZooming = zoom != 1f
+                            if (isZooming || latestTool == FloorplanEditorTool.PAN) {
+                                pixelsPerMeter = (pixelsPerMeter * zoom)
+                                    .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                                panOffsetPx += pan
+                            }
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures { tapOffset ->
+                            if (latestTool == FloorplanEditorTool.PAN) return@detectTapGestures
+                            if (canvasSize.width <= 0 || canvasSize.height <= 0) return@detectTapGestures
+                            val centerX = canvasSize.width * 0.5f + panOffsetPx.x
+                            val centerY = canvasSize.height * 0.5f + panOffsetPx.y
+                            val metersX = (tapOffset.x - centerX) / pixelsPerMeter
+                            val metersY = (centerY - tapOffset.y) / pixelsPerMeter
+                            latestOnTap(FloorplanPoint(metersX, metersY))
+                        }
+                    },
+            ) {
+                val originX = size.width * 0.5f + panOffsetPx.x
+                val originY = size.height * 0.5f + panOffsetPx.y
+
+                fun toScreen(pt: FloorplanPoint): Offset = Offset(
+                    x = originX + pt.x * pixelsPerMeter,
+                    y = originY - pt.y * pixelsPerMeter,
+                )
+
+                // 1. Meter grid lines.
+                val minMeterX = floor((-originX) / pixelsPerMeter / gridStepMeters).toInt()
+                val maxMeterX = ceil((size.width - originX) / pixelsPerMeter / gridStepMeters).toInt()
+                val minMeterY = floor((originY - size.height) / pixelsPerMeter / gridStepMeters).toInt()
+                val maxMeterY = ceil(originY / pixelsPerMeter / gridStepMeters).toInt()
+
+                val drawMinor = gridStepMeters * pixelsPerMeter >= 10f
+                for (ix in minMeterX..maxMeterX) {
+                    val mx = ix * gridStepMeters
+                    val isMajor = abs(mx - round(mx)) < 0.001f
+                    if (!isMajor && !drawMinor) continue
+                    val sx = originX + mx * pixelsPerMeter
+                    drawLine(
+                        color = if (ix == 0) {
+                            axisColor
+                        } else if (isMajor) {
+                            majorGridColor
+                        } else {
+                            minorGridColor
+                        },
+                        start = Offset(sx, 0f),
+                        end = Offset(sx, size.height),
+                        strokeWidth = if (ix == 0) 1.5f else 1f,
+                    )
+                }
+                for (iy in minMeterY..maxMeterY) {
+                    val my = iy * gridStepMeters
+                    val isMajor = abs(my - round(my)) < 0.001f
+                    if (!isMajor && !drawMinor) continue
+                    val sy = originY - my * pixelsPerMeter
+                    drawLine(
+                        color = if (iy == 0) {
+                            axisColor
+                        } else if (isMajor) {
+                            majorGridColor
+                        } else {
+                            minorGridColor
+                        },
+                        start = Offset(0f, sy),
+                        end = Offset(size.width, sy),
+                        strokeWidth = if (iy == 0) 1.5f else 1f,
+                    )
+                }
+
+                // 2. Floor slab footprint preview.
+                if (document.slabs.includeFloor && document.walls.isNotEmpty()) {
+                    var minX = Float.POSITIVE_INFINITY
+                    var maxX = Float.NEGATIVE_INFINITY
+                    var minY = Float.POSITIVE_INFINITY
+                    var maxY = Float.NEGATIVE_INFINITY
+                    for (w in document.walls) {
+                        minX = min(minX, min(w.start.x, w.end.x))
+                        maxX = max(maxX, max(w.start.x, w.end.x))
+                        minY = min(minY, min(w.start.y, w.end.y))
+                        maxY = max(maxY, max(w.start.y, w.end.y))
+                    }
+                    val topLeft = toScreen(FloorplanPoint(minX, maxY))
+                    val bottomRight = toScreen(FloorplanPoint(maxX, minY))
+                    drawRect(
+                        color = slabFillColor,
+                        topLeft = topLeft,
+                        size = Size(
+                            width = (bottomRight.x - topLeft.x).coerceAtLeast(1f),
+                            height = (bottomRight.y - topLeft.y).coerceAtLeast(1f),
+                        ),
+                    )
+                }
+
+                // 3. Walls, openings, vertices, and dimension labels.
+                for (wall in document.walls) {
+                    val pStart = toScreen(wall.start)
+                    val pEnd = toScreen(wall.end)
+                    val thicknessPx = ((wall.thicknessMeters ?: document.defaultWallThicknessMeters) * pixelsPerMeter)
+                        .coerceIn(4f, 18f)
+
+                    drawLine(
+                        color = wallColor,
+                        start = pStart,
+                        end = pEnd,
+                        strokeWidth = thicknessPx,
+                        cap = StrokeCap.Square,
+                    )
+
+                    val len = wall.lengthMeters
+                    if (len >= 0.05f) {
+                        val dirX = (wall.end.x - wall.start.x) / len
+                        val dirY = (wall.end.y - wall.start.y) / len
+
+                        for (opening in wall.openings) {
+                            val halfW = opening.widthMeters * 0.5f
+                            val oStartDist = (opening.offsetMeters - halfW).coerceIn(0f, len)
+                            val oEndDist = (opening.offsetMeters + halfW).coerceIn(0f, len)
+                            val oStart = toScreen(
+                                FloorplanPoint(
+                                    wall.start.x + dirX * oStartDist,
+                                    wall.start.y + dirY * oStartDist,
+                                ),
+                            )
+                            val oEnd = toScreen(
+                                FloorplanPoint(
+                                    wall.start.x + dirX * oEndDist,
+                                    wall.start.y + dirY * oEndDist,
+                                ),
+                            )
+                            drawLine(
+                                color = surfaceColor,
+                                start = oStart,
+                                end = oEnd,
+                                strokeWidth = thicknessPx + 2f,
+                                cap = StrokeCap.Butt,
+                            )
+                            val accentColor = when (opening.kind) {
+                                FloorplanOpeningKind.DOORWAY -> doorColor
+                                FloorplanOpeningKind.WINDOW -> windowColor
+                            }
+                            drawLine(
+                                color = accentColor,
+                                start = oStart,
+                                end = oEnd,
+                                strokeWidth = if (opening.kind == FloorplanOpeningKind.WINDOW) 4f else 2.5f,
+                                cap = StrokeCap.Round,
+                            )
+                        }
+
+                        val screenLen = hypot(pEnd.x - pStart.x, pEnd.y - pStart.y)
+                        if (screenLen >= 28f) {
+                            val label = "${LocaleFormatters.formatTrimmedDecimal(len.toDouble(), maxDecimals = 1)}m"
+                            val measured = textMeasurer.measure(label, style = labelStyle)
+                            val midX = (pStart.x + pEnd.x) * 0.5f - measured.size.width * 0.5f
+                            val midY = (pStart.y + pEnd.y) * 0.5f - measured.size.height - 4f
+                            if (midX in 0f..(size.width - measured.size.width) &&
+                                midY in 0f..(size.height - measured.size.height)
+                            ) {
+                                drawText(
+                                    textLayoutResult = measured,
+                                    topLeft = Offset(midX, midY),
+                                )
+                            }
+                        }
+                    }
+
+                    drawCircle(color = vertexColor, radius = 4.5f, center = pStart)
+                    drawCircle(color = vertexColor, radius = 4.5f, center = pEnd)
+                }
+
+                // 4. Active wall chain anchor highlight.
+                if (chainAnchor != null) {
+                    val anchorScreen = toScreen(chainAnchor)
+                    drawCircle(
+                        color = anchorColor,
+                        radius = 8f,
+                        center = anchorScreen,
+                        style = Stroke(width = 2.5f),
+                    )
+                    drawCircle(
+                        color = anchorColor,
+                        radius = 3.5f,
+                        center = anchorScreen,
+                    )
+                }
+            }
+
+            // Top-left grid step badge.
+            val gridLabel = viewerStringResource(
+                "world_build_floorplan_grid_badge",
+                "Grid %1\$sm",
+                LocaleFormatters.formatTrimmedDecimal(gridStepMeters.toDouble(), maxDecimals = 2),
+            )
+            Text(
+                text = gridLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(density.listSpacing)
+                    .background(cs.surfaceContainerHigh)
+                    .padding(density.listSpacing)
+                    .testTag("floorplan_grid_badge"),
+            )
+
+            // Bottom-right zoom & reset controls with 48dp minimum touch targets.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(density.listSpacing),
+            ) {
+                ThemedChip(
+                    label = "-",
+                    icon = LinkpointIcons.Action.Decrease,
+                    onClick = {
+                        pixelsPerMeter = (pixelsPerMeter / 1.25f)
+                            .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("floorplan_zoom_out"),
+                )
+                ThemedChip(
+                    label = "+",
+                    icon = LinkpointIcons.Action.Add,
+                    onClick = {
+                        pixelsPerMeter = (pixelsPerMeter * 1.25f)
+                            .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("floorplan_zoom_in"),
+                )
+                ThemedChip(
+                    label = viewerStringResource("world_build_floorplan_reset_view", "Fit"),
+                    icon = LinkpointIcons.Action.Refresh,
+                    onClick = {
+                        pixelsPerMeter = DEFAULT_PIXELS_PER_METER
+                        panOffsetPx = Offset.Zero
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("floorplan_reset_view"),
+                )
+            }
+        }
+    }
+}

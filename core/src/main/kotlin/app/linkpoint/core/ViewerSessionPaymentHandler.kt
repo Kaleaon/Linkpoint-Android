@@ -219,6 +219,9 @@ internal fun ViewerSession.submitConfirmedPaymentImpl(
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return PaymentSubmissionResult.Disconnected
     }
+    if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.PAYMENT)) {
+        return PaymentSubmissionResult.BlockedByGuestHandoff
+    }
     val rlvaDecision = worldInteractionRlvaGate.requireRlvaPayAllowed()
     if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
         return PaymentSubmissionResult.BlockedByRlva(rlvaDecision.typedReason)
