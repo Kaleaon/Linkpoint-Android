@@ -70,6 +70,7 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -143,6 +144,8 @@ interface ViewerHostRenderDomain {
     fun cycleObjectBudgetMetric()
     val parcelLandResourcesReport: StateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?>
     fun updateParcelLandResourcesReport(scope: app.linkpoint.core.model.ParcelBudgetScope, report: LandResourcesReport?)
+    val parcelBudgetSnapshotState: StateFlow<ParcelBudgetSnapshotState>
+    fun requestParcelBudgetRefresh()
     var residentTextureBytesProvider: ((UUID) -> Long?)?
     fun residentBytesForTexture(id: UUID): Long?
     fun updateSelfAvatarComplexity(report: AvatarComplexityReport?)
@@ -645,6 +648,34 @@ internal class ViewerHostRenderDomainImpl(
                 _parcelLandResourcesReport.value = report?.let { scope to it }
             }
         }
+    }
+
+    private val parcelBudgetSnapshotCoordinator: ParcelBudgetSnapshotCoordinator by lazy {
+        with(host) {
+            ParcelBudgetSnapshotCoordinator(
+                scope = scope,
+                sceneProvider = { session.scene },
+                connectionStateFlow = session.state,
+                regionFlow = session.region,
+                parcelFlow = session.parcel,
+                agentPositionFlow = session.agentPosition,
+                parcelPropertiesRevisionFlow = session.parcelPropertiesRevision,
+                landResourcesReportFlow = _parcelLandResourcesReport,
+                currentScopeProvider = session::currentParcelBudgetScope,
+                referencePosProvider = { session.agentPosition.value },
+                residentTextureBytesLookup = ::residentBytesForTexture,
+                computeDispatcher = Dispatchers.Default,
+            )
+        }
+    }
+
+    /** Shared active-subscriber parcel budget snapshot stream computed off the main thread. */
+    override val parcelBudgetSnapshotState: StateFlow<ParcelBudgetSnapshotState>
+        get() = parcelBudgetSnapshotCoordinator.snapshotState
+
+    /** Requests an immediate background parcel budget snapshot rebuild for active subscribers. */
+    override fun requestParcelBudgetRefresh() {
+        parcelBudgetSnapshotCoordinator.requestRefresh()
     }
 
     @Volatile
