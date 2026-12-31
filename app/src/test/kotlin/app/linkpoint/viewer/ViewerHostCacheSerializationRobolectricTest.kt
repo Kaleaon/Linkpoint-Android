@@ -41,7 +41,11 @@ import app.linkpoint.viewer.data.savePinnedOutfitIds
 import app.linkpoint.viewer.world.GpuCacheInvalidatable
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.world.shared.OrmRepackKey
+import app.linkpoint.viewer.world.shared.OrmRepackResult
+import app.linkpoint.viewer.world.shared.PackedSpecularResult
 import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
+import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -2200,7 +2204,58 @@ class ViewerHostCacheSerializationRobolectricTest {
                     estimatedBytes = 32L,
                 ),
             )
+            val specularPackKey = SplitSpecularKey(
+                specularTextureId = UUID.randomUUID(),
+                specularTextureTransform = TextureTransform(),
+                specularColorTextureId = UUID.randomUUID(),
+                specularColorTextureTransform = TextureTransform(),
+                targetMaxDimension = 64,
+            )
+            val specularPackedTexture = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = true,
+                levels = listOf(ByteArray(4 * 4 * 4)),
+                isFullyTransparent = false,
+                isTopDown = false,
+                pixelFormat = TexturePixelFormat.RGBA8,
+            )
+            val _ = host.sharedRenderPool.splitSpecularPackCache.put(
+                specularPackKey,
+                PackedSpecularResult(
+                    data = specularPackedTexture,
+                    bakedTransforms = false,
+                    outputTransform = TextureTransform(),
+                    estimatedBytes = 64L,
+                ),
+            )
+            val ormPackKey = OrmRepackKey(
+                mrTextureId = UUID.randomUUID(),
+                occlusionTextureId = UUID.randomUUID(),
+                targetMaxDimension = 64,
+                mrTransform = TextureTransform(),
+                occlusionTransform = TextureTransform(),
+            )
+            val ormPackedTexture = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 4)),
+                isFullyTransparent = false,
+                isTopDown = false,
+                pixelFormat = TexturePixelFormat.RGBA8,
+            )
+            val _ = host.sharedRenderPool.ormRepackPackCache.put(
+                ormPackKey,
+                OrmRepackResult(
+                    data = ormPackedTexture,
+                    outputTransform = TextureTransform(),
+                    estimatedBytes = 64L,
+                ),
+            )
+            assertEquals(1, host.sharedRenderPool.splitSpecularPackCache.size)
             assertEquals(1, host.sharedRenderPool.splitTransmissionThicknessPackCache.size)
+            assertEquals(1, host.sharedRenderPool.ormRepackPackCache.size)
 
             val genBefore = host.assetCacheClearGeneration.value
             host.clearCacheBucket(CacheBucket.GLTF_ASSETS)
@@ -2208,11 +2263,23 @@ class ViewerHostCacheSerializationRobolectricTest {
             awaitIdleBlocking(host)
 
             assertEquals(
+                "GLTF_ASSETS bucket clear must flush splitSpecularPackCache",
+                0,
+                host.sharedRenderPool.splitSpecularPackCache.size,
+            )
+            assertNull(host.sharedRenderPool.splitSpecularPackCache.get(specularPackKey))
+            assertEquals(
                 "GLTF_ASSETS bucket clear must flush splitTransmissionThicknessPackCache",
                 0,
                 host.sharedRenderPool.splitTransmissionThicknessPackCache.size,
             )
             assertNull(host.sharedRenderPool.splitTransmissionThicknessPackCache.get(packKey))
+            assertEquals(
+                "GLTF_ASSETS bucket clear must flush ormRepackPackCache",
+                0,
+                host.sharedRenderPool.ormRepackPackCache.size,
+            )
+            assertNull(host.sharedRenderPool.ormRepackPackCache.get(ormPackKey))
             assertEquals(
                 "GLTF_ASSETS bucket clear must increment assetCacheClearGeneration",
                 genBefore + 1L,

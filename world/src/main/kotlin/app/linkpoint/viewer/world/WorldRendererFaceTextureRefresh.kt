@@ -313,22 +313,14 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 SpecularChannelMode.NONE
             }
             val specularNeedsPacked = specularMode == SpecularChannelMode.SPLIT
-            val transmissionId = if (!allowSecondaryMaps) {
-                null
-            } else {
+            val (transmissionId, thicknessId) = resolveRefractionTextureIds(
+                allowSecondaryMaps = allowSecondaryMaps,
+                tierPolicy = tierPolicy,
+                rawTransmissionId = rawTransmissionId,
+                rawThicknessId = rawThicknessId,
+            ) { rawId ->
                 AvatarAppearanceResolver.resolveSecondaryTexture(
-                    id = rawTransmissionId,
-                    hasOwnerAvatar = ownerAvatar != null,
-                    state = ownerAppearance,
-                    avatarObjectTextures = ownerAvatar?.textures,
-                    localBomOverride = ownerBomOverride,
-                )
-            }
-            val thicknessId = if (!allowSecondaryMaps) {
-                null
-            } else {
-                AvatarAppearanceResolver.resolveSecondaryTexture(
-                    id = rawThicknessId,
+                    id = rawId,
                     hasOwnerAvatar = ownerAvatar != null,
                     state = ownerAppearance,
                     avatarObjectTextures = ownerAvatar?.textures,
@@ -347,6 +339,7 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 pbr = pbr,
                 mediaId = mediaId,
                 allowSecondaryMaps = allowSecondaryMaps,
+                allowExtendedPbr = tierPolicy.allowExtendedPbr,
             ) { rawId ->
                 AvatarAppearanceResolver.resolveSecondaryTexture(
                     id = rawId,

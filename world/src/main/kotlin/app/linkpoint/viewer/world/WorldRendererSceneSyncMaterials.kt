@@ -492,13 +492,14 @@ internal fun WorldRendererSceneSyncDelegate.hiddenFaceMaterialImpl(pbr: Resolved
     }
 }
 
-internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
+internal inline fun resolveExtendedPbrPlanForPolicy(
     pbr: ResolvedPbr?,
     mediaId: UUID?,
     allowSecondaryMaps: Boolean,
+    allowExtendedPbr: Boolean,
     resolveSecondaryId: (UUID?) -> UUID?,
-): ExtendedPbrPlan = with(host) {
-    if (pbr == null || !allowSecondaryMaps || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
+): ExtendedPbrPlan {
+    if (pbr == null || !allowSecondaryMaps || !allowExtendedPbr || !pbr.hasExtendedPbrTextures || pbr.legacySpecular != null) {
         return ExtendedPbrPlan()
     }
     val ccId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.CLEARCOAT, mediaId))
@@ -578,7 +579,7 @@ internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
     val iridKhr = if (iridId != null) pbr.transforms[TextureSlot.IRIDESCENCE] else null
     val iridThickId = resolveSecondaryId(effectiveSlotTexture(pbr, TextureSlot.IRIDESCENCE_THICKNESS, mediaId))
     val iridThickKhr = if (iridThickId != null) pbr.transforms[TextureSlot.IRIDESCENCE_THICKNESS] else null
-    ExtendedPbrPlan(
+    return ExtendedPbrPlan(
         clearcoatId = clearcoatId,
         clearcoatKhr = clearcoatKhr,
         clearcoatChannelMask = clearcoatChannelMask,
@@ -596,6 +597,20 @@ internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
         iridescenceThicknessKhr = iridThickKhr,
     )
 }
+
+internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
+    pbr: ResolvedPbr?,
+    mediaId: UUID?,
+    allowSecondaryMaps: Boolean,
+    allowExtendedPbr: Boolean = RenderTierPolicy.forTier(host.deviceTier).allowExtendedPbr,
+    resolveSecondaryId: (UUID?) -> UUID?,
+): ExtendedPbrPlan = resolveExtendedPbrPlanForPolicy(
+    pbr = pbr,
+    mediaId = mediaId,
+    allowSecondaryMaps = allowSecondaryMaps,
+    allowExtendedPbr = allowExtendedPbr,
+    resolveSecondaryId = resolveSecondaryId,
+)
 
 internal fun ExtendedPbrPlan.buildClearcoatIridescencePackKey(targetDim: Int): ClearcoatIridescencePackKey? {
     val hasCc = clearcoatId != null && clearcoatChannelMask > 0.5f

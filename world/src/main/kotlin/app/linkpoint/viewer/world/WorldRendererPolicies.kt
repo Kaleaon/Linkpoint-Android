@@ -616,6 +616,8 @@ data class StaticCandidateInputFingerprint(
     val pbrMaterialVersion: Long,
     val legacyMaterialVersion: Long,
     val localProbeId: Long = 0L,
+    val allowExtendedPbr: Boolean = true,
+    val allowScreenSpaceRefraction: Boolean = true,
 )
 
 data class StaticCandidateFingerprintPlan(
@@ -672,6 +674,8 @@ fun computeStaticCandidateFingerprintPlan(
             pbrMaterialVersion = pbrMaterialVersion,
             legacyMaterialVersion = legacyMaterialVersion,
             localProbeId = localProbeId,
+            allowExtendedPbr = tierPolicy.allowExtendedPbr,
+            allowScreenSpaceRefraction = tierPolicy.allowScreenSpaceRefraction,
         ),
     )
 }

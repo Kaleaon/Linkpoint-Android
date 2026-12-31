@@ -368,6 +368,7 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                             legacyMaterials.clear()
                             sharedRenderPool.splitSpecularPackCache.clear()
                             sharedRenderPool.splitTransmissionThicknessPackCache.clear()
+                            sharedRenderPool.ormRepackPackCache.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                             _assetCacheClearGeneration.update { it + 1L }
                         }

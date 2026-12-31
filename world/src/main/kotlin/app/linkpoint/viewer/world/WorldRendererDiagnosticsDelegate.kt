@@ -376,6 +376,25 @@ internal class WorldRendererDiagnosticsDelegate(
                 warmCoreMaterialVariants()
             }
             staticInstancePool.destroyAll()
+            flushDisabledPbrRepackCachesForTierPolicy(
+                tierPolicy = nextTierPolicy,
+                flushOrmRepackCaches = {
+                    ormRepackPackCache.clear()
+                    if (ormRepackGpuCacheLazy.isInitialized()) {
+                        ormRepackGpuCache.clear()
+                    }
+                    clearcoatIridescencePackCache.clear()
+                    if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
+                        clearcoatIridescenceGpuCache.clear()
+                    }
+                },
+                flushRefractionRepackCaches = {
+                    splitTransmissionThicknessPackCache.clear()
+                    if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                        splitTransmissionThicknessGpuCache.clear()
+                    }
+                },
+            )
             lightSyncGate.invalidate()
             forceSync = true
             val powerPolicy = currentPowerLoadPolicy()

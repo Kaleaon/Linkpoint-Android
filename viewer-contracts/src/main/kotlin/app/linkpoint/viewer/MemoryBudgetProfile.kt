@@ -181,6 +181,36 @@ data class MemoryBudgetProfile(
         private const val MIN_SUBSYSTEM_CACHE_BYTES: Long = 512L * 1024L
 
         /**
+         * Constrained-tier JVM heap cache share weights across all 23 independent JVM-heap caches.
+         * Sum must equal exactly 100% so constrained targets stay anchored to [CONSTRAINED_HEAP_TARGET_PERCENT].
+         */
+        val CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS: Map<String, Long> = linkedMapOf(
+            "textureDecodedCacheBytes" to 9L,
+            "textureMipCacheBytes" to 3L,
+            "textureStagedRawBytes" to 3L,
+            "meshRawCacheBytes" to 5L,
+            "meshDecodedCacheBytes" to 9L,
+            "meshPhysicsCacheBytes" to 1L,
+            "materialCacheBytes" to 2L,
+            "sculptCacheBytes" to 2L,
+            "animCacheBytes" to 4L,
+            "legacyMaterialCacheBytes" to 1L,
+            "backgroundPendingWriteBytes" to 5L,
+            "soundRawCacheBytes" to 5L,
+            "settingsAssetCacheBytes" to 1L,
+            "soundPcmCacheBytes" to 5L,
+            "coilMemoryCacheBytes" to 6L,
+            "mapTileCacheBytes" to 3L,
+            "localTextureCacheBytes" to 3L,
+            "localMeshCacheBytes" to 4L,
+            "sharedTexturePoolBytes" to 13L,
+            "sharedGeometryPoolBytes" to 12L,
+            "splitSpecularPackCacheBytes" to 2L,
+            "splitTransmissionThicknessPackCacheBytes" to 1L,
+            "ormRepackPackCacheBytes" to 1L,
+        )
+
+        /**
          * Physical-RAM-derived effective heap ceiling used in the constrained branch so
          * `android:largeHeap="true"` cannot inflate JVM caches, entry counts, native staging
          * pools, GPU geometry caches, or Filament material pools on 2-4 GiB and low-RAM devices.
@@ -328,7 +358,7 @@ data class MemoryBudgetProfile(
             // or DeviceTier.CONSTRAINED (e.g. weak GPU on > 4 GiB RAM):
             // cap effective heap by physical RAM class and constrained-tier ceiling so largeHeap
             // and > 4 GiB RAM cannot inflate caches, and allocate 52% of effectiveHeapBytes
-            // across all 22 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
+            // across all 23 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
             val physicalCeiling = physicalRamHeapCeilingBytes(
                 totalDeviceRamBytes = safeTotalRamBytes,
                 isLowRamDevice = isLowRamDevice,
@@ -340,8 +370,11 @@ data class MemoryBudgetProfile(
             }
             val effectiveHeapBytes = minOf(safeHeapBytes, physicalCeiling, tierCeiling)
             val targetHeapBytes = (effectiveHeapBytes * CONSTRAINED_HEAP_TARGET_PERCENT) / 100L
-            fun heapShare(weightPercent: Long, legacyDefault: Long): Long = minOf((targetHeapBytes * weightPercent) / 100L, legacyDefault)
-                .coerceAtLeast(MIN_SUBSYSTEM_CACHE_BYTES)
+            fun heapShare(cacheKey: String, legacyDefault: Long): Long {
+                val weightPercent = CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS.getValue(cacheKey)
+                return minOf((targetHeapBytes * weightPercent) / 100L, legacyDefault)
+                    .coerceAtLeast(MIN_SUBSYSTEM_CACHE_BYTES)
+            }
 
             val heapRatio = (effectiveHeapBytes.toDouble() / HIGH_END_HEAP_THRESHOLD_BYTES.toDouble()).coerceIn(0.25, 1.0)
             val baseDeviceRamRatio = if (safeTotalRamBytes > 0L) {
@@ -356,58 +389,58 @@ data class MemoryBudgetProfile(
             }
             val unifiedScale = minOf(heapRatio, deviceRamRatio)
 
-            val textureDecoded = heapShare(9L, TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES)
-            val textureMip = heapShare(3L, TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES)
-            val textureStagedRaw = heapShare(3L, TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES)
-            val meshRaw = heapShare(5L, MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
-            val meshDecoded = heapShare(9L, MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            val textureDecoded = heapShare("textureDecodedCacheBytes", TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES)
+            val textureMip = heapShare("textureMipCacheBytes", TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES)
+            val textureStagedRaw = heapShare("textureStagedRawBytes", TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES)
+            val meshRaw = heapShare("meshRawCacheBytes", MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
+            val meshDecoded = heapShare("meshDecodedCacheBytes", MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
             val meshDecodedEntries = (MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES * heapRatio)
                 .toInt()
                 .coerceIn(24, MeshFetcher.DEFAULT_MAX_DECODED_MESH_ENTRIES)
-            val meshPhysics = heapShare(1L, MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES)
+            val meshPhysics = heapShare("meshPhysicsCacheBytes", MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_CACHE_BYTES)
             val meshPhysicsEntries = (MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES * heapRatio)
                 .toInt()
                 .coerceIn(8, MeshFetcher.DEFAULT_MAX_PHYSICS_MESH_ENTRIES)
-            val material = heapShare(2L, MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
-            val sculpt = heapShare(2L, SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
-            val anim = heapShare(4L, AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES)
+            val material = heapShare("materialCacheBytes", MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
+            val sculpt = heapShare("sculptCacheBytes", SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
+            val anim = heapShare("animCacheBytes", AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES)
             val legacyMaterialBudgetBytes = heapShare(
-                1L,
+                "legacyMaterialCacheBytes",
                 LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES,
             )
             val legacyMaterialEntries = minOf(
                 (LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES * heapRatio).toInt(),
                 (legacyMaterialBudgetBytes / ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES).toInt(),
             ).coerceIn(64, LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES)
-            val backgroundPendingWrite = heapShare(5L, BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES)
-            val soundRaw = heapShare(5L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
-            val settingsAssets = heapShare(1L, SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES)
-            val soundPcm = heapShare(5L, DEFAULT_SOUND_PCM_CACHE_BYTES)
-            val coilMem = heapShare(6L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
-            val mapTiles = heapShare(3L, DEFAULT_MAP_TILE_CACHE_BYTES)
+            val backgroundPendingWrite = heapShare("backgroundPendingWriteBytes", BackgroundAssetCacheEngine.MAX_PENDING_WRITE_BYTES)
+            val soundRaw = heapShare("soundRawCacheBytes", SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+            val settingsAssets = heapShare("settingsAssetCacheBytes", SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES)
+            val soundPcm = heapShare("soundPcmCacheBytes", DEFAULT_SOUND_PCM_CACHE_BYTES)
+            val coilMem = heapShare("coilMemoryCacheBytes", DEFAULT_COIL_MEMORY_CACHE_BYTES)
+            val mapTiles = heapShare("mapTileCacheBytes", DEFAULT_MAP_TILE_CACHE_BYTES)
             val localTextureMaxCap = if (isConstrainedTier || isConstrainedPhysicalRam || safeHeapBytes < HIGH_END_HEAP_THRESHOLD_BYTES) {
                 LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES
             } else {
                 LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES
             }
-            val localTextures = heapShare(3L, localTextureMaxCap)
+            val localTextures = heapShare("localTextureCacheBytes", localTextureMaxCap)
             val localMeshMaxCap = if (isConstrainedTier || isConstrainedPhysicalRam || safeHeapBytes < HIGH_END_HEAP_THRESHOLD_BYTES) {
                 LocalMeshRegistry.CONSTRAINED_MAX_TOTAL_BYTES
             } else {
                 LocalMeshRegistry.DEFAULT_MAX_TOTAL_BYTES
             }
-            val localMeshes = heapShare(4L, localMeshMaxCap)
+            val localMeshes = heapShare("localMeshCacheBytes", localMeshMaxCap)
 
             val vramScale = (effVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
             val minSharedFloorBytes = if (effectiveHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
-            val maxSharedTex = heapShare(13L, RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES)
-            val maxSharedGeom = heapShare(13L, RenderMemoryBudget.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
-            val splitSpecularPackBytes = heapShare(2L, RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES)
+            val maxSharedTex = heapShare("sharedTexturePoolBytes", RenderMemoryBudget.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+            val maxSharedGeom = heapShare("sharedGeometryPoolBytes", RenderMemoryBudget.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
+            val splitSpecularPackBytes = heapShare("splitSpecularPackCacheBytes", RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES)
             val splitSpecularPackEntries = (RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES * heapRatio)
                 .toInt()
                 .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES)
             val splitTransmissionThicknessPackBytes = heapShare(
-                1L,
+                "splitTransmissionThicknessPackCacheBytes",
                 RenderMemoryBudget.DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_BYTES,
             )
             val splitTransmissionThicknessPackEntries =
@@ -415,7 +448,7 @@ data class MemoryBudgetProfile(
                     .toInt()
                     .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_ENTRIES)
             val ormRepackPackBytes = heapShare(
-                1L,
+                "ormRepackPackCacheBytes",
                 RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_BYTES,
             )
             val ormRepackPackEntries = (RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_ENTRIES * heapRatio)
