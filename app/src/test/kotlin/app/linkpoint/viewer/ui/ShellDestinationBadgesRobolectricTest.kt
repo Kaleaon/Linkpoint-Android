@@ -634,6 +634,179 @@ class ShellDestinationBadgesRobolectricTest {
     }
 
     @Test
+    fun metroPivotOnly_overflowMenuOmitsMoreBadgeWhenAllBadgedTabsVisibleInOverflow() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pivotItems = listOf(
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+        )
+        val navLayout = NavigationLayoutProjection(
+            pivotItems = pivotItems,
+            overflowItems = NavDestination.ALL_ITEMS.filterNot { it in pivotItems },
+        )
+        val rolledBadges = resolveShellDestinationBadgesWithMoreRollup(
+            baseBadges = mapOf(
+                NavDestination.CHAT to 4,
+                NavDestination.FRIENDS to 5,
+                NavDestination.GROUPS to 3,
+            ),
+            visibleNavDestinations = pivotItems,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                val chromeState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Region",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    destinationBadges = rolledBadges,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    navLayout = navLayout,
+                )
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(navChrome = NavChrome.TOP_PIVOT, state = chromeState) {
+                        Text("Metro body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedClosedRollup = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 9, 9)
+        val expectedChatUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 4, 4)
+        val expectedFriendsUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5)
+        val expectedGroupsUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3)
+
+        // Closed ellipsis button keeps the full rolled-up overflow total (4 chat + 2 offers + 3 notices = 9).
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
+        val closedMoreButton = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertEquals(expectedClosedRollup, closedMoreButton.config.getOrNull(SemanticsProperties.StateDescription))
+
+        // Open overflow menu: CHAT, FRIENDS, and GROUPS keep their own badges while More omits its badge.
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+        val friendsTag = "metro_appbar_dest_${NavDestination.FRIENDS.testTagKey}"
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_chat_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("${friendsTag}_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_groups_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_more").assertExists()
+        composeRule.onNodeWithTag("metro_appbar_dest_more_badge", useUnmergedTree = true).assertDoesNotExist()
+
+        assertEquals(
+            listOf(expectedChatUnread),
+            composeRule.onNodeWithTag("metro_appbar_dest_chat").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            listOf(expectedFriendsUnread),
+            composeRule.onNodeWithTag(friendsTag).fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            listOf(expectedGroupsUnread),
+            composeRule.onNodeWithTag("metro_appbar_dest_groups").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertNull(
+            composeRule.onNodeWithTag("metro_appbar_dest_more").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+    }
+
+    @Test
+    fun metroPivotOnly_overflowMenuScopesMoreBadgeToHiddenTabsWithoutDoubleCountingNotices() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pivotItems = listOf(
+            NavDestination.WORLD,
+            NavDestination.CHAT,
+            NavDestination.INVENTORY,
+        )
+        // GROUPS is shown in the overflow dropdown while FRIENDS is hidden behind More.
+        val navLayout = NavigationLayoutProjection(
+            pivotItems = pivotItems,
+            overflowItems = listOf(
+                NavDestination.GROUPS,
+                NavDestination.MAP,
+                NavDestination.MORE,
+            ),
+        )
+        val rolledBadges = resolveShellDestinationBadgesWithMoreRollup(
+            baseBadges = mapOf(
+                NavDestination.CHAT to 4,
+                NavDestination.FRIENDS to 5,
+                NavDestination.GROUPS to 3,
+            ),
+            visibleNavDestinations = pivotItems,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                val chromeState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Region",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    destinationBadges = rolledBadges,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    navLayout = navLayout,
+                )
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(navChrome = NavChrome.TOP_PIVOT, state = chromeState) {
+                        Text("Metro body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedClosedRollup = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5)
+        val expectedGroupsUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3)
+        val expectedHiddenOffersUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)
+
+        // Closed ellipsis button keeps the full overflow rollup (2 pending offers + 3 group notices = 5).
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
+        val closedMoreButton = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
+        assertEquals(expectedClosedRollup, closedMoreButton.config.getOrNull(SemanticsProperties.StateDescription))
+
+        // Open overflow menu: GROUPS shows 3 notices and More shows only the 2 hidden friend offers.
+        val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_groups_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("metro_appbar_dest_more_badge", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("metro_appbar_dest_map_badge", useUnmergedTree = true).assertDoesNotExist()
+
+        assertEquals(
+            listOf(expectedGroupsUnread),
+            composeRule.onNodeWithTag("metro_appbar_dest_groups").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(
+            listOf(expectedHiddenOffersUnread),
+            composeRule.onNodeWithTag("metro_appbar_dest_more").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+    }
+
+    @Test
     fun desktopMenuBarUnreadTrigger_surfacesAcrossAllNonStartPacksWithTalkBackAndClickCallback() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nonStartPacks = LayoutPacks.ALL.filter {
