@@ -143,7 +143,7 @@ internal fun MapInspectorSheet(
         val inspectorScrollState = rememberScrollState()
 
         ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             modifier = mod,
             shape = layout.topSheetShape(),
             containerColor = cs.surfaceContainerLow,

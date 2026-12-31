@@ -102,4 +102,20 @@ class SessionServiceRetentionTest {
             ),
         )
     }
+
+    @Test
+    fun `retains service when disconnected while offline media playback is active`() {
+        assertTrue(
+            shouldRetainSessionForegroundService(
+                primaryConnectionState = ConnectionState.DISCONNECTED,
+                mediaActive = true,
+            ),
+        )
+        assertFalse(
+            shouldRetainSessionForegroundService(
+                primaryConnectionState = ConnectionState.DISCONNECTED,
+                mediaActive = false,
+            ),
+        )
+    }
 }

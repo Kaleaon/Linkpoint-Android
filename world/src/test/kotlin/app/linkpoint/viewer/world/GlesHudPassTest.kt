@@ -729,6 +729,7 @@ class GlesHudPassTest {
         var glowCalls = 0
 
         var lastEmissiveGlTextureId = -1
+        var lastGlTextureId = -1
         var lastModelLoc = -1
         var lastTexFlipYLoc = -1
         var lastEmissiveFlipYLoc = -1
@@ -780,6 +781,7 @@ class GlesHudPassTest {
         }
 
         override fun bindTexture2d(glTextureId: Int) {
+            lastGlTextureId = glTextureId
             bindTextureCalls++
         }
 
@@ -888,14 +890,20 @@ class GlesHudPassTest {
         }
     }
 
-    private fun createHudPassHarness(facesPerPrim: Int = 2): HudPassHarness {
+    private fun createHudPassHarness(
+        facesPerPrim: Int = 2,
+        http: Http = stubHttp,
+        textureCapability: () -> String? = { null },
+        createMediaTextureIdOverride: ((Int, Int, Int) -> Int)? = null,
+        uploadMediaSubRectOverride: ((GlesTexture, app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame) -> Unit)? = null,
+    ): HudPassHarness {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val pool = SharedRenderResourcePool()
-        val session = ViewerSession(stubHttp, scope)
-        val meshes = MeshFetcher(stubHttp, scope, { null })
-        val sculpts = SculptFetcher(stubHttp, scope, { null })
-        val materials = MaterialFetcher(stubHttp, scope, { null })
-        val texFetcher = TextureFetcher(stubHttp, scope, { null })
+        val session = ViewerSession(http, scope)
+        val meshes = MeshFetcher(http, scope, { null })
+        val sculpts = SculptFetcher(http, scope, { null })
+        val materials = MaterialFetcher(http, scope, { null })
+        val texFetcher = TextureFetcher(http, scope, textureCapability)
         val nextGlId = AtomicInteger(100)
         val textures = GlesTextureCache(
             fetcher = texFetcher,
@@ -913,6 +921,8 @@ class GlesHudPassTest {
                 )
             },
             deleteOverride = { _ -> },
+            createMediaTextureIdOverride = createMediaTextureIdOverride,
+            uploadMediaSubRectOverride = uploadMediaSubRectOverride,
             clockNs = { 1_000_000L },
         )
         val ops = RecordingHudDrawOps()
@@ -1187,6 +1197,131 @@ class GlesHudPassTest {
                 hudStateRevision = 3L,
             )
             assertTrue("Missing PBR material must keep hasPendingHudAssets=true", harness.hudPass.hasPendingHudAssets)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun sharedMediaHudFaceFallsBackToDiffuseAndPbrUntilMediaFrameIsResidentAndRevertsOnEviction() {
+        val requestedUrls = ArrayList<String>()
+        val recordingHttp = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = requestedUrls.add(url)
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = requestedUrls.add(url)
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+        val harness = createHudPassHarness(
+            facesPerPrim = 1,
+            http = recordingHttp,
+            textureCapability = { "https://caps.invalid/texture" },
+            createMediaTextureIdOverride = { _, _, _ -> 808 },
+            uploadMediaSubRectOverride = { _, _ -> },
+        )
+        try {
+            val syntheticMediaId = UUID.randomUUID()
+            val diffuseTexId = UUID.randomUUID()
+            val pbrBaseTexId = UUID.randomUUID()
+            harness.pool.putTexture(diffuseTexId, sampleRgbaTexture())
+            harness.pool.putTexture(pbrBaseTexId, sampleRgbaTexture())
+            val diffuseGlId = harness.textures.get(diffuseTexId, highPriority = true)!!.glId
+            val pbrBaseGlId = harness.textures.get(pbrBaseTexId, highPriority = true)!!.glId
+
+            // 1. Idle Shared Media HUD face with diffuse texture binds diffuse instead of white.
+            putHudPrim(harness, 350L, diffuseTexId, mediaTextureIds = listOf(syntheticMediaId))
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(350L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = 1L,
+                hudStateRevision = 1L,
+            )
+            assertEquals(diffuseGlId, harness.uploader.lastGlTextureId)
+            assertTrue("Missing media frame must keep hasPendingHudAssets=true", harness.hudPass.hasPendingHudAssets)
+            assertTrue(
+                "Synthetic media UUID must never be fetched over HTTP",
+                requestedUrls.none { it.contains(syntheticMediaId.toString(), ignoreCase = true) },
+            )
+
+            // 2. Idle Shared Media HUD face with PBR base-color override binds PBR base-color texture.
+            harness.session.scene.applyOverride(
+                OverridePayload(
+                    localId = 350,
+                    faces = listOf(
+                        0 to MaterialOverride(
+                            textures = listOf(pbrBaseTexId, null, null, null),
+                        ),
+                    ),
+                ),
+            )
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(350L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = 2L,
+                hudStateRevision = 2L,
+            )
+            assertEquals(pbrBaseGlId, harness.uploader.lastGlTextureId)
+            assertTrue(
+                "Synthetic media UUID must never be fetched over HTTP",
+                requestedUrls.none { it.contains(syntheticMediaId.toString(), ignoreCase = true) },
+            )
+
+            // 3. First media frame arrival switches the HUD face to the resident media texture.
+            val frame = app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame(
+                textureWidth = 16,
+                textureHeight = 16,
+                dirtyX = 0,
+                dirtyY = 0,
+                dirtyWidth = 16,
+                dirtyHeight = 16,
+                rgba = ByteArray(16 * 16 * 4) { 0xFF.toByte() },
+            )
+            assertTrue(harness.textures.updateMediaFrame(syntheticMediaId, frame, 0xFFFFFFFF.toInt(), clearFirst = true))
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(350L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = 2L,
+                hudStateRevision = 2L,
+                mediaFrameCreated = true,
+            )
+            assertEquals(808, harness.uploader.lastGlTextureId)
+            assertFalse("Resident media and textures should clear hasPendingHudAssets", harness.hudPass.hasPendingHudAssets)
+
+            // 4. Media eviction reverts the HUD face back to its PBR base-color texture without HTTP fetches.
+            harness.textures.clearMediaTextures()
+            harness.hudPass.markTexturesDirty()
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = listOf(350L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = 2L,
+                hudStateRevision = 2L,
+            )
+            assertEquals(pbrBaseGlId, harness.uploader.lastGlTextureId)
+            assertTrue("Evicted media should mark hasPendingHudAssets=true again", harness.hudPass.hasPendingHudAssets)
+            assertTrue(
+                "Synthetic media UUID must never be fetched over HTTP",
+                requestedUrls.none { it.contains(syntheticMediaId.toString(), ignoreCase = true) },
+            )
         } finally {
             harness.close()
         }

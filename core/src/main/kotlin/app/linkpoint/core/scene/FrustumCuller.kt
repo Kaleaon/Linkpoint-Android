@@ -69,6 +69,32 @@ class FrustumCuller private constructor(
         return true
     }
 
+    /**
+     * Allocation-free approximate comparison of the 6 frustum planes against [other], used by
+     * `BackgroundFramePrepWorker` to detect significant projector frustum changes.
+     */
+    fun approximatelyEquals(
+        other: FrustumCuller,
+        normalTolerance: Float = 0.015f,
+        distanceTolerance: Float = 0.5f,
+    ): Boolean {
+        if (this === other) return true
+        val a = planeData
+        val b = other.planeData
+        var i = 0
+        while (i < 24) {
+            if (abs(a[i] - b[i]) > normalTolerance ||
+                abs(a[i + 1] - b[i + 1]) > normalTolerance ||
+                abs(a[i + 2] - b[i + 2]) > normalTolerance ||
+                abs(a[i + 3] - b[i + 3]) > distanceTolerance
+            ) {
+                return false
+            }
+            i += 4
+        }
+        return true
+    }
+
     companion object {
         /**
          * Construct the 6 frustum planes directly from a [CameraPose], viewport aspect ratio,

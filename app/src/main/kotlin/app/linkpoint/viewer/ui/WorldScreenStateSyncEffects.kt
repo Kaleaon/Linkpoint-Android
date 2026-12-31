@@ -135,6 +135,10 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, softShadowPcssEnabled) { renderer.softShadowPcssEnabled = softShadowPcssEnabled }
     val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, effectsBudgetTier) { renderer.effectsBudgetTier = effectsBudgetTier }
+    val renderAttachedLights by host.renderAttachedLights.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, renderAttachedLights) { renderer.renderAttachedLights = renderAttachedLights }
+    val maxLocalLights by host.maxLocalLights.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, maxLocalLights) { renderer.maxLocalLights = maxLocalLights }
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
     val pbrAutoDisabledForVulkan = renderBackendStatus.pbrAutoDisabledForVulkan
     val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
@@ -887,6 +891,11 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     this.avatarHealth = avatarHealth
     this.parcelAllowsDamage = parcelAllowsDamage
     this.quickTouch = quickTouch
+    LaunchedEffect(isFlying, isSeated) {
+        if (isFlying || isSeated) {
+            postureExpanded = false
+        }
+    }
 }
 
 @Composable
