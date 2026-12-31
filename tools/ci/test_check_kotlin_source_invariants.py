@@ -7135,6 +7135,137 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_broadened_lcars_geometry_dp_guardrails_reject_all_six_pattern_families(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            bad_sources = {
+                "DesktopSampleBar.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun DesktopSampleBar(otherChrome: Boolean) {\n"
+                    "    if (lcarsSweepColors != null) {\n"
+                    "        LcarsSweepBar(\n"
+                    "            height = 6.dp,\n"
+                    "            width = 24.dp,\n"
+                    "        )\n"
+                    "    } else if (otherChrome) {\n"
+                    "        OtherBar(\n"
+                    "            height = 4.dp,\n"
+                    "        )\n"
+                    "    }\n"
+                    "}\n"
+                ),
+                "SampleLcarsShell.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "internal val LCARS_BAD_CONST: Dp = 20.dp\n"
+                    "private val LCARS_BAD_SEP = 1.5.dp\n"
+                    "fun resolveSample(\n"
+                    "    railWidth: Dp = 76.dp,\n"
+                    "    railGap: Dp = 4.dp,\n"
+                    "    topBarHeight: Dp = 50.dp,\n"
+                    "    bottomBarHeight: Dp = 52.dp,\n"
+                    "    activeIndicatorHeight: Dp = 3.dp,\n"
+                    ") {\n"
+                    "    val a = x.coerceAtMost(4.dp)\n"
+                    "    val b = y.coerceIn(2.dp, 6.dp)\n"
+                    "    Box(\n"
+                    "        modifier = Modifier\n"
+                    "            .width(24.dp)\n"
+                    "            .height(4.dp)\n"
+                    "            .heightIn(min = 18.dp, max = 18.dp)\n"
+                    "            .size(16.dp)\n"
+                    "            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),\n"
+                    "    )\n"
+                    "    Rail(\n"
+                    "        iconSize = 18.dp,\n"
+                    "        baseItemHeight = 58.dp,\n"
+                    "        baseSubItemHeight = 48.dp,\n"
+                    "        triggerMinSize = 48.dp,\n"
+                    "    )\n"
+                    "}\n"
+                ),
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                bad_sources,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            geom_hits = [v for v in violations if "hardcoded LCARS geometry dp literal" in v]
+            expected_lines = [
+                "DesktopSampleBar.kt:5:",
+                "DesktopSampleBar.kt:6:",
+                "SampleLcarsShell.kt:2:",
+                "SampleLcarsShell.kt:3:",
+                "SampleLcarsShell.kt:5:",
+                "SampleLcarsShell.kt:6:",
+                "SampleLcarsShell.kt:7:",
+                "SampleLcarsShell.kt:8:",
+                "SampleLcarsShell.kt:9:",
+                "SampleLcarsShell.kt:11:",
+                "SampleLcarsShell.kt:12:",
+                "SampleLcarsShell.kt:15:",
+                "SampleLcarsShell.kt:16:",
+                "SampleLcarsShell.kt:17:",
+                "SampleLcarsShell.kt:18:",
+                "SampleLcarsShell.kt:19:",
+                "SampleLcarsShell.kt:22:",
+                "SampleLcarsShell.kt:23:",
+                "SampleLcarsShell.kt:24:",
+                "SampleLcarsShell.kt:25:",
+            ]
+            for prefix in expected_lines:
+                self.assertTrue(
+                    any(prefix in hit for hit in geom_hits),
+                    msg=f"Missing expected violation for {prefix}; got: {geom_hits}",
+                )
+            self.assertFalse(
+                any("DesktopSampleBar.kt:10:" in hit for hit in geom_hits),
+                msg=f"Sibling else-if branch must not leak LCARS geometry check: {geom_hits}",
+            )
+
+            clean_sources = {
+                "DesktopSampleBar.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun DesktopSampleBar(lcarsSweepColors: Any?, look: ResolvedLook) {\n"
+                    "    if (lcarsSweepColors != null) {\n"
+                    "        LcarsSweepBar(\n"
+                    "            height = look.lcars.desktopBarSweepHeight,\n"
+                    "            width = 0.dp,\n"
+                    "        )\n"
+                    "    }\n"
+                    "}\n"
+                ),
+                "SampleLcarsShell.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "internal val LCARS_GOOD_CONST: Dp = LcarsChromeTokens.Default.railMergedBadgeHeight\n"
+                    "fun resolveSample(\n"
+                    "    railWidth: Dp = LcarsChromeTokens.Default.compactSpineWidth,\n"
+                    "    railGap: Dp = LcarsChromeTokens.Default.worldRailGap,\n"
+                    ") {\n"
+                    "    val a = x.coerceAtMost(look.lcars.terminatorMaxHeight)\n"
+                    "    val b = y.coerceIn(0.dp, density.microSpacing)\n"
+                    "    Box(\n"
+                    "        modifier = Modifier\n"
+                    "            .width(look.lcars.compactNavActiveIndicatorWidth)\n"
+                    "            .defaultMinSize(minWidth = density.minTouchTarget, minHeight = density.minTouchTarget),\n"
+                    "    )\n"
+                    "}\n"
+                ),
+            }
+            clean_violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                clean_sources,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            clean_geom_hits = [v for v in clean_violations if "hardcoded LCARS geometry dp literal" in v]
+            self.assertEqual(clean_geom_hits, [], msg=f"Unexpected violations on clean LCARS sources: {clean_geom_hits}")
+
 
 if __name__ == "__main__":
     unittest.main()

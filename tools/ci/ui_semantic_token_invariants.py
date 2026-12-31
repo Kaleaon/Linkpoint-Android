@@ -1138,14 +1138,26 @@ _NON_ZERO_DP_LITERAL_RE = re.compile(r"\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\
 _LCARS_CHROME_TOKENS_DECL_RE = re.compile(r"\bdata\s+class\s+LcarsChromeTokens\s*\(")
 _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(")
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
-    r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
-    r"|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth"
+    r"|iconSize|baseItemHeight|baseSubItemHeight|triggerMinSize|railWidth|railGap"
+    r"|topBarHeight|bottomBarHeight|activeIndicatorHeight|frameHorizontalPadding|tabVerticalPadding"
+    r"|overflowTriggerWidth|extraFixedHeight)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|^\s*(?:height|width|minWidth|minHeight)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:coerceAtLeast|coerceAtMost|coerceIn)\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|SEGMENTED_PILLS|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\.border\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\b(?:dialogPad|padding)\b[^)\n]*?[+\-]\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+)
+_HARDCODED_DEDICATED_LCARS_GEOMETRY_DP_RE = re.compile(
+    r"\b(?:height|width|minWidth|minHeight)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\.(?:width|height|heightIn|size|defaultMinSize|padding)\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:val|var)\s+[A-Za-z_][A-Za-z0-9_]*(?:\s*:\s*Dp)?\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b[A-Za-z_][A-Za-z0-9_]*\s*:\s*Dp\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|^\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\s*,?\s*$"
 )
 _HARDCODED_LCARS_ELBOW_PADDING_RE = re.compile(
     r"\bpadding\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -2589,18 +2601,26 @@ def collect_lcars_branch_lines(
 
         if in_branch:
             collected.append((idx + 1, raw_line, mline))
+            closed_mid_line = False
             for ch in mline:
                 if ch == "{":
                     branch_brace_depth += 1
                     branch_saw_brace = True
                 elif ch == "}":
                     branch_brace_depth -= 1
+                    if branch_saw_brace and branch_brace_depth <= 0 and branch_paren_depth <= 0:
+                        closed_mid_line = True
                 elif ch == "(":
                     branch_paren_depth += 1
                 elif ch == ")":
                     if branch_paren_depth > 0:
                         branch_paren_depth -= 1
-            if branch_saw_brace and branch_brace_depth <= 0 and branch_paren_depth <= 0:
+            if closed_mid_line and not is_header:
+                in_branch = False
+                branch_brace_depth = 0
+                branch_paren_depth = 0
+                branch_saw_brace = False
+            elif branch_saw_brace and branch_brace_depth <= 0 and branch_paren_depth <= 0:
                 in_branch = False
             elif not branch_saw_brace and branch_paren_depth <= 0:
                 non_braced_remaining -= 1
@@ -4570,7 +4590,13 @@ def check_ui_semantic_token_invariants(
                         violations.append(
                             f"{display}:{line_no}: inline LCARS Canvas elbow path outside LcarsPrimitives.kt: {trimmed}"
                         )
-                    if _HARDCODED_LCARS_GEOMETRY_DP_RE.search(mline) is not None:
+                    if (
+                        _HARDCODED_LCARS_GEOMETRY_DP_RE.search(mline) is not None
+                        or (
+                            dedicated_lcars_module
+                            and _HARDCODED_DEDICATED_LCARS_GEOMETRY_DP_RE.search(mline) is not None
+                        )
+                    ):
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt: {trimmed}"
                         )
@@ -4958,7 +4984,10 @@ def check_ui_semantic_token_invariants(
             if theme_file_name.startswith("Look") and theme_file_name.endswith(".kt"):
                 violations.extend(find_look_resolver_raw_color_black_violations(source, display))
 
-            if rel_theme not in manifest.canonical_theme_registry_files:
+            if (
+                rel_theme not in manifest.canonical_theme_registry_files
+                and not rel_theme.startswith("palettes/GeneratedCanonicalPalettes")
+            ):
                 lcars_branch_lines = collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
                 lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
                 exempt_shape_lines = (

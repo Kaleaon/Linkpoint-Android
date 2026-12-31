@@ -468,7 +468,7 @@ internal fun DesktopTaskbar(
                             LcarsPillCap(
                                 color = lcarsSweepColors.capColor,
                                 width = lcarsLeadingCapWidth,
-                                height = 24.dp,
+                                height = look.lcars.desktopTaskbarPillCapHeight,
                                 shape = taskbarChrome.titleCapShape,
                                 modifier = Modifier.clearAndSetSemantics {
                                     testTag = "desktop_taskbar_lcars_pill_cap"
