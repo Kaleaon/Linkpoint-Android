@@ -1296,7 +1296,7 @@ object LayoutPacks {
             borderWidth = 2.dp,
             shadow = DesktopShadowSpec(
                 enabled = true,
-                offsetX = 1.dp,
+                offsetX = 2.dp,
                 offsetY = 2.dp,
                 blurRadius = 0.dp,
                 color = Color(0x73000000),

@@ -84,6 +84,7 @@ object VisualSnapshotSuiteRegistry {
         StargateVisualSnapshotSpec,
         SwissVisualSnapshotSpec,
         TerminalVisualSnapshotSpec,
+        Win95VisualSnapshotSpec,
         WinampVisualSnapshotSpec,
     )
 
