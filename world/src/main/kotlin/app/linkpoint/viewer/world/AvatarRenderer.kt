@@ -560,7 +560,6 @@ internal class AvatarRenderer(
                     Geometry.packRiggedFace(
                         it,
                         maxIdx,
-                        sharedPool.geometryScratchPool,
                         vertexLayout = layout,
                         remapVertexFetch = false,
                     )

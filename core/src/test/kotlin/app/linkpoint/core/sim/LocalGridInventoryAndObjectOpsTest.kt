@@ -1,6 +1,7 @@
 package app.linkpoint.core.sim
 
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.awaitObject
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -25,7 +26,6 @@ import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -473,11 +473,7 @@ class LocalGridInventoryAndObjectOpsTest {
             assertEquals(rezTargetPos.y, rezzedPrim.y, 0.01f)
 
             // Observer peer should also receive the ObjectUpdate broadcast.
-            withTimeout(3_000L) {
-                while (observerSession.scene.get(primLocalId) == null) {
-                    delay(20L)
-                }
-            }
+            val _ = observerSession.scene.awaitObject(primLocalId, timeoutMs = 3_000L)
 
             // 2. Task inventory: Request (empty) -> Update (insert) -> Request + Xfer -> Update (edit) -> Move -> Remove -> Request (empty).
             val reqEmptySeq = sendUdp(Messages.requestTaskInventory(builderAgentId, builderSessionId, primLocalId))
@@ -549,11 +545,22 @@ class LocalGridInventoryAndObjectOpsTest {
                 editAcked
             }
             assertTrue("Expected PacketAck for second UpdateTaskInventory", editAcked)
-            withTimeout(2_000L) {
-                while (server.sceneObjectsSnapshot().first { it.localId == primLocalId }.taskInventory.singleOrNull()?.description != "Updated description") {
-                    delay(10L)
+            // Barrier: LocalGridServer processes UDP packets sequentially, so receiving
+            // ReplyTaskInventory guarantees the preceding UpdateTaskInventory mutation completed.
+            val _ = sendUdp(Messages.requestTaskInventory(builderAgentId, builderSessionId, primLocalId))
+            var editedReply: Incoming.ReplyTaskInventory? = null
+            val _ = receiveUntil { msgId, body ->
+                if (msgId == Msg.ReplyTaskInventory) {
+                    val r = Messages.parse(msgId, body) as Incoming.ReplyTaskInventory
+                    if (r.taskId == primFullId) editedReply = r
                 }
+                editedReply != null
             }
+            assertNotNull("Expected ReplyTaskInventory after UpdateTaskInventory", editedReply)
+            assertEquals(
+                "Updated description",
+                server.sceneObjectsSnapshot().first { it.localId == primLocalId }.taskInventory.singleOrNull()?.description,
+            )
 
             // MoveTaskInventory copies the item into builder's Notecards folder and emits BulkUpdateInventory.
             val moveSeq = sendUdp(
@@ -593,11 +600,21 @@ class LocalGridInventoryAndObjectOpsTest {
                 removeAcked
             }
             assertTrue("Expected PacketAck for RemoveTaskInventory", removeAcked)
-            withTimeout(2_000L) {
-                while (server.sceneObjectsSnapshot().first { it.localId == primLocalId }.taskInventory.isNotEmpty()) {
-                    delay(10L)
+            // Barrier + final Request (empty): ReplyTaskInventory confirms RemoveTaskInventory completed.
+            val _ = sendUdp(Messages.requestTaskInventory(builderAgentId, builderSessionId, primLocalId))
+            var emptyAfterRemoveReply: Incoming.ReplyTaskInventory? = null
+            val _ = receiveUntil { msgId, body ->
+                if (msgId == Msg.ReplyTaskInventory) {
+                    val r = Messages.parse(msgId, body) as Incoming.ReplyTaskInventory
+                    if (r.taskId == primFullId) emptyAfterRemoveReply = r
                 }
+                emptyAfterRemoveReply != null
             }
+            assertEquals("", emptyAfterRemoveReply?.filename)
+            assertTrue(
+                "Expected empty taskInventory after RemoveTaskInventory",
+                server.sceneObjectsSnapshot().first { it.localId == primLocalId }.taskInventory.isEmpty(),
+            )
 
             // 3. DeRezObject: Take Copy keeps prim in world and places item in Objects.
             val takeCopyTx = UUID.randomUUID()
@@ -674,17 +691,30 @@ class LocalGridInventoryAndObjectOpsTest {
                 ),
             )
             var restoreAcked = false
+            var sawRestoredObjectUpdate = false
             val _ = receiveUntil { msgId, body ->
                 if (msgId == Msg.PacketAck && restoreSeq in parsePacketAcks(body)) restoreAcked = true
-                restoreAcked
+                if (msgId == Msg.ObjectUpdate && body.size >= 37) {
+                    val r = WireReader(body)
+                    r.u64() // RegionHandle
+                    r.u16() // TimeDilation
+                    val count = r.u8()
+                    if (count > 0) {
+                        val localId = r.u32()
+                        r.u8() // State
+                        r.uuid() // FullID
+                        r.u32() // CRC
+                        val pcode = r.u8()
+                        if (pcode == 9 && localId >= 100L) sawRestoredObjectUpdate = true
+                    }
+                }
+                restoreAcked && sawRestoredObjectUpdate
             }
             assertTrue("Expected PacketAck for RezRestoreToWorld", restoreAcked)
-            val restoredPrim = withTimeout(2_000L) {
-                while (server.sceneObjectsSnapshot().none { it.name == "Starter cube" }) {
-                    delay(10L)
-                }
-                server.sceneObjectsSnapshot().first { it.name == "Starter cube" }
-            }
+            assertTrue("Expected ObjectUpdate broadcast for restored prim", sawRestoredObjectUpdate)
+            val restoredPrim = requireNotNull(
+                server.sceneObjectsSnapshot().firstOrNull { it.name == "Starter cube" },
+            ) { "Expected restored Starter cube in LocalGridServer.sceneObjectsSnapshot()" }
             assertEquals(rezTargetPos.x, restoredPrim.x, 0.01f)
             assertEquals(rezTargetPos.y, restoredPrim.y, 0.01f)
 

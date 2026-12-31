@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -119,6 +120,7 @@ enum class SegmentedMeterCornerStyle {
 data class SegmentedMeterGeometry(
     val cornerStyle: SegmentedMeterCornerStyle,
     val cornerSizeDp: Dp,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 /**
@@ -146,6 +148,7 @@ fun resolveSegmentedMeterGeometry(
     layout.look.card == CardStyle.CHAMFER -> SegmentedMeterGeometry(
         cornerStyle = SegmentedMeterCornerStyle.CHAMFER,
         cornerSizeDp = layout.cornerSmall.coerceIn(2.dp, 4.dp),
+        chamferMode = layout.chamferMode,
     )
 
     layout.collapsesToZeroCornerRadius -> SegmentedMeterGeometry(
@@ -287,6 +290,8 @@ fun SegmentedMeter(
                         width = blockWidth,
                         height = blockHeight,
                         cutPx = cutPx,
+                        chamferMode = geometry.chamferMode,
+                        layoutDirection = layoutDirection,
                     )
                     drawPath(
                         path = segmentPath,

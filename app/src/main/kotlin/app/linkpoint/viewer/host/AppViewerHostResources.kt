@@ -1204,6 +1204,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_RADAR_SUMMARY_WITH_ROLES -> R.string.social_radar_summary_with_roles
         ViewerHostStringKey.SPLIT_DETAIL_INVENTORY_TRASH_FAILED -> R.string.split_detail_inventory_trash_failed
         ViewerHostStringKey.TAB_CHAT_COMPACT -> R.string.tab_chat_compact
+        ViewerHostStringKey.TAB_INVENTORY_COMPACT -> R.string.tab_inventory_compact
         ViewerHostStringKey.TAB_MORE -> R.string.tab_more
         ViewerHostStringKey.TAB_PEOPLE -> R.string.tab_people
         ViewerHostStringKey.TAB_PEOPLE_COMPACT -> R.string.tab_people_compact

@@ -93,6 +93,7 @@ fun resolveViewportGizmoColors(
     colorScheme: ColorScheme,
     extra: app.linkpoint.viewer.theme.LinkpointColors,
     colorVisionMode: app.linkpoint.viewer.theme.ColorVisionMode = app.linkpoint.viewer.theme.ColorVisionMode.OFF,
+    chromeFloor: Double = app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
 ): ViewportGizmoColors {
     val haloColor = extra.reticleHalo
     if (!colorVisionMode.isActive) {
@@ -113,7 +114,7 @@ fun resolveViewportGizmoColors(
             app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
                 it,
                 haloColor,
-                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
         } ?: colorScheme.error
     val cvdOk = app.linkpoint.viewer.theme.ColorVisionPalette.okAnchor(colorVisionMode, isLightHalo)
@@ -121,7 +122,7 @@ fun resolveViewportGizmoColors(
             app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
                 it,
                 haloColor,
-                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
         } ?: extra.ok
     val cvdInfo = app.linkpoint.viewer.theme.ColorVisionPalette.infoAnchor(colorVisionMode, isLightHalo)
@@ -129,7 +130,7 @@ fun resolveViewportGizmoColors(
             app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
                 it,
                 haloColor,
-                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
         } ?: extra.info
     val cvdWarn = app.linkpoint.viewer.theme.ColorVisionPalette.warnAnchor(colorVisionMode, isLightHalo)
@@ -137,7 +138,7 @@ fun resolveViewportGizmoColors(
             app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
                 it,
                 haloColor,
-                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
         } ?: extra.warn
     return ViewportGizmoColors(
@@ -184,12 +185,14 @@ fun ViewportGizmoOverlay(
 
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = app.linkpoint.viewer.theme.LocalLinkpointLook.current
     val colorVisionMode = app.linkpoint.viewer.theme.LocalColorVisionMode.current
-    val gizmoColors = remember(cs, lp, colorVisionMode) {
+    val gizmoColors = remember(cs, lp, colorVisionMode, look.chromeFloor) {
         resolveViewportGizmoColors(
             colorScheme = cs,
             extra = lp,
             colorVisionMode = colorVisionMode,
+            chromeFloor = look.chromeFloor,
         )
     }
     val density = LocalDensity.current
