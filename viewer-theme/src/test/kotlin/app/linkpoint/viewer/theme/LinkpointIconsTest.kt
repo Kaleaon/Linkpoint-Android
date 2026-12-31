@@ -7,7 +7,7 @@ import org.junit.Test
 
 class LinkpointIconsTest {
     @Test
-    fun registryExposesAll320CanonicalIconsAcrossAll10Roles() {
+    fun registryExposesAll323CanonicalIconsAcrossAll10Roles() {
         val allIcons: List<ImageVector> =
             listOf(
                 LinkpointIcons.Action.Add,
@@ -69,6 +69,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Action.Sort,
                 LinkpointIcons.Action.SortAlpha,
                 LinkpointIcons.Action.Straighten,
+                LinkpointIcons.Action.SwapHorizontal,
                 LinkpointIcons.Action.SwapVertical,
                 LinkpointIcons.Action.TouchInteract,
                 LinkpointIcons.Action.Transform,
@@ -205,6 +206,8 @@ class LinkpointIconsTest {
                 LinkpointIcons.Nav.ChevronLeft,
                 LinkpointIcons.Nav.ChevronRight,
                 LinkpointIcons.Nav.ChevronUp,
+                LinkpointIcons.Nav.DoubleChevronLeft,
+                LinkpointIcons.Nav.DoubleChevronRight,
                 LinkpointIcons.Nav.ExpandLess,
                 LinkpointIcons.Nav.ExpandMore,
                 LinkpointIcons.Nav.Forward,
@@ -333,7 +336,7 @@ class LinkpointIconsTest {
             )
 
         assertEquals(LinkpointIcons.ICON_COUNT, allIcons.size)
-        assertEquals(320, LinkpointIcons.ICON_COUNT)
+        assertEquals(323, LinkpointIcons.ICON_COUNT)
         allIcons.forEach { vector ->
             assertTrue("Expected non-empty ImageVector name", vector.name.isNotBlank())
         }

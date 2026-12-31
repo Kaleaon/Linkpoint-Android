@@ -381,7 +381,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             it.pbrMaterialsEnabled = pbrMaterialsEnabled
             it.setViewport(viewportWidth, viewportHeight)
         }
-    val post = GlesPostBloomPass(isEs3 = es3Pipeline).also { it.initGpuResources() }
+    val post = GlesPostBloomPass(isEs3 = es3Pipeline, maxSamples = glContext.maxSamples).also { it.initGpuResources() }
     val waterRefl = GlesWaterPlanarReflectionPass(
         isEs3 = es3Pipeline,
         gpuMipmapsSupported = softwareRendererCaps.allowGpuMipmapGeneration,
@@ -502,6 +502,10 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     lastInteriorSyncNanos = 0L
     lastStructuralVersion = -1L
     lastJellyDollStateVersion = -1L
+    lastSyncedMeshDecodeVersion = -1L
+    lastSyncedMaterialCompletionVersion = -1L
+    lastSyncedLegacyMaterialCompletionVersion = -1L
+    bgPrepWorker.invalidate()
     renderScaleController.reset()
     syncAppliedRenderScaleStats(scale = 1.0f, dynamicResActive = false)
     renderScaleDirty = true
@@ -1811,6 +1815,9 @@ internal fun GlesWorldRenderer.destroyImpl() {
     lightSyncGate.invalidate()
     lastMaterialCompletionVersion = -1L
     lastLegacyMaterialCompletionVersion = -1L
+    lastSyncedMeshDecodeVersion = -1L
+    lastSyncedMaterialCompletionVersion = -1L
+    lastSyncedLegacyMaterialCompletionVersion = -1L
     lastBomMaterialVersion = -1L
     lastSplitSpecularReadyGeneration = -1L
     lastSplitTransmissionThicknessReadyGeneration = -1L

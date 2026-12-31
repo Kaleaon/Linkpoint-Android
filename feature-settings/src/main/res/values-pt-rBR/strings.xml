@@ -249,6 +249,25 @@
     <string name="render_fallback_dismiss_action">Dispensar</string>
     <string name="render_fallback_retry_filament">Tentar Filament novamente</string>
     <string name="render_fallback_retry_vulkan">Tentar Vulkan novamente</string>
+    <string name="settings_account_privacy_error_disconnected">Conecte-se a um grid antes de alterar a privacidade da conta.</string>
+    <string name="settings_account_privacy_error_failed">O grid não pôde salvar suas alterações de privacidade.</string>
+    <string name="settings_account_privacy_error_timeout">Tempo esgotado aguardando confirmação do grid.</string>
+    <string name="settings_account_privacy_im_via_email_summary_no_email">Encaminhar mensagens instantâneas offline para o e-mail cadastrado da sua conta.</string>
+    <string name="settings_account_privacy_im_via_email_summary_with_email">Encaminhar mensagens instantâneas offline para %1$s.</string>
+    <string name="settings_account_privacy_im_via_email_title">Enviar MIs por e-mail quando eu estiver offline</string>
+    <string name="settings_account_privacy_notice_disconnected">Conecte-se a um grid para sincronizar a privacidade da conta.</string>
+    <string name="settings_account_privacy_online_visibility_summary">Oculte seu status online de pessoas fora da sua lista de amigos e grupos.</string>
+    <string name="settings_account_privacy_online_visibility_title">Apenas amigos e grupos sabem que estou online</string>
+    <string name="settings_account_privacy_subtitle_disconnected">Conecte-se a um grid para sincronizar</string>
+    <string name="settings_account_privacy_subtitle_everyone">Visível para todos</string>
+    <string name="settings_account_privacy_subtitle_friends_only">Apenas amigos e grupos</string>
+    <string name="settings_account_privacy_subtitle_im_email_off">MI por e-mail desativado</string>
+    <string name="settings_account_privacy_subtitle_im_email_on">MI por e-mail ativado</string>
+    <string name="settings_account_privacy_subtitle_loading">Carregando privacidade da conta…</string>
+    <string name="settings_account_privacy_sync_failed">Não foi possível atualizar a privacidade da conta: %1$s</string>
+    <string name="settings_account_privacy_synced">Sincronizado com o Second Life</string>
+    <string name="settings_account_privacy_syncing">Sincronizando privacidade da conta com o grid…</string>
+    <string name="settings_account_privacy_title">Privacidade da conta</string>
     <string name="settings_advanced_rlva_panel_title">Avançado e RLVa</string>
     <string name="settings_anti_spam_enabled_summary_off">A proteção contra floods e bombas de quebra de linha está pausada</string>
     <string name="settings_anti_spam_enabled_summary_on">Colocar automaticamente em quarentena floods de chat, MI, diálogos, ofertas e teleportes</string>
@@ -582,6 +601,9 @@
     <string name="settings_clear_history_summary">Apague seletivamente teleportes, índice de pesquisa, registros de chat, cookies ou senhas salvas sem limpar caches 3D.</string>
     <string name="settings_clear_history_summary_done">Limpo: %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Limpar histórico</string>
+    <string name="settings_clock_display_mode_both">Ambos</string>
+    <string name="settings_clock_display_mode_label">Fuso horário do relógio e carimbos de data/hora</string>
+    <string name="settings_clock_display_mode_local">Local</string>
     <string name="settings_color_vision_mode_off">Desativado</string>
     <string name="settings_color_vision_mode_protanopia">Protanopia (vermelho)</string>
     <string name="settings_color_vision_mode_tritanopia">Tritanopia (azul)</string>
@@ -755,6 +777,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Ativo — resolução 3D reduzida (escala 50%–72%) e taxa limitada a 30 FPS para prolongar a bateria</string>
     <string name="settings_graphics_battery_saver_summary_off">Desativado — reduz a resolução 3D e limita os quadros a 30 FPS para economizar bateria</string>
     <string name="settings_graphics_bloom_strength_label">Intensidade do brilho Bloom</string>
+    <string name="settings_graphics_confirm_delete_preset_action">Excluir</string>
+    <string name="settings_graphics_confirm_delete_preset_message">Remove permanentemente a predefinição gráfica salva \"%1$s\".</string>
+    <string name="settings_graphics_confirm_delete_preset_title">Excluir predefinição gráfica?</string>
     <string name="settings_graphics_delete_preset_cd">Excluir predefinição salva %1$s</string>
     <string name="settings_graphics_draw_distance_summary">Horizonte de visibilidade para prims, malhas e residentes (32m–512m, padrão SL)</string>
     <string name="settings_graphics_dynamic_res_scaling">Escala dinâmica de resolução</string>
@@ -1073,6 +1098,7 @@
     <string name="settings_search_clear_cd">Limpar busca</string>
     <string name="settings_search_empty_message">Nenhum painel de configurações corresponde a \"%1$s\".</string>
     <string name="settings_search_empty_title">Nenhuma configuração correspondente</string>
+    <string name="settings_search_keywords_account_privacy">privacidade status online amigos grupos offline im email encaminhamento visibilidade</string>
     <string name="settings_search_keywords_advanced">avançado restrições proprietários comandos</string>
     <string name="settings_search_keywords_appearance">aparência tema layout paleta cor escuro claro estilo</string>
     <string name="settings_search_keywords_audio_voice">áudio volume silenciar voz espacial vivox som música terreno mídia moap reprodução automática</string>

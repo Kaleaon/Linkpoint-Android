@@ -1333,6 +1333,7 @@
     <string name="world_hud_rlva_hidden_notice">RLVa 제한 활성: 착용 중인 HUD가 숨겨졌습니다(@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa 제한 활성: HUD 상호작용이 잠겼습니다(@touchhud=n).</string>
     <string name="world_hud_show_all">모두보기</string>
+    <string name="world_hud_slt_clock_cd">Second Life 시간 %1$s, 현지 시간 %2$s. 탭하여 시계 표시 모드를 전환합니다.</string>
     <plurals name="world_hud_stats_particles">
         <item quantity="other">%1$d 파티클</item>
     </plurals>
@@ -1596,12 +1597,14 @@
     <string name="world_map_pan_west_cd">서쪽으로 이동</string>
     <string name="world_map_photo_memory_captured_at">촬영: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURL 복사</string>
+    <string name="world_map_photo_memory_copy_style_card">스타일 카드 복사</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="other">사진 %1$d장</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">원본 사진이 기기 갤러리에서 삭제되었습니다. 캐시된 미리보기를 표시합니다.</string>
     <string name="world_map_photo_memory_item_label">사진 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">사진 추억 열기</string>
+    <string name="world_map_photo_memory_outfit_credits_title">의상 크레딧</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s, 사진 추억 %2$d개</item>
     </plurals>
@@ -1878,6 +1881,12 @@
     <string name="world_phototools_camera_preset_name">카메라 프리셋 이름</string>
     <string name="world_phototools_camera_roll">카메라 롤</string>
     <string name="world_phototools_cinematic_look_studio">영화 보기 &amp; 스튜디오</string>
+    <string name="world_phototools_confirm_delete_bookmark_message">저장된 카메라 프리셋 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_bookmark_title">카메라 프리셋을 삭제할까요?</string>
+    <string name="world_phototools_confirm_delete_look_message">저장된 룩 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_look_title">저장된 룩을 삭제할까요?</string>
+    <string name="world_phototools_confirm_delete_rail_message">저장된 카메라 레일 \"%1$s\"을(를) 영구적으로 삭제합니다.</string>
+    <string name="world_phototools_confirm_delete_rail_title">카메라 레일을 삭제할까요?</string>
     <string name="world_phototools_contrast_label">대비</string>
     <string name="world_phototools_delete_look">룩 삭제</string>
     <string name="world_phototools_delete_preset">프리셋 삭제</string>
@@ -1906,6 +1915,7 @@
     <string name="world_phototools_lightning_activity">Lightning 활동</string>
     <string name="world_phototools_look_name">룩 이름</string>
     <string name="world_phototools_midtones">중간 톤</string>
+    <string name="world_phototools_overwrite_bookmark_undo">카메라 프리셋 \"%1$s\"이(가) 업데이트되었습니다</string>
     <string name="world_phototools_overwrite_preset">프리셋 덮어쓰기</string>
     <string name="world_phototools_panel_subtitle">EEP 조명 · 카메라 리그 · 2D 및 360° 스냅샷</string>
     <string name="world_phototools_panel_title">포토툴 스튜디오</string>
@@ -1932,12 +1942,15 @@
     <string name="world_phototools_quality_thermal_note">발열 보호가 활성화된 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
     <string name="world_phototools_reset_cam">리셋 캠</string>
     <string name="world_phototools_reset_cam_feedback">카메라가 표준 프레이밍으로 재설정되었습니다(FOV 60°, 롤 0°).</string>
+    <string name="world_phototools_reset_cam_undo">카메라가 기본 프레이밍으로 초기화되었습니다</string>
     <string name="world_phototools_reset_look">재설정 보기</string>
+    <string name="world_phototools_reset_look_undo">룩이 기본값으로 초기화되었습니다</string>
     <string name="world_phototools_saturation_label">채도</string>
     <string name="world_phototools_save_look">룩 저장</string>
     <string name="world_phototools_save_preset">저장 Preset</string>
     <string name="world_phototools_saved_camera_presets">저장된 사진기 Presets</string>
     <string name="world_phototools_saved_looks">저장된 룩</string>
+    <string name="world_phototools_scene_lights_title">장면 조명</string>
     <string name="world_phototools_section_camera_lens">카메라 렌즈 및 리그</string>
     <string name="world_phototools_section_capture_export">캡처 및 내보내기</string>
     <string name="world_phototools_section_eep_sky">EEP 하늘 및 조명</string>
@@ -2113,12 +2126,33 @@
     <string name="world_poser_export_failed">.anim 파일을 내보낼 수 없습니다: %1$s</string>
     <string name="world_poser_export_io_error">입출력 오류</string>
     <string name="world_poser_export_open_failed">쓰기용 대상 문서를 열 수 없습니다.</string>
+    <string name="world_poser_export_pose_action">포즈 내보내기</string>
+    <string name="world_poser_export_pose_dialog_body">현재 관절 회전과 위치 오프셋을 저장할 형식을 선택하세요.</string>
+    <string name="world_poser_export_pose_dialog_title">편집 가능한 포즈 내보내기</string>
+    <string name="world_poser_export_pose_failed">포즈 파일을 내보낼 수 없습니다: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="other">포즈 파일을 내보냈습니다(본 %1$d개).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="other">검증된 .anim v1.0 파일을 내보냈습니다(관절 %1$d개).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">관절 반전</string>
+    <string name="world_poser_flip_pose_chip">포즈 반전</string>
     <string name="world_poser_group_preset_apply_summary">나와 주변 아바타에게 로컬로 역할을 적용합니다</string>
+    <string name="world_poser_import_pose_action">포즈 가져오기</string>
+    <string name="world_poser_import_pose_failed">포즈를 가져올 수 없습니다: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="other">본 %1$d개를 가져왔습니다(실행 취소로 되돌리기).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="other">본 %1$d개를 가져왔습니다(미지원 %2$d개 건너뜀).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">포즈 파일이 2 MiB 크기 제한을 초과합니다.</string>
     <string name="world_poser_invalid_pose">유효하지 않은 포즈입니다</string>
     <string name="world_poser_joint_pitch">%1$s 피치</string>
+    <string name="world_poser_joint_pos_x">%1$s X (앞뒤)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (좌우)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (상하)</string>
     <string name="world_poser_joint_roll">%1$s 롤</string>
     <string name="world_poser_joint_yaw">%1$s 요</string>
     <string name="world_poser_mirror_lr_summary">쌍을 이루는 팔다리에 대칭 요/롤을 적용합니다.</string>
@@ -2200,6 +2234,8 @@
     <string name="world_poser_spatial_offset_y">오프셋 Y</string>
     <string name="world_poser_spatial_offset_yaw">회전 (Yaw)</string>
     <string name="world_poser_spatial_offset_z">높이 Z</string>
+    <string name="world_poser_symmetrize_lr_chip">좌 → 우</string>
+    <string name="world_poser_symmetrize_rl_chip">우 → 좌</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (단순화)</string>
     <string name="world_poser_target_jellydoll_notice">이 아바타는 현재 단순화(JellyDoll) 상태입니다. 로컬 공간 정렬은 계속 적용되며, 관절 포즈를 보려면 복잡도 제한을 높이거나 항상 렌더링으로 설정하세요.</string>
     <string name="world_poser_target_self">나 (본인)</string>
@@ -2225,6 +2261,8 @@
     <plurals name="world_poser_timeline_summary">
         <item quantity="other">키프레임 %1$d개 · %2$s초</item>
     </plurals>
+    <string name="world_poser_transform_position">위치</string>
+    <string name="world_poser_transform_rotation">회전</string>
     <string name="world_posture_controls_cd">자세 제어</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 크기 %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s은(는) 판매 중이 아닙니다</string>

@@ -12,6 +12,7 @@ enum class GlesShaderProgramId(
     val programName: String,
 ) {
     SKY("gles_sky"),
+    SKY_CLOUDS("gles_sky_clouds"),
     TERRAIN("gles_terrain"),
     PRIM_LIT("gles_prim_lit"),
     PRIM_LIT_EXT("gles_prim_lit_ext"),
@@ -290,6 +291,16 @@ object GlesShaderCatalog {
         indent,
     )
 
+    internal fun toneMapSkySnippet(indent: String): String = indentBlock(
+        """
+            vec3 toneMapSky(vec3 c) {
+                vec3 mapped = vec3(1.0) - exp(-max(c, vec3(0.0)) * 1.2);
+                return pow(max(mapped, vec3(0.0)), vec3(1.0 / 2.2));
+            }
+            """,
+        indent,
+    )
+
     internal fun transformNormalSnippet(indent: String): String = indentBlock(
         """
             vec3 transformNormal(mat4 m, vec3 normal) {
@@ -325,25 +336,97 @@ object GlesShaderCatalog {
         indent,
     )
 
+    internal fun shadowUniformDeclsSnippet(indent: String): String = indentBlock(
+        """
+            uniform highp mat4 uLightViewProj;
+            uniform highp mat4 uLightViewProjFar;
+            uniform highp sampler2DShadow uShadowMap;
+            uniform highp vec4 uShadowParams;
+            uniform highp vec4 uShadowCascadeBounds;
+            uniform highp vec4 uShadowBiasParams;
+            """,
+        indent,
+    )
+
     internal fun sampleShadowPcfSnippet(indent: String): String = indentBlock(
         """
-            float sampleShadowPcf(highp vec3 worldPos, float ndl) {
-                if (uShadowParams.x < 0.5) return 1.0;
-                highp vec4 lightClip = uLightViewProj * vec4(worldPos, 1.0);
+            float sampleShadowCascade(
+                highp vec3 worldPos,
+                vec3 worldNormal,
+                float ndl,
+                highp mat4 lightViewProj,
+                highp vec2 tileU,
+                highp float texelWorld,
+                out highp float edgeDist
+            ) {
+                highp float normalOffset = texelWorld * (1.5 - 0.75 * ndl);
+                highp vec3 biasedPos = worldPos + worldNormal * normalOffset;
+                highp vec4 lightClip = lightViewProj * vec4(biasedPos, 1.0);
                 highp vec3 proj = (lightClip.xyz / max(lightClip.w, 1e-5)) * 0.5 + 0.5;
                 if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z < 0.0 || proj.z > 1.0) {
+                    edgeDist = 1.0;
                     return 1.0;
                 }
-                highp float bias = max(uShadowParams.z * (1.0 - ndl), uShadowParams.z * 0.35);
-                highp float t = uShadowParams.y;
+                edgeDist = max(abs(proj.x - 0.5), abs(proj.y - 0.5)) * 2.0;
+                highp float invW = uShadowParams.y;
+                highp float invH = uShadowParams.z;
+                highp float minU = tileU.x + 1.5 * invW;
+                highp float maxU = tileU.y - 1.5 * invW;
+                highp float minV = 1.5 * invH;
+                highp float maxV = 1.0 - 1.5 * invH;
+                highp float u = mix(tileU.x, tileU.y, proj.x);
+                highp float v = proj.y;
+                highp float bias = max(uShadowBiasParams.w * (1.0 - ndl), uShadowBiasParams.w * 0.35);
+                highp float refZ = clamp(proj.z - bias, 0.0, 1.0);
+                highp vec2 tap0 = vec2(clamp(u - 0.5 * invW, minU, maxU), clamp(v - 0.5 * invH, minV, maxV));
+                highp vec2 tap1 = vec2(clamp(u + 0.5 * invW, minU, maxU), clamp(v - 0.5 * invH, minV, maxV));
+                highp vec2 tap2 = vec2(clamp(u - 0.5 * invW, minU, maxU), clamp(v + 0.5 * invH, minV, maxV));
+                highp vec2 tap3 = vec2(clamp(u + 0.5 * invW, minU, maxU), clamp(v + 0.5 * invH, minV, maxV));
                 float lit = 0.0;
-                lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.5 * t, -0.5 * t)).r) ? 1.0 : 0.0;
-                lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.5 * t, -0.5 * t)).r) ? 1.0 : 0.0;
-                lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.5 * t,  0.5 * t)).r) ? 1.0 : 0.0;
-                lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.5 * t,  0.5 * t)).r) ? 1.0 : 0.0;
-                float edge = max(abs(proj.x - 0.5), abs(proj.y - 0.5)) * 2.0;
-                float fade = 1.0 - smoothstep(0.85, 1.0, edge);
-                return mix(1.0, lit * 0.25, uShadowParams.w * fade);
+                lit += texture(uShadowMap, vec3(tap0, refZ));
+                lit += texture(uShadowMap, vec3(tap1, refZ));
+                lit += texture(uShadowMap, vec3(tap2, refZ));
+                lit += texture(uShadowMap, vec3(tap3, refZ));
+                return lit * 0.25;
+            }
+
+            float sampleShadowPcf(highp vec3 worldPos, vec3 worldNormal, float ndl) {
+                if (uShadowParams.x < 0.5) return 1.0;
+                highp float nearEdge = 1.0;
+                float nearLit = sampleShadowCascade(
+                    worldPos,
+                    worldNormal,
+                    ndl,
+                    uLightViewProj,
+                    uShadowCascadeBounds.xy,
+                    uShadowBiasParams.x,
+                    nearEdge
+                );
+                if (uShadowBiasParams.z < 1.5) {
+                    float fade = 1.0 - smoothstep(0.85, 1.0, nearEdge);
+                    return mix(1.0, nearLit, uShadowParams.w * fade);
+                }
+                if (nearEdge < 0.8) {
+                    return mix(1.0, nearLit, uShadowParams.w);
+                }
+                highp float farEdge = 1.0;
+                float farLit = sampleShadowCascade(
+                    worldPos,
+                    worldNormal,
+                    ndl,
+                    uLightViewProjFar,
+                    uShadowCascadeBounds.zw,
+                    uShadowBiasParams.y,
+                    farEdge
+                );
+                float farFade = 1.0 - smoothstep(0.85, 1.0, farEdge);
+                float farResult = mix(1.0, farLit, uShadowParams.w * farFade);
+                if (nearEdge >= 1.0) {
+                    return farResult;
+                }
+                float blend = smoothstep(0.8, 1.0, nearEdge);
+                float nearResult = mix(1.0, nearLit, uShadowParams.w);
+                return mix(nearResult, farResult, blend);
             }
             """,
         indent,
@@ -523,6 +606,7 @@ object GlesShaderCatalog {
         profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
     ): GlesShaderPair = when (id) {
         GlesShaderProgramId.SKY -> GlesEnvironmentShaders.skyShader(useEs3)
+        GlesShaderProgramId.SKY_CLOUDS -> GlesEnvironmentShaders.skyCloudsShader(useEs3)
         GlesShaderProgramId.TERRAIN -> GlesTerrainAndWaterShaders.terrainShader(useEs3)
         GlesShaderProgramId.PRIM_LIT -> GlesLitShaders.primLitShader(useEs3, profile)
         GlesShaderProgramId.PRIM_LIT_EXT -> GlesLitExtShaders.primLitExtShader(useEs3, profile)
@@ -560,7 +644,9 @@ object GlesShaderCatalog {
     }
 
     fun requiredAttributes(id: GlesShaderProgramId): List<String> = when (id) {
-        GlesShaderProgramId.SKY -> {
+        GlesShaderProgramId.SKY,
+        GlesShaderProgramId.SKY_CLOUDS,
+        -> {
             listOf("aPosition")
         }
 
@@ -1453,6 +1539,7 @@ class GlesShaderLibrary(
                 GlesShaderProgramId.GOD_RAYS,
                 GlesShaderProgramId.WEATHER_PRECIP,
                 GlesShaderProgramId.AVATAR_SILHOUETTE,
+                GlesShaderProgramId.SKY_CLOUDS,
                 GlesShaderProgramId.PRIM_LIT_EXT,
                 GlesShaderProgramId.RIGGED_MESH_EXT,
             )

@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
   "schemaVersion": 1,
   "sourceCommit": "e11a36578ad1d6c4220a038972c2d7d135bb3e50",
-  "contentHash": "sha256:8cfccf99df4f776a899b2b3ad5b1918d100573b2b92475678077f49884e883e3",
-  "sourceContentHash": "sha256:8cfccf99df4f776a899b2b3ad5b1918d100573b2b92475678077f49884e883e3",
+  "contentHash": "sha256:10c42acf0756d99717a3eec6e3d41c4dee4758e4d5dd19e223271e96da55dfd0",
+  "sourceContentHash": "sha256:10c42acf0756d99717a3eec6e3d41c4dee4758e4d5dd19e223271e96da55dfd0",
   "screens": [
     {
       "id": "Chat",
@@ -174,8 +174,8 @@
       "reactComponent": "docs/react/src/screens/Inventory.jsx",
       "inIndexHtml": true,
       "inScreenRegistry": true,
-      "inTabs": true,
-      "inRail": true,
+      "inTabs": false,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -239,7 +239,7 @@
       "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -329,7 +329,7 @@
       "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -359,7 +359,7 @@
       "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -389,7 +389,7 @@
       "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -419,7 +419,7 @@
       "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [
@@ -449,7 +449,7 @@
       "inIndexHtml": true,
       "inScreenRegistry": true,
       "inTabs": false,
-      "inRail": true,
+      "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
       "subViews": [

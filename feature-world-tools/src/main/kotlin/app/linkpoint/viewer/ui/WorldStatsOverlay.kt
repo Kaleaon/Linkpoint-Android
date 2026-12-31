@@ -352,7 +352,7 @@ fun WorldStatsAndPerformanceOverlay(
         null
     }
 
-    if (!budget.useCompactScrollHost && showLagMeter) {
+    if (!perfMonitorEnabled && !showRenderStats && showLagMeter) {
         WorldScopedLagMeterOverlay(
             latestWorldStatsFlow = latestWorldStatsFlow,
             simTelemetryFlow = simTelemetryFlow,
@@ -569,35 +569,37 @@ fun WorldStatsAndPerformanceOverlay(
             }
         }
     }
-    if (budget.useCompactScrollHost) {
-        Column(
-            modifier = Modifier
-                .heightIn(max = maxOverlayHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
-                .verticalScroll(rememberScrollState())
-                .testTag("world_telemetry_compact_scroll_host"),
-            verticalArrangement = Arrangement.spacedBy(stackGap),
-        ) {
-            if (showLagMeter) {
-                WorldScopedLagMeterOverlay(
-                    latestWorldStatsFlow = latestWorldStatsFlow,
-                    simTelemetryFlow = simTelemetryFlow,
-                    regionName = regionName,
-                    vramBudgetMb = vramBudgetMb,
-                    onDisableOverlay = onDisableLagMeter,
-                    modifier = modifier,
-                    maxOverlayWidth = maxOverlayWidth,
-                    circuitPingRttMsProvider = circuitPingRttMsProvider,
-                    circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
-                    perfOverlayScale = perfOverlayScale,
-                    maxOverlayHeight = budget.lagMeterMaxHeight,
-                    telemetryVerbosity = telemetryVerbosity,
-                    expanded = lagMeterExpanded,
-                    onExpandedChange = onLagExpandedChange,
-                )
-            }
-            renderSecondaryOverlay()
-        }
+    val compactScrollState = rememberScrollState()
+    val hostModifier = if (budget.useCompactScrollHost) {
+        Modifier
+            .heightIn(max = maxOverlayHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+            .verticalScroll(compactScrollState)
+            .testTag("world_telemetry_compact_scroll_host")
     } else {
+        Modifier
+    }
+    Column(
+        modifier = hostModifier,
+        verticalArrangement = Arrangement.spacedBy(stackGap),
+    ) {
+        if (showLagMeter) {
+            WorldScopedLagMeterOverlay(
+                latestWorldStatsFlow = latestWorldStatsFlow,
+                simTelemetryFlow = simTelemetryFlow,
+                regionName = regionName,
+                vramBudgetMb = vramBudgetMb,
+                onDisableOverlay = onDisableLagMeter,
+                modifier = modifier,
+                maxOverlayWidth = maxOverlayWidth,
+                circuitPingRttMsProvider = circuitPingRttMsProvider,
+                circuitPacketLossRatioProvider = circuitPacketLossRatioProvider,
+                perfOverlayScale = perfOverlayScale,
+                maxOverlayHeight = budget.lagMeterMaxHeight,
+                telemetryVerbosity = telemetryVerbosity,
+                expanded = lagMeterExpanded,
+                onExpandedChange = onLagExpandedChange,
+            )
+        }
         renderSecondaryOverlay()
     }
 }

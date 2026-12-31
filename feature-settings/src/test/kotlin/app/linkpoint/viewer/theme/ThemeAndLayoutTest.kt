@@ -3092,7 +3092,7 @@ class ThemeAndLayoutTest {
                     assertEquals(0.dp, win95Da.windowChrome.controlRadius)
                     assertEquals(2.dp, win95Da.windowChrome.borderWidth)
                     assertTrue("WIN95 layout must enable windowChrome bevel shadow", win95Da.windowChrome.shadow.enabled)
-                    assertEquals(1.dp, win95Da.windowChrome.shadow.offsetX)
+                    assertEquals(2.dp, win95Da.windowChrome.shadow.offsetX)
                     assertEquals(2.dp, win95Da.windowChrome.shadow.offsetY)
                     assertEquals(0.dp, win95Da.windowChrome.shadow.blurRadius)
                     assertEquals(DesktopTextTransform.NONE, win95Da.menuBar.textTransform)
@@ -3102,6 +3102,16 @@ class ThemeAndLayoutTest {
                     assertEquals(0.dp, win95Da.cameraHud.panelRadius)
                     assertEquals(0.dp, win95Da.cameraHud.buttonRadius)
                     assertFalse("WIN95 layout must disable LCARS sweep elbow bar", win95Da.sweep.showElbowBar)
+                    for (variantKey in listOf("win95_classic", "retro_os")) {
+                        val variantPalette = Palettes.byKey(variantKey)
+                        val variantShadow = requireNotNull(variantPalette.desktopAdaptation).windowChrome.shadow
+                        assertEquals("$variantKey windowChrome shadow offsetX must be 2.dp", 2.dp, variantShadow.offsetX)
+                        assertEquals("$variantKey windowChrome shadow offsetY must be 2.dp", 2.dp, variantShadow.offsetY)
+                        assertEquals("$variantKey windowChrome shadow blurRadius must be 0.dp", 0.dp, variantShadow.blurRadius)
+                        val variantEffectShadow = requireNotNull(variantPalette.effects?.shadows)
+                        assertEquals("$variantKey effects.shadows.blur must be 0f", 0f, variantEffectShadow.blur, 0f)
+                        assertEquals("$variantKey effects.shadows.elevation must be 2f", 2f, variantEffectShadow.elevation, 0f)
+                    }
                 }
 
                 else -> {
