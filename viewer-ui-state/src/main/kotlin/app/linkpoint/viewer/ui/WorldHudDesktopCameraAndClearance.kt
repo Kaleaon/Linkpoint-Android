@@ -217,10 +217,20 @@ data class DesktopCameraHudPlacement(
         viewportHeightDp: Dp,
         panelWidthDp: Dp = DESKTOP_CAMERA_HUD_WIDTH,
         panelHeightDp: Dp = DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT,
+        isRtl: Boolean = false,
     ): HudRect {
         val clampedPanelWidth = panelWidthDp.coerceAtMost(maxPanelWidthDp)
-        val right = (viewportWidthDp - panelEndPaddingDp).coerceAtLeast(0.dp)
-        val left = (right - clampedPanelWidth).coerceAtLeast(0.dp)
+        val (left, right) = if (isRtl) {
+            val safeViewportWidth = viewportWidthDp.coerceAtLeast(0.dp)
+            val resolvedLeft = panelEndPaddingDp.coerceIn(0.dp, safeViewportWidth)
+            val resolvedRight = (resolvedLeft + clampedPanelWidth.coerceAtLeast(0.dp))
+                .coerceAtMost(safeViewportWidth)
+            resolvedLeft to resolvedRight
+        } else {
+            val resolvedRight = (viewportWidthDp - panelEndPaddingDp).coerceAtLeast(0.dp)
+            val resolvedLeft = (resolvedRight - clampedPanelWidth).coerceAtLeast(0.dp)
+            resolvedLeft to resolvedRight
+        }
         val bottom = (viewportHeightDp - panelBottomPaddingDp).coerceAtLeast(0.dp)
         val top = (bottom - panelHeightDp).coerceAtLeast(0.dp)
         return HudRect(
@@ -237,9 +247,19 @@ data class DesktopCameraHudPlacement(
         viewportHeightDp: Dp,
         taskbarWidthDp: Dp = DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH,
         taskbarHeightDp: Dp = DESKTOP_TASKBAR_HEIGHT,
+        isRtl: Boolean = false,
     ): HudRect {
-        val right = (viewportWidthDp - taskbarEndPaddingDp).coerceAtLeast(0.dp)
-        val left = (right - taskbarWidthDp).coerceAtLeast(0.dp)
+        val (left, right) = if (isRtl) {
+            val safeViewportWidth = viewportWidthDp.coerceAtLeast(0.dp)
+            val resolvedLeft = taskbarEndPaddingDp.coerceIn(0.dp, safeViewportWidth)
+            val resolvedRight = (resolvedLeft + taskbarWidthDp.coerceAtLeast(0.dp))
+                .coerceAtMost(safeViewportWidth)
+            resolvedLeft to resolvedRight
+        } else {
+            val resolvedRight = (viewportWidthDp - taskbarEndPaddingDp).coerceAtLeast(0.dp)
+            val resolvedLeft = (resolvedRight - taskbarWidthDp).coerceAtLeast(0.dp)
+            resolvedLeft to resolvedRight
+        }
         val bottom = (viewportHeightDp - taskbarBottomPaddingDp).coerceAtLeast(0.dp)
         val top = (bottom - taskbarHeightDp).coerceAtLeast(0.dp)
         return HudRect(
@@ -266,6 +286,7 @@ fun computeDesktopCameraHudObstacleRects(
     taskbarWidthDp: Dp = DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH,
     taskbarHeightDp: Dp = DESKTOP_TASKBAR_HEIGHT,
     hasDesktopTaskbar: Boolean = false,
+    isRtl: Boolean = false,
 ): List<HudRect> {
     if (!isDesktopHudViewport(viewportWidthDp = viewportWidthDp, viewportHeightDp = viewportHeightDp)) {
         return emptyList()
@@ -278,6 +299,7 @@ fun computeDesktopCameraHudObstacleRects(
                     viewportHeightDp = viewportHeightDp,
                     panelWidthDp = panelWidthDp,
                     panelHeightDp = panelHeightDp,
+                    isRtl = isRtl,
                 ),
             )
         }
@@ -288,6 +310,7 @@ fun computeDesktopCameraHudObstacleRects(
                     viewportHeightDp = viewportHeightDp,
                     taskbarWidthDp = taskbarWidthDp,
                     taskbarHeightDp = taskbarHeightDp,
+                    isRtl = isRtl,
                 ),
             )
         }
