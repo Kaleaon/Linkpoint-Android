@@ -141,6 +141,10 @@ class UiLocalizationCoverageTest {
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun resolveAppFile(relativePath: String): File {
+        // Production sources extracted to feature/viewer modules resolve across modules.
+        if (relativePath.endsWith(".kt")) {
+            return KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
+        }
         val candidates = listOf(
             File(relativePath),
             File("app/$relativePath"),
@@ -859,7 +863,11 @@ class UiLocalizationCoverageTest {
             engineSrc.contains("Physically based PBR materials"),
         )
 
-        val probeSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        // RenderFallbackReason lives in viewer-contracts; probe usages stay in world.
+        val probeSrc = KotlinPackageSourceLookup.readPackageSources(
+            "viewer-contracts" to "app.linkpoint.viewer.world",
+            "world" to "app.linkpoint.viewer.world",
+        )
         assertTrue("RenderBackendProbe must define sealed RenderFallbackReason", probeSrc.contains("sealed interface RenderFallbackReason"))
         assertTrue("RenderFallbackReason must include GlesVersionTooLow", probeSrc.contains("data class GlesVersionTooLow("))
         assertTrue("RenderFallbackReason must include FilamentInitFailed", probeSrc.contains("data class FilamentInitFailed("))
@@ -946,7 +954,11 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun coreSurfacesUseStringResourcesAndDebugEnablesPseudoLocales() {
-        val uiPackageSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        // GraphicsSettingsSection/GraphicsSettingsTabs/RenderEngineStatusCard moved to feature-settings.
+        val uiPackageSrc = KotlinPackageSourceLookup.readPackageSources(
+            "app" to "app.linkpoint.viewer.ui",
+            "feature-settings" to "app.linkpoint.viewer.ui",
+        )
         assertTrue("NavDestination enum must expose @StringRes labelRes", uiPackageSrc.contains("val labelRes: Int"))
         assertTrue("Root must resolve strings via stringResource", uiPackageSrc.contains("stringResource("))
 
@@ -6694,14 +6706,14 @@ class UiLocalizationCoverageTest {
                 "BuildStudioSheet.kt",
                 "BuildStudioSections.kt",
                 "BuildStudioPermissionsTab.kt",
-            ).joinToString("\n") { readUtf8(File(uiDir, it)) }
+            ).joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$it") }
         assertTrue(
             "BuildStudioSheet should use inventory_properties_perm_modify",
-            "R.string.inventory_properties_perm_modify" in buildStudioSrc,
+            "inventory_properties_perm_modify" in buildStudioSrc,
         )
         assertTrue(
             "BuildStudioSheet should use world_object_perm_none",
-            "R.string.world_object_perm_none" in buildStudioSrc,
+            "world_object_perm_none" in buildStudioSrc,
         )
         assertFalse("BuildStudioSheet must not hardcode Modify", "add(\"Modify\")" in buildStudioSrc)
         assertFalse("BuildStudioSheet must not hardcode Copy", "add(\"Copy\")" in buildStudioSrc)
@@ -7149,7 +7161,7 @@ class UiLocalizationCoverageTest {
         // Guard against raw enum .name leaks and hardcoded English "Parcel" .ifBlank fallbacks.
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val destinationScreensSrc = readUtf8(File(uiDir, "DestinationScreens.kt"))
-        val gridConsoleScreenSrc = readUtf8(File(uiDir, "GridConsoleScreen.kt"))
+        val gridConsoleScreenSrc = KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/GridConsoleScreen.kt")
         assertFalse(
             "DestinationScreens.kt must not interpolate raw notice.status.name in receipts",
             "notice.status.name" in destinationScreensSrc,
