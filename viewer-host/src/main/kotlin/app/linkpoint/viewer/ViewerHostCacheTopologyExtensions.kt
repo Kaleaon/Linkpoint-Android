@@ -323,6 +323,7 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                     cacheBucketLabel(bucket),
                 )
             }
+            val _ = advanceCacheTopologyEpoch()
             val needsStreamReset = bucket == CacheBucket.STREAMING
             withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
                 try {

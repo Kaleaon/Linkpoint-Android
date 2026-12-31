@@ -357,7 +357,13 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
             doNotDisturb = session.doNotDisturb,
             notifyAppUpdates = host.notifyAppUpdates,
             freeSpaceProvider = runtime::queryFreeDiskBytesFor,
-            reclaimSpace = { bytesToFree -> caches.reclaimBytes(bytesToFree).bytesFreed },
+            reclaimSpace = { bytesToFree ->
+                val startEpoch = runtime.cacheTopologyEpoch.get()
+                caches.reclaimBytes(
+                    bytesToFree = bytesToFree,
+                    shouldAbort = { runtime.cacheTopologyEpoch.get() != startEpoch },
+                ).bytesFreed
+            },
             minFreeDiskBytesProvider = {
                 prefs.cacheMinFreeDiskMb.toLong().coerceAtLeast(0L) * AssetCacheManager.BYTES_PER_MIB
             },
