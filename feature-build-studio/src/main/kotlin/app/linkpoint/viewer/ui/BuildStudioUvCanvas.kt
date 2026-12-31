@@ -62,6 +62,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -291,9 +293,23 @@ fun BuildStudioUvCanvasCard(
             replacePreviewBitmap(null)
         }
     }
-    LaunchedEffect(textureId, materialEnv) {
+    val rlvaTextureViewLocked = when (materialEnv) {
+        is BuildMaterialEnvironment.Live -> {
+            val rlvaEnabled by materialEnv.host.rlvaEnabled.collectAsStateWithLifecycle()
+            val rlvaRestrictions by materialEnv.host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            remember(rlvaEnabled, rlvaRestrictions) {
+                rlvaEnabled && !materialEnv.host.session.rlva.canViewTexture()
+            }
+        }
+
+        is BuildMaterialEnvironment.Offline -> false
+    }
+    LaunchedEffect(textureId, materialEnv, rlvaTextureViewLocked) {
         replacePreviewBitmap(null)
         val id = textureId ?: return@LaunchedEffect
+        if (rlvaTextureViewLocked && !LocalTextureRegistry.isLocalTextureId(id)) {
+            return@LaunchedEffect
+        }
         val loaded = try {
             materialEnv.loadPreviewTextureBitmap(
                 textureId = id,
