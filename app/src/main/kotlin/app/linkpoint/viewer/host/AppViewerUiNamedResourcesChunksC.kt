@@ -293,6 +293,9 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "sketchpad_brush_size_value" -> R.string.sketchpad_brush_size_value
     "sketchpad_canvas_cd" -> R.string.sketchpad_canvas_cd
     "sketchpad_canvas_state" -> R.string.sketchpad_canvas_state
+    "sketchpad_canvas_state_pan" -> R.string.sketchpad_canvas_state_pan
+    "sketchpad_canvas_state_pen_down" -> R.string.sketchpad_canvas_state_pen_down
+    "sketchpad_canvas_state_pen_up" -> R.string.sketchpad_canvas_state_pen_up
     "sketchpad_color_bronze_brown" -> R.string.sketchpad_color_bronze_brown
     "sketchpad_color_cobalt_blue" -> R.string.sketchpad_color_cobalt_blue
     "sketchpad_color_crimson_red" -> R.string.sketchpad_color_crimson_red
@@ -304,6 +307,8 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "sketchpad_color_teal" -> R.string.sketchpad_color_teal
     "sketchpad_color_violet" -> R.string.sketchpad_color_violet
     "sketchpad_color_warm_terracotta" -> R.string.sketchpad_color_warm_terracotta
+    "sketchpad_mode_draw" -> R.string.sketchpad_mode_draw
+    "sketchpad_mode_pan" -> R.string.sketchpad_mode_pan
     "sketchpad_opacity_label" -> R.string.sketchpad_opacity_label
     "sketchpad_tool_brush" -> R.string.sketchpad_tool_brush
     "sketchpad_tool_eraser" -> R.string.sketchpad_tool_eraser

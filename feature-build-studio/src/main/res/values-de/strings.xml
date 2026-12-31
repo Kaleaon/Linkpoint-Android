@@ -118,7 +118,7 @@
     <string name="sketchpad_reload_retry_action">Erneut versuchen</string>
     <string name="sketchpad_reset_view_cd">Zoom und Ansicht zurücksetzen</string>
     <string name="sketchpad_resolution_status">Leinwand: %1$d×%2$d px (Stufenlimit %3$d px) · L$0 Live-Reload</string>
-    <string name="sketchpad_status_finger_fallback">Tippen zeichnet · 2 Finger schwenken/zoomen · Live-Reloads: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Tippen oder Steuerkreuz zeichnet · 2 Finger oder Schwenkmodus schwenken · Live-Reloads: %1$d</string>
     <string name="sketchpad_status_stylus_active">Eingabestift aktiv (Handballen ignoriert, Finger schwenkt/zoomt) · Live-Reloads: %1$d</string>
     <string name="sketchpad_title">UV-Textur-Skizzenblock</string>
     <string name="sketchpad_undo_cd">Strich rückgängig machen</string>

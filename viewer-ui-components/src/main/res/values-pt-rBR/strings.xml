@@ -908,6 +908,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">A pasta %1$s contém o item vestido sem cópia %2$s e não pode ser adicionada a um objeto. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">A pasta %1$s contém o item vestido %2$s e não pode ser excluída. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">A pasta %1$s contém o item vestido %2$s e não pode ser esvaziada. Remova-o ou desanexe-o primeiro.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">A pasta %1$s contém o item vestido sem cópia %2$s e não pode ser materializada. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">A pasta %1$s contém o item vestido sem cópia %2$s e não pode ser compartilhada. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_attachment_limit_reached">Limite de anexos atingido (%1$d / %2$d). Desanexe um item antes de adicionar outro.</string>
     <string name="core_notice_cannot_copy_link">Não é possível copiar o link %1$s. Copie o item original.</string>
@@ -1121,6 +1122,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">Itens vestidos sem permissão de cópia não podem ser adicionados a um objeto. Remova ou desanexe o item vestido primeiro.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s está vestido no momento e não pode ser excluído. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Itens vestidos não podem ser excluídos. Remova-os ou desanexe-os primeiro.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s está vestido no momento e não pode ser materializado sem permissão de cópia. Remova-o ou desanexe-o primeiro.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Itens vestidos sem permissão de cópia não podem ser materializados. Remova ou desanexe o item vestido primeiro.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s está vestido no momento e não pode ser compartilhado sem permissão de cópia. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_worn_item_cannot_share_generic">Itens vestidos sem permissão de cópia não podem ser compartilhados. Remova ou desanexe o item vestido primeiro.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s está vestido no momento e não pode ser movido para a Lixeira. Remova-o ou desanexe-o primeiro.</string>

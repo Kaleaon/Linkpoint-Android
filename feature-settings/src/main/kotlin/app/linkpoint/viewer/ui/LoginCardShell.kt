@@ -281,6 +281,7 @@ fun LoginCardShell(
                         colorScheme = cs,
                         accentColor = cs.primary,
                         surfaceBackground = look.cardSurface,
+                        highContrast = look.highContrast,
                     )
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,

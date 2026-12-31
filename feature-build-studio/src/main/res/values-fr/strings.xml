@@ -118,7 +118,7 @@
     <string name="sketchpad_reload_retry_action">Réessayer</string>
     <string name="sketchpad_reset_view_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="sketchpad_resolution_status">Toile : %1$d×%2$d px (plafond %3$d px) · Rechargement en direct L$0</string>
-    <string name="sketchpad_status_finger_fallback">Toucher dessine · 2 doigts déplacent/zooment · Rechargements : %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Toucher ou croix dessine · 2 doigts ou mode déplacement déplace · Rechargements : %1$d</string>
     <string name="sketchpad_status_stylus_active">Stylet actif (paume ignorée, doigt déplace/zoome) · Rechargements : %1$d</string>
     <string name="sketchpad_title">Carnet d\'esquisse de texture UV</string>
     <string name="sketchpad_undo_cd">Annuler le trait</string>

@@ -118,7 +118,7 @@
     <string name="sketchpad_reload_retry_action">再試行</string>
     <string name="sketchpad_reset_view_cd">ズームとパンをリセット</string>
     <string name="sketchpad_resolution_status">キャンバス: %1$d×%2$d px (上限 %3$d px) · L$0 ライブリロード</string>
-    <string name="sketchpad_status_finger_fallback">タッチで描画 · 2本指でパン/ズーム · ライブリロード: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">タッチまたは十字キーで描画 · 2本指またはパンモードで移動 · ライブリロード: %1$d</string>
     <string name="sketchpad_status_stylus_active">スタイラス有効 (パーム拒否・指でパン/ズーム) · ライブリロード: %1$d</string>
     <string name="sketchpad_title">UV テクスチャスケッチパッド</string>
     <string name="sketchpad_undo_cd">ストロークを元に戻す</string>

@@ -118,7 +118,7 @@
     <string name="sketchpad_reload_retry_action">Reintentar</string>
     <string name="sketchpad_reset_view_cd">Restablecer zoom y desplazamiento</string>
     <string name="sketchpad_resolution_status">Lienzo: %1$d×%2$d px (límite de nivel %3$d px) · Recarga en vivo L$0</string>
-    <string name="sketchpad_status_finger_fallback">Tocar dibuja · 2 dedos desplazan/hacen zoom · Recargas en vivo: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Tocar o cruceta dibuja · 2 dedos o modo desplazar mueven · Recargas en vivo: %1$d</string>
     <string name="sketchpad_status_stylus_active">Lápiz activo (palma rechazada, dedo desplaza/hace zoom) · Recargas en vivo: %1$d</string>
     <string name="sketchpad_title">Bloc de bocetos de textura UV</string>
     <string name="sketchpad_undo_cd">Deshacer trazo</string>

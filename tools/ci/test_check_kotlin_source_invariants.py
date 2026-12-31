@@ -2173,12 +2173,12 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         )
 
         routines = (
-            repo_root / "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
+            repo_root / "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveSheetArchetype.CONTENT_READER", routines)
         self.assertNotIn("archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO", routines)
         self.assertNotIn(
-            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
 
@@ -5461,6 +5461,68 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             find_unguarded_brutalist_ui_wash_violations(
                 safe_hairline_and_guarded,
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeHairline.kt",
+            ),
+            [],
+        )
+
+    def test_unguarded_brutalist_ui_wash_flags_hatch_stroke_drag_handle_and_pill_divider_washes(self) -> None:
+        from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
+
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun FallbackPanel(cs: ColorScheme) {\n"
+            "    val hatchColor = cs.outlineVariant.copy(alpha = 0.22f)\n"
+            "    val cardStrokeColor = cs.outline.copy(alpha = 0.4f)\n"
+            "    Column(\n"
+            "        modifier = Modifier.drawBehind {\n"
+            "            drawLine(color = hatchColor, start = Offset.Zero, end = Offset(1f, 1f))\n"
+            "            drawLine(color = cardStrokeColor, start = Offset.Zero, end = Offset(2f, 2f))\n"
+            "        }\n"
+            "    ) {}\n"
+            "}\n"
+            "fun DragHandleAndPillDivider(cs: ColorScheme, layout: LayoutPack, rangeOnAccent: Color) {\n"
+            "    Box(\n"
+            "        modifier = Modifier\n"
+            "            .size(width = 32.dp, height = 4.dp)\n"
+            "            .clip(layout.dragHandleShape())\n"
+            "            .background(cs.outline.copy(alpha = 0.6f))\n"
+            "    )\n"
+            "    Box(\n"
+            "        modifier = Modifier\n"
+            "            .width(pillDividerWidth)\n"
+            "            .height(14.dp)\n"
+            "            .background(rangeOnAccent.copy(alpha = 0.35f))\n"
+            "    )\n"
+            "}\n"
+        )
+        violations = find_unguarded_brutalist_ui_wash_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/RegressionSample.kt"
+        )
+        self.assertEqual(len(violations), 4, msg=f"Expected 4 violations, got: {violations}")
+        self.assertIn("RegressionSample.kt:3:", violations[0])
+        self.assertIn("RegressionSample.kt:4:", violations[1])
+        self.assertIn("RegressionSample.kt:17:", violations[2])
+        self.assertIn("RegressionSample.kt:23:", violations[3])
+
+        safe_canvas_draws = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun SafeCanvasOverlay(cs: ColorScheme) {\n"
+            "    val fingerRingStrokeColor = cs.primary.copy(alpha = 0.78f)\n"
+            "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
+            "        drawCircle(color = fingerRingStrokeColor)\n"
+            "    }\n"
+            "    drawProjectedLabelFrame(\n"
+            "        borderColor = cs.primary.copy(alpha = 0.85f),\n"
+            "    )\n"
+            "    Modifier.background(cs.surface).drawBehind {\n"
+            "        drawLine(color = cs.onSurface.copy(alpha = 0.24f))\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(
+                safe_canvas_draws,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeCanvasOverlay.kt",
             ),
             [],
         )

@@ -1114,17 +1114,55 @@ fun ScriptDebugConsoleSheet(
         }
     }
 
+    ScriptDebugConsoleDialogsHost(
+        showChannelDialog = showChannelDialog,
+        onDismissChannelDialog = { showChannelDialog = false },
+        channelDraft = channelDraft,
+        onChannelDraftChange = { channelDraft = it },
+        onApplyChannel = { parsed ->
+            activeChannel = parsed
+            showChannelDialog = false
+        },
+        showSaveMacroDialog = showSaveMacroDialog,
+        onDismissSaveMacroDialog = { showSaveMacroDialog = false },
+        macroLabelDraft = macroLabelDraft,
+        onMacroLabelDraftChange = { macroLabelDraft = it },
+        macroPayloadDraft = macroPayloadDraft,
+        onMacroPayloadDraftChange = { macroPayloadDraft = it },
+        activeChannel = activeChannel,
+        activeChatType = activeChatType,
+        onAddMacro = onAddMacro,
+    )
+}
+
+@Composable
+private fun ScriptDebugConsoleDialogsHost(
+    showChannelDialog: Boolean,
+    onDismissChannelDialog: () -> Unit,
+    channelDraft: String,
+    onChannelDraftChange: (String) -> Unit,
+    onApplyChannel: (Int) -> Unit,
+    showSaveMacroDialog: Boolean,
+    onDismissSaveMacroDialog: () -> Unit,
+    macroLabelDraft: String,
+    onMacroLabelDraftChange: (String) -> Unit,
+    macroPayloadDraft: String,
+    onMacroPayloadDraftChange: (String) -> Unit,
+    activeChannel: Int,
+    activeChatType: Int,
+    onAddMacro: (label: String, channel: Int, payload: String, chatType: Int) -> Unit,
+) {
     if (showChannelDialog) {
         val parsedChannel = channelDraft.trim().toIntOrNull()
         val channelDialogTitle = stringResource(FeatureWorldToolsR.string.world_script_debug_channel_dialog_title)
         ThemedDialog(
             title = channelDialogTitle,
-            onDismissRequest = { showChannelDialog = false },
+            onDismissRequest = onDismissChannelDialog,
             maxWidth = 360.dp,
             modifier = Modifier.testTag("script_debug_channel_dialog"),
             dismissButton = {
                 ThemedButton(
-                    onClick = { showChannelDialog = false },
+                    onClick = onDismissChannelDialog,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1137,8 +1175,7 @@ fun ScriptDebugConsoleSheet(
                 ThemedButton(
                     onClick = {
                         if (parsedChannel != null) {
-                            activeChannel = parsedChannel
-                            showChannelDialog = false
+                            onApplyChannel(parsedChannel)
                         }
                     },
                     enabled = parsedChannel != null,
@@ -1160,7 +1197,7 @@ fun ScriptDebugConsoleSheet(
                             if (ch.isDigit() || (ch == '-' && idx == 0)) append(ch)
                         }
                     }
-                    channelDraft = filtered
+                    onChannelDraftChange(filtered)
                 },
                 singleLine = true,
                 placeholder = {
@@ -1178,8 +1215,7 @@ fun ScriptDebugConsoleSheet(
                 keyboardActions = KeyboardActions(
                     onDone = {
                         if (parsedChannel != null) {
-                            activeChannel = parsedChannel
-                            showChannelDialog = false
+                            onApplyChannel(parsedChannel)
                         }
                     },
                 ),
@@ -1197,12 +1233,12 @@ fun ScriptDebugConsoleSheet(
         val canConfirmMacro = macroPayloadDraft.trim().isNotEmpty()
         ThemedDialog(
             title = saveMacroTitle,
-            onDismissRequest = { showSaveMacroDialog = false },
+            onDismissRequest = onDismissSaveMacroDialog,
             maxWidth = 360.dp,
             modifier = Modifier.testTag("script_debug_macro_dialog"),
             dismissButton = {
                 ThemedButton(
-                    onClick = { showSaveMacroDialog = false },
+                    onClick = onDismissSaveMacroDialog,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -1217,7 +1253,7 @@ fun ScriptDebugConsoleSheet(
                         val cleanPayload = macroPayloadDraft.trim()
                         if (cleanPayload.isNotEmpty()) {
                             onAddMacro(macroLabelDraft.trim(), activeChannel, cleanPayload, activeChatType)
-                            showSaveMacroDialog = false
+                            onDismissSaveMacroDialog()
                         }
                     },
                     enabled = canConfirmMacro,
@@ -1233,7 +1269,7 @@ fun ScriptDebugConsoleSheet(
             val frostedCs = MaterialTheme.colorScheme
             ThemedTextField(
                 value = macroLabelDraft,
-                onValueChange = { macroLabelDraft = it },
+                onValueChange = onMacroLabelDraftChange,
                 singleLine = true,
                 placeholder = {
                     Text(
@@ -1250,7 +1286,7 @@ fun ScriptDebugConsoleSheet(
             )
             ThemedTextField(
                 value = macroPayloadDraft,
-                onValueChange = { macroPayloadDraft = it },
+                onValueChange = onMacroPayloadDraftChange,
                 singleLine = true,
                 placeholder = {
                     Text(

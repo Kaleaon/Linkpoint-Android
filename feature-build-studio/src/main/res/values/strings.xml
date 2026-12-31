@@ -118,7 +118,7 @@
     <string name="sketchpad_reload_retry_action">Retry</string>
     <string name="sketchpad_reset_view_cd">Reset zoom and pan</string>
     <string name="sketchpad_resolution_status">Canvas: %1$d×%2$d px (tier cap %3$d px) · L$0 live reload</string>
-    <string name="sketchpad_status_finger_fallback">Touch draws · 2-finger pan/zoom · Live reloads: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Touch or D-pad draws · 2-finger or Pan mode pans · Live reloads: %1$d</string>
     <string name="sketchpad_status_stylus_active">Stylus active (palm rejected, finger pans/zooms) · Live reloads: %1$d</string>
     <string name="sketchpad_title">UV Texture Sketchpad</string>
     <string name="sketchpad_undo_cd">Undo stroke</string>

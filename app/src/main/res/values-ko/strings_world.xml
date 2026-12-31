@@ -256,6 +256,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV 텍스처 그리기 캔버스</string>
     <string name="sketchpad_canvas_state">확대 %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">확대 %1$d%%, %2$s, 이동 모드</string>
+    <string name="sketchpad_canvas_state_pen_down">확대 %1$d%%, %2$s, 펜 내림</string>
+    <string name="sketchpad_canvas_state_pen_up">확대 %1$d%%, %2$s, 펜 올림</string>
     <string name="sketchpad_color_bronze_brown">브론즈 브라운</string>
     <string name="sketchpad_color_cobalt_blue">코발트 블루</string>
     <string name="sketchpad_color_crimson_red">크림슨 레드</string>
@@ -267,6 +270,8 @@
     <string name="sketchpad_color_teal">청록색</string>
     <string name="sketchpad_color_violet">바이올렛</string>
     <string name="sketchpad_color_warm_terracotta">따뜻한 테라코타</string>
+    <string name="sketchpad_mode_draw">그리기</string>
+    <string name="sketchpad_mode_pan">이동</string>
     <string name="sketchpad_opacity_label">불투명도</string>
     <string name="sketchpad_tool_brush">브러시</string>
     <string name="sketchpad_tool_eraser">지우개</string>

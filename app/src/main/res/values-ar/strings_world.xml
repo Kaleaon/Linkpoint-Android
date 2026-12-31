@@ -286,6 +286,9 @@
     <string name="sketchpad_brush_size_value">%1$d بكسل</string>
     <string name="sketchpad_canvas_cd">لوحة رسم نسيج UV</string>
     <string name="sketchpad_canvas_state">التكبير %1$d%%، %2$s</string>
+    <string name="sketchpad_canvas_state_pan">التكبير %1$d%%، %2$s، وضع التحريك</string>
+    <string name="sketchpad_canvas_state_pen_down">التكبير %1$d%%، %2$s، القلم للأسفل</string>
+    <string name="sketchpad_canvas_state_pen_up">التكبير %1$d%%، %2$s، القلم للأعلى</string>
     <string name="sketchpad_color_bronze_brown">بني برونزي</string>
     <string name="sketchpad_color_cobalt_blue">أزرق كوبالت</string>
     <string name="sketchpad_color_crimson_red">أحمر قرمزي</string>
@@ -297,6 +300,8 @@
     <string name="sketchpad_color_teal">أخضر مائل للأزرق</string>
     <string name="sketchpad_color_violet">بنفسجي</string>
     <string name="sketchpad_color_warm_terracotta">تيراكوتا دافئ</string>
+    <string name="sketchpad_mode_draw">رسم</string>
+    <string name="sketchpad_mode_pan">تحريك</string>
     <string name="sketchpad_opacity_label">الشفافية</string>
     <string name="sketchpad_tool_brush">فرشاة</string>
     <string name="sketchpad_tool_eraser">ممحاة</string>

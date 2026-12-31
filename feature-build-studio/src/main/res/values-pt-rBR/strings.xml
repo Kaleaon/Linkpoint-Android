@@ -118,7 +118,7 @@
     <string name="sketchpad_reload_retry_action">Tentar novamente</string>
     <string name="sketchpad_reset_view_cd">Redefinir zoom e deslocamento</string>
     <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite do nível %3$d px) · Recarga ao vivo L$0</string>
-    <string name="sketchpad_status_finger_fallback">Toque desenha · 2 dedos movem/ampliam · Recargas ao vivo: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Toque ou direcional desenha · 2 dedos ou modo mover desloca · Recargas ao vivo: %1$d</string>
     <string name="sketchpad_status_stylus_active">Caneta ativa (palma ignorada, dedo move/amplia) · Recargas ao vivo: %1$d</string>
     <string name="sketchpad_title">Bloco de rascunho de textura UV</string>
     <string name="sketchpad_undo_cd">Desfazer traço</string>

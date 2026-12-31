@@ -268,6 +268,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Tela di disegno texture UV</string>
     <string name="sketchpad_canvas_state">Zoom al %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom al %1$d%%, %2$s, modalità sposta</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom al %1$d%%, %2$s, penna giù</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom al %1$d%%, %2$s, penna su</string>
     <string name="sketchpad_color_bronze_brown">Marrone bronzo</string>
     <string name="sketchpad_color_cobalt_blue">Blu cobalto</string>
     <string name="sketchpad_color_crimson_red">Rosso cremisi</string>
@@ -279,6 +282,8 @@
     <string name="sketchpad_color_teal">Verde petrolio</string>
     <string name="sketchpad_color_violet">Viola</string>
     <string name="sketchpad_color_warm_terracotta">Terracotta calda</string>
+    <string name="sketchpad_mode_draw">Disegna</string>
+    <string name="sketchpad_mode_pan">Sposta</string>
     <string name="sketchpad_opacity_label">Opacità</string>
     <string name="sketchpad_tool_brush">Pennello</string>
     <string name="sketchpad_tool_eraser">Gomma</string>

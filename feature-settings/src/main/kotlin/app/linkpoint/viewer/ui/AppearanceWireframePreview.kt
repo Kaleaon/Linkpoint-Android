@@ -1194,6 +1194,7 @@ fun LayoutWireframePreview(
                     colorScheme = cs,
                     accentColor = accent,
                     surfaceBackground = frameBg,
+                    highContrast = highContrast,
                 )
                 val activeIndex = 2
                 for (trapezoid in trapezoids) {

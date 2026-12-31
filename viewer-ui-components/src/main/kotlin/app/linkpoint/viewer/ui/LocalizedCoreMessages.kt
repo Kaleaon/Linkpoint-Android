@@ -597,6 +597,15 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         }
     }
 
+    is SessionNoticeReason.WornItemCannotRez -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_rez, listOf(name))
+        } else {
+            LocalizedStringSpec(UiComponentsR.string.core_notice_worn_item_cannot_rez_generic)
+        }
+    }
+
     is SessionNoticeReason.AncestorContainsWornItem -> {
         val resId = when (action) {
             WornItemBlockedAction.TRASH -> UiComponentsR.string.core_notice_ancestor_contains_worn_item
@@ -604,6 +613,7 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
             WornItemBlockedAction.EMPTY -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_empty
             WornItemBlockedAction.SHARE -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_share
             WornItemBlockedAction.ADD_TO_OBJECT -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_add_object
+            WornItemBlockedAction.REZ -> UiComponentsR.string.core_notice_ancestor_contains_worn_item_rez
         }
         LocalizedStringSpec(
             resId,

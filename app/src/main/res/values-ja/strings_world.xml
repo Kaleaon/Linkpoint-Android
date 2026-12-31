@@ -256,6 +256,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UVテクスチャ描画キャンバス</string>
     <string name="sketchpad_canvas_state">ズーム %1$d%%、%2$s</string>
+    <string name="sketchpad_canvas_state_pan">ズーム %1$d%%、%2$s、パンモード</string>
+    <string name="sketchpad_canvas_state_pen_down">ズーム %1$d%%、%2$s、ペンダウン</string>
+    <string name="sketchpad_canvas_state_pen_up">ズーム %1$d%%、%2$s、ペンアップ</string>
     <string name="sketchpad_color_bronze_brown">ブロンズブラウン</string>
     <string name="sketchpad_color_cobalt_blue">コバルトブルー</string>
     <string name="sketchpad_color_crimson_red">クリムゾンレッド</string>
@@ -267,6 +270,8 @@
     <string name="sketchpad_color_teal">ティール</string>
     <string name="sketchpad_color_violet">バイオレット</string>
     <string name="sketchpad_color_warm_terracotta">ウォームテラコッタ</string>
+    <string name="sketchpad_mode_draw">描画</string>
+    <string name="sketchpad_mode_pan">パン</string>
     <string name="sketchpad_opacity_label">不透明度</string>
     <string name="sketchpad_tool_brush">ブラシ</string>
     <string name="sketchpad_tool_eraser">消しゴム</string>

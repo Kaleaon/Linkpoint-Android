@@ -908,6 +908,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être ajouté à un objet. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être vidé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être rezzé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être partagé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_attachment_limit_reached">Limite d\'attaches atteinte (%1$d / %2$d). Détachez un élément avant d\'en ajouter un autre.</string>
     <string name="core_notice_cannot_copy_link">Impossible de copier le lien %1$s. Copiez plutôt l\'élément d\'origine.</string>
@@ -1121,6 +1122,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">Les objets portés non copiables ne peuvent pas être ajoutés à un objet. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s est actuellement porté et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Les éléments portés ne peuvent pas être supprimés. Retirez-les ou détachez-les d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s est actuellement porté et ne peut pas être rezzé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Les objets portés non copiables ne peuvent pas être rezzés. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s est actuellement porté et ne peut pas être partagé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_share_generic">Les objets portés non copiables ne peuvent pas être partagés. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s est actuellement porté et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>

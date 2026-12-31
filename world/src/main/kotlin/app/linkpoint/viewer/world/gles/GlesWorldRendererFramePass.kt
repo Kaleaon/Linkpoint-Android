@@ -18,7 +18,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.RegionObjectKey
 
 internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     val lib = shaders ?: return
@@ -1954,17 +1953,5 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         }
     } else {
         post?.releaseGodRaysTarget()
-    }
-}
-
-internal fun GlesWorldRenderer.collectOwnedRiggedAttachments(
-    avatarLocalId: Long,
-    outKeys: MutableCollection<RegionObjectKey>,
-) {
-    for (candidateId in dynamicDrawnIndex.animatedDrawnIds) {
-        val candidate = drawn[candidateId] ?: continue
-        if (candidate.isRiggedAttachment && candidate.ownerAvatarLocalId == avatarLocalId) {
-            val _ = outKeys.add(RegionObjectKey(0L, candidateId))
-        }
     }
 }

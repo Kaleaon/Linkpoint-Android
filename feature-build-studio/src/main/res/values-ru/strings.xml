@@ -118,7 +118,7 @@
     <string name="sketchpad_reload_retry_action">Повторить</string>
     <string name="sketchpad_reset_view_cd">Сбросить масштаб и сдвиг</string>
     <string name="sketchpad_resolution_status">Холст: %1$d×%2$d px (лимит %3$d px) · Обновление L$0</string>
-    <string name="sketchpad_status_finger_fallback">Касание рисует · 2 пальца сдвиг/масштаб · Обновлений: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Касание или крестовина рисует · 2 пальца или режим сдвига двигают · Обновлений: %1$d</string>
     <string name="sketchpad_status_stylus_active">Стилус активен (ладонь игнорируется, палец сдвигает/масштабирует) · Обновлений: %1$d</string>
     <string name="sketchpad_title">Блокнот UV-текстур</string>
     <string name="sketchpad_undo_cd">Отменить штрих</string>

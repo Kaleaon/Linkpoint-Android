@@ -908,6 +908,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede añadir a un objeto. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">La carpeta %1$s contiene el elemento puesto %2$s y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">La carpeta %1$s contiene el elemento puesto %2$s y no se puede vaciar. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede rezzear. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede compartir. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_attachment_limit_reached">Límite de adjuntos alcanzado (%1$d / %2$d). Quita un artículo antes de añadir otro.</string>
     <string name="core_notice_cannot_copy_link">No se puede copiar el enlace %1$s. Copia el elemento original en su lugar.</string>
@@ -1121,6 +1122,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">No se pueden añadir objetos puestos sin permiso de copia a un objeto. Quítate o separa el objeto puesto primero.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s está puesto actualmente y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Los elementos puestos no se pueden eliminar. Quítatelos o desconéctalos primero.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s está puesto actualmente y no se puede rezzear sin permiso de copia. Quítatelo o sepáralo primero.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">No se pueden rezzear objetos puestos sin permiso de copia. Quítate o separa el objeto puesto primero.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s está puesto actualmente y no se puede compartir sin permiso de copia. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_worn_item_cannot_share_generic">No se pueden compartir objetos puestos sin permiso de copia. Quítate o separa el objeto puesto primero.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s está puesto actualmente y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>

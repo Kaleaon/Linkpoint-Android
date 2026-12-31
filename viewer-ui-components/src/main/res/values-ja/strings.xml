@@ -888,6 +888,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているためオブジェクトに追加できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため削除できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため空にできません。先に外してください。</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているためリズできません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_share">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているため共有できません。先に外してください。</string>
     <string name="core_notice_attachment_limit_reached">装着上限に達しました (%1$d / %2$d)。別のアイテムを追加する前に1つ取り外してください。</string>
     <string name="core_notice_cannot_copy_link">リンク %1$s はコピーできません。代わりに元のアイテムをコピーしてください。</string>
@@ -1087,6 +1088,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">装着中のコピー不可アイテムはオブジェクトに追加できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_delete">「%1$s」は装着中のため削除できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_delete_generic">装着中のアイテムは削除できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_rez">「%1$s」は装着中のコピー不可アイテムのためリズできません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">装着中のコピー不可アイテムはリズできません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_share">「%1$s」は装着中のコピー不可アイテムのため共有できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_share_generic">装着中のコピー不可アイテムは共有できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_trash">「%1$s」は装着中のためゴミ箱に移動できません。先に外してください。</string>

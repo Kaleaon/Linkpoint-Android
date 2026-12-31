@@ -53,7 +53,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.DemoHygieneEntry
-import app.linkpoint.viewer.data.DuplicateAssetCopy
 import app.linkpoint.viewer.data.DuplicateAssetGroup
 import app.linkpoint.viewer.data.EmptyFolderEntry
 import app.linkpoint.viewer.data.FolderBloatEntry
@@ -1066,7 +1065,7 @@ fun buildDuplicateRetargetBatches(
 }
 
 @Composable
-private fun HygieneFindingsBadge(
+internal fun HygieneFindingsBadge(
     findingsCount: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -1098,107 +1097,6 @@ private fun HygieneFindingsBadge(
                 vertical = 2.dp,
             ),
         )
-    }
-}
-
-@Composable
-private fun HygieneCrawlStatusBanner(
-    isCrawlComplete: Boolean,
-    isCrawling: Boolean,
-    loadedFolders: Int,
-    totalFolders: Int,
-    isConnected: Boolean,
-    onScanRemainingFolders: () -> Unit,
-    findingsCount: Int? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = LocalLinkpointDensity.current
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        shape = look.cardShape,
-        containerColor = cs.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = density.listSpacing)
-            .testTag("inventory_hygiene_crawl_banner"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        if (isCrawlComplete) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus()
-                    .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.CheckCircle,
-                    contentDescription = null,
-                    tint = contentCs.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = pluralStringResource(
-                        UiComponentsR.plurals.inventory_hygiene_folders_scanned,
-                        totalFolders,
-                        totalFolders,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                if (findingsCount != null) {
-                    HygieneFindingsBadge(findingsCount = findingsCount)
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.linkpointPoliteStatus(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Warning,
-                        contentDescription = null,
-                        tint = contentCs.secondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = pluralStringResource(
-                            UiComponentsR.plurals.inventory_hygiene_crawl_incomplete_progress,
-                            totalFolders,
-                            loadedFolders,
-                            totalFolders,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (findingsCount != null) {
-                        HygieneFindingsBadge(findingsCount = findingsCount)
-                    }
-                }
-                ThemedButton(
-                    onClick = onScanRemainingFolders,
-                    enabled = isConnected && !isCrawling,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_hygiene_scan_remaining_btn"),
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("link_manager_scan_remaining_folders", "Scan Remaining Folders")))
-                }
-            }
-        }
     }
 }
 
@@ -1275,130 +1173,6 @@ private fun DuplicateAssetGroupCard(
                     canSelect = !isLastUnselected,
                     onToggle = { onToggleCopy(copy.item.id) },
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DuplicateCopyRow(
-    copy: DuplicateAssetCopy,
-    selected: Boolean,
-    canSelect: Boolean,
-    onToggle: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = LocalLinkpointDensity.current
-
-    val rowModifier = if (copy.isLockedFromTrash) {
-        Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .padding(vertical = density.compactSpacing)
-            .testTag("inventory_hygiene_dup_copy_locked_${copy.item.id}")
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .themedAudioToggleable(
-                value = selected,
-                enabled = canSelect,
-                role = Role.Checkbox,
-                onValueChange = { onToggle() },
-            )
-            .padding(vertical = density.compactSpacing)
-            .testTag("inventory_hygiene_dup_copy_${copy.item.id}")
-    }
-
-    Row(
-        modifier = rowModifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        if (copy.isLockedFromTrash) {
-            Icon(
-                imageVector = LinkpointIcons.System.Locked,
-                contentDescription = stringResource(UiComponentsR.string.inventory_hygiene_locked_cd),
-                tint = cs.secondary,
-                modifier = Modifier.size(20.dp),
-            )
-        } else {
-            ThemedCheckbox(
-                checked = selected,
-                onCheckedChange = null,
-                enabled = canSelect,
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
-            Text(
-                text = LocaleFormatters.isolateBidi(copy.folderBreadcrumb),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            when {
-                copy.isLockedFromTrash -> {
-                    val lockLabel = when {
-                        copy.isWorn -> stringResource(UiComponentsR.string.inventory_hygiene_badge_worn_protected)
-                        !copy.canCopy -> stringResource(UiComponentsR.string.inventory_hygiene_badge_no_copy_protected)
-                        else -> stringResource(UiComponentsR.string.inventory_hygiene_badge_folder_protected)
-                    }
-                    ThemedTintedBadge(
-                        text = lockLabel,
-                        tintColor = cs.secondary,
-                        tintAlpha = 0.15f,
-                        useDefaultBorder = true,
-                    )
-                }
-
-                copy.isRecommendedKeep -> {
-                    val keepLabel = when {
-                        copy.outfitLinkCount > 0 -> pluralStringResource(
-                            UiComponentsR.plurals.inventory_hygiene_keep_outfit_links,
-                            copy.outfitLinkCount,
-                            copy.outfitLinkCount,
-                        )
-
-                        copy.reverseLinkCount > 0 -> pluralStringResource(
-                            UiComponentsR.plurals.inventory_hygiene_keep_links,
-                            copy.reverseLinkCount,
-                            copy.reverseLinkCount,
-                        )
-
-                        else -> stringResource(UiComponentsR.string.inventory_hygiene_badge_keep)
-                    }
-                    ThemedSurface(
-                        shape = look.badgeShape,
-                        containerColor = cs.primaryContainer,
-                    ) {
-                        Text(
-                            text = keepLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onPrimaryContainer,
-                            modifier = Modifier.padding(
-                                horizontal = density.textButtonHorizontalPadding,
-                                vertical = 2.dp,
-                            ),
-                        )
-                    }
-                }
-
-                else -> {
-                    Text(
-                        text = pluralStringResource(
-                            UiComponentsR.plurals.inventory_hygiene_copy_links_meta,
-                            copy.reverseLinkCount,
-                            copy.reverseLinkCount,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
             }
         }
     }

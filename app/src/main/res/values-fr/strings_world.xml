@@ -268,6 +268,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Toile de dessin de texture UV</string>
     <string name="sketchpad_canvas_state">Zoom %1$d %%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom %1$d %%, %2$s, mode déplacement</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom %1$d %%, %2$s, stylet abaissé</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom %1$d %%, %2$s, stylet relevé</string>
     <string name="sketchpad_color_bronze_brown">Brun bronze</string>
     <string name="sketchpad_color_cobalt_blue">Bleu cobalt</string>
     <string name="sketchpad_color_crimson_red">Rouge cramoisi</string>
@@ -279,6 +282,8 @@
     <string name="sketchpad_color_teal">Sarcelle</string>
     <string name="sketchpad_color_violet">Violet vif</string>
     <string name="sketchpad_color_warm_terracotta">Terre cuite chaude</string>
+    <string name="sketchpad_mode_draw">Dessiner</string>
+    <string name="sketchpad_mode_pan">Déplacer</string>
     <string name="sketchpad_opacity_label">Opacité</string>
     <string name="sketchpad_tool_brush">Pinceau</string>
     <string name="sketchpad_tool_eraser">Gomme</string>

@@ -25,8 +25,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @Composable
 fun GroupChatSilencePreferenceRow(

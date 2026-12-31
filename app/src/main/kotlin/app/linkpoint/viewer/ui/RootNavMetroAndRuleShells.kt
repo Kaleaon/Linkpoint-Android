@@ -434,6 +434,7 @@ internal fun RuleAndRailShell(
                 ),
                 ruleRailMinHeaderHeight,
             )
+            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier =
@@ -447,8 +448,13 @@ internal fun RuleAndRailShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = ruleRailBaseHeaderHeight,
-                primaryItemMinHeight = resolveRuleAndRailPrimaryItemMinHeight(fontScale = effectiveFontScale),
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                    interSlotSpacing = 2.dp,
+                ),
                 minHeaderHeight = ruleRailMinHeaderHeight,
+                labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -741,6 +747,7 @@ internal fun RuleAndRailShell(
                         surfaceBackground = cs.surfaceContainerLow,
                     )
                     val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
+                    val barTopPadding = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp)
                     val activeCompactTabContentColor = ColorContrast.bestOnColor(
                         container = cs.primaryContainer,
                         preferred = cs.onPrimaryContainer,
@@ -760,13 +767,12 @@ internal fun RuleAndRailShell(
                                 viewportWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp }
                                     ?: rememberWindowWidthDp(),
                             )
-                    val ruleRailTopPadding = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp)
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = ruleRailTopPadding,
+                            top = barTopPadding,
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,

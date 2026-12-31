@@ -263,6 +263,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV texture drawing canvas</string>
     <string name="sketchpad_canvas_state">Zoom %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom %1$d%%, %2$s, Pan mode</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom %1$d%%, %2$s, Pen down</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom %1$d%%, %2$s, Pen up</string>
     <string name="sketchpad_color_bronze_brown">Bronze brown</string>
     <string name="sketchpad_color_cobalt_blue">Cobalt blue</string>
     <string name="sketchpad_color_crimson_red">Crimson red</string>
@@ -274,6 +277,8 @@
     <string name="sketchpad_color_teal">Teal</string>
     <string name="sketchpad_color_violet">Violet</string>
     <string name="sketchpad_color_warm_terracotta">Warm terracotta</string>
+    <string name="sketchpad_mode_draw">Draw</string>
+    <string name="sketchpad_mode_pan">Pan</string>
     <string name="sketchpad_opacity_label">Opacity</string>
     <string name="sketchpad_tool_brush">Brush</string>
     <string name="sketchpad_tool_eraser">Eraser</string>

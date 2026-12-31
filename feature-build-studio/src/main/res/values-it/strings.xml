@@ -118,7 +118,7 @@
     <string name="sketchpad_reload_retry_action">Riprova</string>
     <string name="sketchpad_reset_view_cd">Ripristina zoom e panoramica</string>
     <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite livello %3$d px) · Ricarica dal vivo L$0</string>
-    <string name="sketchpad_status_finger_fallback">Tocco disegna · 2 dita spostano/zoomano · Ricariche dal vivo: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Tocco o D-pad disegna · 2 dita o modalità sposta muove · Ricariche dal vivo: %1$d</string>
     <string name="sketchpad_status_stylus_active">Stilo attivo (palmo ignorato, dito sposta/zooma) · Ricariche dal vivo: %1$d</string>
     <string name="sketchpad_title">Blocco schizzi texture UV</string>
     <string name="sketchpad_undo_cd">Annulla tratto</string>

@@ -118,7 +118,7 @@
     <string name="sketchpad_reload_retry_action">重试</string>
     <string name="sketchpad_reset_view_cd">重置缩放和平移</string>
     <string name="sketchpad_resolution_status">画布：%1$d×%2$d 像素（等级上限 %3$d 像素）· L$0 实时重载</string>
-    <string name="sketchpad_status_finger_fallback">触控绘制 · 双指平移/缩放 · 实时重载：%1$d</string>
+    <string name="sketchpad_status_finger_fallback">触控或方向键绘制 · 双指或平移模式移动 · 实时重载：%1$d</string>
     <string name="sketchpad_status_stylus_active">触控笔已启用（防误触，手指平移/缩放）· 实时重载：%1$d</string>
     <string name="sketchpad_title">UV 贴图画板</string>
     <string name="sketchpad_undo_cd">撤销笔划</string>
