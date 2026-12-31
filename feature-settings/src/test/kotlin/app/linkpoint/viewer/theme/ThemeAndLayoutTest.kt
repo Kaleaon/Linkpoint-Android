@@ -630,6 +630,7 @@ class ThemeAndLayoutTest {
                 // Pre-clamped opaque muted semantic tokens (16sp Light wide tabs & muted normal text >= 4.5:1)
                 assertEquals("$tag mutedTabOnBackground must be opaque", 1f, extra.mutedTabOnBackground.alpha, 0.001f)
                 assertContrast("$tag mutedTabOnBackground vs background", extra.mutedTabOnBackground, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag mutedTabOnBackground vs surfaceContainerLow", extra.mutedTabOnBackground, scheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
                 assertEquals("$tag mutedOnSurface must be opaque", 1f, extra.mutedOnSurface.alpha, 0.001f)
                 assertContrast("$tag mutedOnSurface vs surfaceContainerLowest", extra.mutedOnSurface, scheme.surfaceContainerLowest, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag mutedOnSurface vs surfaceContainerLow", extra.mutedOnSurface, scheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)

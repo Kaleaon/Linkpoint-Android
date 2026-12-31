@@ -1268,9 +1268,9 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
 
-    val mutedTabOnBackground = ColorContrast.ensureMinContrast(
+    val mutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(ink, bg, 0.60f),
-        bg = bg,
+        backgrounds = listOf(bg, resolvedScheme.surfaceContainerLow),
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
@@ -1927,9 +1927,9 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
 
-    val mutedTabOnBackground = ColorContrast.ensureMinContrast(
+    val mutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(ink, bg, 0.60f),
-        bg = bg,
+        backgrounds = listOf(bg, resolvedScheme.surfaceContainerLow),
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
