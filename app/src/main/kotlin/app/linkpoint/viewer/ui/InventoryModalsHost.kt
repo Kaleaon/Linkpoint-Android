@@ -1498,11 +1498,11 @@ private fun InventoryPreviewAndEditorModalsHost(
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
             val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-            val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-            val occupancySnapshot = remember(wornAttachmentIds, sceneStructuralRevision, inv) {
+            val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+            val occupancySnapshot = remember(wornAttachmentIds, selfAttachmentRevision, inv) {
                 host.session.attachmentOccupancySnapshot()
             }
-            val defaultReplacePreview = remember(pendingAttach, wornAttachmentIds, sceneStructuralRevision, inv) {
+            val defaultReplacePreview = remember(pendingAttach, wornAttachmentIds, selfAttachmentRevision, inv) {
                 host.session.previewAttachConflict(
                     item = pendingAttach,
                     attachmentPt = 0,
@@ -1514,7 +1514,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                 rlvaEnabled,
                 rlvaRestrictions,
                 wornAttachmentIds,
-                sceneStructuralRevision,
+                selfAttachmentRevision,
             ) {
                 { ptId: Int, add: Boolean ->
                     host.session.queryRlvaAttachInventoryItemBlockReason(
@@ -1572,8 +1572,8 @@ private fun InventoryPreviewAndEditorModalsHost(
             val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
             val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
             val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-            val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-            val occupancySnapshot = remember(wornAttachmentIds, sceneStructuralRevision, inv) {
+            val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+            val occupancySnapshot = remember(wornAttachmentIds, selfAttachmentRevision, inv) {
                 host.session.attachmentOccupancySnapshot()
             }
             val addStackBlockReason = remember(
@@ -1581,7 +1581,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                 rlvaEnabled,
                 rlvaRestrictions,
                 wornAttachmentIds,
-                sceneStructuralRevision,
+                selfAttachmentRevision,
             ) {
                 host.session.queryRlvaAttachInventoryItemBlockReason(
                     item = conflict.item,
@@ -1594,7 +1594,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                 rlvaEnabled,
                 rlvaRestrictions,
                 wornAttachmentIds,
-                sceneStructuralRevision,
+                selfAttachmentRevision,
             ) {
                 host.session.queryRlvaAttachInventoryItemBlockReason(
                     item = conflict.item,
@@ -1606,7 +1606,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                 rlvaEnabled,
                 rlvaRestrictions,
                 wornAttachmentIds,
-                sceneStructuralRevision,
+                selfAttachmentRevision,
             ) {
                 { itemId: UUID, pointName: String ->
                     host.session.queryRlvaDetachBlockReason(

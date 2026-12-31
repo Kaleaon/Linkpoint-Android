@@ -257,6 +257,12 @@ interface ViewerSessionWorldApi {
      */
     val headingDegrees: StateFlow<Int?>
 
+    /** Proactive region-border guard snapshot tracking edge proximity, double-edge corners, and void boundaries. */
+    val regionBorderGuard: StateFlow<RegionBorderGuardState>
+
+    /** Monotonic counter incremented whenever a region crossing handoff fails (`SessionNoticeReason.RegionCrossingFailed`). */
+    val regionCrossingFailureCount: StateFlow<Long>
+
     /** Current configured foreground draw distance in meters (unclamped by background pause). */
     val configuredDrawDistanceMeters: Float
     val isMouselookActive: Boolean

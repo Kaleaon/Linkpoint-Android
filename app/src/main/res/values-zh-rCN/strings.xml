@@ -1305,6 +1305,7 @@
     <string name="snapshot_preview_dest_profile_feed">个人资料动态</string>
     <string name="snapshot_preview_dest_profile_feed_name">Second Life 个人资料动态</string>
     <string name="snapshot_preview_destination">目标:%1$s</string>
+    <string name="snapshot_preview_destination_group_label">导出目标</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000（SL 上传） ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">正在编码 JPEG2000 并请求费用报价…</string>
     <string name="snapshot_preview_fee_free">收费:免费</string>
@@ -1355,6 +1356,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">请输入来自 Flickr 的验证码。</string>
     <string name="snapshot_preview_flickr_verify_action">完成登录</string>
+    <string name="snapshot_preview_format_group_label">图像格式</string>
+    <string name="snapshot_preview_framing_group_label">画面构图</string>
     <string name="snapshot_preview_freeze_frame_label">定格画面</string>
     <string name="snapshot_preview_freeze_frame_summary">构图时暂停本地虚拟化身、粒子、水面与天气动态</string>
     <string name="snapshot_preview_image_cd">冻结3D 视图端口快照预览</string>
@@ -1366,6 +1369,8 @@
     <string name="snapshot_preview_include_photographer_summary">将您的化身名称添加到照片元数据和明信片徽章中</string>
     <string name="snapshot_preview_loop_badge">循环</string>
     <string name="snapshot_preview_motion_badge">动态</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">启用动态 WebP 时不可用</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">PNG 格式不可用；请选择 JPEG 或 Ultra HDR</string>
     <string name="snapshot_preview_motion_photo_label">动态照片</string>
     <string name="snapshot_preview_motion_photo_summary">附加最近的回放片段以在 Google 相册和图库中播放</string>
     <string name="snapshot_preview_name_label">快照名称</string>
@@ -1401,6 +1406,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">请先登录 Second Life 区域以发布到个人资料动态。</string>
     <string name="snapshot_preview_profile_unavailable_grid">当前网格不支持发布到个人资料动态。</string>
     <string name="snapshot_preview_quoting">正在报价…</string>
+    <string name="snapshot_preview_resolution_group_label">快照分辨率</string>
     <string name="snapshot_preview_retake">重拍</string>
     <string name="snapshot_preview_save_device">保存到设备</string>
     <string name="snapshot_preview_share">分享</string>

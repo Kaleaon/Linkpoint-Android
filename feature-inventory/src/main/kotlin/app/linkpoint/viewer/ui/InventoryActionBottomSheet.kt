@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -584,6 +585,11 @@ private fun InventoryActionObjectMeshSection(
     onToggleWearableFavorite: (InventoryItem, Boolean) -> Unit,
 ) {
     val caps = uiState.caps
+    val selfAttachmentRevision = if (caps.canUseItemActions || uiState.isAttachedItem) {
+        host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle().value
+    } else {
+        0L
+    }
     if (caps.canUseItemActions) {
         val attachFailedMsg = stringResource(ViewerResourceBridge.stringResByName("inventory_attach_failed"), LocaleFormatters.isolateBidi(item.name))
         val rezEnabled = uiState.itemEligibility?.isRezEligible == true
@@ -645,7 +651,7 @@ private fun InventoryActionObjectMeshSection(
             uiState.rlvaEnabled,
             uiState.rlvaRestrictions,
             uiState.wornAttachmentIds,
-            uiState.sceneStructuralRevision,
+            selfAttachmentRevision,
         ) {
             host.session.queryRlvaAttachInventoryItemBlockReason(
                 item = item,
@@ -690,7 +696,7 @@ private fun InventoryActionObjectMeshSection(
             uiState.rlvaEnabled,
             uiState.rlvaRestrictions,
             uiState.wornAttachmentIds,
-            uiState.sceneStructuralRevision,
+            selfAttachmentRevision,
         ) {
             host.session.queryRlvaAttachInventoryItemBlockReason(
                 item = item,
@@ -745,7 +751,7 @@ private fun InventoryActionObjectMeshSection(
         )
     }
     val liveAttachedObj = if (uiState.isAttachedItem) {
-        remember(targetId, item.id, host.session.selfId, uiState.sceneStructuralRevision) {
+        remember(targetId, item.id, host.session.selfId, selfAttachmentRevision) {
             InventoryActionLogic.findSelfAttachedSceneObject(
                 scene = host.session.scene,
                 selfId = host.session.selfId,
@@ -857,7 +863,7 @@ private fun InventoryActionObjectMeshSection(
         uiState.rlvaEnabled,
         uiState.rlvaRestrictions,
         uiState.wornAttachmentIds,
-        uiState.sceneStructuralRevision,
+        selfAttachmentRevision,
     ) {
         val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
         host.session.queryRlvaDetachBlockReason(
