@@ -1199,6 +1199,7 @@
         <item quantity="other">Affichage des %1$d premières textures sur %2$d</item>
     </plurals>
     <string name="texture_console_vram_summary">Mémoire vidéo %1$s / %2$s Mo (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Restaurez votre tenue de l\'allègement foule avant de lancer un essayage.</string>
     <string name="unpack_banner_done_title">%1$s déballé</string>
     <string name="unpack_banner_error_title">Impossible de déballer %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copie non confirmée — boîte laissée dans le monde</string>
@@ -2391,6 +2392,11 @@
         <item quantity="other">Les mises à jour des médias ont échoué sur %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Relancez la synchronisation pour réessayer les mises à jour incomplètes.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Les indicateurs physiques/temporaires ont été ignorés sur %1$d prim.</item>
+        <item quantity="many">Les indicateurs physiques/temporaires ont été ignorés sur %1$d prims.</item>
+        <item quantity="other">Les indicateurs physiques/temporaires ont été ignorés sur %1$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d ensemble lié a été ignoré car un prim est encore lié à une autre racine.</item>
         <item quantity="many">%1$d ensembles liés ont été ignorés car un prim est encore lié à une autre racine.</item>

@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -491,6 +492,18 @@ class TerminalShellAndControlsComposeRobolectricTest {
                                 .testTag("wireframe_terminal_high_density"),
                         )
                     }
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density = 3.0f, fontScale = 1.0f),
+                        LocalHighContrastEnabled provides true,
+                    ) {
+                        LayoutWireframePreview(
+                            chrome = NavChrome.BOTTOM_TERMINAL,
+                            selected = true,
+                            modifier = Modifier
+                                .size(width = 72.dp, height = 52.dp)
+                                .testTag("wireframe_terminal_high_contrast"),
+                        )
+                    }
                 }
             }
         }
@@ -500,6 +513,10 @@ class TerminalShellAndControlsComposeRobolectricTest {
             .assertWidthIsAtLeast(70.dp)
             .assertHeightIsAtLeast(50.dp)
         composeRule.onNodeWithTag("wireframe_terminal_high_density")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(70.dp)
+            .assertHeightIsAtLeast(50.dp)
+        composeRule.onNodeWithTag("wireframe_terminal_high_contrast")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(70.dp)
             .assertHeightIsAtLeast(50.dp)

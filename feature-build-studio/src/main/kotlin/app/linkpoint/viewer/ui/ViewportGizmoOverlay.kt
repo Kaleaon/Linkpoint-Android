@@ -468,7 +468,10 @@ fun ViewportGizmoOverlay(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = contentCs.onSurface,
-                    modifier = Modifier.padding(horizontal = densitySpacing.listSpacing, vertical = 6.dp),
+                    modifier = Modifier.padding(
+                        horizontal = densitySpacing.listSpacing,
+                        vertical = densitySpacing.compactSpacing,
+                    ),
                 )
             }
         }
