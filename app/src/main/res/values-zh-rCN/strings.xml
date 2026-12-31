@@ -120,6 +120,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d 分钟</string>
     <string name="bedtime_wind_down_title">睡前放松</string>
     <string name="bedtime_wind_down_when_ends_label">定时结束时</string>
+    <string name="camera_mode_flycam">飞行相机</string>
     <string name="camera_mode_follow">跟随</string>
     <string name="camera_mode_free_orbit">自由轨道</string>
     <string name="camera_mode_mouselook">鼠标外观</string>

@@ -2,11 +2,11 @@ name: App Test Shard Timings Refresh
 
 on:
   schedule:
-    # Weekly on Sunday at 09:00 UTC (staggered away from macrobenchmark-baseline-refresh.yml
-    # at 04:30 UTC, baseline-profile-refresh.yml at 06:00 UTC, physical-device-lab.yml at
-    # 07:00 UTC, and promote-device-baselines.yml at 08:00 UTC) to generate a fresh candidate
+    # Weekly on Sunday at 05:30 UTC (staggered between macrobenchmark-baseline-refresh.yml
+    # at 04:30 UTC and baseline-profile-refresh.yml at 06:00 UTC, and completing before
+    # promote-device-baselines.yml runs at 08:00 UTC) to generate a fresh candidate
     # tools/ci/app_test_shard_timings.json artifact on main.
-    - cron: '0 9 * * 0'
+    - cron: '30 5 * * 0'
   workflow_dispatch:
 
 # Read-only permissions: this workflow produces a downloadable candidate timing manifest
@@ -89,6 +89,7 @@ jobs:
             --stacktrace
 
       - name: Publish shard JUnit summary
+        id: publish-shard-junit
         if: ${{ !cancelled() && steps.app-unit-tests.outcome != 'skipped' }}
         env:
           STEP_OUTCOME: ${{ steps.app-unit-tests.outcome }}
@@ -99,19 +100,25 @@ jobs:
             --title "App Unit Test Shard Timings Run (Shard ${SHARD_INDEX}/4)" \
             --results-dir app/build/test-results/testDebugUnitTest \
             --step-outcome "${STEP_OUTCOME}"
+          if [ -d app/build/test-results/testDebugUnitTest ] && [ -n "$(find app/build/test-results/testDebugUnitTest -type f -name '*.xml' -print -quit)" ]; then
+            echo "has_junit_xml=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_junit_xml=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload shard JUnit XML reports
-        if: ${{ success() && steps.app-unit-tests.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.app-unit-tests.outcome != 'skipped' && steps.publish-shard-junit.outputs.has_junit_xml == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-test-shard-timings-xml-shard-${{ matrix.shard_index }}-${{ github.run_attempt }}
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
-          if-no-files-found: error
+          if-no-files-found: ignore
 
   merge-shard-timings:
     name: Merge and Validate Candidate Shard Timing Manifest
     needs: [run-app-unit-test-shards]
+    if: ${{ !cancelled() && (needs.run-app-unit-test-shards.result == 'success' || needs.run-app-unit-test-shards.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -163,6 +170,7 @@ jobs:
             --title "App Test Shard Timings Refresh (4-Shard Full Replace)" \
             --results-dir build/shard-timings-xml \
             --write-shard-timings build/reports/app_test_shard_timings.json \
+            --passing-classes-only \
             --test-src-dir app/src/test/kotlin \
             --commit-sha "${RUN_SHA}" \
             --provenance-workflow "${RUN_WORKFLOW}" \

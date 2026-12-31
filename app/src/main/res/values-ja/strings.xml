@@ -120,6 +120,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d分</string>
     <string name="bedtime_wind_down_title">おやすみリラックス</string>
     <string name="bedtime_wind_down_when_ends_label">タイマー終了時の動作</string>
+    <string name="camera_mode_flycam">フライカム</string>
     <string name="camera_mode_follow">フォロー</string>
     <string name="camera_mode_free_orbit">フリーオービット</string>
     <string name="camera_mode_mouselook">マウスルック</string>
