@@ -2461,14 +2461,41 @@
     <string name="world_poser_export_failed">No se pudo exportar el archivo .anim: %1$s</string>
     <string name="world_poser_export_io_error">Error de E/S</string>
     <string name="world_poser_export_open_failed">No se pudo abrir el documento de destino para escribir.</string>
+    <string name="world_poser_export_pose_action">Exportar pose</string>
+    <string name="world_poser_export_pose_dialog_body">Elige un formato para guardar las rotaciones y desplazamientos de posición actuales.</string>
+    <string name="world_poser_export_pose_dialog_title">Exportar pose editable</string>
+    <string name="world_poser_export_pose_failed">No se pudo exportar el archivo de pose: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Archivo de pose exportado (%1$d hueso).</item>
+        <item quantity="many">Archivo de pose exportado (%1$d huesos).</item>
+        <item quantity="other">Archivo de pose exportado (%1$d huesos).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Archivo .anim v1.0 validado exportado (%1$d articulación).</item>
         <item quantity="many">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>
         <item quantity="other">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Voltear articulación</string>
+    <string name="world_poser_flip_pose_chip">Voltear pose</string>
     <string name="world_poser_group_preset_apply_summary">Aplica roles localmente a ti y a avatares cercanos</string>
+    <string name="world_poser_import_pose_action">Importar pose</string>
+    <string name="world_poser_import_pose_failed">No se pudo importar la pose: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">%1$d hueso importado (toca Deshacer para revertir).</item>
+        <item quantity="many">%1$d huesos importados (toca Deshacer para revertir).</item>
+        <item quantity="other">%1$d huesos importados (toca Deshacer para revertir).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">%1$d hueso importado (%2$d no compatibles omitidos).</item>
+        <item quantity="many">%1$d huesos importados (%2$d no compatibles omitidos).</item>
+        <item quantity="other">%1$d huesos importados (%2$d no compatibles omitidos).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">El archivo de pose supera el límite de 2 MiB.</string>
     <string name="world_poser_invalid_pose">Pose no válida</string>
     <string name="world_poser_joint_pitch">%1$s Cabeceo</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Adelante)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Izquierda)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Arriba)</string>
     <string name="world_poser_joint_roll">%1$s Alabeo</string>
     <string name="world_poser_joint_yaw">%1$s Guiñada</string>
     <string name="world_poser_mirror_lr_summary">Aplica guiñada/alabeo simétricos a las extremidades emparejadas.</string>
@@ -2556,6 +2583,8 @@
     <string name="world_poser_spatial_offset_y">Desplazamiento Y</string>
     <string name="world_poser_spatial_offset_yaw">Giro</string>
     <string name="world_poser_spatial_offset_z">Altura Z</string>
+    <string name="world_poser_symmetrize_lr_chip">I → D</string>
+    <string name="world_poser_symmetrize_rl_chip">D → I</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Simplificado)</string>
     <string name="world_poser_target_jellydoll_notice">Este avatar está simplificado (JellyDoll). La alineación espacial local sigue funcionando; aumenta la complejidad o renderízalo siempre para ver las poses de articulaciones.</string>
     <string name="world_poser_target_self">Yo (Propio)</string>
@@ -2583,6 +2612,8 @@
         <item quantity="many">%1$d fotogramas clave · %2$s s</item>
         <item quantity="other">%1$d fotogramas clave · %2$s s</item>
     </plurals>
+    <string name="world_poser_transform_position">Posición</string>
+    <string name="world_poser_transform_rotation">Rotación</string>
     <string name="world_posture_controls_cd">Controles de postura</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · escala %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s no está en venta</string>

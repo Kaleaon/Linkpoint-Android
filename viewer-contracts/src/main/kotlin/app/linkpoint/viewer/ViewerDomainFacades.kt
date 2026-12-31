@@ -83,6 +83,15 @@ interface AvatarPoserFacade {
         avatarId: UUID? = null,
     )
     fun commitAvatarPoseEdit()
+    fun flipAvatarPose(avatarId: UUID? = null)
+    fun flipAvatarPoseBone(boneName: String, avatarId: UUID? = null)
+    fun symmetrizeAvatarPose(leftToRight: Boolean, avatarId: UUID? = null)
+    fun importAvatarPose(
+        rotations: Map<String, BoneRotationDeg>,
+        positions: Map<String, BonePositionOffset> = emptyMap(),
+        presetName: String? = null,
+        avatarId: UUID? = null,
+    )
     fun resetAvatarPoseBone(boneName: String, avatarId: UUID? = null)
     fun applyPosePreset(preset: PosePreset, avatarId: UUID? = null)
     fun resetTargetAvatar(avatarId: UUID? = null)

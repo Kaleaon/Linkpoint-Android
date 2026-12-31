@@ -2461,14 +2461,41 @@
     <string name="world_poser_export_failed">Impossible d\'exporter le fichier .anim : %1$s</string>
     <string name="world_poser_export_io_error">Erreur E/S</string>
     <string name="world_poser_export_open_failed">Impossible d\'ouvrir le document de destination en écriture.</string>
+    <string name="world_poser_export_pose_action">Exporter la pose</string>
+    <string name="world_poser_export_pose_dialog_body">Choisissez un format pour enregistrer les rotations et décalages de position actuels.</string>
+    <string name="world_poser_export_pose_dialog_title">Exporter une pose modifiable</string>
+    <string name="world_poser_export_pose_failed">Impossible d\'exporter le fichier de pose : %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Fichier de pose exporté (%1$d os).</item>
+        <item quantity="many">Fichier de pose exporté (%1$d os).</item>
+        <item quantity="other">Fichier de pose exporté (%1$d os).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Fichier .anim v1.0 validé exporté (%1$d articulation).</item>
         <item quantity="many">Fichier .anim v1.0 validé exporté (%1$d articulations).</item>
         <item quantity="other">Fichier .anim v1.0 validé exporté (%1$d articulations).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Inverser l\'os</string>
+    <string name="world_poser_flip_pose_chip">Inverser la pose</string>
     <string name="world_poser_group_preset_apply_summary">Applique les rôles localement à vous et aux avatars proches</string>
+    <string name="world_poser_import_pose_action">Importer une pose</string>
+    <string name="world_poser_import_pose_failed">Impossible d\'importer la pose : %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">%1$d os importé (touchez Annuler pour revenir).</item>
+        <item quantity="many">%1$d os importés (touchez Annuler pour revenir).</item>
+        <item quantity="other">%1$d os importés (touchez Annuler pour revenir).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">%1$d os importé (%2$d non pris en charge ignorés).</item>
+        <item quantity="many">%1$d os importés (%2$d non pris en charge ignorés).</item>
+        <item quantity="other">%1$d os importés (%2$d non pris en charge ignorés).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">Le fichier de pose dépasse la limite de 2 MiB.</string>
     <string name="world_poser_invalid_pose">Pose invalide</string>
     <string name="world_poser_joint_pitch">%1$s Tangage</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Avant)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Gauche)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Haut)</string>
     <string name="world_poser_joint_roll">%1$s Roulis</string>
     <string name="world_poser_joint_yaw">%1$s Lacet</string>
     <string name="world_poser_mirror_lr_summary">Applique un lacet/roulis symétrique aux membres appariés.</string>
@@ -2556,6 +2583,8 @@
     <string name="world_poser_spatial_offset_y">Décalage Y</string>
     <string name="world_poser_spatial_offset_yaw">Rotation</string>
     <string name="world_poser_spatial_offset_z">Hauteur Z</string>
+    <string name="world_poser_symmetrize_lr_chip">G → D</string>
+    <string name="world_poser_symmetrize_rl_chip">D → G</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Simplifié)</string>
     <string name="world_poser_target_jellydoll_notice">Cet avatar est actuellement simplifié (JellyDoll). L\'alignement spatial local reste actif ; augmentez la complexité ou rendez-le toujours visible pour voir les poses.</string>
     <string name="world_poser_target_self">Moi (Soi)</string>
@@ -2583,6 +2612,8 @@
         <item quantity="many">%1$d images clés · %2$s s</item>
         <item quantity="other">%1$d images clés · %2$s s</item>
     </plurals>
+    <string name="world_poser_transform_position">Décalage</string>
+    <string name="world_poser_transform_rotation">Angles</string>
     <string name="world_posture_controls_cd">Commandes de posture</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · échelle %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s n\'est pas à vendre</string>

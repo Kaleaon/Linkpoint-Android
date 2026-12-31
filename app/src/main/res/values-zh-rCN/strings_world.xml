@@ -2125,12 +2125,33 @@
     <string name="world_poser_export_failed">无法导出 .anim 文件：%1$s</string>
     <string name="world_poser_export_io_error">输入/输出错误</string>
     <string name="world_poser_export_open_failed">无法打开目标文档进行写入。</string>
+    <string name="world_poser_export_pose_action">导出姿势</string>
+    <string name="world_poser_export_pose_dialog_body">选择要保存当前骨骼旋转和位置偏移的格式。</string>
+    <string name="world_poser_export_pose_dialog_title">导出可编辑姿势</string>
+    <string name="world_poser_export_pose_failed">无法导出姿势文件：%1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="other">已导出姿势文件（%1$d 根骨骼）。</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="other">已导出通过校验的 .anim v1.0（%1$d 个关节）。</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">翻转骨骼</string>
+    <string name="world_poser_flip_pose_chip">翻转姿势</string>
     <string name="world_poser_group_preset_apply_summary">在本地为你和附近的虚拟形象应用角色姿势</string>
+    <string name="world_poser_import_pose_action">导入姿势</string>
+    <string name="world_poser_import_pose_failed">无法导入姿势：%1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="other">已导入 %1$d 根骨骼（点击撤销可恢复）。</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="other">已导入 %1$d 根骨骼（已跳过 %2$d 根不支持的骨骼）。</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">姿势文件超过 2 MiB 大小限制。</string>
     <string name="world_poser_invalid_pose">无效姿势</string>
     <string name="world_poser_joint_pitch">%1$s 俯仰</string>
+    <string name="world_poser_joint_pos_x">%1$s X（前后）</string>
+    <string name="world_poser_joint_pos_y">%1$s Y（左右）</string>
+    <string name="world_poser_joint_pos_z">%1$s Z（上下）</string>
     <string name="world_poser_joint_roll">%1$s 滚转</string>
     <string name="world_poser_joint_yaw">%1$s 偏航</string>
     <string name="world_poser_mirror_lr_summary">对成对肢体应用对称偏航/翻滚。</string>
@@ -2212,6 +2233,8 @@
     <string name="world_poser_spatial_offset_y">Y 偏移</string>
     <string name="world_poser_spatial_offset_yaw">偏航旋转</string>
     <string name="world_poser_spatial_offset_z">高度 Z</string>
+    <string name="world_poser_symmetrize_lr_chip">左 → 右</string>
+    <string name="world_poser_symmetrize_rl_chip">右 → 左</string>
     <string name="world_poser_target_jellydoll_badge">%1$s（简化）</string>
     <string name="world_poser_target_jellydoll_notice">该虚拟形象当前处于简化显示（JellyDoll）。本地空间对齐仍有效；如需查看骨骼姿势，请提高复杂度上限或始终渲染该形象。</string>
     <string name="world_poser_target_self">我（自己）</string>
@@ -2237,6 +2260,8 @@
     <plurals name="world_poser_timeline_summary">
         <item quantity="other">%1$d 个关键帧 · %2$s 秒</item>
     </plurals>
+    <string name="world_poser_transform_position">位置</string>
+    <string name="world_poser_transform_rotation">旋转</string>
     <string name="world_posture_controls_cd">姿态控制</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · 缩放 %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s 未出售</string>

@@ -2299,13 +2299,39 @@
     <string name="world_poser_export_failed">Could not export .anim file: %1$s</string>
     <string name="world_poser_export_io_error">I/O error</string>
     <string name="world_poser_export_open_failed">Could not open destination document for writing.</string>
+    <string name="world_poser_export_pose_action">Export Pose</string>
+    <string name="world_poser_export_pose_dialog_body">Choose a format to save the current joint rotations and position offsets.</string>
+    <string name="world_poser_export_pose_dialog_title">Export Editable Pose</string>
+    <string name="world_poser_export_pose_failed">Could not export pose file: %1$s</string>
+    <string name="world_poser_export_pose_format_json" translatable="false">Linkpoint JSON (.json)</string>
+    <string name="world_poser_export_pose_format_xml" translatable="false">Firestorm XML (.xml)</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Exported pose file (%1$d bone).</item>
+        <item quantity="other">Exported pose file (%1$d bones).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Exported validated .anim v1.0 (%1$d joint).</item>
         <item quantity="other">Exported validated .anim v1.0 (%1$d joints).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Flip Joint</string>
+    <string name="world_poser_flip_pose_chip">Flip Pose</string>
     <string name="world_poser_group_preset_apply_summary">Applies roles locally to you and nearby avatars</string>
+    <string name="world_poser_import_pose_action">Import Pose</string>
+    <string name="world_poser_import_pose_failed">Could not import pose: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">Imported %1$d bone (tap Undo to revert).</item>
+        <item quantity="other">Imported %1$d bones (tap Undo to revert).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">Imported %1$d bone (%2$d unsupported skipped).</item>
+        <item quantity="other">Imported %1$d bones (%2$d unsupported skipped).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">Pose file exceeds the 2 MiB size limit.</string>
     <string name="world_poser_invalid_pose">Invalid pose</string>
     <string name="world_poser_joint_pitch">%1$s Pitch</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Forward)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Left)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Up)</string>
     <string name="world_poser_joint_roll">%1$s Roll</string>
     <string name="world_poser_joint_yaw">%1$s Yaw</string>
     <string name="world_poser_mirror_lr_summary">Applies symmetric yaw/roll to paired limbs.</string>
@@ -2391,6 +2417,8 @@
     <string name="world_poser_spatial_offset_y">Offset Y</string>
     <string name="world_poser_spatial_offset_yaw">Turn Yaw</string>
     <string name="world_poser_spatial_offset_z">Height Z</string>
+    <string name="world_poser_symmetrize_lr_chip">L → R</string>
+    <string name="world_poser_symmetrize_rl_chip">R → L</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Simplified)</string>
     <string name="world_poser_target_jellydoll_notice">This avatar is currently simplified (JellyDoll). Local spatial alignment still applies; raise complexity or always render them to see joint poses.</string>
     <string name="world_poser_target_self">Me (Self)</string>
@@ -2417,6 +2445,8 @@
         <item quantity="one">%1$d keyframe · %2$ss</item>
         <item quantity="other">%1$d keyframes · %2$ss</item>
     </plurals>
+    <string name="world_poser_transform_position">Position</string>
+    <string name="world_poser_transform_rotation">Rotation</string>
     <string name="world_posture_controls_cd">Posture controls</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · scale %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s is not for sale</string>

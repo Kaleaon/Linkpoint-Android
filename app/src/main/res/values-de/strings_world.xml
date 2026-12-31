@@ -2293,13 +2293,37 @@
     <string name="world_poser_export_failed">.anim-Datei konnte nicht exportiert werden: %1$s</string>
     <string name="world_poser_export_io_error">E/A-Fehler</string>
     <string name="world_poser_export_open_failed">Zieldokument konnte nicht zum Schreiben geöffnet werden.</string>
+    <string name="world_poser_export_pose_action">Pose exportieren</string>
+    <string name="world_poser_export_pose_dialog_body">Wähle ein Format zum Speichern der aktuellen Gelenkdrehungen und Positionsversätze.</string>
+    <string name="world_poser_export_pose_dialog_title">Bearbeitbare Pose exportieren</string>
+    <string name="world_poser_export_pose_failed">Posendatei konnte nicht exportiert werden: %1$s</string>
+    <plurals name="world_poser_export_pose_success">
+        <item quantity="one">Posendatei exportiert (%1$d Knochen).</item>
+        <item quantity="other">Posendatei exportiert (%1$d Knochen).</item>
+    </plurals>
     <plurals name="world_poser_export_success">
         <item quantity="one">Validierte .anim v1.0-Datei exportiert (%1$d Gelenk).</item>
         <item quantity="other">Validierte .anim v1.0-Datei exportiert (%1$d Gelenke).</item>
     </plurals>
+    <string name="world_poser_flip_joint_chip">Gelenk spiegeln</string>
+    <string name="world_poser_flip_pose_chip">Pose spiegeln</string>
     <string name="world_poser_group_preset_apply_summary">Wendet Rollen lokal auf dich und nahe Avatare an</string>
+    <string name="world_poser_import_pose_action">Pose importieren</string>
+    <string name="world_poser_import_pose_failed">Pose konnte nicht importiert werden: %1$s</string>
+    <plurals name="world_poser_import_pose_success">
+        <item quantity="one">%1$d Knochen importiert (Rückgängig zum Zurücksetzen).</item>
+        <item quantity="other">%1$d Knochen importiert (Rückgängig zum Zurücksetzen).</item>
+    </plurals>
+    <plurals name="world_poser_import_pose_success_skipped">
+        <item quantity="one">%1$d Knochen importiert (%2$d nicht unterstützt übersprungen).</item>
+        <item quantity="other">%1$d Knochen importiert (%2$d nicht unterstützt übersprungen).</item>
+    </plurals>
+    <string name="world_poser_import_pose_too_large">Die Posendatei überschreitet das Größenlimit von 2 MiB.</string>
     <string name="world_poser_invalid_pose">Ungültige Pose</string>
     <string name="world_poser_joint_pitch">%1$s Neigen</string>
+    <string name="world_poser_joint_pos_x">%1$s X (Vorwärts)</string>
+    <string name="world_poser_joint_pos_y">%1$s Y (Links)</string>
+    <string name="world_poser_joint_pos_z">%1$s Z (Hoch)</string>
     <string name="world_poser_joint_roll">%1$s Rollen</string>
     <string name="world_poser_joint_yaw">%1$s Gieren</string>
     <string name="world_poser_mirror_lr_summary">Wendet symmetrisches Gieren/Rollen auf gepaarte Gliedmaßen an.</string>
@@ -2384,6 +2408,8 @@
     <string name="world_poser_spatial_offset_y">Versatz Y</string>
     <string name="world_poser_spatial_offset_yaw">Drehung</string>
     <string name="world_poser_spatial_offset_z">Höhe Z</string>
+    <string name="world_poser_symmetrize_lr_chip">Links → Rechts</string>
+    <string name="world_poser_symmetrize_rl_chip">Rechts → Links</string>
     <string name="world_poser_target_jellydoll_badge">%1$s (Vereinfacht)</string>
     <string name="world_poser_target_jellydoll_notice">Dieser Avatar ist derzeit vereinfacht (JellyDoll). Lokale räumliche Ausrichtung funktioniert weiterhin; erhöhe die Komplexität oder rendere ihn immer, um Gelenkposen zu sehen.</string>
     <string name="world_poser_target_self">Ich (Selbst)</string>
@@ -2410,6 +2436,8 @@
         <item quantity="one">%1$d Keyframe · %2$s s</item>
         <item quantity="other">%1$d Keyframes · %2$s s</item>
     </plurals>
+    <string name="world_poser_transform_position">Versatz</string>
+    <string name="world_poser_transform_rotation">Drehung</string>
     <string name="world_posture_controls_cd">Haltungssteuerung</string>
     <string name="world_prim_local_scale_summary">ID %1$d · (%2$d, %3$d, %4$d) · Größe %5$s×%6$s×%7$s</string>
     <string name="world_quick_buy_not_for_sale">%1$s steht nicht zum Verkauf</string>
