@@ -1410,6 +1410,7 @@ internal class ViewerHostRenderDomainImpl(
                 z = z,
                 localServiceId = token?.serviceId,
                 localNonce = token?.nonce,
+                localCertPin = token?.certPin,
             )
         }
     }
@@ -1421,17 +1422,24 @@ internal class ViewerHostRenderDomainImpl(
                 existing
             } else {
                 activeLocalHandoffServer?.shutdown()
-                val server = LocalHandoffSourceServer(
-                    advertiser = AndroidNsdHandoffAdvertiser(app),
-                    onReleaseRequested = { logoutForHandoff() },
-                )
-                activeLocalHandoffServer = server
-                runCatching { server.start() }.getOrElse {
-                    server.shutdown()
-                    if (activeLocalHandoffServer === server) {
-                        activeLocalHandoffServer = null
-                    }
+                val bindAddress = LocalHandoffSourceServer.resolvePrivateLanIpv4Address()
+                if (bindAddress == null) {
+                    activeLocalHandoffServer = null
                     null
+                } else {
+                    val server = LocalHandoffSourceServer(
+                        advertiser = AndroidNsdHandoffAdvertiser(app),
+                        onReleaseRequested = { logoutForHandoff() },
+                        bindAddress = bindAddress,
+                    )
+                    activeLocalHandoffServer = server
+                    runCatching { server.start() }.getOrElse {
+                        server.shutdown()
+                        if (activeLocalHandoffServer === server) {
+                            activeLocalHandoffServer = null
+                        }
+                        null
+                    }
                 }
             }
         }
@@ -1474,6 +1482,7 @@ internal class ViewerHostRenderDomainImpl(
                     regionName = destination?.region,
                     localServiceId = payload.localServiceId,
                     localNonce = payload.localNonce,
+                    localCertPin = payload.localCertPin,
                 )
             } else if (destination != null) {
                 val currentRegion = session.region.value?.name
