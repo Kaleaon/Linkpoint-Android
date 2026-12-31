@@ -6380,3 +6380,48 @@ if verified_pure_jvm_modules:
         f"[check_repo_guardrails] OK: Pure-JVM Android library modules omit linkpoint.robolectric-test-limiter ({joined_pure_jvm_modules})."
     )
 ' "$REPO_ROOT"
+
+python3 -c '
+import pathlib, re, sys
+
+repo_root = pathlib.Path(sys.argv[1])
+errors: list[str] = []
+
+libs_toml = repo_root / "gradle/libs.versions.toml"
+if libs_toml.is_file():
+    for lineno, line in enumerate(libs_toml.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.split("#", 1)[0]
+        if "material-icons-extended" in stripped or "compose-icons-extended" in stripped:
+            errors.append(
+                f"check_repo_guardrails error: gradle/libs.versions.toml:{lineno}: "
+                "must not declare material-icons-extended / compose-icons-extended (use vendored icons in :viewer-theme)."
+            )
+
+verif_xml = repo_root / "gradle/verification-metadata.xml"
+if verif_xml.is_file():
+    for lineno, line in enumerate(verif_xml.read_text(encoding="utf-8").splitlines(), 1):
+        if "material-icons-extended" in line:
+            errors.append(
+                f"check_repo_guardrails error: gradle/verification-metadata.xml:{lineno}: "
+                "must not retain material-icons-extended verification entries."
+            )
+
+for build_file in sorted(repo_root.glob("**/build.gradle.kts")):
+    rel = build_file.relative_to(repo_root).as_posix()
+    if rel.startswith(".gradle/") or "/build/" in f"/{rel}":
+        continue
+    for lineno, line in enumerate(build_file.read_text(encoding="utf-8").splitlines(), 1):
+        code = line.split("//", 1)[0]
+        if re.search(r"\bcompose\.icons\.extended\b|material-icons-extended", code):
+            errors.append(
+                f"check_repo_guardrails error: {rel}:{lineno}: "
+                "must not depend on material-icons-extended / libs.compose.icons.extended (use vendored icons in :viewer-theme)."
+            )
+
+if errors:
+    for err in errors:
+        print(err, file=sys.stderr)
+    sys.exit(1)
+
+print("[check_repo_guardrails] OK: No Gradle module, version catalog, or verification metadata references material-icons-extended.")
+' "$REPO_ROOT"
