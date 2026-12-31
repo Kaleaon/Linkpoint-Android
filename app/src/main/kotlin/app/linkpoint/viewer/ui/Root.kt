@@ -1073,6 +1073,7 @@ internal fun Main(
         )
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
+        var shellTopLeadingClearance by remember { mutableStateOf(ShellTopLeadingClearance.Zero) }
         val subscreenHeaderController = remember { ShellSubscreenHeaderController() }
 
         Box(
@@ -1126,6 +1127,7 @@ internal fun Main(
                     onSetDesktopTaskbarActive = { desktopTaskbarActive = it },
                     onSetDesktopShellActive = { desktopShellActive = it },
                     onSetShellTopOverlayInsetDp = { shellTopOverlayInsetDp = it },
+                    onSetShellTopLeadingClearance = { shellTopLeadingClearance = it },
                     onOpenBalanceDialog = { showBalanceDialog = true },
                     onOpenAppearanceSheet = { showAppearanceSheet = true },
                     onSelectDestination = handleSelectDestination,
@@ -1146,6 +1148,7 @@ internal fun Main(
                     privacyShield = privacyShield,
                     zenMode = zenMode,
                     shellTopOverlayInsetDp = shellTopOverlayInsetDp,
+                    shellTopLeadingClearance = shellTopLeadingClearance,
                 )
             }
         }

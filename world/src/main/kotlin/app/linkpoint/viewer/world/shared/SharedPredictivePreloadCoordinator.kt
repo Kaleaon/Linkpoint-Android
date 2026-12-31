@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.PredictivePreloadPolicy
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.PredictiveTextureUsage
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import java.util.UUID
 
@@ -178,5 +179,40 @@ class SharedPredictivePreloadCoordinator(
             }
         }
         return streamerWarmed + warmQueueWarmed
+    }
+
+    companion object {
+        /**
+         * Build an immutable [PredictivePreloadPolicy] snapshot on the render thread so background
+         * preload planning mirrors live avatar quality, secondary-map, friends-only, and JellyDoll rules.
+         */
+        fun buildPolicy(
+            scene: SceneStore,
+            tierPolicy: RenderTierPolicy,
+            budget: AdaptiveFrameGovernor.BudgetSnapshot,
+            avatarQuality: AvatarQualityResolution,
+            worldPbrEnabled: Boolean,
+            renderFriendsOnly: Boolean,
+            friendAvatarIds: Set<UUID>,
+            isAvatarJellyDolled: (Long) -> Boolean,
+        ): PredictivePreloadPolicy {
+            var jellyDolledIds: HashSet<Long>? = null
+            for (avatar in scene.avatars()) {
+                if (isAvatarJellyDolled(avatar.localId)) {
+                    val set = jellyDolledIds ?: HashSet<Long>().also { jellyDolledIds = it }
+                    set += avatar.localId
+                }
+            }
+            return PredictivePreloadPolicy(
+                worldPbrEnabled = worldPbrEnabled,
+                worldSecondaryMapsAllowed = tierPolicy.allowSecondaryMaterialMaps && budget.allowSecondaryMaterialMaps,
+                avatarPbrEnabled = avatarQuality.avatarPbrEnabled,
+                avatarSecondaryMapsAllowed = avatarQuality.avatarSecondaryMapsAllowed,
+                avatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                renderFriendsOnly = renderFriendsOnly,
+                friendAvatarIds = if (friendAvatarIds.isEmpty()) emptySet() else HashSet(friendAvatarIds),
+                jellyDolledAvatarLocalIds = jellyDolledIds ?: emptySet(),
+            )
+        }
     }
 }
