@@ -28,9 +28,7 @@ class LiveRegionsAndPanelFocusTest {
 
     private fun readAppSource(relPath: String): String {
         val repoRoot = KotlinPackageSourceLookup.findRepoRoot()
-        val appDir = File(repoRoot, "app")
-        val file = listOf(File(relPath), File("app", relPath), File(appDir, relPath)).firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        val file = KotlinPackageSourceLookup.resolveAppSourceFile(relPath, repoRoot)
         if (file.name == "WorldScreen.kt") {
             return readUiPackageSource()
         }
