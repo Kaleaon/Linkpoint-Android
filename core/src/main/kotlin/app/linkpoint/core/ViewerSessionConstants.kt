@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
@@ -376,7 +377,7 @@ internal data class LegacyBakeLayerOutcome(
 )
 
 internal class ActiveBakeTextureEntry(
-    val deferred: Deferred<ByteArray?>,
+    val deferred: Deferred<J2kImage?>,
     var activeConsumers: Int = 1,
 )
 

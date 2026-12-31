@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.viewer.world.LitMaterial
+import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -817,6 +818,12 @@ internal fun bindGlesShadowMaskedUniforms(
     elapsedSeconds: Float,
     nowNanos: Long,
     uvScratch: FloatArray,
+    camX: Float = Float.NaN,
+    camY: Float = Float.NaN,
+    camZ: Float = Float.NaN,
+    frameIndex: Long = 0L,
+    stepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
+    maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
 ): Int {
     val texId = if (item.textureGlId != 0) item.textureGlId else whiteTextureId
     var nextBoundTex = boundTex
@@ -828,7 +835,18 @@ internal fun bindGlesShadowMaskedUniforms(
     val uvTransformLoc = prog.uUvTransformLoc
     val uvRotLoc = prog.uUvRotLoc
     if (evaluateAnimatedUv && item.textureAnim != null) {
-        evaluateDrawItemUv(item, elapsedSeconds, uvScratch, nowNanos = nowNanos)
+        evaluateDrawItemUv(
+            item = item,
+            elapsedSeconds = elapsedSeconds,
+            outUv = uvScratch,
+            nowNanos = nowNanos,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            frameIndex = frameIndex,
+            stepDivisor = stepDivisor,
+            maxDistanceMeters = maxDistanceMeters,
+        )
         val repU = uvScratch[DRAW_UV_REPEAT_U]
         val repV = uvScratch[DRAW_UV_REPEAT_V]
         val offU = uvScratch[DRAW_UV_OFFSET_U]

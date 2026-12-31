@@ -658,6 +658,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Audio spatial avec suivi de la tête activé pour les casques compatibles</string>
     <string name="settings_audio_voice_master_note">Contrôle l\'audio du monde, la musique et les médias de parcelle.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Couper l\'audio 3D du monde, la musique et les médias de parcelle lors du changement d\'application</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Couper le son en arrière-plan</string>
     <string name="settings_audio_voice_open_mixer_button">Ouvrir le mixeur audio en direct</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Ouvrir les sons d\'interface et aperçus</string>
     <string name="settings_audio_voice_open_voice_button">Ouvrir le mixeur vocal et routage</string>
@@ -1011,7 +1013,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Découper les messages dépassant 1 023 octets aux limites de mots en paquets ordonnés</string>
     <string name="settings_chat_auto_split_long_messages_title">Découper automatiquement les longs messages</string>
     <string name="settings_chat_bar_command_line_summary_off">Exiger une barre oblique pour les commandes ; les mots simples sont envoyés dans le chat local</string>
-    <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sans barre oblique</string>
+    <string name="settings_chat_bar_command_line_summary_on">Exécuter les commandes Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) sans barre oblique</string>
     <string name="settings_chat_bar_command_line_title">Ligne de commande de la barre de chat</string>
     <string name="settings_chat_behavior_panel_title">Comportement et saisie du chat</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Remplacement automatique</string>
@@ -1042,6 +1044,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Désactivé — l\'avatar conserve sa pose actuelle pendant la saisie dans le chat local</string>
     <string name="settings_chat_play_typing_animation_summary_on">Activé — jouer l\'animation de saisie de l\'avatar dans le chat local</string>
     <string name="settings_chat_play_typing_animation_title">Jouer l\'animation de saisie</string>
+    <string name="settings_chat_rez_platform_size_summary">Largeur par défaut en mètres utilisée par /rezplat et Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Taille par défaut de la plateforme</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Désactivé — masquer votre indicateur de saisie lors des messages instantanés 1 à 1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Activé — avertir l\'autre résident lorsque vous tapez un message instantané 1 à 1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Envoyer les notifications de saisie IM</string>
@@ -1278,6 +1282,8 @@
     <string name="settings_controller_stick_deflection_right">droite %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">haut %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, touche secondaire de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Maintenez Sauter au sol pour commencer à voler, ou maintenez S\'accroupir en vol pour atterrir</string>
+    <string name="settings_controls_automatic_fly_title">Maintenir sauter ou s\'accroupir pour voler</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Assigné</string>
     <string name="settings_controls_binding_pad_none">Manette —</string>
@@ -1328,6 +1334,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Manette %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Haptique tactile active · Contrôles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Haptique tactile désactivée · Contrôles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Appuyez deux fois et maintenez Avancer sur le clavier ou la manette pour sprinter temporairement</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Double appui maintenu pour courir</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Utiliser le cockpit divisé en deux volets sur les écrans de 1440dp ou plus</string>
@@ -2396,6 +2404,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Échange annulé pour %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Sélectionnez une autre destination à échanger avec %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s et %2$s échangés</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Aperçu de la barre inférieure</string>
     <string name="settings_nav_layout_compact_preview_title">Aperçu de la barre compacte</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d emplacement</item>
@@ -2429,10 +2438,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Aperçu de la disposition hors bureau enregistrée</string>
     <string name="settings_nav_layout_show_cd">Afficher %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Barre inférieure et rail</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Barre inférieure uniquement</string>
     <string name="settings_nav_layout_status_compact_bar">Barre compacte et rail</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Pivot supérieur, barre inférieure et rail</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Pivot supérieur et barre inférieure</string>
     <string name="settings_nav_layout_status_hidden">Masqué</string>
     <string name="settings_nav_layout_status_more_hub">Centre Plus</string>
     <string name="settings_nav_layout_status_pivot_bar">Barre pivot et rail</string>
+    <string name="settings_nav_layout_status_pivot_only">Barre pivot uniquement</string>
     <string name="settings_nav_layout_status_pivot_overflow">Plus et rail large</string>
     <string name="settings_nav_layout_status_protected">Requis · toujours accessible</string>
     <string name="settings_nav_layout_status_rail_only">Rail large et débordement</string>
@@ -2440,10 +2454,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Enregistré · hub Plus</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Enregistré · rail large</string>
     <string name="settings_nav_layout_status_swap_source">Sélectionné pour échanger · choisissez une autre destination</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Pivot supérieur et rail large</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Pivot supérieur uniquement</string>
     <string name="settings_nav_layout_status_wide_rail">Rail large</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annuler l\'échange pour %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Échanger %1$s avec %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Échanger %1$s avec une autre destination</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Aperçu du pivot supérieur</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Aperçu du rail large</string>
     <string name="settings_notification_channel_shortcut">Paramètres du canal Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Paramètres de notification</string>
@@ -3398,7 +3415,7 @@
     <string name="sound_notif_dnd_rotation_guard_open_settings">Paramètres du canal</string>
     <string name="sound_notif_dnd_rotation_guard_title">Ignorer Ne pas déranger sera réinitialisé</string>
     <string name="sound_notif_os_settings">Paramètres OS</string>
-    <string name="sound_notif_panel_subtitle">5 canaux Android unifiés</string>
+    <string name="sound_notif_panel_subtitle">15 canaux Android unifiés</string>
     <string name="sound_notif_panel_title">Alertes et sonneries de notification</string>
     <string name="sound_notif_picker_title">Choisir un son pour %1$s</string>
     <string name="sound_notif_preview">Écouter</string>

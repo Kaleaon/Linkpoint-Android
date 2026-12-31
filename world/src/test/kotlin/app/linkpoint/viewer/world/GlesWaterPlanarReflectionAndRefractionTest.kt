@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.RefractionMode
+import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -188,6 +189,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             isolatedLocalId: Long? = null,
             cameraZ: Float = 24f,
             waterHeight: Float = 20f,
+            shadowDetail: Int = 1,
         ): Boolean = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
             isEs3 = isEs3,
             fboBroken = fboBroken,
@@ -206,10 +208,13 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             cameraZ = cameraZ,
             waterHeight = waterHeight,
             allowPlanarMirrorsBudget = allowPlanarMirrorsBudget,
+            shadowDetail = shadowDetail,
         )
 
         assertTrue("Standard ES 3.0 above water must be eligible", eligible(deviceTier = DeviceTier.STANDARD))
         assertTrue("High-end ES 3.0 above water must be eligible", eligible(deviceTier = DeviceTier.HIGH_END))
+        assertTrue("Positive shadowDetail = 1 must allow planar reflection", eligible(shadowDetail = 1))
+        assertTrue("Positive shadowDetail = 2 must allow planar reflection", eligible(shadowDetail = 2))
 
         assertFalse("ES 2.0 must disable planar reflection", eligible(isEs3 = false))
         assertFalse("Broken FBO must disable planar reflection", eligible(fboBroken = true))
@@ -218,6 +223,10 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse("GPU overload must disable planar reflection", eligible(gpuOverloaded = true))
         assertFalse("Governor optional post shedding must disable planar reflection", eligible(allowOptionalPostFx = false))
         assertFalse("Governor planar mirror budget shedding must disable planar reflection", eligible(allowPlanarMirrorsBudget = false))
+        assertFalse("shadowDetail = 0 must disable planar reflection", eligible(shadowDetail = 0))
+        assertFalse("Negative shadowDetail must disable planar reflection", eligible(shadowDetail = -1))
+        assertFalse("GraphicsPreset.LOW must disable planar reflection", eligible(shadowDetail = GraphicsPreset.LOW.shadowDetail))
+        assertFalse("GraphicsPreset.LOW_MID must disable planar reflection", eligible(shadowDetail = GraphicsPreset.LOW_MID.shadowDetail))
         assertFalse("PiP mode must disable planar reflection", eligible(pip = true))
         assertFalse("Stereo preview must disable planar reflection", eligible(stereo = true))
         assertFalse("Cubemap capture must disable planar reflection", eligible(cubemap = true))
@@ -1781,6 +1790,72 @@ class GlesWaterPlanarReflectionAndRefractionTest {
     }
 
     @Test
+    fun planarReflectionDisablesAndReleasesFboTargetsWhenShadowDetailIsZero() {
+        val glFramebufferComplete = 0x8CD5
+        var nextId = 1
+        var deleteCalls = 0
+        val pass = GlesWaterPlanarReflectionPass(
+            isEs3 = true,
+            gpuMipmapsSupported = true,
+            gl = GlesOffscreenGlHooks(
+                glBindFramebuffer = { _, _ -> },
+                glViewport = { _, _, _, _ -> },
+                glInvalidateFramebuffer = { _, _ -> },
+                glGenFramebuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteFramebuffers = { _, _, _ -> deleteCalls++ },
+                glGenTextures = { _, out, off -> out[off] = nextId++ },
+                glDeleteTextures = { _, _, _ -> deleteCalls++ },
+                glGenRenderbuffers = { _, out, off -> out[off] = nextId++ },
+                glDeleteRenderbuffers = { _, _, _ -> deleteCalls++ },
+                glFramebufferTexture2D = { _, _, _, _, _ -> },
+                glCheckFramebufferStatus = { glFramebufferComplete },
+                glGetError = { 0 },
+                glBindRenderbuffer = { _, _ -> },
+                glRenderbufferStorage = { _, _, _, _ -> },
+                glFramebufferRenderbuffer = { _, _, _, _ -> },
+                glActiveTexture = { },
+                glBindTexture = { _, _ -> },
+                glTexParameteri = { _, _, _ -> },
+                glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+                glGenerateMipmap = { },
+            ),
+        )
+        assertTrue(pass.beginPass(1920, 1080, wantHdrColorTarget = true, restoreFbo = 0))
+        assertTrue(pass.hasAllocatedTargets)
+        assertTrue(pass.allocatedTargetBytes > 0L)
+
+        val canRunWithShadowsDisabled = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
+            isEs3 = true,
+            fboBroken = false,
+            optionalPostAllowed = true,
+            pictureInPictureMode = false,
+            stereoPreviewEnabled = false,
+            cubemapOverrideActive = false,
+            showWater = true,
+            isolatedLocalId = null,
+            cameraZ = 24f,
+            waterHeight = 20f,
+            allowPlanarMirrorsBudget = true,
+            shadowDetail = GraphicsPreset.LOW.shadowDetail,
+        )
+        assertFalse(canRunWithShadowsDisabled)
+
+        assertTrue(
+            "Disabling shadows must release allocated water reflection FBO targets immediately",
+            handleGlesWaterPlanarReflectionDisabled(
+                canRunWaterReflection = canRunWithShadowsDisabled,
+                hasAllocatedTargets = pass.hasAllocatedTargets,
+                releaseTargets = pass::releaseTargets,
+                markSkippedThisFrame = pass::markSkippedThisFrame,
+            ),
+        )
+        assertFalse(pass.hasAllocatedTargets)
+        assertEquals(0L, pass.allocatedTargetBytes)
+        assertFalse(pass.isReadyThisFrame)
+        assertEquals(3, deleteCalls)
+    }
+
+    @Test
     fun planarReflectionTemporalReuseCachesStaticFramesAndInvalidatesOnStateChanges() {
         val glFramebufferComplete = 0x8CD5
         var nextId = 10
@@ -2192,5 +2267,347 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         sortTransparentDrawItemsBackToFront(items, camPos, scratch)
         assertEquals(expectedIds, items.map { it.localId })
         assertSame("Grown scratch distSq array must be reused on subsequent calls", grownDistBuf, scratch.distSq)
+    }
+
+    private fun testMeshBuffer(id: Int): GlesMeshBuffer = GlesMeshBuffer(
+        vbo = id * 10 + 1,
+        ibo = id * 10 + 2,
+        indexCount = 3,
+        indexType = 0x1403,
+        vertexCount = 3,
+        faceIndex = 0,
+        isRigged = false,
+        boundsCenter = Vec3(0f, 0f, 0f),
+        boundsHalfExtents = Vec3(1f, 1f, 1f),
+        vao = id * 10 + 3,
+    )
+
+    private fun transmissiveDrawItem(
+        localId: Long,
+        pos: Vec3,
+        radius: Float = 1f,
+        isRigged: Boolean = false,
+        isMirror: Boolean = false,
+        mainDistSq: Float = 42f,
+    ): GlesDrawItem<GlesMeshBuffer> = GlesDrawItem(
+        localId = localId,
+        mesh = testMeshBuffer(localId.toInt()),
+        modelMatrix = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            pos.x, pos.y, pos.z, 1f,
+        ),
+        textureGlId = 1,
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        colorA = 1f,
+        distSq = mainDistSq,
+        isRigged = isRigged,
+        worldBoundingRadius = radius,
+        transmissionFactor = 0.85f,
+        isMirror = isMirror,
+    )
+
+    @Test
+    fun waterReflectionTransmissiveFilterCullsSortsAndIsolatesScratchFromOpaqueAndTransparent() {
+        val waterHeight = 20f
+        val pose = CameraPose(
+            eye = Vec3(128f, 100f, 30f),
+            center = Vec3(128f, 128f, 20f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 55f,
+        )
+        val reflCamPos = FloatArray(3)
+        GlesWaterPlanarReflectionPass.buildMirroredCameraPos(
+            floatArrayOf(pose.eye.x, pose.eye.y, pose.eye.z),
+            waterHeight,
+            reflCamPos,
+        )
+
+        val cullingState = GlesPlanarReflectionCullingState()
+        cullingState.updateFrustum(
+            eligible = true,
+            pose = pose,
+            fovDegrees = 55f,
+            safeAspect = 16f / 9f,
+            near = 0.25f,
+            farDist = 128f,
+            waterHeight = waterHeight,
+        )
+
+        val waterOnlyObj = SimObject(
+            localId = 3001L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 34f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        val mirrorOnlyObj = SimObject(
+            localId = 3002L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 34f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        cullingState.recordReflectionOnlyCandidates(
+            listOf(
+                SceneDrawCandidate(
+                    obj = waterOnlyObj,
+                    pos = waterOnlyObj.position,
+                    rot = waterOnlyObj.rotation,
+                    distSq = 100f,
+                    priorityTier = 1,
+                    reflectionOnly = true,
+                    visibilityMask = SceneDrawCandidate.PASS_WATER_REFLECTION,
+                ),
+                SceneDrawCandidate(
+                    obj = mirrorOnlyObj,
+                    pos = mirrorOnlyObj.position,
+                    rot = mirrorOnlyObj.rotation,
+                    distSq = 100f,
+                    priorityTier = 1,
+                    reflectionOnly = true,
+                    visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+                ),
+            ),
+        )
+
+        // Reflected camera is at (128, 100, 10).
+        // - lowGlass (128, 118, 22): distSq = 18^2 + 12^2 = 468 (closest)
+        // - highGlass (128, 122, 28): distSq = 22^2 + 18^2 = 808 (mid)
+        // - waterOnlyGlass (128, 128, 34): distSq = 28^2 + 24^2 = 1360 (farthest, kept via waterReflectionOnlyLocalIds)
+        // - mirrorOnlyGlass (3002): excluded (belongs only to planarMirrorOnlyLocalIds)
+        // - behindCameraGlass (128, 60, 24): excluded by mirrored frustum
+        // - riggedGlass (128, 110, 21): distSq = 10^2 + 11^2 = 221 (rigged kept conservatively)
+        val lowGlass = transmissiveDrawItem(3003L, Vec3(128f, 118f, 22f), radius = 2f, mainDistSq = 11f)
+        val highGlass = transmissiveDrawItem(3004L, Vec3(128f, 122f, 28f), radius = 2f, mainDistSq = 22f)
+        val waterOnlyGlass = transmissiveDrawItem(3001L, Vec3(128f, 128f, 34f), radius = 2f, mainDistSq = 33f)
+        val mirrorOnlyGlass = transmissiveDrawItem(3002L, Vec3(128f, 128f, 34f), radius = 2f, mainDistSq = 44f)
+        val behindCameraGlass = transmissiveDrawItem(3005L, Vec3(128f, 60f, 24f), radius = 1f, mainDistSq = 55f)
+        val riggedGlass = transmissiveDrawItem(3006L, Vec3(128f, 110f, 21f), radius = 1f, isRigged = true, mainDistSq = 66f)
+        val sourceTransmissive = listOf(lowGlass, mirrorOnlyGlass, highGlass, behindCameraGlass, riggedGlass, waterOnlyGlass)
+
+        val opaqueItem = transmissiveDrawItem(3010L, Vec3(128f, 118f, 22f), radius = 2f)
+        val transparentItem = transmissiveDrawItem(3011L, Vec3(128f, 118f, 22f), radius = 2f)
+
+        val reflOpaque = cullingState.filterReflectionOpaque(listOf(opaqueItem))
+        val reflTransmissive = cullingState.filterReflectionTransmissive(sourceTransmissive, reflCamPos)
+        val reflTransparent = cullingState.filterReflectionTransparent(listOf(transparentItem), reflCamPos)
+
+        assertSame(cullingState.reflOpaqueScratch, reflOpaque)
+        assertSame(cullingState.reflTransmissiveScratch, reflTransmissive)
+        assertSame(cullingState.reflTransparentScratch, reflTransparent)
+        assertEquals(listOf(3010L), reflOpaque.map { it.localId })
+        assertEquals(listOf(3001L, 3004L, 3003L, 3006L), reflTransmissive.map { it.localId })
+        assertEquals(listOf(3011L), reflTransparent.map { it.localId })
+        // Source list order and distSq must remain untouched.
+        assertEquals(listOf(3003L, 3002L, 3004L, 3005L, 3006L, 3001L), sourceTransmissive.map { it.localId })
+        assertEquals(11f, lowGlass.distSq, 0f)
+        assertEquals(22f, highGlass.distSq, 0f)
+        assertEquals(33f, waterOnlyGlass.distSq, 0f)
+    }
+
+    @Test
+    fun planarMirrorTransmissiveFilterExcludesMirrorsCullsSortsAndIsolatesScratch() {
+        val pose = CameraPose(
+            eye = Vec3(128f, 120f, 25f),
+            center = Vec3(128f, 130f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val mirror = ResolvedPlanarMirror(
+            localId = 4000L,
+            planePoint = Vec3(128f, 130f, 25f),
+            planeNormal = Vec3(0f, -1f, 0f),
+            scale = Vec3(6f, 0.1f, 4f),
+            clipDistance = 0f,
+            ambiance = 1f,
+            isDynamic = true,
+            distSq = 100f,
+        )
+        // Reflected camera across y=130 is at (128, 140, 25) looking toward -Y (128, 130, 25).
+        val mirrorCamPos = floatArrayOf(128f, 140f, 25f)
+
+        val cullingState = GlesPlanarReflectionCullingState()
+        cullingState.updatePlanarMirrorFrustum(
+            eligible = true,
+            mirror = mirror,
+            pose = pose,
+            fovDegrees = 60f,
+            safeAspect = 16f / 9f,
+            near = 0.25f,
+            farDist = 128f,
+        )
+
+        val mirrorOnlyObj = SimObject(
+            localId = 4001L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 105f, 25f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        val waterOnlyObj = SimObject(
+            localId = 4002L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 115f, 25f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        cullingState.recordReflectionOnlyCandidates(
+            listOf(
+                SceneDrawCandidate(
+                    obj = mirrorOnlyObj,
+                    pos = mirrorOnlyObj.position,
+                    rot = mirrorOnlyObj.rotation,
+                    distSq = 100f,
+                    priorityTier = 1,
+                    reflectionOnly = true,
+                    visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+                ),
+                SceneDrawCandidate(
+                    obj = waterOnlyObj,
+                    pos = waterOnlyObj.position,
+                    rot = waterOnlyObj.rotation,
+                    distSq = 100f,
+                    priorityTier = 1,
+                    reflectionOnly = true,
+                    visibilityMask = SceneDrawCandidate.PASS_WATER_REFLECTION,
+                ),
+            ),
+        )
+
+        // From mirrorCamPos (128, 140, 25) looking toward -Y:
+        // - nearGlass (128, 125, 25): distSq = 225 (closest)
+        // - farGlass (128, 112, 25): distSq = 784 (mid)
+        // - mirrorOnlyGlass (128, 105, 25): distSq = 1225 (farthest, kept via planarMirrorOnlyLocalIds)
+        // - waterOnlyGlass (4002): excluded
+        // - mirrorSelf (4006, isMirror = true): excluded
+        // - behindMirrorCamGlass (128, 175, 25): excluded by mirror frustum
+        val nearGlass = transmissiveDrawItem(4003L, Vec3(128f, 125f, 25f), radius = 1f, mainDistSq = 7f)
+        val farGlass = transmissiveDrawItem(4004L, Vec3(128f, 112f, 25f), radius = 1f, mainDistSq = 8f)
+        val mirrorOnlyGlass = transmissiveDrawItem(4001L, Vec3(128f, 105f, 25f), radius = 1f, mainDistSq = 9f)
+        val waterOnlyGlass = transmissiveDrawItem(4002L, Vec3(128f, 115f, 25f), radius = 1f, mainDistSq = 10f)
+        val behindMirrorCamGlass = transmissiveDrawItem(4005L, Vec3(128f, 175f, 25f), radius = 1f, mainDistSq = 11f)
+        val mirrorSelf = transmissiveDrawItem(4006L, Vec3(128f, 125f, 25f), radius = 1f, isMirror = true, mainDistSq = 12f)
+        val sourceTransmissive = listOf(nearGlass, mirrorSelf, waterOnlyGlass, farGlass, behindMirrorCamGlass, mirrorOnlyGlass)
+
+        val opaqueItem = transmissiveDrawItem(4010L, Vec3(128f, 125f, 25f), radius = 1f)
+        val transparentItem = transmissiveDrawItem(4011L, Vec3(128f, 125f, 25f), radius = 1f)
+
+        val mirrorOpaque = cullingState.filterPlanarMirrorOpaque(listOf(opaqueItem))
+        val mirrorTransmissive = cullingState.filterPlanarMirrorTransmissive(sourceTransmissive, mirrorCamPos)
+        val mirrorTransparent = cullingState.filterPlanarMirrorTransparent(listOf(transparentItem), mirrorCamPos)
+
+        assertSame(cullingState.planarMirrorOpaqueScratch, mirrorOpaque)
+        assertSame(cullingState.planarMirrorTransmissiveScratch, mirrorTransmissive)
+        assertSame(cullingState.planarMirrorTransparentScratch, mirrorTransparent)
+        assertEquals(listOf(4010L), mirrorOpaque.map { it.localId })
+        assertEquals(listOf(4001L, 4004L, 4003L), mirrorTransmissive.map { it.localId })
+        assertEquals(listOf(4011L), mirrorTransparent.map { it.localId })
+        assertEquals(listOf(4003L, 4006L, 4002L, 4004L, 4005L, 4001L), sourceTransmissive.map { it.localId })
+        assertEquals(7f, nearGlass.distSq, 0f)
+        assertEquals(8f, farGlass.distSq, 0f)
+    }
+
+    @Test
+    fun localProbeTransmissiveFilterExcludesMirrorsCullsByProbeVolumeSortsAndIsolatesScratch() {
+        val probeCenter = Vec3(128f, 128f, 25f)
+        val faceCamPos = floatArrayOf(128f, 128f, 25f)
+
+        val cullingState = GlesPlanarReflectionCullingState()
+        cullingState.updateLocalProbeVolume(
+            eligible = true,
+            probeLocalId = 5000L,
+            probeCenter = probeCenter,
+            probeScale = Vec3(10f, 10f, 10f),
+            drawDistanceMeters = 32f,
+        )
+
+        val probeOnlyObj = SimObject(
+            localId = 5001L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 140f, 25f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        val mirrorOnlyObj = SimObject(
+            localId = 5002L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 132f, 25f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        cullingState.recordReflectionOnlyCandidates(
+            listOf(
+                SceneDrawCandidate(
+                    obj = probeOnlyObj,
+                    pos = probeOnlyObj.position,
+                    rot = probeOnlyObj.rotation,
+                    distSq = 100f,
+                    priorityTier = 1,
+                    reflectionOnly = true,
+                    visibilityMask = SceneDrawCandidate.PASS_LOCAL_PROBE,
+                ),
+                SceneDrawCandidate(
+                    obj = mirrorOnlyObj,
+                    pos = mirrorOnlyObj.position,
+                    rot = mirrorOnlyObj.rotation,
+                    distSq = 100f,
+                    priorityTier = 1,
+                    reflectionOnly = true,
+                    visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+                ),
+            ),
+        )
+
+        // From probeCenter (128, 128, 25):
+        // - nearCrystal (128, 131, 25): distSq = 9 (inside probe volume)
+        // - midCrystal (128, 136, 25): distSq = 64 (inside probe volume)
+        // - probeOnlyCrystal (128, 140, 25): distSq = 144 (kept via localProbeOnlyLocalIds)
+        // - mirrorOnlyCrystal (5002): excluded
+        // - mirrorItem (5005, isMirror = true): excluded
+        // - outsideVolumeCrystal (128, 240, 25): dist = 112m -> excluded by LocalProbeCullingVolume
+        // - riggedCrystal (128, 130, 25): distSq = 4 (rigged kept conservatively)
+        val nearCrystal = transmissiveDrawItem(5003L, Vec3(128f, 131f, 25f), radius = 1f, mainDistSq = 15f)
+        val midCrystal = transmissiveDrawItem(5004L, Vec3(128f, 136f, 25f), radius = 1f, mainDistSq = 16f)
+        val probeOnlyCrystal = transmissiveDrawItem(5001L, Vec3(128f, 140f, 25f), radius = 1f, mainDistSq = 17f)
+        val mirrorOnlyCrystal = transmissiveDrawItem(5002L, Vec3(128f, 132f, 25f), radius = 1f, mainDistSq = 18f)
+        val mirrorItem = transmissiveDrawItem(5005L, Vec3(128f, 131f, 25f), radius = 1f, isMirror = true, mainDistSq = 19f)
+        val outsideVolumeCrystal = transmissiveDrawItem(5006L, Vec3(128f, 240f, 25f), radius = 1f, mainDistSq = 20f)
+        val riggedCrystal = transmissiveDrawItem(5007L, Vec3(128f, 130f, 25f), radius = 1f, isRigged = true, mainDistSq = 21f)
+        val sourceTransmissive = listOf(
+            nearCrystal,
+            mirrorItem,
+            mirrorOnlyCrystal,
+            midCrystal,
+            outsideVolumeCrystal,
+            riggedCrystal,
+            probeOnlyCrystal,
+        )
+
+        val opaqueItem = transmissiveDrawItem(5010L, Vec3(128f, 131f, 25f), radius = 1f)
+
+        val probeOpaque = cullingState.filterLocalProbeOpaque(listOf(opaqueItem))
+        val probeTransmissive = cullingState.filterLocalProbeTransmissive(sourceTransmissive, faceCamPos)
+
+        assertSame(cullingState.localProbeOpaqueScratch, probeOpaque)
+        assertSame(cullingState.localProbeTransmissiveScratch, probeTransmissive)
+        assertEquals(listOf(5010L), probeOpaque.map { it.localId })
+        assertEquals(listOf(5001L, 5004L, 5003L, 5007L), probeTransmissive.map { it.localId })
+        assertEquals(
+            listOf(5003L, 5005L, 5002L, 5004L, 5006L, 5007L, 5001L),
+            sourceTransmissive.map { it.localId },
+        )
+        assertEquals(15f, nearCrystal.distSq, 0f)
+        assertEquals(16f, midCrystal.distSq, 0f)
+        assertEquals(17f, probeOnlyCrystal.distSq, 0f)
     }
 }

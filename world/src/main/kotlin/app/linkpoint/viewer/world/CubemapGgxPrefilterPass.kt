@@ -615,4 +615,5 @@ class CubemapGgxPrefilterPass(
 internal fun WorldRenderer.completePostFrameDeferredDestruction() {
     textureDestroyer.onFrameCompleted()
     cubemapGgxPrefilterPass.onFrameCompleted()
+    localProbeCapturePass.onFrameCompleted()
 }
