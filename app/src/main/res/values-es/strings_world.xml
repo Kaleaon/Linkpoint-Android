@@ -1199,6 +1199,7 @@
         <item quantity="other">Mostrando las primeras %1$d de %2$d texturas</item>
     </plurals>
     <string name="texture_console_vram_summary">Memoria de video %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Restaura tu atuendo del modo ligero antes de iniciar una prueba.</string>
     <string name="unpack_banner_done_title">%1$s desempaquetado</string>
     <string name="unpack_banner_error_title">No se pudo desempaquetar %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia sin confirmar — caja conservada en el mundo</string>
@@ -2391,6 +2392,11 @@
         <item quantity="other">Error al actualizar los medios en %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Ejecuta la conciliación de nuevo para reintentar las actualizaciones pendientes.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Se omitieron las marcas físicas/temporales en %1$d prim.</item>
+        <item quantity="many">Se omitieron las marcas físicas/temporales en %1$d prims.</item>
+        <item quantity="other">Se omitieron las marcas físicas/temporales en %1$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">Se omitió %1$d conjunto enlazado porque un prim sigue enlazado a otra raíz.</item>
         <item quantity="many">Se omitieron %1$d conjuntos enlazados porque un prim sigue enlazado a otra raíz.</item>
@@ -5013,6 +5019,16 @@
     <string name="world_parcel_flag_restrict_pushobject">Restringir el empuje</string>
     <string name="world_parcel_flag_use_access_list">Restringir el acceso a la lista permitida</string>
     <string name="world_parcel_flag_use_ban_list">Aplicar la lista de baneados</string>
+    <string name="world_parcel_highlight_banner_clear">Borrar</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Borrar resaltado 3D de objetos de parcela</string>
+    <string name="world_parcel_highlight_banner_default">Resaltando %1$d objetos de la parcela</string>
+    <string name="world_parcel_highlight_banner_label_objects">Resaltando %1$s · %2$d objetos</string>
+    <string name="world_parcel_highlight_banner_label_only">Resaltando %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="many">Resaltando %1$s · %2$d prims</item>
+        <item quantity="one">Resaltando %1$s · %2$d prim</item>
+        <item quantity="other">Resaltando %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Residentes permitidos y bloqueados</string>
     <string name="world_parcel_section_rights_flags">Derechos e indicadores de parcela</string>
     <string name="world_parcel_section_terraform_brush">Pincel de terraformación (alrededor del avatar)</string>

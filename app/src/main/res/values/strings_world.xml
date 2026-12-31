@@ -1188,6 +1188,7 @@
         <item quantity="other">Showing top %1$d of %2$d textures</item>
     </plurals>
     <string name="texture_console_vram_summary">VRAM %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Restore your Crowd Diet outfit before starting Try-On.</string>
     <string name="unpack_banner_done_title">Unpacked %1$s</string>
     <string name="unpack_banner_error_title">Could not unpack %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copy unconfirmed — box kept in-world</string>
@@ -2285,6 +2286,10 @@
         <item quantity="other">Media updates failed on %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Run reconcile again to retry unfinished updates.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Physics/temporary flags were skipped on %1$d prim.</item>
+        <item quantity="other">Physics/temporary flags were skipped on %1$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
         <item quantity="other">%1$d linksets were skipped because a prim is still linked to another root.</item>
@@ -4829,6 +4834,15 @@
     <string name="world_parcel_flag_restrict_pushobject">Restrict Push</string>
     <string name="world_parcel_flag_use_access_list">Restrict Access to Allowed List</string>
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
+    <string name="world_parcel_highlight_banner_clear">Clear</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Clear 3D parcel object highlight</string>
+    <string name="world_parcel_highlight_banner_default">Highlighting %1$d parcel objects</string>
+    <string name="world_parcel_highlight_banner_label_objects">Highlighting %1$s · %2$d objects</string>
+    <string name="world_parcel_highlight_banner_label_only">Highlighting %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="one">Highlighting %1$s · %2$d prim</item>
+        <item quantity="other">Highlighting %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>

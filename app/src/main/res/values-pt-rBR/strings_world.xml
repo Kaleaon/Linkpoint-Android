@@ -1199,6 +1199,7 @@
         <item quantity="other">Mostrando as %1$d principais de %2$d texturas</item>
     </plurals>
     <string name="texture_console_vram_summary">Memória de vídeo %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Restaure seu traje do modo leve antes de iniciar uma prova.</string>
     <string name="unpack_banner_done_title">%1$s desempacotado</string>
     <string name="unpack_banner_error_title">Não foi possível desempacotar %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Cópia não confirmada — caixa mantida no mundo</string>
@@ -2391,6 +2392,11 @@
         <item quantity="other">As atualizações de mídia falharam em %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Execute a reconciliação novamente para tentar de novo as atualizações incompletas.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">As opções físicas/temporárias foram ignoradas em %1$d prim.</item>
+        <item quantity="many">As opções físicas/temporárias foram ignoradas em %1$d prims.</item>
+        <item quantity="other">As opções físicas/temporárias foram ignoradas em %1$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d conjunto vinculado foi ignorado porque um prim ainda está vinculado a outra raiz.</item>
         <item quantity="many">%1$d conjuntos vinculados foram ignorados porque um prim ainda está vinculado a outra raiz.</item>
@@ -5013,6 +5019,16 @@
     <string name="world_parcel_flag_restrict_pushobject">Restringir empurrão</string>
     <string name="world_parcel_flag_use_access_list">Restringir acesso à lista permitida</string>
     <string name="world_parcel_flag_use_ban_list">Aplicar lista de banidos</string>
+    <string name="world_parcel_highlight_banner_clear">Limpar</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Limpar destaque 3D de objetos do terreno</string>
+    <string name="world_parcel_highlight_banner_default">Destacando %1$d objetos do terreno</string>
+    <string name="world_parcel_highlight_banner_label_objects">Destacando %1$s · %2$d objetos</string>
+    <string name="world_parcel_highlight_banner_label_only">Destacando %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="many">Destacando %1$s · %2$d prims</item>
+        <item quantity="one">Destacando %1$s · %2$d prim</item>
+        <item quantity="other">Destacando %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Residentes permitidos e banidos</string>
     <string name="world_parcel_section_rights_flags">Direitos e opções do terreno</string>
     <string name="world_parcel_section_terraform_brush">Pincel de terraformação (ao redor do avatar)</string>

@@ -1163,6 +1163,7 @@
         <item quantity="other">%2$d개 텍스처 중 상위 %1$d개 표시 중</item>
     </plurals>
     <string name="texture_console_vram_summary">비디오 메모리 %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">시착을 시작하기 전에 혼잡 경량화에서 의상을 복원하세요.</string>
     <string name="unpack_banner_done_title">%1$s 언팩 완료</string>
     <string name="unpack_banner_error_title">%1$s 언팩 실패</string>
     <string name="unpack_banner_unconfirmed_title">복사 미확인 — 상자가 월드에 유지됨</string>
@@ -2157,6 +2158,9 @@
         <item quantity="other">프림 %1$d개에서 미디어 업데이트에 실패했습니다.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">완료되지 않은 업데이트를 다시 시도하려면 동기화를 다시 실행하세요.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="other">프림 %1$d개에서 물리/임시 플래그 적용을 건너뛰었습니다.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">다른 루트에 아직 연결된 프림이 있어 링크셋 %1$d개를 건너뛰었습니다.</item>
     </plurals>
@@ -4605,6 +4609,14 @@
     <string name="world_parcel_flag_restrict_pushobject">밀기 제한</string>
     <string name="world_parcel_flag_use_access_list">허용 목록으로 접근 제한</string>
     <string name="world_parcel_flag_use_ban_list">차단 목록 적용</string>
+    <string name="world_parcel_highlight_banner_clear">해제</string>
+    <string name="world_parcel_highlight_banner_clear_cd">구획 오브젝트 3D 강조 표시 해제</string>
+    <string name="world_parcel_highlight_banner_default">구획 오브젝트 %1$d개 강조 표시 중</string>
+    <string name="world_parcel_highlight_banner_label_objects">%1$s 강조 표시 중 · 오브젝트 %2$d개</string>
+    <string name="world_parcel_highlight_banner_label_only">%1$s 강조 표시 중</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="other">%1$s 강조 표시 중 · 프림 %2$d개</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">허용 및 차단된 주민</string>
     <string name="world_parcel_section_rights_flags">구획 권한 및 플래그</string>
     <string name="world_parcel_section_terraform_brush">지형 편집 브러시 (아바타 주변)</string>

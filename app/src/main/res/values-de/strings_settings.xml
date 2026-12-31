@@ -2793,6 +2793,7 @@
     <string name="settings_parcel_admin_brush_radius">Pinselradius</string>
     <string name="settings_parcel_admin_brush_size">Pinselgröße: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Klein</string>
+    <string name="settings_parcel_admin_clear_highlight">Hervorhebung löschen</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Gibt alle gruppen-eigenen oder der Gruppe zugewiesenen Objekte auf dieser Parzelle in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Gruppenobjekte zurückgeben?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Gibt alle Objekte auf dieser Parzelle, die anderen Einwohnern gehören, in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
@@ -2810,6 +2811,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Bewohner-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Suche und wähle zuerst einen Bewohner aus.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Verstecken Sie den erweiterten UUID-Eintrag</string>
+    <string name="settings_parcel_admin_hide_owner_cd">3D-Hervorhebung für %1$s aufheben</string>
+    <string name="settings_parcel_admin_highlight_group_label">Gruppe</string>
+    <string name="settings_parcel_admin_highlight_others_label">Andere</string>
+    <string name="settings_parcel_admin_highlight_selected">Ausgewählte hervorheben (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d Eigentümer</string>
     <string name="settings_parcel_admin_keep_editing">Weiter bearbeiten</string>
     <string name="settings_parcel_admin_keep_local_edits">Lokale Änderungen behalten</string>
     <string name="settings_parcel_admin_land_and_parcel">Land &amp; Parzelle</string>
@@ -2890,6 +2896,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Avatare auf anderen Parzellen können Avatare auf dieser Parzelle sehen und mit ihnen chatten</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Diese Region unterstützt die Avatar-Privatsphäre für Parzellen nicht.</string>
     <string name="settings_parcel_admin_selected_resident">Ausgewählt: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Gruppe zeigen</string>
+    <string name="settings_parcel_admin_show_others">Andere zeigen</string>
+    <string name="settings_parcel_admin_show_owner">Zeigen</string>
+    <string name="settings_parcel_admin_show_owner_cd">Objekte von %1$s in 3D hervorheben</string>
     <string name="settings_parcel_admin_sound_local_summary">Hält Gesten- und Objektgeräusche innerhalb der Parzellengrenzen</string>
     <string name="settings_parcel_admin_sound_local_title">Ton auf diese Parzelle beschränken</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -3550,6 +3560,7 @@
     <string name="theme_studio_error_unable_open_selected">Ausgewählte Datei konnte nicht geöffnet werden.</string>
     <string name="theme_studio_error_unable_read_file">Datei konnte nicht gelesen werden.</string>
     <string name="theme_studio_error_unsupported_version">Nicht unterstützte Design-Version: %1$s. Nur Version %2$d wird unterstützt.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint passt gerenderte Farben an, um den Kontrast zu schützen.</string>
     <string name="theme_studio_low_contrast_title">Geringer Kontrast</string>
     <string name="theme_studio_name_label">Design-Name</string>
     <string name="theme_studio_name_placeholder">Mein Linkpoint-Design</string>

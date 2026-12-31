@@ -2867,6 +2867,7 @@
     <string name="settings_parcel_admin_brush_radius">Raio do pincel</string>
     <string name="settings_parcel_admin_brush_size">Tamanho do pincel: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Pequeno</string>
+    <string name="settings_parcel_admin_clear_highlight">Limpar destaque</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Devolve todos os objetos pertencentes ou vinculados a grupo neste terreno para os inventários de seus proprietários. Esta ação não pode ser desfeita.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Retorno de objetos do grupo?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Devolve todos os objetos neste terreno pertencentes a outros residentes para os inventários de seus proprietários. Esta ação não pode ser desfeita.</string>
@@ -2884,6 +2885,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Digite um UUID de residente válido (ex.: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Pesquise e selecione um residente primeiro.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Esconder entrada avançada UUID</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Limpar destaque 3D de %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
+    <string name="settings_parcel_admin_highlight_others_label">Outros</string>
+    <string name="settings_parcel_admin_highlight_selected">Destacar selecionados (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d proprietários</string>
     <string name="settings_parcel_admin_keep_editing">Continuar editando</string>
     <string name="settings_parcel_admin_keep_local_edits">Manter edições locais</string>
     <string name="settings_parcel_admin_land_and_parcel">Terreno e parcela</string>
@@ -2964,6 +2970,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Avatares em outros terrenos podem ver e conversar com avatares neste terreno</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Esta região não oferece suporte à privacidade de avatares no terreno.</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Mostrar grupo</string>
+    <string name="settings_parcel_admin_show_others">Mostrar outros</string>
+    <string name="settings_parcel_admin_show_owner">Mostrar</string>
+    <string name="settings_parcel_admin_show_owner_cd">Destacar objetos de %1$s em 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantém os sons de gestos e objetos dentro dos limites da parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir som a esta parcela</string>
     <string name="settings_parcel_admin_subtitle">Região: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -3627,6 +3637,7 @@
     <string name="theme_studio_error_unable_open_selected">Não foi possível abrir o arquivo selecionado.</string>
     <string name="theme_studio_error_unable_read_file">Não foi possível ler o arquivo.</string>
     <string name="theme_studio_error_unsupported_version">Versão de tema não suportada: %1$s. Somente a versão %2$d é suportada.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">O Linkpoint ajusta as cores renderizadas para proteger o contraste.</string>
     <string name="theme_studio_low_contrast_title">Baixo contraste</string>
     <string name="theme_studio_name_label">Nome do tema</string>
     <string name="theme_studio_name_placeholder">Meu tema Linkpoint</string>

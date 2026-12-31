@@ -3089,6 +3089,7 @@
     <string name="settings_parcel_admin_brush_radius">نصف قطر الفرشاة</string>
     <string name="settings_parcel_admin_brush_size">حجم الفرشاة: %1$s</string>
     <string name="settings_parcel_admin_brush_small">صغير</string>
+    <string name="settings_parcel_admin_clear_highlight">مسح التمييز</string>
     <string name="settings_parcel_admin_confirm_return_group_message">يُعيد جميع العناصر المملوكة للمجموعة أو المعيّنة لها في قطعة الأرض هذه إلى مخزون مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">مجموعة العودة؟</string>
     <string name="settings_parcel_admin_confirm_return_others_message">يُعيد جميع الكائنات على هذه القطعة المملوكة لمقيمين آخرين إلى مخازن مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
@@ -3106,6 +3107,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: &#x2066;00000000-0000-0000-0000-000000000000&#x2069;).</string>
     <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
+    <string name="settings_parcel_admin_hide_owner_cd">مسح التمييز ثلاثي الأبعاد لـ %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">المجموعة</string>
+    <string name="settings_parcel_admin_highlight_others_label">الآخرون</string>
+    <string name="settings_parcel_admin_highlight_selected">تمييز المحدد (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d ملاك</string>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
     <string name="settings_parcel_admin_land_and_parcel">الأرض والقطعة</string>
@@ -3186,6 +3192,10 @@
     <string name="settings_parcel_admin_see_avatars_title">يمكن للصور الرمزية في القطع الأخرى رؤية الصور الرمزية في هذه القطعة والدردشة معها</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">لا تدعم هذه المنطقة خصوصية الصور الرمزية لقطع الأراضي.</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
+    <string name="settings_parcel_admin_show_group">إظهار المجموعة</string>
+    <string name="settings_parcel_admin_show_others">إظهار الآخرين</string>
+    <string name="settings_parcel_admin_show_owner">إظهار</string>
+    <string name="settings_parcel_admin_show_owner_cd">تمييز كائنات %1$s بشكل ثلاثي الأبعاد</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
     <string name="settings_parcel_admin_subtitle">المنطقة: %1$s · %2$d م² · الأشكال %3$s/%4$s</string>
@@ -3858,6 +3868,7 @@
     <string name="theme_studio_error_unable_open_selected">تعذر فتح الملف المحدد.</string>
     <string name="theme_studio_error_unable_read_file">تعذر قراءة الملف.</string>
     <string name="theme_studio_error_unsupported_version">إصدار السمة غير مدعوم: %1$s. الإصدار %2$d فقط مدعوم.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">يقوم Linkpoint بضبط الألوان المعروضة لحماية التباين.</string>
     <string name="theme_studio_low_contrast_title">تباين منخفض</string>
     <string name="theme_studio_name_label">اسم السمة</string>
     <string name="theme_studio_name_placeholder">سمتي في Linkpoint</string>

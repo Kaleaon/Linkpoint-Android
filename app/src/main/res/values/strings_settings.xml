@@ -2802,6 +2802,7 @@
     <string name="settings_parcel_admin_brush_radius">Brush Radius</string>
     <string name="settings_parcel_admin_brush_size">Brush Size: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Small</string>
+    <string name="settings_parcel_admin_clear_highlight">Clear Highlight</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Returns all group-owned or group-set objects on this parcel back to their owners\' inventories. This cannot be undone.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Return Group Objects?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Returns all objects on this parcel owned by other residents back to their owners\' inventories. This cannot be undone.</string>
@@ -2819,6 +2820,11 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Search and select a resident first.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Clear 3D highlight for %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Group</string>
+    <string name="settings_parcel_admin_highlight_others_label">Others</string>
+    <string name="settings_parcel_admin_highlight_selected">Highlight Selected (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d owners</string>
     <string name="settings_parcel_admin_keep_editing">Keep editing</string>
     <string name="settings_parcel_admin_keep_local_edits">Keep local edits</string>
     <string name="settings_parcel_admin_land_and_parcel">Land &amp; Parcel</string>
@@ -2899,6 +2905,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Avatars on other parcels can see and chat with avatars on this parcel</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">This region does not support parcel avatar privacy.</string>
     <string name="settings_parcel_admin_selected_resident">Selected: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Show Group</string>
+    <string name="settings_parcel_admin_show_others">Show Others</string>
+    <string name="settings_parcel_admin_show_owner">Show</string>
+    <string name="settings_parcel_admin_show_owner_cd">Highlight objects owned by %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Keeps gesture and object sounds inside parcel borders</string>
     <string name="settings_parcel_admin_sound_local_title">Restrict sound to this parcel</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -3564,6 +3574,7 @@
     <string name="theme_studio_error_unable_open_selected">Unable to open selected file.</string>
     <string name="theme_studio_error_unable_read_file">Unable to read file.</string>
     <string name="theme_studio_error_unsupported_version">Unsupported theme version: %1$s. Only version %2$d is supported.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint adjusts rendered colors to protect contrast.</string>
     <string name="theme_studio_low_contrast_title">Low contrast</string>
     <string name="theme_studio_name_label">Theme name</string>
     <string name="theme_studio_name_placeholder">My Linkpoint theme</string>

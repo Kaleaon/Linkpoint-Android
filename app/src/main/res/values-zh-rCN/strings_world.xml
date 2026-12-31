@@ -1163,6 +1163,7 @@
         <item quantity="other">显示前 %1$d 项纹理（共 %2$d 项）</item>
     </plurals>
     <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">开始试穿前，请先从人群减负恢复你的装扮。</string>
     <string name="unpack_banner_done_title">已解包 %1$s</string>
     <string name="unpack_banner_error_title">无法解包 %1$s</string>
     <string name="unpack_banner_unconfirmed_title">复制未确认 — 盒子保留在世界中</string>
@@ -2157,6 +2158,9 @@
         <item quantity="other">%1$d 个图元的媒体更新失败。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">请再次运行同步以重试未完成的更新。</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="other">已跳过 %1$d 个图元的物理/临时标志。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">因有图元仍链接到其他根图元，已跳过 %1$d 个链接集。</item>
     </plurals>
@@ -4605,6 +4609,14 @@
     <string name="world_parcel_flag_restrict_pushobject">限制推挤</string>
     <string name="world_parcel_flag_use_access_list">将访问限制为允许列表</string>
     <string name="world_parcel_flag_use_ban_list">执行封禁列表</string>
+    <string name="world_parcel_highlight_banner_clear">清除</string>
+    <string name="world_parcel_highlight_banner_clear_cd">清除地块物体 3D 高亮</string>
+    <string name="world_parcel_highlight_banner_default">已高亮 %1$d 个地块物体</string>
+    <string name="world_parcel_highlight_banner_label_objects">正在高亮 %1$s · %2$d 个物体</string>
+    <string name="world_parcel_highlight_banner_label_only">正在高亮 %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="other">正在高亮 %1$s · %2$d 个图元</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">允许与禁止的居民</string>
     <string name="world_parcel_section_rights_flags">地块权限与标志</string>
     <string name="world_parcel_section_terraform_brush">地形编辑画笔（化身周围）</string>

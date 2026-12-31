@@ -99,6 +99,10 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
+    val parcelObjectHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
+    val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val isTryOnActive = tryOnSession != null
     val windowClass = currentLinkpointWindowClass()
     val bannerStartPadding = if (
         shouldUseCompactTopBannerStartPadding(
@@ -278,9 +282,12 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             safeArrivalState = safeArrivalOverride,
                             onRestoreNormalVisuals = host::restoreNormalVisualsFromSafeArrival,
                             crowdDietState = crowdDietState,
+                            isTryOnActive = isTryOnActive,
                             onRestoreCrowdDietOutfit = {
-                                scope.launch {
-                                    val _ = host.restoreCrowdDietOutfit()
+                                if (host.tryOnSession.value == null) {
+                                    scope.launch {
+                                        val _ = host.restoreCrowdDietOutfit()
+                                    }
                                 }
                             },
                         )
@@ -289,9 +296,12 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                     TopCenterBannerKind.CROWD_DIET -> {
                         CrowdDietHudBanner(
                             crowdDietState = crowdDietState,
+                            isTryOnActive = isTryOnActive,
                             onRestoreOutfit = {
-                                scope.launch {
-                                    val _ = host.restoreCrowdDietOutfit()
+                                if (host.tryOnSession.value == null) {
+                                    scope.launch {
+                                        val _ = host.restoreCrowdDietOutfit()
+                                    }
                                 }
                             },
                         )
@@ -300,6 +310,14 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                     TopCenterBannerKind.FRIENDS_ONLY -> {
                         ShowFriendsOnlyHudBanner(
                             onShowAll = { host.setRenderFriendsOnly(false) },
+                        )
+                    }
+
+                    TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT -> {
+                        ParcelObjectHighlightHudBanner(
+                            highlight = parcelObjectHighlight,
+                            highlightedCount = parcelHighlightedLocalIds.size,
+                            onClear = host.session::clearParcelObjectHighlight,
                         )
                     }
 

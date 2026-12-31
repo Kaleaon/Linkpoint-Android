@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -965,13 +967,10 @@ fun ThemedHorizontalDivider(
         useEtchedBevel -> {
             val lp = LocalLinkpoint.current
             val cs = MaterialTheme.colorScheme
-            val bevelColors = resolveBevel3DColors(
+            val bevelColors = resolveEtchedDividerColors(
                 isLight = lp.isLight,
+                colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
-                surfaceBright = cs.surfaceBright,
-                scrim = cs.scrim,
-                hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
-                highContrast = highContrast,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
             Column(modifier = modifier) {
@@ -1039,24 +1038,25 @@ fun ThemedVerticalDivider(
         useEtchedBevel -> {
             val lp = LocalLinkpoint.current
             val cs = MaterialTheme.colorScheme
-            val bevelColors = resolveBevel3DColors(
+            val bevelColors = resolveEtchedDividerColors(
                 isLight = lp.isLight,
+                colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
-                surfaceBright = cs.surfaceBright,
-                scrim = cs.scrim,
-                hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
-                highContrast = highContrast,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
-            Row(modifier = modifier) {
-                VerticalDivider(
-                    thickness = layerThickness,
-                    color = bevelColors.outerDark,
-                )
-                VerticalDivider(
-                    thickness = layerThickness,
-                    color = bevelColors.outerLight,
-                )
+            Box(modifier = modifier) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row {
+                        VerticalDivider(
+                            thickness = layerThickness,
+                            color = bevelColors.outerDark,
+                        )
+                        VerticalDivider(
+                            thickness = layerThickness,
+                            color = bevelColors.outerLight,
+                        )
+                    }
+                }
             }
         }
 
