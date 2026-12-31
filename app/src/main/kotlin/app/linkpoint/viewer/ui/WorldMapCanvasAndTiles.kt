@@ -1868,6 +1868,7 @@ internal fun WorldMapTile(
                 ),
                 width = resolveWorldMapTileBorderWidth(look = look, isCurrent = isCurrent),
                 shape = RectangleShape,
+                allowOnTonal = true,
             )
             .pointerInput(gx, gy, isOnline, block, regionHandle, tileSpan) {
                 detectTapGestures { offset ->

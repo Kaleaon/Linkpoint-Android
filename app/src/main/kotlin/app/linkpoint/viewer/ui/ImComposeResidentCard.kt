@@ -155,6 +155,7 @@ internal fun ImComposeResidentCard(
                                         shape = shapes.statusDotShape,
                                         enforceContrast = false,
                                         allowOnRetroBevel = true,
+                                        allowOnTonal = true,
                                     )
                                     .semantics { contentDescription = dotCd }
                                     .testTagForPersonId(

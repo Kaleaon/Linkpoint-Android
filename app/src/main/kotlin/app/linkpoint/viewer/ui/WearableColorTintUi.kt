@@ -458,6 +458,7 @@ internal fun WearableColorTintPickerDialog(
                                                 width = look.emphasisBorderWidth(2.dp),
                                                 color = contentCs.primary,
                                                 shape = swatchShape,
+                                                allowOnTonal = true,
                                             )
                                             .padding(3.dp)
                                     } else {
@@ -470,6 +471,7 @@ internal fun WearableColorTintPickerDialog(
                                     width = 1.dp,
                                     color = contentCs.outlineVariant,
                                     shape = swatchShape,
+                                    allowOnTonal = true,
                                 ),
                         )
                     }

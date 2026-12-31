@@ -432,7 +432,11 @@ private fun TokenSwatchTile(
                     .size(28.dp)
                     .clip(swatchShape)
                     .background(swatchColor)
-                    .themedBorder(color = contentCs.outlineVariant, shape = swatchShape),
+                    .themedBorder(
+                        color = contentCs.outlineVariant,
+                        shape = swatchShape,
+                        allowOnTonal = true,
+                    ),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -462,7 +466,11 @@ private fun TokenSwatchTile(
                                 .size(12.dp)
                                 .clip(swatchShape)
                                 .background(voidOverrideColor)
-                                .themedBorder(color = contentCs.outlineVariant, shape = swatchShape)
+                                .themedBorder(
+                                    color = contentCs.outlineVariant,
+                                    shape = swatchShape,
+                                    allowOnTonal = true,
+                                )
                                 .testTag("theme_token_${token.key}_void_swatch"),
                         )
                         Text(
@@ -803,7 +811,11 @@ fun TokenColorPickerDialog(
                         .size(32.dp)
                         .clip(swatchShape)
                         .background(currentColor)
-                        .themedBorder(color = contentCs.outlineVariant, shape = swatchShape),
+                        .themedBorder(
+                            color = contentCs.outlineVariant,
+                            shape = swatchShape,
+                            allowOnTonal = true,
+                        ),
                 )
                 Column {
                     Text(
@@ -933,6 +945,7 @@ fun TokenColorPickerDialog(
                                                 color = if (isSelected) frostedCs.primary else frostedCs.outlineVariant,
                                                 width = if (isSelected) look.emphasisBorderWidth(2.dp) else look.controlBorderWidth,
                                                 shape = swatchShape,
+                                                allowOnTonal = true,
                                             ),
                                     )
                                 }

@@ -1570,7 +1570,12 @@ fun MaterialYouPaletteTile(
                                 .size(15.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
-                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(
+                                    color = contentCs.outlineVariant,
+                                    width = 0.75.dp,
+                                    shape = LocalLinkpointLook.current.badgeShape,
+                                    allowOnTonal = true,
+                                ),
                         )
                     }
                 }
@@ -1633,7 +1638,12 @@ fun PaletteRow(
                                 .size(15.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(Color(palette.c.getValue(k)))
-                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(
+                                    color = contentCs.outlineVariant,
+                                    width = 0.75.dp,
+                                    shape = LocalLinkpointLook.current.badgeShape,
+                                    allowOnTonal = true,
+                                ),
                         )
                     }
                 }

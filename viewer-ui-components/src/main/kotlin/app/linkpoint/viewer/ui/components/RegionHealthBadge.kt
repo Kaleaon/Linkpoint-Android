@@ -191,7 +191,11 @@ fun RegionHealthBadge(
                 .background(style.dotColor)
                 .then(
                     if (style.dotBorder != null) {
-                        Modifier.themedBorder(border = style.dotBorder, shape = style.dotShape)
+                        Modifier.themedBorder(
+                            border = style.dotBorder,
+                            shape = style.dotShape,
+                            allowOnTonal = true,
+                        )
                     } else {
                         Modifier
                     },

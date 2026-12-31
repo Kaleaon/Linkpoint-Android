@@ -516,6 +516,7 @@ internal fun SpatialPinEditorSheet(
                                     width = if (isSelected) 2.5.dp else 1.dp,
                                     color = if (isSelected) contentCs.onSurface else contentCs.outlineVariant,
                                     shape = look.badgeShape,
+                                    allowOnTonal = true,
                                 ),
                         )
                     }

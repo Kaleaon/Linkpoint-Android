@@ -272,6 +272,7 @@ internal fun ContactSheetGridPreview(
                                                 color = if (isSwapSource) contentCs.tertiary else contentCs.primary,
                                                 shape = look.tileShape,
                                                 containerColor = backdropColor,
+                                                allowOnTonal = true,
                                             )
                                         } else {
                                             Modifier

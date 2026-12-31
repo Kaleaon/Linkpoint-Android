@@ -215,6 +215,7 @@ fun DisplayAccessibilityColorVisionSection(
                             color = extra.ok,
                             width = look.emphasisBorderWidth(look.controlBorderWidth.coerceAtLeast(1.5.dp)),
                             shape = look.badgeShape,
+                            allowOnTonal = true,
                         )
                         .padding(
                             horizontal = density.listSpacing,
