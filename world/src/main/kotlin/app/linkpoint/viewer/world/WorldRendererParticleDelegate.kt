@@ -300,12 +300,16 @@ internal class WorldRendererParticleDelegate(
                         drawnCleared = true
                     }
                     if (d.appliedClearcoat[i] == textureId ||
+                        d.appliedClearcoatRoughness[i] == textureId ||
                         d.appliedIridescence[i] == textureId ||
                         d.appliedIridescenceThickness[i] == textureId
                     ) {
                         if (d.appliedClearcoat[i] == textureId) d.appliedClearcoat[i] = null
+                        if (d.appliedClearcoatRoughness[i] == textureId) d.appliedClearcoatRoughness[i] = null
                         if (d.appliedIridescence[i] == textureId) d.appliedIridescence[i] = null
                         if (d.appliedIridescenceThickness[i] == textureId) d.appliedIridescenceThickness[i] = null
+                        d.appliedClearcoatChannelMask[i] = 0f
+                        d.appliedClearcoatPacked[i] = false
                         d.appliedIridescenceChannelMask[i] = 0f
                         d.appliedClearcoatIridescencePacked[i] = false
                         d.appliedPbrPreview[i] = false
@@ -316,8 +320,11 @@ internal class WorldRendererParticleDelegate(
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }
-                    if (d.appliedSheen[i] == textureId) {
-                        d.appliedSheen[i] = null
+                    if (d.appliedSheen[i] == textureId || d.appliedSheenRoughness[i] == textureId) {
+                        if (d.appliedSheen[i] == textureId) d.appliedSheen[i] = null
+                        if (d.appliedSheenRoughness[i] == textureId) d.appliedSheenRoughness[i] = null
+                        d.appliedSheenChannelMask[i] = 0f
+                        d.appliedSheenPacked[i] = false
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }
