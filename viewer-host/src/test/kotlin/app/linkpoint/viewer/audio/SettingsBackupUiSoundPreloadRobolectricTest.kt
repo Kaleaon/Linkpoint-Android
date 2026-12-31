@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerHostSettingsBackupController
 import app.linkpoint.viewer.data.Prefs
@@ -13,6 +15,7 @@ import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.uiSoundMutedEventNames
 import app.linkpoint.viewer.persistAudioSettingsToPrefs
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -123,5 +126,114 @@ class SettingsBackupUiSoundPreloadRobolectricTest {
         assertFalse(UiSoundEffect.FRIEND_OFFLINE in host.audioSettings.value.mutedUiSoundEffects)
         assertTrue(host.friendPresenceSound.value)
         assertTrue(prefs.friendPresenceSound)
+    }
+
+    @Test
+    fun reloadPreferencesFromStoreMigratesLegacyGlobalCustomUiSoundUuidsAndPreloadsActiveGrid() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences(
+            "settings_backup_legacy_ui_sound_${UUID.randomUUID()}",
+            Context.MODE_PRIVATE,
+        )
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        prefs.activeGridCacheKey = agniScope
+        val host = ViewerHost(app, prefs).also { createdHosts += it }
+
+        val legacySoundId = UUID.fromString("22345678-1234-4123-8123-123456789abc")
+        host.caches.sounds.put("sound_$legacySoundId", byteArrayOf(0x4F, 0x67, 0x67, 0x53))
+
+        // Simulate restoring a legacy backup that populated the legacy global key.
+        val _ = sp.edit()
+            .putString("ui_sound_custom_uuids", "${UiSoundEffect.MONEY_INCREASE.name}=$legacySoundId")
+            .commit()
+
+        ViewerHostSettingsBackupController(host).reloadPreferencesFromStore()
+
+        assertEquals(
+            legacySoundId,
+            host.audioSettings.value.customSoundUuidFor(UiSoundEffect.MONEY_INCREASE),
+        )
+        assertFalse(sp.contains("ui_sound_custom_uuids"))
+        assertTrue(sp.contains("${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$agniScope"))
+
+        val _ = host.caches.sounds.remove("sound_$legacySoundId")
+        runBlocking {
+            val _ = host.sounds.fetch(legacySoundId)
+        }
+        assertTrue(
+            "Expected reloadPreferencesFromStore() to preload migrated legacy custom sound UUID",
+            host.sounds.isReady(legacySoundId) || host.sounds.failure(legacySoundId) != null,
+        )
+    }
+
+    @Test
+    fun switchActiveGridCacheIsolatesCustomUiSoundUuidsPreservesGlobalAudioAndPreventsCrossGridPreload() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences(
+            "grid_switch_ui_sound_scope_${UUID.randomUUID()}",
+            Context.MODE_PRIVATE,
+        )
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs).also { createdHosts += it }
+
+        val agniSoundId = UUID.fromString("32345678-1234-4123-8123-123456789abc")
+        val osgridSoundId = UUID.fromString("42345678-1234-4123-8123-123456789abc")
+
+        // Configure global audio toggles/volumes and an Agni-only custom sound UUID.
+        host.setAudio {
+            it.copy(
+                masterVolume = 0.42f,
+                uiSoundsVolume = 0.55f,
+                chatSoundsOn = false,
+            ).withCustomSoundUuid(UiSoundEffect.IM_RECEIVED, agniSoundId)
+        }
+        assertEquals(agniSoundId, host.audioSettings.value.customSoundUuidFor(UiSoundEffect.IM_RECEIVED))
+
+        // Switch to OSgrid: Agni custom sound UUIDs must clear while global audio settings persist.
+        runBlocking {
+            withTimeout(10_000L) {
+                host.switchActiveGridCache(Grid.OSGRID)
+            }
+        }
+        assertTrue(host.audioSettings.value.customUiSoundUuids.isEmpty())
+        assertEquals(0.42f, host.audioSettings.value.masterVolume, 0.0001f)
+        assertEquals(0.55f, host.audioSettings.value.uiSoundsVolume, 0.0001f)
+        assertFalse(host.audioSettings.value.chatSoundsOn)
+
+        // Configure an OSgrid-only custom sound UUID, seed both UUIDs in OSgrid's disk cache, and preload.
+        host.setAudio { it.withCustomSoundUuid(UiSoundEffect.MONEY_INCREASE, osgridSoundId) }
+        host.caches.sounds.put("sound_$agniSoundId", byteArrayOf(0x4F, 0x67, 0x67, 0x53))
+        host.caches.sounds.put("sound_$osgridSoundId", byteArrayOf(0x4F, 0x67, 0x67, 0x53))
+        host.sounds.clear()
+
+        host.uiSounds.preloadConfiguredSounds()
+
+        // Remove disk cache entries before joining so only UUIDs requested by preloadConfiguredSounds() settle.
+        val _ = host.caches.sounds.remove("sound_$agniSoundId")
+        val _ = host.caches.sounds.remove("sound_$osgridSoundId")
+        runBlocking {
+            val _ = host.sounds.fetch(osgridSoundId)
+        }
+        assertTrue(
+            "Expected OSgrid preload to request OSgrid custom sound UUID",
+            host.sounds.isReady(osgridSoundId) || host.sounds.failure(osgridSoundId) != null,
+        )
+        assertFalse(
+            "Expected OSgrid preload never to request Agni-only custom sound UUID",
+            host.sounds.isReady(agniSoundId) || host.sounds.failure(agniSoundId) != null,
+        )
+
+        // Switching back to Agni restores Agni's custom sound map without leaking OSgrid's UUID.
+        runBlocking {
+            withTimeout(10_000L) {
+                host.switchActiveGridCache(Grid.AGNI)
+            }
+        }
+        assertEquals(agniSoundId, host.audioSettings.value.customSoundUuidFor(UiSoundEffect.IM_RECEIVED))
+        assertNull(host.audioSettings.value.customSoundUuidFor(UiSoundEffect.MONEY_INCREASE))
+        assertEquals(0.42f, host.audioSettings.value.masterVolume, 0.0001f)
     }
 }

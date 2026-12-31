@@ -5750,8 +5750,8 @@ else
   end
   guardrails_conc = ci_guardrails_job["concurrency"]
   guardrails_group = guardrails_conc.is_a?(Hash) ? guardrails_conc["group"].to_s.strip : ""
-  unless guardrails_group.include?("github.run_id") && guardrails_group != ci_group.gsub(/\s+/, " ").strip
-    errors << "ci.yml (job main-static-guardrails): concurrency.group must be per-run (github.run_id) and distinct from verify (got #{guardrails_group.inspect})"
+  unless guardrails_group.include?("github.ref") && !guardrails_group.include?("github.run_id") && guardrails_group != ci_group.gsub(/\s+/, " ").strip
+    errors << "ci.yml (job main-static-guardrails): concurrency.group must be ref-scoped (github.ref, not github.run_id) and distinct from verify (got #{guardrails_group.inspect})"
   end
   unless guardrails_conc.is_a?(Hash) && guardrails_conc["cancel-in-progress"] == false
     errors << "ci.yml (job main-static-guardrails): concurrency.cancel-in-progress must be false (got #{guardrails_conc.inspect})"
@@ -5789,6 +5789,11 @@ else
     else
       unless prune_job["permissions"] == { "contents" => "read", "actions" => "write" }
         errors << "prune-actions-caches.yml (job prune-superseded-caches): permissions must be { \"contents\" => \"read\", \"actions\" => \"write\" } (got #{prune_job["permissions"].inspect})"
+      end
+      prune_if = prune_job["if"].to_s.gsub(/\s+/, " ").strip
+      expected_prune_if = "github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')"
+      unless prune_if == expected_prune_if
+        errors << "prune-actions-caches.yml (job prune-superseded-caches): if must skip cancelled workflow_run completions on main (#{expected_prune_if.inspect}, got #{prune_if.inspect})"
       end
       prune_steps = prune_job["steps"].is_a?(Array) ? prune_job["steps"] : []
       prune_scripts = prune_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
