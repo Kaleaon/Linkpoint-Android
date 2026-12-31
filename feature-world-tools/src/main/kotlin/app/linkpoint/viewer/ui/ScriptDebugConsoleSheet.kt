@@ -842,10 +842,7 @@ fun ScriptDebugConsoleSheet(
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.buttonShape)
                             .background(cs.surfaceContainerHigh)
-                            .themedBorder(
-                                color = cs.outlineVariant,
-                                shape = look.buttonShape,
-                            ),
+                            .themedBorder(shape = look.buttonShape),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
