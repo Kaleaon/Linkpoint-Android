@@ -190,6 +190,10 @@
     <string name="more_mcp_agent_subtitle">本地 AI 桥接, 权限和杀关</string>
     <string name="more_my_land_label">我的土地</string>
     <string name="more_my_land_subtitle">自有地块、配额与群组捐赠</string>
+    <string name="more_nav_chat_subtitle">本地聊天、私聊与群组会话</string>
+    <string name="more_nav_friends_subtitle">在线好友与附近居民</string>
+    <string name="more_nav_map_subtitle">世界地图、区域与传送</string>
+    <string name="more_nav_radar_subtitle">附近居民、距离与提醒</string>
     <string name="more_offline_grid_label">离线网格</string>
     <string name="more_offline_grid_subtitle">本地单区域沙盒主机</string>
     <string name="more_outfits_label">外观, 穿戴和外形</string>

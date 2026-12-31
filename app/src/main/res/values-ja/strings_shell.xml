@@ -190,6 +190,10 @@
     <string name="more_mcp_agent_subtitle">ローカルAIブリッジ、パーミッション&amp;キルスイッチ</string>
     <string name="more_my_land_label">所有土地</string>
     <string name="more_my_land_subtitle">所有区画、土地枠、グループ寄付</string>
+    <string name="more_nav_chat_subtitle">ローカルチャット、IM、グループ会話</string>
+    <string name="more_nav_friends_subtitle">オンラインのフレンドと付近の住人</string>
+    <string name="more_nav_map_subtitle">ワールドマップ、リージョン、テレポート</string>
+    <string name="more_nav_radar_subtitle">付近の住人、距離、アラート</string>
     <string name="more_offline_grid_label">オフライングリッド</string>
     <string name="more_offline_grid_subtitle">ホストのローカル単一地域サンドボックス</string>
     <string name="more_outfits_label">アウトフィット、ウェア&amp;シェイプ</string>
