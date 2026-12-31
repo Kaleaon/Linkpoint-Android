@@ -2183,9 +2183,9 @@
     <string name="world_build_section_selected_actions">선택한 오브젝트 동작</string>
     <string name="world_build_section_target_face">대상 면</string>
     <string name="world_build_studio_add_item">제품 설명</string>
-    <string name="world_build_studio_add_item_empty">로드된 재고 항목 일치 없음. 재고목록에 있는 폴더를 열고 아이템을 로드합니다.</string>
+    <string name="world_build_studio_add_item_empty">일치하는 로드된 인벤토리 항목이 없습니다. 인벤토리에서 폴더를 열어 항목을 로드하세요.</string>
     <string name="world_build_studio_add_item_empty_transferable">일치하는 로드된 양도 가능 인벤토리 항목이 없습니다. 인벤토리에서 폴더를 열어 항목을 로드하세요.</string>
-    <string name="world_build_studio_add_item_search">필터 적재 된 재고 항목</string>
+    <string name="world_build_studio_add_item_search">로드된 인벤토리 항목 필터링</string>
     <string name="world_build_studio_add_item_title">Inventory 아이템을 Object에 추가</string>
     <string name="world_build_studio_add_item_transferable_only_hint">소유하지 않은 오브젝트에는 양도 가능한 항목만 추가할 수 있습니다.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
@@ -2365,7 +2365,7 @@
     <string name="world_build_studio_features_pathfinding_current">현재 유형: %1$s</string>
     <string name="world_build_studio_features_pathfinding_readonly">읽기 전용: 수정 권한과 내비메시 접근 권한이 필요합니다.</string>
     <string name="world_build_studio_features_pathfinding_unavailable">이 리전에서는 패스파인딩을 사용할 수 없습니다.</string>
-    <string name="world_build_studio_features_pathfinding_updated">패스파인딩 링크셋 유형이 저장되었습니다(내비메시 다시 굽기 대기 중).</string>
+    <string name="world_build_studio_features_pathfinding_updated">패스파인딩 링크셋 유형이 저장되었습니다(내비메시 리베이크 대기 중).</string>
     <string name="world_build_studio_features_physics_apply">물리 적용</string>
     <string name="world_build_studio_features_physics_current">현재 형태: %1$s</string>
     <string name="world_build_studio_features_physics_density">밀도 (kg/m³)</string>
@@ -2635,7 +2635,7 @@
     <string name="world_build_studio_pbr_alpha_opaque">오파크</string>
     <string name="world_build_studio_pbr_alpha_rendering">알파 &amp; 렌더링</string>
     <string name="world_build_studio_pbr_apply">적용</string>
-    <string name="world_build_studio_pbr_apply_base_prompt">재고목록에서 기본 자료를 선택하거나 PBR의 오버라이드 컨트롤을 잠금 해제하기 위해 기본 재료 UUID를 붙여 넣으십시오.</string>
+    <string name="world_build_studio_pbr_apply_base_prompt">인벤토리에서 기본 재질을 선택하거나 위에 기본 재질 UUID를 붙여넣어 PBR 오버라이드 컨트롤을 잠금 해제하세요.</string>
     <string name="world_build_studio_pbr_apply_material">물자 적용</string>
     <string name="world_build_studio_pbr_base_color">기본 색상</string>
     <string name="world_build_studio_pbr_base_material">자료표</string>
@@ -2705,11 +2705,11 @@
     <string name="world_build_studio_perms_owner_summary">당신의 권한</string>
     <string name="world_build_studio_perms_rule_hint">다음 소유자는 허가를 초과하지 않고 복사 또는 전송을 유지해야합니다.</string>
     <string name="world_build_studio_perms_share_group">그룹과 공유</string>
-    <string name="world_build_studio_picker_empty">이 폴더에 매치된 자산이 없습니다. 하위 폴더를 열고 로드된 재고를 검색하십시오.</string>
+    <string name="world_build_studio_picker_empty">이 폴더에 일치하는 에셋이 없습니다. 하위 폴더를 열거나 로드된 인벤토리를 검색하세요.</string>
     <string name="world_build_studio_picker_loading">로드 폴더 내용…</string>
     <string name="world_build_studio_picker_refresh">새로 고침 폴더</string>
     <string name="world_build_studio_picker_root">인벤토리</string>
-    <string name="world_build_studio_picker_search_hint">적재 된 재고 검색 …</string>
+    <string name="world_build_studio_picker_search_hint">로드된 인벤토리 검색…</string>
     <string name="world_build_studio_picker_title_material">PBR 물자 선택</string>
     <string name="world_build_studio_picker_title_texture">선택 텍스처</string>
     <string name="world_build_studio_picker_up">위로</string>
@@ -3434,7 +3434,7 @@
     <string name="world_gestures_loading_asset">에셋 불러오는 중…</string>
     <string name="world_gestures_mode_list">목록</string>
     <string name="world_gestures_mode_soundboard">사운드보드</string>
-    <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래의 재고에서 제스처를 활성화하십시오.</string>
+    <string name="world_gestures_no_active_gestures_yet_activate">아직 활성 제스처가 없습니다. 아래 인벤토리에서 제스처를 활성화하세요.</string>
     <string name="world_gestures_no_search_matches">\"%1$s\"와 일치하는 제스처가 없습니다.</string>
     <string name="world_gestures_open_manager">제스처 관리자 열기</string>
     <string name="world_gestures_open_your_gestures_folder_in">당신의 제스처가 아직 로드되지 않은 경우 Inventory에 Gestures 폴더를 엽니 다.</string>
@@ -4059,7 +4059,7 @@
     <string name="world_lsl_script_editor_status_compiled_running">깨끗하고 실행</string>
     <string name="world_lsl_script_editor_status_compiled_stopped">깨끗하게 컴파일 (stopped)</string>
     <string name="world_lsl_script_editor_status_compiling">컴파일 및 업로드 스크립트 …</string>
-    <string name="world_lsl_script_editor_status_inventory">재고 스크립트 · %1$s</string>
+    <string name="world_lsl_script_editor_status_inventory">인벤토리 스크립트 · %1$s</string>
     <string name="world_lsl_script_editor_status_reset_sent">Script 리셋 전송</string>
     <string name="world_lsl_script_editor_status_running">런닝 · %1$s</string>
     <string name="world_lsl_script_editor_status_save_failed">저장 실패</string>
@@ -4616,8 +4616,12 @@
     <string name="world_parcel_flag_use_ban_list">차단 목록 적용</string>
     <string name="world_parcel_highlight_banner_clear">해제</string>
     <string name="world_parcel_highlight_banner_clear_cd">구획 오브젝트 3D 강조 표시 해제</string>
-    <string name="world_parcel_highlight_banner_default">구획 오브젝트 %1$d개 강조 표시 중</string>
-    <string name="world_parcel_highlight_banner_label_objects">%1$s 강조 표시 중 · 오브젝트 %2$d개</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="other">구획 오브젝트 %1$d개 강조 표시 중</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="other">%1$s 강조 표시 중 · 오브젝트 %2$d개</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">%1$s 강조 표시 중</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="other">%1$s 강조 표시 중 · 프림 %2$d개</item>
@@ -5795,7 +5799,7 @@
     <string name="world_world_ao_import_failed">Notecard를 가져올 수 없습니다: %1$s</string>
     <string name="world_world_ao_import_missing_heading">해결되지 않은 애니메이션 (%1$d) :</string>
     <string name="world_world_ao_import_missing_hint">Inventory에 이러한 애니메이션을 포함하는 폴더를 열고 다시 가져다.</string>
-    <string name="world_world_ao_import_none_matched">\"%1$s\"의 애니메이션이 로드 된 재고에 일치하지 않았습니다.</string>
+    <string name="world_world_ao_import_none_matched">\"%1$s\"의 애니메이션이 로드된 인벤토리에서 일치하지 않았습니다.</string>
     <string name="world_world_ao_import_notecard">수입 Notecard</string>
     <string name="world_world_ao_import_result_title">AO Notecard 수입</string>
     <string name="world_world_ao_import_summary">%2$s에서 %1$s 항목을 \"%3$s\"(으)로 가져왔습니다.</string>

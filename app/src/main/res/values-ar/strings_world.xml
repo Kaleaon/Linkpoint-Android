@@ -5641,8 +5641,22 @@
     <string name="world_parcel_flag_use_ban_list">فرض قائمة الحظر</string>
     <string name="world_parcel_highlight_banner_clear">مسح</string>
     <string name="world_parcel_highlight_banner_clear_cd">مسح تمييز كائنات القطعة ثلاثي الأبعاد</string>
-    <string name="world_parcel_highlight_banner_default">تمييز %1$d من كائنات القطعة</string>
-    <string name="world_parcel_highlight_banner_label_objects">تمييز %1$s · %2$d كائنات</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="zero">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="one">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="two">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="few">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="many">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="other">تمييز %1$d من كائنات القطعة</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="zero">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="one">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="two">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="few">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="many">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="other">تمييز %1$s · %2$d كائنات</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">تمييز %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="zero">تمييز %1$s · %2$d عنصر</item>

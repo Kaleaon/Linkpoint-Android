@@ -5026,8 +5026,16 @@
     <string name="world_parcel_flag_use_ban_list">Aplicar la lista de baneados</string>
     <string name="world_parcel_highlight_banner_clear">Borrar</string>
     <string name="world_parcel_highlight_banner_clear_cd">Borrar resaltado 3D de objetos de parcela</string>
-    <string name="world_parcel_highlight_banner_default">Resaltando %1$d objetos de la parcela</string>
-    <string name="world_parcel_highlight_banner_label_objects">Resaltando %1$s · %2$d objetos</string>
+    <plurals name="world_parcel_highlight_banner_default">
+        <item quantity="one">Resaltando %1$d objetos de la parcela</item>
+        <item quantity="many">Resaltando %1$d objetos de la parcela</item>
+        <item quantity="other">Resaltando %1$d objetos de la parcela</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_label_objects">
+        <item quantity="one">Resaltando %1$s · %2$d objetos</item>
+        <item quantity="many">Resaltando %1$s · %2$d objetos</item>
+        <item quantity="other">Resaltando %1$s · %2$d objetos</item>
+    </plurals>
     <string name="world_parcel_highlight_banner_label_only">Resaltando %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">
         <item quantity="many">Resaltando %1$s · %2$d prims</item>

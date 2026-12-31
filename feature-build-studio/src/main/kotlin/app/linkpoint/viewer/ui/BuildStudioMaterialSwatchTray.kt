@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +39,7 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -369,6 +369,9 @@ private fun MaterialSwatchTile(
         modeBadgeText,
     )
 
+    val fontScale = currentEffectiveFontScale().coerceIn(1f, 2f)
+    val tileWidth = (128f * fontScale).dp
+
     ThemedSurface(
         onClick = onClick,
         role = ThemedSurfaceRole.TILE,
@@ -377,7 +380,7 @@ private fun MaterialSwatchTile(
         border = border,
         enabled = enabled,
         modifier = modifier
-            .width(96.dp)
+            .width(tileWidth)
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(look.tileShape)
             .semantics {
@@ -394,7 +397,7 @@ private fun MaterialSwatchTile(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
+                    .heightIn(min = 80.dp, max = 80.dp)
                     .clip(look.tileShape)
                     .background(contentCs.surfaceContainerLowest),
             ) {

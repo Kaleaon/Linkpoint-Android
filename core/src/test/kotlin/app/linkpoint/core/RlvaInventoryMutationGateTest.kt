@@ -1415,6 +1415,135 @@ class RlvaInventoryMutationGateTest {
         }
     }
 
+    @Test
+    fun `direct InventoryRepository thumbnail mutations are blocked by RlvaInventoryMutationGate and exempt COF`() = runBlocking {
+        val rootId = UUID(0, 801)
+        val rlvRootId = UUID(0, 802)
+        val parentId = UUID(0, 803)
+        val lockedId = UUID(0, 804)
+        val unlockedId = UUID(0, 805)
+        val cofId = UUID(0, 806)
+
+        val lockedItemId = UUID(1, 801)
+        val unlockedItemId = UUID(1, 802)
+        val cofLinkId = UUID(1, 803)
+        val thumbId = UUID(2, 801)
+
+        val lockedItem = InventoryItem(
+            id = lockedItemId,
+            parentId = lockedId,
+            name = "Collar",
+            assetType = 6,
+            invType = 6,
+            description = "Locked collar",
+            assetId = UUID(3, 801),
+        )
+        val unlockedItem = InventoryItem(
+            id = unlockedItemId,
+            parentId = unlockedId,
+            name = "Hat",
+            assetType = 6,
+            invType = 6,
+            description = "Unlocked hat",
+            assetId = UUID(3, 802),
+        )
+        val cofLink = InventoryItem(
+            id = cofLinkId,
+            parentId = cofId,
+            name = "Collar",
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            description = "",
+            assetId = lockedItemId,
+        )
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+                rlvRootId to InventoryFolder(rlvRootId, rootId, "#RLV", typeDefault = -1, version = 1),
+                parentId to InventoryFolder(parentId, rlvRootId, "Outfits", typeDefault = -1, version = 1),
+                lockedId to InventoryFolder(lockedId, parentId, "Locked", typeDefault = -1, version = 1),
+                unlockedId to InventoryFolder(unlockedId, rlvRootId, "Unlocked", typeDefault = -1, version = 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", typeDefault = ViewerSession.FT_CURRENT_OUTFIT, version = 1),
+            ),
+            items = mapOf(
+                lockedId to listOf(lockedItem),
+                unlockedId to listOf(unlockedItem),
+                cofId to listOf(cofLink),
+            ),
+            loaded = setOf(rootId, rlvRootId, parentId, lockedId, unlockedId, cofId),
+        )
+
+        val rlva = RlvaEngine(enabled = true)
+        val _ = rlva.processCommand(UUID.randomUUID(), "Collar", "@detach:Outfits/Locked=n")
+
+        val aisCalls = ArrayList<String>()
+        val aisStub = object : app.linkpoint.core.inventory.AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun updateCategoryThumbnailWithVersions(
+                folderId: String,
+                thumbnailId: UUID?,
+            ): app.linkpoint.core.inventory.AisMutationResult<String> {
+                val _ = aisCalls.add("cat:$folderId")
+                return app.linkpoint.core.inventory.AisMutationResult(value = folderId, categoryVersions = emptyMap(), usedAis = true)
+            }
+            override suspend fun updateItemThumbnailWithVersions(
+                itemId: String,
+                thumbnailId: UUID?,
+            ): app.linkpoint.core.inventory.AisMutationResult<String> {
+                val _ = aisCalls.add("item:$itemId")
+                return app.linkpoint.core.inventory.AisMutationResult(value = itemId, categoryVersions = emptyMap(), usedAis = true)
+            }
+        }
+
+        val blockedReasons = ArrayList<InventoryRlvaGuard.Decision.Blocked>()
+        val gate = RlvaInventoryMutationGate(
+            guard = InventoryRlvaGuard(rlva),
+            inventoryProvider = { inv },
+            onBlocked = { blockedReasons += it },
+        )
+        val repo = InventoryRepository(
+            aisClient = aisStub,
+            udpDataSource = UdpInventoryDataSource(packetSender = RecordingUdpSender()),
+            mutationGate = gate,
+        )
+
+        assertGuardBlocks("updateCategoryThumbnail on locked folder") {
+            val _ = repo.updateCategoryThumbnail(lockedId.toString(), thumbId)
+        }
+        assertGuardBlocks("updateCategoryThumbnail on ancestor of locked folder") {
+            val _ = repo.updateCategoryThumbnail(parentId.toString(), thumbId)
+        }
+        assertGuardBlocks("updateItemThumbnail on locked item") {
+            val _ = repo.updateItemThumbnail(lockedItemId.toString(), thumbId)
+        }
+        assertTrue("No AISv3 thumbnail calls should be dispatched when blocked: $aisCalls", aisCalls.isEmpty())
+        assertEquals(3, blockedReasons.size)
+
+        // Unlocked and COF targets proceed.
+        assertTrue(repo.updateCategoryThumbnail(unlockedId.toString(), thumbId).usedAis)
+        assertTrue(repo.updateItemThumbnail(unlockedItemId.toString(), thumbId).usedAis)
+        assertTrue(repo.updateCategoryThumbnail(cofId.toString(), thumbId).usedAis)
+        assertTrue(repo.updateItemThumbnail(cofLinkId.toString(), thumbId).usedAis)
+        assertEquals(
+            listOf("cat:$unlockedId", "item:$unlockedItemId", "cat:$cofId", "item:$cofLinkId"),
+            aisCalls,
+        )
+
+        // Disabling RLVa turns thumbnail gate checks into a no-op.
+        rlva.enabled = false
+        assertTrue(repo.updateCategoryThumbnail(lockedId.toString(), thumbId).usedAis)
+        assertTrue(repo.updateItemThumbnail(lockedItemId.toString(), thumbId).usedAis)
+        assertTrue("cat:$lockedId" in aisCalls)
+        assertTrue("item:$lockedItemId" in aisCalls)
+    }
+
     private suspend fun assertGuardBlocks(
         label: String,
         block: suspend () -> Unit,
