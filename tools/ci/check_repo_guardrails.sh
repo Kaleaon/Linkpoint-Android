@@ -946,6 +946,7 @@ run_scanners_parallel(
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
+        ("check_canonical_workload_workflows.py", ["--repo-root", repo_root_str]),
         ("sort_string_catalogs.py", ["--check"]),
         ("check_xml_localization_guardrails.py", xml_localization_args),
     )

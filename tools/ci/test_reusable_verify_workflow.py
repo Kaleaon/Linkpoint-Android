@@ -1655,9 +1655,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
     def test_opensim_workload_calibration_requires_strict_single_attempt_samples(self) -> None:
         jobs = _load_workflow(OPENSIM_WORKLOAD_BASELINE_REFRESH_YML)["jobs"]
-        steps = jobs["refresh-opensim-baseline"]["steps"]
-        capture = next(step["run"] for step in steps if step.get("name") == "Run multi-sample OpenSim workload profiles")
-        aggregate = next(step["run"] for step in steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
+        capture_steps = jobs["capture-opensim-profile"]["steps"]
+        refresh_steps = jobs["refresh-opensim-baseline"]["steps"]
+        capture = next(step["run"] for step in capture_steps if step.get("name") == "Run multi-sample OpenSim workload profile")
+        aggregate = next(step["run"] for step in refresh_steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
         self.assertIn("set -euo pipefail", capture)
         self.assertIn("--strict-budgets", capture)
         self.assertEqual(capture.count("python3 tools/opensim/live.py"), 1)
@@ -5430,14 +5431,22 @@ fi
 
         opensim_dispatch_refresh_inputs = opensim_refresh_triggers["workflow_dispatch"]["inputs"]
         self.assertEqual(opensim_dispatch_refresh_inputs["opensim_samples"]["default"], "5")
-        self.assertEqual(list(opensim_refresh_wf["jobs"].keys()), ["refresh-opensim-baseline"])
+        self.assertEqual(
+            list(opensim_refresh_wf["jobs"].keys()),
+            ["resolve-workload-profiles", "capture-opensim-profile", "refresh-opensim-baseline"],
+        )
+
+        opensim_capture_steps = opensim_refresh_wf["jobs"]["capture-opensim-profile"]["steps"]
+        opensim_capture_runs = "\n".join(
+            str(s.get("run") or "") for s in opensim_capture_steps if isinstance(s, dict)
+        )
+        self.assertIn("python3 tools/opensim/live.py", opensim_capture_runs)
+        self.assertIn("--strict-budgets", opensim_capture_runs)
 
         opensim_refresh_steps = opensim_refresh_wf["jobs"]["refresh-opensim-baseline"]["steps"]
         opensim_refresh_runs = "\n".join(
             str(s.get("run") or "") for s in opensim_refresh_steps if isinstance(s, dict)
         )
-        self.assertIn("python3 tools/opensim/live.py", opensim_refresh_runs)
-        self.assertIn("--strict-budgets", opensim_refresh_runs)
         self.assertIn("--write-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn("--validate-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn(
