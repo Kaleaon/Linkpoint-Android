@@ -277,4 +277,58 @@ class RlvaVisionSphereTest {
         assertEquals(0.0f, freshUntracked.tintGreen, 1e-5f)
         assertEquals(0.0f, freshUntracked.tintBlue, 1e-5f)
     }
+
+    @Test
+    fun visionSphereCommandsEmitNotifyOnlyWhenStateChanges() {
+        val engine = RlvaEngine(enabled = true)
+        val relayId = UUID.randomUUID()
+        val hoodId = UUID.randomUUID()
+
+        val _ = engine.processCommand(relayId, "Relay", "@notify:7100=add")
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere=n")),
+            engine.processCommand(hoodId, "Hood", "@setsphere=n"),
+        )
+        assertTrue(
+            "Repeated identical @setsphere=n must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere=n").isEmpty(),
+        )
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere:2/8=n")),
+            engine.processCommand(hoodId, "Hood", "@setsphere:2/8=n"),
+        )
+        assertTrue(
+            "Repeated identical @setsphere:2/8=n must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere:2/8=n").isEmpty(),
+        )
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere_distmax:4=n")),
+            engine.processCommand(hoodId, "Hood", "@setsphere_distmax:4=n"),
+        )
+        assertTrue(
+            "Repeated identical @setsphere_distmax:4=n must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere_distmax:4=n").isEmpty(),
+        )
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere_distmax:4=y")),
+            engine.processCommand(hoodId, "Hood", "@setsphere_distmax:4=y"),
+        )
+        assertTrue(
+            "Repeated @setsphere_distmax:4=y on unchanged state must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere_distmax:4=y").isEmpty(),
+        )
+
+        assertEquals(
+            listOf(RlvaEffect.ReplyOnChannel(7100, "/setsphere=y")),
+            engine.processCommand(hoodId, "Hood", "@setsphere=y"),
+        )
+        assertTrue(
+            "Repeated @setsphere=y when already inactive must not emit duplicate @notify",
+            engine.processCommand(hoodId, "Hood", "@setsphere=y").isEmpty(),
+        )
+    }
 }

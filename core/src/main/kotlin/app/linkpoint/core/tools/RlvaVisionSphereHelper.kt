@@ -38,11 +38,12 @@ internal fun applySetSphereCommand(
     objectId: UUID,
     option: String,
     param: String,
-) {
+): Boolean {
     when (param.lowercase()) {
         "n", "add" -> {
-            store.apply(objectId, "setsphere", "", "n")
-            val cur = sphereParamsByObject[objectId] ?: RlvaObjectSphereState()
+            val storeChanged = store.applyAndReportChange(objectId, "setsphere", "", "n")
+            val previous = sphereParamsByObject[objectId]
+            val cur = previous ?: RlvaObjectSphereState()
             var inlineMin = cur.inlineSetsphereDistMin
             var inlineMax = cur.inlineSetsphereDistMax
             if (option.isNotEmpty()) {
@@ -81,13 +82,17 @@ internal fun applySetSphereCommand(
             )
             recomputeSphereParam(store, sphereParamsByObject, objectId, "setsphere_distmin")
             recomputeSphereParam(store, sphereParamsByObject, objectId, "setsphere_distmax")
+            return storeChanged || previous != sphereParamsByObject[objectId]
         }
 
         "y", "rem" -> {
-            store.clearRestrictionsMatching(objectId) { it == "setsphere" || it.startsWith("setsphere:") }
+            val storeChanged = store.clearRestrictionsMatchingAndReport(objectId) { it == "setsphere" || it.startsWith("setsphere:") }
+            val previous = sphereParamsByObject[objectId]
             if (!store.hasRestrictionMatchingForObject(objectId) { isVisionSphereKey(it) }) {
-                val _ = sphereParamsByObject.remove(objectId)
+                val removedSphere = sphereParamsByObject.remove(objectId) != null
+                return storeChanged || removedSphere
             } else {
+                var sphereChanged = false
                 sphereParamsByObject[objectId]?.let { cur ->
                     sphereParamsByObject[objectId] = cur.copy(
                         inlineSetsphereDistMin = null,
@@ -95,9 +100,13 @@ internal fun applySetSphereCommand(
                     )
                     recomputeSphereParam(store, sphereParamsByObject, objectId, "setsphere_distmin")
                     recomputeSphereParam(store, sphereParamsByObject, objectId, "setsphere_distmax")
+                    sphereChanged = sphereParamsByObject[objectId] != previous
                 }
+                return storeChanged || sphereChanged
             }
         }
+
+        else -> return false
     }
 }
 
@@ -108,42 +117,48 @@ internal fun applySetSphereParam(
     behaviour: String,
     option: String,
     param: String,
-) {
+): Boolean {
     val normOption = option.trim().trim('/').lowercase()
     val normParam = param.lowercase()
-    when (normParam) {
+    val storeChanged = when (normParam) {
         "y", "rem" -> {
-            if (normOption.isEmpty()) {
-                store.clearMatching(objectId) { it == behaviour || it.startsWith("$behaviour:") }
+            val removedFromStore = if (normOption.isEmpty()) {
+                store.clearMatchingAndCollect(objectId) { it == behaviour || it.startsWith("$behaviour:") }.isNotEmpty()
             } else {
-                store.clearMatching(objectId) { it == "$behaviour:$normOption" }
+                store.clearMatchingAndCollect(objectId) { it == "$behaviour:$normOption" }.isNotEmpty()
             }
+            val previous = sphereParamsByObject[objectId]
             if (!store.hasRestrictionMatchingForObject(objectId) { isVisionSphereKey(it) }) {
-                val _ = sphereParamsByObject.remove(objectId)
+                val removedSphere = sphereParamsByObject.remove(objectId) != null
+                return removedFromStore || removedSphere
             } else {
                 recomputeSphereParam(store, sphereParamsByObject, objectId, behaviour)
+                return removedFromStore || sphereParamsByObject[objectId] != previous
             }
-            return
         }
 
         "n", "add" -> {
-            store.apply(objectId, behaviour, normOption, "n")
+            val addedToStore = store.applyAndReportChange(objectId, behaviour, normOption, "n")
             if (behaviour in SPHERE_BOUND_BEHAVIOURS) {
+                val previous = sphereParamsByObject[objectId]
                 val _ = sphereParamsByObject.computeIfAbsent(objectId) { RlvaObjectSphereState() }
                 recomputeSphereParam(store, sphereParamsByObject, objectId, behaviour)
-                return
+                return addedToStore || sphereParamsByObject[objectId] != previous
             }
+            addedToStore
         }
 
         "force" -> {
             if (!store.hasRestrictionMatchingForObject(objectId) { isVisionSphereKey(it) }) {
-                return
+                return false
             }
+            false
         }
 
-        else -> return
+        else -> return false
     }
-    val cur = sphereParamsByObject[objectId] ?: RlvaObjectSphereState()
+    val previous = sphereParamsByObject[objectId]
+    val cur = previous ?: RlvaObjectSphereState()
     val updated = when (behaviour) {
         "setsphere_distmin", "camdrawmin" ->
             normOption.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
@@ -214,6 +229,7 @@ internal fun applySetSphereParam(
         else -> cur
     }
     sphereParamsByObject[objectId] = updated
+    return storeChanged || previous != updated
 }
 
 internal fun handleFilteredSphereClear(

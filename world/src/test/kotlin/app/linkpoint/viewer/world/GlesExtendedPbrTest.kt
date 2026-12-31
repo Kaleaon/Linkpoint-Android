@@ -24,8 +24,6 @@ import app.linkpoint.viewer.world.gles.rebindOrClearDrawItemsTexture
 import app.linkpoint.viewer.world.gles.resolveGlesExtendedPbrTextures
 import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
-import app.linkpoint.viewer.world.shared.PackedClearcoatResult
-import app.linkpoint.viewer.world.shared.PackedSheenResult
 import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.SplitClearcoatKey
 import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
@@ -37,7 +35,6 @@ import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoat
 import app.linkpoint.viewer.world.shared.resolveProgressiveSheen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

@@ -109,6 +109,7 @@ object ControllerMappingLabels {
         WorldAction.TOGGLE_FLY -> "Toggle Fly"
         WorldAction.TOGGLE_RUN -> "Always Run"
         WorldAction.TOGGLE_MOUSELOOK -> "Mouselook"
+        WorldAction.TOGGLE_FLYCAM -> "Flycam"
         WorldAction.RESET_CAMERA -> "Reset Cam"
         WorldAction.ZOOM_IN -> "Zoom In"
         WorldAction.ZOOM_OUT -> "Zoom Out"
@@ -143,6 +144,7 @@ object ControllerMappingLabels {
         WorldAction.TOGGLE_FLY -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_fly", "Toggle Fly")
         WorldAction.TOGGLE_RUN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_run", "Always Run")
         WorldAction.TOGGLE_MOUSELOOK -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_mouselook", "Mouselook")
+        WorldAction.TOGGLE_FLYCAM -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_flycam", "Flycam")
         WorldAction.RESET_CAMERA -> ViewerResourceBridge.stringResByName("settings_controller_action_short_reset_camera", "Reset Cam")
         WorldAction.ZOOM_IN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_zoom_in", "Zoom In")
         WorldAction.ZOOM_OUT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_zoom_out", "Zoom Out")
