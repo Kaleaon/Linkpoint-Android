@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -50,6 +52,7 @@ import app.linkpoint.core.net.Caps
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -590,5 +593,73 @@ class RegionDebugConsoleComposeRobolectricTest {
                 layout.didOverflowHeight,
             )
         }
+    }
+
+    @Test
+    fun sheetRetainsCommandInputDraftFocusAndTranscriptAcrossUnifiedScrollTransitions() {
+        var unifiedScroll by mutableStateOf(false)
+        val consoleState = RegionDebugConsoleState(
+            entries = listOf(
+                RegionDebugConsoleEntry(
+                    id = 1L,
+                    kind = RegionDebugConsoleEntryKind.RESPONSE,
+                    text = "Region FPS: 45.0 · Time Dilation: 1.00",
+                    timestampMs = 1_700_000_000_000L,
+                    regionName = "Aurelia Sandbox",
+                ),
+            ),
+            commandHistory = emptyList(),
+            regionName = "Aurelia Sandbox",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val outerScroll = rememberScrollState()
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides unifiedScroll) {
+                    Column(
+                        modifier = Modifier
+                            .size(width = 390.dp, height = 560.dp)
+                            .then(if (unifiedScroll) Modifier.verticalScroll(outerScroll) else Modifier),
+                    ) {
+                        RegionDebugConsoleSheet(
+                            state = consoleState,
+                            regionName = "Aurelia Sandbox",
+                            isConnected = true,
+                            canManageEstate = true,
+                            capability = RegionDebugConsoleCapability.SIM_CONSOLE_ASYNC,
+                            onSendCommand = {},
+                            onClear = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val inputNode = composeRule.onNodeWithTag("region_debug_console_input")
+        val _ = inputNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        inputNode.performTextInput("get stats")
+        composeRule.waitForIdle()
+
+        val _ = inputNode.assertIsFocused()
+        val _ = inputNode.assertTextContains("get stats")
+        val _ = composeRule.onNodeWithTag("region_debug_console_transcript").assertIsDisplayed()
+
+        composeRule.runOnUiThread { unifiedScroll = true }
+        composeRule.waitForIdle()
+
+        val _ = inputNode.assertIsFocused()
+        val _ = inputNode.assertTextContains("get stats")
+        val _ = composeRule.onNodeWithTag("region_debug_console_transcript")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(72.dp)
+
+        composeRule.runOnUiThread { unifiedScroll = false }
+        composeRule.waitForIdle()
+
+        val _ = inputNode.assertIsFocused()
+        val _ = inputNode.assertTextContains("get stats")
+        val _ = composeRule.onNodeWithTag("region_debug_console_transcript").assertIsDisplayed()
     }
 }

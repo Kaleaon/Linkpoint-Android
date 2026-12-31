@@ -1311,31 +1311,28 @@ fun ThemedToolPanel(
             }
         }
 
-        if (compactHeightScrollAdaptive || scrollableBody) {
-            BoxWithConstraints(modifier = containerModifier) {
-                val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
-                    compactMinBodyHeight = compactMinBodyHeight,
-                    compactBodyHeaderReserve = compactBodyHeaderReserve,
+        BoxWithConstraints(modifier = containerModifier) {
+            val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                compactMinBodyHeight = compactMinBodyHeight,
+                compactBodyHeaderReserve = compactBodyHeaderReserve,
+            )
+            val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
+            val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
+            val shouldUnpinChrome = compactHeightScrollAdaptive &&
+                effectiveShowBody &&
+                constraints.hasBoundedHeight &&
+                (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
+                (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+            val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+            val enableBoundedScroll = !shouldUnpinChrome && scrollableBody && constraints.hasBoundedHeight
+            CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome)) {
+                renderAdaptiveLayout(
+                    innerModifier,
+                    shouldUnpinChrome,
+                    enableBoundedScroll,
                 )
-                val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
-                val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
-                val shouldUnpinChrome = compactHeightScrollAdaptive &&
-                    effectiveShowBody &&
-                    constraints.hasBoundedHeight &&
-                    (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
-                    (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
-                val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
-                val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome)) {
-                    renderAdaptiveLayout(
-                        innerModifier,
-                        shouldUnpinChrome,
-                        !shouldUnpinChrome && scrollableBody && constraints.hasBoundedHeight,
-                    )
-                }
             }
-        } else {
-            renderAdaptiveLayout(containerModifier, false, false)
         }
     }
 

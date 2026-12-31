@@ -682,31 +682,28 @@ fun RegionDebugConsoleSheet(
                 }
             }
 
-            if (unifiedScroll) {
-                val clampedMin = clampHeightBoundsToViewport(
-                    availableMaxHeight = windowHeight,
-                    minHeight = 120.dp,
-                ).first
-                transcriptContent(
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = true)),
+            ) {
+                val transcriptModifier = if (unifiedScroll) {
+                    val clampedMin = clampHeightBoundsToViewport(
+                        availableMaxHeight = windowHeight,
+                        minHeight = 120.dp,
+                    ).first
                     Modifier
                         .fillMaxWidth()
-                        .height(maxOf(clampedMin, 72.dp)),
-                )
-            } else {
-                BoxWithConstraints(
-                    modifier = Modifier
+                        .height(maxOf(clampedMin, 72.dp))
+                } else {
+                    Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = true),
-                ) {
-                    transcriptContent(
-                        Modifier
-                            .fillMaxWidth()
-                            .viewportBoundedHeightIn(
-                                availableMaxHeight = maxHeight,
-                                minHeight = 220.dp,
-                            ),
-                    )
+                        .viewportBoundedHeightIn(
+                            availableMaxHeight = maxHeight,
+                            minHeight = 220.dp,
+                        )
                 }
+                transcriptContent(transcriptModifier)
             }
         }
     }

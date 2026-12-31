@@ -490,7 +490,7 @@ fun SecondSheet(imeVisible: Boolean) {
     def test_live_repository_passes_baseline(self) -> None:
         errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)
         self.assertEqual(errors, [], f"Live repo guardrail failed: {errors}")
-        self.assertGreater(len(findings), 0)
+        self.assertEqual(findings, [])
 
 
 if __name__ == "__main__":
