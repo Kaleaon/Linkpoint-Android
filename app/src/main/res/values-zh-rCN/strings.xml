@@ -1256,6 +1256,7 @@
     <string name="snapshot_preview_close_cd">关闭快照预览</string>
     <string name="snapshot_preview_confirm_upload_fee">确认上传( %1$d 美元)</string>
     <string name="snapshot_preview_confirm_upload_free">确认上传( 自由)</string>
+    <string name="snapshot_preview_copy_style_card_action">复制穿搭卡片</string>
     <string name="snapshot_preview_cutout_label">透明抠图</string>
     <string name="snapshot_preview_cutout_summary">抠除绿幕背景并抑制边缘绿边溢色</string>
     <string name="snapshot_preview_cutout_tolerance_label">抠像灵敏度</string>
@@ -1277,6 +1278,7 @@
     <string name="snapshot_preview_fee_paid">支付:%1$d美元</string>
     <string name="snapshot_preview_fee_pending">费用：上传时报价</string>
     <string name="snapshot_preview_fee_quoted">收费:%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">添加创作者标签</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr API 密钥</string>
     <string name="snapshot_preview_flickr_api_keys_action">API 密钥</string>
     <string name="snapshot_preview_flickr_api_secret_label">Flickr API 密钥密文</string>
@@ -1289,12 +1291,17 @@
     <string name="snapshot_preview_flickr_connected_banner">已连接 Flickr 账号 %1$s。</string>
     <string name="snapshot_preview_flickr_connecting">正在连接 Flickr…</string>
     <string name="snapshot_preview_flickr_copy_link_action">复制照片链接</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">已将创作者标签添加到 Flickr 标签。</string>
     <string name="snapshot_preview_flickr_credentials_missing">请输入 Flickr API 密钥和密文以进行连接。</string>
     <string name="snapshot_preview_flickr_description_placeholder">添加说明或故事…</string>
     <string name="snapshot_preview_flickr_disconnect_action">断开连接</string>
     <string name="snapshot_preview_flickr_disconnected_banner">已断开 Flickr 账号连接。</string>
     <string name="snapshot_preview_flickr_failed">无法发布到 Flickr：%1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">包含创作者标签</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">上传时将署名创作者名称添加到 Flickr 照片标签</string>
     <string name="snapshot_preview_flickr_include_location_summary">添加 maps.secondlife.com SLURL 和区域标签</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">将选中的穿搭署名附加到 Flickr 描述和 XMP 元数据</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">插入穿搭卡片</string>
     <string name="snapshot_preview_flickr_link_clip_label">Flickr 照片链接</string>
     <string name="snapshot_preview_flickr_link_copied">已复制 Flickr 照片链接。</string>
     <string name="snapshot_preview_flickr_post_action">发布到 Flickr</string>
@@ -1304,6 +1311,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">中等</string>
     <string name="snapshot_preview_flickr_safety_restricted">受限</string>
     <string name="snapshot_preview_flickr_safety_safe">安全</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">已将穿搭卡片添加到 Flickr 描述。</string>
     <string name="snapshot_preview_flickr_tags_label">标签</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, 虚拟摄影, 日落</string>
     <string name="snapshot_preview_flickr_title_label">标题</string>
@@ -1319,6 +1327,8 @@
     <string name="snapshot_preview_image_cd">冻结3D 视图端口快照预览</string>
     <string name="snapshot_preview_include_location_label">包含位置与 SLURL</string>
     <string name="snapshot_preview_include_location_summary">在照片元数据和分享文案中嵌入区域、地块和 SLURL</string>
+    <string name="snapshot_preview_include_outfit_credits_label">包含穿搭署名</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">将穿戴的服装与非 HUD 附件添加到分享、XMP 元数据和日志</string>
     <string name="snapshot_preview_include_photographer_label">包含摄影师名称</string>
     <string name="snapshot_preview_include_photographer_summary">将您的化身名称添加到照片元数据和明信片徽章中</string>
     <string name="snapshot_preview_loop_badge">循环</string>
@@ -1326,6 +1336,12 @@
     <string name="snapshot_preview_motion_photo_label">动态照片</string>
     <string name="snapshot_preview_motion_photo_summary">附加最近的回放片段以在 Google 相册和图库中播放</string>
     <string name="snapshot_preview_name_label">快照名称</string>
+    <string name="snapshot_preview_outfit_credits_empty">此快照未检测到穿戴的服装或附件。</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">隐藏 HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">已选 %1$d / %2$d 项</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">显示 HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">未知创作者</string>
     <string name="snapshot_preview_postcard_failed">无法发送明信片：%1$s</string>
     <string name="snapshot_preview_postcard_label">明信片徽章</string>
     <string name="snapshot_preview_postcard_message_label">正文</string>
@@ -1367,6 +1383,8 @@
     <string name="snapshot_preview_sticker_webp_format">贴纸 WebP</string>
     <string name="snapshot_preview_sticker_webp_label">贴纸 WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">导出 512×512 透明 WebP 聊天贴纸</string>
+    <string name="snapshot_preview_style_card_clip_label">穿搭署名卡片</string>
+    <string name="snapshot_preview_style_card_copied">穿搭卡片已复制到剪贴板。</string>
     <string name="snapshot_preview_title">快照预览</string>
     <string name="snapshot_preview_unavailable_disconnected">签名到一个区域上传快照 。</string>
     <string name="snapshot_preview_unavailable_region">区域无法上传网格资产 。</string>

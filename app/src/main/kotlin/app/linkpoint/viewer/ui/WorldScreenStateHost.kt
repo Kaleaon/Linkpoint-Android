@@ -1364,6 +1364,8 @@ internal class WorldScreenState(
             photographerName = host.session.selfName,
             includeLocation = true,
             includePhotographer = false,
+            includeOutfitCredits = false,
+            outfitCredits = captureSnapshotOutfitCredits(host.session),
         )
     }
 

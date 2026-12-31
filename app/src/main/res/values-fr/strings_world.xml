@@ -1880,6 +1880,7 @@
     <string name="world_map_pan_west_cd">Déplacer vers l\'ouest</string>
     <string name="world_map_photo_memory_captured_at">Prise le %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Copier le SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">Copier la fiche de style</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d photo</item>
         <item quantity="many">%1$d photos</item>
@@ -1888,6 +1889,7 @@
     <string name="world_map_photo_memory_file_missing">La photo d\'origine a été supprimée de la galerie. Aperçu en cache affiché.</string>
     <string name="world_map_photo_memory_item_label">Photo %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Ouvrir le souvenir photo</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Crédits de tenue</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d souvenir photo</item>
         <item quantity="many">%1$s, %2$d souvenirs photo</item>

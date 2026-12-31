@@ -1256,6 +1256,7 @@
     <string name="snapshot_preview_close_cd">スナップショットのプレビューを閉じる</string>
     <string name="snapshot_preview_confirm_upload_fee">アップロード確認 (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">アップロード確認(無料)</string>
+    <string name="snapshot_preview_copy_style_card_action">スタイルカードをコピー</string>
     <string name="snapshot_preview_cutout_label">透過切り抜き</string>
     <string name="snapshot_preview_cutout_summary">クロマグリーン背景を透過し輪郭の緑かぶりを抑えます</string>
     <string name="snapshot_preview_cutout_tolerance_label">キー感度</string>
@@ -1277,6 +1278,7 @@
     <string name="snapshot_preview_fee_paid">有料: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">参加費: アップロードの見積もり</string>
     <string name="snapshot_preview_fee_quoted">料金:L$%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">制作者タグを追加</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr API キー</string>
     <string name="snapshot_preview_flickr_api_keys_action">API キー</string>
     <string name="snapshot_preview_flickr_api_secret_label">Flickr API シークレット</string>
@@ -1289,12 +1291,17 @@
     <string name="snapshot_preview_flickr_connected_banner">Flickr アカウント %1$s を接続しました。</string>
     <string name="snapshot_preview_flickr_connecting">Flickr に接続中…</string>
     <string name="snapshot_preview_flickr_copy_link_action">写真リンクをコピー</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">制作者タグをFlickrタグに追加しました。</string>
     <string name="snapshot_preview_flickr_credentials_missing">接続するには Flickr API キーとシークレットを入力してください。</string>
     <string name="snapshot_preview_flickr_description_placeholder">キャプションやストーリーを追加…</string>
     <string name="snapshot_preview_flickr_disconnect_action">切断</string>
     <string name="snapshot_preview_flickr_disconnected_banner">Flickr アカウントの接続を解除しました。</string>
     <string name="snapshot_preview_flickr_failed">Flickr への投稿に失敗しました: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">制作者タグを含める</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">アップロード時にクレジットされた制作者名をFlickrの写真タグに追加</string>
     <string name="snapshot_preview_flickr_include_location_summary">maps.secondlife.com の SLURL とリージョンタグを追加します</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">選択したアウトフィットクレジットをFlickrの説明とXMPメタデータに追加</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">スタイルカードを挿入</string>
     <string name="snapshot_preview_flickr_link_clip_label">Flickr 写真リンク</string>
     <string name="snapshot_preview_flickr_link_copied">Flickr 写真リンクをコピーしました。</string>
     <string name="snapshot_preview_flickr_post_action">Flickr に投稿</string>
@@ -1304,6 +1311,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">モデレート</string>
     <string name="snapshot_preview_flickr_safety_restricted">制限付き</string>
     <string name="snapshot_preview_flickr_safety_safe">セーフ</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">スタイルカードをFlickrの説明に追加しました。</string>
     <string name="snapshot_preview_flickr_tags_label">タグ</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, バーチャル写真, 夕焼け</string>
     <string name="snapshot_preview_flickr_title_label">タイトル</string>
@@ -1319,6 +1327,8 @@
     <string name="snapshot_preview_image_cd">冷凍3Dビューポートスナップショットプレビュー</string>
     <string name="snapshot_preview_include_location_label">場所と SLURL を含める</string>
     <string name="snapshot_preview_include_location_summary">写真のメタデータと共有テキストにリージョン・区画・SLURL を埋め込みます</string>
+    <string name="snapshot_preview_include_outfit_credits_label">アウトフィットクレジットを含める</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">着用中のウェアラブルと非HUDアタッチメントを共有・XMP・ジャーナルに追加</string>
     <string name="snapshot_preview_include_photographer_label">撮影者名を含める</string>
     <string name="snapshot_preview_include_photographer_summary">写真のメタデータとポストカードバッジにアバター名を追加します</string>
     <string name="snapshot_preview_loop_badge">ループ</string>
@@ -1326,6 +1336,12 @@
     <string name="snapshot_preview_motion_photo_label">モーションフォト</string>
     <string name="snapshot_preview_motion_photo_summary">Google フォトやギャラリー用に直前のリプレイクリップを添付</string>
     <string name="snapshot_preview_name_label">スナップショット名</string>
+    <string name="snapshot_preview_outfit_credits_empty">このスナップショットで着用中のアイテムは検出されませんでした。</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">HUDを隠す (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">%2$d件中%1$d件を選択</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">HUDを表示 (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">不明な制作者</string>
     <string name="snapshot_preview_postcard_failed">ポストカードを送信できませんでした: %1$s</string>
     <string name="snapshot_preview_postcard_label">ポストカードバッジ</string>
     <string name="snapshot_preview_postcard_message_label">メッセージ</string>
@@ -1367,6 +1383,8 @@
     <string name="snapshot_preview_sticker_webp_format">ステッカー WebP</string>
     <string name="snapshot_preview_sticker_webp_label">ステッカー WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">チャットアプリ用に透過 512×512 WebP ステッカーを書き出します</string>
+    <string name="snapshot_preview_style_card_clip_label">アウトフィットスタイルカード</string>
+    <string name="snapshot_preview_style_card_copied">スタイルカードをクリップボードにコピーしました。</string>
     <string name="snapshot_preview_title">スナップショットプレビュー</string>
     <string name="snapshot_preview_unavailable_disconnected">スナップショットをアップロードする領域にサインインします。</string>
     <string name="snapshot_preview_unavailable_region">この地域では、グリッドアセットのアップロードは利用できません。</string>

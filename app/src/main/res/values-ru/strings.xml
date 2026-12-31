@@ -1412,6 +1412,7 @@
     <string name="snapshot_preview_close_cd">Закрыть предпросмотр снимка</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Подтвердить загрузку (Бесплатно)</string>
+    <string name="snapshot_preview_copy_style_card_action">Копировать список образа</string>
     <string name="snapshot_preview_cutout_label">Прозрачный вырез</string>
     <string name="snapshot_preview_cutout_summary">Удаляет зелёный хромакей-фон и подавляет зелёный ореол по краям</string>
     <string name="snapshot_preview_cutout_tolerance_label">Чувствительность кеинга</string>
@@ -1433,6 +1434,7 @@
     <string name="snapshot_preview_fee_paid">Оплачено: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Стоимость: расчёт при загрузке</string>
     <string name="snapshot_preview_fee_quoted">Стоимость: L$%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">Добавить теги авторов</string>
     <string name="snapshot_preview_flickr_api_key_label">Ключ API Flickr</string>
     <string name="snapshot_preview_flickr_api_keys_action">Ключи API</string>
     <string name="snapshot_preview_flickr_api_secret_label">Секрет API Flickr</string>
@@ -1445,12 +1447,17 @@
     <string name="snapshot_preview_flickr_connected_banner">Аккаунт Flickr %1$s подключён.</string>
     <string name="snapshot_preview_flickr_connecting">Подключение к Flickr…</string>
     <string name="snapshot_preview_flickr_copy_link_action">Копировать ссылку на фото</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">Теги авторов добавлены в теги Flickr.</string>
     <string name="snapshot_preview_flickr_credentials_missing">Введите ключ и секрет API Flickr для подключения.</string>
     <string name="snapshot_preview_flickr_description_placeholder">Добавьте подпись или историю…</string>
     <string name="snapshot_preview_flickr_disconnect_action">Отключиться</string>
     <string name="snapshot_preview_flickr_disconnected_banner">Аккаунт Flickr отключён.</string>
     <string name="snapshot_preview_flickr_failed">Не удалось опубликовать в Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">Включать теги авторов</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">Добавлять имена указанных авторов в теги Flickr при загрузке</string>
     <string name="snapshot_preview_flickr_include_location_summary">Добавляет SLURL maps.secondlife.com и теги региона</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">Добавлять выбранный список образа в описание Flickr и метаданные XMP</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">Вставить список образа</string>
     <string name="snapshot_preview_flickr_link_clip_label">Ссылка на фото Flickr</string>
     <string name="snapshot_preview_flickr_link_copied">Ссылка на фото Flickr скопирована.</string>
     <string name="snapshot_preview_flickr_post_action">Опубликовать в Flickr</string>
@@ -1460,6 +1467,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">Умеренный</string>
     <string name="snapshot_preview_flickr_safety_restricted">Ограниченный</string>
     <string name="snapshot_preview_flickr_safety_safe">Безопасный</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">Список образа добавлен в описание Flickr.</string>
     <string name="snapshot_preview_flickr_tags_label">Теги</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, виртуальнаяфотография, закат</string>
     <string name="snapshot_preview_flickr_title_label">Заголовок</string>
@@ -1475,6 +1483,8 @@
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
     <string name="snapshot_preview_include_location_label">Включить местоположение и SLURL</string>
     <string name="snapshot_preview_include_location_summary">Добавить регион, участок и SLURL в метаданные фото и текст публикации</string>
+    <string name="snapshot_preview_include_outfit_credits_label">Включить авторов образа</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">Добавлять надетые вещи и не-HUD вложения в экспорт, XMP и журнал</string>
     <string name="snapshot_preview_include_photographer_label">Включить имя фотографа</string>
     <string name="snapshot_preview_include_photographer_summary">Добавить имя вашего аватара в метаданные фото и рамку открытки</string>
     <string name="snapshot_preview_loop_badge">Петля</string>
@@ -1482,6 +1492,12 @@
     <string name="snapshot_preview_motion_photo_label">Живое фото</string>
     <string name="snapshot_preview_motion_photo_summary">Прикрепить недавний клип повтора для Google Фото и Галереи</string>
     <string name="snapshot_preview_name_label">Название снимка</string>
+    <string name="snapshot_preview_outfit_credits_empty">Для этого снимка не найдено надетых вещей или вложений.</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">Скрыть HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">Выбрано %1$d из %2$d</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">Показать HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">Неизвестный автор</string>
     <string name="snapshot_preview_postcard_failed">Не удалось отправить открытку: %1$s</string>
     <string name="snapshot_preview_postcard_label">Рамка открытки</string>
     <string name="snapshot_preview_postcard_message_label">Сообщение</string>
@@ -1523,6 +1539,8 @@
     <string name="snapshot_preview_sticker_webp_format">Стикер WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Стикер WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">Экспорт прозрачного стикера WebP 512×512 для мессенджеров</string>
+    <string name="snapshot_preview_style_card_clip_label">Список образа</string>
+    <string name="snapshot_preview_style_card_copied">Список образа скопирован в буфер обмена.</string>
     <string name="snapshot_preview_title">Предпросмотр снимка</string>
     <string name="snapshot_preview_unavailable_disconnected">Войдите в регион, чтобы загружать снимки.</string>
     <string name="snapshot_preview_unavailable_region">Загрузка ресурсов в грид недоступна в этом регионе.</string>

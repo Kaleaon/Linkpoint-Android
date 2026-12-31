@@ -1741,6 +1741,7 @@
     <string name="world_map_pan_west_cd">Pan west</string>
     <string name="world_map_photo_memory_captured_at">Captured %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Copy SLURL</string>
+    <string name="world_map_photo_memory_copy_style_card">Copy style card</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
@@ -1748,6 +1749,7 @@
     <string name="world_map_photo_memory_file_missing">Original photo was removed from your device gallery. Showing cached preview.</string>
     <string name="world_map_photo_memory_item_label">Photo %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">Open photo memory</string>
+    <string name="world_map_photo_memory_outfit_credits_title">Outfit credits</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="one">%1$s, %2$d photo memory</item>
         <item quantity="other">%1$s, %2$d photo memories</item>

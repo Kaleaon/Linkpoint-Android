@@ -1596,12 +1596,14 @@
     <string name="world_map_pan_west_cd">서쪽으로 이동</string>
     <string name="world_map_photo_memory_captured_at">촬영: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURL 복사</string>
+    <string name="world_map_photo_memory_copy_style_card">스타일 카드 복사</string>
     <plurals name="world_map_photo_memory_count">
         <item quantity="other">사진 %1$d장</item>
     </plurals>
     <string name="world_map_photo_memory_file_missing">원본 사진이 기기 갤러리에서 삭제되었습니다. 캐시된 미리보기를 표시합니다.</string>
     <string name="world_map_photo_memory_item_label">사진 %1$d · %2$s</string>
     <string name="world_map_photo_memory_open_action">사진 추억 열기</string>
+    <string name="world_map_photo_memory_outfit_credits_title">의상 크레딧</string>
     <plurals name="world_map_photo_memory_pin_cd">
         <item quantity="other">%1$s, 사진 추억 %2$d개</item>
     </plurals>
