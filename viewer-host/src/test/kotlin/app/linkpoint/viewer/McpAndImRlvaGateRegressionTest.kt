@@ -15,6 +15,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.net.Circuit
@@ -1048,20 +1049,22 @@ class McpAndImRlvaGateRegressionTest {
             handleWearRespondToOffer(app, host, lure.id.toString(), accept = true),
         )
 
-        // 3. handleWearTeleportHome while seated under @unsit=n returns false; allowed when unseated/cleared.
+        // 3. handleWearTeleportHome while seated under @unsit=n returns BlockedByRlva; Executed when unseated/cleared.
         val _ = host.session.rlva.processCommand(collar, "Collar", "@unsit=n")
         val seatedField = ViewerSession::class.java.getDeclaredField("_isSeated")
         seatedField.isAccessible = true
         (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = true
-        assertFalse(
-            "Wear teleport home while seated under @unsit=n must return false",
-            handleWearTeleportHome(host),
+        val blockedTeleportResult = handleWearTeleportHome(host)
+        assertTrue(
+            "Wear teleport home while seated under @unsit=n must return BlockedByRlva",
+            blockedTeleportResult is SessionActionResult.BlockedByRlva,
         )
 
         (seatedField.get(host.session) as MutableStateFlow<Boolean>).value = false
         val _ = host.session.rlva.processCommand(collar, "Collar", "@clear")
-        assertTrue(
-            "Wear teleport home must return true when RLVa permits it",
+        assertEquals(
+            "Wear teleport home must return Executed when RLVa permits it",
+            SessionActionResult.Executed,
             handleWearTeleportHome(host),
         )
     }

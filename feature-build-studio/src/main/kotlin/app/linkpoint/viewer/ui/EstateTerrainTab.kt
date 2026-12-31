@@ -291,8 +291,9 @@ fun EstateTerrainTabContent(
     var rawTransferLabel by remember { mutableStateOf<String?>(null) }
     var applyingChanges by remember { mutableStateOf(false) }
 
-    val defaultRawName = remember(region?.name) {
-        TerrainRawXferManager.sanitizeRawFilename(region?.name?.ifBlank { "region_terrain" } ?: "region_terrain")
+    val regionName = region?.name
+    val defaultRawName = remember(regionName) {
+        TerrainRawXferManager.sanitizeRawFilename(regionName?.ifBlank { "region_terrain" } ?: "region_terrain")
     }
 
     val downloadRawLauncher = rememberLauncherForActivityResult(
