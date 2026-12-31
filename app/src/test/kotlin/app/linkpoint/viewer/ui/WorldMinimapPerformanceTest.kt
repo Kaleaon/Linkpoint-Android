@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
 import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -9,6 +11,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -18,7 +21,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.parcel.ParcelOverlayFlags
@@ -26,7 +31,10 @@ import app.linkpoint.core.parcel.ParcelOverlayGrid
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.MiniMapZoom
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +51,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 import android.graphics.Canvas as AndroidCanvas
 
 /**
@@ -774,5 +783,224 @@ class WorldMinimapPerformanceTest {
         composeRule.waitForIdle()
 
         assertEquals("Disposing parcel overlay branch must clear cached bitmap", 2, probe.parcelOverlayClears)
+    }
+
+    @Test
+    fun structuralRevisionBurstsDoNotRecomposeMinimapWhenShowObjectsIsFalse() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scene = app.host.session.scene
+        scene.clear()
+        val probe = MinimapPerfProbe()
+        val cameraYawFlow = MutableStateFlow(0f)
+        var hostView: View? = null
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                    CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
+                        Box(Modifier.size(412.dp, 844.dp)) {
+                            WorldMinimapHud(
+                                host = app.host,
+                                miniMapState = MiniMapState(visible = true, showObjects = false),
+                                cameraYawFlow = cameraYawFlow,
+                                rlvaEnabled = false,
+                                showMinimap = true,
+                                topClearance = 66.dp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val view = checkNotNull(hostView)
+            drawViewFrame(view)
+
+            val initialHudCompositions = probe.hudCompositions
+            val initialOverlayCompositions = probe.overlayCompositions
+            val initialHeaderCompositions = probe.headerCompositions
+            val initialMenuCompositions = probe.menuCompositions
+            val initialBottomChipsCompositions = probe.bottomChipsCompositions
+
+            for (i in 1..40) {
+                scene.putObject(
+                    SimObject(
+                        localId = 10_000L + i,
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.PRIM,
+                        position = Vec3(120f + (i % 16), 120f + (i % 16), 25f),
+                        parentId = 0L,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            drawViewFrame(view)
+
+            assertEquals(
+                "WorldMinimapHud must recompose 0 times during structuralRevision bursts when showObjects is false",
+                0,
+                probe.hudCompositions - initialHudCompositions,
+            )
+            assertEquals(
+                "WorldMinimapOverlay must recompose 0 times during structuralRevision bursts when showObjects is false",
+                0,
+                probe.overlayCompositions - initialOverlayCompositions,
+            )
+            assertEquals(
+                "Coordinate header must recompose 0 times during structuralRevision bursts when showObjects is false",
+                0,
+                probe.headerCompositions - initialHeaderCompositions,
+            )
+            assertEquals(
+                "Overflow menu must recompose 0 times during structuralRevision bursts when showObjects is false",
+                0,
+                probe.menuCompositions - initialMenuCompositions,
+            )
+            assertEquals(
+                "Bottom chips must recompose 0 times during structuralRevision bursts when showObjects is false",
+                0,
+                probe.bottomChipsCompositions - initialBottomChipsCompositions,
+            )
+            assertEquals(0, probe.lastDrawnObjectDotCount)
+        } finally {
+            scene.clear()
+        }
+    }
+
+    @Test
+    fun structuralRevisionBurstsRedrawRadarWithoutRecomposingChromeWhenShowObjectsIsTrueAndCancelOnToggleOff() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scene = app.host.session.scene
+        scene.clear()
+        scene.putObject(
+            SimObject(
+                localId = 20_000L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                parentId = 0L,
+            ),
+        )
+        val probe = MinimapPerfProbe()
+        val cameraYawFlow = MutableStateFlow(0f)
+        var miniMapState by mutableStateOf(MiniMapState(visible = true, showObjects = true))
+        var hostView: View? = null
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                    CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
+                        Box(Modifier.size(412.dp, 844.dp)) {
+                            WorldMinimapHud(
+                                host = app.host,
+                                miniMapState = miniMapState,
+                                cameraYawFlow = cameraYawFlow,
+                                rlvaEnabled = false,
+                                showMinimap = true,
+                                topClearance = 66.dp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val view = checkNotNull(hostView)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                drawViewFrame(view)
+                probe.lastDrawnObjectDotCount == 1
+            }
+
+            val initialHudCompositions = probe.hudCompositions
+            val initialOverlayCompositions = probe.overlayCompositions
+            val initialHeaderCompositions = probe.headerCompositions
+            val initialMenuCompositions = probe.menuCompositions
+            val initialBottomChipsCompositions = probe.bottomChipsCompositions
+            val initialRadarDraws = probe.radarCanvasDraws
+
+            for (i in 1..20) {
+                scene.putObject(
+                    SimObject(
+                        localId = 20_000L + i,
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.PRIM,
+                        position = Vec3(120f + (i % 16), 120f + (i / 2), 25f),
+                        parentId = 0L,
+                    ),
+                )
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                drawViewFrame(view)
+                probe.lastDrawnObjectDotCount == 21
+            }
+
+            assertEquals(
+                "WorldMinimapHud must recompose 0 times during structuralRevision bursts when showObjects is true",
+                0,
+                probe.hudCompositions - initialHudCompositions,
+            )
+            assertEquals(
+                "WorldMinimapOverlay container must recompose 0 times during structuralRevision bursts when showObjects is true",
+                0,
+                probe.overlayCompositions - initialOverlayCompositions,
+            )
+            assertEquals(
+                "Coordinate header must recompose 0 times during structuralRevision bursts when showObjects is true",
+                0,
+                probe.headerCompositions - initialHeaderCompositions,
+            )
+            assertEquals(
+                "Overflow menu must recompose 0 times during structuralRevision bursts when showObjects is true",
+                0,
+                probe.menuCompositions - initialMenuCompositions,
+            )
+            assertEquals(
+                "Bottom chips must recompose 0 times during structuralRevision bursts when showObjects is true",
+                0,
+                probe.bottomChipsCompositions - initialBottomChipsCompositions,
+            )
+            assertTrue(
+                "Radar canvas must redraw updated dots (initial=$initialRadarDraws, final=${probe.radarCanvasDraws})",
+                probe.radarCanvasDraws > initialRadarDraws,
+            )
+
+            // Toggle showObjects off: structuralRevision collection must cancel immediately and dots must clear.
+            composeRule.runOnUiThread {
+                miniMapState = miniMapState.copy(showObjects = false)
+            }
+            composeRule.waitForIdle()
+            drawViewFrame(view)
+
+            assertEquals("Displayed object dots must clear when showObjects toggles off", 0, probe.lastDrawnObjectDotCount)
+
+            val postToggleHudCompositions = probe.hudCompositions
+            val postToggleOverlayCompositions = probe.overlayCompositions
+            val postToggleHeaderCompositions = probe.headerCompositions
+            val postToggleMenuCompositions = probe.menuCompositions
+            val postToggleBottomChipsCompositions = probe.bottomChipsCompositions
+            for (i in 21..40) {
+                scene.putObject(
+                    SimObject(
+                        localId = 20_000L + i,
+                        fullId = UUID.randomUUID(),
+                        pcode = PCode.PRIM,
+                        position = Vec3(122f + (i % 12), 122f + (i % 12), 25f),
+                        parentId = 0L,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+            drawViewFrame(view)
+            assertEquals(0, probe.hudCompositions - postToggleHudCompositions)
+            assertEquals(0, probe.overlayCompositions - postToggleOverlayCompositions)
+            assertEquals(0, probe.headerCompositions - postToggleHeaderCompositions)
+            assertEquals(0, probe.menuCompositions - postToggleMenuCompositions)
+            assertEquals(0, probe.bottomChipsCompositions - postToggleBottomChipsCompositions)
+            assertEquals(0, probe.lastDrawnObjectDotCount)
+        } finally {
+            scene.clear()
+        }
     }
 }
