@@ -141,7 +141,7 @@ class ViewerHostMcpControllerStartupTest {
 
         assertFalse("Background denial must reset mcpEnabled to false", enabledPref)
         assertEquals(0, startServiceCount)
-        assertEquals(listOf(McpRuntimeStatus.Failed(MCP_BACKGROUND_START_MESSAGE)), statuses)
+        assertEquals(listOf(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted)), statuses)
     }
 
     @Test
@@ -185,7 +185,7 @@ class ViewerHostMcpControllerStartupTest {
         )
 
         assertFalse("ForegroundServiceStartNotAllowedException must reset mcpEnabled to false", enabledPref)
-        assertEquals(listOf(McpRuntimeStatus.Failed(MCP_BACKGROUND_START_MESSAGE)), statuses)
+        assertEquals(listOf(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted)), statuses)
     }
 
     @Test
@@ -203,7 +203,10 @@ class ViewerHostMcpControllerStartupTest {
         )
 
         assertFalse(enabledPref)
-        assertEquals(listOf(McpRuntimeStatus.Failed("permission denied")), statuses)
+        assertEquals(
+            listOf(McpRuntimeStatus.Failed(McpRuntimeFailureReason.ForegroundServiceStartFailed("permission denied"))),
+            statuses,
+        )
     }
 
     @Test
@@ -228,7 +231,7 @@ class ViewerHostMcpControllerStartupTest {
         advanceUntilIdle()
 
         assertFalse(host.prefs.mcpEnabled)
-        assertEquals(McpRuntimeStatus.Failed(MCP_BACKGROUND_START_MESSAGE), McpRuntime.status.value)
+        assertEquals(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted), McpRuntime.status.value)
         assertEquals(initialBearer, host.mcpBearerToken.value)
         assertTrue(startedIntents.isEmpty())
     }
@@ -275,7 +278,7 @@ class ViewerHostMcpControllerStartupTest {
 
         assertTrue("startForegroundService must not be invoked after backgrounding", startedIntents.isEmpty())
         assertFalse("mcpEnabled must be reset to false", host.prefs.mcpEnabled)
-        assertEquals(McpRuntimeStatus.Failed(MCP_BACKGROUND_START_MESSAGE), McpRuntime.status.value)
+        assertEquals(McpRuntimeStatus.Failed(McpRuntimeFailureReason.BackgroundStartRestricted), McpRuntime.status.value)
         assertNotEquals("Token rotation ran before background gate", initialBearer, host.mcpBearerToken.value)
     }
 
