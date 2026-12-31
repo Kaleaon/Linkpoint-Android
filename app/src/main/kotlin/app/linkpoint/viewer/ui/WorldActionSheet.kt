@@ -31,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.RlvaSitReach
 import app.linkpoint.core.RlvaTouchReach
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPickResolver
