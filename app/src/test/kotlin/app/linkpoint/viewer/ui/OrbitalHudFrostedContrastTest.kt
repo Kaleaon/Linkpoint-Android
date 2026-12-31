@@ -1650,7 +1650,6 @@ class OrbitalHudFrostedContrastTest {
                 val switchOn = resolveOrbitalSwitchColors(calibratedLook, extra.specularHighlight, checked = true)
                 val switchOff = resolveOrbitalSwitchColors(calibratedLook, extra.specularHighlight, checked = false)
                 assertEquals("${palette.key} $modeLabel switch active fill == border", switchOn.trackFill, switchOn.border)
-                assertEquals("${palette.key} $modeLabel switch unchecked thumbBorder == Transparent", Color.Transparent, switchOff.thumbBorder)
                 assertMinContrast(
                     "${palette.key} $modeLabel switch thumbOn vs trackOn",
                     switchOn.thumbFill,
@@ -1662,6 +1661,11 @@ class OrbitalHudFrostedContrastTest {
                     ColorContrast.compositeOver(switchOn.thumbBorder, switchOn.thumbFill),
                     switchOn.trackFill,
                     ColorContrast.WCAG_AA_CHROME,
+                )
+                assertEquals(
+                    "${palette.key} $modeLabel switch unchecked thumbBorder must be transparent",
+                    Color.Transparent,
+                    switchOff.thumbBorder,
                 )
 
                 val checkboxOn = resolveOrbitalCheckboxColors(calibratedLook, scheme, checked = true)
@@ -1777,15 +1781,19 @@ class OrbitalHudFrostedContrastTest {
             val opaqueSwitchOn = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = true)
             val opaqueSwitchOff = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = false)
             assertEquals("${palette.key} opaque switch active fill == border", opaqueSwitchOn.trackFill, opaqueSwitchOn.border)
-            assertEquals("${palette.key} opaque switch unchecked thumbBorder == Transparent", Color.Transparent, opaqueSwitchOff.thumbBorder)
             assertMinContrast("${palette.key} opaque switch active track", opaqueSwitchOn.trackFill, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
             assertMinContrast("${palette.key} opaque switch inactive border", opaqueSwitchOff.border, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
             assertMinContrast("${palette.key} opaque switch thumbOn", opaqueSwitchOn.thumbFill, opaqueSwitchOn.trackFill, ColorContrast.WCAG_AA_TEXT)
             assertMinContrast(
-                "${palette.key} opaque switch thumbBorder",
+                "${palette.key} opaque switch thumbBorder vs trackOn",
                 ColorContrast.compositeOver(opaqueSwitchOn.thumbBorder, opaqueSwitchOn.thumbFill),
                 opaqueSwitchOn.trackFill,
                 ColorContrast.WCAG_AA_CHROME,
+            )
+            assertEquals(
+                "${palette.key} opaque switch unchecked thumbBorder must be transparent",
+                Color.Transparent,
+                opaqueSwitchOff.thumbBorder,
             )
 
             val opaqueCheckboxOn = resolveOrbitalCheckboxColors(look, scheme, checked = true)
@@ -2065,10 +2073,9 @@ class OrbitalHudFrostedContrastTest {
                 hcChromeFloor,
             )
 
-            // 6. resolveOrbitalSwitchColors >= 7.0:1 thumbFill, >= 4.5:1 composited thumbBorder vs trackFill, Transparent when unchecked
+            // 6. resolveOrbitalSwitchColors >= 7.0:1 thumbFill and >= 4.5:1 thumbBorder vs trackFill
             val hcSwitchOn = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = true)
             val hcSwitchOff = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = false)
-            assertEquals("${palette.key} HC switch unchecked thumbBorder == Transparent", Color.Transparent, hcSwitchOff.thumbBorder)
             assertMinContrast(
                 "${palette.key} HC switch thumbOn vs trackOn",
                 hcSwitchOn.thumbFill,
@@ -2080,6 +2087,11 @@ class OrbitalHudFrostedContrastTest {
                 ColorContrast.compositeOver(hcSwitchOn.thumbBorder, hcSwitchOn.thumbFill),
                 hcSwitchOn.trackFill,
                 hcChromeFloor,
+            )
+            assertEquals(
+                "${palette.key} HC switch unchecked thumbBorder must be transparent",
+                Color.Transparent,
+                hcSwitchOff.thumbBorder,
             )
         }
     }

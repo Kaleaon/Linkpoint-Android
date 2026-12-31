@@ -7534,6 +7534,139 @@ jobs:
             self.assertIn("targetManifestSha256", val_err.getvalue())
             self.assertIn("is stale", val_err.getvalue())
 
+    def test_region_crossing_opensim_and_macrobenchmark_reporting(self) -> None:
+        self.assertEqual(
+            report_benchmarks._infer_macrobenchmark_tier_id("viewportFilamentRegionCrossingFrameTiming"),
+            "region-crossing",
+        )
+        self.assertIn("region-crossing", report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE)
+        self.assertIn(
+            "borderCrossingAvgDurationMs",
+            report_benchmarks.OPENSIM_WORKLOAD_METRICS_BY_PROFILE["region-crossing"],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "region-crossing.json")
+            _write_json(
+                report_path,
+                {
+                    "manifestVersion": 1,
+                    "manifestSha256": report_benchmarks.compute_canonical_manifest_sha256(),
+                    "tierId": "region-crossing",
+                    "executionMode": report_benchmarks.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL,
+                    "profile": "region-crossing",
+                    "seed": 1337,
+                    "regions": ["Test Isle", "Neighbour Isle", "Churn Isle"],
+                    "accountsProvisioned": 2,
+                    "accountsConnected": 1,
+                    "loginDurationMs": 900.0,
+                    "streamSettleDurationMs": 450.0,
+                    "primGeometryBuildMs": 18.0,
+                    "textureDecodeTotalMs": 620.0,
+                    "meshesRequested": 4,
+                    "meshDecodeTotalMs": 11.0,
+                    "borderCrossingCyclesCompleted": 2,
+                    "borderCrossingCount": 8,
+                    "borderCrossingTotalDurationMs": 9600.0,
+                    "borderCrossingAvgDurationMs": 1200.0,
+                    "borderCrossingTextureFetches": 84,
+                    "borderCrossingDistinctTexturesSeen": 84,
+                    "borderCrossingCacheEvictions": 32,
+                    "totalAsset404Count": 0,
+                    "heapDeltaMb": 3.5,
+                },
+            )
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([tmp])
+            self.assertEqual(file_count, 1)
+            self.assertEqual(errors, [])
+            key = "region-crossing::borderCrossingAvgDurationMs"
+            self.assertIn(key, records)
+            self.assertEqual(records[key]["median"], 1200.0)
+            self.assertEqual(records[key]["unit"], "ms")
+
+    def test_require_scene_rez_baselines_validates_complete_and_rejects_missing(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        emulator_baseline = os.path.join(repo_root, "tools", "ci", "macrobenchmark_baseline.json")
+        with open(emulator_baseline, encoding="utf-8") as fh:
+            base_doc = json.load(fh)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Existing committed baseline without SceneRezBenchmark entries fails when required.
+            no_rez_path = os.path.join(tmp, "no_scene_rez.json")
+            _write_json(no_rez_path, base_doc)
+            stderr_no_rez = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_no_rez):
+                rc_no_rez = report_benchmarks.main([
+                    "--validate-baseline", no_rez_path,
+                    "--require-commit",
+                    "--require-max-spread",
+                    "--require-scene-rez-baselines",
+                ])
+            self.assertEqual(rc_no_rez, 1)
+            self.assertIn("--require-scene-rez-baselines", stderr_no_rez.getvalue())
+
+            # 2. Candidate with all three SceneRezBenchmark timing metrics passes.
+            valid_benchmarks = dict(base_doc["benchmarks"])
+            for metric_name, med, p95 in (
+                ("timeToFirst3DFrameMs", 240.0, 310.0),
+                ("sceneRez90Ms", 950.0, 1180.0),
+                ("sceneRez100Ms", 1320.0, 1620.0),
+            ):
+                metric = f"sceneRezFilamentDensePbrLogin.{metric_name}"
+                valid_benchmarks[f"SceneRezBenchmark::{metric}"] = {
+                    "suite": "SceneRezBenchmark",
+                    "metric": metric,
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": med,
+                    "p95": p95,
+                    "tier": "pr",
+                }
+            valid_doc = {
+                **base_doc,
+                "benchmarks": valid_benchmarks,
+                "commit": {
+                    **base_doc["commit"],
+                    "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(valid_benchmarks),
+                },
+            }
+            valid_path = os.path.join(tmp, "valid_scene_rez.json")
+            _write_json(valid_path, valid_doc)
+            with mock.patch.object(sys, "stdout", io.StringIO()):
+                rc_valid = report_benchmarks.main([
+                    "--validate-baseline", valid_path,
+                    "--require-commit",
+                    "--require-max-spread",
+                    "--require-scene-rez-baselines",
+                ])
+            self.assertEqual(rc_valid, 0)
+
+            # 3. Missing any single required SceneRezBenchmark metric is rejected.
+            for omitted_metric in report_benchmarks.SCENE_REZ_REQUIRED_METRICS:
+                dropped_benchmarks = dict(valid_benchmarks)
+                missing_key = f"SceneRezBenchmark::sceneRezFilamentDensePbrLogin.{omitted_metric}"
+                del dropped_benchmarks[missing_key]
+                dropped_doc = {
+                    **base_doc,
+                    "benchmarks": dropped_benchmarks,
+                    "commit": {
+                        **base_doc["commit"],
+                        "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(dropped_benchmarks),
+                    },
+                }
+                dropped_path = os.path.join(tmp, f"missing_{omitted_metric}.json")
+                _write_json(dropped_path, dropped_doc)
+                stderr_missing = io.StringIO()
+                with mock.patch.object(sys, "stderr", stderr_missing):
+                    rc_missing = report_benchmarks.main([
+                        "--validate-baseline", dropped_path,
+                        "--require-commit",
+                        "--require-max-spread",
+                        "--require-scene-rez-baselines",
+                    ])
+                self.assertEqual(rc_missing, 1)
+                self.assertIn(missing_key, stderr_missing.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

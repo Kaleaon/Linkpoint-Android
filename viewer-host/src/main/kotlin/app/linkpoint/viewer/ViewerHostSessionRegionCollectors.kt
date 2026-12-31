@@ -128,8 +128,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         combine(
             audioSettings.map { it.spokenReadoutEnabled }.distinctUntilChanged(),
             documentAudioReader.state.map { it.isPlaying }.distinctUntilChanged(),
-        ) { spokenReadoutEnabled, documentPlaying ->
-            spokenReadoutEnabled || documentPlaying
+            commuteBriefingController.state.map { it.isActive }.distinctUntilChanged(),
+        ) { spokenReadoutEnabled, documentPlaying, commuteBriefingActive ->
+            spokenReadoutEnabled || documentPlaying || commuteBriefingActive
         }.distinctUntilChanged().collect { shouldListen ->
             if (shouldListen) {
                 registerSpokenReadoutOutputListeners()

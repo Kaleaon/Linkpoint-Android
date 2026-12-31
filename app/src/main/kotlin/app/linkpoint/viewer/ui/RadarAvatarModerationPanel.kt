@@ -1,0 +1,184 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedChip
+
+@Composable
+internal fun RadarAvatarModerationPanel(
+    host: ViewerHost,
+    uiState: RadarUiState,
+    a: NearbyAvatar,
+    blocked: Boolean,
+    isModerationOpen: Boolean,
+    residentDisplayName: String,
+    isConnected: Boolean,
+    canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
+    canManageEstate: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val primary = cs.primary
+    with(uiState) {
+        if (isModerationOpen) {
+            RadarModerationBar(
+                headerText = stringResource(R.string.radar_moderation_avatar_header),
+                permissionHint = if (!canModerateLand || !canModerateParcelAvatars) {
+                    stringResource(R.string.radar_moderation_no_land_permission)
+                } else {
+                    null
+                },
+                modifier = Modifier.testTagForPersonId("radar_moderation_bar", a.id),
+            ) {
+                val muteLabel = stringResource(
+                    if (blocked) R.string.chat_action_unblock else R.string.voice_action_mute,
+                )
+                ThemedChip(
+                    label = muteLabel,
+                    icon = LinkpointIcons.Media.VolumeMuted,
+                    accent = if (blocked) cs.primary else cs.error,
+                    checked = blocked,
+                    enabled = isConnected,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        muteLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        val label = a.name.orEmpty()
+                        val _ = runConnectedSessionAction(host.session) {
+                            if (blocked) {
+                                host.session.unmuteEntity(a.id, label)
+                            } else {
+                                host.session.muteEntity(a.id, label, isObject = false)
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("radar_action_block"),
+                )
+                val derenderLabel = stringResource(R.string.radar_action_derender)
+                ThemedChip(
+                    label = derenderLabel,
+                    icon = LinkpointIcons.Action.VisibilityOff,
+                    accent = cs.error,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        derenderLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        val _ = host.derenderTemporary(
+                            id = a.id,
+                            name = a.name ?: "—",
+                            type = AssetBlacklistType.AVATAR,
+                        )
+                    },
+                    modifier = Modifier.testTag("radar_action_derender"),
+                )
+                val freezeLabel = stringResource(R.string.radar_action_freeze)
+                ThemedChip(
+                    label = freezeLabel,
+                    icon = LinkpointIcons.Action.ScrollFreeze,
+                    accent = cs.error,
+                    enabled = isConnected && canModerateParcelAvatars && a.id != host.session.selfId,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        freezeLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        confirmFreezeTarget = a.id to residentDisplayName
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_freeze"),
+                )
+                val ejectLabel = stringResource(R.string.group_action_eject)
+                ThemedChip(
+                    label = ejectLabel,
+                    icon = LinkpointIcons.System.Logout,
+                    accent = cs.error,
+                    enabled = isConnected && canModerateParcelAvatars && a.id != host.session.selfId,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        ejectLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        confirmEjectTarget = a.id to residentDisplayName
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_eject"),
+                )
+                val banLabel = stringResource(R.string.group_action_ban)
+                ThemedChip(
+                    label = banLabel,
+                    icon = LinkpointIcons.Action.BlockBan,
+                    accent = cs.error,
+                    enabled = isConnected && canModerateLand,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        banLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        pendingParcelBanTarget = PendingParcelBanTarget(
+                            agentId = a.id,
+                            displayName = residentDisplayName,
+                            entryName = a.name.orEmpty(),
+                        )
+                    },
+                    modifier = Modifier.testTag("radar_action_ban"),
+                )
+                if (canManageEstate) {
+                    val estateBanLabel = stringResource(R.string.radar_action_estate_ban)
+                    ThemedChip(
+                        label = estateBanLabel,
+                        icon = LinkpointIcons.System.Moderation,
+                        accent = cs.error,
+                        enabled = isConnected,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            estateBanLabel,
+                            residentDisplayName,
+                            stringResource(R.string.social_people_resident_fallback),
+                        ),
+                        onClick = {
+                            confirmEstateBanTarget = a.id to residentDisplayName
+                        },
+                        modifier = Modifier.testTag("radar_action_estate_ban"),
+                    )
+                }
+                val reportRadarLabel = stringResource(R.string.report_abuse_title)
+                ThemedChip(
+                    label = reportRadarLabel,
+                    icon = LinkpointIcons.Status.ReportAbuse,
+                    accent = cs.error,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        reportRadarLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        host.openAbuseReport(
+                            ViewerHost.AbuseReportTarget(
+                                abuserId = a.id,
+                                abuserName = a.name,
+                                position = Vec3(a.x.toFloat(), a.y.toFloat(), a.z.toFloat()),
+                            ),
+                        )
+                    },
+                    modifier = Modifier.testTag("radar_action_report_abuse"),
+                )
+            }
+        }
+    }
+}

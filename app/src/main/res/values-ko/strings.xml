@@ -254,6 +254,16 @@
     <string name="core_appearance_success_synced_to_grid">외형이 그리드와 동기화되었습니다</string>
     <string name="core_appearance_upload_shape">그리드에 체형 업로드 중…</string>
     <string name="core_appearance_upload_wearable">%1$s 업로드 중…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">활성 RLVa 제한으로 인해 캐릭터 테스트가 차단되었습니다.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">RLVa에 의해 캐릭터 테스트가 차단되었습니다: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">캐릭터 테스트 완료: %1$s 적용 및 외형 재베이크를 완료했습니다.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">캐릭터 테스트 완료: 백업 \"%2$s\" 저장 후 %1$s 적용 및 외형 재베이크를 완료했습니다.</string>
+    <string name="core_avatar_health_character_test_failed">현재 의상을 교체하지 않고 캐릭터 테스트에 실패했습니다.</string>
+    <string name="core_avatar_health_character_test_failed_detail">캐릭터 테스트 실패: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">기본 여성 아바타로 초기화하는 중…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">기본 남성 아바타로 초기화하는 중…</string>
+    <string name="core_avatar_health_character_test_missing_female">Library/Clothing/Initial Outfits에서 기본 여성 스타터 아바타를 찾을 수 없습니다.</string>
+    <string name="core_avatar_health_character_test_missing_male">Library/Clothing/Initial Outfits에서 기본 남성 스타터 아바타를 찾을 수 없습니다.</string>
     <string name="core_avatar_health_full_reset_complete">아바타 전체 초기화가 완료되었습니다.</string>
     <string name="core_avatar_health_no_animation_selected">선택된 애니메이션이 없습니다.</string>
     <string name="core_avatar_health_offline">오프라인 — 먼저 리전에 연결하세요.</string>

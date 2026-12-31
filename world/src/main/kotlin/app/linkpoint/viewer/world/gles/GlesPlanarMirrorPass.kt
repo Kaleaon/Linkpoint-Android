@@ -377,7 +377,8 @@ internal class GlesPlanarMirrorPass(
          * Pure-Kotlin gate deciding whether the ES 3.0 planar mirror reflection pass may execute.
          * Matches [GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection] power/tier/mode
          * guardrails so zero offscreen GPU resources allocate on ES 2.0, software renderers,
-         * Battery Saver, GPU overload, constrained tier, PiP, stereo, or 360 cubemap capture.
+         * Battery Saver, GPU overload, constrained tier, disabled shadows, PiP, stereo, or 360
+         * cubemap capture.
          */
         fun shouldRenderPlanarMirror(
             isEs3: Boolean,
@@ -390,9 +391,11 @@ internal class GlesPlanarMirrorPass(
             hasReflectionProbes: Boolean,
             deviceTier: DeviceTier = DeviceTier.STANDARD,
             allowPlanarMirrorsBudget: Boolean = true,
+            shadowDetail: Int = 1,
         ): Boolean = isEs3 &&
             !fboBroken &&
             optionalPostAllowed &&
+            shadowDetail > 0 &&
             !pictureInPictureMode &&
             !stereoPreviewEnabled &&
             !cubemapOverrideActive &&
@@ -454,6 +457,29 @@ internal class GlesPlanarMirrorPass(
             return filtered
         }
 
+        /**
+         * Populate reusable [out] with transmissive PBR draw items eligible for the planar mirror
+         * reflection pass, excluding all `isMirror` prims and sorting surviving items back-to-front
+         * relative to [cameraPos] when finite.
+         */
+        fun <T> filterTransmissiveDrawItemsForMirrorPass(
+            transmissiveItems: List<GlesDrawItem<T>>,
+            out: MutableList<GlesDrawItem<T>>,
+            frustumCuller: FrustumCuller? = null,
+            allReflectionOnlyLocalIds: Set<Long> = emptySet(),
+            planarMirrorOnlyLocalIds: Set<Long> = emptySet(),
+            cameraPos: FloatArray? = null,
+            sortScratch: GlesTransparentSortScratch? = null,
+        ): List<GlesDrawItem<T>> = filterTransparentDrawItemsForMirrorPass(
+            transparentItems = transmissiveItems,
+            out = out,
+            frustumCuller = frustumCuller,
+            allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+            planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
+            cameraPos = cameraPos,
+            sortScratch = sortScratch,
+        )
+
         private fun <T> filterDrawItemsForMirrorPass(
             items: List<GlesDrawItem<T>>,
             out: MutableList<GlesDrawItem<T>>,
@@ -465,7 +491,7 @@ internal class GlesPlanarMirrorPass(
             for (i in items.indices) {
                 val item = items[i]
                 if (item.isMirror) continue
-                if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+                if (item.regionHandle == 0L && allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
                     if (planarMirrorOnlyLocalIds.isNotEmpty() && item.localId in planarMirrorOnlyLocalIds) {
                         out += item
                     }
@@ -502,12 +528,54 @@ internal class GlesPlanarMirrorPass(
             probeVolume: LocalProbeCullingVolume? = null,
             allReflectionOnlyLocalIds: Set<Long> = emptySet(),
             localProbeOnlyLocalIds: Set<Long> = emptySet(),
+        ): List<GlesDrawItem<T>> = filterDrawItemsForLocalProbePass(
+            items = opaqueItems,
+            out = out,
+            probeVolume = probeVolume,
+            allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+            localProbeOnlyLocalIds = localProbeOnlyLocalIds,
+        )
+
+        /**
+         * Populate reusable [out] with transmissive PBR draw items eligible for the local
+         * reflection probe cubemap pass, excluding all `isMirror` prims, culling static items
+         * against [probeVolume], and sorting surviving items back-to-front relative to [cameraPos]
+         * using [sortScratch] without mutating [transmissiveItems] or [GlesDrawItem.distSq].
+         */
+        fun <T> filterTransmissiveDrawItemsForLocalProbePass(
+            transmissiveItems: List<GlesDrawItem<T>>,
+            out: MutableList<GlesDrawItem<T>>,
+            probeVolume: LocalProbeCullingVolume? = null,
+            allReflectionOnlyLocalIds: Set<Long> = emptySet(),
+            localProbeOnlyLocalIds: Set<Long> = emptySet(),
+            cameraPos: FloatArray? = null,
+            sortScratch: GlesTransparentSortScratch? = null,
+        ): List<GlesDrawItem<T>> {
+            val filtered = filterDrawItemsForLocalProbePass(
+                items = transmissiveItems,
+                out = out,
+                probeVolume = probeVolume,
+                allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+                localProbeOnlyLocalIds = localProbeOnlyLocalIds,
+            )
+            if (cameraPos != null && out.size >= 2) {
+                sortTransparentDrawItemsBackToFront(out, cameraPos, sortScratch)
+            }
+            return filtered
+        }
+
+        private fun <T> filterDrawItemsForLocalProbePass(
+            items: List<GlesDrawItem<T>>,
+            out: MutableList<GlesDrawItem<T>>,
+            probeVolume: LocalProbeCullingVolume?,
+            allReflectionOnlyLocalIds: Set<Long>,
+            localProbeOnlyLocalIds: Set<Long>,
         ): List<GlesDrawItem<T>> {
             out.clear()
-            for (i in opaqueItems.indices) {
-                val item = opaqueItems[i]
+            for (i in items.indices) {
+                val item = items[i]
                 if (item.isMirror) continue
-                if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+                if (item.regionHandle == 0L && allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
                     if (localProbeOnlyLocalIds.isNotEmpty() && item.localId in localProbeOnlyLocalIds) {
                         out += item
                     }

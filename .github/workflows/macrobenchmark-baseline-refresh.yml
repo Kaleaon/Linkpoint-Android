@@ -32,8 +32,10 @@ on:
         default: '5'
         type: string
 
-# Read-only permissions: this workflow produces a downloadable candidate macrobenchmark baseline artifact
-# for manual review and PR promotion; it never auto-commits directly to main.
+# Least-privilege default: top-level permissions stay read-only.
+# Stage 1 runs emulator builds/tests with contents: read only; Stage 2 requests
+# scoped contents: write and pull-requests: write only after re-validating the
+# downloaded artifact to open/update a single deduplicated PR targeting main.
 permissions:
   contents: read
 
@@ -46,6 +48,8 @@ jobs:
     name: Generate Candidate Macrobenchmark Baseline
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -191,6 +195,7 @@ jobs:
             --require-run-provenance \
             --require-max-spread \
             --require-renderer-trace-baselines \
+            --require-scene-rez-baselines \
             --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
 
       - name: Upload candidate macrobenchmark baseline and raw reports
@@ -222,3 +227,196 @@ jobs:
         with:
           path: ~/.cache/ccache
           key: ${{ steps.restore-ccache.outputs.cache-key }}
+
+  promote-macrobenchmark-baseline:
+    name: Promote Validated Macrobenchmark Baseline PR
+    needs: [refresh-macrobenchmark-baseline]
+    if: >-
+      success() &&
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main'
+    environment: pr-automation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Download candidate macrobenchmark baseline artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macrobenchmark-baseline-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/promotion-candidates
+
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Re-validate candidate macrobenchmark baseline and stage promotion changes
+        id: promote
+        env:
+          RUN_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_WORKFLOW: ${{ github.workflow }}
+        run: |
+          set -euo pipefail
+          CANDIDATE_PATH="$(python3 - "${RUNNER_TEMP}/promotion-candidates" "${RUN_SHA}" "${RUN_ID}" "${RUN_WORKFLOW}" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          root, expected_sha, expected_run_id, expected_workflow = sys.argv[1:]
+          matches = sorted(Path(root).rglob("macrobenchmark_baseline_candidate.json"))
+          if len(matches) != 1:
+              raise SystemExit(f"ERROR: Expected exactly 1 macrobenchmark_baseline_candidate.json, found {len(matches)}")
+          candidate = matches[0]
+          if candidate.is_symlink() or not candidate.is_file():
+              raise SystemExit(f"ERROR: Candidate must be a regular non-symlink file: {candidate}")
+          doc = json.loads(candidate.read_text(encoding="utf-8"))
+          commit = doc.get("commit") or {}
+          if (
+              commit.get("sha") != expected_sha
+              or str(commit.get("runId")) != expected_run_id
+              or commit.get("workflow") != expected_workflow
+          ):
+              raise SystemExit("ERROR: Downloaded macrobenchmark candidate provenance does not match current run.")
+          print(str(candidate))
+          PY
+          )"
+          python3 tools/ci/report_benchmarks.py \
+            --validate-baseline "${CANDIDATE_PATH}" \
+            --require-commit \
+            --require-run-provenance \
+            --require-max-spread \
+            --require-renderer-trace-baselines \
+            --require-scene-rez-baselines \
+            --check-refresh-workflow .github/workflows/macrobenchmark-baseline-refresh.yml
+          mkdir -p build/reports
+          python3 tools/ci/promote_device_baselines.py \
+            --scope emulator-macrobenchmark \
+            --artifacts-dir "${RUNNER_TEMP}/promotion-candidates" \
+            --summary-out build/reports/promotion-summary.md
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "has_changes=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "has_changes=false" >> "${GITHUB_OUTPUT}"
+            echo "No macrobenchmark baseline changes detected." >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Mint and verify PR automation token
+        id: pr-token
+        if: steps.promote.outputs.has_changes == 'true'
+        uses: ./.github/actions/mint-pr-automation-token
+        with:
+          app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
+          app-private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+          pr-automation-token: ${{ secrets.PR_AUTOMATION_TOKEN }}
+          default-github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          fail-on-verification-error: 'true'
+          context-label: macrobenchmark baseline refresh promotion
+
+      - name: Push promotion branch and open or update pull request
+        if: steps.promote.outputs.has_changes == 'true'
+        env:
+          DEFAULT_GITHUB_TOKEN: ${{ github.token }}
+          PROMOTION_TOKEN: ${{ steps.pr-token.outputs.token }}
+          PROMOTION_HAS_CUSTOM_TOKEN: ${{ steps.pr-token.outputs.has-token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          GH_TOKEN=""
+          HAS_CUSTOM_TOKEN="false"
+          if [ "${PROMOTION_HAS_CUSTOM_TOKEN:-false}" = "true" ] && [ -n "${PROMOTION_TOKEN:-}" ]; then
+            GH_TOKEN="${PROMOTION_TOKEN}"
+            HAS_CUSTOM_TOKEN="true"
+          else
+            GH_TOKEN="${DEFAULT_GITHUB_TOKEN:-}"
+          fi
+          export GH_TOKEN
+          unset PROMOTION_TOKEN DEFAULT_GITHUB_TOKEN
+
+          BRANCH="chore/promote-device-baselines-emulator-macrobenchmark"
+          EXISTING_PR="$(gh pr list \
+            --repo "${REPO}" \
+            --base main \
+            --head "${BRANCH}" \
+            --state open \
+            --json number \
+            --jq '.[0].number // ""')"
+
+          if [ -z "${EXISTING_PR}" ] && [ "${HAS_CUSTOM_TOKEN}" != "true" ]; then
+            echo "::error::Cannot open a new promotion PR for branch '${BRANCH}' with default GITHUB_TOKEN; configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment or PR_AUTOMATION_TOKEN."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${BRANCH}"
+          git add -- tools/ci/macrobenchmark_baseline.json tools/ci/device_baseline_ratchet.json tools/ci/check_repo_guardrails.sh
+          git commit -m "chore(ci): refresh calibrated macrobenchmark baseline"
+
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing macrobenchmark baseline promotion authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/macrobenchmark-promote-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
+
+          NEEDS_PUSH="true"
+          if git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+            if git diff --quiet "refs/remotes/origin/${BRANCH}" HEAD && git merge-base --is-ancestor "${GITHUB_SHA}" "refs/remotes/origin/${BRANCH}"; then
+              NEEDS_PUSH="false"
+            elif ! git merge-base --is-ancestor "refs/remotes/origin/${BRANCH}" HEAD; then
+              git merge --no-edit --no-ff -s ours "refs/remotes/origin/${BRANCH}" \
+                -m "chore(ci): update ${BRANCH} with latest calibrated macrobenchmark baseline"
+            fi
+          fi
+          if [ "${NEEDS_PUSH}" = "true" ]; then
+            git push origin "HEAD:refs/heads/${BRANCH}"
+          fi
+
+          PR_TITLE="chore(ci): promote calibrated device baselines (emulator-macrobenchmark)"
+          PR_BODY_FILE="build/reports/promotion-pr-body.md"
+          {
+            cat build/reports/promotion-summary.md
+            echo ""
+            echo "Generated automatically by \`.github/workflows/macrobenchmark-baseline-refresh.yml\` (run \`${RUN_ID}\`)."
+            echo "Validated with \`--require-run-provenance\` in an isolated promotion job; never auto-merged."
+          } > "${PR_BODY_FILE}"
+
+          if [ -n "${EXISTING_PR}" ]; then
+            gh pr edit "${EXISTING_PR}" \
+              --repo "${REPO}" \
+              --title "${PR_TITLE}" \
+              --body-file "${PR_BODY_FILE}"
+            echo "Updated existing promotion PR #${EXISTING_PR} on branch '${BRANCH}'." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            PR_URL="$(gh pr create \
+              --repo "${REPO}" \
+              --base main \
+              --head "${BRANCH}" \
+              --title "${PR_TITLE}" \
+              --draft \
+              --body-file "${PR_BODY_FILE}")"
+            echo "Opened promotion PR: ${PR_URL}" >> "${GITHUB_STEP_SUMMARY}"
+          fi

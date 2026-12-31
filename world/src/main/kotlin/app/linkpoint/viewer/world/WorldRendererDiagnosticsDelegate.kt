@@ -131,8 +131,7 @@ internal class WorldRendererDiagnosticsDelegate(
             if (ormRepackGpuCacheLazy.isInitialized()) {
                 ormRepackGpuCache.trimMemory(aggressive)
             }
-            terrain.trimMemory(tier)
-            for (nt in neighborTerrains.values) nt.trimMemory(tier)
+            terrainCoordinator.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
             geometryWorker.trimMemory(aggressive)
@@ -320,9 +319,9 @@ internal class WorldRendererDiagnosticsDelegate(
             val previousCoreLitGeneration = materials.coreLitMaterialGeneration
             materials.updateDeviceTier(nextTier)
             val coreLitMaterialSwapped = materials.coreLitMaterialGeneration != previousCoreLitGeneration
-            terrain.updateDeviceTier(nextTier, effectiveTerrainMaxTextureDimension())
+            terrainCoordinator.updateDeviceTier(nextTier, effectiveTerrainMaxTextureDimension())
             if (coreLitMaterialSwapped) {
-                terrain.replaceLitMaterial()
+                terrainCoordinator.replaceLitMaterial()
                 preparedStaticCandidateCache.clear()
             }
             val tierBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, nextTier)
@@ -572,8 +571,8 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (ormRepackGpuCacheLazy.isInitialized()) {
                     ormRepackGpuCache.clear()
                 }
-                terrain.resetPbrCaches()
-                terrain.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
+                terrainCoordinator.resetPbrCaches()
+                terrainCoordinator.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
             if (request.flushMedia) {
                 gpuTextures.clearMediaTextures()
@@ -618,8 +617,7 @@ internal class WorldRendererDiagnosticsDelegate(
             cachedHeightmapSnapshotVersion = -1
             preparedStaticCandidateCache.clear()
             materials.trimCaches(aggressive = true)
-            terrain.trimMemory(aggressive = true)
-            for (nt in neighborTerrains.values) nt.trimMemory(aggressive = true)
+            terrainCoordinator.trimMemory(aggressive = true)
             reclaimUnusedRetiredMaterials()
             gpuTextures.evictInactiveOnRegionChange()
             if (splitSpecularGpuCacheLazy.isInitialized()) {
@@ -700,8 +698,7 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             staticInstancePool.collectActiveTextures(active)
             hudRenderer.collectActiveTextures(active)
-            terrain.collectActiveTextures(active)
-            for (nt in neighborTerrains.values) nt.collectActiveTextures(active)
+            terrainCoordinator.collectActiveTextures(active)
             for (d in neighborDrawn.values) {
                 for (id in d.applied) if (id != null) active += id
             }
@@ -757,8 +754,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 }
             }
             hudRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
-            terrain.collectActiveMaterialInstances(activeNativeObjects, rm)
-            for (nt in neighborTerrains.values) nt.collectActiveMaterialInstances(activeNativeObjects, rm)
+            terrainCoordinator.collectActiveMaterialInstances(activeNativeObjects, rm)
             for (d in neighborDrawn.values) {
                 WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
                     val ri = rm.getInstance(ent)

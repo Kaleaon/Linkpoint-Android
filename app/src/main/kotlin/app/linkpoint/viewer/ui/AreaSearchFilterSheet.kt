@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,8 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -37,6 +34,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -49,8 +47,12 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
@@ -296,6 +298,61 @@ internal fun AreaSearchFilterSheet(
     canShowHoverText: Boolean = true,
 ) {
     var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
+    var flagConflictStatus by remember(initialDraft) { mutableStateOf<String?>(null) }
+
+    val attachmentsLabel = stringResource(R.string.radar_filter_attachments)
+    val physicalLabel = stringResource(R.string.world_build_studio_flag_physical)
+    val temporaryLabel = stringResource(R.string.world_build_studio_flag_temporary)
+    val includeAttachmentsCd = stringResource(R.string.world_area_search_filter_include_flag_cd, attachmentsLabel)
+    val excludeAttachmentsCd = stringResource(R.string.world_area_search_filter_exclude_flag_cd, attachmentsLabel)
+    val includePhysicalCd = stringResource(R.string.world_area_search_filter_include_flag_cd, physicalLabel)
+    val excludePhysicalCd = stringResource(R.string.world_area_search_filter_exclude_flag_cd, physicalLabel)
+    val includeTemporaryCd = stringResource(R.string.world_area_search_filter_include_flag_cd, temporaryLabel)
+    val excludeTemporaryCd = stringResource(R.string.world_area_search_filter_exclude_flag_cd, temporaryLabel)
+    val includeClearedExcludeAttachments = stringResource(
+        R.string.world_area_search_filter_conflict_cleared_status,
+        includeAttachmentsCd,
+        excludeAttachmentsCd,
+    )
+    val excludeClearedIncludeAttachments = stringResource(
+        R.string.world_area_search_filter_conflict_cleared_status,
+        excludeAttachmentsCd,
+        includeAttachmentsCd,
+    )
+    val includeClearedExcludePhysical = stringResource(
+        R.string.world_area_search_filter_conflict_cleared_status,
+        includePhysicalCd,
+        excludePhysicalCd,
+    )
+    val excludeClearedIncludePhysical = stringResource(
+        R.string.world_area_search_filter_conflict_cleared_status,
+        excludePhysicalCd,
+        includePhysicalCd,
+    )
+    val includeClearedExcludeTemporary = stringResource(
+        R.string.world_area_search_filter_conflict_cleared_status,
+        includeTemporaryCd,
+        excludeTemporaryCd,
+    )
+    val excludeClearedIncludeTemporary = stringResource(
+        R.string.world_area_search_filter_conflict_cleared_status,
+        excludeTemporaryCd,
+        includeTemporaryCd,
+    )
+    val rangeOptions = remember {
+        listOf(
+            AreaSearchRange.REGION to R.string.world_area_search_range_region,
+            AreaSearchRange.RANGE_256M to R.string.world_area_search_range_256m,
+            AreaSearchRange.RANGE_512M to R.string.world_area_search_range_512m,
+        )
+    }
+    val sortOptions = remember {
+        listOf(
+            Triple(true, R.string.world_area_search_sort_distance, "area_filter_sort_distance"),
+            Triple(false, R.string.world_area_search_sort_name, "area_filter_sort_name"),
+        )
+    }
+    val numericFieldSlots = remember { listOf(0, 1) }
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -311,6 +368,7 @@ internal fun AreaSearchFilterSheet(
                 ThemedButton(
                     onClick = {
                         draft = AreaSearchFilterDraft()
+                        flagConflictStatus = null
                         onReset()
                     },
                     variant = ThemedButtonVariant.OUTLINED,
@@ -332,6 +390,7 @@ internal fun AreaSearchFilterSheet(
         },
     ) {
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -350,14 +409,13 @@ internal fun AreaSearchFilterSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.world_area_search_filter_display_header),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_area_search_filter_display_header),
+                fillMaxWidth = true,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
             ) {
                 ThemedChip(
                     selected = includeObjects,
@@ -402,36 +460,6 @@ internal fun AreaSearchFilterSheet(
                         .testTag("area_filter_freeze_order"),
                 )
                 ThemedChip(
-                    selected = selectedRange == AreaSearchRange.REGION,
-                    onClick = { onSelectRange(AreaSearchRange.REGION) },
-                    label = { Text(stringResource(R.string.world_area_search_range_region)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(AreaSearchRange.REGION.testTag),
-                )
-                ThemedChip(
-                    selected = selectedRange == AreaSearchRange.RANGE_256M,
-                    onClick = { onSelectRange(AreaSearchRange.RANGE_256M) },
-                    label = { Text(stringResource(R.string.world_area_search_range_256m)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(AreaSearchRange.RANGE_256M.testTag),
-                )
-                ThemedChip(
-                    selected = selectedRange == AreaSearchRange.RANGE_512M,
-                    onClick = { onSelectRange(AreaSearchRange.RANGE_512M) },
-                    label = { Text(stringResource(R.string.world_area_search_range_512m)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(AreaSearchRange.RANGE_512M.testTag),
-                )
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedChip(
                     selected = draft.onlyMine,
                     onClick = { draft = draft.copy(onlyMine = !draft.onlyMine) },
                     label = { Text(stringResource(R.string.world_area_search_filter_my_objects)) },
@@ -441,69 +469,91 @@ internal fun AreaSearchFilterSheet(
                 )
                 ThemedChip(
                     selected = draft.onlyAttachments,
+                    contentDescription = includeAttachmentsCd,
                     onClick = {
                         val next = !draft.onlyAttachments
+                        val clearedOpposing = next && draft.excludeAttachments
                         draft = draft.copy(
                             onlyAttachments = next,
                             excludeAttachments = if (next) false else draft.excludeAttachments,
                         )
+                        flagConflictStatus = if (clearedOpposing) includeClearedExcludeAttachments else null
                     },
-                    label = { Text(stringResource(R.string.radar_filter_attachments)) },
+                    label = { Text(attachmentsLabel) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_filter_attachments"),
                 )
-                ThemedChip(
-                    selected = draft.sortByDistance,
-                    onClick = { draft = draft.copy(sortByDistance = true) },
-                    label = { Text(stringResource(R.string.world_area_search_sort_distance)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_filter_sort_distance"),
-                )
-                ThemedChip(
-                    selected = !draft.sortByDistance,
-                    onClick = { draft = draft.copy(sortByDistance = false) },
-                    label = { Text(stringResource(R.string.world_area_search_sort_name)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("area_filter_sort_name"),
-                )
             }
 
-            Text(
-                text = stringResource(R.string.world_area_search_filter_object_flags_header),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_area_search_filter_range_header),
+                fillMaxWidth = true,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ThemedSingleSelectChipGroup(
+                options = rangeOptions,
+                isSelected = { (range, _) -> selectedRange == range },
+                onSelect = { (range, _) -> onSelectRange(range) },
+                optionLabel = { (_, labelRes) -> Text(stringResource(labelRes)) },
+                optionModifier = { (range, _) -> Modifier.testTag(range.testTag) },
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
+                modifier = Modifier.testTag("area_filter_range_group"),
+            )
+
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_area_search_filter_sort_header),
+                fillMaxWidth = true,
+            )
+            ThemedSingleSelectChipGroup(
+                options = sortOptions,
+                isSelected = { (sortByDistance, _, _) -> draft.sortByDistance == sortByDistance },
+                onSelect = { (sortByDistance, _, _) -> draft = draft.copy(sortByDistance = sortByDistance) },
+                optionLabel = { (_, labelRes, _) -> Text(stringResource(labelRes)) },
+                optionModifier = { (_, _, tag) -> Modifier.testTag(tag) },
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
+                modifier = Modifier.testTag("area_filter_sort_group"),
+            )
+
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_area_search_filter_object_flags_header),
+                fillMaxWidth = true,
+            )
+            ThemedFlowActionRow(
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
             ) {
                 ThemedChip(
                     selected = draft.onlyPhysical,
+                    contentDescription = includePhysicalCd,
                     onClick = {
                         val next = !draft.onlyPhysical
+                        val clearedOpposing = next && draft.excludePhysical
                         draft = draft.copy(
                             onlyPhysical = next,
                             excludePhysical = if (next) false else draft.excludePhysical,
                         )
+                        flagConflictStatus = if (clearedOpposing) includeClearedExcludePhysical else null
                     },
-                    label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
+                    label = { Text(physicalLabel) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_filter_flag_physical"),
                 )
                 ThemedChip(
                     selected = draft.onlyTemporary,
+                    contentDescription = includeTemporaryCd,
                     onClick = {
                         val next = !draft.onlyTemporary
+                        val clearedOpposing = next && draft.excludeTemporary
                         draft = draft.copy(
                             onlyTemporary = next,
                             excludeTemporary = if (next) false else draft.excludeTemporary,
                         )
+                        flagConflictStatus = if (clearedOpposing) includeClearedExcludeTemporary else null
                     },
-                    label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
+                    label = { Text(temporaryLabel) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_filter_flag_temporary"),
@@ -526,111 +576,128 @@ internal fun AreaSearchFilterSheet(
                 )
             }
 
-            Text(
-                text = stringResource(R.string.world_build_studio_click_action_section),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_build_studio_click_action_section),
+                fillMaxWidth = true,
             )
             AreaSearchClickActionSelector(
                 selectedClickAction = draft.clickActionFilter,
                 onSelect = { draft = draft.copy(clickActionFilter = it) },
             )
 
-            Text(
-                text = stringResource(R.string.world_area_search_filter_distance_header),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_area_search_filter_distance_header),
+                fillMaxWidth = true,
             )
             val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = draft.minDistanceText,
-                    onValueChange = { draft = draft.copy(minDistanceText = sanitizeDistanceInput(it, activeLocale)) },
-                    label = { Text(stringResource(R.string.world_area_search_filter_min_distance)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("area_filter_min_distance"),
-                )
-                ThemedTextField(
-                    value = draft.maxDistanceText,
-                    onValueChange = { draft = draft.copy(maxDistanceText = sanitizeDistanceInput(it, activeLocale)) },
-                    label = { Text(stringResource(R.string.world_area_search_filter_max_distance)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("area_filter_max_distance"),
-                )
+            AdaptiveTwoColumnGrid(
+                items = numericFieldSlots,
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
+            ) { fieldIndex, itemModifier ->
+                if (fieldIndex == 0) {
+                    ThemedTextField(
+                        value = draft.minDistanceText,
+                        onValueChange = { draft = draft.copy(minDistanceText = sanitizeDistanceInput(it, activeLocale)) },
+                        label = { Text(stringResource(R.string.world_area_search_filter_min_distance)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = itemModifier
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("area_filter_min_distance"),
+                    )
+                } else {
+                    ThemedTextField(
+                        value = draft.maxDistanceText,
+                        onValueChange = { draft = draft.copy(maxDistanceText = sanitizeDistanceInput(it, activeLocale)) },
+                        label = { Text(stringResource(R.string.world_area_search_filter_max_distance)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = itemModifier
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("area_filter_max_distance"),
+                    )
+                }
             }
 
-            Text(
-                text = stringResource(R.string.world_area_search_filter_exclude_header),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_area_search_filter_exclude_header),
+                fillMaxWidth = true,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
             ) {
                 ThemedChip(
                     selected = draft.excludePhysical,
+                    contentDescription = excludePhysicalCd,
                     onClick = {
                         val next = !draft.excludePhysical
+                        val clearedOpposing = next && draft.onlyPhysical
                         draft = draft.copy(
                             excludePhysical = next,
                             onlyPhysical = if (next) false else draft.onlyPhysical,
                         )
+                        flagConflictStatus = if (clearedOpposing) excludeClearedIncludePhysical else null
                     },
-                    label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
+                    label = { Text(physicalLabel) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_filter_exclude_physical"),
                 )
                 ThemedChip(
                     selected = draft.excludeTemporary,
+                    contentDescription = excludeTemporaryCd,
                     onClick = {
                         val next = !draft.excludeTemporary
+                        val clearedOpposing = next && draft.onlyTemporary
                         draft = draft.copy(
                             excludeTemporary = next,
                             onlyTemporary = if (next) false else draft.onlyTemporary,
                         )
+                        flagConflictStatus = if (clearedOpposing) excludeClearedIncludeTemporary else null
                     },
-                    label = { Text(stringResource(R.string.world_build_studio_flag_temporary)) },
+                    label = { Text(temporaryLabel) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_filter_exclude_temporary"),
                 )
                 ThemedChip(
                     selected = draft.excludeAttachments,
+                    contentDescription = excludeAttachmentsCd,
                     onClick = {
                         val next = !draft.excludeAttachments
+                        val clearedOpposing = next && draft.onlyAttachments
                         draft = draft.copy(
                             excludeAttachments = next,
                             onlyAttachments = if (next) false else draft.onlyAttachments,
                         )
+                        flagConflictStatus = if (clearedOpposing) excludeClearedIncludeAttachments else null
                     },
-                    label = { Text(stringResource(R.string.radar_filter_attachments)) },
+                    label = { Text(attachmentsLabel) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("area_filter_exclude_attachments"),
                 )
             }
+            flagConflictStatus?.let { statusMessage ->
+                ThemedInlineStatusText(
+                    text = statusMessage,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("area_filter_flag_status"),
+                )
+            }
 
-            Text(
-                text = stringResource(R.string.world_area_search_filter_permissions_header),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_area_search_filter_permissions_header),
+                fillMaxWidth = true,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
             ) {
                 ThemedChip(
                     selected = draft.requireCopy,
@@ -703,10 +770,9 @@ internal fun AreaSearchFilterSheet(
                     .testTag("area_filter_group"),
             )
 
-            Text(
-                text = stringResource(R.string.commerce_area_search_filter_sale_header),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+            ThemedSectionTitle(
+                title = stringResource(R.string.commerce_area_search_filter_sale_header),
+                fillMaxWidth = true,
             )
             ThemedChip(
                 selected = draft.onlyForSale,
@@ -716,32 +782,34 @@ internal fun AreaSearchFilterSheet(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("area_filter_for_sale"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ThemedTextField(
-                    value = draft.minSalePriceText,
-                    onValueChange = { draft = draft.copy(minSalePriceText = it.filter(Char::isDigit)) },
-                    label = { Text(stringResource(R.string.commerce_area_search_filter_min_price)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("area_filter_min_price"),
-                )
-                ThemedTextField(
-                    value = draft.maxSalePriceText,
-                    onValueChange = { draft = draft.copy(maxSalePriceText = it.filter(Char::isDigit)) },
-                    label = { Text(stringResource(R.string.commerce_area_search_filter_max_price)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("area_filter_max_price"),
-                )
+            AdaptiveTwoColumnGrid(
+                items = numericFieldSlots,
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
+            ) { fieldIndex, itemModifier ->
+                if (fieldIndex == 0) {
+                    ThemedTextField(
+                        value = draft.minSalePriceText,
+                        onValueChange = { draft = draft.copy(minSalePriceText = it.filter(Char::isDigit)) },
+                        label = { Text(stringResource(R.string.commerce_area_search_filter_min_price)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = itemModifier
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("area_filter_min_price"),
+                    )
+                } else {
+                    ThemedTextField(
+                        value = draft.maxSalePriceText,
+                        onValueChange = { draft = draft.copy(maxSalePriceText = it.filter(Char::isDigit)) },
+                        label = { Text(stringResource(R.string.commerce_area_search_filter_max_price)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = itemModifier
+                            .worldTextInputFocus(host.worldInput)
+                            .testTag("area_filter_max_price"),
+                    )
+                }
             }
         }
     }

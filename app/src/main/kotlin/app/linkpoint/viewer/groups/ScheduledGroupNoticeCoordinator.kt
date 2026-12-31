@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -16,11 +17,13 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.NotificationChannelRotationCoordinator
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
@@ -29,6 +32,9 @@ import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.data.notificationChannelRevision
 import app.linkpoint.viewer.data.notificationToneUri
+import app.linkpoint.viewer.data.notifyScheduledGroupNotices
+import app.linkpoint.viewer.data.pendingNotificationChannelRestoreReconcile
+import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.CancellationException
@@ -114,6 +120,9 @@ object ScheduledGroupNoticeCoordinator {
     private var cachedFallbackStore: GroupNoticeComposerStore? = null
 
     @Volatile
+    private var cachedFallbackRootDir: File? = null
+
+    @Volatile
     private var registeredHost: ViewerHost? = null
 
     @Volatile
@@ -138,14 +147,24 @@ object ScheduledGroupNoticeCoordinator {
         testStoreOverride?.let { return it }
         registeredHost?.groupNoticeComposerStore?.let { return it }
         ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return it }
-        cachedFallbackStore?.let { return it }
+        val expectedRootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME)
+        val existingFallback = cachedFallbackStore
+        if (existingFallback != null && cachedFallbackRootDir == expectedRootDir) {
+            return existingFallback
+        }
         return synchronized(storeLock) {
             testStoreOverride?.let { return@synchronized it }
             registeredHost?.groupNoticeComposerStore?.let { return@synchronized it }
             ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return@synchronized it }
-            cachedFallbackStore ?: GroupNoticeComposerStore(
-                rootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
-            ).also { cachedFallbackStore = it }
+            val lockedFallback = cachedFallbackStore
+            if (lockedFallback != null && cachedFallbackRootDir == expectedRootDir) {
+                lockedFallback
+            } else {
+                GroupNoticeComposerStore(rootDir = expectedRootDir).also {
+                    cachedFallbackStore = it
+                    cachedFallbackRootDir = expectedRootDir
+                }
+            }
         }
     }
 
@@ -153,6 +172,7 @@ object ScheduledGroupNoticeCoordinator {
         synchronized(storeLock) {
             testStoreOverride = storeOverride
             cachedFallbackStore = null
+            cachedFallbackRootDir = null
         }
         synchronized(hostLock) {
             registeredHost = null
@@ -444,7 +464,57 @@ object ScheduledGroupNoticeCoordinator {
         }
     }
 
-    internal fun ensureOfflineReminderChannel(context: Context): String {
+    private fun createOfflineReminderChannel(
+        nm: NotificationManager,
+        localized: Context,
+        channelId: String,
+        sourceChannel: NotificationChannel?,
+        preserveExistingSound: Boolean,
+        toneUri: String?,
+        resolveSound: (String?) -> Uri?,
+    ) {
+        val channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES
+        val created = NotificationChannel(
+            channelId,
+            localized.getString(channel.displayNameRes),
+            sourceChannel?.importance ?: channel.importance,
+        ).apply {
+            description = localized.getString(channel.descriptionRes)
+            if (sourceChannel != null) {
+                val shouldVibrate = sourceChannel.shouldVibrate()
+                enableVibration(shouldVibrate)
+                val pattern = sourceChannel.vibrationPattern
+                if (shouldVibrate && pattern != null && pattern.isNotEmpty()) {
+                    vibrationPattern = pattern.copyOf()
+                }
+                lightColor = sourceChannel.lightColor
+                enableLights(sourceChannel.shouldShowLights())
+                lockscreenVisibility = sourceChannel.lockscreenVisibility
+                setShowBadge(sourceChannel.canShowBadge())
+                setAllowBubbles(sourceChannel.canBubble())
+            } else {
+                setShowBadge(channel.showBadge)
+            }
+            if (sourceChannel != null && preserveExistingSound) {
+                setSound(sourceChannel.sound, sourceChannel.audioAttributes)
+            } else {
+                AndroidBackgroundNotificationPoster.applyChannelSound(
+                    toneUri = toneUri,
+                    setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
+                    resolveSound = resolveSound,
+                    audioAttributes = AndroidBackgroundNotificationPoster::notificationAudioAttributes,
+                )
+            }
+        }
+        val _ = runCatching { nm.createNotificationChannel(created) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+    }
+
+    internal fun ensureOfflineReminderChannel(
+        context: Context,
+        resolveSound: (String?) -> Uri? = { uri -> AndroidBackgroundNotificationPoster.resolveSoundUri(context, uri) },
+        reconcileSoundMismatch: Boolean = false,
+    ): String {
         val channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES
         val prefs = runCatching { Prefs(context) }
             .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
@@ -463,33 +533,87 @@ object ScheduledGroupNoticeCoordinator {
         val existing = runCatching { nm.getNotificationChannel(currentChannelId) }
             .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
             .getOrNull()
-        if (existing != null) {
-            val desiredName = localized.getString(channel.displayNameRes)
-            val desiredDesc = localized.getString(channel.descriptionRes)
-            if (existing.name?.toString() != desiredName || existing.description != desiredDesc) {
-                val updated = NotificationChannel(currentChannelId, desiredName, existing.importance).apply {
-                    description = desiredDesc
-                    setShowBadge(channel.showBadge)
-                }
-                val _ = runCatching { nm.createNotificationChannel(updated) }
-            }
-            return currentChannelId
-        }
-        val created = NotificationChannel(
-            currentChannelId,
-            localized.getString(channel.displayNameRes),
-            channel.importance,
-        ).apply {
-            description = localized.getString(channel.descriptionRes)
-            setShowBadge(channel.showBadge)
-            AndroidBackgroundNotificationPoster.applyChannelSound(
-                toneUri = storedToneUri,
-                setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
-                resolveSound = { uri -> AndroidBackgroundNotificationPoster.resolveSoundUri(context, uri) },
-                audioAttributes = AndroidBackgroundNotificationPoster::notificationAudioAttributes,
+        val soundMismatched = reconcileSoundMismatch &&
+            existing != null &&
+            !AndroidBackgroundNotificationPoster.channelSoundMatches(
+                existingSound = existing.sound,
+                expectedToneUri = storedToneUri,
+                resolveSound = resolveSound,
             )
+        if (soundMismatched) {
+            val host = ViewerHostBridge.hostOrNull(context)
+            val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                context = context,
+                prefs = prefs,
+                channel = channel,
+                previousRevision = revision,
+                toneUri = storedToneUri,
+                rotateChannel = { ch, prevRev, nextRev, uri ->
+                    val oldId = ch.versionedChannelId(prevRev)
+                    val nextId = ch.versionedChannelId(nextRev)
+                    createOfflineReminderChannel(
+                        nm = nm,
+                        localized = localized,
+                        channelId = nextId,
+                        sourceChannel = existing,
+                        preserveExistingSound = false,
+                        toneUri = uri,
+                        resolveSound = resolveSound,
+                    )
+                    RetiredNotificationChannelCleanupQueue.retireChannel(
+                        context = context,
+                        channelId = oldId,
+                        protectedChannelId = nextId,
+                        prefs = prefs,
+                    )
+                },
+                persistRevision = { nextRevision ->
+                    val _ = runCatching {
+                        prefs?.setNotificationChannelRevision(channel.channelId, nextRevision)
+                    }.onFailure { throwable ->
+                        if (throwable is CancellationException) throw throwable
+                    }
+                },
+                onDndOverrideLost = { lost ->
+                    if (prefs != null) {
+                        val _ = runCatching {
+                            val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(
+                                prefs = prefs,
+                                newlyLostChannelIds = lost,
+                            )
+                        }.onFailure { throwable ->
+                            if (throwable is CancellationException) throw throwable
+                        }
+                    }
+                    host?.refreshDndOverrideLostChannels()
+                },
+            )
+            host?.syncNotificationChannelRevision(
+                channel,
+                result.newRevision,
+            )
+            val rotatedChannelId = channel.versionedChannelId(result.newRevision)
+            val _ = RetiredNotificationChannelCleanupQueue.drain(
+                context = context,
+                protectedChannelIds = setOf(rotatedChannelId),
+                prefs = prefs,
+            )
+            return rotatedChannelId
         }
-        val _ = runCatching { nm.createNotificationChannel(created) }
+        createOfflineReminderChannel(
+            nm = nm,
+            localized = localized,
+            channelId = currentChannelId,
+            sourceChannel = existing,
+            preserveExistingSound = true,
+            toneUri = storedToneUri,
+            resolveSound = resolveSound,
+        )
+        val _ = RetiredNotificationChannelCleanupQueue.drain(
+            context = context,
+            protectedChannelIds = setOf(currentChannelId),
+            prefs = prefs,
+        )
         return currentChannelId
     }
 
@@ -497,6 +621,13 @@ object ScheduledGroupNoticeCoordinator {
         context: Context,
         notice: ScheduledGroupNotice,
     ): Boolean {
+        val prefs = runCatching { Prefs(context) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        val isEnabled = runCatching { prefs?.notifyScheduledGroupNotices ?: true }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrDefault(true)
+        if (!isEnabled) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -505,7 +636,15 @@ object ScheduledGroupNoticeCoordinator {
             if (!granted) return false
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        val channelId = ensureOfflineReminderChannel(context)
+        val reconcileSoundMismatch = runCatching {
+            prefs?.pendingNotificationChannelRestoreReconcile == true
+        }.onFailure { throwable ->
+            if (throwable is CancellationException) throw throwable
+        }.getOrDefault(false)
+        val channelId = ensureOfflineReminderChannel(
+            context = context,
+            reconcileSoundMismatch = reconcileSoundMismatch,
+        )
         val privacyPolicy = resolveOfflineReminderPrivacyPolicy(context)
         val shouldRedact = privacyPolicy.hideNames
         val launchIntent = buildOfflineReminderLaunchIntent(
