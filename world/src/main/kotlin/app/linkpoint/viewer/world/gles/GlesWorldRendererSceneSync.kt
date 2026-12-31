@@ -74,6 +74,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             cachedHeightmapSnapshot = null
             cachedHeightmapSnapshotVersion = -1
             envPasses?.resetTerrainForRegionChange()
+            neighborTrimCooldown.clear()
             enclosingLocalProbeObj = null
             localProbeAmbiance.reset()
             forceSync = true
@@ -89,7 +90,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         lastSimFrameNanos = nowNanos
     }
     drainPendingDeviceTier()
-    drainPendingTrim()
+    drainPendingTrim(nowNanos = nowNanos)
     drainPendingBudget()
     drainPendingGpuCacheFlush()
     textures?.let {
@@ -541,6 +542,10 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             effectiveLodFactor = effectiveLod,
             budgetTier = currentBudget.tier,
             maxChunksPerFrame = maxTerrainChunksPerFrame,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = effectiveThermalThrottling,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            memoryTrimSuppressed = neighborTrimCooldown.isSuppressed(nowNanos),
         )
     }
 

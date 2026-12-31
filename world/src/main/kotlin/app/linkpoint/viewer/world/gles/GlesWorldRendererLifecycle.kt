@@ -396,6 +396,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     pendingGpuCacheFlush.clear()
     drawn.clear()
     neighborDrawn.clear()
+    neighborTrimCooldown.clear()
     ownedDrawnGeometryTracker.clear()
     frameCounters.reset()
     lastPostPassTelemetry.reset()
@@ -1034,12 +1035,20 @@ internal fun GlesWorldRenderer.drainPendingTrimWhenStopped() {
     )
 }
 
-internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = false) {
+internal fun GlesWorldRenderer.drainPendingTrim(
+    fromStoppedHandler: Boolean = false,
+    nowNanos: Long = System.nanoTime(),
+) {
     if (destroyed) return
     val trimTier = pendingTrim.consumeTier() ?: return
     runGlesMemoryTrim(
         tier = trimTier,
         protectActiveFrame = !fromStoppedHandler && started,
+        evictNeighbors = {
+            destroyAllNeighborDrawnObjects()
+            envPasses?.destroyNeighborTerrains()
+            neighborTrimCooldown.activate(nowNanos)
+        },
         trimTextures = { tier, protect -> textures?.trimMemory(tier, protectActiveFrame = protect) },
         trimAndSweepGeometry = { aggressive ->
             downgradeRemoteMorphedAvatarBodiesOnTrim()
@@ -1364,6 +1373,7 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
 }
 
 internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
+    neighborTrimCooldown.clear()
     cachedHeightmapSnapshot = null
     cachedHeightmapSnapshotVersion = -1
     lightSyncGate.invalidate()
@@ -1659,6 +1669,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         for (d in drawn.values) d.destroy()
         drawn.clear()
         destroyAllNeighborDrawnObjects()
+        neighborTrimCooldown.clear()
         ownedDrawnGeometryTracker.clear()
         frameCounters.reset()
         lastPostPassTelemetry.reset()

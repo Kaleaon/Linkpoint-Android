@@ -505,8 +505,25 @@ internal fun GlesEnvironmentPasses.updateNeighborTerrainsImpl(
     effectiveLodFactor: Float,
     budgetTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier,
     maxChunksPerFrame: Int,
+    batterySaverEnabled: Boolean = false,
+    thermalThrottling: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    memoryTrimSuppressed: Boolean = false,
 ) {
-    val caps = MultiRegionRenderPolicy.resolveCaps(currentDeviceTier, budgetTier = budgetTier)
+    val caps = MultiRegionRenderPolicy.resolveCaps(
+        deviceTier = currentDeviceTier,
+        budgetTier = budgetTier,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        gpuOverloaded = gpuOverloaded,
+        memoryTrimSuppressed = memoryTrimSuppressed,
+    )
+    if (caps.maxNeighborRegions <= 0) {
+        if (neighborTerrains.isNotEmpty()) {
+            destroyNeighborTerrains()
+        }
+        return
+    }
     val entries = worldRegions.neighborEntries(excludeHandle = rootRegion.handle)
     val snapshots = TerrainEdgeStitcher.buildRegionSnapshots(
         rootHandle = rootRegion.handle,

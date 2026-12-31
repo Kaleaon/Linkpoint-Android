@@ -614,6 +614,10 @@ class GlesEnvironmentPasses(
         effectiveLodFactor: Float,
         budgetTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier,
         maxChunksPerFrame: Int,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        memoryTrimSuppressed: Boolean = false,
     ) = updateNeighborTerrainsImpl(
         rootRegion = rootRegion,
         rootHeightmap = rootHeightmap,
@@ -626,6 +630,10 @@ class GlesEnvironmentPasses(
         effectiveLodFactor = effectiveLodFactor,
         budgetTier = budgetTier,
         maxChunksPerFrame = maxChunksPerFrame,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        gpuOverloaded = gpuOverloaded,
+        memoryTrimSuppressed = memoryTrimSuppressed,
     )
 
     fun drawSky(

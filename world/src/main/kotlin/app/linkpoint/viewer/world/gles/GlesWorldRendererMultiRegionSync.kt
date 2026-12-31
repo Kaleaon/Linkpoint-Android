@@ -40,6 +40,9 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
         batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = effectiveThermalThrottling,
+        gpuOverloaded = framePacing.isGpuOverloaded,
+        memoryTrimSuppressed = neighborTrimCooldown.isSuppressed(nowNanos),
     )
     val candidates = MultiRegionRenderPolicy.collectVisibleNeighborCandidates(
         rootHandle = region.handle,

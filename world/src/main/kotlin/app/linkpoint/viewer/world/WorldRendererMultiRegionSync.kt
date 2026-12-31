@@ -81,10 +81,14 @@ internal fun WorldRendererSceneSyncDelegate.syncMultiRegionTerrain(
             rlvaCameraTextureOverride = rlvaCameraTextureOverride,
         )
 
+        val powerPolicy = currentPowerLoadPolicy()
         val caps = MultiRegionRenderPolicy.resolveCaps(
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
             batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = powerPolicy.thermalThrottling,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
+            memoryTrimSuppressed = neighborTrimCooldown.isSuppressed(nowNanos),
         )
         val activeNeighborHandles = HashSet<Long>(8)
         val neighborChunkBudget = (maxTerrainChunksPerFrame / 2).coerceAtLeast(1)
@@ -169,10 +173,14 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
             return
         }
 
+        val powerPolicy = currentPowerLoadPolicy()
         val caps = MultiRegionRenderPolicy.resolveCaps(
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
             batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = powerPolicy.thermalThrottling,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
+            memoryTrimSuppressed = neighborTrimCooldown.isSuppressed(nowNanos),
         )
         val candidates = MultiRegionRenderPolicy.collectVisibleNeighborCandidates(
             rootHandle = region.handle,
