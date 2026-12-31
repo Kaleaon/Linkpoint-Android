@@ -205,6 +205,10 @@ class PoserDrawerPositionFlipImportComposeRobolectricTest {
             }
         }
 
+        // Expand the Publish & Capture accordion (collapsed by default) before checking import/export buttons
+        val _ = composeRule.onNodeWithTag("poser_accordion_publish_capture").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         // Import Pose is always enabled; Export Pose is disabled with 0 active bones
         val _ = composeRule.onNodeWithTag("poser_import_pose_button").performScrollTo().assertHeightIsAtLeast(48.dp).assertIsEnabled()
         val _ = composeRule.onNodeWithTag("poser_export_pose_button").performScrollTo().assertHeightIsAtLeast(48.dp).assertIsNotEnabled()

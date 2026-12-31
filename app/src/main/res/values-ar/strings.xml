@@ -1088,6 +1088,7 @@
     <string name="offline_grid_oar_preview_title">معاينة أرشيف OAR</string>
     <string name="offline_grid_oar_working">جارٍ معالجة أرشيف OAR…</string>
     <string name="offline_grid_password">كلمة المرور</string>
+    <string name="offline_grid_pfs_working">جارٍ معالجة مشروع PFS…</string>
     <string name="offline_grid_recovery_attempt_badge">المحاولة %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">جارٍ محاولة إعادة الاتصال (%1$d من %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">إلغاء</string>

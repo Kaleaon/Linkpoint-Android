@@ -281,6 +281,78 @@ class ScriptControlTest {
     }
 
     @Test
+    fun primaryFireTransitionsBetweenNormalAndMouselookWhileHeld() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+
+            // Start holding primary fire in third-person mode.
+            s.setMovement(forward = 0, strafe = 0, mouselook = false, primaryFire = true)
+            val downNormal = sim.awaitState(what = "initial LBUTTON_DOWN AgentUpdate") { f ->
+                f.agentUpdates.lastOrNull()?.takeIf { agentUpdateFlags(it) and AgentControl.LBUTTON_DOWN != 0L }
+            }
+            val downNormalFlags = agentUpdateFlags(downNormal)
+            assertTrue(downNormalFlags and AgentControl.MOUSELOOK == 0L)
+            assertTrue(downNormalFlags and (AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP) == 0L)
+
+            // Toggle into Mouselook via setMovement while still holding primary fire.
+            val beforeEnterMlCount = sim.agentUpdates.size
+            s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = true)
+            val enterMl = sim.awaitState(what = "held fire transition to ML_LBUTTON_DOWN + LBUTTON_UP") { f ->
+                f.agentUpdates.drop(beforeEnterMlCount).firstOrNull {
+                    agentUpdateFlags(it) and AgentControl.ML_LBUTTON_DOWN != 0L
+                }
+            }
+            val enterMlFlags = agentUpdateFlags(enterMl)
+            assertTrue(enterMlFlags and AgentControl.MOUSELOOK != 0L)
+            assertTrue(enterMlFlags and AgentControl.ML_LBUTTON_DOWN != 0L)
+            assertTrue(enterMlFlags and AgentControl.LBUTTON_UP != 0L)
+            assertTrue(enterMlFlags and (AgentControl.LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP) == 0L)
+
+            // Subsequent held Mouselook update must not repeat LBUTTON_UP.
+            val beforeSteadyMlCount = sim.agentUpdates.size
+            s.setMovement(forward = 0, strafe = 0, mouselook = true, primaryFire = true)
+            val steadyMl = sim.awaitState(what = "steady ML_LBUTTON_DOWN AgentUpdate") { f ->
+                f.agentUpdates.getOrNull(beforeSteadyMlCount)
+            }
+            val steadyMlFlags = agentUpdateFlags(steadyMl)
+            assertTrue(steadyMlFlags and AgentControl.MOUSELOOK != 0L)
+            assertTrue(steadyMlFlags and AgentControl.ML_LBUTTON_DOWN != 0L)
+            assertTrue(steadyMlFlags and (AgentControl.LBUTTON_DOWN or AgentControl.LBUTTON_UP or AgentControl.ML_LBUTTON_UP) == 0L)
+
+            // Toggle back out of Mouselook via setMouselook(false) while still holding primary fire.
+            val beforeExitMlCount = sim.agentUpdates.size
+            s.setMouselook(false)
+            val exitMl = sim.awaitState(what = "held fire transition to LBUTTON_DOWN + ML_LBUTTON_UP") { f ->
+                f.agentUpdates.drop(beforeExitMlCount).firstOrNull {
+                    agentUpdateFlags(it) and AgentControl.LBUTTON_DOWN != 0L
+                }
+            }
+            val exitMlFlags = agentUpdateFlags(exitMl)
+            assertTrue(exitMlFlags and AgentControl.MOUSELOOK == 0L)
+            assertTrue(exitMlFlags and AgentControl.LBUTTON_DOWN != 0L)
+            assertTrue(exitMlFlags and AgentControl.ML_LBUTTON_UP != 0L)
+            assertTrue(exitMlFlags and (AgentControl.ML_LBUTTON_DOWN or AgentControl.LBUTTON_UP) == 0L)
+
+            // Releasing primary fire now emits LBUTTON_UP only.
+            val beforeReleaseCount = sim.agentUpdates.size
+            s.setMovement(forward = 0, strafe = 0, mouselook = false, primaryFire = false)
+            val releaseUpdate = sim.awaitState(what = "final LBUTTON_UP AgentUpdate") { f ->
+                f.agentUpdates.drop(beforeReleaseCount).firstOrNull {
+                    agentUpdateFlags(it) and AgentControl.LBUTTON_UP != 0L
+                }
+            }
+            val releaseFlags = agentUpdateFlags(releaseUpdate)
+            assertTrue(releaseFlags and AgentControl.LBUTTON_UP != 0L)
+            assertTrue(releaseFlags and (AgentControl.LBUTTON_DOWN or AgentControl.ML_LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP) == 0L)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
     fun scriptControlsClearAutomaticallyOnLogoutDisconnect() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
