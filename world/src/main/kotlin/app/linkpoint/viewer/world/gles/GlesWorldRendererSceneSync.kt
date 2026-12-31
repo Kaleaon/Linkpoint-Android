@@ -66,6 +66,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             neighborTrimCooldown.clear()
             enclosingLocalProbeObj = null
             localProbeAmbiance.reset()
+            bgPrepWorker.invalidate()
             forceSync = true
         }
     }
@@ -640,6 +641,13 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         retainedDrawCache.invalidate()
     }
     val jellyDollStateVer = avatarTracker.jellyDollStateVersion
+    val meshDecodeVer = meshes.decodeCompletionVersion
+    val materialVer = materialFetcher?.completionVersion ?: 0L
+    val legacyMaterialVer = legacyMaterialFetcher?.completionVersion ?: 0L
+    val anyPendingStreams = stats.meshesPending > 0 ||
+        hasPendingDrawTextures ||
+        hasPendingMaterialsInBuild ||
+        hudPass?.hasPendingHudAssets == true
     val shouldRunSceneSync = shouldRunGlesSceneSync(
         forceSync = forceSync,
         cubemapNeedsSync = cubemapCapture.needsSceneSync(activeFrameCubemapToken),
@@ -649,12 +657,24 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         lastJellyDollStateVersion = lastJellyDollStateVersion,
         nowNanos = nowNanos,
         lastSyncNanos = lastSyncNanos,
+        meshDecodeVersion = meshDecodeVer,
+        lastMeshDecodeVersion = lastSyncedMeshDecodeVersion,
+        materialVersion = materialVer,
+        lastMaterialVersion = lastSyncedMaterialCompletionVersion,
+        legacyMaterialVersion = legacyMaterialVer,
+        lastLegacyMaterialVersion = lastSyncedLegacyMaterialCompletionVersion,
+        anyPendingStreams = anyPendingStreams,
+        gpuOverloaded = framePacing.isGpuOverloaded || currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
+        batterySaver = effectiveBatterySaver,
     )
     hudStreamPollAllowed = shouldRunSceneSync
     glesTraceSection("Linkpoint.SceneSync") {
         if (shouldRunSceneSync) {
             lastStructuralVersion = structuralVer
             lastJellyDollStateVersion = jellyDollStateVer
+            lastSyncedMeshDecodeVersion = meshDecodeVer
+            lastSyncedMaterialCompletionVersion = materialVer
+            lastSyncedLegacyMaterialCompletionVersion = legacyMaterialVer
             lastSyncNanos = nowNanos
             forceSync = false
             syncSceneObjects(selfAv?.localId, nowNanos)
@@ -1080,7 +1100,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
             } else {
-                bgPrepWorker.consumeIfFresh(
+                bgPrepWorker.peekIfFresh(
                     sceneVersion = sceneVersion,
                     camPos = camVec,
                     drawDistanceMeters = drawDist,
