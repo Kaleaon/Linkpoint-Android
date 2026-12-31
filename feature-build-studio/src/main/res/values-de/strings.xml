@@ -350,6 +350,8 @@
     <string name="world_build_studio_bulk_content_perms_short">Massenrechte</string>
     <string name="world_build_studio_bulk_content_perms_summary">Aktualisiert %1$d · Übersprungen %2$d · Fehlgeschlagen %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Abgebrochen · Aktualisiert %1$d · Übersprungen %2$d · Fehlgeschlagen %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">Abgebrochen · Aktualisiert %1$d · Übersprungen %2$d · Fehlgeschlagen %3$d · Übersprungene Prims %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">Aktualisiert %1$d · Übersprungen %2$d · Fehlgeschlagen %3$d · Übersprungene Prims %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">Inhaltsberechtigungen anpassen</string>
     <string name="world_build_studio_bumpiness">Holprigkeit</string>
     <string name="world_build_studio_bumpiness_custom">Benutzerdefiniert (%1$d)</string>

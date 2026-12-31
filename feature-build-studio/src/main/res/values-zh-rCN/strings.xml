@@ -350,6 +350,8 @@
     <string name="world_build_studio_bulk_content_perms_short">批量权限</string>
     <string name="world_build_studio_bulk_content_perms_summary">已更新 %1$d · 已跳过 %2$d · 失败 %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">已取消 · 已更新 %1$d · 已跳过 %2$d · 失败 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">已取消 · 已更新 %1$d · 已跳过 %2$d · 失败 %3$d · 已跳过元件 %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">已更新 %1$d · 已跳过 %2$d · 失败 %3$d · 已跳过元件 %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">调整内容权限</string>
     <string name="world_build_studio_bumpiness">凹凸感</string>
     <string name="world_build_studio_bumpiness_custom">自定义 (%1$d)</string>

@@ -350,6 +350,8 @@
     <string name="world_build_studio_bulk_content_perms_short">Permessi in blocco</string>
     <string name="world_build_studio_bulk_content_perms_summary">Aggiornati %1$d · Saltati %2$d · Falliti %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Annullato · Aggiornati %1$d · Saltati %2$d · Falliti %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">Annullato · Aggiornati %1$d · Saltati %2$d · Falliti %3$d · Prim saltati %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">Aggiornati %1$d · Saltati %2$d · Falliti %3$d · Prim saltati %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">Regola permessi contenuti</string>
     <string name="world_build_studio_bumpiness">Rilievo</string>
     <string name="world_build_studio_bumpiness_custom">Personalizzato (%1$d)</string>

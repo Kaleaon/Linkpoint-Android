@@ -350,6 +350,8 @@
     <string name="world_build_studio_bulk_content_perms_short">일괄 권한</string>
     <string name="world_build_studio_bulk_content_perms_summary">업데이트 %1$d · 건너뜀 %2$d · 실패 %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">취소됨 · 업데이트 %1$d · 건너뜀 %2$d · 실패 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">취소됨 · 업데이트 %1$d · 건너뜀 %2$d · 실패 %3$d · 건너뛴 프림 %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">업데이트 %1$d · 건너뜀 %2$d · 실패 %3$d · 건너뛴 프림 %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">콘텐츠 권한 조정</string>
     <string name="world_build_studio_bumpiness">요철</string>
     <string name="world_build_studio_bumpiness_custom">사용자 지정 (%1$d)</string>

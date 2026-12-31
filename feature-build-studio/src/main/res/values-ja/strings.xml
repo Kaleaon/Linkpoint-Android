@@ -350,6 +350,8 @@
     <string name="world_build_studio_bulk_content_perms_short">一括権限</string>
     <string name="world_build_studio_bulk_content_perms_summary">更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">キャンセル · 更新 %1$d · スキップ %2$d · 失敗 %3$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims">キャンセル · 更新 %1$d · スキップ %2$d · 失敗 %3$d · スキップしたプリム %4$d</string>
+    <string name="world_build_studio_bulk_content_perms_summary_with_skipped_prims">更新 %1$d · スキップ %2$d · 失敗 %3$d · スキップしたプリム %4$d</string>
     <string name="world_build_studio_bulk_content_perms_title">コンテンツ権限を調整</string>
     <string name="world_build_studio_bumpiness">凹凸</string>
     <string name="world_build_studio_bumpiness_custom">カスタム (%1$d)</string>
