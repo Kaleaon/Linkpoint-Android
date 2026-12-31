@@ -8684,4 +8684,236 @@ class InventoryMutationsSessionTest {
             }
         }
     }
+
+    @Test
+    fun updateInventoryFolderAndItemThumbnailAsyncEnforceFolderProtectionAndRlvaGuards(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    val parentOfProtectedId = UUID.fromString("00000000-0000-4000-8000-000000000401")
+                    val userProtectedId = UUID.fromString("00000000-0000-4000-8000-000000000402")
+                    val childOfProtectedId = UUID.fromString("00000000-0000-4000-8000-000000000403")
+                    val rlvRootId = UUID.fromString("00000000-0000-4000-8000-000000000404")
+                    val rlvLockedFolderId = UUID.fromString("00000000-0000-4000-8000-000000000405")
+                    val rlvLockedItemId = UUID.fromString("00000000-0000-4000-8000-000000000406")
+                    val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000407")
+                    val newThumbId = UUID.fromString("00000000-0000-4000-8000-000000000499")
+
+                    session.applyFetchedInventoryBatchForTest(
+                        folderUpdates = listOf(
+                            InventoryFolder(parentOfProtectedId, rootId, "Protected Parent", -1, 1),
+                            InventoryFolder(userProtectedId, parentOfProtectedId, "Protected Folder", -1, 1),
+                            InventoryFolder(childOfProtectedId, userProtectedId, "Protected Child", -1, 1),
+                            InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                            InventoryFolder(rlvLockedFolderId, rlvRootId, "Locked", -1, 1),
+                            InventoryFolder(outfitFolderId, myOutfitsId, "Formal Look", 47, 1),
+                        ),
+                        newItems = mapOf(
+                            rlvLockedFolderId to listOf(
+                                InventoryItem(
+                                    id = rlvLockedItemId,
+                                    parentId = rlvLockedFolderId,
+                                    name = "Locked Collar",
+                                    assetType = 6,
+                                    invType = 6,
+                                    description = "",
+                                    assetId = UUID.fromString("00000000-0000-4000-8000-000000000498"),
+                                ),
+                            ),
+                        ),
+                    )
+                    session.updateInventoryState { st, _ ->
+                        st.copy(userProtectedFolderIds = st.userProtectedFolderIds + userProtectedId)
+                    }
+                    session.setRlvaEnabled(true)
+                    val _ = session.rlva.processCommand(UUID.randomUUID(), "Collar", "@detach:Locked=n")
+
+                    val aisCalls = CopyOnWriteArrayList<String>()
+                    val aisStub = object : AisOperations {
+                        override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+                        override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+                        override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+                        override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+                        override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+                        override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+                        override suspend fun updateCategoryThumbnailWithVersions(
+                            folderId: String,
+                            thumbnailId: UUID?,
+                        ): AisMutationResult<String> {
+                            aisCalls += "cat:$folderId"
+                            return AisMutationResult(value = folderId, categoryVersions = emptyMap(), usedAis = true)
+                        }
+                        override suspend fun updateItemThumbnailWithVersions(
+                            itemId: String,
+                            thumbnailId: UUID?,
+                        ): AisMutationResult<String> {
+                            aisCalls += "item:$itemId"
+                            return AisMutationResult(value = itemId, categoryVersions = emptyMap(), usedAis = true)
+                        }
+                    }
+                    session.setInventoryRepositoryForTest(
+                        InventoryRepository(
+                            aisClient = aisStub,
+                            udpDataSource = UdpInventoryDataSource(),
+                        ),
+                    )
+
+                    val blockedFolderIds = listOf(
+                        currentOutfitId to "Current Outfit",
+                        texturesId to "System-protected folder",
+                        userProtectedId to "User-protected folder",
+                        childOfProtectedId to "Folder inside protected ancestor",
+                        parentOfProtectedId to "Folder containing protected descendant",
+                        rlvLockedFolderId to "RLVa-locked folder",
+                    )
+                    for ((fid, label) in blockedFolderIds) {
+                        try {
+                            val _ = session.updateInventoryFolderThumbnailAsync(fid, newThumbId)
+                            fail("Expected thumbnail update to be blocked for $label")
+                        } catch (_: Exception) {
+                            // Expected guard exception (IllegalArgumentException or InventoryGuardException).
+                        }
+                    }
+                    try {
+                        val _ = session.updateInventoryItemThumbnailAsync(rlvLockedItemId, newThumbId)
+                        fail("Expected thumbnail update to be blocked for RLVa-locked item")
+                    } catch (e: app.linkpoint.core.model.InventoryGuardException) {
+                        assertEquals(SessionNoticeReason.RlvaInventoryRestricted, e.noticeReason)
+                    }
+                    assertTrue("Blocked thumbnail calls must not reach AISv3: $aisCalls", aisCalls.isEmpty())
+
+                    // Custom personal folder and FT_OUTFIT folder remain editable.
+                    assertTrue(session.updateInventoryFolderThumbnailAsync(userFolderId, newThumbId))
+                    assertTrue(session.updateInventoryFolderThumbnailAsync(outfitFolderId, newThumbId))
+                    assertEquals(newThumbId, session.inventory.value.folders[userFolderId]?.thumbnailId)
+                    assertEquals(newThumbId, session.inventory.value.folders[outfitFolderId]?.thumbnailId)
+                    assertEquals(listOf("cat:$userFolderId", "cat:$outfitFolderId"), aisCalls.toList())
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun aisThumbnailAndItemPropertyHandlersApplyCategoryVersionsOnlyWhenAisSucceeds(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    val itemId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+                    val initialThumbId = UUID.fromString("00000000-0000-4000-8000-000000000502")
+                    val newThumbId = UUID.fromString("00000000-0000-4000-8000-000000000503")
+                    val otherThumbId = UUID.fromString("00000000-0000-4000-8000-000000000504")
+
+                    session.applyFetchedInventoryBatchForTest(
+                        folderUpdates = listOf(
+                            InventoryFolder(userFolderId, rootId, "Projects", -1, 5),
+                        ),
+                        newItems = mapOf(
+                            userFolderId to listOf(
+                                InventoryItem(
+                                    id = itemId,
+                                    parentId = userFolderId,
+                                    name = "Demo Object",
+                                    assetType = 6,
+                                    invType = 6,
+                                    description = "Initial",
+                                    assetId = UUID.fromString("00000000-0000-4000-8000-000000000505"),
+                                    thumbnailId = initialThumbId,
+                                ),
+                            ),
+                        ),
+                    )
+
+                    val aisStub = object : AisOperations {
+                        override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+                        override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+                        override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+                        override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+                        override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+                        override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+                        override suspend fun updateCategoryThumbnailWithVersions(
+                            folderId: String,
+                            thumbnailId: UUID?,
+                        ): AisMutationResult<String> = AisMutationResult(
+                            value = folderId,
+                            categoryVersions = mapOf(userFolderId.toString() to 12),
+                            usedAis = true,
+                        )
+                        override suspend fun updateItemThumbnailWithVersions(
+                            itemId: String,
+                            thumbnailId: UUID?,
+                        ): AisMutationResult<String> = AisMutationResult(
+                            value = itemId,
+                            categoryVersions = mapOf(userFolderId.toString() to 15),
+                            usedAis = true,
+                        )
+                        override suspend fun updateItemPropertiesWithVersions(
+                            itemId: String,
+                            update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+                        ): AisMutationResult<String> = AisMutationResult(
+                            value = itemId,
+                            categoryVersions = mapOf(userFolderId.toString() to 20),
+                            usedAis = true,
+                        )
+                    }
+                    session.setInventoryRepositoryForTest(
+                        InventoryRepository(
+                            aisClient = aisStub,
+                            udpDataSource = UdpInventoryDataSource(),
+                        ),
+                    )
+
+                    // 1. Folder thumbnail AISv3 update applies categoryVersions.
+                    assertTrue(session.updateInventoryFolderThumbnailAsync(userFolderId, newThumbId))
+                    assertEquals(newThumbId, session.inventory.value.folders[userFolderId]?.thumbnailId)
+                    assertEquals(12, session.inventory.value.folders[userFolderId]?.version)
+
+                    // 2. Item thumbnail AISv3 update applies categoryVersions.
+                    assertTrue(session.updateInventoryItemThumbnailAsync(itemId, otherThumbId))
+                    assertEquals(otherThumbId, session.inventory.value.findItem(itemId)?.thumbnailId)
+                    assertEquals(15, session.inventory.value.folders[userFolderId]?.version)
+
+                    // 3. Item properties AISv3 update applies categoryVersions.
+                    val updated = session.updateInventoryItemPropertiesAsync(
+                        itemId,
+                        app.linkpoint.core.model.InventoryItemPropertiesUpdate(description = "Updated via AIS"),
+                    )
+                    assertEquals("Updated via AIS", updated.description)
+                    assertEquals(20, session.inventory.value.folders[userFolderId]?.version)
+
+                    // 4. When AISv3 is unavailable (usedAis == false), folder thumbnail and version stay unchanged.
+                    session.setInventoryRepositoryForTest(
+                        InventoryRepository(
+                            aisClient = null,
+                            udpDataSource = UdpInventoryDataSource(),
+                        ),
+                    )
+                    assertFalse(session.updateInventoryFolderThumbnailAsync(userFolderId, initialThumbId))
+                    assertEquals(newThumbId, session.inventory.value.folders[userFolderId]?.thumbnailId)
+                    assertEquals(20, session.inventory.value.folders[userFolderId]?.version)
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

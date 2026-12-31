@@ -50,6 +50,7 @@ from check_kotlin_source_invariants import (
     find_raw_enum_label_or_routine_copy_violations,
     find_raw_icon_button_or_dropdown_violations,
     find_raw_material_icons_violations,
+    find_robolectric_layout_invariant_native_graphics_violations,
     find_scaffold_insets_violations,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
@@ -4789,6 +4790,23 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertIn("SampleFlow.kt:4:", layout_violations[0])
         self.assertIn("ExperimentalLayoutApi::class", layout_violations[0])
 
+        needed_layout_source = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.foundation.layout.ExperimentalLayoutApi\n"
+            "import androidx.compose.foundation.layout.WindowInsets\n"
+            "import androidx.compose.foundation.layout.isImeVisible\n"
+            "@OptIn(ExperimentalLayoutApi::class)\n"
+            "@Composable\n"
+            "fun sampleImeVisible(): Boolean = WindowInsets.isImeVisible\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                needed_layout_source,
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/SharedUiComponentPrimitives.kt",
+            ),
+            [],
+        )
+
         text_source = (
             "package app.linkpoint.viewer.theme\n"
             "import androidx.compose.ui.text.ExperimentalTextApi\n"
@@ -6749,6 +6767,180 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ),
                 violations,
             )
+
+    # --- Invariant 28: Robolectric layout-invariant suites must use native GraphicsMode ---
+
+    def test_robolectric_layout_invariant_native_graphics_accepts_compliant_and_unrelated_suites(
+        self,
+    ) -> None:
+        target_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SampleInvariantRobolectricTest.kt"
+        for annotation_order in (
+            (
+                "@RunWith(RobolectricTestRunner::class)\n"
+                "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+                "@Config(qualifiers = \"w360dp-h800dp\")\n"
+            ),
+            (
+                "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+                "@RunWith(RobolectricTestRunner::class)\n"
+            ),
+            (
+                "@OptIn(ExperimentalMaterial3Api::class)\n"
+                "@RunWith(RobolectricTestRunner::class)\n"
+                "@Config(qualifiers = \"w360dp-h800dp\")\n"
+                "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+            ),
+        ):
+            with self.subTest(annotation_order=annotation_order):
+                compliant = (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import org.junit.runner.RunWith\n"
+                    "import org.robolectric.RobolectricTestRunner\n"
+                    "import org.robolectric.annotation.GraphicsMode\n"
+                    f"{annotation_order}"
+                    "class SampleInvariantRobolectricTest {\n"
+                    "    fun check() { LayoutInvariantChecker.assertLayoutInvariants() }\n"
+                    "}\n"
+                )
+                self.assertEqual(
+                    find_robolectric_layout_invariant_native_graphics_violations(
+                        compliant, target_path
+                    ),
+                    [],
+                )
+
+        # Non-layout-invariant Robolectric tests remain allowed on fast legacy mode.
+        unrelated_robolectric = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "// LayoutInvariantChecker mentioned only in comment\n"
+            'val note = "assertLayoutInvariants Compact320dpLayoutInvariants"\n'
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "class PlainUnitRobolectricTest {}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                unrelated_robolectric, target_path
+            ),
+            [],
+        )
+
+        # Non-Robolectric tests referencing LayoutInvariantChecker are unaffected.
+        non_robolectric = (
+            "package app.linkpoint.viewer.ui\n"
+            "class PureJvmLayoutHelperTest {\n"
+            "    fun check() { LayoutInvariantChecker.toString() }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                non_robolectric, target_path
+            ),
+            [],
+        )
+
+    def test_robolectric_layout_invariant_native_graphics_rejects_missing_annotation(
+        self,
+    ) -> None:
+        target_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/MissingNativeRobolectricTest.kt"
+        for symbol in (
+            "LayoutInvariantChecker.collectSurfaceViolations()",
+            "assertLayoutInvariants()",
+            "Compact320dpLayoutInvariants.assertAll()",
+        ):
+            with self.subTest(symbol=symbol):
+                missing = (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import org.junit.runner.RunWith\n"
+                    "import org.robolectric.RobolectricTestRunner\n"
+                    "@RunWith(RobolectricTestRunner::class)\n"
+                    "class MissingNativeRobolectricTest {\n"
+                    f"    fun check() {{ {symbol} }}\n"
+                    "}\n"
+                )
+                violations = find_robolectric_layout_invariant_native_graphics_violations(
+                    missing, target_path
+                )
+                self.assertEqual(len(violations), 1)
+                self.assertIn(f"{target_path}:4:", violations[0])
+                self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", violations[0])
+
+    def test_robolectric_layout_invariant_native_graphics_rejects_legacy_mode_overrides(
+        self,
+    ) -> None:
+        target_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/LegacyModeRobolectricTest.kt"
+        class_level_legacy = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "import org.robolectric.annotation.GraphicsMode\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "@GraphicsMode(GraphicsMode.Mode.LEGACY)\n"
+            "class LegacyModeRobolectricTest {\n"
+            "    fun check() { LayoutInvariantChecker.collectSurfaceViolations() }\n"
+            "}\n"
+        )
+        violations = find_robolectric_layout_invariant_native_graphics_violations(
+            class_level_legacy, target_path
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn(f"{target_path}:6:", violations[0])
+        self.assertIn("LEGACY", violations[0])
+
+        method_level_legacy = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "import org.robolectric.annotation.GraphicsMode\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+            "class MethodLegacyOverrideRobolectricTest {\n"
+            "    @GraphicsMode(GraphicsMode.Mode.LEGACY)\n"
+            "    fun check() { assertLayoutInvariants() }\n"
+            "}\n"
+        )
+        method_violations = find_robolectric_layout_invariant_native_graphics_violations(
+            method_level_legacy, target_path
+        )
+        self.assertEqual(len(method_violations), 1)
+        self.assertIn(f"{target_path}:8:", method_violations[0])
+        self.assertIn("LEGACY", method_violations[0])
+
+    def test_check_repo_enforces_native_graphics_on_test_kotlin_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            test_file = (
+                root
+                / "app/src/test/kotlin/app/linkpoint/viewer/ui/UnannotatedInvariantRobolectricTest.kt"
+            )
+            test_file.parent.mkdir(parents=True, exist_ok=True)
+            test_file.write_text(
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import org.junit.runner.RunWith",
+                        "import org.robolectric.RobolectricTestRunner",
+                        "@RunWith(RobolectricTestRunner::class)",
+                        "class UnannotatedInvariantRobolectricTest {",
+                        "    fun check() { LayoutInvariantChecker.collectSurfaceViolations() }",
+                        "}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(
+                root,
+                raw_material_icons_allowlist={},
+            )
+            matching = [
+                v for v in violations if "UnannotatedInvariantRobolectricTest.kt" in v
+            ]
+            self.assertEqual(len(matching), 1)
+            self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", matching[0])
+
 
 if __name__ == "__main__":
     unittest.main()

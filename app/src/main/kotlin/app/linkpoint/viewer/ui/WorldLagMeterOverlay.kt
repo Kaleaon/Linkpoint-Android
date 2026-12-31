@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
@@ -117,6 +118,7 @@ internal fun WorldLagMeterOverlay(
     val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
     val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
     val isCyberpunk = layout.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = layout.navChrome == NavChrome.LEFT_RAIL
     var internalExpanded by rememberSaveable { mutableStateOf(initialExpanded) }
     val isExpanded = expanded ?: internalExpanded
     val setExpanded: (Boolean) -> Unit = { next ->
@@ -277,6 +279,22 @@ internal fun WorldLagMeterOverlay(
                         .height(if (isCompactBudget) 3.dp else (4f * clampedScale).dp)
                         .testTag("world_lag_meter_cyberpunk_telemetry_rule"),
                 )
+            } else if (isArtDeco) {
+                val isLive = assessment.freshness == SimStatsFreshness.LIVE
+                val ruleAccent = if (isLive) accentColor else cs.onSurfaceVariant
+                ArtDecoRuleHeaderDivider(
+                    metallic = lp.metallic,
+                    fallbackAccent = ruleAccent,
+                    showSteppedTicks = !isCompactBudget,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .padding(
+                            start = (10f * clampedScale).dp,
+                            end = (10f * clampedScale).dp,
+                            top = if (isCompactBudget) 2.dp else (6f * clampedScale).dp,
+                        )
+                        .testTag("world_lag_meter_art_deco_header_rule"),
+                )
             }
             LagMeterHeaderRow(
                 worldStats = worldStats,
@@ -290,7 +308,19 @@ internal fun WorldLagMeterOverlay(
                 compactBudget = isCompactBudget,
             )
             if (isExpanded) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                if (isArtDeco) {
+                    val isLive = assessment.freshness == SimStatsFreshness.LIVE
+                    val ruleAccent = if (isLive) accentColor else cs.onSurfaceVariant
+                    ArtDecoRuleHeaderDivider(
+                        metallic = lp.metallic,
+                        fallbackAccent = ruleAccent,
+                        showSteppedTicks = true,
+                        surfaceBackground = look.viewportOverlaySurface,
+                        modifier = Modifier.testTag("world_lag_meter_art_deco_divider"),
+                    )
+                } else {
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                }
                 val bodyHeightModifier = if (maxHeight != Dp.Unspecified) {
                     Modifier.weight(1f, fill = false)
                 } else {
