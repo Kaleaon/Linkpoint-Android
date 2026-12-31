@@ -1199,6 +1199,7 @@
         <item quantity="other">Affichage des %1$d premières textures sur %2$d</item>
     </plurals>
     <string name="texture_console_vram_summary">Mémoire vidéo %1$s / %2$s Mo (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Restaurez votre tenue de l\'allègement foule avant de lancer un essayage.</string>
     <string name="unpack_banner_done_title">%1$s déballé</string>
     <string name="unpack_banner_error_title">Impossible de déballer %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copie non confirmée — boîte laissée dans le monde</string>

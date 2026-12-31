@@ -1199,6 +1199,7 @@
         <item quantity="other">Mostrando las primeras %1$d de %2$d texturas</item>
     </plurals>
     <string name="texture_console_vram_summary">Memoria de video %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Restaura tu atuendo del modo ligero antes de iniciar una prueba.</string>
     <string name="unpack_banner_done_title">%1$s desempaquetado</string>
     <string name="unpack_banner_error_title">No se pudo desempaquetar %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copia sin confirmar — caja conservada en el mundo</string>

@@ -1163,6 +1163,7 @@
         <item quantity="other">%2$d 件中上位 %1$d 件のテクスチャを表示中</item>
     </plurals>
     <string name="texture_console_vram_summary">ビデオメモリ %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">試着を開始する前に、クラウドダイエットから衣装を復元してください。</string>
     <string name="unpack_banner_done_title">%1$sを開封しました</string>
     <string name="unpack_banner_error_title">%1$sを開封できませんでした</string>
     <string name="unpack_banner_unconfirmed_title">コピー未確認 — ボックスはワールドに残っています</string>
