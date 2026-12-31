@@ -2305,6 +2305,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">Папка %1$s содержит надетый некопируемый объект %2$s и не может быть добавлена в объект. Сначала снимите или отсоедините его.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Папка %1$s содержит надетый предмет %2$s и не может быть удалена. Сначала снимите или открепите его.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Папка %1$s содержит надетый предмет %2$s и не может быть очищена. Сначала снимите или открепите его.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">Папка %1$s содержит надетый некопируемый объект %2$s и не может быть размещена в мире. Сначала снимите или отсоедините его.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">Папка %1$s содержит надетый некопируемый объект %2$s и не может быть передана. Сначала снимите или отсоедините его.</string>
     <string name="core_notice_attachment_limit_reached">Достигнут лимит креплений (%1$d / %2$d). Открепите предмет, прежде чем добавлять другой.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -2563,6 +2564,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">Надетые некопируемые объекты нельзя добавить в объект. Сначала снимите или отсоедините надетый объект.</string>
     <string name="core_notice_worn_item_cannot_delete">Предмет %1$s сейчас надет и не может быть удалён. Сначала снимите или открепите его.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Надетые предметы нельзя удалить. Сначала снимите или открепите их.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s сейчас надет и не может быть размещён в мире без права копирования. Сначала снимите или отсоедините его.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Надетые некопируемые объекты нельзя разместить в мире. Сначала снимите или отсоедините надетый объект.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s сейчас надет и не может быть передан без права копирования. Сначала снимите или отсоедините его.</string>
     <string name="core_notice_worn_item_cannot_share_generic">Надетые некопируемые объекты нельзя передать. Сначала снимите или отсоедините надетый объект.</string>
     <string name="core_notice_worn_item_cannot_trash">Предмет %1$s сейчас надет и не может быть перемещён в Корзину. Сначала снимите или открепите его.</string>
@@ -12332,6 +12335,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Холст для рисования UV-текстуры</string>
     <string name="sketchpad_canvas_state">Масштаб %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Масштаб %1$d%%, %2$s, режим сдвига</string>
+    <string name="sketchpad_canvas_state_pen_down">Масштаб %1$d%%, %2$s, перо опущено</string>
+    <string name="sketchpad_canvas_state_pen_up">Масштаб %1$d%%, %2$s, перо поднято</string>
     <string name="sketchpad_clear_cd">Очистить холст блокнота</string>
     <string name="sketchpad_clear_undo_action">Отменить</string>
     <string name="sketchpad_cleared_undo_banner">Холст очищен</string>
@@ -12346,6 +12352,8 @@
     <string name="sketchpad_color_teal">Бирюзовый</string>
     <string name="sketchpad_color_violet">Фиолетовый</string>
     <string name="sketchpad_color_warm_terracotta">Тёплый терракотовый</string>
+    <string name="sketchpad_mode_draw">Рисовать</string>
+    <string name="sketchpad_mode_pan">Сдвиг</string>
     <string name="sketchpad_opacity_label">Непрозрачность</string>
     <string name="sketchpad_promote_action">Опубликовать</string>
     <string name="sketchpad_redo_cd">Повторить штрих</string>
@@ -12353,7 +12361,7 @@
     <string name="sketchpad_reload_retry_action">Повторить</string>
     <string name="sketchpad_reset_view_cd">Сбросить масштаб и сдвиг</string>
     <string name="sketchpad_resolution_status">Холст: %1$d×%2$d px (лимит %3$d px) · Обновление L$0</string>
-    <string name="sketchpad_status_finger_fallback">Касание рисует · 2 пальца сдвиг/масштаб · Обновлений: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Касание или крестовина рисует · 2 пальца или режим сдвига двигают · Обновлений: %1$d</string>
     <string name="sketchpad_status_stylus_active">Стилус активен (ладонь игнорируется, палец сдвигает/масштабирует) · Обновлений: %1$d</string>
     <string name="sketchpad_title">Блокнот UV-текстур</string>
     <string name="sketchpad_tool_brush">Кисть</string>

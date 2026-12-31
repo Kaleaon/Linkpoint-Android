@@ -2134,6 +2134,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているためオブジェクトに追加できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため削除できません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているため空にできません。先に外してください。</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているためリズできません。先に外してください。</string>
     <string name="core_notice_ancestor_contains_worn_item_share">フォルダー「%1$s」には装着中のコピー不可アイテム「%2$s」が含まれているため共有できません。先に外してください。</string>
     <string name="core_notice_attachment_limit_reached">装着上限に達しました (%1$d / %2$d)。別のアイテムを追加する前に1つ取り外してください。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -2362,6 +2363,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">装着中のコピー不可アイテムはオブジェクトに追加できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_delete">「%1$s」は装着中のため削除できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_delete_generic">装着中のアイテムは削除できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_rez">「%1$s」は装着中のコピー不可アイテムのためリズできません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">装着中のコピー不可アイテムはリズできません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_share">「%1$s」は装着中のコピー不可アイテムのため共有できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_share_generic">装着中のコピー不可アイテムは共有できません。先に外してください。</string>
     <string name="core_notice_worn_item_cannot_trash">「%1$s」は装着中のためゴミ箱に移動できません。先に外してください。</string>
@@ -11273,6 +11276,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UVテクスチャ描画キャンバス</string>
     <string name="sketchpad_canvas_state">ズーム %1$d%%、%2$s</string>
+    <string name="sketchpad_canvas_state_pan">ズーム %1$d%%、%2$s、パンモード</string>
+    <string name="sketchpad_canvas_state_pen_down">ズーム %1$d%%、%2$s、ペンダウン</string>
+    <string name="sketchpad_canvas_state_pen_up">ズーム %1$d%%、%2$s、ペンアップ</string>
     <string name="sketchpad_clear_cd">スケッチパッドのキャンバスをクリア</string>
     <string name="sketchpad_clear_undo_action">元に戻す</string>
     <string name="sketchpad_cleared_undo_banner">キャンバスを消去しました</string>
@@ -11287,6 +11293,8 @@
     <string name="sketchpad_color_teal">ティール</string>
     <string name="sketchpad_color_violet">バイオレット</string>
     <string name="sketchpad_color_warm_terracotta">ウォームテラコッタ</string>
+    <string name="sketchpad_mode_draw">描画</string>
+    <string name="sketchpad_mode_pan">パン</string>
     <string name="sketchpad_opacity_label">不透明度</string>
     <string name="sketchpad_promote_action">昇格</string>
     <string name="sketchpad_redo_cd">ストロークをやり直す</string>
@@ -11294,7 +11302,7 @@
     <string name="sketchpad_reload_retry_action">再試行</string>
     <string name="sketchpad_reset_view_cd">ズームとパンをリセット</string>
     <string name="sketchpad_resolution_status">キャンバス: %1$d×%2$d px (上限 %3$d px) · L$0 ライブリロード</string>
-    <string name="sketchpad_status_finger_fallback">タッチで描画 · 2本指でパン/ズーム · ライブリロード: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">タッチまたは十字キーで描画 · 2本指またはパンモードで移動 · ライブリロード: %1$d</string>
     <string name="sketchpad_status_stylus_active">スタイラス有効 (パーム拒否・指でパン/ズーム) · ライブリロード: %1$d</string>
     <string name="sketchpad_title">UV テクスチャスケッチパッド</string>
     <string name="sketchpad_tool_brush">ブラシ</string>

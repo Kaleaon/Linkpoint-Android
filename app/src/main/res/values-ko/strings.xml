@@ -2134,6 +2134,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">폴더 %1$s에 착용 중인 복사 불가 항목 %2$s이(가) 포함되어 있어 오브젝트에 추가할 수 없습니다. 먼저 벗거나 분리하세요.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 삭제할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 비울 수 없습니다. 먼저 해제하세요.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">폴더 %1$s에 착용 중인 복사 불가 항목 %2$s이(가) 포함되어 있어 레즈할 수 없습니다. 먼저 벗거나 분리하세요.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">폴더 %1$s에 착용 중인 복사 불가 항목 %2$s이(가) 포함되어 있어 공유할 수 없습니다. 먼저 벗거나 분리하세요.</string>
     <string name="core_notice_attachment_limit_reached">부착물 한도에 도달했습니다 (%1$d / %2$d). 다른 항목을 추가하기 전에 하나를 분리하세요.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -2362,6 +2363,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">착용 중인 복사 불가 항목은 오브젝트에 추가할 수 없습니다. 먼저 착용 중인 항목을 벗거나 분리하세요.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s은(는) 현재 착용 중이므로 삭제할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">착용 중인 항목은 삭제할 수 없습니다. 먼저 해제하세요.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s은(는) 현재 착용 중이며 복사 권한 없이 레즈할 수 없습니다. 먼저 벗거나 분리하세요.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">착용 중인 복사 불가 항목은 레즈할 수 없습니다. 먼저 착용 중인 항목을 벗거나 분리하세요.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s은(는) 현재 착용 중이며 복사 권한 없이 공유할 수 없습니다. 먼저 벗거나 분리하세요.</string>
     <string name="core_notice_worn_item_cannot_share_generic">착용 중인 복사 불가 항목은 공유할 수 없습니다. 먼저 착용 중인 항목을 벗거나 분리하세요.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s은(는) 현재 착용 중이므로 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
@@ -11273,6 +11276,9 @@
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">UV 텍스처 그리기 캔버스</string>
     <string name="sketchpad_canvas_state">확대 %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">확대 %1$d%%, %2$s, 이동 모드</string>
+    <string name="sketchpad_canvas_state_pen_down">확대 %1$d%%, %2$s, 펜 내림</string>
+    <string name="sketchpad_canvas_state_pen_up">확대 %1$d%%, %2$s, 펜 올림</string>
     <string name="sketchpad_clear_cd">스케치패드 캔버스 지우기</string>
     <string name="sketchpad_clear_undo_action">실행 취소</string>
     <string name="sketchpad_cleared_undo_banner">캔버스를 지웠습니다</string>
@@ -11287,6 +11293,8 @@
     <string name="sketchpad_color_teal">청록색</string>
     <string name="sketchpad_color_violet">바이올렛</string>
     <string name="sketchpad_color_warm_terracotta">따뜻한 테라코타</string>
+    <string name="sketchpad_mode_draw">그리기</string>
+    <string name="sketchpad_mode_pan">이동</string>
     <string name="sketchpad_opacity_label">불투명도</string>
     <string name="sketchpad_promote_action">승격</string>
     <string name="sketchpad_redo_cd">획 다시 실행</string>
@@ -11294,7 +11302,7 @@
     <string name="sketchpad_reload_retry_action">다시 시도</string>
     <string name="sketchpad_reset_view_cd">확대/축소 및 이동 재설정</string>
     <string name="sketchpad_resolution_status">캔버스: %1$d×%2$d px (등급 한도 %3$d px) · L$0 실시간 새로고침</string>
-    <string name="sketchpad_status_finger_fallback">터치로 그리기 · 두 손가락 이동/확대 · 실시간 새로고침: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">터치 또는 방향키로 그리기 · 두 손가락 또는 이동 모드로 이동 · 실시간 새로고침: %1$d</string>
     <string name="sketchpad_status_stylus_active">스타일러스 활성 (손바닥 무시, 손가락 이동/확대) · 실시간 새로고침: %1$d</string>
     <string name="sketchpad_title">UV 텍스처 스케치패드</string>
     <string name="sketchpad_tool_brush">브러시</string>

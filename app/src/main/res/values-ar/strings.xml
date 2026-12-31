@@ -2419,6 +2419,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن إضافته إلى كائن. اخلعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن إفراغه. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن وضعه في العالم. اخلعه أو افصله أولاً.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">يحتوي المجلد %1$s على العنصر المرتدى غير القابل للنسخ %2$s ولا يمكن مشاركته. اخلعه أو افصله أولاً.</string>
     <string name="core_notice_attachment_limit_reached">تم بلوغ حد الملحقات (⁦%1$d / %2$d⁩). افصل عنصرًا قبل إضافة آخر.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -2697,6 +2698,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">لا يمكن إضافة العناصر المرتداة غير القابلة للنسخ إلى كائن. اخلع العنصر المرتدى أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_delete">العنصر %1$s مرتدى حالياً ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">لا يمكن حذف العناصر المرتداة. انزع العنصر أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_rez">العنصر %1$s قيد الارتداء حاليًا ولا يمكن وضعه في العالم دون إذن النسخ. اخلعه أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">لا يمكن وضع العناصر المرتداة غير القابلة للنسخ في العالم. اخلع العنصر المرتدى أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_share">العنصر %1$s قيد الارتداء حاليًا ولا يمكن مشاركته دون إذن النسخ. اخلعه أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_share_generic">لا يمكن مشاركة العناصر المرتداة غير القابلة للنسخ. اخلع العنصر المرتدى أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_trash">العنصر %1$s مرتدى حالياً ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
@@ -13038,6 +13041,9 @@
     <string name="sketchpad_brush_size_value">%1$d بكسل</string>
     <string name="sketchpad_canvas_cd">لوحة رسم نسيج UV</string>
     <string name="sketchpad_canvas_state">التكبير %1$d%%، %2$s</string>
+    <string name="sketchpad_canvas_state_pan">التكبير %1$d%%، %2$s، وضع التحريك</string>
+    <string name="sketchpad_canvas_state_pen_down">التكبير %1$d%%، %2$s، القلم للأسفل</string>
+    <string name="sketchpad_canvas_state_pen_up">التكبير %1$d%%، %2$s، القلم للأعلى</string>
     <string name="sketchpad_clear_cd">مسح لوحة الرسم</string>
     <string name="sketchpad_clear_undo_action">تراجع</string>
     <string name="sketchpad_cleared_undo_banner">تم مسح اللوحة</string>
@@ -13052,6 +13058,8 @@
     <string name="sketchpad_color_teal">أخضر مائل للأزرق</string>
     <string name="sketchpad_color_violet">بنفسجي</string>
     <string name="sketchpad_color_warm_terracotta">تيراكوتا دافئ</string>
+    <string name="sketchpad_mode_draw">رسم</string>
+    <string name="sketchpad_mode_pan">تحريك</string>
     <string name="sketchpad_opacity_label">الشفافية</string>
     <string name="sketchpad_promote_action">ترقية</string>
     <string name="sketchpad_redo_cd">إعادة الضربة</string>
@@ -13059,7 +13067,7 @@
     <string name="sketchpad_reload_retry_action">إعادة المحاولة</string>
     <string name="sketchpad_reset_view_cd">إعادة تعيين التكبير والتحريك</string>
     <string name="sketchpad_resolution_status">اللوحة: ⁦%1$d×%2$d⁩ بكسل (حد الفئة %3$d بكسل) · تحديث مباشر ⁦L$0⁩</string>
-    <string name="sketchpad_status_finger_fallback">اللمس للرسم · إصبعان للتحريك والتكبير · التحديثات المباشرة: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">اللمس أو أزرار الاتجاه للرسم · إصبعان أو وضع التحريك للتنقل · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_status_stylus_active">القلم نشط (رفض راحة اليد، الإصبع للتحريك والتكبير) · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_title">لوحة رسم خامات UV</string>
     <string name="sketchpad_tool_brush">فرشاة</string>

@@ -2248,6 +2248,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede añadir a un objeto. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">La carpeta %1$s contiene el elemento puesto %2$s y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">La carpeta %1$s contiene el elemento puesto %2$s y no se puede vaciar. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede rezzear. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">La carpeta %1$s contiene el objeto puesto sin copia %2$s y no se puede compartir. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_attachment_limit_reached">Límite de adjuntos alcanzado (%1$d / %2$d). Quita un artículo antes de añadir otro.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -2496,6 +2497,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">No se pueden añadir objetos puestos sin permiso de copia a un objeto. Quítate o separa el objeto puesto primero.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s está puesto actualmente y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Los elementos puestos no se pueden eliminar. Quítatelos o desconéctalos primero.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s está puesto actualmente y no se puede rezzear sin permiso de copia. Quítatelo o sepáralo primero.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">No se pueden rezzear objetos puestos sin permiso de copia. Quítate o separa el objeto puesto primero.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s está puesto actualmente y no se puede compartir sin permiso de copia. Quítatelo o sepáralo primero.</string>
     <string name="core_notice_worn_item_cannot_share_generic">No se pueden compartir objetos puestos sin permiso de copia. Quítate o separa el objeto puesto primero.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s está puesto actualmente y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
@@ -11979,6 +11982,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Lienzo de dibujo de textura UV</string>
     <string name="sketchpad_canvas_state">Zoom al %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom al %1$d%%, %2$s, modo desplazar</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom al %1$d%%, %2$s, lápiz abajo</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom al %1$d%%, %2$s, lápiz arriba</string>
     <string name="sketchpad_clear_cd">Limpiar lienzo del bloc de bocetos</string>
     <string name="sketchpad_clear_undo_action">Deshacer</string>
     <string name="sketchpad_cleared_undo_banner">Lienzo borrado</string>
@@ -11993,6 +11999,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sketchpad_color_teal">Verde azulado</string>
     <string name="sketchpad_color_violet">Violeta</string>
     <string name="sketchpad_color_warm_terracotta">Terracota cálido</string>
+    <string name="sketchpad_mode_draw">Dibujar</string>
+    <string name="sketchpad_mode_pan">Desplazar</string>
     <string name="sketchpad_opacity_label">Opacidad</string>
     <string name="sketchpad_promote_action">Promover</string>
     <string name="sketchpad_redo_cd">Rehacer trazo</string>
@@ -12000,7 +12008,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sketchpad_reload_retry_action">Reintentar</string>
     <string name="sketchpad_reset_view_cd">Restablecer zoom y desplazamiento</string>
     <string name="sketchpad_resolution_status">Lienzo: %1$d×%2$d px (límite de nivel %3$d px) · Recarga en vivo L$0</string>
-    <string name="sketchpad_status_finger_fallback">Tocar dibuja · 2 dedos desplazan/hacen zoom · Recargas en vivo: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Tocar o cruceta dibuja · 2 dedos o modo desplazar mueven · Recargas en vivo: %1$d</string>
     <string name="sketchpad_status_stylus_active">Lápiz activo (palma rechazada, dedo desplaza/hace zoom) · Recargas en vivo: %1$d</string>
     <string name="sketchpad_title">Bloc de bocetos de textura UV</string>
     <string name="sketchpad_tool_brush">Pincel</string>

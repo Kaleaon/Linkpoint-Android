@@ -2248,6 +2248,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être ajouté à un objet. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Le dossier %1$s contient l\'élément porté %2$s et ne peut pas être vidé. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être rezzé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">Le dossier %1$s contient l\'objet porté non copiable %2$s et ne peut pas être partagé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_attachment_limit_reached">Limite d\'attaches atteinte (%1$d / %2$d). Détachez un élément avant d\'en ajouter un autre.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -2496,6 +2497,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">Les objets portés non copiables ne peuvent pas être ajoutés à un objet. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s est actuellement porté et ne peut pas être supprimé. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Les éléments portés ne peuvent pas être supprimés. Retirez-les ou détachez-les d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s est actuellement porté et ne peut pas être rezzé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Les objets portés non copiables ne peuvent pas être rezzés. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s est actuellement porté et ne peut pas être partagé sans autorisation de copie. Retirez-le ou détachez-le d\'abord.</string>
     <string name="core_notice_worn_item_cannot_share_generic">Les objets portés non copiables ne peuvent pas être partagés. Retirez ou détachez d\'abord l\'objet porté.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s est actuellement porté et ne peut pas être mis à la corbeille. Retirez-le ou détachez-le d\'abord.</string>
@@ -11979,6 +11982,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Toile de dessin de texture UV</string>
     <string name="sketchpad_canvas_state">Zoom %1$d %%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom %1$d %%, %2$s, mode déplacement</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom %1$d %%, %2$s, stylet abaissé</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom %1$d %%, %2$s, stylet relevé</string>
     <string name="sketchpad_clear_cd">Effacer la toile d\'esquisse</string>
     <string name="sketchpad_clear_undo_action">Annuler</string>
     <string name="sketchpad_cleared_undo_banner">Canevas effacé</string>
@@ -11993,6 +11999,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="sketchpad_color_teal">Sarcelle</string>
     <string name="sketchpad_color_violet">Violet vif</string>
     <string name="sketchpad_color_warm_terracotta">Terre cuite chaude</string>
+    <string name="sketchpad_mode_draw">Dessiner</string>
+    <string name="sketchpad_mode_pan">Déplacer</string>
     <string name="sketchpad_opacity_label">Opacité</string>
     <string name="sketchpad_promote_action">Promouvoir</string>
     <string name="sketchpad_redo_cd">Rétablir le trait</string>
@@ -12000,7 +12008,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="sketchpad_reload_retry_action">Réessayer</string>
     <string name="sketchpad_reset_view_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="sketchpad_resolution_status">Toile : %1$d×%2$d px (plafond %3$d px) · Rechargement en direct L$0</string>
-    <string name="sketchpad_status_finger_fallback">Toucher dessine · 2 doigts déplacent/zooment · Rechargements : %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Toucher ou croix dessine · 2 doigts ou mode déplacement déplace · Rechargements : %1$d</string>
     <string name="sketchpad_status_stylus_active">Stylet actif (paume ignorée, doigt déplace/zoome) · Rechargements : %1$d</string>
     <string name="sketchpad_title">Carnet d\'esquisse de texture UV</string>
     <string name="sketchpad_tool_brush">Pinceau</string>

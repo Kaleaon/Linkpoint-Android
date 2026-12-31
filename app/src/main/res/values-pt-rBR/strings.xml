@@ -2248,6 +2248,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">A pasta %1$s contém o item vestido sem cópia %2$s e não pode ser adicionada a um objeto. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">A pasta %1$s contém o item vestido %2$s e não pode ser excluída. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">A pasta %1$s contém o item vestido %2$s e não pode ser esvaziada. Remova-o ou desanexe-o primeiro.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">A pasta %1$s contém o item vestido sem cópia %2$s e não pode ser materializada. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">A pasta %1$s contém o item vestido sem cópia %2$s e não pode ser compartilhada. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_attachment_limit_reached">Limite de anexos atingido (%1$d / %2$d). Desanexe um item antes de adicionar outro.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -2496,6 +2497,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">Itens vestidos sem permissão de cópia não podem ser adicionados a um objeto. Remova ou desanexe o item vestido primeiro.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s está vestido no momento e não pode ser excluído. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Itens vestidos não podem ser excluídos. Remova-os ou desanexe-os primeiro.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s está vestido no momento e não pode ser materializado sem permissão de cópia. Remova-o ou desanexe-o primeiro.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Itens vestidos sem permissão de cópia não podem ser materializados. Remova ou desanexe o item vestido primeiro.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s está vestido no momento e não pode ser compartilhado sem permissão de cópia. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_worn_item_cannot_share_generic">Itens vestidos sem permissão de cópia não podem ser compartilhados. Remova ou desanexe o item vestido primeiro.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s está vestido no momento e não pode ser movido para a Lixeira. Remova-o ou desanexe-o primeiro.</string>
@@ -11979,6 +11982,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Tela de desenho de textura UV</string>
     <string name="sketchpad_canvas_state">Zoom em %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom em %1$d%%, %2$s, modo mover</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom em %1$d%%, %2$s, caneta abaixada</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom em %1$d%%, %2$s, caneta levantada</string>
     <string name="sketchpad_clear_cd">Limpar tela do bloco de rascunho</string>
     <string name="sketchpad_clear_undo_action">Desfazer</string>
     <string name="sketchpad_cleared_undo_banner">Tela limpa</string>
@@ -11993,6 +11999,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sketchpad_color_teal">Verde-azulado</string>
     <string name="sketchpad_color_violet">Violeta</string>
     <string name="sketchpad_color_warm_terracotta">Terracota quente</string>
+    <string name="sketchpad_mode_draw">Desenhar</string>
+    <string name="sketchpad_mode_pan">Mover</string>
     <string name="sketchpad_opacity_label">Opacidade</string>
     <string name="sketchpad_promote_action">Promover</string>
     <string name="sketchpad_redo_cd">Refazer traço</string>
@@ -12000,7 +12008,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sketchpad_reload_retry_action">Tentar novamente</string>
     <string name="sketchpad_reset_view_cd">Redefinir zoom e deslocamento</string>
     <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite do nível %3$d px) · Recarga ao vivo L$0</string>
-    <string name="sketchpad_status_finger_fallback">Toque desenha · 2 dedos movem/ampliam · Recargas ao vivo: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Toque ou direcional desenha · 2 dedos ou modo mover desloca · Recargas ao vivo: %1$d</string>
     <string name="sketchpad_status_stylus_active">Caneta ativa (palma ignorada, dedo move/amplia) · Recargas ao vivo: %1$d</string>
     <string name="sketchpad_title">Bloco de rascunho de textura UV</string>
     <string name="sketchpad_tool_brush">Pincel</string>

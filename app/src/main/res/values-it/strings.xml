@@ -2248,6 +2248,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere aggiunta a un oggetto. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere eliminata. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere svuotata. Toglilo o staccalo prima.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere rezzata. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere condivisa. Toglilo o staccalo prima.</string>
     <string name="core_notice_attachment_limit_reached">Limite allegati raggiunto (%1$d / %2$d). Scollega un elemento prima di aggiungerne un altro.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -2496,6 +2497,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">Gli oggetti indossati non copiabili non possono essere aggiunti a un oggetto. Togli o stacca prima l\'oggetto indossato.</string>
     <string name="core_notice_worn_item_cannot_delete">%1$s è attualmente indossato e non può essere eliminato. Toglilo o staccalo prima.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Gli elementi indossati non possono essere eliminati. Toglili o staccali prima.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s è attualmente indossato e non può essere rezzato senza permesso di copia. Toglilo o staccalo prima.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Gli oggetti indossati non copiabili non possono essere rezzati. Togli o stacca prima l\'oggetto indossato.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s è attualmente indossato e non può essere condiviso senza permesso di copia. Toglilo o staccalo prima.</string>
     <string name="core_notice_worn_item_cannot_share_generic">Gli oggetti indossati non copiabili non possono essere condivisi. Togli o stacca prima l\'oggetto indossato.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s è attualmente indossato e non può essere spostato nel Cestino. Toglilo o staccalo prima.</string>
@@ -11979,6 +11982,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sketchpad_brush_size_value">%1$d px</string>
     <string name="sketchpad_canvas_cd">Tela di disegno texture UV</string>
     <string name="sketchpad_canvas_state">Zoom al %1$d%%, %2$s</string>
+    <string name="sketchpad_canvas_state_pan">Zoom al %1$d%%, %2$s, modalità sposta</string>
+    <string name="sketchpad_canvas_state_pen_down">Zoom al %1$d%%, %2$s, penna giù</string>
+    <string name="sketchpad_canvas_state_pen_up">Zoom al %1$d%%, %2$s, penna su</string>
     <string name="sketchpad_clear_cd">Cancella tela del blocco schizzi</string>
     <string name="sketchpad_clear_undo_action">Annulla</string>
     <string name="sketchpad_cleared_undo_banner">Tela svuotata</string>
@@ -11993,6 +11999,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sketchpad_color_teal">Verde petrolio</string>
     <string name="sketchpad_color_violet">Viola</string>
     <string name="sketchpad_color_warm_terracotta">Terracotta calda</string>
+    <string name="sketchpad_mode_draw">Disegna</string>
+    <string name="sketchpad_mode_pan">Sposta</string>
     <string name="sketchpad_opacity_label">Opacità</string>
     <string name="sketchpad_promote_action">Promuovi</string>
     <string name="sketchpad_redo_cd">Ripeti tratto</string>
@@ -12000,7 +12008,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="sketchpad_reload_retry_action">Riprova</string>
     <string name="sketchpad_reset_view_cd">Ripristina zoom e panoramica</string>
     <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite livello %3$d px) · Ricarica dal vivo L$0</string>
-    <string name="sketchpad_status_finger_fallback">Tocco disegna · 2 dita spostano/zoomano · Ricariche dal vivo: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">Tocco o D-pad disegna · 2 dita o modalità sposta muove · Ricariche dal vivo: %1$d</string>
     <string name="sketchpad_status_stylus_active">Stilo attivo (palmo ignorato, dito sposta/zooma) · Ricariche dal vivo: %1$d</string>
     <string name="sketchpad_title">Blocco schizzi texture UV</string>
     <string name="sketchpad_tool_brush">Pennello</string>
