@@ -351,6 +351,10 @@ class GlesWorldRenderer(
 
     @Volatile override var shadowDetail: Int = 1
 
+    /** User shadow detail, hard-gated to 0 where shadow mapping cannot run. */
+    internal val effectiveShadowDetail: Int
+        get() = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
+
     @Volatile override var shadowResolutionScale: Float = 1f
 
     @Volatile override var glowOn: Boolean = true
@@ -440,7 +444,7 @@ class GlesWorldRenderer(
         userAvatarLodFactor = avatarLodFactor,
         worldPbrMaterialsEnabled = pbrMaterialsEnabled,
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
         rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
@@ -827,7 +831,7 @@ class GlesWorldRenderer(
     internal val silhouetteUniformScratch = FloatArray(3)
     internal val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     internal val scratchObjectDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(16)
-    internal val scratchAffectedObjectIds = HashSet<Long>()
+    internal val scratchAffectedObjectIds = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
     internal val scratchRevealAvatarIds = ArrayList<Long>()
     internal val pendingTextureIndex = GlesPendingTextureIndex()
     internal val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
@@ -836,6 +840,7 @@ class GlesWorldRenderer(
     internal var lastPbrMaterialsEnabled = true
     internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
     internal var lastPbrAutoDisabledForVulkan: Boolean = false
+    internal var lastRetainMouselookHeadForReflections: Boolean = false
     internal var sunShadowSceneMotionDirty = false
     internal var projectorShadowSceneMotionDirty = false
     internal val markSunShadowSceneMotionDirty: () -> Unit = {
@@ -867,11 +872,15 @@ class GlesWorldRenderer(
 
     internal fun resolveAvatarSkinDistances(
         maxAvatarDistanceMeters: Float? = null,
+        avatarDrawDistanceMeters: Float? = resolveAvatarQualityPolicy().effectiveAvatarDrawDistanceMeters,
     ): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
         batterySaverEnabled = effectiveBatterySaver,
-        drawDistanceMeters = effectiveDrawDistanceMeters(),
+        drawDistanceMeters = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+            effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+            effectiveAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
+        ),
     ).clampedToMaxDistance(maxAvatarDistanceMeters)
 
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
@@ -883,6 +892,13 @@ class GlesWorldRenderer(
         userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
         avatarComplexityScale = currentBudget.avatarComplexityScale,
         deviceTier = deviceTier,
+    )
+
+    internal fun effectiveTerrainMaxTextureDimension(
+        caps: GlesSoftwareRendererCapabilities = softwareRendererCaps,
+    ): Int = minOf(
+        caps.maxTerrainArrayDimension.coerceAtLeast(1),
+        textureFetcher.maxDimension.coerceAtLeast(1),
     )
 
     internal fun appliedRenderScalePercent(): Int = (appliedRenderScale * 100f).roundToInt().coerceIn(50, 100)
@@ -900,7 +916,7 @@ class GlesWorldRenderer(
             { session.selfId },
             sharedPool,
             textureFetcher,
-            peekMaterial = { id -> if (pbrMaterialsEnabled) materialFetcher?.peek(id) else null },
+            peekMaterial = { id -> materialFetcher?.peek(id) },
             maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         )
     internal val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
@@ -1626,7 +1642,10 @@ class GlesWorldRenderer(
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()
-                envPasses?.updateDeviceTier(tier)
+                envPasses?.updateDeviceTier(
+                    tier = tier,
+                    maxTextureDimension = effectiveTerrainMaxTextureDimension(),
+                )
                 shaders?.updateWarmupPolicy(deviceTier = tier, shadowDetail = shadowDetail)
                 textures?.updateDeviceTier(tier)
                 skyIblManager?.updateDeviceTier(tier)

@@ -38,6 +38,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -194,6 +196,87 @@ class NavigationRecoveryComposeRobolectricTest {
             "Displaced pivot destination INVENTORY must appear in Metro overflow actions",
             "metro_appbar_dest_inventory" in actionTags,
         )
+    }
+
+    @Test
+    fun metroOverflowMenuActions_scopesMoreBadgeToHiddenDestinations() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val pivotItems = listOf(NavDestination.WORLD, NavDestination.INVENTORY)
+        val fullOverflowLayout = NavigationLayoutProjection(
+            pivotItems = pivotItems,
+            overflowItems = NavDestination.ALL_ITEMS.filterNot { it in pivotItems },
+        )
+        val hiddenFriendsLayout = NavigationLayoutProjection(
+            wideItems = listOf(
+                NavDestination.WORLD,
+                NavDestination.CHAT,
+                NavDestination.INVENTORY,
+                NavDestination.GROUPS,
+                NavDestination.MORE,
+            ),
+            pivotItems = listOf(
+                NavDestination.WORLD,
+                NavDestination.CHAT,
+                NavDestination.INVENTORY,
+            ),
+            overflowItems = listOf(NavDestination.GROUPS, NavDestination.MORE),
+        )
+        val baseBadges = mapOf(
+            NavDestination.CHAT to 2,
+            NavDestination.FRIENDS to 5,
+            NavDestination.GROUPS to 3,
+        )
+        val rolledBadges = resolveShellDestinationBadgesWithMoreRollup(
+            baseBadges = baseBadges,
+            visibleNavDestinations = pivotItems,
+        )
+        var allVisibleActionTrailingByTag: Map<String, Boolean> = emptyMap()
+        var customPivotHiddenFriendsTrailingByTag: Map<String, Boolean> = emptyMap()
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                val allVisibleState = ShellChromeState(
+                    title = "Linkpoint",
+                    subtitle = "Morris",
+                    balance = "L$ 500",
+                    isWide = false,
+                    snack = snack,
+                    host = app.host,
+                    destinationBadges = rolledBadges,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    navLayout = fullOverflowLayout,
+                )
+                allVisibleActionTrailingByTag = metroOverflowMenuActions(
+                    state = allVisibleState,
+                    includeHeaderActions = false,
+                ).associate { action -> (action.testTag ?: "") to (action.trailingContent != null) }
+
+                val hiddenFriendsState = allVisibleState.copy(navLayout = hiddenFriendsLayout)
+                customPivotHiddenFriendsTrailingByTag = metroOverflowMenuActions(
+                    state = hiddenFriendsState,
+                    includeHeaderActions = false,
+                    pivotItems = pivotItems,
+                ).associate { action -> (action.testTag ?: "") to (action.trailingContent != null) }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(true, allVisibleActionTrailingByTag["metro_appbar_dest_chat"])
+        assertEquals(true, allVisibleActionTrailingByTag["metro_appbar_dest_${NavDestination.FRIENDS.testTagKey}"])
+        assertEquals(true, allVisibleActionTrailingByTag["metro_appbar_dest_groups"])
+        assertEquals(false, allVisibleActionTrailingByTag["metro_appbar_dest_more"])
+        assertNull(allVisibleActionTrailingByTag["metro_appbar_dest_inventory"])
+
+        assertEquals(true, customPivotHiddenFriendsTrailingByTag["metro_appbar_dest_chat"])
+        assertEquals(true, customPivotHiddenFriendsTrailingByTag["metro_appbar_dest_groups"])
+        assertEquals(true, customPivotHiddenFriendsTrailingByTag["metro_appbar_dest_more"])
+        assertNotNull(customPivotHiddenFriendsTrailingByTag["metro_appbar_dest_more"])
     }
 
     @Test

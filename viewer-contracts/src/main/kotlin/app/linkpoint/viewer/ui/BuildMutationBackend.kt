@@ -158,6 +158,11 @@ interface BuildMutationBackend {
         onError: (String) -> Unit = {},
     ): Boolean
 
+    fun rezPlatform(
+        widthMeters: Float,
+        onError: (String) -> Unit = {},
+    ): Boolean = false
+
     fun rezFoliage(
         pcode: Int,
         speciesId: Int?,
