@@ -89,7 +89,20 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
     with(boxScope) {
         with(metrics) {
             val dockedBottomSheetActive = dockedViewportHostActive && !dockedTrailingDrawerActive
-            if (!zenMode && !showArPassthroughHud && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {
+            if (
+                shouldShowWorldDockedOverlayBand(
+                    zenMode = zenMode,
+                    showArPassthroughHud = showArPassthroughHud,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+                    showSnapshotPreview = showSnapshotPreview,
+                    capturing360 = capturing360,
+                    isSeated = isSeated,
+                    hasQuickTouchBanner = banner != null,
+                    hasSelectedPick = pick != null,
+                    dockedViewportHostActive = dockedViewportHostActive,
+                )
+            ) {
                 val showBottomCenterBand = isSeated || banner != null || pick != null || dockedBottomSheetActive
                 if (showBottomCenterBand) {
                     WorldDockedBottomCenterColumn(

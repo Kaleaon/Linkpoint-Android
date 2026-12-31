@@ -9,11 +9,10 @@ import java.io.File
  * 2. A non-null `onClickLabel = ...` parameter.
  * 3. A non-null `onLongClickLabel = ...` parameter whenever `onLongClick = ...` is provided and
  *    is not literally `null`.
- * 4. Whenever `onLongClick` is non-null, either `enableLongClickKeypadShortcut` /
- *    `keypadLongClickShortcutEnabled` remains enabled (omitted or literally `true`) or the call
- *    site explicitly declares a focusable companion control via a
- *    `// focusable-companion-control: <control>` or `// keypad-companion-control: <description>`
- *    comment on or immediately above the call.
+ * 4. Whenever `onLongClick` is non-null, either `enableLongClickKeypadShortcut` remains enabled
+ *    (omitted or literally `true`) or the call site explicitly declares a focusable companion
+ *    control via a `// focusable-companion-control: <control>` comment on or immediately above the
+ *    call.
  */
 object ClickableSemanticsScanner {
 
@@ -127,8 +126,8 @@ object ClickableSemanticsScanner {
                     )
                 }
 
-                val enableKeypadShortcutMatch = ENABLE_KEYPAD_SHORTCUT_ARG_REGEX.find(argsSlice)
-                val disablesKeypadShortcut = enableKeypadShortcutMatch != null && enableKeypadShortcutMatch.groupValues[1].trim() != "true"
+                val keypadShortcutMatch = ENABLE_KEYPAD_SHORTCUT_ARG_REGEX.find(argsSlice)
+                val disablesKeypadShortcut = keypadShortcutMatch != null && keypadShortcutMatch.groupValues[1].trim() != "true"
                 if (disablesKeypadShortcut) {
                     val callEndIndex = (openParenIndex + 1 + argsSlice.length).coerceAtMost(source.length)
                     val endLineNumber = countNewlinesBefore(source, callEndIndex) + 1
@@ -148,9 +147,9 @@ object ClickableSemanticsScanner {
                     }
                 }
 
-                val keypadShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
+                val keypadLongClickShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
                 val keypadShortcutDisabledOrConditional =
-                    keypadShortcutMatch != null && keypadShortcutMatch.groupValues[1].trim() != "true"
+                    keypadLongClickShortcutMatch != null && keypadLongClickShortcutMatch.groupValues[1].trim() != "true"
                 if (keypadShortcutDisabledOrConditional && !hasCompanionControlDeclaration(rawLines, lineNumber)) {
                     violations += Violation(
                         filePath = normalizedPath,
