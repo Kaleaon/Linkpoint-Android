@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -22,7 +23,6 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -31,6 +31,7 @@ import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 const val MAX_NON_IMPOSTOR_SLIDER_MIN: Float = 0f
 const val MAX_NON_IMPOSTOR_SLIDER_MAX: Float = 66f
@@ -189,11 +190,11 @@ fun MaxNonImpostorAvatarsSliderCard(
     badgeTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val autoLabel = viewerStringResource("settings_graphics_max_non_impostor_avatars_auto", "Auto (Device Tier)")
+    val autoLabel = stringResource(UiComponentsR.string.settings_graphics_max_non_impostor_avatars_auto)
     val unlimitedLabel = viewerStringResource("settings_graphics_max_non_impostor_avatars_unlimited", "Unlimited")
     val clamped = RenderSettingBounds.clampMaxNonImpostorAvatars(maxNonImpostorAvatars)
     val currentCountLabel = if (clamped in RenderSettingBounds.MIN_MAX_NON_IMPOSTOR_AVATARS..RenderSettingBounds.MAX_MAX_NON_IMPOSTOR_AVATARS) {
-        viewerPluralStringResource("settings_graphics_max_non_impostor_avatars_count", "%1\$d avatar", "%1\$d avatars", clamped, clamped)
+        pluralStringResource(UiComponentsR.plurals.settings_graphics_max_non_impostor_avatars_count, clamped, clamped)
     } else {
         null
     }
@@ -214,9 +215,9 @@ fun MaxNonImpostorAvatarsSliderCard(
     }
     val activeBadgeLabel = if (cappedActiveCount != null) governorBadgeLabel else null
     val summaryText = if (safetyCeilingActive && clamped != RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO) {
-        viewerStringResource("settings_graphics_max_non_impostor_avatars_summary_ceiling", "Device tier or thermal protection is currently clamping the active full-detail avatar count.")
+        stringResource(UiComponentsR.string.settings_graphics_max_non_impostor_avatars_summary_ceiling)
     } else {
-        viewerStringResource("settings_graphics_max_non_impostor_avatars_summary", "Caps nearby full-detail avatars before demoting excess residents to JellyDoll silhouettes. Set to 0 for Auto (Device Tier) or max for Unlimited.")
+        stringResource(UiComponentsR.string.settings_graphics_max_non_impostor_avatars_summary)
     }
 
     ThemedCard(
@@ -265,12 +266,12 @@ fun MaxNonImpostorAvatarsSliderCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("settings_graphics_max_non_impostor_avatars_tick_auto", "Auto"),
+                    text = stringResource(UiComponentsR.string.settings_graphics_max_non_impostor_avatars_tick_auto),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                 )
                 Text(
-                    text = viewerStringResource("settings_graphics_max_non_impostor_avatars_tick_range", "1–65"),
+                    text = stringResource(UiComponentsR.string.settings_graphics_max_non_impostor_avatars_tick_range),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -313,15 +314,15 @@ fun AvatarQualityBudgetControls(
     val look = LocalLinkpointLook.current
     val lookDensity = look.densityTokens
 
-    val matchWorldLodLabel = viewerStringResource("settings_graphics_avatar_lod_match_world", "Match World")
-    val matchWorldDistLabel = viewerStringResource("settings_graphics_avatar_draw_distance_match_world", "Match World")
-    val autoAttachLabel = viewerStringResource("settings_graphics_max_attachments_per_avatar_auto", "Auto (Device Tier)")
-    val unlimitedAttachLabel = viewerStringResource("settings_graphics_max_attachments_per_avatar_unlimited", "Unlimited")
+    val matchWorldLodLabel = stringResource(UiComponentsR.string.settings_graphics_avatar_lod_match_world)
+    val matchWorldDistLabel = stringResource(UiComponentsR.string.settings_graphics_avatar_draw_distance_match_world)
+    val autoAttachLabel = stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_auto)
+    val unlimitedAttachLabel = stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_unlimited)
     val clampedAvatarLod = RenderSettingBounds.clampAvatarLodFactor(avatarLodFactor)
     val clampedAvatarDraw = RenderSettingBounds.clampAvatarDrawDistance(avatarDrawDistanceMeters)
     val clampedAttach = RenderSettingBounds.clampMaxAttachmentsPerAvatar(maxAttachmentsPerAvatar)
     val currentAttachLabel = if (clampedAttach in RenderSettingBounds.MIN_MAX_ATTACHMENTS_PER_AVATAR..RenderSettingBounds.MAX_MAX_ATTACHMENTS_PER_AVATAR) {
-        viewerPluralStringResource("settings_graphics_max_attachments_per_avatar_count", "%1\$d attachment", "%1\$d attachments", clampedAttach, clampedAttach)
+        pluralStringResource(UiComponentsR.plurals.settings_graphics_max_attachments_per_avatar_count, clampedAttach, clampedAttach)
     } else {
         null
     }
@@ -457,9 +458,9 @@ fun AvatarQualityBudgetControls(
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_avatar_lod_label", "Avatar Mesh Detail (LOD)"),
                     summary = if (safetyCeilingActive || lodScaledOrClamped) {
-                        viewerStringResource("settings_graphics_avatar_lod_summary_ceiling", "Device tier, thermal protection, or Battery Saver is currently capping active avatar mesh detail.")
+                        stringResource(UiComponentsR.string.settings_graphics_avatar_lod_summary_ceiling)
                     } else {
-                        viewerStringResource("settings_graphics_avatar_lod_summary", "Independent mesh LOD factor for avatar bodies and attachments (0.5x–4.0x). Lower reduces crowd geometry load without degrading world builds.")
+                        stringResource(UiComponentsR.string.settings_graphics_avatar_lod_summary)
                     },
                     value = avatarLodFactorToSliderValue(clampedAvatarLod),
                     onValueChange = { onAvatarLodFactorChange(sliderValueToAvatarLodFactor(it)) },
@@ -497,7 +498,7 @@ fun AvatarQualityBudgetControls(
                         color = contentCs.onSurfaceVariant,
                     )
                     Text(
-                        text = viewerStringResource("settings_graphics_avatar_lod_tick_range", "0.5x–4.0x"),
+                        text = stringResource(UiComponentsR.string.settings_graphics_avatar_lod_tick_range),
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
                     )
@@ -560,10 +561,10 @@ fun AvatarQualityBudgetControls(
 
                         pbrSecondaryMapsClamped ||
                             (safetyCeilingActive && (avatarPbrMaterialsMode == AvatarPbrMaterialsMode.MATCH_WORLD || avatarPbrMaterialsMode == AvatarPbrMaterialsMode.FULL)) ->
-                            viewerStringResource("settings_graphics_avatar_pbr_mode_summary_ceiling", "Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.")
+                            stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary_ceiling)
 
                         else ->
-                            viewerStringResource("settings_graphics_avatar_pbr_mode_summary", "Controls glTF 2.0 PBR materials on avatar attachments independently of world prims and terrain. Base Color skips normal, ORM, and emissive maps.")
+                            stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = frostedCs.onSurfaceVariant,
@@ -601,9 +602,9 @@ fun AvatarQualityBudgetControls(
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_avatar_draw_distance_label", "Avatar Draw Distance"),
                     summary = if (drawDistanceRestricted) {
-                        viewerStringResource("settings_graphics_avatar_draw_distance_summary_ceiling", "World draw distance, frame governor, or RLVa is currently capping the active remote avatar distance.")
+                        stringResource(UiComponentsR.string.settings_graphics_avatar_draw_distance_summary_ceiling)
                     } else {
-                        viewerStringResource("settings_graphics_avatar_draw_distance_summary", "Caps distance for remote avatars and their attachments without reducing world draw distance. Your own avatar always stays visible.")
+                        stringResource(UiComponentsR.string.settings_graphics_avatar_draw_distance_summary)
                     },
                     value = avatarDrawDistanceToSliderValue(clampedAvatarDraw),
                     onValueChange = { onAvatarDrawDistanceMetersChange(sliderValueToAvatarDrawDistance(it)) },
@@ -641,7 +642,7 @@ fun AvatarQualityBudgetControls(
                         color = innerCs.onSurfaceVariant,
                     )
                     Text(
-                        text = viewerStringResource("settings_graphics_avatar_draw_distance_tick_range", "16–512 m"),
+                        text = stringResource(UiComponentsR.string.settings_graphics_avatar_draw_distance_tick_range),
                         style = MaterialTheme.typography.labelSmall,
                         color = innerCs.onSurfaceVariant,
                     )
@@ -661,9 +662,9 @@ fun AvatarQualityBudgetControls(
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_max_attachments_per_avatar_label", "Max Attachments per Avatar"),
                     summary = if ((safetyCeilingActive || avatarQuality?.attachmentsClampedBySafetyCeiling == true) && clampedAttach != RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO) {
-                        viewerStringResource("settings_graphics_max_attachments_per_avatar_summary_ceiling", "Device tier, thermal protection, or Battery Saver is currently clamping the per-avatar attachment cap.")
+                        stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_summary_ceiling)
                     } else {
-                        viewerStringResource("settings_graphics_max_attachments_per_avatar_summary", "Caps rendered body attachments per remote avatar, prioritizing rigged mesh bodies and largest items. Self avatar and always-show friends are exempt.")
+                        stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_summary)
                     },
                     value = maxAttachmentsPerAvatarToSliderValue(clampedAttach),
                     onValueChange = { onMaxAttachmentsPerAvatarChange(sliderValueToMaxAttachmentsPerAvatar(it)) },
@@ -699,12 +700,12 @@ fun AvatarQualityBudgetControls(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = viewerStringResource("settings_graphics_max_attachments_per_avatar_tick_auto", "Auto"),
+                        text = stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_tick_auto),
                         style = MaterialTheme.typography.labelSmall,
                         color = surfaceCs.onSurfaceVariant,
                     )
                     Text(
-                        text = viewerStringResource("settings_graphics_max_attachments_per_avatar_tick_range", "1–64"),
+                        text = stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_tick_range),
                         style = MaterialTheme.typography.labelSmall,
                         color = surfaceCs.onSurfaceVariant,
                     )
@@ -728,9 +729,9 @@ fun GraphicsQualityMasterSlider(
     val presetLabels = GraphicsPreset.entries.associateWith { stringResource(it.labelRes) }
     val customPresetPrefix = viewerStringResource("settings_graphics_status_custom", "Custom (~%1\$s)", "%1\$s")
     ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_perf_vs_quality_label", "Performance vs. Quality"),
+        label = stringResource(UiComponentsR.string.settings_graphics_perf_vs_quality_label),
         summary = exactPreset?.let { stringResource(it.summaryRes) }
-            ?: viewerStringResource("settings_graphics_perf_vs_quality_custom_summary", "Custom settings — move slider or pick a tier to apply a standard Second Life quality profile"),
+            ?: stringResource(UiComponentsR.string.settings_graphics_perf_vs_quality_custom_summary),
         value = sliderLevel.toFloat(),
         onValueChange = { raw ->
             onApplyPreset(GraphicsPreset.byLevel(raw.roundToInt()))

@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun LocalRegionSettingsPanel(
@@ -126,14 +127,14 @@ fun LocalRegionSettingsPanel(
     }
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_local_region_panel_title", "Your Local Region"),
+        title = stringResource(FeatureSettingsR.string.settings_local_region_panel_title),
         subtitle =
         when {
-            status is LocalGridStatus.Starting -> viewerStringResource("settings_local_region_status_starting", "Starting the single-region simulator")
-            status is LocalGridStatus.Hosting && shareable -> viewerStringResource("settings_local_region_status_hosting_lan", "Running · visitors on this Wi-Fi/LAN can join")
-            status is LocalGridStatus.Hosting -> viewerStringResource("settings_local_region_status_hosting_device", "Running · this device only")
+            status is LocalGridStatus.Starting -> stringResource(FeatureSettingsR.string.settings_local_region_status_starting)
+            status is LocalGridStatus.Hosting && shareable -> stringResource(FeatureSettingsR.string.settings_local_region_status_hosting_lan)
+            status is LocalGridStatus.Hosting -> stringResource(FeatureSettingsR.string.settings_local_region_status_hosting_device)
             status is LocalGridStatus.Failed -> viewerStringResource("settings_local_region_status_failed", "Could not start · %1\$s", (status as LocalGridStatus.Failed).message)
-            else -> viewerStringResource("settings_local_region_status_idle", "Host the fixed Linkpoint single-region sandbox")
+            else -> stringResource(FeatureSettingsR.string.settings_local_region_status_idle)
         },
         accentColor = accentColor,
         collapsible = collapsible,
@@ -143,17 +144,17 @@ fun LocalRegionSettingsPanel(
         modifier = Modifier.testTag("settings_local_region_panel"),
     ) {
         Text(
-            viewerStringResource("shell_more_a_compact_single_region_opensim", "A compact, single-region OpenSim-compatible sandbox with terrain, objects, local chat and a starter inventory. Resident names and inventory identities are saved on this device. After starting it, choose On-device Local Region on the login screen. Public-internet hosting, scripts and physics are not available in this first runtime."),
+            stringResource(FeatureSettingsR.string.shell_more_a_compact_single_region_opensim),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_run_local_region", "Run local region"),
+            title = stringResource(FeatureSettingsR.string.settings_run_local_region),
             summary = stringResource(
                 if (effectiveEnabled) {
-                    ViewerResourceBridge.stringResByName("settings_local_region_enabled_summary", "A foreground notification keeps the region available while Linkpoint runs")
+                    FeatureSettingsR.string.settings_local_region_enabled_summary
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_local_region_disabled_summary", "Start or stop the simulator on this device")
+                    FeatureSettingsR.string.settings_local_region_disabled_summary
                 },
             ),
             checked = effectiveEnabled,
@@ -313,7 +314,7 @@ fun LocalRegionSettingsPanel(
             )
         } else if (shareable && effectiveEnabled) {
             Text(
-                viewerStringResource("shell_more_the_share_address_appears_after", "The share address appears after the server starts. Visitors enter it as a custom grid login URL."),
+                stringResource(FeatureSettingsR.string.shell_more_the_share_address_appears_after),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

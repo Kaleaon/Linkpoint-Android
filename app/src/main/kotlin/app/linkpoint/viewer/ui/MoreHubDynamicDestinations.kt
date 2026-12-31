@@ -3,8 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Resolves the effective [MoreSection] for [screen] given the active [visibleNavDestinations].
@@ -79,7 +79,7 @@ internal fun buildHiddenPrimaryMetroTileModel(
         badgeCount = safeBadgeCount,
         badgeTag = badgeTag,
         badgeContentDescription = safeBadgeCount.takeIf { it > 0 }?.let {
-            pluralStringResource(R.plurals.shell_badge_unread_cd, it, it)
+            pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, it, it)
         },
         onClick = onClick,
     )

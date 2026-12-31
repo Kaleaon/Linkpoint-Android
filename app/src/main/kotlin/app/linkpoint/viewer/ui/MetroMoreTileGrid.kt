@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal data class MetroMoreTileModel(
     val testTag: String,
@@ -124,17 +125,17 @@ internal fun buildMetroMoreTileModel(
         when (screen) {
             MoreScreen.NOTICES ->
                 unreadNotifications.takeIf { it > 0 }?.let {
-                    pluralStringResource(R.plurals.shell_badge_unread_cd, it, it)
+                    pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, it, it)
                 }
 
             MoreScreen.GROUPS ->
                 unreadGroupNotices.takeIf { it > 0 }?.let {
-                    pluralStringResource(R.plurals.shell_badge_unread_cd, it, it)
+                    pluralStringResource(UiComponentsR.plurals.shell_badge_unread_cd, it, it)
                 }
 
             MoreScreen.OUTFITS ->
                 savedOutfitCount.takeIf { it > 0 }?.let {
-                    pluralStringResource(R.plurals.outfits_folder_outfit_count, it, it)
+                    pluralStringResource(UiComponentsR.plurals.outfits_folder_outfit_count, it, it)
                 }
 
             else -> null

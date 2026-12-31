@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enum_corner_profile_pilled">알약형</string>
+    <string name="enum_corner_profile_rounded">둥근 모서리</string>
+    <string name="enum_corner_profile_sharp">각진 모서리</string>
+    <string name="enum_density_profile_comfortable">여유롭게</string>
+    <string name="enum_palette_family_all">전체</string>
+    <string name="enum_palette_family_console_amber">콘솔 및 앰버</string>
+    <string name="enum_shadow_policy_bevel">베벨</string>
+    <string name="enum_shadow_policy_elevated">입체</string>
+    <string name="enum_shadow_policy_none">ᄋᄋᄋ</string>
+    <string name="theme_studio_contrast_ink2_bg">배경 위의 흐린 텍스트</string>
+    <string name="theme_studio_contrast_ink2_surf2">강조 표면 위의 흐린 텍스트</string>
+    <string name="theme_studio_contrast_ink_bg">배경 위의 텍스트</string>
+    <string name="theme_studio_contrast_ink_surf">표면 위의 텍스트</string>
+    <string name="theme_studio_contrast_ink_surf2">강조 표면 위의 텍스트</string>
+    <string name="theme_studio_contrast_muted_bg">배경 위의 타임스탬프 텍스트</string>
+    <string name="theme_studio_contrast_muted_surf">표면 위의 타임스탬프 텍스트</string>
+    <string name="theme_studio_contrast_muted_surf2">강조 표면 위의 타임스탬프 텍스트</string>
+    <string name="theme_studio_contrast_onerr_err">위험 배경 위의 위험 텍스트</string>
+    <string name="theme_studio_contrast_onok_ok">성공 배경 위의 성공 텍스트</string>
+    <string name="theme_studio_contrast_pri_bg">배경 위의 기본 색상</string>
+    <string name="theme_studio_contrast_pri_surf">표면 위의 기본 색상</string>
+    <string name="theme_studio_contrast_sec2_bg">배경 위의 강조 색상</string>
+    <string name="theme_studio_contrast_sec2_surf">표면 위의 강조 색상</string>
+    <string name="theme_studio_contrast_sec_bg">배경 위의 보조 색상</string>
+    <string name="theme_studio_contrast_sec_surf">표면 위의 보조 색상</string>
+</resources>
