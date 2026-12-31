@@ -113,13 +113,13 @@ fun resolveThemedDividerStyle(
                 color = primaryColor,
                 thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
                 secondaryColor = verifiedColor,
-                secondaryThickness = if (effectiveHighContrast) baseThickness else 0.5.dp,
+                secondaryThickness = if (effectiveHighContrast || look.usesWireframeHudChrome) baseThickness else 0.5.dp,
                 doubleRuleGap = 2.dp,
             )
         }
 
         ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = if (effectiveHighContrast || look.chromeProfile == ChromeProfile.BRUTALIST) {
+            val subtleThickness = if (effectiveHighContrast || look.usesWireframeHudChrome) {
                 baseThickness
             } else {
                 (baseThickness * 0.5f).coerceAtLeast(0.5.dp)

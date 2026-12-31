@@ -622,6 +622,8 @@ fun AdaptiveCompactEntityHeader(
     }
 }
 
+private val NARROW_PANE_ACTION_PAIR_BREAKPOINT = 300.dp
+
 /**
  * Shared compact-aware paired action row primitive.
  *
@@ -644,8 +646,11 @@ fun AdaptiveCompactActionRow(
     val fontScale = currentEffectiveFontScale()
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val effectiveUltraCompact =
-            maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
-                (isUltraCompact || fontScale >= COMPACT_FONT_SCALE_BREAKPOINT)
+            maxWidth < NARROW_PANE_ACTION_PAIR_BREAKPOINT ||
+                (
+                    maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+                        (isUltraCompact || fontScale >= COMPACT_FONT_SCALE_BREAKPOINT)
+                    )
         if (!effectiveUltraCompact) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
