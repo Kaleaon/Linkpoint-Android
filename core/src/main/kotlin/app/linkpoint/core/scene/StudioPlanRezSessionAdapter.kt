@@ -9,6 +9,7 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -37,6 +38,10 @@ interface StudioPlanRezSession : PrimRezSession {
     val rlvaAllowsEdit: Boolean
         get() = true
     val localTextures: LocalTextureRegistry
+    val localMeshes: LocalMeshRegistry?
+        get() = null
+    val taskInventories: StateFlow<Map<UUID, List<TaskInventoryItem>>>
+        get() = EMPTY_TASK_INVENTORIES
     val capabilities: StateFlow<Map<String, String>>
         get() = DEFAULT_STUDIO_CAPABILITIES
     val hasModifyMaterialParamsCapability: Boolean
@@ -151,6 +156,9 @@ interface StudioPlanRezSession : PrimRezSession {
         const val CAP_RENDER_MATERIALS: String = "RenderMaterials"
         const val CAP_OBJECT_MEDIA: String = "ObjectMedia"
 
+        private val EMPTY_TASK_INVENTORIES: StateFlow<Map<UUID, List<TaskInventoryItem>>> =
+            MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>(emptyMap()).asStateFlow()
+
         private val DEFAULT_STUDIO_CAPABILITIES: StateFlow<Map<String, String>> = MutableStateFlow(
             mapOf(
                 CAP_MODIFY_MATERIAL_PARAMS to "https://cap.invalid/ModifyMaterialParams",
@@ -180,6 +188,8 @@ class ViewerSessionStudioPlanAdapter(
     override val rlvaAllowsRez: Boolean get() = session.rlva.canRez()
     override val rlvaAllowsEdit: Boolean get() = session.rlva.canEdit()
     override val localTextures: LocalTextureRegistry get() = session.localTextures
+    override val localMeshes: LocalMeshRegistry get() = session.localMeshes
+    override val taskInventories: StateFlow<Map<UUID, List<TaskInventoryItem>>> get() = session.taskInventories
     override val capabilities: StateFlow<Map<String, String>> get() = session.capabilities
     override val scene: SceneStore get() = session.scene
     override val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> get() = session.objectProperties
