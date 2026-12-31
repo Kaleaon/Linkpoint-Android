@@ -1,7 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.graphics.Color
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -127,5 +132,32 @@ class BuildMarqueeAndCopySelectionTest {
         assertEquals(25f, cloned.position.x, 1e-3f)
         assertEquals(30f, cloned.position.y, 1e-3f)
         assertEquals(12f, cloned.position.z, 1e-3f)
+    }
+
+    @Test
+    fun resolveBuildMarqueeFillColorReturnsTransparentWireframeInBrutalistAndTranslucentOtherwise() {
+        val palette = Palettes.ALL.first()
+        val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST, highContrast = false)
+        val brutalistFill = resolveBuildMarqueeFillColor(
+            colorScheme = brutalistCs,
+            chromeProfile = ChromeProfile.BRUTALIST,
+            highContrast = false,
+        )
+        assertEquals(
+            "Brutalist marquee fillColor must be Color.Transparent to avoid translucent wash or opaque 3D occlusion",
+            Color.Transparent,
+            brutalistFill,
+        )
+
+        val standardCs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT, highContrast = false)
+        val standardFill = resolveBuildMarqueeFillColor(
+            colorScheme = standardCs,
+            chromeProfile = ChromeProfile.STANDARD,
+            highContrast = false,
+        )
+        assertTrue(
+            "Non-Brutalist marquee fillColor must remain translucent (got alpha=${standardFill.alpha})",
+            standardFill.alpha > 0f && standardFill.alpha < 1f,
+        )
     }
 }

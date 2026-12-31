@@ -200,10 +200,12 @@ class SessionTeardownAndWorldLifecycleTest {
         )
         assertTrue(
             "WorldScreen must key region-crossing LaunchedEffect on regionId and handle",
-            worldSrc.contains("LaunchedEffect(currentRegion?.regionId, currentRegion?.handle)"),
+            worldSrc.contains("val currentRegionId = currentRegion?.regionId") &&
+                worldSrc.contains("val currentRegionHandle = currentRegion?.handle") &&
+                worldSrc.contains("LaunchedEffect(currentRegionId, currentRegionHandle)"),
         )
 
-        val regionEffectStart = worldSrc.indexOf("LaunchedEffect(currentRegion?.regionId, currentRegion?.handle)")
+        val regionEffectStart = worldSrc.indexOf("LaunchedEffect(currentRegionId, currentRegionHandle)")
         val disconnectEffectStart = worldSrc.indexOf("LaunchedEffect(connectionState)", regionEffectStart)
         val regionEffectBody = worldSrc.substring(regionEffectStart, disconnectEffectStart)
 
