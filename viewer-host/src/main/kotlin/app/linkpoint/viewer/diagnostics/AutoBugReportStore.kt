@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.diagnostics
 
 import android.util.Log
-import androidx.core.content.FileProvider
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter

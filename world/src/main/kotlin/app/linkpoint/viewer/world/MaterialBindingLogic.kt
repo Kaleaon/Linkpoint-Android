@@ -2,7 +2,6 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.SpotProjector
-import com.google.android.filament.MaterialInstance
 import java.util.IdentityHashMap
 
 /**

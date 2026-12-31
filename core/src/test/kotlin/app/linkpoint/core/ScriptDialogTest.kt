@@ -5,7 +5,6 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptDialogHistoryOutcome
 import app.linkpoint.core.model.ScriptPermissionPrompt
-import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode

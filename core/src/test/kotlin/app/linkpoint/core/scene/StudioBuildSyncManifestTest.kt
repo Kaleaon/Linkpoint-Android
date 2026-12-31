@@ -1,6 +1,5 @@
 package app.linkpoint.core.scene
 
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.sim.LocalScenePrim
 import kotlinx.serialization.json.Json

@@ -7,7 +7,6 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import java.util.UUID
 
 /**
  * Answer a button dialog by choosing the button at [buttonIndex] (an index into
