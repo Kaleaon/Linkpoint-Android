@@ -1133,8 +1133,15 @@ class ThemedLiquidGlassNode(
             null
         }
         val lp = currentValueOf(LocalLinkpoint)
-        val highlight = lp.specularHighlight
-        val isLight = isLightOverride ?: lp.isLight
+        val polarity = resolveLiquidGlassPolarity(
+            resolvedBaseColor = resolvedBaseColor,
+            isLightOverride = isLightOverride,
+            themeIsLight = lp.isLight,
+            themeSpecularHighlight = lp.specularHighlight,
+            onSurface = cs.onSurface,
+        )
+        val highlight = polarity.highlight
+        val isLight = polarity.isLight
         val tint = drawCache.resolvedLiquidGlassTint(
             baseTint = resolvedBaseColor,
             paletteOverlayEnabled = look.paletteOverlayEnabled,
@@ -1197,6 +1204,60 @@ class ThemedLiquidGlassNode(
         )
         drawContent()
     }
+}
+
+/**
+ * Effective container polarity (`isLight`) and specular `highlight` resolved for a Liquid Glass
+ * surface inside [ThemedLiquidGlassNode], `hudSurfaceColors`, and `frostedPanelCompositeEnvelope`.
+ */
+data class ResolvedLiquidGlassPolarity(
+    val isLight: Boolean,
+    val highlight: Color,
+)
+
+/**
+ * Pure, JVM-testable resolver for effective container polarity (`isLight`) and specular
+ * `highlight` inside [ThemedLiquidGlassNode.draw].
+ *
+ * Precedence for [ResolvedLiquidGlassPolarity.isLight]:
+ * 1. Explicit [isLightOverride] when non-null.
+ * 2. Luminance polarity derived via [ColorContrast.isLightSurface] from [resolvedBaseColor]
+ *    whenever [resolvedBaseColor] is neither [Color.Unspecified] nor [Color.Transparent].
+ * 3. Global theme polarity [themeIsLight] otherwise.
+ *
+ * Highlight selection preserves [themeSpecularHighlight] whenever effective `isLight` matches
+ * [themeIsLight] (and [themeSpecularHighlight] is non-null and specified), and derives
+ * [ColorContrast.defaultLiquidGlassHighlight] for `(onSurface, isLight)` when container polarity
+ * inverts from [themeIsLight].
+ */
+fun resolveLiquidGlassPolarity(
+    resolvedBaseColor: Color,
+    isLightOverride: Boolean?,
+    themeIsLight: Boolean,
+    themeSpecularHighlight: Color?,
+    onSurface: Color,
+): ResolvedLiquidGlassPolarity {
+    val effectiveIsLight = when {
+        isLightOverride != null -> isLightOverride
+
+        resolvedBaseColor != Color.Unspecified && resolvedBaseColor != Color.Transparent ->
+            ColorContrast.isLightSurface(resolvedBaseColor.copy(alpha = 1f))
+
+        else -> themeIsLight
+    }
+    val effectiveHighlight = if (
+        effectiveIsLight == themeIsLight &&
+        themeSpecularHighlight != null &&
+        themeSpecularHighlight != Color.Unspecified
+    ) {
+        themeSpecularHighlight
+    } else {
+        ColorContrast.defaultLiquidGlassHighlight(onSurface, effectiveIsLight)
+    }
+    return ResolvedLiquidGlassPolarity(
+        isLight = effectiveIsLight,
+        highlight = effectiveHighlight,
+    )
 }
 
 /**
