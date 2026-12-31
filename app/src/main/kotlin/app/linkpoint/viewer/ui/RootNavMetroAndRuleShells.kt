@@ -746,7 +746,7 @@ internal fun RuleAndRailShell(
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp),
+                            top = LocalLinkpointDensity.current.compactSpacing,
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
