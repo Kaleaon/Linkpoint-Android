@@ -2414,6 +2414,7 @@
         <item quantity="other">%1$d / %2$d 个标签</item>
     </plurals>
     <string name="outfits_tag_editor_empty">暂无标签。请在上方选择分类并添加标签。</string>
+    <string name="outfits_tag_editor_facet_label">标签类别</string>
     <string name="outfits_tag_editor_placeholder">例如：Maitreya、EvoX、Addams、休闲</string>
     <string name="outfits_tag_editor_remove_cd">移除标签 %1$s</string>
     <string name="outfits_tag_editor_title">%1$s 的标签</string>
@@ -2422,6 +2423,10 @@
     <string name="outfits_tag_facet_head">头部</string>
     <string name="outfits_tag_facet_style">风格</string>
     <string name="outfits_tag_filter_all">所有标签</string>
+    <string name="outfits_tag_filter_group_cd">按标签筛选装扮</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="other">另有 %1$d 个标签</item>
+    </plurals>
     <string name="outfits_update_in_place_fallback_success">已更新当前服装</string>
     <string name="outfits_updating_folder_status">正在更新 %1$s…</string>
     <string name="pay_price_load_failed">该区域没有报告该对象的支付选项。</string>
