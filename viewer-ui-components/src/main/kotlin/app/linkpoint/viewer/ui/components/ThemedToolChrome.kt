@@ -1224,6 +1224,7 @@ fun ThemedToolPanel(
                 val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
                     compactMinBodyHeight = compactMinBodyHeight,
                     compactBodyHeaderReserve = compactBodyHeaderReserve,
+                    fontScale = if (embeddedInSheet) currentEffectiveFontScale() else 1.0f,
                 )
                 val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
                 val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0

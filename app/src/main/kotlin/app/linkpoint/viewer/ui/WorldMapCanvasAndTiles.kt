@@ -1305,6 +1305,7 @@ internal fun WorldMapControlsSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        scrollableBody = true,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         paneTitleText = stringResource(R.string.world_map_controls_title),
     ) {
