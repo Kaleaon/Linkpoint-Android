@@ -540,7 +540,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         meshes,
         sculpts,
         sharedPool,
-        lodFactorProvider = { lodFactor },
+        lodFactorProvider = { effectiveLodFactor() },
         animeshPoseProvider = { animeshPoseFor(it) },
         avatarPoseProvider = { avatarPoseFor(it) },
         heightmapProvider = { session.heightmap },
@@ -856,6 +856,8 @@ abstract class BaseWorldRenderEngine internal constructor(
     internal val attachmentNameLookup: (SimObject) -> String? = { obj ->
         session.objectPropertiesFor(obj.localId, obj.fullId)?.name
     }
+
+    internal abstract fun effectiveLodFactor(): Float
 
     protected abstract fun resolveEffectiveStereoPreviewActive(): Boolean
 

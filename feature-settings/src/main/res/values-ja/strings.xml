@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">オン — 3D解像度を縮小 (50%–72%) し、30 FPS上限でモバイルバッテリーを節約します</string>
     <string name="settings_graphics_battery_saver_summary_off">オフ — 3D描画解像度を下げ、30 FPSに制限して消費電力を抑えます</string>
     <string name="settings_graphics_bloom_strength_label">ブルーム発光の強さ</string>
+    <string name="settings_graphics_confirm_delete_preset_action">削除</string>
+    <string name="settings_graphics_confirm_delete_preset_message">保存済みグラフィックプリセット「%1$s」を完全に削除します。</string>
+    <string name="settings_graphics_confirm_delete_preset_title">グラフィックプリセットを削除しますか？</string>
     <string name="settings_graphics_delete_preset_cd">保存済みプリセット「%1$s」を削除</string>
     <string name="settings_graphics_draw_distance_summary">プリム・メッシュ・住人の可視距離 (32m–512m、SL標準)</string>
     <string name="settings_graphics_dynamic_res_scaling">動的解像度スケーリング</string>
@@ -929,6 +932,7 @@
     <string name="settings_lovense_test_pulse_failed">テストパルスに失敗しました: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">テストパルスを送信しました！</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s、電池:%3$s)</string>
+    <string name="settings_lovense_trusted_owner_removed_snackbar">Lovenseの信頼できる所有者から%1$sを取り消しました</string>
     <string name="settings_lovense_trusted_owners_header">信頼できる所有者(%1$d)</string>
     <string name="settings_lovense_unreachable">到達不可</string>
     <string name="settings_lsl_preproc_clear_folder">フォルダを解除</string>
@@ -1062,13 +1066,14 @@
     <string name="settings_rlva_hide_safety_hub">RLVa セーフティハブを閉じる</string>
     <string name="settings_rlva_mode_allow_all_desc">警告: 所有者チェック無効 — 範囲内の任意のオブジェクトは、RLVa @commands を発行することができます。</string>
     <string name="settings_rlva_mode_owner_only_desc">アバターが所有するオブジェクトのみRLVa @commandsを実行できます。</string>
-    <string name="settings_rlva_mode_trusted_owners_desc">RLVa@commands は、独自のオブジェクトから、以下の信頼できる所有者の UUID から許可します。</string>
+    <string name="settings_rlva_mode_trusted_owners_desc">自分のオブジェクトおよび下記の信頼できる住人からのRLVa @コマンドを許可します。</string>
     <string name="settings_rlva_owner_verification_title">コマンド オーナー 検証</string>
     <string name="settings_rlva_remove_trusted_owner_cd">信頼できる所有者%1$sを削除します</string>
-    <string name="settings_rlva_trusted_owner_empty">信頼できる所有者はまだ追加されていません。 オブジェクトを許可するために、上記のアバターUUIDを貼り付けます。</string>
-    <string name="settings_rlva_trusted_owner_invalid">有効なゼロ以外の UUID（例: a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6）を入力してください。</string>
-    <string name="settings_rlva_trusted_owner_uuid_label">信頼の所有者 UUID</string>
-    <string name="settings_rlva_trusted_owners_header">信頼できる所有者UUID(%1$d)</string>
+    <string name="settings_rlva_trusted_owner_empty">信頼できる所有者はまだ追加されていません。上で住人を検索するかアバターUUIDを貼り付けてオブジェクトを許可してください。</string>
+    <string name="settings_rlva_trusted_owner_invalid">リストから住人を選択するか、有効なゼロ以外のUUIDを入力してください。</string>
+    <string name="settings_rlva_trusted_owner_removed_snackbar">RLVaの信頼できる所有者から%1$sを削除しました</string>
+    <string name="settings_rlva_trusted_owner_uuid_label">住人を検索またはUUIDを貼り付け</string>
+    <string name="settings_rlva_trusted_owners_header">信頼できる所有者 (%1$d)</string>
     <string name="settings_run_local_region">ローカルリージョンを実行</string>
     <string name="settings_search_clear_cd">検索をクリア</string>
     <string name="settings_search_empty_message">「%1$s」に一致する設定パネルはありません。</string>

@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Aktiv — 3D-Auflösung reduziert (Skalierung 50%–72%) und Bildrate auf 30 FPS begrenzt für längere Akkulaufzeit</string>
     <string name="settings_graphics_battery_saver_summary_off">Aus — senkt 3D-Renderauflösung und begrenzt Bildrate auf 30 FPS für mobile Energieeffizienz</string>
     <string name="settings_graphics_bloom_strength_label">Bloom-Leuchtstärke</string>
+    <string name="settings_graphics_confirm_delete_preset_action">Löschen</string>
+    <string name="settings_graphics_confirm_delete_preset_message">Entfernt dauerhaft das gespeicherte Grafik-Preset \"%1$s\".</string>
+    <string name="settings_graphics_confirm_delete_preset_title">Grafik-Preset löschen?</string>
     <string name="settings_graphics_delete_preset_cd">Gespeichertes Preset %1$s löschen</string>
     <string name="settings_graphics_draw_distance_summary">Sichtbarkeitshorizont für Prims, Meshes und Bewohner (32m–512m, SL-Standard)</string>
     <string name="settings_graphics_dynamic_res_scaling">Dynamische Auflösungsskalierung</string>
@@ -929,6 +932,7 @@
     <string name="settings_lovense_test_pulse_failed">Testimpuls fehlgeschlagen: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">Testimpuls gesendet!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Batterie: %3$s)</string>
+    <string name="settings_lovense_trusted_owner_removed_snackbar">Vertrauen für %1$s bei Lovense widerrufen</string>
     <string name="settings_lovense_trusted_owners_header">Vertrauenswürdige Eigentümer (%1$d)</string>
     <string name="settings_lovense_unreachable">nicht erreichbar</string>
     <string name="settings_lsl_preproc_clear_folder">Ordner entfernen</string>
@@ -1062,13 +1066,14 @@
     <string name="settings_rlva_hide_safety_hub">RLVa-Sicherheitszentrale ausblenden</string>
     <string name="settings_rlva_mode_allow_all_desc">Warnung: Besitzer-Check deaktiviert – jedes Objekt in Reichweite kann RLVa @Befehle ausgeben.</string>
     <string name="settings_rlva_mode_owner_only_desc">Nur Objekte, die Ihrem Avatar gehören, können RLVa @Befehle ausführen.</string>
-    <string name="settings_rlva_mode_trusted_owners_desc">Ermöglicht RLVa @Befehle von Ihren eigenen Objekten und von den unten aufgeführten UUIDs des vertrauenswürdigen Besitzers.</string>
+    <string name="settings_rlva_mode_trusted_owners_desc">Erlaubt RLVa-@Befehle von eigenen Objekten und von den unten aufgeführten vertrauenswürdigen Bewohnern.</string>
     <string name="settings_rlva_owner_verification_title">Verifizierung des Befehlseigners</string>
     <string name="settings_rlva_remove_trusted_owner_cd">vertrauenswürdigen Besitzer %1$s entfernen</string>
-    <string name="settings_rlva_trusted_owner_empty">Noch keine vertrauenswürdigen Eigentümer hinzugefügt. Fügen Sie oben eine Avatar-UUID ein, um deren Objekte zuzulassen.</string>
-    <string name="settings_rlva_trusted_owner_invalid">Geben Sie eine gültige UUID-Nullzahl an (z. B. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
-    <string name="settings_rlva_trusted_owner_uuid_label">Vertrauenswürdiger Eigentümer UUID</string>
-    <string name="settings_rlva_trusted_owners_header">UUIDs für vertrauenswürdige Eigentümer (%1$d)</string>
+    <string name="settings_rlva_trusted_owner_empty">Noch keine vertrauenswürdigen Eigentümer hinzugefügt. Suche oben nach einem Bewohner oder füge eine Avatar-UUID ein, um deren Objekte zuzulassen.</string>
+    <string name="settings_rlva_trusted_owner_invalid">Wähle einen Bewohner aus der Liste oder gib eine gültige UUID ungleich Null ein.</string>
+    <string name="settings_rlva_trusted_owner_removed_snackbar">%1$s aus den vertrauenswürdigen RLVa-Eigentümern entfernt</string>
+    <string name="settings_rlva_trusted_owner_uuid_label">Bewohner suchen oder UUID einfügen</string>
+    <string name="settings_rlva_trusted_owners_header">Vertrauenswürdige Eigentümer (%1$d)</string>
     <string name="settings_run_local_region">Lokale Region ausführen</string>
     <string name="settings_search_clear_cd">Suche löschen</string>
     <string name="settings_search_empty_message">Keine Einstellungsbereiche stimmen mit „%1$s“ überein.</string>

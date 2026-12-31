@@ -525,19 +525,19 @@ class SplitTransmissionThicknessPackCache(
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
         onReady: ((SplitTransmissionThicknessKey) -> Unit)? = null,
     ): PackedTransmissionThicknessResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
-        val transData = fetchUncompressed(k.transmissionTextureId, k.targetMaxDimension)
-        val thickData = fetchUncompressed(k.thicknessTextureId, k.targetMaxDimension)
-        if (transData != null && thickData != null) {
-            packSplitTransmissionThicknessRg(
-                transmissionData = transData,
-                thicknessData = thickData,
-                transmissionTransform = k.transmissionTransform,
-                thicknessTransform = k.thicknessTransform,
-                maxDimension = k.targetMaxDimension,
-            )
-        } else {
-            null
-        }
+        val (transData, thickData) = fetchTexturePairConcurrently(
+            firstId = k.transmissionTextureId,
+            secondId = k.thicknessTextureId,
+            targetMaxDimension = k.targetMaxDimension,
+            fetchUncompressed = fetchUncompressed,
+        ) ?: return@getOrEnqueue null
+        packSplitTransmissionThicknessRg(
+            transmissionData = transData,
+            thicknessData = thickData,
+            transmissionTransform = k.transmissionTransform,
+            thicknessTransform = k.thicknessTransform,
+            maxDimension = k.targetMaxDimension,
+        )
     }
 
     /** Updates entry and byte limits and immediately evicts eldest entries exceeding the new budget. */

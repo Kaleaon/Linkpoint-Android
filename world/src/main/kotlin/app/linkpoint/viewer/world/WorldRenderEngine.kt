@@ -119,6 +119,16 @@ interface WorldRenderEngine :
         get() = EffectsBudgetTier.DEFAULT
         set(_) {}
 
+    /** Whether body-attached avatar point/spot lights (e.g. face lights) are rendered. */
+    var renderAttachedLights: Boolean
+        get() = RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
+        set(_) {}
+
+    /** User local light cap (`-1` = Auto, `0` = Off, `1..24` = explicit cap). */
+    var maxLocalLights: Int
+        get() = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO
+        set(_) {}
+
     /**
      * Whether glTF 2.0 PBR prim/mesh materials and PBR terrain layers are active.
      * When false, renderers fall back cleanly to standard non-PBR legacy diffuse rendering.
@@ -438,7 +448,10 @@ interface WorldRenderEngine :
      * True when this renderer supports on-demand offscreen high-resolution Filament snapshot
      * rendering (`RenderTarget` + `Renderer.readPixels`). Returns `false` on GLES fallback.
      */
-    fun isOffscreenSnapshotEligible(): Boolean = false
+    fun isOffscreenSnapshotEligible(
+        batterySaverActive: Boolean = batterySaverEnabled,
+        thermalProtectionActive: Boolean = false,
+    ): Boolean = false
 
     /**
      * Maximum safe offscreen snapshot edge dimension in pixels clamped by GPU texture limits and

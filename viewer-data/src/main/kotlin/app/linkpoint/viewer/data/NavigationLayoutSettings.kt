@@ -285,14 +285,15 @@ data class NavigationLayoutSettings(
         const val KEY_MUTE_LIST = "mute_list"
         const val KEY_MORE = "more"
 
-        const val WIDE_PRIMARY_SLOTS = 6
+        const val WIDE_PRIMARY_SLOTS = 5
         const val MIN_COMPACT_PRIMARY_SLOTS = 4
-        const val DEFAULT_COMPACT_PRIMARY_SLOTS = 6
+        const val DEFAULT_COMPACT_PRIMARY_SLOTS = 5
         const val MAX_COMPACT_PRIMARY_SLOTS = 6
 
         /**
-         * Canonical 12-destination order aligned with `NavDestination.ALL_ITEMS` and
-         * `NavDestination.COMPACT_ITEMS` (`[chat, friends, map, world, inventory, more]`) in
+         * Canonical 12-destination order aligned with `NavDestination.ALL_ITEMS` and the 5-slot
+         * `NavDestination.COMPACT_ITEMS` / `NavDestination.PRIMARY_ITEMS`
+         * (`[chat, friends, map, world, more]`) in
          * `viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt`.
          */
         val CANONICAL_DESTINATION_ORDER: List<String> = listOf(

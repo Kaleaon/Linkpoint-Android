@@ -330,9 +330,9 @@ internal fun GraphicsQualityPresetSection(
         title = viewerStringResource("settings_graphics_preserve_avatar_title", "Keep custom avatar settings"),
         summary = stringResource(
             if (state.preserveAvatarSettings) {
-                ViewerResourceBridge.stringResByName("settings_graphics_preserve_avatar_summary_on", "Preset slider and chips update world quality only, keeping avatar complexity, impostor limit, physics, and GPU skinning.")
+                FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_graphics_preserve_avatar_summary_off", "Preset slider and chips apply all world and avatar settings together.")
+                FeatureSettingsR.string.settings_graphics_preserve_avatar_summary_off
             },
         ),
         checked = state.preserveAvatarSettings,
@@ -414,7 +414,7 @@ internal fun GraphicsSavedPresetsSection(
                             modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
                         )
                         ThemedIconButton(
-                            onClick = { host.deleteSavedGraphicsPreset(preset.name) },
+                            onClick = { state.pendingDeletePresetName = preset.name },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("settings_delete_preset_${preset.name.lowercase().replace(' ', '_')}"),
@@ -952,12 +952,130 @@ internal fun GraphicsMeshAvatarsTabSection(
 }
 
 @Composable
+private fun LocalAndAttachedLightsBlock(
+    renderAttachedLights: Boolean,
+    maxLocalLights: Int,
+    onRenderAttachedLightsChange: (Boolean) -> Unit,
+    onMaxLocalLightsChange: (Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val clampedMaxLocalLights = RenderSettingBounds.clampMaxLocalLights(maxLocalLights)
+    val autoLabel = viewerStringResource("settings_graphics_max_local_lights_auto", "Auto")
+    val offLabel = viewerStringResource("settings_graphics_max_local_lights_off", "Off (0)")
+    val maxLabel = LocaleFormatters.formatInteger(RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS)
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_local_attached_lights_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(LocalLinkpointDensity.current.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedSectionTitle(
+                    title = viewerStringResource(
+                        "settings_graphics_local_attached_lights_title",
+                        "Local & Attached Lights",
+                    ),
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    text = viewerStringResource(
+                        "settings_graphics_local_attached_lights_synced",
+                        "Synced with Quick Prefs & Phototools",
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("settings_local_attached_lights_synced_caption"),
+                )
+            }
+            ThemedSwitchRow(
+                title = viewerStringResource(
+                    "settings_graphics_render_attached_lights_title",
+                    "Attached Lights (Face Lights)",
+                ),
+                summary = viewerStringResource(
+                    "settings_graphics_render_attached_lights_summary",
+                    "Render lights worn on avatars, such as face lights and handheld lamps. HUD lights are always excluded.",
+                ),
+                checked = renderAttachedLights,
+                onCheckedChange = onRenderAttachedLightsChange,
+                modifier = Modifier.testTag("settings_render_attached_lights_toggle"),
+            )
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            ThemedLabeledSlider(
+                label = viewerStringResource(
+                    "settings_graphics_max_local_lights_label",
+                    "Max Local Lights",
+                ),
+                summary = viewerStringResource(
+                    "settings_graphics_max_local_lights_summary",
+                    "Cap nearby world lights. Set to Off (0) to disable world point/spot lights while keeping Phototools Studio Light active.",
+                ),
+                value = clampedMaxLocalLights.toFloat(),
+                onValueChange = { onMaxLocalLightsChange(it.roundToInt()) },
+                valueRange = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO.toFloat()..RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS.toFloat(),
+                steps = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS - RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO - 1,
+                unit = SliderValueUnit.INTEGER,
+                valueFormatter = { v ->
+                    when (val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())) {
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+                        else -> LocaleFormatters.formatInteger(mapped)
+                    }
+                },
+                titleAccessory = {
+                    ThemedChip(
+                        selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+                        onClick = { onMaxLocalLightsChange(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
+                        label = { Text(autoLabel) },
+                        modifier = Modifier.testTag("settings_max_local_lights_auto_chip"),
+                    )
+                },
+                sliderModifier = Modifier.testTag("settings_max_local_lights_slider"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = autoLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Text(
+                    text = offLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                Text(
+                    text = maxLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun GraphicsLightingTabSection(
     host: ViewerHost,
     runtimePolicy: GraphicsRuntimePolicyState,
 ) {
     val cs = MaterialTheme.colorScheme
     val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
+    val renderAttachedLights by host.renderAttachedLights.collectAsStateWithLifecycle()
+    val maxLocalLights by host.maxLocalLights.collectAsStateWithLifecycle()
     val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
     val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
@@ -995,6 +1113,12 @@ internal fun GraphicsLightingTabSection(
             { BackendCapabilityBadge(badgeLabel) }
         },
         modifier = Modifier.testTag("settings_sky_ibl_toggle"),
+    )
+    LocalAndAttachedLightsBlock(
+        renderAttachedLights = renderAttachedLights,
+        maxLocalLights = maxLocalLights,
+        onRenderAttachedLightsChange = host::setRenderAttachedLights,
+        onMaxLocalLightsChange = host::setMaxLocalLights,
     )
     ShadowDetailSettingsBlock(
         backendCap = backendCap,

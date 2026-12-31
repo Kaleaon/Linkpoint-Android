@@ -183,6 +183,7 @@ class SharedWaterPrimSyncCache(
     private var lastMeshDecodeVersion: Long = Long.MIN_VALUE
     private var lastSculptDecodeVersion: Long = Long.MIN_VALUE
     private var lastDrawDistanceMeters: Float = Float.NaN
+    private var lastLodFactor: Float = Float.NaN
     private var lastEepWaterKey: EepWaterKey? = null
     private var lastEyeInsideAnyCachedAabb: Boolean = false
 
@@ -223,6 +224,7 @@ class SharedWaterPrimSyncCache(
         lastMeshDecodeVersion = Long.MIN_VALUE
         lastSculptDecodeVersion = Long.MIN_VALUE
         lastDrawDistanceMeters = Float.NaN
+        lastLodFactor = Float.NaN
         lastEepWaterKey = null
         lastEyeInsideAnyCachedAabb = false
     }
@@ -281,6 +283,7 @@ class SharedWaterPrimSyncCache(
             waterMapChanged ||
             structuralVersion != lastStructuralVersion ||
             drawDistanceMeters != lastDrawDistanceMeters ||
+            lodFactor != lastLodFactor ||
             eepWaterKey != lastEepWaterKey ||
             eyeInsideAnyCachedAabb ||
             lastEyeInsideAnyCachedAabb
@@ -296,6 +299,7 @@ class SharedWaterPrimSyncCache(
         lastMeshDecodeVersion = meshDecodeVersion
         lastSculptDecodeVersion = sculptDecodeVersion
         lastDrawDistanceMeters = drawDistanceMeters
+        lastLodFactor = lodFactor
         lastEepWaterKey = eepWaterKey
         dirty = false
 

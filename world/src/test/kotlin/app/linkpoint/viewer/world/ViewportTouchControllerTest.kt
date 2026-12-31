@@ -1567,6 +1567,173 @@ class ViewportTouchControllerTest {
     }
 
     @Test
+    fun secondaryPointerDownWithOwnedCountOneSchedulesAndCompletesWorldGrab() {
+        val rig = CameraRig().apply {
+            distance = 6.0f
+            yaw = 0.5f
+            pitch = 0.2f
+        }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Pair<Long, Runnable>>()
+        val holdCalls = mutableListOf<Pair<Float, Float>>()
+        val moveCalls = mutableListOf<Pair<Float, Float>>()
+        val upCalls = mutableListOf<Pair<Float, Float>>()
+        var cancelCalls = 0
+        var fallbackTapCount = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            worldGrabHoldTimeoutMs = 250L,
+            onWorldGrabHold = { _, x, y ->
+                holdCalls += x to y
+                true
+            },
+            onWorldGrabMove = { _, x, y -> moveCalls += x to y },
+            onWorldGrabUp = { _, x, y -> upCalls += x to y },
+            onWorldGrabCancel = { cancelCalls++ },
+            onFallbackTap = { _, _, _ -> fallbackTapCount++ },
+            postDelayedAction = { _, delayMs, action -> scheduled += delayMs to action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it.second === action } },
+        )
+
+        // Pointer 0 is held on a Compose HUD control; pointer 1 arrives via ACTION_POINTER_DOWN (ownedCount == 1).
+        controller.dispatchPointerDown(v = view, pointerId = 1, x = 300f, y = 400f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+        assertEquals(250L, scheduled.single().first)
+
+        // Small jitter within touchSlopPx keeps the timer armed and updates pick coordinates.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 1) 304f to 403f else null }
+        assertEquals(1, scheduled.size)
+
+        // Hold timer fires -> latches in-world grab at updated coordinates.
+        scheduled.removeAt(0).second.run()
+        assertEquals(listOf(304f to 403f), holdCalls)
+        assertTrue(controller.isPointerGestureActive)
+
+        // Subsequent drag routes to onWorldGrabMove without orbiting the camera.
+        controller.dispatchMove(v = view, viewHeight = 1000) { if (it == 1) 390f to 420f else null }
+        assertEquals(listOf(390f to 420f), moveCalls)
+        assertEquals(0.5f, rig.yaw, 1e-5f)
+        assertEquals(0.2f, rig.pitch, 1e-5f)
+
+        // Lifting pointer 1 while pointer 0 remains on Compose HUD ends grab via onWorldGrabUp cleanly.
+        controller.dispatchPointerUp(v = view, pointerId = 1, x = 390f, y = 420f, eventTimeMs = 1_500L)
+        assertEquals(listOf(390f to 420f), upCalls)
+        assertEquals(0, cancelCalls)
+        assertEquals(0, view.performClickCount)
+        assertEquals(0, fallbackTapCount)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun secondaryPointerDownWorldGrabIsBlockedByHudEditPassthroughAndTouchExploration() {
+        val rig = CameraRig()
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var hudEditActive = false
+        var passthroughActive = false
+        var touchExplorationActive = false
+        var holdCalls = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudEditActive = { hudEditActive },
+            isCameraPassthroughActive = { passthroughActive },
+            isTouchExplorationEnabled = { touchExplorationActive },
+            onWorldGrabHold = { _, _, _ ->
+                holdCalls++
+                true
+            },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        // 1. HUD edit mode blocks secondary pointer-down world grab.
+        hudEditActive = true
+        controller.dispatchPointerDown(v = view, pointerId = 1, x = 200f, y = 200f, eventTimeMs = 1_000L)
+        assertTrue("HUD edit mode must block pending world grab on secondary pointer down", scheduled.isEmpty())
+        controller.dispatchCancel()
+        hudEditActive = false
+
+        // 2. Camera passthrough mode blocks secondary pointer-down world grab.
+        passthroughActive = true
+        controller.dispatchPointerDown(v = view, pointerId = 1, x = 200f, y = 200f, eventTimeMs = 2_000L)
+        assertTrue("Camera passthrough mode must block pending world grab on secondary pointer down", scheduled.isEmpty())
+        controller.dispatchCancel()
+        passthroughActive = false
+
+        // 3. Touch exploration blocks both primary and secondary pointer-down world grab.
+        touchExplorationActive = true
+        controller.dispatchDown(v = view, pointerId = 0, x = 200f, y = 200f, eventTimeMs = 3_000L)
+        assertTrue("Touch exploration must block pending world grab on primary down", scheduled.isEmpty())
+        controller.dispatchCancel()
+
+        controller.dispatchPointerDown(v = view, pointerId = 1, x = 200f, y = 200f, eventTimeMs = 4_000L)
+        assertTrue("Touch exploration must block pending world grab on secondary pointer down", scheduled.isEmpty())
+        controller.dispatchCancel()
+        touchExplorationActive = false
+
+        // 4. Touch exploration enabled after scheduling suppresses the pending hold runnable when it fires.
+        controller.dispatchPointerDown(v = view, pointerId = 1, x = 200f, y = 200f, eventTimeMs = 5_000L)
+        assertEquals(1, scheduled.size)
+        touchExplorationActive = true
+        scheduled.removeAt(0).run()
+        assertEquals(0, holdCalls)
+        controller.dispatchPointerUp(v = view, pointerId = 1, x = 200f, y = 200f, eventTimeMs = 5_300L)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun secondaryPointerDownWorldGrabIsCancelledBySecondViewportPointer() {
+        val rig = CameraRig().apply { distance = 10f }
+        val view = RecordingView()
+        val scheduled = mutableListOf<Runnable>()
+        var holdCalls = 0
+        var cancelCalls = 0
+
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onWorldGrabHold = { _, _, _ ->
+                holdCalls++
+                true
+            },
+            onWorldGrabCancel = { cancelCalls++ },
+            postDelayedAction = { _, _, action -> scheduled += action },
+            cancelDelayedAction = { _, action -> val _ = scheduled.removeAll { it === action } },
+        )
+
+        // 1. Second viewport pointer arriving before hold timeout cancels pending grab and allows pinch-zoom.
+        controller.dispatchPointerDown(v = view, pointerId = 1, x = 200f, y = 400f, eventTimeMs = 1_000L)
+        assertEquals(1, scheduled.size)
+        controller.dispatchPointerDown(v = view, pointerId = 2, x = 400f, y = 400f, eventTimeMs = 1_020L)
+        assertTrue("Second viewport pointer must cancel pending world grab timer", scheduled.isEmpty())
+        controller.dispatchMove(v = view, viewHeight = 1000) { pid ->
+            when (pid) {
+                1 -> 250f to 400f
+                2 -> 350f to 400f
+                else -> null
+            }
+        }
+        assertTrue("Pinch-zoom must work after cancelling secondary-pointer pending hold", rig.distance > 10f)
+        assertEquals(0, holdCalls)
+        controller.dispatchCancel()
+
+        // 2. Second viewport pointer arriving after hold timer latches cancels the active grab cleanly.
+        controller.dispatchPointerDown(v = view, pointerId = 3, x = 250f, y = 250f, eventTimeMs = 2_000L)
+        assertEquals(1, scheduled.size)
+        scheduled.removeAt(0).run()
+        assertEquals(1, holdCalls)
+        assertTrue(controller.isPointerGestureActive)
+
+        controller.dispatchPointerDown(v = view, pointerId = 4, x = 450f, y = 250f, eventTimeMs = 2_300L)
+        assertEquals(1, cancelCalls)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
     fun mousePointerUpBeforeAndAfterConcurrentTouchPointerCompletesCleanlyWithoutSpuriousTap() {
         val rig = CameraRig()
         val view = RecordingView()

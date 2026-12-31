@@ -1630,6 +1630,7 @@
     <string name="inventory_hygiene_badge_keep">保持</string>
     <string name="inventory_hygiene_badge_no_copy_protected">コピー不可 · 保護済み</string>
     <string name="inventory_hygiene_badge_worn_protected">装着中 · 保護済み</string>
+    <string name="inventory_hygiene_batch_limit_notice">上位 %1$d / %2$d 件を表示中 — このバッチを整理すると残りの項目が表示されます。</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">ランク付けできるアイテム入りフォルダがありません。</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>

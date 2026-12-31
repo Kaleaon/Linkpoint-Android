@@ -377,6 +377,7 @@ fun ObjectDetailsDialog(
     ThemedDialog(
         title = displayName,
         onDismissRequest = onDismiss,
+        enableReaderTypographyToggle = true,
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,

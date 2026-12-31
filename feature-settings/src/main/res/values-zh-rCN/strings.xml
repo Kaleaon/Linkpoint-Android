@@ -133,7 +133,7 @@
     <string name="diagnostics_time_dilation_target">目标：%1$s</string>
     <string name="diagnostics_udp_inbound_label">UDP 下行</string>
     <string name="diagnostics_udp_outbound_label">UDP 上行</string>
-    <string name="enum_controls_section_filter_all">全部( A)</string>
+    <string name="enum_controls_section_filter_all">全部</string>
     <string name="enum_controls_section_filter_bindings">操作列表</string>
     <string name="enum_controls_section_filter_controller">可视化手柄</string>
     <string name="enum_controls_section_filter_tuning">灵敏度与摇杆轴</string>
@@ -413,7 +413,7 @@
     <string name="settings_cache_cached_grids_preserved_label">已保留 %1$s（不会被清除）</string>
     <string name="settings_cache_chart_active_grid_external_label">当前网格数据</string>
     <string name="settings_cache_chart_inactive_grids_label">其他网格</string>
-    <string name="settings_cache_confirm_switch_root_action">切换擦拭( W)</string>
+    <string name="settings_cache_confirm_switch_root_action">切换并清除</string>
     <string name="settings_cache_confirm_switch_root_message">将缓存移动到 %1$s 清除活性流缓冲并删除之前的缓存根目录.</string>
     <string name="settings_cache_confirm_switch_root_title">切换缓存位置并擦除旧根 ?</string>
     <string name="settings_cache_disk_pressure_healthy">磁盘可用空间充足（剩余 %1$s）。</string>
@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">已开启 — 降低 3D 分辨率（50%–72%）并将帧率限制在 30 FPS 以延长续航</string>
     <string name="settings_graphics_battery_saver_summary_off">已关闭 — 降低 3D 渲染分辨率并将帧率限制为 30 FPS 以节省移动电量</string>
     <string name="settings_graphics_bloom_strength_label">泛光强度</string>
+    <string name="settings_graphics_confirm_delete_preset_action">删除</string>
+    <string name="settings_graphics_confirm_delete_preset_message">永久删除已保存的图形预设\"%1$s\"。</string>
+    <string name="settings_graphics_confirm_delete_preset_title">删除图形预设？</string>
     <string name="settings_graphics_delete_preset_cd">删除已保存的预设 %1$s</string>
     <string name="settings_graphics_draw_distance_summary">图元、网格与居民的可见距离（32m–512m，SL 标准）</string>
     <string name="settings_graphics_dynamic_res_scaling">动态分辨率缩放</string>
@@ -909,7 +912,7 @@
     <string name="settings_lovense_enable_title">启用 Lovense 标准 API</string>
     <string name="settings_lovense_endpoint_host_invalid">主机必须是 127.0.0.1、localhost 或私有 LAN IP / .lovense.club 主机。</string>
     <string name="settings_lovense_endpoint_saved">已保存端点：%1$s</string>
-    <string name="settings_lovense_hide_control_sheet">隐藏控件 Panic 停止( P)</string>
+    <string name="settings_lovense_hide_control_sheet">隐藏控制面板并紧急停止</string>
     <string name="settings_lovense_host_label">伴行主机(127.0.0.1或局域网IP)</string>
     <string name="settings_lovense_http_port_label">HTTP 端口</string>
     <string name="settings_lovense_https_port_label">HTTPS 端口</string>
@@ -929,6 +932,7 @@
     <string name="settings_lovense_test_pulse_failed">测试脉冲失败：%1$s</string>
     <string name="settings_lovense_test_pulse_sent">已发送测试脉冲！</string>
     <string name="settings_lovense_toy_item">• %1$s(%2$s,电池:%3$s)</string>
+    <string name="settings_lovense_trusted_owner_removed_snackbar">已撤销 %1$s 的 Lovense 受信任所有者权限</string>
     <string name="settings_lovense_trusted_owners_header">受托所有者(%1$d)</string>
     <string name="settings_lovense_unreachable">无法访问</string>
     <string name="settings_lsl_preproc_clear_folder">清除文件夹</string>
@@ -1062,13 +1066,14 @@
     <string name="settings_rlva_hide_safety_hub">隐藏 RLVa 安全中心</string>
     <string name="settings_rlva_mode_allow_all_desc">警告: 主人检查已禁用 —— 任何在范围中的对象都可以发布 RLVa @ commands.</string>
     <string name="settings_rlva_mode_owner_only_desc">只有您的avatar所拥有的对象才能执行 RLVa @ commands 。</string>
-    <string name="settings_rlva_mode_trusted_owners_desc">允许 RLVa @ commands 从您自己的对象和下面列出的可信任的拥有者 UUID 中获取命令 。</string>
+    <string name="settings_rlva_mode_trusted_owners_desc">允许来自你自己的物体以及下方列出的受信任居民的 RLVa @命令。</string>
     <string name="settings_rlva_owner_verification_title">命令所有者验证</string>
     <string name="settings_rlva_remove_trusted_owner_cd">删除信任的拥有者 %1$s</string>
-    <string name="settings_rlva_trusted_owner_empty">尚未添加可信任的拥有者。 上面粘贴一个可显示对象的 UUID 。</string>
-    <string name="settings_rlva_trusted_owner_invalid">输入有效的非零 UUID(例如:a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
-    <string name="settings_rlva_trusted_owner_uuid_label">受托拥有者 UUID</string>
-    <string name="settings_rlva_trusted_owners_header">受托所有者 UUID( %1$d)</string>
+    <string name="settings_rlva_trusted_owner_empty">尚未添加受信任所有者。在上方搜索居民或粘贴虚拟形象 UUID 以允许其物体。</string>
+    <string name="settings_rlva_trusted_owner_invalid">请从列表中选择居民或输入有效的非零 UUID。</string>
+    <string name="settings_rlva_trusted_owner_removed_snackbar">已将 %1$s 从 RLVa 受信任所有者中移除</string>
+    <string name="settings_rlva_trusted_owner_uuid_label">搜索居民或粘贴 UUID</string>
+    <string name="settings_rlva_trusted_owners_header">受信任所有者 (%1$d)</string>
     <string name="settings_run_local_region">运行本地区域</string>
     <string name="settings_search_clear_cd">清除搜索</string>
     <string name="settings_search_empty_message">没有与“%1$s”匹配的设置面板。</string>
@@ -1507,11 +1512,11 @@
     <string name="social_display_name_format_display_only">仅显示名称</string>
     <string name="social_display_name_format_legacy_only">仅保存后遗症用户名</string>
     <string name="social_display_name_format_title">显示名称格式</string>
-    <string name="social_info_open_theme_layout_studio">打开主题布局工作室( B)</string>
+    <string name="social_info_open_theme_layout_studio">打开主题与布局工作室</string>
     <string name="social_presence_and_logs_auto_reply">自动还原</string>
     <string name="social_presence_and_logs_monitor">监控</string>
     <string name="social_presence_and_logs_monitoring">监控中</string>
-    <string name="social_presence_and_logs_presence_switch_alt">存在和切换替代( S)</string>
+    <string name="social_presence_and_logs_presence_switch_alt">在线状态与切换小号</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">与 Remember 一起签名, 以在此添加账户以快速切换 。</string>
     <string name="social_presence_and_logs_switch">切换</string>
     <string name="social_presence_status_section">在线状态</string>

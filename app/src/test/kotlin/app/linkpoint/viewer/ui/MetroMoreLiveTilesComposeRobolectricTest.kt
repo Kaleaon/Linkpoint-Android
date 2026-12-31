@@ -318,10 +318,10 @@ class MetroMoreLiveTilesComposeRobolectricTest {
 
         // Expanded section destinations render 4 columns per row in Metro mode.
         val worldFirstRowTags = listOf(
+            "more_item_inventory",
             "more_item_outfits",
             "more_item_teleport",
             "more_item_area_search",
-            "more_item_parcel",
         )
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(worldFirstRowTags.first()))
         val worldBounds = worldFirstRowTags.map { tag ->
@@ -351,8 +351,8 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         val sysFirstRowTags = listOf(
             "more_item_settings",
             "more_item_cache",
-            "more_item_diagnostics",
             "more_item_offline_grid",
+            "more_item_help_grid_status",
         )
         val sysBounds = sysFirstRowTags.map { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -377,48 +377,53 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         val host = app.host
         host.setPrivacyShieldManualEnabled(false)
         host.pendingOutboxItems.value = emptyList()
+        host.setDeveloperModeEnabled(true)
 
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
-                Box(Modifier.fillMaxSize()) {
-                    MoreScreen(host = host)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = host)
+                    }
                 }
             }
+            composeRule.waitForIdle()
+
+            // Expand SYSTEM_AND_ACCOUNT (collapsed by default). On 1024dp tablet width (4 columns)
+            // with developer mode enabled, GRID_CONSOLE, MCP_AGENT, HELP_GRID_STATUS (with subtitles),
+            // and DEVELOPER_SETTINGS (blank subtitle) share the second row of SYSTEM_AND_ACCOUNT.
+            val _ = composeRule
+                .onNodeWithTag("more_menu_list")
+                .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
+            val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_developer_settings"))
+            val gridConsoleBounds = composeRule.onNodeWithTag("more_item_grid_console")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val mcpAgentBounds = composeRule.onNodeWithTag("more_item_mcp_agent")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val devSettingsBounds = composeRule.onNodeWithTag("more_item_developer_settings")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Expected grid_console, mcp_agent, and developer_settings in the same row " +
+                    "(tops ${gridConsoleBounds.top.value}, ${mcpAgentBounds.top.value}, ${devSettingsBounds.top.value})",
+                abs(gridConsoleBounds.top.value - devSettingsBounds.top.value) <= 2f &&
+                    abs(mcpAgentBounds.top.value - devSettingsBounds.top.value) <= 2f,
+            )
+            assertTrue(
+                "Expected equal tile heights in shared row " +
+                    "(grid_console=${gridConsoleBounds.height.value}dp, mcp_agent=${mcpAgentBounds.height.value}dp, " +
+                    "developer_settings=${devSettingsBounds.height.value}dp)",
+                abs(gridConsoleBounds.height.value - devSettingsBounds.height.value) <= 1f &&
+                    abs(mcpAgentBounds.height.value - devSettingsBounds.height.value) <= 1f,
+            )
+        } finally {
+            host.setDeveloperModeEnabled(false)
         }
-        composeRule.waitForIdle()
-
-        // Expand SYSTEM_AND_ACCOUNT (collapsed by default). On 1024dp tablet width (4 columns),
-        // GRID_CONSOLE, MCP_AGENT, HELP_GRID_STATUS (with subtitles), and
-        // DEVELOPER_SETTINGS (blank subtitle) share the second row of SYSTEM_AND_ACCOUNT.
-        val _ = composeRule
-            .onNodeWithTag("more_menu_list")
-            .performScrollToNode(hasTestTag("more_section_toggle_system_and_account"))
-        val _ = composeRule.onNodeWithTag("more_section_toggle_system_and_account").performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_developer_settings"))
-        val gridConsoleBounds = composeRule.onNodeWithTag("more_item_grid_console")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        val mcpAgentBounds = composeRule.onNodeWithTag("more_item_mcp_agent")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-        val devSettingsBounds = composeRule.onNodeWithTag("more_item_developer_settings")
-            .assertIsDisplayed()
-            .getUnclippedBoundsInRoot()
-
-        assertTrue(
-            "Expected grid_console, mcp_agent, and developer_settings in the same row " +
-                "(tops ${gridConsoleBounds.top.value}, ${mcpAgentBounds.top.value}, ${devSettingsBounds.top.value})",
-            abs(gridConsoleBounds.top.value - devSettingsBounds.top.value) <= 2f &&
-                abs(mcpAgentBounds.top.value - devSettingsBounds.top.value) <= 2f,
-        )
-        assertTrue(
-            "Expected equal tile heights in shared row " +
-                "(grid_console=${gridConsoleBounds.height.value}dp, mcp_agent=${mcpAgentBounds.height.value}dp, " +
-                "developer_settings=${devSettingsBounds.height.value}dp)",
-            abs(gridConsoleBounds.height.value - devSettingsBounds.height.value) <= 1f &&
-                abs(mcpAgentBounds.height.value - devSettingsBounds.height.value) <= 1f,
-        )
     }
 
     @Test
@@ -979,12 +984,12 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val worldRows = listOf(
-            listOf("more_item_outfits", "more_item_places"),
-            listOf("more_item_area_search", "more_item_parcel"),
-            listOf("more_item_my_land", "more_item_gestures"),
-            listOf("more_item_asset_upload", "more_item_controls"),
-            listOf("more_item_sound", "more_item_performance_deck"),
-            listOf("more_item_asset_blacklist", "more_item_avatar_render_settings"),
+            listOf("more_item_inventory", "more_item_outfits"),
+            listOf("more_item_places", "more_item_area_search"),
+            listOf("more_item_parcel", "more_item_my_land"),
+            listOf("more_item_gestures", "more_item_asset_upload"),
+            listOf("more_item_controls", "more_item_sound"),
+            listOf("more_item_performance_deck", "more_item_asset_blacklist"),
         )
         worldRows.forEach { rowTags ->
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(rowTags.first()))
@@ -1011,9 +1016,9 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val tabletRows = listOf(
-            listOf("more_item_outfits", "more_item_places", "more_item_area_search", "more_item_parcel"),
-            listOf("more_item_my_land", "more_item_gestures", "more_item_asset_upload", "more_item_controls"),
-            listOf("more_item_sound", "more_item_performance_deck", "more_item_asset_blacklist", "more_item_avatar_render_settings"),
+            listOf("more_item_inventory", "more_item_outfits", "more_item_places", "more_item_area_search"),
+            listOf("more_item_parcel", "more_item_my_land", "more_item_gestures", "more_item_asset_upload"),
+            listOf("more_item_controls", "more_item_sound", "more_item_performance_deck", "more_item_asset_blacklist"),
         )
         tabletRows.forEach { rowTags ->
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(rowTags.first()))
@@ -1062,10 +1067,10 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val splitRows = listOf(
-            listOf("more_item_outfits", "more_item_places"),
-            listOf("more_item_area_search", "more_item_parcel"),
-            listOf("more_item_my_land", "more_item_gestures"),
-            listOf("more_item_asset_upload", "more_item_controls"),
+            listOf("more_item_inventory", "more_item_outfits"),
+            listOf("more_item_places", "more_item_area_search"),
+            listOf("more_item_parcel", "more_item_my_land"),
+            listOf("more_item_gestures", "more_item_asset_upload"),
         )
         splitRows.forEach { rowTags ->
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(rowTags.first()))
@@ -1098,12 +1103,12 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val outfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
+        val inventoryBounds = composeRule.onNodeWithTag("more_item_inventory")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(96.dp)
             .getUnclippedBoundsInRoot()
-        val placesBounds = composeRule.onNodeWithTag("more_item_places")
+        val outfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(96.dp)
@@ -1111,13 +1116,13 @@ class MetroMoreLiveTilesComposeRobolectricTest {
 
         assertTrue(
             "Expected 2-column row under COMFORTABLE density at 360dp: " +
-                "places top (${placesBounds.top.value}) should match outfits top (${outfitsBounds.top.value})",
-            abs(placesBounds.top.value - outfitsBounds.top.value) <= 2f,
+                "outfits top (${outfitsBounds.top.value}) should match inventory top (${inventoryBounds.top.value})",
+            abs(outfitsBounds.top.value - inventoryBounds.top.value) <= 2f,
         )
         assertTrue(
-            "Expected places (${placesBounds.left.value}) to the right of outfits (${outfitsBounds.right.value}) " +
+            "Expected outfits (${outfitsBounds.left.value}) to the right of inventory (${inventoryBounds.right.value}) " +
                 "in 2-column COMFORTABLE layout at 360dp",
-            placesBounds.left.value >= outfitsBounds.right.value - 1f,
+            outfitsBounds.left.value >= inventoryBounds.right.value - 1f,
         )
 
         // Extreme padding tokens still step down to 1 column when remaining text width falls below 80dp.
@@ -1126,10 +1131,10 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val stackedOutfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
+        val stackedOutfitsBounds = composeRule.onNodeWithTag("more_item_inventory")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        val stackedPlacesBounds = composeRule.onNodeWithTag("more_item_places")
+        val stackedPlacesBounds = composeRule.onNodeWithTag("more_item_outfits")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
 

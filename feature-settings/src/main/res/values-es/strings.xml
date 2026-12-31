@@ -755,6 +755,9 @@
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Activo — resolución 3D reducida (escala 50%–72%) y fotogramas limitados a 30 FPS para prolongar la batería móvil</string>
     <string name="settings_graphics_battery_saver_summary_off">Desactivado — reduce la resolución de renderizado 3D y limita los fotogramas a 30 FPS para ahorrar energía móvil</string>
     <string name="settings_graphics_bloom_strength_label">Intensidad del resplandor Bloom</string>
+    <string name="settings_graphics_confirm_delete_preset_action">Eliminar</string>
+    <string name="settings_graphics_confirm_delete_preset_message">Elimina permanentemente el preajuste de gráficos guardado \"%1$s\".</string>
+    <string name="settings_graphics_confirm_delete_preset_title">¿Eliminar preajuste de gráficos?</string>
     <string name="settings_graphics_delete_preset_cd">Eliminar ajuste guardado %1$s</string>
     <string name="settings_graphics_draw_distance_summary">Horizonte de visibilidad para prims, mallas y residentes (32m–512m, estándar SL)</string>
     <string name="settings_graphics_dynamic_res_scaling">Escalado dinámico de resolución</string>
@@ -929,6 +932,7 @@
     <string name="settings_lovense_test_pulse_failed">Error en el pulso de prueba: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">¡Pulso de prueba enviado!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Batería: %3$s)</string>
+    <string name="settings_lovense_trusted_owner_removed_snackbar">Se revocó a %1$s de los propietarios de confianza de Lovense</string>
     <string name="settings_lovense_trusted_owners_header">Propietarios confiados (%1$d)</string>
     <string name="settings_lovense_unreachable">inaccesible</string>
     <string name="settings_lsl_preproc_clear_folder">Quitar carpeta</string>
@@ -1062,13 +1066,14 @@
     <string name="settings_rlva_hide_safety_hub">Ocultar Centro de seguridad RLVa</string>
     <string name="settings_rlva_mode_allow_all_desc">Advertencia: control de propietario deshabilitado — cualquier objeto en el rango puede emitir RLVa @commands.</string>
     <string name="settings_rlva_mode_owner_only_desc">Sólo los objetos de su avatar pueden ejecutar RLVa @commands.</string>
-    <string name="settings_rlva_mode_trusted_owners_desc">Permite RLVa @commands de sus propios objetos y de los UUIDs propietarios de confianza listados a continuación.</string>
+    <string name="settings_rlva_mode_trusted_owners_desc">Permite comandos @ de RLVa desde tus propios objetos y desde los residentes de confianza enumerados abajo.</string>
     <string name="settings_rlva_owner_verification_title">Verificación del Propietario del Comando</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Eliminar el propietario de confianza %1$s</string>
-    <string name="settings_rlva_trusted_owner_empty">Todavía no se han añadido propietarios de confianza. Paste un avatar UUID arriba para permitir sus objetos.</string>
-    <string name="settings_rlva_trusted_owner_invalid">Introduzca un UUID válido (por ejemplo, a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
-    <string name="settings_rlva_trusted_owner_uuid_label">Propietario de confianza UUID</string>
-    <string name="settings_rlva_trusted_owners_header">Propiedad Fideicomiso UUIDs (%1$d)</string>
+    <string name="settings_rlva_trusted_owner_empty">Todavía no se han añadido propietarios de confianza. Busca un residente o pega un UUID de avatar arriba para permitir sus objetos.</string>
+    <string name="settings_rlva_trusted_owner_invalid">Selecciona un residente de la lista o introduce un UUID válido distinto de cero.</string>
+    <string name="settings_rlva_trusted_owner_removed_snackbar">Se eliminó a %1$s de los propietarios de confianza de RLVa</string>
+    <string name="settings_rlva_trusted_owner_uuid_label">Buscar residentes o pegar UUID</string>
+    <string name="settings_rlva_trusted_owners_header">Propietarios de confianza (%1$d)</string>
     <string name="settings_run_local_region">Ejecutar región local</string>
     <string name="settings_search_clear_cd">Borrar búsqueda</string>
     <string name="settings_search_empty_message">Ningún panel de ajustes coincide con «%1$s».</string>

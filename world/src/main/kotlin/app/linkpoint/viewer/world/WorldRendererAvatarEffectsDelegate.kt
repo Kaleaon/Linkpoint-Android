@@ -16,6 +16,7 @@ import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import com.google.android.filament.*
 import java.util.UUID
@@ -195,7 +196,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                 val pbr = resolvePbr(o, face.faceIndex)
                 val legacyMat = resolveLegacyMaterial(o, face.faceIndex, app)
                 val faceTexId = if (app.hasTexture) app.textureId else null
-                val mediaId = o.mediaTextureIds.getOrNull(face.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val rawMediaId = o.mediaTextureIds.getOrNull(face.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val mediaId = resolveResidentMediaTextureId(rawMediaId) {
+                    gpuTextures.getResidentMedia(it, TextureColorSpace.SRGB)
+                }
                 val rawTexId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
                 val resolved = AvatarAppearanceResolver.resolveFaceTexture(
                     id = rawTexId,
@@ -678,7 +682,14 @@ internal class WorldRendererAvatarEffectsDelegate(
                 val skin = decoded.skin!!
                 val skinJointCount = skin.jointNames.size
                 val maxBones = SharedBoneStagingBuffer.MAX_GPU_BONES
-                val useGpu = canUseGpuSkinning(
+                val gpuRiggedFailed = hasFailedGpuRiggedMesh(
+                    assetId = assetId,
+                    lod = lod,
+                    skinJointCount = skinJointCount,
+                    maxBones = maxBones,
+                    geometryWorker = geometryWorker,
+                )
+                val useGpu = !gpuRiggedFailed && canUseGpuSkinning(
                     o,
                     decoded,
                     if (isAnimesh) null else ownerAvatar,
