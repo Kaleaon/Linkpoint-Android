@@ -166,7 +166,8 @@ internal fun ParticipantMixerRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     ) {
-                        val initialsBadgeShape = LocalLinkpointLook.current.badgeShape
+                        val look = LocalLinkpointLook.current
+                        val initialsBadgeShape = look.badgeShape
                         ThemedInitialsBadge(
                             text = initials,
                             baseSize = 36.dp,
@@ -178,9 +179,9 @@ internal fun ParticipantMixerRow(
                             contentColor = if (participant.speaking) contentCs.primary else contentCs.onSurfaceVariant,
                             shape = initialsBadgeShape,
                             textStyle = MaterialTheme.typography.labelMedium,
-                            border = LocalLinkpointLook.current.borderStroke(
+                            border = look.borderStroke(
                                 color = if (participant.speaking) contentCs.primary else contentCs.outlineVariant,
-                                width = if (participant.speaking) 2.dp else 1.dp,
+                                width = if (participant.speaking) look.emphasisBorderWidth(2.dp) else 1.dp,
                             ),
                         )
                         Column(

@@ -1098,7 +1098,7 @@ fun LocalTextureSketchpadDialog(
                             containerColor = swatchColor,
                             border = look.borderStroke(
                                 color = if (isSelected) contentCs.primary else contentCs.outline,
-                                width = if (isSelected) 3.dp else 1.dp,
+                                width = if (isSelected) look.emphasisBorderWidth(3.dp) else 1.dp,
                             ),
                             applySurfaceTreatment = false,
                             modifier = Modifier.size(30.dp),

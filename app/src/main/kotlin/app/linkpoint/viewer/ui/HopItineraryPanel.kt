@@ -378,7 +378,7 @@ private fun HopItineraryCard(
         shape = look.tileShape,
         containerColor = if (isActive) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         border = if (isActive) {
-            look.borderStroke(color = cs.primary, width = 1.5.dp)
+            look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(1.5.dp))
         } else {
             null
         },
