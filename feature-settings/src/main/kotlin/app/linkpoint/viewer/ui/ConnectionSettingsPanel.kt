@@ -284,7 +284,7 @@ fun ConnectionSettingsPanel(
                 ) {
                     showProxySettingsSheet = true
                 }
-                .padding(vertical = 6.dp)
+                .padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                 .testTag("settings_proxy_row"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
@@ -321,7 +321,10 @@ fun ConnectionSettingsPanel(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = proxyBadgeFg,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
                 )
             }
         }
@@ -372,7 +375,7 @@ fun ConnectionSettingsPanel(
                     val outcome = openBatteryOptimizationSettings(ctx)
                     batterySettingsUnavailable = outcome == BatterySettingsLaunchOutcome.UNAVAILABLE
                 }
-                .padding(vertical = 6.dp)
+                .padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                 .testTag("settings_battery_optimization_row"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
@@ -415,7 +418,10 @@ fun ConnectionSettingsPanel(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeContentColor,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
                 )
             }
         }
@@ -446,7 +452,7 @@ fun ConnectionSettingsPanel(
                         val outcome = openExactAlarmPermissionSettings(ctx, sdkInt)
                         exactAlarmSettingsUnavailable = outcome == ExactAlarmSettingsLaunchOutcome.UNAVAILABLE
                     }
-                    .padding(vertical = 6.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                     .testTag("settings_exact_alarm_row"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
@@ -489,7 +495,10 @@ fun ConnectionSettingsPanel(
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = alarmBadgeContentColor,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
                     )
                 }
             }
@@ -572,7 +581,10 @@ fun ConnectionSettingsPanel(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (dataSaverActive) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
                     )
                 }
             }

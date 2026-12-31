@@ -227,7 +227,7 @@ fun AvatarRenderSettingsScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("avatar_render_settings_screen"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: header and LazyColumn apply their own horizontal/vertical insets
+        contentPadding = PaddingValues(),
     ) {
         val sectionSpacing = LocalLinkpointDensity.current.sectionSpacing
         val cardPadding = LocalLinkpointDensity.current.cardPadding
@@ -626,8 +626,7 @@ private fun AvatarRenderOverrideCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            // guardrail-allow-literal-spacing: tight micro-gap between title and metadata
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Text(
                     text = displayName,
                     style = MaterialTheme.typography.titleMedium,
