@@ -198,59 +198,43 @@ fun InviteGroupMemberDialog(
                 }
             }
 
-            val roleLabelBlock: @Composable () -> Unit = {
-                Text(
-                    text = stringResource(FeatureSocialR.string.group_invite_role_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
-            val roleSelectorBlock: @Composable () -> Unit = {
-                Box {
-                    ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
-                        Text(selectedRoleLabel)
-                    }
-                    ThemedDropdownMenu(
-                        expanded = roleMenuExpanded,
-                        onDismissRequest = { roleMenuExpanded = false },
-                    ) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_invite_role_everyone", "Everyone"))) },
-                            onClick = {
-                                selectedRoleId = Messages.NULL_UUID
-                                roleMenuExpanded = false
-                            },
-                        )
-                        roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+            AdaptiveCompactEntityHeader(
+                title = {
+                    Text(
+                        text = stringResource(FeatureSocialR.string.group_invite_role_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentCs.onSurfaceVariant,
+                    )
+                },
+                trailing = {
+                    Box {
+                        ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
+                            Text(selectedRoleLabel)
+                        }
+                        ThemedDropdownMenu(
+                            expanded = roleMenuExpanded,
+                            onDismissRequest = { roleMenuExpanded = false },
+                        ) {
                             ThemedDropdownMenuItem(
-                                text = { Text(role.name.ifBlank { role.title }) },
+                                text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_invite_role_everyone", "Everyone"))) },
                                 onClick = {
-                                    selectedRoleId = role.roleId
+                                    selectedRoleId = Messages.NULL_UUID
                                     roleMenuExpanded = false
                                 },
                             )
+                            roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+                                ThemedDropdownMenuItem(
+                                    text = { Text(role.name.ifBlank { role.title }) },
+                                    onClick = {
+                                        selectedRoleId = role.roleId
+                                        roleMenuExpanded = false
+                                    },
+                                )
+                            }
                         }
                     }
-                }
-            }
-            if (stackSearchControls) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
-                ) {
-                    roleLabelBlock()
-                    roleSelectorBlock()
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    roleLabelBlock()
-                    roleSelectorBlock()
-                }
-            }
+                },
+            )
 
             if (candidates.isEmpty()) {
                 Text(

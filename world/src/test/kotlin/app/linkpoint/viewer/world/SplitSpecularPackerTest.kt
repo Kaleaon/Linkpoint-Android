@@ -29,9 +29,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1424,5 +1426,103 @@ class SplitSpecularPackerTest {
         assertFalse(cache.supportsAnisotropy)
         assertEquals(GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY, cache.maxTextureAnisotropy, 1e-6f)
         assertEquals(GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY, cache.currentAnisotropy, 1e-6f)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun splitSpecularPackCacheFetchesPairConcurrentlyCancelsSiblingOnNullAndDeduplicatesSameId() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cacheScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val cache = SplitSpecularPackCache(
+            maxEntries = 4,
+            maxBytes = 4096L,
+            workerScope = cacheScope,
+            ownsScope = false,
+        )
+        try {
+            // 1. Both source fetches must start concurrently; awaiting each other's start barrier fails if serial.
+            val factorId = UUID.randomUUID()
+            val colorId = UUID.randomUUID()
+            val colorStarted = CompletableDeferred<Unit>()
+            val factorStarted = CompletableDeferred<Unit>()
+            val key = SplitSpecularKey(factorId, TextureTransform(), colorId, TextureTransform(), 8)
+            var readyCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = key,
+                    fetchUncompressed = { id, _ ->
+                        if (id == colorId) {
+                            val _ = colorStarted.complete(Unit)
+                            factorStarted.await()
+                            solidRgba(4, 4, 210, 120, 40, 255)
+                        } else {
+                            val _ = factorStarted.complete(Unit)
+                            colorStarted.await()
+                            solidRgba(4, 4, 0, 0, 0, 160)
+                        }
+                    },
+                    onReady = { readyCount++ },
+                ),
+            )
+            runCurrent()
+            assertTrue("Specular color fetch must have started", colorStarted.isCompleted)
+            assertTrue("Specular factor fetch must have started concurrently", factorStarted.isCompleted)
+            assertEquals(1, readyCount)
+            val packed = checkNotNull(cache.get(key))
+            assertEquals(210, packed.data.levels[0][0].toInt() and 0xFF)
+            assertEquals(160, packed.data.levels[0][3].toInt() and 0xFF)
+
+            // 2. When either fetch returns null, the sibling fetch cancels immediately without caching.
+            val failFactorId = UUID.randomUUID()
+            val failColorId = UUID.randomUUID()
+            val failKey = SplitSpecularKey(failFactorId, TextureTransform(), failColorId, TextureTransform(), 8)
+            val siblingStarted = CompletableDeferred<Unit>()
+            var siblingCancelled = false
+            var failReadyCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = failKey,
+                    fetchUncompressed = { id, _ ->
+                        if (id == failFactorId) {
+                            siblingStarted.await()
+                            null
+                        } else {
+                            val _ = siblingStarted.complete(Unit)
+                            try {
+                                awaitCancellation()
+                            } finally {
+                                siblingCancelled = true
+                            }
+                        }
+                    },
+                    onReady = { failReadyCount++ },
+                ),
+            )
+            runCurrent()
+            assertTrue("Sibling fetch must cancel immediately when factor fetch returns null", siblingCancelled)
+            assertEquals(0, failReadyCount)
+            assertNull(cache.get(failKey))
+
+            // 3. Identical color and factor texture IDs issue only one fetchUncompressed call.
+            val sharedId = UUID.randomUUID()
+            val sameIdKey = SplitSpecularKey(sharedId, TextureTransform(), sharedId, TextureTransform(), 8)
+            var sameIdFetchCount = 0
+            assertNull(
+                cache.getOrEnqueue(
+                    key = sameIdKey,
+                    fetchUncompressed = { id, _ ->
+                        assertEquals(sharedId, id)
+                        sameIdFetchCount++
+                        solidRgba(4, 4, 150, 90, 30, 190)
+                    },
+                ),
+            )
+            runCurrent()
+            assertEquals(1, sameIdFetchCount)
+            assertNotNull(cache.get(sameIdKey))
+        } finally {
+            cache.close()
+            cacheScope.cancel()
+        }
     }
 }

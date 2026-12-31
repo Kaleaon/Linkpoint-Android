@@ -59,6 +59,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
@@ -1534,12 +1535,22 @@ class FrostedHostScopeAndInkContrastTest {
         var observedMaterialError = Color.Unspecified
         var observedMaterialOnSurface = Color.Unspecified
         var observedMaterialOnSurfaceVariant = Color.Unspecified
+        var observedMaterialOutline = Color.Unspecified
+        var observedMaterialOutlineVariant = Color.Unspecified
         var observedLinkpointPrimary = Color.Unspecified
         var observedLinkpointSecondary = Color.Unspecified
         var observedLinkpointTertiary = Color.Unspecified
         var observedLinkpointError = Color.Unspecified
         var observedLinkpointOnSurface = Color.Unspecified
         var observedLinkpointOnSurfaceVariant = Color.Unspecified
+        var observedLinkpointOutline = Color.Unspecified
+        var observedLinkpointOutlineVariant = Color.Unspecified
+        var observedLinkpointOk = Color.Unspecified
+        var observedLinkpointWarn = Color.Unspecified
+        var observedLinkpointInfo = Color.Unspecified
+        var observedLinkpointMutedOnSurface = Color.Unspecified
+        var observedLinkpointMutedTabOnBackground = Color.Unspecified
+        var observedCompositeEnvelope: List<Color> = emptyList()
         var expectedSpec = resolveFrostedSurfaceTreatment(
             resolvedContainer = Color.Black,
             isLight = false,
@@ -1559,39 +1570,63 @@ class FrostedHostScopeAndInkContrastTest {
                     overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
                     overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
                     overlayBlendMode = look.paletteOverlayBlendMode,
+                    linkpointColors = lp,
+                    highContrast = look.highContrast,
                 )
                 FrostedSurfaceContentTheme(frostedSpec = expectedSpec, colorScheme = rawCs) {
                     val innerMaterial = MaterialTheme.colorScheme
                     val innerLinkpoint = LocalLinkpointColorScheme.current
+                    val innerLp = LocalLinkpoint.current
                     observedMaterialPrimary = innerMaterial.primary
                     observedMaterialSecondary = innerMaterial.secondary
                     observedMaterialTertiary = innerMaterial.tertiary
                     observedMaterialError = innerMaterial.error
                     observedMaterialOnSurface = innerMaterial.onSurface
                     observedMaterialOnSurfaceVariant = innerMaterial.onSurfaceVariant
+                    observedMaterialOutline = innerMaterial.outline
+                    observedMaterialOutlineVariant = innerMaterial.outlineVariant
                     observedLinkpointPrimary = innerLinkpoint.primary
                     observedLinkpointSecondary = innerLinkpoint.secondary
                     observedLinkpointTertiary = innerLinkpoint.tertiary
                     observedLinkpointError = innerLinkpoint.error
                     observedLinkpointOnSurface = innerLinkpoint.onSurface
                     observedLinkpointOnSurfaceVariant = innerLinkpoint.onSurfaceVariant
+                    observedLinkpointOutline = innerLinkpoint.outline
+                    observedLinkpointOutlineVariant = innerLinkpoint.outlineVariant
+                    observedLinkpointOk = innerLp.ok
+                    observedLinkpointWarn = innerLp.warn
+                    observedLinkpointInfo = innerLp.info
+                    observedLinkpointMutedOnSurface = innerLp.mutedOnSurface
+                    observedLinkpointMutedTabOnBackground = innerLp.mutedTabOnBackground
+                    observedCompositeEnvelope = LocalFrostedCompositeEnvelope.current
                 }
             }
         }
         composeRule.waitForIdle()
 
+        val expectedLp = requireNotNull(expectedSpec.linkpointColors)
         assertEquals(expectedSpec.primary, observedMaterialPrimary)
         assertEquals(expectedSpec.secondary, observedMaterialSecondary)
         assertEquals(expectedSpec.tertiary, observedMaterialTertiary)
         assertEquals(expectedSpec.error, observedMaterialError)
         assertEquals(expectedSpec.onSurface, observedMaterialOnSurface)
         assertEquals(expectedSpec.onSurfaceVariant, observedMaterialOnSurfaceVariant)
+        assertEquals(expectedSpec.outline, observedMaterialOutline)
+        assertEquals(expectedSpec.outlineVariant, observedMaterialOutlineVariant)
         assertEquals(expectedSpec.primary, observedLinkpointPrimary)
         assertEquals(expectedSpec.secondary, observedLinkpointSecondary)
         assertEquals(expectedSpec.tertiary, observedLinkpointTertiary)
         assertEquals(expectedSpec.error, observedLinkpointError)
         assertEquals(expectedSpec.onSurface, observedLinkpointOnSurface)
         assertEquals(expectedSpec.onSurfaceVariant, observedLinkpointOnSurfaceVariant)
+        assertEquals(expectedSpec.outline, observedLinkpointOutline)
+        assertEquals(expectedSpec.outlineVariant, observedLinkpointOutlineVariant)
+        assertEquals(expectedLp.ok, observedLinkpointOk)
+        assertEquals(expectedLp.warn, observedLinkpointWarn)
+        assertEquals(expectedLp.info, observedLinkpointInfo)
+        assertEquals(expectedLp.mutedOnSurface, observedLinkpointMutedOnSurface)
+        assertEquals(expectedLp.mutedTabOnBackground, observedLinkpointMutedTabOnBackground)
+        assertEquals(expectedSpec.compositeEnvelope, observedCompositeEnvelope)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

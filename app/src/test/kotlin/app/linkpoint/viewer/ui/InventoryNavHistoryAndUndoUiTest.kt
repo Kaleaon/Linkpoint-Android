@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -28,6 +31,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -379,5 +383,120 @@ class InventoryNavHistoryAndUndoUiTest {
         assertTrue(host.inventoryNavigation.libraryPath.value.isEmpty())
         assertFalse(host.inventoryNavigation.history.value.canGoBack)
         assertFalse(host.inventoryNavigation.history.value.canGoForward)
+    }
+
+    @Test
+    fun launchBulkInventoryOperationSuppressesUndoWhenZeroTargetsSucceedAndRecordsOnlySucceededIdsOnPartialSuccess() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var lastFailedRefresh: UUID? = null
+        var notecardEditMode: NotecardEditMode? = null
+        var linkManagerRequest: LinkManagerLaunchRequest? = null
+        val uiState = InventoryUiState(
+            initialLayoutMode = InventoryLayoutMode.LIST,
+            onPersistLayoutMode = {},
+            initialRecentsStripCollapsed = false,
+            onPersistRecentsStripCollapsed = {},
+            getLastFailedRefreshFolderId = { lastFailedRefresh },
+            setLastFailedRefreshFolderId = { lastFailedRefresh = it },
+            getNotecardEditorMode = { notecardEditMode },
+            setNotecardEditorMode = { notecardEditMode = it },
+            getLinkManagerRequest = { linkManagerRequest },
+            setLinkManagerRequest = { linkManagerRequest = it },
+        )
+        val snack = SnackbarHostState()
+        var scopeRef: CoroutineScope? = null
+        val recordedCommands = mutableListOf<InventoryUndoCommand>()
+        var buildUndoInvocations = 0
+
+        composeRule.setContent {
+            scopeRef = rememberCoroutineScope()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SnackbarHost(hostState = snack)
+            }
+        }
+        composeRule.waitForIdle()
+        val uiScope = requireNotNull(scopeRef)
+
+        val snapshotEntries = listOf(
+            InventoryUndoCommand.TrashedEntry(folderA, isFolder = true, name = "Folder Alpha", previousParentId = rootId),
+            InventoryUndoCommand.TrashedEntry(itemA.id, isFolder = false, name = itemA.name, previousParentId = folderA),
+            InventoryUndoCommand.TrashedEntry(folderB, isFolder = true, name = "Folder Beta", previousParentId = rootId),
+        )
+
+        // 1. Failed parent with pruned child: succeeded == 0 -> buildUndoCommand is skipped,
+        //    no undo command is recorded, and snackbar has no Undo action.
+        composeRule.runOnIdle {
+            launchBulkInventoryOperation(
+                ctx = app,
+                uiScope = uiScope,
+                uiState = uiState,
+                snack = snack,
+                totalCount = 2,
+                verb = "Moving to Trash",
+                pastTense = "Moved to Trash",
+                undoLabel = "Undo",
+                buildUndoCommand = { result ->
+                    buildUndoInvocations++
+                    val succeeded = snapshotEntries.filter { it.id in result.succeededIds }
+                    if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
+                },
+                onRecordUndoCommand = recordedCommands::add,
+                onUndoAction = {},
+            ) {
+                BulkInventoryResult(
+                    succeeded = 0,
+                    failed = 1,
+                    failedIds = setOf(folderA),
+                    succeededIds = emptySet(),
+                    errors = listOf("Protected folder"),
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            !uiState.mutationBusy && snack.currentSnackbarData != null
+        }
+        assertEquals(0, buildUndoInvocations)
+        assertTrue(recordedCommands.isEmpty())
+        assertEquals(null, snack.currentSnackbarData?.visuals?.actionLabel)
+        composeRule.runOnIdle { snack.currentSnackbarData?.dismiss() }
+        composeRule.waitForIdle()
+
+        // 2. Partial success: failed parent + pruned child + succeeding sibling ->
+        //    records only the succeeded top-level sibling and shows the Undo snackbar.
+        composeRule.runOnIdle {
+            launchBulkInventoryOperation(
+                ctx = app,
+                uiScope = uiScope,
+                uiState = uiState,
+                snack = snack,
+                totalCount = 3,
+                verb = "Moving to Trash",
+                pastTense = "Moved to Trash",
+                undoLabel = "Undo",
+                buildUndoCommand = { result ->
+                    buildUndoInvocations++
+                    val succeeded = snapshotEntries.filter { it.id in result.succeededIds }
+                    if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
+                },
+                onRecordUndoCommand = recordedCommands::add,
+                onUndoAction = {},
+            ) {
+                BulkInventoryResult(
+                    succeeded = 1,
+                    failed = 1,
+                    failedIds = setOf(folderA),
+                    succeededIds = setOf(folderB),
+                    errors = listOf("Protected folder"),
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            !uiState.mutationBusy && snack.currentSnackbarData != null
+        }
+        assertEquals(1, buildUndoInvocations)
+        assertEquals(1, recordedCommands.size)
+        val trashCmd = recordedCommands.single() as InventoryUndoCommand.Trash
+        assertEquals(listOf(folderB), trashCmd.entries.map { it.id })
+        assertEquals("Undo", snack.currentSnackbarData?.visuals?.actionLabel)
     }
 }

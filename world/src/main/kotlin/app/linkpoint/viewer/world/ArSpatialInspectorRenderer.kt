@@ -148,6 +148,7 @@ class ArSpatialInspectorRenderer(
     internal val pacingCoordinator = SharedFramePacingCoordinator(deviceTier = deviceTier)
     internal val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     internal val performanceHintController = RenderPerformanceHintController.create(context)
+    internal val skipFrameStats = FilamentSkipFrameStatsTracker()
 
     internal val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
@@ -556,6 +557,13 @@ class ArSpatialInspectorRenderer(
         val telemetry = displayPowerMonitor.telemetry.value
         syncVSyncAndDisplayInfo(telemetry)
         if (!pacingCoordinator.shouldRenderFrame(frameTimeNanos)) {
+            val _ = skipFilamentFrameIfAlive(
+                destroyed = destroyed,
+                hasRenderer = renderer != null,
+                frameTimeNanos = frameTimeNanos,
+                reason = FilamentSkipFrameReason.RATE_CAP_OR_DUPLICATE_VSYNC,
+                onSkipFrame = ::recordAndSkipFrame,
+            )
             scheduleNextFrame()
             return
         }
@@ -635,6 +643,14 @@ class ArSpatialInspectorRenderer(
                 if (completion.renderScaleDirty || completion.shadowsDirty || completion.postProcessingDirty) {
                     viewQualityDirty = true
                 }
+            } else {
+                val _ = skipFilamentFrameIfAlive(
+                    destroyed = destroyed,
+                    hasRenderer = true,
+                    frameTimeNanos = frameTimeNanos,
+                    reason = FilamentSkipFrameReason.BEGIN_FRAME_BACKOFF,
+                    onSkipFrame = ::recordAndSkipFrame,
+                )
             }
         }
         scheduleNextFrame()
@@ -859,9 +875,27 @@ class ArSpatialInspectorRenderer(
         },
     )
 
+    private fun recordAndSkipFrame(
+        frameTimeNanos: Long,
+        hint: Renderer.SkipFrameHint,
+    ) {
+        val activeRenderer = renderer ?: return
+        if (destroyed) return
+        skipFrameStats.record(hint)
+        activeRenderer.skipFrame(frameTimeNanos, hint)
+    }
+
     internal fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
+        val _ = reclaimFilamentMemoryOnTrimIfNeeded(
+            destroyed = destroyed,
+            hasRenderer = renderer != null,
+            aggressive = tier.isAggressive,
+            fromStoppedHandler = fromStoppedHandler,
+            inFrame = false,
+            onSkipFrame = ::recordAndSkipFrame,
+        )
         val _ = trimCoordinator.drainTrim(tier, trimHost, textureLoadQueue, trimDispatcher, fromStoppedHandler) {
             if (arCoreSessionActive || arCoreEglBridge != null || arCoreSceneLayer != null) deactivateArCoreSession()
             clearArHdrIndirectLight()
