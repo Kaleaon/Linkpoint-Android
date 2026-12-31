@@ -37,6 +37,7 @@ import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
+import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
@@ -1500,34 +1501,27 @@ internal fun GlesWorldRenderer.resolveResidentTextureBinding(
     )
 }
 
-private fun GlesWorldRenderer.buildPredictivePreloadPolicy(): PredictivePreloadPolicy {
-    val avatarQuality = resolveAvatarQualityPolicy()
-    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-    val jellyDolledIds = HashSet<Long>()
-    for (av in session.scene.avatars()) {
-        if (avatarTracker.isJellyDolled(av.localId)) {
-            jellyDolledIds += av.localId
-        }
-    }
-    val friends = friendAvatarIds
-    return PredictivePreloadPolicy(
-        worldPbrEnabled = pbrMaterialsEnabled,
-        worldSecondaryMapsAllowed = tierPolicy.allowSecondaryMaterialMaps && currentBudget.allowSecondaryMaterialMaps,
-        avatarPbrEnabled = avatarQuality.avatarPbrEnabled,
-        avatarSecondaryMapsAllowed = avatarQuality.avatarSecondaryMapsAllowed,
-        avatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
-        friendAvatarIds = if (friends.isEmpty()) emptySet() else HashSet(friends),
-        jellyDolledAvatarLocalIds = if (jellyDolledIds.isEmpty()) emptySet() else jellyDolledIds,
-    )
-}
+private fun GlesWorldRenderer.buildPredictivePreloadPolicy(
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+): PredictivePreloadPolicy = SharedPredictivePreloadCoordinator.buildPolicy(
+    scene = session.scene,
+    tierPolicy = RenderTierPolicy.forTier(deviceTier),
+    budget = budget,
+    avatarQuality = resolveAvatarQualityPolicy(budget),
+    worldPbrEnabled = pbrMaterialsEnabled,
+    renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+    friendAvatarIds = friendAvatarIds,
+    isAvatarJellyDolled = avatarTracker::isJellyDolled,
+)
 
 internal fun GlesWorldRenderer.schedulePredictiveTexturePreloadAsync(
     tex: GlesTextureCache,
     nowNanos: Long,
 ) {
-    val allowed = currentBudget.predictivePreloadsAllowed
+    val budget = currentBudget
+    val allowed = budget.predictivePreloadsAllowed
     val enabled = predictiveTexturePreloadingEnabled
+    val policy = if (allowed && enabled) buildPredictivePreloadPolicy(budget) else PredictivePreloadPolicy()
     predictivePreloadCoordinator.scheduleAsync(
         nowNanos = nowNanos,
         allowed = allowed,
@@ -1538,7 +1532,7 @@ internal fun GlesWorldRenderer.schedulePredictiveTexturePreloadAsync(
         drawDistanceMeters = effectiveDrawDistanceMeters(),
         batterySaver = effectiveBatterySaver,
         isResidentFull = tex::isResidentFull,
-        policy = if (allowed && enabled) buildPredictivePreloadPolicy() else PredictivePreloadPolicy(),
+        policy = policy,
     )
 }
 
@@ -1546,8 +1540,10 @@ internal fun GlesWorldRenderer.runPredictiveTexturePreload(
     tex: GlesTextureCache,
     nowNanos: Long,
 ) {
-    val allowed = currentBudget.predictivePreloadsAllowed
+    val budget = currentBudget
+    val allowed = budget.predictivePreloadsAllowed
     val enabled = predictiveTexturePreloadingEnabled
+    val policy = if (allowed && enabled) buildPredictivePreloadPolicy(budget) else PredictivePreloadPolicy()
     val warmed =
         predictivePreloadCoordinator.run(
             nowNanos = nowNanos,
@@ -1564,7 +1560,7 @@ internal fun GlesWorldRenderer.runPredictiveTexturePreload(
             isResident = { tex.peekResident(it) != null },
             recordPrefetchUsageHint = tex::recordPrefetchHint,
             warmPreviewMipWithUsageHint = tex::warmPreviewMip,
-            policy = if (allowed && enabled) buildPredictivePreloadPolicy() else PredictivePreloadPolicy(),
+            policy = policy,
         )
     if (warmed > 0 &&
         hasPendingDrawTextures &&
