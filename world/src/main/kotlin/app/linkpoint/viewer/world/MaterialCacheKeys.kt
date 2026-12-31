@@ -4,6 +4,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.shared.ClearcoatIridescenceChannelMask
 
 /**
  * Value-typed structural cache keys for Filament [Materials] lookup maps.
@@ -218,6 +219,9 @@ internal data class LitMaterialKey(
     val iridescenceFactor: Float = 0f,
     val iridescenceIor: Float = GltfMaterial.DEFAULT_IRIDESCENCE_IOR,
     val iridescenceThickness: Float = GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM,
+    val iridescenceThicknessMin: Float = GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM,
+    val khrIridescence: TextureTransform = TextureTransform(),
+    val iridescenceChannelMask: Float = 0f,
     val diffuseTransmissionFactor: Float = 0f,
     val diffuseTransmissionColorR: Float = 1f,
     val diffuseTransmissionColorG: Float = 1f,
@@ -298,6 +302,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode: Boolean = false,
             anisotropyNative: Long = 0L,
             khrAnisotropy: TextureTransform = TextureTransform(),
+            khrIridescence: TextureTransform = TextureTransform(),
+            iridescenceChannelMask: Float = 0f,
             localProbeId: Long = 0L,
             transmissionThicknessNative: Long = 0L,
             khrTransmission: TextureTransform = TextureTransform(),
@@ -308,6 +314,8 @@ internal data class LitMaterialKey(
         ): LitMaterialKey {
             val legacySpec = resolved.legacySpecular
             val absorption = if (refractive) resolved.computeAbsorption() else null
+            val effectiveIridescenceMask = if (useExtendedPbr && clearcoatNative != 0L) iridescenceChannelMask else 0f
+            val hasBoundIridescenceThickness = ClearcoatIridescenceChannelMask.hasThickness(effectiveIridescenceMask)
             return LitMaterialKey(
                 masked = masked,
                 blended = blended,
@@ -395,7 +403,13 @@ internal data class LitMaterialKey(
                 dispersion = if (refractive) resolveDispersion(resolved) else 0f,
                 iridescenceFactor = resolveIridescenceFactor(resolved),
                 iridescenceIor = resolveIridescenceIor(resolved),
-                iridescenceThickness = resolveIridescenceThickness(resolved),
+                iridescenceThickness = resolveIridescenceThickness(
+                    resolved,
+                    hasBoundThicknessTexture = hasBoundIridescenceThickness,
+                ),
+                iridescenceThicknessMin = resolveIridescenceThicknessMin(resolved),
+                khrIridescence = if (effectiveIridescenceMask > 0.5f) khrIridescence else TextureTransform(),
+                iridescenceChannelMask = effectiveIridescenceMask,
                 diffuseTransmissionFactor = resolveDiffuseTransmissionFactor(resolved),
                 diffuseTransmissionColorR = resolveDiffuseTransmissionColorChannel(resolved, 0),
                 diffuseTransmissionColorG = resolveDiffuseTransmissionColorChannel(resolved, 1),
@@ -459,6 +473,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode: Boolean = false,
             anisotropyNative: Long = 0L,
             khrAnisotropy: TextureTransform = TextureTransform(),
+            khrIridescence: TextureTransform = TextureTransform(),
+            iridescenceChannelMask: Float = 0f,
             stripTint: Boolean = false,
             instancedTint: Boolean = stripTint,
             localProbeId: Long = 0L,
@@ -504,6 +520,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = khrAnisotropy,
+            khrIridescence = khrIridescence,
+            iridescenceChannelMask = iridescenceChannelMask,
             stripTint = stripTint,
             instancedTint = instancedTint,
             localProbeId = localProbeId,
@@ -549,6 +567,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode: Boolean = false,
             anisotropyNative: Long = 0L,
             khrAnisotropy: TextureTransform = TextureTransform(),
+            khrIridescence: TextureTransform = TextureTransform(),
+            iridescenceChannelMask: Float = 0f,
             stripTint: Boolean = false,
             instancedTint: Boolean = stripTint,
             localProbeId: Long = 0L,
@@ -594,6 +614,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = khrAnisotropy,
+            khrIridescence = khrIridescence,
+            iridescenceChannelMask = iridescenceChannelMask,
             stripTint = stripTint,
             instancedTint = instancedTint,
             localProbeId = localProbeId,
@@ -639,6 +661,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode: Boolean = false,
             anisotropyNative: Long = 0L,
             khrAnisotropy: TextureTransform = TextureTransform(),
+            khrIridescence: TextureTransform = TextureTransform(),
+            iridescenceChannelMask: Float = 0f,
             stripTint: Boolean = false,
             instancedTint: Boolean = stripTint,
             localProbeId: Long = 0L,
@@ -685,6 +709,8 @@ internal data class LitMaterialKey(
             sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = khrAnisotropy,
+            khrIridescence = khrIridescence,
+            iridescenceChannelMask = iridescenceChannelMask,
             stripTint = stripTint,
             instancedTint = instancedTint,
             localProbeId = localProbeId,

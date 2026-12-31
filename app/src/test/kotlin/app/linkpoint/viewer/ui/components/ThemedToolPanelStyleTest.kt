@@ -25,6 +25,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -147,6 +148,8 @@ class ThemedToolPanelStyleTest {
                     NavChrome.BOTTOM_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
 
                     NavChrome.LEFT_RAIL -> PanelDividerStyle.ART_DECO_RULE
+
+                    NavChrome.STARGATE_COMMAND -> PanelDividerStyle.STARGATE_TACTICAL_RULE
 
                     NavChrome.LCARS_SPLIT_FRAME,
                     NavChrome.TOP_PIVOT,
@@ -1223,6 +1226,11 @@ class ThemedToolPanelStyleTest {
         assertEquals("INVENTORY", style.formatTitle("Inventory"))
         assertEquals(pack.headerLetterSpacing.sp, style.titleStyle.letterSpacing)
         assertNull(sectionTitleDividerStyle(NavChrome.LEFT_RAIL))
+        assertNull(sectionTitleDividerStyle(NavChrome.STARGATE_COMMAND))
+        assertEquals(
+            SectionTitleDividerKind.STARGATE_TACTICAL_RULE,
+            LookResolver.sectionTitleChromeFor(NavChrome.STARGATE_COMMAND).dividerKind,
+        )
         assertEquals(ThemedDividerStyle.DOUBLE_EDITORIAL, sectionTitleDividerStyle(NavChrome.BOTTOM_EDITORIAL))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.SWISS_GRID))
