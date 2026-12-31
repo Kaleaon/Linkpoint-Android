@@ -158,11 +158,13 @@ internal fun SwissGridShell(
             .testTag("shell_swiss_root"),
     ) {
         if (compactPolicy.useStartRail) {
+            val effectiveFontScale = currentEffectiveFontScale()
+            val railLabelLineHeight = currentRailLabelLineHeight()
             val railBudget = resolveSwissGridRailChromeBudget(
                 baseGap = swissSpacing.railItemSpacing,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
-                fontScale = currentEffectiveFontScale(),
+                fontScale = effectiveFontScale,
             )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -177,9 +179,12 @@ internal fun SwissGridShell(
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
-                primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                ),
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -400,6 +405,8 @@ internal fun BrutalistShell(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
             )
+            val effectiveFontScale = currentEffectiveFontScale()
+            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -414,8 +421,13 @@ internal fun BrutalistShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 overflowFadeColor = cs.surface,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
@@ -600,6 +612,8 @@ internal fun SkeuomorphShell(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
             )
+            val effectiveFontScale = currentEffectiveFontScale()
+            val railLabelLineHeight = currentRailLabelLineHeight()
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -615,8 +629,13 @@ internal fun SkeuomorphShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
                 if (compactPolicy.mergeHeaderIntoRail) {
@@ -1040,8 +1059,15 @@ internal fun CyberpunkShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = CYBERPUNK_RAIL_BASE_ITEM_HEIGHT,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                    compressedVerticalPadding = LocalLinkpointDensity.current.microSpacing * 2,
+                    iconHeight = 16.dp,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLowest,
             ) {

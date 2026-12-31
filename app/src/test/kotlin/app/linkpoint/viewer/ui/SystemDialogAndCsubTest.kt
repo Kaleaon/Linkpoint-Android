@@ -2133,6 +2133,7 @@ class SystemDialogAndCsubTest {
         private val CUSTOM_ROLE_TAB_COMPONENT_FILES = setOf(
             "ShellChromePrimitives.kt",
             "components/ThemedControls.kt",
+            "components/ThemedHairlineChipTab.kt",
             "components/ThemedSegmentedSubViewBar.kt",
             "components/ThemedHudChrome.kt",
         )
