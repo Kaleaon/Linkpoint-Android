@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -388,7 +389,7 @@ class WideGridWidthPolicyComposeRobolectricTest {
             config = LindenSpendGuardrailConfig(dailyCapLinden = 2_000),
         )
         var containerWidth by mutableStateOf(960.dp)
-        var fontScale by mutableStateOf(1.0f)
+        var fontScale by mutableFloatStateOf(1.0f)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
