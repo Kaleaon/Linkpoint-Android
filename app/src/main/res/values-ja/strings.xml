@@ -7987,6 +7987,8 @@
     <string name="settings_controller_stick_deflection_right">右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s、%2$s のサブキー</string>
+    <string name="settings_controls_automatic_fly_summary">地上でジャンプを長押しすると飛行開始、飛行中にしゃがみを長押しすると着地します</string>
+    <string name="settings_controls_automatic_fly_title">ジャンプまたはしゃがみ長押しで飛行</string>
     <string name="settings_controls_binding_add_alt">+ 代替</string>
     <string name="settings_controls_binding_bound">割り当て済み</string>
     <string name="settings_controls_binding_pad_none">パッド —</string>
@@ -8037,6 +8039,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$sゲームパッド</string>
     <string name="settings_controls_subtitle_haptics_active">触覚フィードバック有効 · %1$s SL操作</string>
     <string name="settings_controls_subtitle_haptics_off">触覚フィードバック無効 · %1$s SL操作</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">キーボードやコントローラーで前進を2回押して長押しすると一時的にダッシュします</string>
+    <string name="settings_controls_tap_tap_hold_run_title">2回押し長押しで走る</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">幅1440dp以上の画面で2ペイン分割コックピットを使用します</string>
@@ -16387,11 +16391,13 @@
     <string name="world_inline_cam_orbit">オービット</string>
     <string name="world_inline_cam_orbit_cd">カメラをオービットモードに切り替え</string>
     <string name="world_inline_gfx_battery_cd">バッテリーモード: %1$s。タップして切り替え。</string>
+    <string name="world_inline_gfx_battery_disabled_cd">バッテリーモード: %1$s。%2$sによって管理されています。</string>
     <string name="world_inline_gfx_battery_full">標準</string>
     <string name="world_inline_gfx_battery_full_simple">フルパワー</string>
     <string name="world_inline_gfx_battery_label">省電力</string>
     <string name="world_inline_gfx_battery_saver">節約</string>
     <string name="world_inline_gfx_battery_saver_simple">省電力モード</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s。現在利用できません。</string>
     <string name="world_inline_gfx_draw_cd">描画距離: %1$s。タップして切り替え。</string>
     <string name="world_inline_gfx_draw_cd_simple">表示距離: %1$s。タップして切り替え。</string>
     <string name="world_inline_gfx_draw_label">描画距離</string>
@@ -16400,12 +16406,14 @@
     <string name="world_inline_gfx_fps_cd_simple">フレームレート: %1$s。タップして切り替え。</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">フレームレート</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s %2$sによって制限されています。</string>
     <string name="world_inline_gfx_quality_cd">グラフィック品質: %1$s。タップして切り替え。</string>
     <string name="world_inline_gfx_quality_label">品質</string>
     <string name="world_inline_gfx_quality_label_simple">グラフィック</string>
     <string name="world_inline_gfx_shadows_all">すべて</string>
     <string name="world_inline_gfx_shadows_all_simple">すべて</string>
     <string name="world_inline_gfx_shadows_cd">影: %1$s。タップして切り替え。</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">影: %1$s。%2$sのため利用できません。</string>
     <string name="world_inline_gfx_shadows_label">影</string>
     <string name="world_inline_gfx_shadows_off">オフ</string>
     <string name="world_inline_gfx_shadows_off_simple">無効</string>

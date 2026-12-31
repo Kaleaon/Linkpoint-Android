@@ -8250,6 +8250,8 @@
     <string name="settings_controller_stick_deflection_right">rechts %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">nach oben %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, alternative Taste für %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Springen am Boden gedrückt halten, um zu fliegen, oder Ducken im Flug gedrückt halten, um zu landen</string>
+    <string name="settings_controls_automatic_fly_title">Springen oder Ducken zum Fliegen halten</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Belegt</string>
     <string name="settings_controls_binding_pad_none">Controller —</string>
@@ -8300,6 +8302,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s-Gamepad</string>
     <string name="settings_controls_subtitle_haptics_active">Taktile Haptik aktiv · %1$s SL-Steuerung</string>
     <string name="settings_controls_subtitle_haptics_off">Taktile Haptik aus · %1$s SL-Steuerung</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Vorwärts auf Tastatur oder Controller zweimal tippen und halten, um vorübergehend zu sprinten</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Doppeltippen und halten zum Rennen</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Zweigeteiltes Cockpit auf Bildschirmen ab 1440dp Breite verwenden</string>
@@ -16967,11 +16971,13 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inline_cam_orbit">UMKREIS</string>
     <string name="world_inline_cam_orbit_cd">Kamera in den Orbit-Modus wechseln</string>
     <string name="world_inline_gfx_battery_cd">Akkumodus: %1$s. Tippen zum Umschalten.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Akkumodus: %1$s. Verwaltet von %2$s.</string>
     <string name="world_inline_gfx_battery_full">VOLL</string>
     <string name="world_inline_gfx_battery_full_simple">Volle Leistung</string>
     <string name="world_inline_gfx_battery_label">AKKU</string>
     <string name="world_inline_gfx_battery_saver">SPAR</string>
     <string name="world_inline_gfx_battery_saver_simple">Sparmodus</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Derzeit nicht verfügbar.</string>
     <string name="world_inline_gfx_draw_cd">Sichtweite: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_draw_cd_simple">Sichtweite: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_draw_label">SICHT</string>
@@ -16980,12 +16986,14 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inline_gfx_fps_cd_simple">Bildrate: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">BILDRATE</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Begrenzt durch %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Grafikqualität: %1$s. Tippen zum Wechseln.</string>
     <string name="world_inline_gfx_quality_label">QUALITÄT</string>
     <string name="world_inline_gfx_quality_label_simple">GRAFIK</string>
     <string name="world_inline_gfx_shadows_all">ALLE</string>
     <string name="world_inline_gfx_shadows_all_simple">Alle</string>
     <string name="world_inline_gfx_shadows_cd">Schatten: %1$s. Tippen zum Wechseln.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Schatten: %1$s. Nicht verfügbar wegen %2$s.</string>
     <string name="world_inline_gfx_shadows_label">SCHATTEN</string>
     <string name="world_inline_gfx_shadows_off">AUS</string>
     <string name="world_inline_gfx_shadows_off_simple">Deaktiviert</string>

@@ -8280,6 +8280,8 @@
     <string name="settings_controller_stick_deflection_right">right %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">up %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s Alternate Key</string>
+    <string name="settings_controls_automatic_fly_summary">Hold Jump while grounded to start flying, or hold Crouch while flying to land</string>
+    <string name="settings_controls_automatic_fly_title">Hold jump or crouch to fly</string>
     <string name="settings_controls_binding_add_alt">+ Alt</string>
     <string name="settings_controls_binding_bound">Bound</string>
     <string name="settings_controls_binding_pad_none">Pad —</string>
@@ -8330,6 +8332,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s Gamepad</string>
     <string name="settings_controls_subtitle_haptics_active">Tactile haptics active · %1$s SL Controls</string>
     <string name="settings_controls_subtitle_haptics_off">Tactile haptics off · %1$s SL Controls</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Double-tap and hold Forward on keyboard or controller to sprint temporarily</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Tap-tap-hold to run</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Use the two-pane split cockpit on 1440dp and wider screens</string>
@@ -17037,11 +17041,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inline_cam_orbit">ORBIT</string>
     <string name="world_inline_cam_orbit_cd">Switch camera to orbit mode</string>
     <string name="world_inline_gfx_battery_cd">Battery mode: %1$s. Tap to toggle.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Battery mode: %1$s. Managed by %2$s.</string>
     <string name="world_inline_gfx_battery_full">FULL</string>
     <string name="world_inline_gfx_battery_full_simple">Full Power</string>
     <string name="world_inline_gfx_battery_label">BATTERY</string>
     <string name="world_inline_gfx_battery_saver">SAVER</string>
     <string name="world_inline_gfx_battery_saver_simple">Saver Mode</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Currently unavailable.</string>
     <string name="world_inline_gfx_draw_cd">Draw distance: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_draw_cd_simple">View distance: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_draw_label">DRAW</string>
@@ -17050,12 +17056,14 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_inline_gfx_fps_cd_simple">Frame rate: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">FRAME RATE</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Limited by %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Graphics quality: %1$s. Tap to cycle.</string>
     <string name="world_inline_gfx_quality_label">QUALITY</string>
     <string name="world_inline_gfx_quality_label_simple">GRAPHICS</string>
     <string name="world_inline_gfx_shadows_all">ALL</string>
     <string name="world_inline_gfx_shadows_all_simple">All</string>
     <string name="world_inline_gfx_shadows_cd">Shadows: %1$s. Tap to cycle.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Shadows: %1$s. Unavailable due to %2$s.</string>
     <string name="world_inline_gfx_shadows_label">SHADOWS</string>
     <string name="world_inline_gfx_shadows_off">OFF</string>
     <string name="world_inline_gfx_shadows_off_simple">Disabled</string>

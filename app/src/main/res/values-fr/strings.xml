@@ -8513,6 +8513,8 @@
     <string name="settings_controller_stick_deflection_right">droite %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">haut %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, touche secondaire de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Maintenez Sauter au sol pour commencer à voler, ou maintenez S\'accroupir en vol pour atterrir</string>
+    <string name="settings_controls_automatic_fly_title">Maintenir sauter ou s\'accroupir pour voler</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Assigné</string>
     <string name="settings_controls_binding_pad_none">Manette —</string>
@@ -8563,6 +8565,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Manette %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Haptique tactile active · Contrôles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Haptique tactile désactivée · Contrôles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Appuyez deux fois et maintenez Avancer sur le clavier ou la manette pour sprinter temporairement</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Double appui maintenu pour courir</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Utiliser le cockpit divisé en deux volets sur les écrans de 1440dp ou plus</string>
@@ -17547,11 +17551,13 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_inline_cam_orbit">ORBITE</string>
     <string name="world_inline_cam_orbit_cd">Passer la caméra en mode orbite</string>
     <string name="world_inline_gfx_battery_cd">Mode batterie : %1$s. Appuyez pour basculer.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Mode batterie : %1$s. Géré par %2$s.</string>
     <string name="world_inline_gfx_battery_full">PLEIN</string>
     <string name="world_inline_gfx_battery_full_simple">Pleine puissance</string>
     <string name="world_inline_gfx_battery_label">BATTERIE</string>
     <string name="world_inline_gfx_battery_saver">ÉCO</string>
     <string name="world_inline_gfx_battery_saver_simple">Mode économie</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s : %2$s. Actuellement indisponible.</string>
     <string name="world_inline_gfx_draw_cd">Distance d\'affichage : %1$s. Appuyez pour changer.</string>
     <string name="world_inline_gfx_draw_cd_simple">Distance de vue : %1$s. Appuyez pour changer.</string>
     <string name="world_inline_gfx_draw_label">PORTÉE</string>
@@ -17560,12 +17566,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_inline_gfx_fps_cd_simple">Fréquence d\'images : %1$s. Appuyez pour changer.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">IMAGES/S</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Limité par %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Qualité graphique : %1$s. Appuyez pour changer.</string>
     <string name="world_inline_gfx_quality_label">QUALITÉ</string>
     <string name="world_inline_gfx_quality_label_simple">GRAPHISMES</string>
     <string name="world_inline_gfx_shadows_all">TOUTES</string>
     <string name="world_inline_gfx_shadows_all_simple">Toutes</string>
     <string name="world_inline_gfx_shadows_cd">Ombres : %1$s. Appuyez pour changer.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Ombres : %1$s. Indisponible en raison de %2$s.</string>
     <string name="world_inline_gfx_shadows_label">OMBRES</string>
     <string name="world_inline_gfx_shadows_off">NON</string>
     <string name="world_inline_gfx_shadows_off_simple">Désactivées</string>

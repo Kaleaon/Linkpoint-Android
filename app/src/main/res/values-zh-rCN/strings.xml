@@ -7987,6 +7987,8 @@
     <string name="settings_controller_stick_deflection_right">向右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">向上 %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
+    <string name="settings_controls_automatic_fly_summary">在地面长按跳跃开始飞行，或在飞行时长按下蹲降落</string>
+    <string name="settings_controls_automatic_fly_title">长按跳跃或下蹲以飞行</string>
     <string name="settings_controls_binding_add_alt">+ 备选</string>
     <string name="settings_controls_binding_bound">已绑定</string>
     <string name="settings_controls_binding_pad_none">手柄 —</string>
@@ -8037,6 +8039,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s 手柄</string>
     <string name="settings_controls_subtitle_haptics_active">触觉振动已开启 · %1$s SL 控制</string>
     <string name="settings_controls_subtitle_haptics_off">触觉振动已关闭 · %1$s SL 控制</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">在键盘或手柄上双击并按住前进键以临时冲刺</string>
+    <string name="settings_controls_tap_tap_hold_run_title">双击并按住以奔跑</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">在 1440dp 及更宽屏幕上使用双栏分屏驾驶舱</string>
@@ -16387,11 +16391,13 @@
     <string name="world_inline_cam_orbit">环绕</string>
     <string name="world_inline_cam_orbit_cd">将镜头切换为环绕模式</string>
     <string name="world_inline_gfx_battery_cd">电池模式：%1$s。点按切换。</string>
+    <string name="world_inline_gfx_battery_disabled_cd">电池模式：%1$s。由 %2$s 管理。</string>
     <string name="world_inline_gfx_battery_full">标准</string>
     <string name="world_inline_gfx_battery_full_simple">全功率</string>
     <string name="world_inline_gfx_battery_label">电池</string>
     <string name="world_inline_gfx_battery_saver">省电</string>
     <string name="world_inline_gfx_battery_saver_simple">省电模式</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s：%2$s。当前不可用。</string>
     <string name="world_inline_gfx_draw_cd">绘制距离：%1$s。点按切换。</string>
     <string name="world_inline_gfx_draw_cd_simple">可视距离：%1$s。点按切换。</string>
     <string name="world_inline_gfx_draw_label">视距</string>
@@ -16400,12 +16406,14 @@
     <string name="world_inline_gfx_fps_cd_simple">帧率：%1$s。点按切换。</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">帧率</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s 受 %2$s 限制。</string>
     <string name="world_inline_gfx_quality_cd">画面质量：%1$s。点按切换。</string>
     <string name="world_inline_gfx_quality_label">画质</string>
     <string name="world_inline_gfx_quality_label_simple">画质</string>
     <string name="world_inline_gfx_shadows_all">全部</string>
     <string name="world_inline_gfx_shadows_all_simple">全部</string>
     <string name="world_inline_gfx_shadows_cd">阴影：%1$s。点按切换。</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">阴影：%1$s。由于 %2$s 不可用。</string>
     <string name="world_inline_gfx_shadows_label">阴影</string>
     <string name="world_inline_gfx_shadows_off">关</string>
     <string name="world_inline_gfx_shadows_off_simple">已关闭</string>
