@@ -7,7 +7,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 
 /**
  * Pure dispatcher for [Root]'s preview key handler covering `Key.Escape` top-overlay dismissal,
- * `Ctrl+K` side-pane cycling, and global desktop shortcuts, emitting semantic [UiInteractionSound]
+ * `Ctrl+Shift+K` side-pane cycling, and global desktop shortcuts, emitting semantic [UiInteractionSound]
  * cues without double-firing on destination-backed actions routed through `handleSelectDestination`.
  */
 fun dispatchRootPreviewKeyEvent(
@@ -91,6 +91,7 @@ private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when
     "parcel",
     "objects",
     "friends",
+    "groups",
     "inventory",
     "outfits",
     "transactions",

@@ -1293,6 +1293,12 @@ internal fun SkinSoftRoundedLinearProgressIndicator(
     }
 }
 
+internal fun resolveSoftRoundedCircularProgressRingRadius(
+    radiusPx: Float,
+    strokePx: Float,
+    borderPx: Float,
+): Float = (radiusPx - borderPx - strokePx / 2f).coerceAtLeast(1f)
+
 /**
  * Skin-native soft rounded circular progress indicator for `M3_EXPRESSIVE`, `BOTTOM_DOCK`,
  * `COMPACT_DOCK`, and non-frosted `LIQUID_GLASS`.
@@ -1343,8 +1349,17 @@ internal fun SkinSoftRoundedCircularProgressIndicator(
             val minDim = size.minDimension
             if (minDim <= 0f) return@Canvas
             val radius = minDim / 2f
+            val borderPx = if (highContrast) {
+                look.controlBorderWidth.coerceAtLeast(1.5.dp).toPx().coerceAtLeast(1f)
+            } else {
+                0f
+            }
             val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
-            val ringRadius = (radius - strokePx / 2f).coerceAtLeast(1f)
+            val ringRadius = resolveSoftRoundedCircularProgressRingRadius(
+                radiusPx = radius,
+                strokePx = strokePx,
+                borderPx = borderPx,
+            )
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
             val arcSize = Size(arcDiameter, arcDiameter)
@@ -1356,7 +1371,6 @@ internal fun SkinSoftRoundedCircularProgressIndicator(
                 style = Stroke(width = strokePx),
             )
             if (highContrast) {
-                val borderPx = look.controlBorderWidth.coerceAtLeast(1.5.dp).toPx()
                 drawCircle(
                     color = colors.trackBorder,
                     radius = ringRadius + strokePx / 2f,

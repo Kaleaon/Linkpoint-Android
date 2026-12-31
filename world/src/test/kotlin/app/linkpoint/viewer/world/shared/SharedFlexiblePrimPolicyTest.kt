@@ -970,7 +970,7 @@ class SharedFlexiblePrimPolicyTest {
             ?.takeIf { it.isThreadAllocatedMemorySupported }
         if (bean != null) {
             val tid = Thread.currentThread().threadId()
-            // Warm up JIT past tier-3/4 thresholds so one-time compilation/profiling hooks don't skew measurement.
+            // Warm up JIT past C2 compilation threshold before measuring allocations.
             var sink = 0L
             for (r in 0 until 200) {
                 SharedFlexiblePrimPolicy.beginNearestSelection(scratch, cap)
@@ -981,8 +981,6 @@ class SharedFlexiblePrimPolicyTest {
                 val selected = SharedFlexiblePrimPolicy.finishNearestSelection(scratch)
                 sink = sink xor scratch.candidateIds[selected - 1]
             }
-
-            // Warm up ThreadMXBean probe and calibrate self-allocation overhead across consecutive samples.
             var probeOverhead = Long.MAX_VALUE
             var probePrev = bean.getThreadAllocatedBytes(tid)
             repeat(16) {
@@ -1013,7 +1011,7 @@ class SharedFlexiblePrimPolicyTest {
             val minAllocated = windowDeltas.min()
             assertEquals(
                 "Steady-state nearest-first selector must allocate 0 bytes " +
-                    "(min=$minAllocated, windows=${windowDeltas.contentToString()}, probeOverhead=$probeOverhead, sink=$sink)",
+                    "(sink=$sink, min=$minAllocated, windows=${windowDeltas.contentToString()}, probeOverhead=$probeOverhead)",
                 0L,
                 minAllocated,
             )
