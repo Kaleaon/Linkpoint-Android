@@ -2130,9 +2130,9 @@
     <string name="world_tools_parcel_budget">토지 구획 예산</string>
     <string name="world_tools_pip">화면 속 화면</string>
     <string name="world_tools_pip_on">화면 속 화면 · 켜짐</string>
-    <string name="world_tools_quick_routines">빠른 루틴</string>
+    <string name="world_tools_quick_routines">빠른 설정</string>
     <string name="world_tools_quick_touch">빠른 터치</string>
-    <string name="world_tools_section_more">더 보기</string>
+    <string name="world_tools_section_more">추가 도구</string>
     <string name="world_tools_section_quick_tools">빠른 도구</string>
     <string name="world_tools_snapshot">스냅샷</string>
     <string name="world_tools_stats">통계 정보</string>

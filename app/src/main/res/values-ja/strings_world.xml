@@ -2551,6 +2551,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">安全と統合</string>
     <string name="world_tools_sheet_title">ワールドツール</string>
+    <string name="world_tools_teleport_history_back">戻る</string>
+    <string name="world_tools_teleport_history_open_full">すべての履歴を開く</string>
+    <string name="world_tools_teleport_history_rlva_blocked">オフラインまたはRLVa制限のためテレポートできません</string>
+    <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>
     <string name="world_touch_cockpit_exit_cd">シアターモードを終了してこの画面に3Dワールドを戻す</string>

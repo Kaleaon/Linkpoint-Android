@@ -22,6 +22,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -38,6 +40,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.scene.VisualComfortMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -89,68 +93,87 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
-        // Category 1: Camera & Photo
+        // Category 1: Camera & Photo (3 canonical tools)
         expandCategoryAccordion("world_tools_accordion_camera_photo")
         for (tag in listOf(
             "world_phototools_chip",
             "world_snapshot_chip",
             "world_camera_presets_chip",
-            "world_pip_chip",
         )) {
             assertInCategory("world_tools_category_camera_photo", tag)
         }
+        assertNotInCategory("world_tools_category_camera_photo", "world_pip_chip")
         assertNotInCategory("world_tools_category_camera_photo", "world_poser_chip")
 
-        // Category 2: Avatar & Appearance
+        // Category 2: Avatar & Appearance (3 canonical tools)
         expandCategoryAccordion("world_tools_accordion_avatar_appearance")
         for (tag in listOf(
             "world_poser_chip",
             "world_ao_chip",
             "world_outfits_chip",
-            "world_body_shape_chip",
-            "world_gestures_chip",
-            "world_avatar_health_chip",
         )) {
             assertInCategory("world_tools_category_avatar_appearance", tag)
         }
+        assertNotInCategory("world_tools_category_avatar_appearance", "world_body_shape_chip")
 
-        // Category 3: Navigation & World
+        // Category 3: Navigation & World (3 canonical tools)
         expandCategoryAccordion("world_tools_accordion_navigation_world")
         for (tag in listOf(
             "world_places_chip",
             "world_map_chip",
-            "world_minimap_chip",
-            "world_quick_touch_chip",
-            "world_tools_target_picker_chip",
-            "world_tools_command_palette_chip",
-            "world_quick_routines_chip",
+            "world_teleport_history_chip",
         )) {
             assertInCategory("world_tools_category_navigation_world", tag)
         }
+        assertNotInCategory("world_tools_category_navigation_world", "world_minimap_chip")
 
-        // Category 4: Diagnostics (visible when developerMode = true)
+        // Category 4: Diagnostics (3 canonical tools, visible when developerMode = true)
         expandCategoryAccordion("world_tools_accordion_diagnostics")
         for (tag in listOf(
-            "world_lag_meter_toggle_chip",
+            "world_quick_routines_chip",
             "world_stats_toggle_chip",
             "world_cache_assets_chip",
+        )) {
+            assertInCategory("world_tools_category_diagnostics", tag)
+        }
+        assertNotInCategory("world_tools_category_diagnostics", "world_lag_meter_toggle_chip")
+
+        // Extended Android tools + developer diagnostics + Open in More links live in More Tools.
+        expandCategoryAccordion("world_tools_accordion_more")
+        for (tag in listOf(
+            "world_pip_chip",
+            "world_terrain_sculpt_chip",
+            "world_body_shape_chip",
+            "world_gestures_chip",
+            "world_tools_live_face_chip",
+            "world_avatar_health_chip",
+            "world_wishlist_chip",
+            "world_minimap_chip",
+            "world_tools_drop_pin_chip",
+            "world_quick_touch_chip",
+            "world_tools_target_picker_chip",
+            "world_tools_command_palette_chip",
+            "world_lsl_bridge_chip",
+            "world_visual_comfort_chip",
+            "world_grief_panic_shield_chip",
+            "world_lag_meter_toggle_chip",
             "world_tools_complexity_xray_chip",
             "world_tools_parcel_budget_chip",
             "world_tools_object_budget_xray_chip",
             "world_animation_explorer_chip",
             "world_script_debug_tools_chip",
             "world_inspect_3d_button",
+            "world_area_search_chip",
+            "world_asset_blacklist_chip",
+            "world_mcp_agent_chip",
+            "world_diagnostics_more_chip",
         )) {
-            assertInCategory("world_tools_category_diagnostics", tag)
+            assertInCategory("world_tools_category_more", tag)
         }
-        // MCP-agent and diagnostics-more pills live in the collapsed More section.
-        expandCategoryAccordion("world_tools_accordion_more")
-        val _ = composeRule.onNodeWithTag("world_mcp_agent_chip").assertExists()
-        val _ = composeRule.onNodeWithTag("world_diagnostics_more_chip").assertExists()
     }
 
     @Test
-    fun developerMorePillsHiddenWhenDeveloperModeOff() {
+    fun diagnosticsAccordionAndDeveloperMoreItemsHiddenWhenDeveloperModeOff() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
@@ -159,23 +182,29 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
-        // The Diagnostics category stays visible for everyone; only the
-        // MCP-agent and diagnostics-more pills gate on developerMode.
-        val _ = composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertExists()
-        composeRule.onNodeWithTag("world_mcp_agent_chip").assertDoesNotExist()
-        composeRule.onNodeWithTag("world_diagnostics_more_chip").assertDoesNotExist()
-        // Expand accordions to verify user-facing tools and More deep links remain visible when Developer Mode is off.
-        expandCategoryAccordion("world_tools_accordion_avatar_appearance")
-        expandCategoryAccordion("world_tools_accordion_navigation_world")
-        expandCategoryAccordion("world_tools_accordion_diagnostics")
+        // Diagnostics accordion is hidden in standard mode; Quick Prefs stays reachable in Quick Tools.
+        composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_quick_prefs_chip").performScrollTo().assertIsDisplayed()
+
+        // Safety strip stays hidden when no safety or integration state is active.
+        composeRule.onNodeWithTag("world_tools_section_safety").assertDoesNotExist()
+
+        // Dynamic More Tools badge count reflects 15 standard chips + 2 More links = 17.
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_more")
+            .performScrollTo()
+            .assertTextContains("17", substring = true)
+
+        // Expand More Tools to verify user-facing tools remain accessible while developer items are hidden.
         expandCategoryAccordion("world_tools_accordion_more")
-        val _ = composeRule.onNodeWithTag("world_lag_meter_toggle_chip").assertExists()
+        composeRule.onNodeWithTag("world_lag_meter_toggle_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_tools_complexity_xray_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("world_mcp_agent_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("world_diagnostics_more_chip").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("world_avatar_health_chip").assertExists()
-        val _ = composeRule.onNodeWithTag("world_quick_routines_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_visual_comfort_chip").assertExists()
+        val _ = composeRule.onNodeWithTag("world_grief_panic_shield_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_area_search_chip").assertExists()
         val _ = composeRule.onNodeWithTag("world_asset_blacklist_chip").assertExists()
     }
@@ -197,8 +226,7 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
-        expandCategoryAccordion("world_tools_accordion_navigation_world")
-        expandCategoryAccordion("world_tools_accordion_diagnostics")
+        expandCategoryAccordion("world_tools_accordion_more")
         val _ = composeRule.onNodeWithTag("world_tools_target_picker_chip")
             .performScrollTo()
             .assertIsDisplayed()
@@ -319,11 +347,12 @@ class WorldToolsMenuRobolectricTest {
         }
 
         expandCategoryAccordion("world_tools_accordion_camera_photo")
-        expandCategoryAccordion("world_tools_accordion_diagnostics")
+        expandCategoryAccordion("world_tools_accordion_more")
         val photoBounds = composeRule.onNodeWithTag("world_phototools_chip").getUnclippedBoundsInRoot()
         val snapshotBounds = composeRule.onNodeWithTag("world_snapshot_chip").getUnclippedBoundsInRoot()
         val cameraPresetsBounds = composeRule.onNodeWithTag("world_camera_presets_chip").getUnclippedBoundsInRoot()
         val pipBounds = composeRule.onNodeWithTag("world_pip_chip").getUnclippedBoundsInRoot()
+        val gesturesBounds = composeRule.onNodeWithTag("world_gestures_chip").getUnclippedBoundsInRoot()
 
         assertTrue(
             "Photo, Snapshot, and Camera Presets should share row 1 at 411dp width",
@@ -331,8 +360,8 @@ class WorldToolsMenuRobolectricTest {
                 abs((photoBounds.top - cameraPresetsBounds.top).value) < 2f,
         )
         assertTrue(
-            "PiP should wrap onto row 2 beneath Photo at 411dp width",
-            pipBounds.top > photoBounds.bottom,
+            "Gestures (4th item in More Tools) should wrap onto row 2 beneath PiP at 411dp width",
+            gesturesBounds.top > pipBounds.bottom,
         )
 
         val animationExplorerNode = composeRule.onNodeWithTag("world_animation_explorer_chip")
@@ -360,6 +389,7 @@ class WorldToolsMenuRobolectricTest {
 
         expandCategoryAccordion("world_tools_accordion_camera_photo")
         expandCategoryAccordion("world_tools_accordion_diagnostics")
+        expandCategoryAccordion("world_tools_accordion_more")
         assertTwoColumnCameraPhotoLayout()
 
         for (tag in listOf(
@@ -386,6 +416,7 @@ class WorldToolsMenuRobolectricTest {
 
         expandCategoryAccordion("world_tools_accordion_camera_photo")
         expandCategoryAccordion("world_tools_accordion_diagnostics")
+        expandCategoryAccordion("world_tools_accordion_more")
         assertTwoColumnCameraPhotoLayout()
 
         for (tag in listOf(
@@ -412,6 +443,7 @@ class WorldToolsMenuRobolectricTest {
 
         expandCategoryAccordion("world_tools_accordion_camera_photo")
         expandCategoryAccordion("world_tools_accordion_diagnostics")
+        expandCategoryAccordion("world_tools_accordion_more")
         assertTwoColumnCameraPhotoLayout()
 
         for (tag in listOf(
@@ -529,8 +561,7 @@ class WorldToolsMenuRobolectricTest {
             }
         }
 
-        expandCategoryAccordion("world_tools_accordion_navigation_world")
-        expandCategoryAccordion("world_tools_accordion_diagnostics")
+        expandCategoryAccordion("world_tools_accordion_more")
         val _ = composeRule.onNodeWithTag("world_tools_command_palette_chip")
             .performScrollTo()
             .performClick()
@@ -548,7 +579,7 @@ class WorldToolsMenuRobolectricTest {
     }
 
     @Test
-    fun quickToolsCappedAtSixAndSafetyStripVisibleWithoutExpandingAccordions() {
+    fun quickToolsCappedAtSixCanonicalItemsAndSafetyStripShownOnlyWhenActive() {
         var panicStopCount = 0
         var mcpKillCount = 0
 
@@ -570,11 +601,11 @@ class WorldToolsMenuRobolectricTest {
             "world_quick_phototools_chip",
             "world_quick_snapshot_chip",
             "world_quick_places_chip",
-            "world_quick_target_picker_chip",
             "world_quick_map_chip",
-            "world_quick_routines_quick_chip",
+            "world_quick_poser_chip",
+            "world_quick_prefs_chip",
         )
-        assertTrue(quickToolTags.size <= 6)
+        assertEquals(6, quickToolTags.size)
         for (tag in quickToolTags) {
             val _ = composeRule.onNodeWithTag(tag)
                 .performScrollTo()
@@ -582,14 +613,15 @@ class WorldToolsMenuRobolectricTest {
                 .assertHeightIsAtLeast(48.dp)
         }
 
-        // All 5 secondary categories start collapsed on initial open.
+        // All secondary categories start collapsed on initial open, and Diagnostics is hidden in standard mode.
+        composeRule.onNodeWithTag("world_tools_accordion_diagnostics").assertDoesNotExist()
         composeRule.onNodeWithTag("world_phototools_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("world_poser_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("world_places_chip").assertDoesNotExist()
         composeRule.onNodeWithTag("world_stats_toggle_chip").assertDoesNotExist()
-        composeRule.onNodeWithTag("world_more_area_search_chip").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_area_search_chip").assertDoesNotExist()
 
-        // Safety & Integrations strip stays visible and actionable without expanding any accordion.
+        // Safety & Integrations strip is visible and actionable when integrations are active.
         val _ = composeRule.onNodeWithTag("world_tools_section_safety").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_rlva_badge").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_lovense_panic_stop_chip").performScrollTo().assertIsDisplayed().performClick()
@@ -600,13 +632,13 @@ class WorldToolsMenuRobolectricTest {
     }
 
     @Test
-    fun categoryAccordionsExposeCountsActiveBadgesTalkBackStateAnd48DpHeaders() {
+    fun categoryAccordionsExposeCanonicalCountsActiveBadgesTalkBackStateAnd48DpHeaders() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
                     RenderDefaultToolsMenu(
-                        developerMode = false,
-                        activeTool = ActiveWorldTool.TERRAIN_SCULPT,
+                        developerMode = true,
+                        activeTool = ActiveWorldTool.PHOTOTOOLS,
                     )
                 }
             }
@@ -627,11 +659,20 @@ class WorldToolsMenuRobolectricTest {
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
         }
 
-        // Item count badges and active-tool badge while collapsed.
+        // Canonical 3-tool category counts and dynamic More Tools count (15 + 7 dev chips + 4 links = 26).
+        for (tag in listOf(
+            "world_tools_accordion_camera_photo",
+            "world_tools_accordion_avatar_appearance",
+            "world_tools_accordion_navigation_world",
+            "world_tools_accordion_diagnostics",
+        )) {
+            val _ = composeRule.onNodeWithTag(tag).assertTextContains("3", substring = true)
+        }
+        val _ = composeRule.onNodeWithTag("world_tools_accordion_more")
+            .assertTextContains("26", substring = true)
+
         val _ = composeRule.onNodeWithTag("world_tools_accordion_count_camera_photo", useUnmergedTree = true)
             .assertExists()
-        val _ = composeRule.onNodeWithTag("world_tools_accordion_camera_photo")
-            .assertTextContains("5", substring = true)
         val _ = composeRule.onNodeWithTag("world_tools_accordion_active_camera_photo", useUnmergedTree = true)
             .assertExists()
         composeRule.onNodeWithTag("world_tools_accordion_active_diagnostics", useUnmergedTree = true)
@@ -654,10 +695,193 @@ class WorldToolsMenuRobolectricTest {
                 }
             }
         }
-        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        expandCategoryAccordion("world_tools_accordion_more")
         val _ = composeRule.onNodeWithTag("world_tools_drop_pin_chip")
             .performScrollTo()
             .assertContentDescriptionContains("Drop spatial pin here")
+    }
+
+    @Test
+    fun inlineTeleportHistorySubPanelSupportsInstantTeleportBackCloseAndFullHistory() {
+        val nowMs = System.currentTimeMillis()
+        val entries = listOf(
+            TeleportHistoryEntry(
+                regionName = "Heliotrope",
+                regionHandle = 1099511628032000L,
+                x = 128f,
+                y = 64f,
+                z = 42f,
+                timestampMs = nowMs - 10_000L,
+            ),
+            TeleportHistoryEntry(
+                regionName = "Bay City - Harwich",
+                regionHandle = 1099511628032256L,
+                x = 96f,
+                y = 144f,
+                z = 26f,
+                timestampMs = nowMs - 12 * 60_000L,
+            ),
+        )
+        val teleported = mutableListOf<TeleportHistoryEntry>()
+        var openFullCount = 0
+        var closeCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        recentTeleports = entries,
+                        canTeleportNow = true,
+                        onTeleportHistoryEntry = { teleported += it },
+                        onOpenFullTeleportHistory = { openFullCount++ },
+                        onClose = { closeCount++ },
+                    )
+                }
+            }
+        }
+
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        val _ = composeRule.onNodeWithTag("world_teleport_history_chip")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_panel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_back")
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_row_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .assertTextContains("Heliotrope", substring = true)
+            .assertTextContains(entries[0].coordinatesLabel, substring = true)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("world_tools_open_full_places_history")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_close")
+            .performScrollTo()
+            .performClick()
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_back")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(entries[0]), teleported)
+        assertEquals(1, openFullCount)
+        assertEquals(1, closeCount)
+        val _ = composeRule.onNodeWithTag("world_tools_bottom_sheet_content").assertExists()
+    }
+
+    @Test
+    fun inlineTeleportHistorySubPanelDisablesRowsAndShowsBannerWhenRlvaBlockedOrOffline() {
+        val entry = TeleportHistoryEntry(
+            regionName = "Sansara Ridge",
+            regionHandle = 123456L,
+            x = 212f,
+            y = 48f,
+            z = 88f,
+            timestampMs = System.currentTimeMillis() - 3_600_000L,
+        )
+        var rlvaBlocked by mutableStateOf(true)
+        var offline by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        recentTeleports = listOf(entry),
+                        canTeleportNow = false,
+                        rlvaTeleportBlocked = rlvaBlocked,
+                        isOffline = offline,
+                    )
+                }
+            }
+        }
+
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        val _ = composeRule.onNodeWithTag("world_teleport_history_chip").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_rlva_notice").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_row_0").assertIsNotEnabled()
+
+        composeRule.runOnIdle {
+            rlvaBlocked = false
+            offline = true
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_offline_notice").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_row_0").assertIsNotEnabled()
+    }
+
+    @Test
+    fun inlineTeleportHistorySubPanelShowsEmptyStateAndResetsOnSheetReopen() {
+        var sheetOpen by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (sheetOpen) {
+                    ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                        RenderDefaultToolsMenu(recentTeleports = emptyList())
+                    }
+                }
+            }
+        }
+
+        expandCategoryAccordion("world_tools_accordion_navigation_world")
+        val _ = composeRule.onNodeWithTag("world_teleport_history_chip").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_tools_teleport_history_empty").assertIsDisplayed()
+
+        // Dismiss and reopen sheet: sub-panel must reset to the main tools view.
+        composeRule.runOnIdle { sheetOpen = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { sheetOpen = true }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_tools_bottom_sheet_content").assertExists()
+        composeRule.onNodeWithTag("world_tools_teleport_history_panel").assertDoesNotExist()
+    }
+
+    @Test
+    fun safetyStripShowsWhenVisualComfortOrPanicShieldActiveAndHidesWhenInactive() {
+        var visualComfort by mutableStateOf(VisualComfortMode.OFF)
+        var panicShield by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScrollableToolsSheetContainer(width = 411.dp, fontScale = 1.0f) {
+                    RenderDefaultToolsMenu(
+                        visualComfortMode = visualComfort,
+                        griefPanicShieldActive = panicShield,
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("world_tools_section_safety").assertDoesNotExist()
+
+        composeRule.runOnIdle { visualComfort = VisualComfortMode.COMFORT }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_tools_section_safety").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_visual_comfort_chip").performScrollTo().assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            visualComfort = VisualComfortMode.OFF
+            panicShield = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_tools_section_safety").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_grief_panic_shield_chip").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_grief_guard_tray_chip").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -771,6 +995,12 @@ class WorldToolsMenuRobolectricTest {
         rlvaEnabled: Boolean = false,
         lovenseEnabled: Boolean = false,
         mcpActiveOrKilled: Boolean = false,
+        visualComfortMode: VisualComfortMode = VisualComfortMode.OFF,
+        griefPanicShieldActive: Boolean = false,
+        recentTeleports: List<TeleportHistoryEntry> = emptyList(),
+        canTeleportNow: Boolean = true,
+        rlvaTeleportBlocked: Boolean = false,
+        isOffline: Boolean = false,
         onSelectTool: (ActiveWorldTool) -> Unit = {},
         onCaptureSnapshot: () -> Unit = {},
         onOpenCameraPresets: () -> Unit = {},
@@ -778,6 +1008,9 @@ class WorldToolsMenuRobolectricTest {
         onOpenMoreDestination: (String) -> Unit = {},
         onPanicStopLovense: () -> Unit = {},
         onTriggerMcpKillSwitch: () -> Unit = {},
+        onTeleportHistoryEntry: (TeleportHistoryEntry) -> Unit = {},
+        onOpenFullTeleportHistory: () -> Unit = {},
+        onClose: () -> Unit = {},
         complexityXRayEnabled: Boolean = false,
         onToggleComplexityXRay: () -> Unit = {},
     ) {
@@ -797,10 +1030,10 @@ class WorldToolsMenuRobolectricTest {
             lovenseEnabled = lovenseEnabled,
             lovensePanicStopped = false,
             mcpActiveOrKilled = mcpActiveOrKilled,
-            recentTeleports = emptyList(),
-            canTeleportNow = true,
-            rlvaTeleportBlocked = false,
-            isOffline = false,
+            recentTeleports = recentTeleports,
+            canTeleportNow = canTeleportNow,
+            rlvaTeleportBlocked = rlvaTeleportBlocked,
+            isOffline = isOffline,
             onSelectTool = onSelectTool,
             onCaptureSnapshot = onCaptureSnapshot,
             onOpenCameraPresets = onOpenCameraPresets,
@@ -815,10 +1048,12 @@ class WorldToolsMenuRobolectricTest {
             onOpenMoreDestination = onOpenMoreDestination,
             onOpenAreaSearch = {},
             onOpenDiagnosticsMore = {},
-            onTeleportHistoryEntry = {},
-            onOpenFullTeleportHistory = {},
-            onClose = {},
+            onTeleportHistoryEntry = onTeleportHistoryEntry,
+            onOpenFullTeleportHistory = onOpenFullTeleportHistory,
+            onClose = onClose,
             onHapticChipTap = {},
+            griefPanicShieldActive = griefPanicShieldActive,
+            visualComfortMode = visualComfortMode,
             complexityXRayEnabled = complexityXRayEnabled,
             onToggleComplexityXRay = onToggleComplexityXRay,
         )

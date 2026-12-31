@@ -2410,9 +2410,9 @@
     <string name="world_tools_parcel_budget">ميزانية قطعة الأرض</string>
     <string name="world_tools_pip">صورة داخل صورة</string>
     <string name="world_tools_pip_on">صورة داخل صورة · قيد التشغيل</string>
-    <string name="world_tools_quick_routines">الإجراءات السريعة</string>
+    <string name="world_tools_quick_routines">تفضيلات سريعة</string>
     <string name="world_tools_quick_touch">حقيبة سريعة</string>
-    <string name="world_tools_section_more">إفتحْ أكثر</string>
+    <string name="world_tools_section_more">المزيد من الأدوات</string>
     <string name="world_tools_section_quick_tools">أدوات سريعة</string>
     <string name="world_tools_snapshot">لقطة شاشة</string>
     <string name="world_tools_stats">الإحصائيات</string>

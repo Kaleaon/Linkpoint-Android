@@ -2551,6 +2551,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">안전 및 통합</string>
     <string name="world_tools_sheet_title">세계 도구</string>
+    <string name="world_tools_teleport_history_back">뒤로</string>
+    <string name="world_tools_teleport_history_open_full">전체 기록 열기</string>
+    <string name="world_tools_teleport_history_rlva_blocked">오프라인이거나 RLVa 제한으로 텔레포트할 수 없습니다</string>
+    <string name="world_tools_teleport_history_title">텔레포트 기록</string>
     <string name="world_touch_cockpit_disconnected_state">연결 끊김</string>
     <string name="world_touch_cockpit_exit">시어터 종료</string>
     <string name="world_touch_cockpit_exit_cd">시어터 모드를 종료하고 이 화면으로 3D 월드 복귀</string>

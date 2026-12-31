@@ -2901,6 +2901,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Segurança e Integração</string>
     <string name="world_tools_sheet_title">Ferramentas Mundiais</string>
+    <string name="world_tools_teleport_history_back">Voltar</string>
+    <string name="world_tools_teleport_history_open_full">Abrir histórico completo</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Teleporte indisponível offline ou bloqueado por RLVa</string>
+    <string name="world_tools_teleport_history_title">Histórico de teleportes</string>
     <string name="world_touch_cockpit_disconnected_state">Desconectado</string>
     <string name="world_touch_cockpit_exit">Sair do Teatro</string>
     <string name="world_touch_cockpit_exit_cd">Sair do modo Teatro e retornar o mundo 3D para esta tela</string>

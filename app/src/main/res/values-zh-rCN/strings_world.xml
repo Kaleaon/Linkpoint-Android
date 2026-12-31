@@ -2551,6 +2551,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">安全和一体化</string>
     <string name="world_tools_sheet_title">世界工具协会</string>
+    <string name="world_tools_teleport_history_back">返回</string>
+    <string name="world_tools_teleport_history_open_full">打开完整历史</string>
+    <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
+    <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_touch_cockpit_disconnected_state">已断开连接</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
     <string name="world_touch_cockpit_exit_cd">退出影院模式并将3D世界恢复到此屏幕</string>

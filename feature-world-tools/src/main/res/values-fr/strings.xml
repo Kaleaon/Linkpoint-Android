@@ -2242,9 +2242,9 @@
     <string name="world_tools_parcel_budget">Budget de parcelle</string>
     <string name="world_tools_pip">Image dans l\'image</string>
     <string name="world_tools_pip_on">Image dans l\'image · ACTIVÉ</string>
-    <string name="world_tools_quick_routines">Routines rapides</string>
+    <string name="world_tools_quick_routines">Préférences rapides</string>
     <string name="world_tools_quick_touch">Touch rapide</string>
-    <string name="world_tools_section_more">Ouvrir dans Plus</string>
+    <string name="world_tools_section_more">Plus d\'outils</string>
     <string name="world_tools_section_quick_tools">Outils rapides</string>
     <string name="world_tools_snapshot">Instantané</string>
     <string name="world_tools_stats">Statistiques</string>
