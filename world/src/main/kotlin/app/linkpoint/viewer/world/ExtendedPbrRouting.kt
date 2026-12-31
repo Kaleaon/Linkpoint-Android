@@ -150,3 +150,59 @@ internal fun Materials.resolveExtendedFl2Material(
     }
     return ensureLazyProjectorMaterial(assetName)
 }
+
+/**
+ * Result of routing a refractive PBR face between Feature Level 2 (`prim_lit_refract_fl2` /
+ * `prim_lit_refract_thin_fl2`, which enable `uLocalProbeMap` and `uIblDiffuseSh0..3` at 10 user
+ * samplers within FL2's 11-user-sampler / 16-total-sampler budget) and the Feature Level 1
+ * 9-sampler fallback variants (`prim_lit_refract` / `prim_lit_refract_thin`).
+ */
+internal data class RefractRoutingSelection<T>(
+    val useRefractFl2: Boolean,
+    val selectedMaterial: T?,
+    val effectiveLocalProbeId: Long,
+)
+
+/**
+ * Pure-Kotlin refractive PBR routing policy.
+ *
+ * Routes to the FL2 refractive variant when [supportsFeatureLevel2] holds and [resolveFl2Material]
+ * supplies a material, preserving [localProbeId] for per-probe cubemap and diffuse SH binding.
+ * Otherwise falls back cleanly to [fl1Material] with `effectiveLocalProbeId = 0L`.
+ */
+internal fun <T> resolveRefractRouting(
+    thin: Boolean,
+    supportsFeatureLevel2: Boolean,
+    localProbeId: Long,
+    resolveFl2Material: (thin: Boolean) -> T?,
+    fl1Material: T?,
+): RefractRoutingSelection<T> {
+    if (supportsFeatureLevel2) {
+        val fl2Material = resolveFl2Material(thin)
+        if (fl2Material != null) {
+            return RefractRoutingSelection(
+                useRefractFl2 = true,
+                selectedMaterial = fl2Material,
+                effectiveLocalProbeId = localProbeId,
+            )
+        }
+    }
+    return RefractRoutingSelection(
+        useRefractFl2 = false,
+        selectedMaterial = fl1Material,
+        effectiveLocalProbeId = 0L,
+    )
+}
+
+internal fun Materials.resolveRefractFl2Material(thin: Boolean): Material? {
+    if (!supportsFeatureLevel2()) return null
+    val assetName = if (thin) {
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2
+    } else {
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2
+    }
+    if (!RenderTierPolicy.forTier(activeDeviceTier).isMaterialEnabled(assetName)) {
+        return null
+    }
+    return ensureLazyProjectorMaterial(assetName)
+}

@@ -264,6 +264,7 @@ sealed interface OutfitActionResult {
         val detail: String? = null,
         val detachedLocalIds: Set<Long> = emptySet(),
         val detachedItemIds: Set<UUID> = emptySet(),
+        val systemReason: SystemChatReason? = null,
     ) : OutfitActionResult
 
     data object NotConnected : OutfitActionResult {

@@ -185,26 +185,42 @@ internal fun ImMerchantContextBar(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                if (purchase.redeliveryFolderId != null) {
-                                    val redeliverCd = stringResource(
+                                val isMatched = purchase.redeliveryFolderId != null
+                                val actionCd = if (isMatched) {
+                                    stringResource(
                                         R.string.im_merchant_redeliver_cd,
                                         purchase.matchedListing?.folderName?.ifBlank { itemText } ?: itemText,
                                     )
-                                    ThemedButton(
-                                        onClick = { onRedeliver(purchase) },
-                                        enabled = isConnected,
-                                        variant = ThemedButtonVariant.TONAL,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .semantics { contentDescription = redeliverCd }
-                                            .testTag("im_merchant_redeliver_${purchase.notice.id}"),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.im_merchant_redeliver_action),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+                                } else {
+                                    stringResource(
+                                        R.string.im_merchant_send_item_cd,
+                                        itemText,
+                                    )
+                                }
+                                val actionLabel = if (isMatched) {
+                                    stringResource(R.string.im_merchant_redeliver_action)
+                                } else {
+                                    stringResource(R.string.im_merchant_send_item_action)
+                                }
+                                val actionTag = if (isMatched) {
+                                    "im_merchant_redeliver_${purchase.notice.id}"
+                                } else {
+                                    "im_merchant_send_item_${purchase.notice.id}"
+                                }
+                                ThemedButton(
+                                    onClick = { onRedeliver(purchase) },
+                                    enabled = isConnected,
+                                    variant = if (isMatched) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = actionCd }
+                                        .testTag(actionTag),
+                                ) {
+                                    Text(
+                                        text = actionLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }

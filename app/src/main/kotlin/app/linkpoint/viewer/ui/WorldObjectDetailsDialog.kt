@@ -268,8 +268,8 @@ fun ObjectDetailsDialog(
         } else {
             null
         }
-    val buyHit = resolveLinksetRootHit(session.scene, hit, liveObj)
-    val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
+    val buyRootHit = resolveLinksetRootHit(session.scene, hit, liveObj)
+    val buyRootTargetId = buyRootHit.fullId ?: buyRootHit.obj.fullId
     val linksetMembers = remember(obj.localId, liveObj, hit.isAvatar) {
         if (hit.isAvatar || liveObj.isAvatar) {
             emptyList()
@@ -277,22 +277,24 @@ fun ObjectDetailsDialog(
             session.scene.linksetMembers(liveObj)
         }
     }
-    val inspectedObjectIds = remember(targetId, obj.fullId, buyTargetId, linksetMembers) {
+    val inspectedObjectIds = remember(targetId, obj.fullId, buyRootTargetId, linksetMembers) {
         buildSet {
             addAll(collectInspectedObjectIds(targetId = targetId, linksetMembers = linksetMembers))
             obj.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
-            buyTargetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            buyRootTargetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
         }
     }
     val propsMap by rememberScopedMapState(session.objectProperties, inspectedObjectIds)
     val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
-    val buyProps = resolveEffectiveBuyProps(
-        buyHit = buyHit,
-        tappedLocalId = obj.localId,
+    val buyTarget = resolveEffectiveBuyTarget(
+        tappedHit = hit,
+        rootHit = buyRootHit,
         tappedProps = props,
         propsMap = propsMap,
         session = session,
     )
+    val buyHit = buyTarget.hit
+    val buyProps = buyTarget.props
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
     val inspectedNameIds = remember(inspectedObjectIds, ownerId, creatorId, buyProps, linksetMembers, propsMap) {
@@ -322,12 +324,12 @@ fun ObjectDetailsDialog(
     val knownNames by rememberScopedMapState(session.knownNames, inspectedNameIds)
     val knownGroupNames by rememberScopedMapState(session.knownGroupNames, inspectedGroupIds)
 
-    LaunchedEffect(obj.localId, targetId, buyHit.obj.localId, buyHit.fullId, isConnected) {
+    LaunchedEffect(obj.localId, targetId, buyRootHit.obj.localId, buyRootHit.fullId, isConnected) {
         if (!isConnected) return@LaunchedEffect
         val _ = runConnectedSessionAction(session) {
             session.requestObjectProperties(obj.localId, targetId)
-            if (buyHit.obj.localId != obj.localId) {
-                session.requestObjectProperties(buyHit.obj.localId, buyHit.fullId)
+            if (buyRootHit.obj.localId != obj.localId) {
+                session.requestObjectProperties(buyRootHit.obj.localId, buyRootHit.fullId)
             }
         }
     }

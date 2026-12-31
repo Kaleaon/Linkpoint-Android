@@ -266,9 +266,7 @@ fun ObjectBuySheet(
     val buyCurrencyUrl = remember(activeGrid.buyCurrencyUrl) {
         BuyLandModalDefaults.validatedHttpsUrl(activeGrid.buyCurrencyUrl)
     }
-    val liveObj = session.scene.get(hit.obj.localId) ?: hit.obj
-    val resolvedHit = resolveLinksetRootHit(session.scene, hit, liveObj)
-    val obj = resolvedHit.obj
+    val obj = session.scene.get(hit.obj.localId) ?: hit.obj
     // The inspected sale is bound to its original UUID, not a recycled local prim ID.
     val targetId = props.objectId
 

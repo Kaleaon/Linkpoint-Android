@@ -197,6 +197,9 @@ class OxpBackupAndImportComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("oxp_backup_permission_badge")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.world_oxp_backup_badge_full))
+        val _ = composeRule.onNodeWithTag("oxp_backup_summary_counts")
+            .assertIsDisplayed()
+            .assertTextContains("1/1 prim · 0/0 assets · 1/1 content item permitted")
         val _ = composeRule.onNodeWithTag("oxp_backup_export_button")
             .assertIsDisplayed()
             .assertIsEnabled()
@@ -206,7 +209,9 @@ class OxpBackupAndImportComposeRobolectricTest {
             captured.size() > 0
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("oxp_backup_outcome_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("oxp_backup_outcome_banner")
+            .assertIsDisplayed()
+            .assertTextContains("Saved 1 prim, 1 asset, and 1 content item to .oxp archive.")
 
         val decoded = OxpArchiveCodec.readBytes(captured.toByteArray())
         assertEquals("Skybridge Pavilion", decoded.name)

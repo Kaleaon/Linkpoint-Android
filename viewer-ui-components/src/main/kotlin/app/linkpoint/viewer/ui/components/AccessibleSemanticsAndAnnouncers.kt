@@ -25,6 +25,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.input.TextInputFocusLease
@@ -41,6 +43,8 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.ResolvedMotionTokens
+import app.linkpoint.viewer.ui.formatLocalized
+import java.util.Locale
 import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -234,8 +238,10 @@ data class ChatAnnouncementLabels(
         },
     val youSender: String = "You",
     val incomingSender: String = "Incoming",
+    val systemSender: String = "System",
     val senderHeader: String = "%1\$s · %2\$s",
     val rowAnnouncement: String = "%1\$s, %2\$s: %3\$s",
+    val resolveSystemReason: ((SystemChatReason) -> String)? = null,
 )
 
 /**
@@ -248,7 +254,12 @@ data class ChatAnnouncementLabels(
  */
 @Composable
 fun chatAnnouncementLabels(): ChatAnnouncementLabels {
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        configuration.locales.get(0) ?: Locale.getDefault()
+    }
+    val resources = context.resources
     val unknownSender = stringResource(UiComponentsR.string.social_chat_announce_unknown_sender)
     val whispersBody = stringResource(UiComponentsR.string.social_chat_announce_whispers_body)
     val shoutsBody = stringResource(UiComponentsR.string.social_chat_announce_shouts_body)
@@ -263,9 +274,12 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
         stringResource(UiComponentsR.string.social_chat_announce_incoming_conference_message_from)
     val youSender = stringResource(UiComponentsR.string.social_chat_announce_you_sender)
     val incomingSender = stringResource(UiComponentsR.string.social_chat_announce_incoming_sender)
+    val systemSender = stringResource(UiComponentsR.string.social_chat_announce_system_sender)
     val senderHeader = stringResource(UiComponentsR.string.social_chat_announce_sender_header)
     val rowAnnouncement = stringResource(UiComponentsR.string.social_chat_announce_row_announcement)
     return remember(
+        context,
+        activeLocale,
         resources,
         unknownSender,
         whispersBody,
@@ -278,6 +292,7 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
         incomingConferenceMessageFrom,
         youSender,
         incomingSender,
+        systemSender,
         senderHeader,
         rowAnnouncement,
     ) {
@@ -340,8 +355,10 @@ fun chatAnnouncementLabels(): ChatAnnouncementLabels {
             },
             youSender = youSender,
             incomingSender = incomingSender,
+            systemSender = systemSender,
             senderHeader = senderHeader,
             rowAnnouncement = rowAnnouncement,
+            resolveSystemReason = { reason -> reason.formatLocalized(context, activeLocale) },
         )
     }
 }

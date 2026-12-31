@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -14,6 +17,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -360,5 +368,52 @@ class ThemedLinkpointAndRegionHealthBadgesComposeRobolectricTest {
         assertTrue(capturedHighContrast)
         assertTrue(capturedBadgeColor != Color.Unspecified)
         assertTrue(capturedLabelColor != Color.Unspecified)
+    }
+
+    @Test
+    fun linkpointBadgeIncludeSemanticsFalseClearsBadgeFromMergedParentAndPreservesUnmergedTag() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .testTag("parent_pill_button")
+                            .semantics {
+                                stateDescription = "Open, 7 unread"
+                            }
+                            .clickable(role = Role.Button, onClick = {}),
+                    ) {
+                        Text("Inbox")
+                        LinkpointBadge(
+                            count = 7,
+                            tag = "suppressed_badge",
+                            includeSemantics = false,
+                        )
+                    }
+                    LinkpointBadge(
+                        count = 3,
+                        tag = "default_badge",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val parentConfig = composeRule.onNodeWithTag("parent_pill_button").fetchSemanticsNode().config
+        assertEquals(Role.Button, parentConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals("Open, 7 unread", parentConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf("Inbox"), parentConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertNull(parentConfig.getOrNull(SemanticsProperties.ContentDescription))
+
+        composeRule.onNodeWithTag("suppressed_badge").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("suppressed_badge", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("7", useUnmergedTree = true).assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("default_badge")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("3 unread")
     }
 }
