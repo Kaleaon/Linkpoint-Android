@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.os.Looper
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,7 +68,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 class TextureConsoleComposeRobolectricTest {
@@ -641,5 +649,113 @@ class TextureConsoleComposeRobolectricTest {
         assertFalse(shouldStackTextureConsoleRowHeader(availableWidth = 400.dp, effectiveFontScale = 1.49f))
         assertTrue(shouldStackTextureConsoleRowHeader(availableWidth = 359.dp, effectiveFontScale = 1.0f))
         assertTrue(shouldStackTextureConsoleRowHeader(availableWidth = 400.dp, effectiveFontScale = 1.5f))
+    }
+
+    @Test
+    fun hostSheetDoesNotBlockInitialCompositionAndKeepsFrozenStateStableDuringBackgroundRefreshes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialSnapshot = sampleSnapshot()
+        val updatedSnapshot = initialSnapshot.copy(
+            entries = initialSnapshot.entries + TextureConsoleEntry(
+                id = liveAddedId,
+                width = 512,
+                height = 512,
+                targetMaxDimension = 512,
+                streamState = TextureConsoleStreamState.POOLED_FULL,
+                residentGpuBytes = 2L * 1024L * 1024L,
+            ),
+            totalResidentCount = 3,
+            totalTrackedCount = 4,
+        )
+
+        val activeSnapshot = AtomicReference(initialSnapshot)
+        val firstSnapshotEntered = CountDownLatch(1)
+        val releaseFirstSnapshot = CountDownLatch(1)
+        val snapshotCalls = AtomicInteger(0)
+        val calledOnMainThread = AtomicBoolean(false)
+
+        val fakeEngine = Proxy.newProxyInstance(
+            WorldRenderEngine::class.java.classLoader,
+            arrayOf(WorldRenderEngine::class.java),
+        ) { proxy, method, args ->
+            when (method.name) {
+                "textureConsoleSnapshot" -> {
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        calledOnMainThread.set(true)
+                    }
+                    if (snapshotCalls.incrementAndGet() == 1) {
+                        firstSnapshotEntered.countDown()
+                        val _ = releaseFirstSnapshot.await(5, TimeUnit.SECONDS)
+                    }
+                    activeSnapshot.get()
+                }
+
+                "equals" -> proxy === args?.firstOrNull()
+
+                "hashCode" -> System.identityHashCode(proxy)
+
+                "toString" -> "FakeTextureConsoleWorldRenderEngine"
+
+                else -> when (method.returnType) {
+                    java.lang.Boolean.TYPE -> false
+                    java.lang.Integer.TYPE -> 0
+                    java.lang.Long.TYPE -> 0L
+                    java.lang.Float.TYPE -> 0f
+                    java.lang.Double.TYPE -> 0.0
+                    java.lang.Void.TYPE -> Unit
+                    else -> null
+                }
+            }
+        } as WorldRenderEngine
+
+        host.registerActiveRenderEngine(fakeEngine)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
+                    TextureConsoleHostSheet(
+                        host = host,
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            // Initial composition must complete and render the sheet while the first snapshot call is still blocked.
+            val _ = composeRule.onNodeWithTag("texture_console_sheet").assertIsDisplayed()
+            assertTrue(
+                "Expected background polling to invoke host.textureConsoleSnapshot()",
+                firstSnapshotEntered.await(5, TimeUnit.SECONDS),
+            )
+            assertFalse(
+                "Expected textureConsoleSnapshot() to run off the main thread",
+                calledOnMainThread.get(),
+            )
+
+            releaseFirstSnapshot.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(hasTestTag("texture_console_row_$fullId"))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("texture_console_row_$fullId").assertIsDisplayed()
+
+            // Freeze and update the backing snapshot; frozen state must stay stable across poll intervals and eviction.
+            composeRule.onNodeWithTag("texture_console_freeze_button").performClick()
+            composeRule.waitForIdle()
+            activeSnapshot.set(updatedSnapshot)
+            composeRule.onNodeWithTag("texture_console_evict_$fullId").performClick()
+            Thread.sleep(TEXTURE_CONSOLE_POLL_INTERVAL_MS + 150L)
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("texture_console_row_$fullId").assertIsDisplayed()
+            composeRule.onNodeWithTag("texture_console_row_$liveAddedId").assertDoesNotExist()
+            assertFalse(
+                "Expected all textureConsoleSnapshot() calls to stay off the main thread",
+                calledOnMainThread.get(),
+            )
+        } finally {
+            releaseFirstSnapshot.countDown()
+            host.unregisterActiveRenderEngine(fakeEngine)
+        }
     }
 }
