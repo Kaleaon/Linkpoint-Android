@@ -772,6 +772,7 @@ internal class WorldRendererHudDelegate(
         WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
             userDrawDistanceMeters = drawDistanceMeters,
             drawDistanceScale = currentBudget.drawDistanceScale,
+            deviceTier = deviceTier,
         )
     }
 
@@ -779,6 +780,7 @@ internal class WorldRendererHudDelegate(
         WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
             userMaxDrawnObjects = maxDrawnObjects,
             drawnObjectsScale = currentBudget.drawnObjectsScale,
+            deviceTier = deviceTier,
         )
     }
 
