@@ -1323,7 +1323,6 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
                             val mirrorWaterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
                                 deviceTier = deviceTier,
-                                presetLevel = currentGraphicsPreset().level,
                                 batterySaverEnabled = effectiveBatterySaver,
                                 thermalThrottling = isThermalThrottling,
                                 conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
@@ -1541,7 +1540,6 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         val activeWaterCuller = if (cubemapPoseOverride != null) null else frustumCuller
         val waterPrimEffectsEnabled = WaterPrimEffectsPolicy.isEnabled(
             deviceTier = deviceTier,
-            presetLevel = currentGraphicsPreset().level,
             batterySaverEnabled = effectiveBatterySaver,
             thermalThrottling = isThermalThrottling,
             conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
