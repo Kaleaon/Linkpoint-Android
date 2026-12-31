@@ -9664,7 +9664,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">Invalida imediatamente o token Bearer atual. Os clientes MCP conectados precisarão do novo token para se reconectar.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Rodar o Token do Portador MCP?</string>
     <string name="settings_mcp_connection_block_http_header">Conexão MCP do Linkpoint - cole todo este bloco em qualquer agente</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">Como conectar: envie POST JSON-RPC 2.0 ao endpoint com o cabeçalho Authorization acima. Envie primeiro uma solicitação MCP initialize (protocolo 2025-03-26) e depois tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Como conectar: envie POST JSON-RPC 2.0 ao endpoint com o cabeçalho Authorization acima. Envie primeiro uma solicitação MCP initialize (protocolo 2025-03-26) e depois tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">Regras: isto só funciona enquanto o MCP estiver ativado no Linkpoint. Permissões de ferramentas e pedidos de aprovação neste dispositivo podem se aplicar; a interrupção de emergência para tudo. Trate o token como uma senha: não compartilhe nem registre.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">O token Bearer é renovado toda vez que o MCP é ligado; desligar o MCP revoga este bloco.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">este endpoint só é acessível neste dispositivo ou no Wi-Fi doméstico, não pela internet - selecione o escopo Relay WSS pela Internet (o dispositivo conecta ao relay sem PC) ou um túnel https público</string>
@@ -17037,7 +17037,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_chat_error_usage_mapto">Uso: %1$smapto &lt;região&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Digite uma mensagem após /%1$s</string>
     <string name="world_chat_error_usage_message_command">Uso: /%1$s &lt;mensagem&gt;</string>
-    <string name="world_chat_error_usage_rezplat">Uso: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Uso: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Uso: /roll [private] &lt;NdS[+/-M]&gt; (ex.: /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Uso: /tp x y [z] ou /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Uso: %1$stp2 &lt;nome do residente&gt;</string>
@@ -19566,7 +19566,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_script_debug_tag_object">[Objeto]</string>
     <string name="world_script_debug_tag_owner_say">[Proprietário]</string>
     <string name="world_script_debug_tag_runtime_error">[Erro de execução]</string>
-    <string name="world_script_debug_title">Depuração de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte (limite)</item>
         <item quantity="many">%1$d / %2$d bytes (limite)</item>

@@ -9664,7 +9664,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">Immédiatement invalide le jeton de porteur actuel. Les clients MCP connectés auront besoin du nouveau jeton pour se reconnecter.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Rotation du jeton de porteur MCP ?</string>
     <string name="settings_mcp_connection_block_http_header">Connexion MCP Linkpoint - collez tout ce bloc dans n\'importe quel agent</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">Comment se connecter : envoyez un POST JSON-RPC 2.0 au point de terminaison avec l\'en-tête Authorization ci-dessus. Envoyez d\'abord une requête MCP initialize (protocole 2025-03-26), puis tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Comment se connecter : envoyez un POST JSON-RPC 2.0 au point de terminaison avec l\'en-tête Authorization ci-dessus. Envoyez d\'abord une requête MCP initialize (protocole 2025-03-26), puis tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">Règles : cela ne fonctionne que lorsque MCP est activé dans Linkpoint. Les autorisations d\'outils et demandes d\'approbation sur cet appareil peuvent s\'appliquer ; l\'arrêt d\'urgence stoppe tout. Traitez ce jeton comme un mot de passe : ne le partagez pas et ne le journalisez pas.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">Le jeton Bearer est renouvelé à chaque activation de MCP ; désactiver MCP révoque ce bloc.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">ce point de terminaison n\'est accessible que sur cet appareil ou votre Wi-Fi domestique, pas sur Internet - choisissez la portée Relais WSS Internet (connexion sortante sans PC) ou un tunnel https public</string>
@@ -17037,7 +17037,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_chat_error_usage_mapto">Utilisation : %1$smapto &lt;région&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Saisissez un message après /%1$s</string>
     <string name="world_chat_error_usage_message_command">Utilisation : /%1$s &lt;message&gt;</string>
-    <string name="world_chat_error_usage_rezplat">Utilisation : %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Utilisation : %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Utilisation : /roll [private] &lt;NdS[+/-M]&gt; (ex. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Utilisation : /tp x y [z] ou /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Utilisation : %1$stp2 &lt;nom du résident&gt;</string>
@@ -19566,7 +19566,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_script_debug_tag_object">[Objet]</string>
     <string name="world_script_debug_tag_owner_say">[Propriétaire]</string>
     <string name="world_script_debug_tag_runtime_error">[Erreur d\'exécution]</string>
-    <string name="world_script_debug_title">Débogage de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d octet</item>
         <item quantity="many">%1$d / %2$d octets</item>

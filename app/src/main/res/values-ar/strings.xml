@@ -10525,7 +10525,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">سيؤدي هذا إلى إبطال رمز Bearer الحالي فوراً، وسيحتاج عملاء MCP المتصلون إلى الرمز الجديد لإعادة الاتصال.</string>
     <string name="settings_mcp_confirm_rotate_token_title">تدوير رمز MCP؟</string>
     <string name="settings_mcp_connection_block_http_header">اتصال Linkpoint MCP - الصق هذه الكتلة بالكامل لأي وكيل</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">كيفية الاتصال: أرسل طلب POST بصيغة JSON-RPC 2.0 إلى نقطة النهاية مع ترويسة Authorization أعلاه. أرسل طلب MCP initialize أولاً (بروتوكول ⁦2025-03-26⁩)، ثم tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">كيفية الاتصال: أرسل طلب POST بصيغة JSON-RPC 2.0 إلى نقطة النهاية مع ترويسة Authorization أعلاه. أرسل طلب MCP initialize أولاً (بروتوكول ⁦2025-03-26⁩)، ثم tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">القواعد: يعمل هذا فقط أثناء تمكين MCP في Linkpoint. قد تُطبّق أذونات الأدوات وطلبات الموافقة على هذا الجهاز؛ مفتاح الإيقاف الطارئ يوقف كل شيء. عامل الرمز مثل كلمة مرور: لا تشاركه ولا تسجّله.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">يتجدد رمز Bearer في كل مرة يتم فيها تشغيل MCP؛ إيقاف MCP يبطل هذه الكتلة.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">نقطة النهاية هذه قابلة للوصول فقط على هذا الجهاز أو شبكة Wi-Fi المنزلية وليس عبر الإنترنت - اختر نطاق مرحّل WSS عبر الإنترنت (يتصل الجهاز بالمرحّل دون حاجة لحاسوب) أو نفق https عام</string>
@@ -18717,7 +18717,7 @@
     <string name="world_chat_error_usage_mapto">الاستخدام: %1$smapto &lt;منطقة&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">أدخل رسالة بعد ⁦/%1$s⁩</string>
     <string name="world_chat_error_usage_message_command">الاستخدام: ⁦/%1$s⁩ &lt;رسالة&gt;</string>
-    <string name="world_chat_error_usage_rezplat">الاستخدام: ⁦%1$srezplat [0.01-64]⁩</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">الاستخدام: ⁦%1$srezplat [0.01-64]⁩</string>
     <string name="world_chat_error_usage_roll">الاستخدام: ⁦/roll⁩ [private] &lt;NdS[+/-M]&gt; (مثال: ⁦/roll⁩ 1d20+4)</string>
     <string name="world_chat_error_usage_tp">الاستخدام: ⁦/tp⁩ x y [z] أو ⁦/tp⁩ Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">الاستخدام: %1$stp2 &lt;اسم المقيم&gt;</string>
@@ -21468,7 +21468,6 @@
     <string name="world_script_debug_tag_object">[كائن]</string>
     <string name="world_script_debug_tag_owner_say">[رسالة المالك]</string>
     <string name="world_script_debug_tag_runtime_error">[خطأ وقت التشغيل]</string>
-    <string name="world_script_debug_title">تصحيح النص البرمجي</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="zero">⁦%1$d / %2$d⁩ بايت</item>
         <item quantity="one">⁦%1$d / %2$d⁩ بايت</item>
