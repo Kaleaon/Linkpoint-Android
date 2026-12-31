@@ -30,14 +30,20 @@ internal fun SceneStore.recordKilledFullIdHelper(fullId: UUID, isAttached: Boole
     val _ = killedFullIds.merge(fullId, isAttached) { prev, next -> prev || next }
 }
 
-internal fun SceneStore.processPacketHelper(rx: Received): List<Long> {
+internal fun SceneStore.processPacketHelper(
+    rx: Received,
+    maxObjects: Int = Int.MAX_VALUE,
+): List<Long> {
     if (rx.id !in ObjectDecoder.MESSAGE_IDS) return emptyList()
+    val effectiveMaxObjects = maxObjects.coerceAtLeast(0)
     val now = clockNanos()
     var need: LinkedHashSet<Long>? = null
     fun addNeed(localId: Long) {
         val set = need ?: LinkedHashSet<Long>().also { need = it }
-        set += localId
+        val _ = set.add(localId)
     }
+    fun hasRoomForNewObject(): Boolean = effectiveMaxObjects == Int.MAX_VALUE || objects.size < effectiveMaxObjects
+    fun hasRoomForUnknownRequest(): Boolean = effectiveMaxObjects == Int.MAX_VALUE || objects.size + (need?.size ?: 0) < effectiveMaxObjects
     var structuralChanged = false
     var selfAttachmentChanged = false
     var appearanceChanged = false
@@ -47,8 +53,11 @@ internal fun SceneStore.processPacketHelper(rx: Received): List<Long> {
     for (c in ObjectDecoder.decode(rx.id, rx.body)) {
         when (c) {
             is ObjectChange.Full -> {
-                structuralChanged = true
                 val prev = objects[c.obj.localId]
+                if (prev == null && !hasRoomForNewObject()) {
+                    continue
+                }
+                structuralChanged = true
                 val prevSelfLocalId = currentSelfLocalId(selfId)
                 val affectsSelfBefore = !selfAttachmentChanged && isSelfAvatarOrDescendant(prev, selfId, prevSelfLocalId)
                 val animStartNanos = resolveTextureAnimStartNanos(prev, c.obj, now)
@@ -210,7 +219,7 @@ internal fun SceneStore.processPacketHelper(rx: Received): List<Long> {
                             }
                         }
                     }
-                } else {
+                } else if (hasRoomForUnknownRequest()) {
                     addNeed(c.localId) // motion for an object we never heard of: ask for it
                 }
             }
@@ -265,9 +274,13 @@ internal fun SceneStore.processPacketHelper(rx: Received): List<Long> {
             is ObjectChange.NeedsFull -> {
                 for (entry in c.entries) {
                     val existing = objects[entry.localId]
-                    if (existing == null || existing.crc != entry.crc) {
+                    if (existing == null) {
+                        if (hasRoomForUnknownRequest()) {
+                            addNeed(entry.localId)
+                        }
+                    } else if (existing.crc != entry.crc) {
                         addNeed(entry.localId)
-                        if (existing != null && captureObjectUpdateBlips) {
+                        if (captureObjectUpdateBlips) {
                             recordObjectUpdateBlipForObject(existing, ObjectUpdateBlipKind.FULL, now)
                         }
                     } else if (existing.updateFlags != entry.updateFlags) {
@@ -578,4 +591,57 @@ internal fun SceneStore.recordMediaAndWaterDirtyHelper(prev: SimObject?, next: S
             frontier = nextFrontier
         }
     }
+}
+
+internal fun SceneStore.trimToMaxObjectsHelper(maxObjects: Int): Int {
+    val limit = maxObjects.coerceAtLeast(0)
+    if (objects.size <= limit) return 0
+    if (limit == 0) {
+        val count = objects.size
+        clear()
+        return count
+    }
+    val toRemoveCount = objects.size - limit
+    val victims = ArrayList<SimObject>(toRemoveCount)
+    // Prefer evicting non-avatar prims first so remote avatars stay visible as long as possible.
+    for (obj in objects.values) {
+        if (!obj.isAvatar) {
+            val _ = victims.add(obj)
+            if (victims.size >= toRemoveCount) break
+        }
+    }
+    if (victims.size < toRemoveCount) {
+        for (obj in objects.values) {
+            if (obj.isAvatar) {
+                val _ = victims.add(obj)
+                if (victims.size >= toRemoveCount) break
+            }
+        }
+    }
+    var removedCount = 0
+    val now = clockNanos()
+    var appearanceChanged = false
+    var lightChanged = false
+    for (victim in victims) {
+        val removed = objects.remove(victim.localId) ?: continue
+        motionStates.remove(victim.localId)
+        val _ = activeMovingIds.remove(victim.localId)
+        overrides.remove(victim.localId)
+        val cleanup = removeObjectAndDescendantsHelper(
+            removed = removed,
+            rootWorldTransform = null,
+            nowNanos = now,
+            wasAttached = false,
+        )
+        if (cleanup.appearanceChanged) appearanceChanged = true
+        if (cleanup.lightChanged) lightChanged = true
+        removedCount++
+    }
+    if (removedCount > 0) {
+        bumpStructuralVersion()
+        if (appearanceChanged) _appearanceRevision.update { it + 1L }
+        if (lightChanged) lightVersion++
+        version++
+    }
+    return removedCount
 }

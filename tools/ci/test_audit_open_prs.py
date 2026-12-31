@@ -18,12 +18,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_open_prs as audit  # noqa: E402
-import detect_ci_changes as detector  # noqa: E402
-import sensitive_paths as sp  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RULESET_PATH = REPO_ROOT / ".github/rulesets/main-protection.json"
-SENSITIVE_PATHS_FILE = REPO_ROOT / ".github/sensitive-paths.json"
 PR_AUDIT_WORKFLOW_PATH = REPO_ROOT / ".github/workflows/pr-audit.yml"
 
 
@@ -162,7 +159,7 @@ class RulesetConfigTest(unittest.TestCase):
     def test_loads_required_checks_and_merge_method_from_repo_ruleset(self) -> None:
         checks, merge_method = audit.load_ruleset_config(RULESET_PATH)
         self.assertEqual(set(checks), set(audit.DEFAULT_REQUIRED_CHECKS))
-        self.assertEqual(len(checks), 3)
+        self.assertEqual(len(checks), 2)
         self.assertEqual(merge_method, "MERGE")
 
     def test_fallback_merge_method_is_merge_when_ruleset_missing_or_incomplete(self) -> None:
@@ -178,210 +175,6 @@ class RulesetConfigTest(unittest.TestCase):
             checks2, merge_method2 = audit.load_ruleset_config(incomplete_path)
             self.assertEqual(checks2, audit.DEFAULT_REQUIRED_CHECKS)
             self.assertEqual(merge_method2, "MERGE")
-
-
-class ParseArgsTest(unittest.TestCase):
-    def test_sensitive_paths_flag_defaults_and_overrides(self) -> None:
-        default_args = audit.parse_args([])
-        self.assertEqual(default_args.sensitive_paths, ".github/sensitive-paths.json")
-
-        custom_args = audit.parse_args(["--sensitive-paths", "custom/policy.json"])
-        self.assertEqual(custom_args.sensitive_paths, "custom/policy.json")
-
-
-class ProtectedPathExclusionTest(unittest.TestCase):
-    def test_no_hardcoded_protected_path_tuples_exist(self) -> None:
-        self.assertFalse(hasattr(audit, "PROTECTED_PATH_PREFIXES"))
-        self.assertFalse(hasattr(audit, "PROTECTED_PATH_GLOBS"))
-
-    def test_all_required_protected_paths_are_excluded(self) -> None:
-        protected_samples = (
-            # core_protocol
-            "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt",
-            "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
-            "core/src/main/kotlin/app/linkpoint/core/sim/RegionState.kt",
-            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
-            "core/src/main/kotlin/app/linkpoint/core/inventory/InventoryStore.kt",
-            "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceManager.kt",
-            "./core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
-            # filament_rendering (including previously uncovered world/ and cpp/)
-            "app/src/main/kotlin/app/linkpoint/viewer/world/FilamentWorldRenderer.kt",
-            "materials/pbr_standard.mat",
-            "app/src/main/assets/materials/pbr_standard.filamat",
-            "app/src/main/cpp/linkpoint_texcomp.cpp",
-            # security (including all previously uncovered security patterns + keyring)
-            "app/src/main/kotlin/app/linkpoint/viewer/security/CredentialStore.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/firebase/LinkpointFirebaseAccountRepository.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/FirebaseAccountSettingsPanel.kt",
-            "app/google-services.json",
-            "firebase.json",
-            ".firebaserc",
-            "firestore.rules",
-            "firestore.indexes.json",
-            "tools/firebase-rules-tests/rules.test.mjs",
-            ".github/workflows/ci.yml",
-            ".github/rulesets/main-protection.json",
-            "tools/ci/audit_open_prs.py",
-            "tools/ci/check_repo_guardrails.sh",
-            "tools/ci/filament_matc.sha256",
-            "gradle/verification-metadata.xml",
-            "gradle/verification-keyring.keys",
-            ".github/CODEOWNERS",
-            ".github/sensitive-paths.json",
-            "app/src/main/AndroidManifest.xml",
-            "app/src/debug/AndroidManifest.xml",
-            "app/src/main/res/xml/network_security_config.xml",
-            "app/src/debug/res/xml/network_security_config.xml",
-            "app/src/main/res/xml/data_extraction_rules.xml",
-            "app/src/main/res/xml/file_paths.xml",
-            "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
-            "core/src/main/kotlin/app/linkpoint/core/net/EndpointPolicy.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
-            "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
-            "core/src/main/kotlin/app/linkpoint/core/mcp/McpBridge.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
-        )
-        for path in protected_samples:
-            with self.subTest(path=path):
-                self.assertTrue(audit.is_protected_path(path))
-
-    def test_recursive_globs_match_root_and_nested_paths(self) -> None:
-        recursive_samples = (
-            "AndroidManifest.xml",
-            "app/src/main/AndroidManifest.xml",
-            "app/src/debug/AndroidManifest.xml",
-            "McpServer.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/mcp/McpBridgeService.kt",
-            "core/src/androidTest/kotlin/app/linkpoint/core/McpProtocolTest.kt",
-        )
-        for path in recursive_samples:
-            with self.subTest(path=path):
-                self.assertTrue(audit.is_protected_path(path))
-
-    def test_safe_paths_are_not_excluded(self) -> None:
-        safe_samples = (
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
-            "app/src/test/kotlin/app/linkpoint/viewer/ui/ChatScreenTest.kt",
-            "app/src/main/res/values/strings.xml",
-            "docs/AUTO-PUBLISH.md",
-            "README.md",
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotMcpScreen.kt",
-            "app/src/main/res/xml/other_config.xml",
-            "tools/ci/source_scraping_test_allowlist.txt",
-            "tools/ci/test_sensitive_paths.py",
-            "build-logic/src/test/kotlin/app/linkpoint/buildlogic/SampleTest.kt",
-            "core/src/test/kotlin/app/linkpoint/core/McpProtocolTest.kt",
-            "core/src/test/kotlin/app/linkpoint/core/RlvaEngineTest.kt",
-        )
-        for path in safe_samples:
-            with self.subTest(path=path):
-                self.assertFalse(audit.is_protected_path(path))
-
-    def test_gradle_config_paths_are_protected(self) -> None:
-        protected_samples = (
-            "app/build.gradle.kts",
-            "build.gradle.kts",
-            "settings.gradle.kts",
-            "gradlew",
-            "gradlew.bat",
-            "gradle/wrapper/gradle-wrapper.properties",
-            "gradle/wrapper/gradle-wrapper.jar",
-            "core/build.gradle.kts",
-            "mockgrid/build.gradle.kts",
-            "gradle.properties",
-            "gradle/libs.versions.toml",
-            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
-            ".github/actions/setup-android-sdk/action.yml",
-            ".github/actions/setup-android-gmd/action.yml",
-            ".github/actions/setup-filament-matc/action.yml",
-            ".revyl/config.yaml",
-            "tools/opensim/install_libgdiplus.sh",
-            "tools/opensim/live.py",
-            "tools/compile_materials.sh",
-        )
-        for path in protected_samples:
-            with self.subTest(path=path):
-                self.assertTrue(audit.is_protected_path(path))
-
-    def test_dynamically_loads_custom_sensitive_paths_policy(self) -> None:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            custom_policy = Path(tmpdir) / "sensitive-paths.json"
-            custom_policy.write_text(
-                json.dumps({
-                    "version": 1,
-                    "default_owners": ["@Kaleaon"],
-                    "categories": {
-                        "core_protocol": {"owners": ["@Kaleaon"], "paths": ["core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt"]},
-                        "filament_rendering": {"owners": ["@Kaleaon"], "paths": ["materials/"]},
-                        "security": {"owners": ["@Kaleaon"], "paths": ["custom/guarded/**"]},
-                    },
-                }),
-                encoding="utf-8",
-            )
-            self.assertTrue(
-                audit.is_protected_path("custom/guarded/NewSecret.kt", policy_path=custom_policy)
-            )
-            self.assertFalse(
-                audit.is_protected_path("app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt", policy_path=custom_policy)
-            )
-
-    def test_full_repo_tracked_files_match_detect_ci_changes_parity(self) -> None:
-        tracked_output = subprocess.check_output(
-            ["git", "ls-files"],
-            cwd=REPO_ROOT,
-            text=True,
-        )
-        tracked_files = [line.strip() for line in tracked_output.splitlines() if line.strip()]
-        self.assertGreater(len(tracked_files), 0)
-
-        policy = sp.load_sensitive_path_policy(policy_path=SENSITIVE_PATHS_FILE)
-        mismatches: list[str] = []
-        world_and_cpp_count = 0
-        gradle_script_count = 0
-        excluded_unit_test_count = 0
-        for rel_path in tracked_files:
-            auditor_protected = audit.is_protected_path(rel_path, policy=policy)
-            detector_sensitive = bool(detector.classify_sensitive_paths([rel_path], policy=policy)["sensitive"])
-            if auditor_protected != detector_sensitive:
-                mismatches.append(f"{rel_path}: audit={auditor_protected} detect={detector_sensitive}")
-            if rel_path.startswith(("app/src/main/kotlin/app/linkpoint/viewer/world/", "app/src/main/cpp/")):
-                world_and_cpp_count += 1
-                self.assertTrue(auditor_protected, f"Expected Filament file to be protected: {rel_path}")
-            if rel_path.endswith((".gradle", ".gradle.kts")):
-                gradle_script_count += 1
-                self.assertTrue(auditor_protected, f"Expected Gradle script to be protected: {rel_path}")
-            if sp.path_matches_pattern(rel_path, "tools/ci/test_*.py") or sp.path_matches_pattern(rel_path, "**/src/test/**"):
-                excluded_unit_test_count += 1
-                self.assertFalse(auditor_protected, f"Expected unit test file to be excluded: {rel_path}")
-
-        self.assertEqual(mismatches, [])
-        self.assertGreater(world_and_cpp_count, 0)
-        self.assertGreater(gradle_script_count, 0)
-        self.assertGreater(excluded_unit_test_count, 0)
-
-    def test_all_tracked_gradle_scripts_are_protected_from_automerge(self) -> None:
-        tracked_raw = subprocess.check_output(
-            ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
-            cwd=REPO_ROOT,
-            text=True,
-        )
-        tracked_gradle_scripts = sorted(
-            {
-                entry.strip()
-                for entry in tracked_raw.split("\0")
-                if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
-            }
-        )
-        self.assertIn("build-logic/build.gradle.kts", tracked_gradle_scripts)
-
-        policy = sp.load_sensitive_path_policy(policy_path=SENSITIVE_PATHS_FILE)
-        for rel_path in tracked_gradle_scripts:
-            with self.subTest(gradle_script=rel_path):
-                self.assertTrue(audit.is_protected_path(rel_path, policy=policy))
 
 
 class ClassificationTest(unittest.TestCase):
@@ -471,19 +264,6 @@ class ClassificationTest(unittest.TestCase):
         pending_required = tuple(
             c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
-        pending_gate_checks = tuple(
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "IN_PROGRESS",
-                "conclusion": None,
-                "startedAt": "2026-12-14T10:30:00Z",
-                "completedAt": None,
-            }
-            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
-            else c
-            for c in make_passing_checks()
-        )
         cases = (
             ("failing_required_check", {"check_contexts": failing_required}),
             ("pending_required_check", {"check_contexts": pending_required}),
@@ -493,13 +273,6 @@ class ClassificationTest(unittest.TestCase):
                 {
                     "review_decision": "CHANGES_REQUESTED",
                     "latest_reviews": (audit.PullRequestReview(author_login="reviewer", state="CHANGES_REQUESTED"),),
-                },
-            ),
-            (
-                "protected_path_pending_gate",
-                {
-                    "changed_files": (".github/workflows/ci.yml",),
-                    "check_contexts": pending_gate_checks,
                 },
             ),
             ("draft", {"is_draft": True}),
@@ -518,18 +291,6 @@ class ClassificationTest(unittest.TestCase):
                 self.assertFalse(decision.should_direct_merge)
                 self.assertFalse(decision.should_enable_auto_merge)
 
-    def test_unstable_status_pr_touching_protected_path_direct_merges_when_gate_passes(self) -> None:
-        pr = make_pr(
-            mergeable="MERGEABLE",
-            merge_state_status="UNSTABLE",
-            changed_files=(".github/workflows/ci.yml",),
-            check_contexts=make_passing_checks(),
-        )
-        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertEqual(decision.classification, "queue-eligible")
-        self.assertFalse(decision.is_excluded)
-        self.assertTrue(decision.should_direct_merge)
-        self.assertFalse(decision.should_enable_auto_merge)
 
     def test_direct_merge_blocked_when_in_merge_queue_or_draft_or_missing_head_oid(self) -> None:
         for label, overrides in (
@@ -598,7 +359,7 @@ class ClassificationTest(unittest.TestCase):
         checks = list(make_passing_checks())
         checks[0] = {
             "__typename": "CheckRun",
-            "name": "sensitive-path-gate / Sensitive Path Gate",
+            "name": "verify / Verify Gate",
             "status": "IN_PROGRESS",
             "conclusion": None,
             "startedAt": "2026-12-14T10:30:00Z",
@@ -615,37 +376,17 @@ class ClassificationTest(unittest.TestCase):
         self.assertFalse(decision.should_direct_merge)
         self.assertEqual(
             set(decision.pending_checks),
-            {"sensitive-path-gate / Sensitive Path Gate", "opensim-live / OpenSim Live Gate"},
+            {"verify / Verify Gate", "opensim-live / OpenSim Live Gate"},
         )
 
     def test_eager_auto_merge_blocked_when_clean_draft_excluded_conflicting_or_incomplete(self) -> None:
         pending_checks = tuple(
             c for c in make_passing_checks() if c["name"] != "opensim-live / OpenSim Live Gate"
         )
-        pending_gate_checks = tuple(
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "IN_PROGRESS",
-                "conclusion": None,
-                "startedAt": "2026-12-14T10:30:00Z",
-                "completedAt": None,
-            }
-            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
-            else c
-            for c in pending_checks
-        )
         scenarios = (
             ("merge_state_clean", {"merge_state_status": "CLEAN", "check_contexts": pending_checks}),
             ("is_draft", {"is_draft": True, "check_contexts": pending_checks}),
             ("cross_repo_fork", {"is_cross_repository": True, "check_contexts": pending_checks}),
-            (
-                "protected_path_pending_gate",
-                {
-                    "changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt",),
-                    "check_contexts": pending_gate_checks,
-                },
-            ),
             ("conflicting", {"mergeable": "CONFLICTING", "merge_state_status": "DIRTY", "check_contexts": pending_checks}),
             ("unknown_mergeability", {"mergeable": "UNKNOWN", "merge_state_status": "UNKNOWN", "check_contexts": pending_checks}),
             ("unresolved_thread", {"unresolved_thread_count": 1, "check_contexts": pending_checks}),
@@ -827,164 +568,12 @@ class ClassificationTest(unittest.TestCase):
                 self.assertEqual(failing, ())
                 self.assertEqual(pending, ())
 
-    def test_excluded_protocol_filament_security_paths_never_auto_merge_without_passing_gate(self) -> None:
-        failing_gate_checks = tuple(
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "FAILURE",
-                "startedAt": "2026-12-14T10:00:00Z",
-                "completedAt": "2026-12-14T10:05:00Z",
-            }
-            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
-            else c
-            for c in make_passing_checks()
-        )
-        for rel_path in (
-            "core/src/main/kotlin/app/linkpoint/core/net/Protocol.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
-            "app/src/main/cpp/linkpoint_texcomp.cpp",
-            "materials/water.mat",
-            "app/src/main/assets/materials/water.filamat",
-            "app/src/main/kotlin/app/linkpoint/viewer/security/TokenVault.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/firebase/LinkpointFirebaseAccountRepository.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/FirebaseAccountSettingsPanel.kt",
-            "app/google-services.json",
-            "firebase.json",
-            ".firebaserc",
-            "firestore.rules",
-            "firestore.indexes.json",
-            "tools/firebase-rules-tests/rules.test.mjs",
-            "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
-            "app/src/main/AndroidManifest.xml",
-            "app/src/main/res/xml/network_security_config.xml",
-            "app/src/debug/res/xml/network_security_config.xml",
-            "app/src/main/res/xml/data_extraction_rules.xml",
-            "app/src/main/res/xml/file_paths.xml",
-            "app/src/main/kotlin/app/linkpoint/viewer/McpBridge.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt",
-            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt",
-            ".github/CODEOWNERS",
-            ".github/sensitive-paths.json",
-            ".github/workflows/pr-audit.yml",
-            ".github/rulesets/main-protection.json",
-            "tools/ci/check_repo_guardrails.sh",
-            "tools/ci/filament_matc.sha256",
-            "gradle/verification-metadata.xml",
-            "gradle/verification-keyring.keys",
-            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
-        ):
-            with self.subTest(rel_path=rel_path):
-                pr = make_pr(changed_files=(rel_path,), check_contexts=failing_gate_checks)
-                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
-                self.assertEqual(decision.classification, "excluded")
-                self.assertFalse(decision.should_enable_auto_merge)
-                self.assertFalse(decision.should_direct_merge)
-                self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
-                self.assertEqual(decision.protected_paths, (rel_path,))
-
-    def test_protected_path_is_waiting_when_gate_queued_or_in_progress(self) -> None:
-        base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
-        )
-        for status in ("QUEUED", "IN_PROGRESS"):
-            with self.subTest(gate_status=status):
-                active_gate_checks = base_other_checks + (
-                    {
-                        "__typename": "CheckRun",
-                        "name": "sensitive-path-gate / Sensitive Path Gate",
-                        "status": status,
-                        "conclusion": None,
-                        "startedAt": "2026-12-14T10:30:00Z" if status == "IN_PROGRESS" else None,
-                        "completedAt": None,
-                    },
-                )
-                pr = make_pr(
-                    changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
-                    labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
-                    merge_state_status="CLEAN",
-                    check_contexts=active_gate_checks,
-                )
-                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
-                self.assertEqual(decision.classification, "waiting")
-                self.assertFalse(decision.is_excluded)
-                self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
-                self.assertFalse(decision.should_enable_auto_merge)
-                self.assertFalse(decision.should_direct_merge)
-                plan = audit.plan_actions(pr, decision)
-                self.assertEqual(plan.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
-
-    def test_protected_path_stays_excluded_when_gate_failing_or_incomplete(self) -> None:
-        base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
-        )
-        failing_gate = base_other_checks + (
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "FAILURE",
-                "startedAt": "2026-12-14T10:30:00Z",
-                "completedAt": "2026-12-14T10:31:00Z",
-            },
-        )
-        scenarios = (
-            ("failing_gate", {"check_contexts": failing_gate}),
-            ("incomplete_check_contexts", {"check_contexts": make_passing_checks(), "check_contexts_complete": False}),
-            ("missing_head_ref_oid", {"check_contexts": make_passing_checks(), "head_ref_oid": ""}),
-        )
-        for label, overrides in scenarios:
-            with self.subTest(case=label):
-                pr = make_pr(
-                    changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
-                    **overrides,
-                )
-                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
-                self.assertEqual(decision.classification, "excluded")
-                self.assertTrue(decision.is_excluded)
-                self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
-                self.assertFalse(decision.should_enable_auto_merge)
-                self.assertFalse(decision.should_direct_merge)
-
-    def test_protected_path_is_waiting_without_excluded_label_when_gate_missing_or_zero_checks(self) -> None:
-        base_other_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "sensitive-path-gate / Sensitive Path Gate"
-        )
-        scenarios = (
-            ("zero_check_contexts", (), audit.DEFAULT_REQUIRED_CHECKS),
-            ("missing_gate_only", base_other_checks, ("sensitive-path-gate / Sensitive Path Gate",)),
-        )
-        for label, check_contexts, expected_missing in scenarios:
-            with self.subTest(case=label):
-                pr = make_pr(
-                    changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
-                    labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
-                    merge_state_status="BLOCKED",
-                    check_contexts=check_contexts,
-                )
-                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
-                self.assertEqual(decision.classification, "waiting")
-                self.assertFalse(decision.is_excluded)
-                self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
-                self.assertFalse(decision.should_enable_auto_merge)
-                self.assertFalse(decision.should_direct_merge)
-                self.assertEqual(decision.active_pending_checks, ())
-                self.assertEqual(decision.missing_checks, expected_missing)
-                plan = audit.plan_actions(pr, decision)
-                self.assertEqual(plan.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
 
     def test_evaluate_required_checks_distinguishes_missing_from_active_pending(self) -> None:
         contexts = (
             {
                 "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "name": "opensim-live / OpenSim Live Gate",
                 "status": "COMPLETED",
                 "conclusion": "SUCCESS",
                 "startedAt": "2026-12-22T10:00:00Z",
@@ -1004,24 +593,24 @@ class ClassificationTest(unittest.TestCase):
             contexts,
             include_missing=True,
         )
-        self.assertEqual(passing, ("sensitive-path-gate / Sensitive Path Gate",))
+        self.assertEqual(passing, ("opensim-live / OpenSim Live Gate",))
         self.assertEqual(failing, ())
         self.assertEqual(active_pending, ("verify / Verify Gate",))
-        self.assertEqual(missing, ("opensim-live / OpenSim Live Gate",))
+        self.assertEqual(missing, ())
 
         passing_3, failing_3, pending_3 = audit.evaluate_required_checks(
             audit.DEFAULT_REQUIRED_CHECKS,
             contexts,
         )
-        self.assertEqual(passing_3, ("sensitive-path-gate / Sensitive Path Gate",))
+        self.assertEqual(passing_3, ("opensim-live / OpenSim Live Gate",))
         self.assertEqual(failing_3, ())
-        self.assertEqual(pending_3, ("verify / Verify Gate", "opensim-live / OpenSim Live Gate"))
+        self.assertEqual(pending_3, ("verify / Verify Gate",))
 
     def test_evaluate_required_checks_classifies_completed_skipped_as_missing_not_failing(self) -> None:
         skipped_contexts = (
             {
                 "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "name": "verify / Verify Gate",
                 "status": "COMPLETED",
                 "conclusion": "SKIPPED",
                 "startedAt": "2026-12-26T10:00:00Z",
@@ -1046,7 +635,6 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(
             missing,
             (
-                "sensitive-path-gate / Sensitive Path Gate",
                 "verify / Verify Gate",
                 "opensim-live / OpenSim Live Gate",
             ),
@@ -1056,14 +644,6 @@ class ClassificationTest(unittest.TestCase):
         for conclusion in ("FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "CANCELLED"):
             with self.subTest(conclusion=conclusion):
                 contexts = (
-                    {
-                        "__typename": "CheckRun",
-                        "name": "sensitive-path-gate / Sensitive Path Gate",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS",
-                        "startedAt": "2026-12-26T10:00:00Z",
-                        "completedAt": "2026-12-26T10:01:00Z",
-                    },
                     {
                         "__typename": "CheckRun",
                         "name": "verify / Verify Gate",
@@ -1085,21 +665,21 @@ class ClassificationTest(unittest.TestCase):
                     audit.DEFAULT_REQUIRED_CHECKS,
                     contexts,
                 )
-                self.assertEqual(p, ("sensitive-path-gate / Sensitive Path Gate",))
+                self.assertEqual(p, ())
                 self.assertEqual(f, ("verify / Verify Gate",))
                 self.assertEqual(ap, ())
                 self.assertEqual(m, ("opensim-live / OpenSim Live Gate",))
 
         # Newer SUCCESS or FAILURE run overrides an older draft-era SKIPPED run.
         for newer_conclusion, expect_pass, expect_fail in (
-            ("SUCCESS", ("sensitive-path-gate / Sensitive Path Gate",), ()),
-            ("FAILURE", (), ("sensitive-path-gate / Sensitive Path Gate",)),
+            ("SUCCESS", ("verify / Verify Gate",), ()),
+            ("FAILURE", (), ("verify / Verify Gate",)),
         ):
             with self.subTest(newer_conclusion=newer_conclusion):
                 contexts = (
                     {
                         "__typename": "CheckRun",
-                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "name": "verify / Verify Gate",
                         "status": "COMPLETED",
                         "conclusion": "SKIPPED",
                         "startedAt": "2026-12-26T09:00:00Z",
@@ -1107,7 +687,7 @@ class ClassificationTest(unittest.TestCase):
                     },
                     {
                         "__typename": "CheckRun",
-                        "name": "sensitive-path-gate / Sensitive Path Gate",
+                        "name": "verify / Verify Gate",
                         "status": "COMPLETED",
                         "conclusion": newer_conclusion,
                         "startedAt": "2026-12-26T10:00:00Z",
@@ -1115,7 +695,7 @@ class ClassificationTest(unittest.TestCase):
                     },
                 )
                 p, f, ap, m = audit.evaluate_required_checks_detailed(
-                    ("sensitive-path-gate / Sensitive Path Gate",),
+                    ("verify / Verify Gate",),
                     contexts,
                 )
                 self.assertEqual(p, expect_pass)
@@ -1123,342 +703,6 @@ class ClassificationTest(unittest.TestCase):
                 self.assertEqual(ap, ())
                 self.assertEqual(m, ())
 
-    def test_skipped_required_checks_keep_protected_path_waiting_and_block_merge_and_auto_merge(self) -> None:
-        skipped_draft_era_checks = (
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "SKIPPED",
-                "startedAt": "2026-12-26T10:00:00Z",
-                "completedAt": "2026-12-26T10:00:01Z",
-            },
-            {
-                "__typename": "CheckRun",
-                "name": "opensim-live / OpenSim Live Gate",
-                "status": "COMPLETED",
-                "conclusion": "SKIPPED",
-                "startedAt": "2026-12-26T10:00:00Z",
-                "completedAt": "2026-12-26T10:00:01Z",
-            },
-        )
-        # Protected-path PR with draft-era SKIPPED Sensitive Path Gate stays waiting (not excluded),
-        # clears stale auto-merge-excluded, blocks merge/auto-merge, and reports Pending/missing.
-        protected_pr = make_pr(
-            changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
-            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
-            merge_state_status="CLEAN",
-            check_contexts=skipped_draft_era_checks,
-        )
-        protected_decision = audit.classify_pr(protected_pr, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertEqual(protected_decision.classification, "waiting")
-        self.assertFalse(protected_decision.is_excluded)
-        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, protected_decision.desired_labels)
-        self.assertEqual(protected_decision.failing_checks, ())
-        self.assertEqual(protected_decision.missing_checks, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertFalse(protected_decision.should_enable_auto_merge)
-        self.assertFalse(protected_decision.should_direct_merge)
-        plan = audit.plan_actions(protected_pr, protected_decision)
-        self.assertEqual(plan.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
-        comment = audit.render_triage_comment(protected_decision, protected_pr)
-        self.assertIn("Pending/missing required check(s):", comment)
-        self.assertNotIn("Failing required check(s):", comment)
-
-        # Non-protected-path PR with draft-era SKIPPED checks also stays fail-closed for eager auto-merge.
-        regular_pr = make_pr(
-            changed_files=("README.md",),
-            merge_state_status="BLOCKED",
-            auto_merge_enabled=False,
-            check_contexts=skipped_draft_era_checks,
-        )
-        regular_decision = audit.classify_pr(regular_pr, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertEqual(regular_decision.classification, "waiting")
-        self.assertFalse(regular_decision.is_excluded)
-        self.assertEqual(regular_decision.failing_checks, ())
-        self.assertFalse(regular_decision.should_enable_auto_merge)
-        self.assertFalse(regular_decision.should_direct_merge)
-        regular_comment = audit.render_triage_comment(regular_decision, regular_pr)
-        self.assertIn("Pending/missing required check(s):", regular_comment)
-        self.assertNotIn("Failing required check(s):", regular_comment)
-
-        # If auto-merge was previously enabled while required checks are SKIPPED, disable it (fail-closed).
-        regular_pr_with_auto_merge = make_pr(
-            changed_files=("README.md",),
-            merge_state_status="BLOCKED",
-            auto_merge_enabled=True,
-            check_contexts=skipped_draft_era_checks,
-        )
-        disable_decision = audit.classify_pr(regular_pr_with_auto_merge, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertFalse(disable_decision.should_enable_auto_merge)
-        self.assertTrue(disable_decision.should_disable_auto_merge)
-
-        # Non-skipped IN_PROGRESS required checks on a non-protected PR still allow eager auto-merge.
-        active_pending_pr = make_pr(
-            changed_files=("README.md",),
-            merge_state_status="BLOCKED",
-            auto_merge_enabled=False,
-            check_contexts=(
-                {
-                    "__typename": "CheckRun",
-                    "name": "sensitive-path-gate / Sensitive Path Gate",
-                    "status": "COMPLETED",
-                    "conclusion": "SUCCESS",
-                    "startedAt": "2026-12-26T10:00:00Z",
-                    "completedAt": "2026-12-26T10:01:00Z",
-                },
-                {
-                    "__typename": "CheckRun",
-                    "name": "verify / Verify Gate",
-                    "status": "IN_PROGRESS",
-                    "conclusion": None,
-                    "startedAt": "2026-12-26T10:00:00Z",
-                    "completedAt": None,
-                },
-                {
-                    "__typename": "CheckRun",
-                    "name": "opensim-live / OpenSim Live Gate",
-                    "status": "COMPLETED",
-                    "conclusion": "SUCCESS",
-                    "startedAt": "2026-12-26T10:00:00Z",
-                    "completedAt": "2026-12-26T10:01:00Z",
-                },
-            ),
-        )
-        active_decision = audit.classify_pr(active_pending_pr, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertTrue(active_decision.should_enable_auto_merge)
-
-    def test_protected_path_unlocks_auto_merge_and_clears_label_once_gate_succeeds(self) -> None:
-        protected_file = "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"
-        # Case 1: All checks pass, BEHIND -> queue-eligible + enable auto-merge + remove excluded label
-        pr_behind = make_pr(
-            changed_files=(protected_file,),
-            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
-            merge_state_status="BEHIND",
-            check_contexts=make_passing_checks(),
-        )
-        decision_behind = audit.classify_pr(pr_behind, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertEqual(decision_behind.classification, "queue-eligible")
-        self.assertFalse(decision_behind.is_excluded)
-        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_behind.desired_labels)
-        self.assertTrue(decision_behind.should_enable_auto_merge)
-        self.assertFalse(decision_behind.should_direct_merge)
-        plan_behind = audit.plan_actions(pr_behind, decision_behind)
-        self.assertEqual(plan_behind.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
-        self.assertTrue(plan_behind.enable_auto_merge)
-
-        # Case 2: All checks pass, CLEAN -> queue-eligible + direct merge + remove excluded label
-        pr_clean = make_pr(
-            changed_files=(protected_file,),
-            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
-            merge_state_status="CLEAN",
-            check_contexts=make_passing_checks(),
-        )
-        decision_clean = audit.classify_pr(pr_clean, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertEqual(decision_clean.classification, "queue-eligible")
-        self.assertFalse(decision_clean.is_excluded)
-        self.assertTrue(decision_clean.should_direct_merge)
-        self.assertFalse(decision_clean.should_enable_auto_merge)
-        plan_clean = audit.plan_actions(pr_clean, decision_clean)
-        self.assertEqual(plan_clean.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
-        self.assertTrue(plan_clean.direct_merge)
-
-        # Case 3: Sensitive Path Gate passed on headRefOid while verify is still pending -> waiting + eager auto-merge
-        gate_passed_verify_pending = tuple(
-            c for c in make_passing_checks() if c["name"] != "verify / Verify Gate"
-        )
-        pr_waiting = make_pr(
-            changed_files=(protected_file,),
-            labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
-            merge_state_status="BLOCKED",
-            check_contexts=gate_passed_verify_pending,
-        )
-        decision_waiting = audit.classify_pr(pr_waiting, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertEqual(decision_waiting.classification, "waiting")
-        self.assertFalse(decision_waiting.is_excluded)
-        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_waiting.desired_labels)
-        self.assertTrue(decision_waiting.should_enable_auto_merge)
-        self.assertFalse(decision_waiting.should_direct_merge)
-        plan_waiting = audit.plan_actions(pr_waiting, decision_waiting)
-        self.assertEqual(plan_waiting.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
-        self.assertTrue(plan_waiting.enable_auto_merge)
-
-    def test_protected_path_with_passing_gate_still_blocked_by_reviews_threads_or_fork(self) -> None:
-        protected_file = "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt"
-        blocked_scenarios = (
-            ("cross_repo_fork", {"is_cross_repository": True}, "excluded"),
-            ("changes_requested_decision", {"review_decision": "CHANGES_REQUESTED"}, "waiting"),
-            (
-                "reviewer_requested_changes",
-                {
-                    "latest_reviews": (
-                        audit.PullRequestReview(author_login="reviewer1", state="CHANGES_REQUESTED"),
-                    )
-                },
-                "waiting",
-            ),
-            ("unresolved_threads", {"unresolved_thread_count": 1}, "waiting"),
-            ("threads_incomplete", {"threads_complete": False}, "waiting"),
-            ("reviews_incomplete", {"reviews_complete": False}, "waiting"),
-            ("files_incomplete", {"files_complete": False}, "excluded"),
-        )
-        for label, overrides, expected_classification in blocked_scenarios:
-            with self.subTest(case=label):
-                pr = make_pr(
-                    changed_files=(protected_file,),
-                    check_contexts=make_passing_checks(),
-                    **overrides,
-                )
-                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
-                self.assertEqual(decision.classification, expected_classification)
-                self.assertFalse(decision.should_enable_auto_merge)
-                self.assertFalse(decision.should_direct_merge)
-
-    def test_new_commit_invalidating_gate_disables_auto_merge_and_readds_excluded_label_on_failure(self) -> None:
-        protected_file = "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt"
-        pending_gate_checks = tuple(
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "IN_PROGRESS",
-                "conclusion": None,
-                "startedAt": "2026-12-14T11:00:00Z",
-                "completedAt": None,
-            }
-            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
-            else c
-            for c in make_passing_checks()
-        )
-        pr_pending = make_pr(
-            changed_files=(protected_file,),
-            auto_merge_enabled=True,
-            labels=(),
-            check_contexts=pending_gate_checks,
-        )
-        decision_pending = audit.classify_pr(pr_pending, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertEqual(decision_pending.classification, "waiting")
-        self.assertFalse(decision_pending.is_excluded)
-        self.assertTrue(decision_pending.should_disable_auto_merge)
-        self.assertFalse(decision_pending.should_enable_auto_merge)
-        self.assertFalse(decision_pending.should_direct_merge)
-        self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_pending.desired_labels)
-
-        plan_pending = audit.plan_actions(pr_pending, decision_pending)
-        self.assertEqual(plan_pending.labels_to_add, ())
-        self.assertTrue(plan_pending.disable_auto_merge)
-
-        failing_gate_checks = tuple(
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "FAILURE",
-                "startedAt": "2026-12-14T11:00:00Z",
-                "completedAt": "2026-12-14T11:01:00Z",
-            }
-            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
-            else c
-            for c in make_passing_checks()
-        )
-        pr_failed = make_pr(
-            changed_files=(protected_file,),
-            auto_merge_enabled=True,
-            labels=(),
-            check_contexts=failing_gate_checks,
-        )
-        decision_failed = audit.classify_pr(pr_failed, audit.DEFAULT_REQUIRED_CHECKS)
-        self.assertEqual(decision_failed.classification, "excluded")
-        self.assertTrue(decision_failed.is_excluded)
-        self.assertTrue(decision_failed.should_disable_auto_merge)
-        self.assertFalse(decision_failed.should_enable_auto_merge)
-        self.assertFalse(decision_failed.should_direct_merge)
-        self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_failed.desired_labels)
-
-        plan_failed = audit.plan_actions(pr_failed, decision_failed)
-        self.assertEqual(plan_failed.labels_to_add, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
-        self.assertTrue(plan_failed.disable_auto_merge)
-
-    def test_missing_or_malformed_sensitive_paths_policy_fails_closed(self) -> None:
-        pr = make_pr(changed_files=("app/src/main/kotlin/app/linkpoint/viewer/ui/HudScreen.kt",))
-        with tempfile.TemporaryDirectory() as tmpdir:
-            missing_policy = Path(tmpdir) / "missing-sensitive-paths.json"
-            decision_missing = audit.classify_pr(
-                pr,
-                audit.DEFAULT_REQUIRED_CHECKS,
-                sensitive_paths=missing_policy,
-            )
-            self.assertEqual(decision_missing.classification, "excluded")
-            self.assertFalse(decision_missing.should_enable_auto_merge)
-            self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_missing.desired_labels)
-            self.assertTrue(
-                any("Failed to load sensitive-paths policy" in r for r in decision_missing.exclusion_reasons)
-            )
-
-            malformed_policy = Path(tmpdir) / "malformed-sensitive-paths.json"
-            malformed_policy.write_text("{not valid json", encoding="utf-8")
-            decision_malformed = audit.classify_pr(
-                pr,
-                audit.DEFAULT_REQUIRED_CHECKS,
-                sensitive_paths=malformed_policy,
-            )
-            self.assertEqual(decision_malformed.classification, "excluded")
-            self.assertFalse(decision_malformed.should_enable_auto_merge)
-            self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision_malformed.desired_labels)
-            self.assertTrue(
-                any("Failed to load sensitive-paths policy" in r for r in decision_malformed.exclusion_reasons)
-            )
-
-            # Verify audit_pull_requests also fails closed and applies auto-merge-excluded without enabling auto-merge
-            client = RecordingClient()
-            results = audit.audit_pull_requests(
-                client=client,
-                pull_requests=[pr],
-                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-                merge_method="MERGE",
-                dry_run=False,
-                sensitive_paths=malformed_policy,
-            )
-            self.assertEqual(results[0]["classification"], "excluded")
-            self.assertEqual(results[0]["desired_labels"], [audit.LABEL_AUTO_MERGE_EXCLUDED])
-            self.assertEqual(results[0]["auto_merge_action"], "none")
-            self.assertFalse(results[0]["enable_auto_merge"])
-            self.assertFalse(any(call[0] == "enable_auto_merge" for call in client.calls))
-            self.assertIn(("add_labels", 101, [audit.LABEL_AUTO_MERGE_EXCLUDED]), client.calls)
-
-    def test_conflicting_pr_touching_protected_path_gets_both_labels(self) -> None:
-        unapproved_checks = tuple(
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "FAILURE",
-                "startedAt": "2026-12-14T10:00:00Z",
-                "completedAt": "2026-12-14T10:01:00Z",
-            }
-            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
-            else c
-            for c in make_passing_checks()
-        )
-        pr = make_pr(
-            mergeable="CONFLICTING",
-            merge_state_status="DIRTY",
-            behind_by=40,
-            changed_files=("core/src/main/kotlin/app/linkpoint/core/login/Login.kt",),
-            check_contexts=unapproved_checks,
-        )
-        decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
-
-        self.assertEqual(decision.classification, "conflicting")
-        self.assertFalse(decision.should_enable_auto_merge)
-        self.assertEqual(
-            decision.desired_labels,
-            frozenset(
-                {
-                    audit.LABEL_MERGE_CONFLICT,
-                    audit.LABEL_STALE_BRANCH,
-                    audit.LABEL_AUTO_MERGE_EXCLUDED,
-                }
-            ),
-        )
 
     def test_untrusted_fork_is_excluded_from_auto_merge(self) -> None:
         pr = make_pr(is_cross_repository=True)
@@ -1581,60 +825,6 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(decision.classification, "waiting")
         self.assertFalse(decision.should_enable_auto_merge)
 
-    def test_missing_or_corrupt_policy_fails_closed_in_classify_and_audit(self) -> None:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            missing_policy = Path(tmpdir) / "missing.json"
-            corrupt_policy = Path(tmpdir) / "corrupt.json"
-            corrupt_policy.write_text("{not-json", encoding="utf-8")
-
-            for label, bad_path in (("missing", missing_policy), ("corrupt", corrupt_policy)):
-                with self.subTest(case=label):
-                    pr = make_pr()
-                    decision = audit.classify_pr(
-                        pr,
-                        audit.DEFAULT_REQUIRED_CHECKS,
-                        policy_path=bad_path,
-                    )
-                    self.assertEqual(decision.classification, "excluded")
-                    self.assertTrue(decision.is_excluded)
-                    self.assertFalse(decision.should_enable_auto_merge)
-                    self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
-                    self.assertTrue(
-                        any("Failed to load sensitive-paths policy" in r for r in decision.exclusion_reasons)
-                    )
-
-                    client = RecordingClient()
-                    results = audit.audit_pull_requests(
-                        client=client,
-                        pull_requests=[pr],
-                        required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-                        merge_method="SQUASH",
-                        dry_run=False,
-                        policy_path=bad_path,
-                    )
-                    self.assertEqual(results[0]["classification"], "excluded")
-                    self.assertEqual(results[0]["auto_merge_action"], "none")
-                    self.assertFalse(results[0]["enable_auto_merge"])
-                    self.assertFalse(any(call[0] == "enable_auto_merge" for call in client.calls))
-                    self.assertIn(
-                        ("add_labels", pr.number, [audit.LABEL_AUTO_MERGE_EXCLUDED]),
-                        client.calls,
-                    )
-
-    def test_cli_sensitive_paths_arg_and_fail_closed_main(self) -> None:
-        parsed = audit.parse_args(["--sensitive-paths", "/tmp/custom-sensitive-paths.json"])
-        self.assertEqual(parsed.sensitive_paths, "/tmp/custom-sensitive-paths.json")
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            corrupt = Path(tmpdir) / "broken.json"
-            corrupt.write_text("{}", encoding="utf-8")
-            for bad_arg in (str(Path(tmpdir) / "does-not-exist.json"), str(corrupt)):
-                with self.subTest(sensitive_paths=bad_arg):
-                    err_buf = io.StringIO()
-                    with redirect_stderr(err_buf):
-                        rc = audit.main(["--sensitive-paths", bad_arg])
-                    self.assertEqual(rc, 1)
-                    self.assertIn("failed to load sensitive-paths policy", err_buf.getvalue())
 
     def test_active_changes_requested_review_without_threads_blocks_auto_merge(self) -> None:
         pr = make_pr(
@@ -1923,26 +1113,10 @@ class IdempotentActionsTest(unittest.TestCase):
         self.assertTrue(all(a.startswith("[dry-run] ") for a in results[0]["actions"]))
 
     def test_regressed_auto_merge_pr_disables_auto_merge_for_excluded_conflicting_and_waiting(self) -> None:
-        unapproved_checks = tuple(
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "FAILURE",
-                "startedAt": "2026-12-14T10:00:00Z",
-                "completedAt": "2026-12-14T10:01:00Z",
-            }
-            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
-            else c
-            for c in make_passing_checks()
-        )
         scenarios = (
             (
                 "excluded",
-                {
-                    "changed_files": ("core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt",),
-                    "check_contexts": unapproved_checks,
-                },
+                {"is_cross_repository": True},
                 (audit.LABEL_AUTO_MERGE_EXCLUDED,),
             ),
             (
@@ -2010,23 +1184,9 @@ class IdempotentActionsTest(unittest.TestCase):
 
     def test_dry_run_logs_disable_auto_merge_without_mutating_calls(self) -> None:
         client = RecordingClient()
-        unapproved_checks = tuple(
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "FAILURE",
-                "startedAt": "2026-12-14T10:00:00Z",
-                "completedAt": "2026-12-14T10:01:00Z",
-            }
-            if c["name"] == "sensitive-path-gate / Sensitive Path Gate"
-            else c
-            for c in make_passing_checks()
-        )
         pr = make_pr(
             auto_merge_enabled=True,
-            changed_files=("tools/ci/audit_open_prs.py",),
-            check_contexts=unapproved_checks,
+            is_cross_repository=True,
         )
         results = audit.audit_pull_requests(
             client=client,
@@ -2892,7 +2052,7 @@ class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
         self.assertEqual(len(snapshots), 1)
         snap = snapshots[0]
         self.assertTrue(snap.check_contexts_complete)
-        self.assertEqual(len(snap.check_contexts), 103)
+        self.assertEqual(len(snap.check_contexts), 102)
 
         decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
         self.assertEqual(decision.classification, "queue-eligible")
@@ -2998,9 +2158,9 @@ class GraphQLPaginationAndRevocationClientTest(unittest.TestCase):
                 self.assertEqual(snap.check_contexts, ())
 
                 decision = audit.classify_pr(snap, audit.DEFAULT_REQUIRED_CHECKS)
-                self.assertEqual(decision.classification, "excluded")
-                self.assertTrue(decision.is_excluded)
-                self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+                self.assertEqual(decision.classification, "waiting")
+                self.assertFalse(decision.is_excluded)
+                self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
                 self.assertFalse(decision.should_enable_auto_merge)
                 self.assertFalse(decision.should_direct_merge)
 
@@ -3663,7 +2823,6 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
                 repo_root=str(audit_clone),
-                sensitive_policy={},
             )
             comment_calls = [c for c in client.calls if c[0] == "create_comment"]
             self.assertEqual(len(comment_calls), 1)
@@ -3903,7 +3062,6 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
                     repo_root=str(audit_clone),
-                    sensitive_policy={},
                 )
 
             by_num = {r["number"]: r for r in results}
@@ -4042,7 +3200,6 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
                 repo_root=str(audit_clone),
-                sensitive_policy={},
             )
             self.assertEqual(len(results), 1)
             self.assertEqual(results[0]["behind_by"], 6)
@@ -4085,7 +3242,6 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
                 repo_root=str(audit_clone),
-                sensitive_policy={},
             )
             self.assertEqual(len(results), 1)
             self.assertEqual(results[0]["behind_by"], 21)
@@ -4147,7 +3303,6 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
                     repo_root=tmpdir,
-                    sensitive_policy={},
                 )
             self.assertEqual(len(results), 1)
             self.assertEqual(results[0]["behind_by"], 25)
@@ -4229,7 +3384,6 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
                     repo_root=str(audit_clone),
-                    sensitive_policy={},
                 )
 
             by_num = {r["number"]: r for r in results}
@@ -4702,7 +3856,6 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertIn("workflow_dispatch:", on_text)
 
         self.assertNotIn("- CI", on_text)
-        self.assertNotIn("- Sensitive Path Gate", on_text)
         self.assertNotIn("- OpenSim Live Tests", on_text)
         self.assertNotIn("types: [completed]", on_text)
         self.assertIn("types: [submitted]", on_text)
@@ -4774,14 +3927,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "SUCCESS",
-                "startedAt": "2026-12-18T10:00:00Z",
-                "completedAt": "2026-12-18T10:01:00Z",
-            },
-            {
-                "__typename": "CheckRun",
                 "name": "verify / Verify Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
@@ -4801,14 +3946,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
     @staticmethod
     def _pending_and_failing_checks() -> tuple[dict[str, Any], ...]:
         return (
-            {
-                "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "SUCCESS",
-                "startedAt": "2026-12-18T10:00:00Z",
-                "completedAt": "2026-12-18T10:01:00Z",
-            },
             {
                 "__typename": "CheckRun",
                 "name": "verify / Verify Gate",
@@ -4926,7 +4063,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                                         check_contexts=self._failing_checks(),
                                     ),
                                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-                                    sensitive_policy={},
                                 ),
                                 make_pr(number=1982, behind_by=25),
                             ),
@@ -4939,7 +4075,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     pull_requests=(pr,),
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                     now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
                     dependabot_rebase_client=client,
                 )
@@ -5007,7 +4142,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 decision = audit.classify_pr(
                     pr,
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-                    sensitive_policy={},
                 )
                 plan = audit.plan_actions(
                     pr,
@@ -5044,7 +4178,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     pull_requests=(pr,),
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                     now=now,
                     branch_update_client=branch_client,
                 )
@@ -5087,7 +4220,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             pull_requests=(pr1,),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             now=t0,
             branch_update_client=branch_client1,
         )
@@ -5120,7 +4252,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             pull_requests=(pr2,),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             now=t_within,
             branch_update_client=branch_client2,
         )
@@ -5137,7 +4268,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             pull_requests=(pr2,),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             now=t_expired,
             branch_update_client=branch_client3,
         )
@@ -5171,7 +4301,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         decision_spoofed = audit.classify_pr(
             pr_spoofed,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
         )
         plan_spoofed = audit.plan_actions(pr_spoofed, decision_spoofed, now=t_within)
         self.assertTrue(plan_spoofed.request_branch_update)
@@ -5207,7 +4336,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 pull_requests=prs,
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
-                sensitive_policy={},
                 max_branch_updates=2,
                 now=datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc),
                 branch_update_client=branch_client,
@@ -5250,7 +4378,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             pull_requests=(dep_pr, human_pr),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             now=datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc),
             dependabot_rebase_client=rebase_client,
             branch_update_client=branch_client,
@@ -5286,7 +4413,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         decision = audit.classify_pr(
             pr_with_bot_marker,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
         )
         plan = audit.plan_actions(pr_with_bot_marker, decision, now=now)
         self.assertFalse(plan.request_dependabot_rebase)
@@ -5334,7 +4460,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         decision = audit.classify_pr(
             pr_recent,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
         )
         plan_throttled = audit.plan_actions(pr_recent, decision, now=now, rebase_cooldown_hours=6.0)
         self.assertFalse(plan_throttled.request_dependabot_rebase)
@@ -5383,7 +4508,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             pull_requests=prs,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             max_dependabot_rebases=2,
             now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
             dependabot_rebase_client=client,
@@ -5412,7 +4536,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
             dry_run=True,
-            sensitive_policy={},
             max_dependabot_rebases=2,
             now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
             dependabot_rebase_client=client,
@@ -5456,7 +4579,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                         pull_requests=(pr1, pr2),
                         required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                         merge_method="MERGE",
-                        sensitive_policy={},
                         max_dependabot_rebases=1,
                         now=datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc),
                         dependabot_rebase_client=client,
@@ -5516,7 +4638,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         decision = audit.classify_pr(
             pr,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
         )
         # Ordinary stale PRs short-circuit at planning time when no dedicated branch token is configured.
         self.assertFalse(
@@ -5546,7 +4667,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 pull_requests=(pr,),
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
-                sensitive_policy={},
                 now=now,
             )
         self.assertFalse(results_no_token[0]["branch_updated"])
@@ -5573,7 +4693,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             pull_requests=(pr,),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             now=now,
             branch_update_client=branch_client,
         )
@@ -5628,7 +4747,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 pull_requests=prs,
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
-                sensitive_policy={},
                 max_branch_updates=2,
                 now=now,
                 branch_update_client=None,
@@ -5647,7 +4765,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         direct_decision = audit.classify_pr(
             prs[0],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
         )
         direct_plan = audit.plan_actions(
             prs[0],
@@ -5687,7 +4804,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     pull_requests=(pr,),
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                     now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
                 )
                 self.assertFalse(results_default[0]["dependabot_rebase"])
@@ -5716,7 +4832,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     pull_requests=(pr,),
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                     now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
                     dependabot_rebase_client=rebase_client,
                 )
@@ -5759,7 +4874,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                         pull_requests=(pr1, pr2),
                         required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                         merge_method="MERGE",
-                        sensitive_policy={},
                         max_dependabot_rebases=1,
                         now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
                         branch_update_client=branch_client,
@@ -5797,7 +4911,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             pull_requests=(pr,),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
             dependabot_rebase_client=rebase_client,
         )
@@ -5845,8 +4958,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             "Kaleaon/Linkpoint-Android",
             "--ruleset",
             str(RULESET_PATH),
-            "--sensitive-paths",
-            str(SENSITIVE_PATHS_FILE),
         ]
 
         # Empty / unset DEPENDABOT_REBASE_TOKEN -> dependabot_rebase_client is None.
@@ -5916,8 +5027,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             "Kaleaon/Linkpoint-Android",
             "--ruleset",
             str(RULESET_PATH),
-            "--sensitive-paths",
-            str(SENSITIVE_PATHS_FILE),
         ]
 
         with (
@@ -5976,7 +5085,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     pull_requests=(pr,),
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                     now=datetime(2026, 12, 20, 3, 0, tzinfo=timezone.utc),
                 )
                 self.assertFalse(results[0]["dependabot_rebase"])
@@ -6086,8 +5194,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             "Kaleaon/Linkpoint-Android",
             "--ruleset",
             str(RULESET_PATH),
-            "--sensitive-paths",
-            str(SENSITIVE_PATHS_FILE),
         ]
 
         class StubGitHubClient:
@@ -6158,7 +5264,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 decision = audit.classify_pr(
                     deadlocked_pr,
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-                    sensitive_policy={},
                 )
                 # Normal mode never refreshes zero-check PRs.
                 self.assertFalse(
@@ -6198,7 +5303,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     pull_requests=(deadlocked_pr,),
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                     now=now,
                     branch_update_client=branch_client,
                     recover_stalled=True,
@@ -6223,7 +5327,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     check_contexts=(
                         {
                             "__typename": "CheckRun",
-                            "name": "sensitive-path-gate / Sensitive Path Gate",
+                            "name": "verify / Verify Gate",
                             "status": active_status,
                             "conclusion": None,
                             "startedAt": "2026-12-22T11:55:00Z" if active_status == "IN_PROGRESS" else None,
@@ -6234,7 +5338,6 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 active_decision = audit.classify_pr(
                     active_pr,
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-                    sensitive_policy={},
                 )
                 self.assertFalse(
                     audit.should_update_stale_branch(
@@ -6327,7 +5430,6 @@ class DuplicatePrDetectionTest(unittest.TestCase):
             pull_requests=[pr_2933, pr_2853, pr_2867, pr_2797],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             now=now,
             max_branch_updates=4,
             branch_update_client=branch_client,
@@ -6481,7 +5583,6 @@ class DuplicatePrDetectionTest(unittest.TestCase):
         decision_420 = audit.classify_pr(
             pr_high,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
             duplicate_info=dup_map[420],
         )
         comment_420 = audit.render_triage_comment(decision_420, pr_high)
@@ -6528,7 +5629,6 @@ class DuplicatePrDetectionTest(unittest.TestCase):
         decision = audit.classify_pr(
             blocked,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
         )
         self.assertFalse(decision.should_direct_merge)
         self.assertFalse(decision.should_enable_auto_merge)
@@ -6551,7 +5651,6 @@ class DuplicatePrDetectionTest(unittest.TestCase):
         decision = audit.classify_pr(
             dup_pr,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
             duplicate_info=dup_info,
         )
         self.assertTrue(decision.is_duplicate)
@@ -6595,7 +5694,6 @@ class DuplicatePrDetectionTest(unittest.TestCase):
         fresh_decision = audit.classify_pr(
             fresh_dup_pr,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
             duplicate_info=dup_info,
         )
         plan = audit.plan_actions(fresh_dup_pr, fresh_decision, now=now)
@@ -6637,7 +5735,6 @@ class DuplicatePrDetectionTest(unittest.TestCase):
             pull_requests=[surviving_pr],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             now=now,
             branch_update_client=branch_client,
         )
@@ -6763,7 +5860,6 @@ class DuplicatePrDetectionTest(unittest.TestCase):
             pull_requests=fetched,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             branch_update_client=branch_client,
             all_open_prs=gh_client.last_open_pr_candidates,
         )
@@ -6802,7 +5898,6 @@ class DuplicatePrDetectionTest(unittest.TestCase):
             pull_requests=[labeled_single_pr],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             branch_update_client=branch_client_2,
             all_open_prs=None,
             preserve_duplicate_state=True,
@@ -7037,7 +6132,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_3970],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         self.assertEqual(len(results), 1)
         item = results[0]
@@ -7097,7 +6191,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         self.assertTrue(results[0]["should_close"])
         self.assertTrue(results[0]["closed"])
@@ -7118,7 +6211,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[spoofed_pr],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         self.assertFalse(results2[0]["should_close"])
         self.assertNotIn(("close_pull_request", "PR_2854"), client2.calls)
@@ -7160,7 +6252,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[empty_dup],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         self.assertTrue(results[0]["should_close"])
         self.assertTrue(results[0]["closed"])
@@ -7180,7 +6271,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                     pull_requests=[pr_guard],
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                     preserve_duplicate_state=(label == "preserve_duplicate_state_no_siblings"),
                 )
                 self.assertFalse(res_guard[0]["should_close"])
@@ -7207,7 +6297,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[canonical, dup_empty],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         by_num = {r["number"]: r for r in res_open}
         self.assertFalse(by_num[3936]["should_close"])
@@ -7255,7 +6344,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                     pull_requests=[pr_case],
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                     close_superseded=close_flag,
                 )
                 self.assertFalse(res[0]["should_close"])
@@ -7274,7 +6362,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_1, pr_2],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         by_num = {r["number"]: r for r in results}
         self.assertTrue(by_num[3845]["is_duplicate"])
@@ -7298,7 +6385,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[heur_1, heur_2],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         heur_by_num = {r["number"]: r for r in heur_results}
         self.assertTrue(heur_by_num[3910]["is_duplicate"])
@@ -7321,7 +6407,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[sup_old, sup_new],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         sup_by_num = {r["number"]: r for r in sup_results}
         self.assertTrue(sup_by_num[3621]["is_duplicate"])
@@ -7344,7 +6429,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[queued_old, sup_new],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         queued_by_num = {r["number"]: r for r in queued_results}
         self.assertFalse(queued_by_num[3621]["is_duplicate"])
@@ -7462,7 +6546,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_3845, pr_3908, pr_3970],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             dry_run=True,
         )
         by_num = {r["number"]: r for r in results}
@@ -7540,7 +6623,10 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertNotIn("label", verify_if)
         ci_group_expr = str((ci_jobs["verify"].get("concurrency") or {}).get("group") or "")
         guardrails_conc = ci_jobs["main-static-guardrails"].get("concurrency") or {}
-        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        guardrails_group = str(guardrails_conc.get("group") or "").strip()
+        self.assertIn("github.ref", guardrails_group)
+        self.assertNotIn("github.run_id", guardrails_group)
+        self.assertNotEqual(guardrails_group, ci_group_expr.strip())
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         eval_group = WorkflowConfigTest._eval_gha_concurrency_group
 
@@ -7548,7 +6634,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         for action in ("labeled", "unlabeled"):
             self.assertNotIn(action, ci_event_types)
         # Every eligible code event verifies even if duplicate-pr is present;
-        # dedicated Sensitive/OpenSim gates still reject duplicates below.
+        # dedicated OpenSim gate still rejects duplicates below.
         for action in ("opened", "synchronize", "reopened", "ready_for_review"):
             with self.subTest(action=action):
                 ctx = {
@@ -7679,80 +6765,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertIn("duplicate-pr", str(first_opensim_step.get("if") or ""))
         self.assertIn("exit 1", str(first_opensim_step.get("run") or ""))
         self.assertTrue(str(opensim_job["steps"][1].get("uses") or "").startswith("actions/checkout@"))
-
-        sensitive_wf = load_wf(".github/workflows/sensitive-path-gate.yml")
-        sensitive_on = sensitive_wf.get("on", sensitive_wf.get("true"))
-        self.assertIn("labeled", sensitive_on["pull_request"]["types"])
-        self.assertIn("unlabeled", sensitive_on["pull_request"]["types"])
-        sensitive_group_expr = str((sensitive_wf.get("concurrency") or {}).get("group") or "")
-        self.assertEqual(
-            eval_group(
-                sensitive_group_expr,
-                {
-                    "github": {
-                        "event_name": "pull_request",
-                        "run_id": 7001,
-                        "ref": "refs/pull/42/merge",
-                        "event": {
-                            "action": "labeled",
-                            "label": {"name": "merge-conflict"},
-                            "pull_request": {"number": 42},
-                        },
-                    }
-                },
-            ),
-            "sensitive-path-gate-noop-7001",
-        )
-        self.assertEqual(
-            eval_group(
-                sensitive_group_expr,
-                {
-                    "github": {
-                        "event_name": "pull_request",
-                        "run_id": 7002,
-                        "ref": "refs/pull/42/merge",
-                        "event": {
-                            "action": "labeled",
-                            "label": {"name": "duplicate-pr"},
-                            "pull_request": {"number": 42},
-                        },
-                    }
-                },
-            ),
-            "sensitive-path-gate-42",
-        )
-        self.assertEqual(
-            eval_group(
-                sensitive_group_expr,
-                {
-                    "github": {
-                        "event_name": "pull_request_review",
-                        "run_id": 7003,
-                        "ref": "refs/pull/42/merge",
-                        "event": {
-                            "action": "submitted",
-                            "pull_request": {"number": 42},
-                        },
-                    }
-                },
-            ),
-            "sensitive-path-gate-42",
-        )
-        sensitive_caller = sensitive_wf["jobs"]["sensitive-path-gate"]
-        self.assertEqual(sensitive_caller.get("uses"), "./.github/workflows/reusable-sensitive-path-gate.yml")
-        sensitive_caller_if = str(sensitive_caller.get("if") or "")
-        self.assertIn("github.event.action != 'labeled'", sensitive_caller_if)
-        self.assertIn("github.event.action != 'unlabeled'", sensitive_caller_if)
-        self.assertIn("github.event.label.name == 'duplicate-pr'", sensitive_caller_if)
-
-        reusable_sensitive_wf = load_wf(".github/workflows/reusable-sensitive-path-gate.yml")
-        sensitive_job = reusable_sensitive_wf["jobs"]["sensitive-path-gate"]
-        self.assertNotIn("duplicate-pr", str(sensitive_job.get("if") or ""))
-        self.assertNotIn("labeled", str(sensitive_job.get("if") or ""))
-        first_sensitive_step = sensitive_job["steps"][0]
-        self.assertIn("duplicate-pr", str(first_sensitive_step.get("if") or ""))
-        self.assertIn("exit 1", str(first_sensitive_step.get("run") or ""))
-        self.assertTrue(str(sensitive_job["steps"][1].get("uses") or "").startswith("actions/checkout@"))
 
     def test_fetch_recent_merged_pull_requests_bounded_pagination_and_fail_closed(self) -> None:
         pages_queried: list[str | None] = []
@@ -7912,7 +6924,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_3436, pr_3912],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         by_num = {r["number"]: r for r in results}
         self.assertTrue(by_num[3912]["should_close"])
@@ -7941,7 +6952,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_3436, pr_3912],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             dry_run=True,
         )
         dry_by_num = {r["number"]: r for r in dry_results}
@@ -7960,7 +6970,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_3436, pr_3912],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             close_superseded=False,
         )
         opt_out_by_num = {r["number"]: r for r in opt_out_results}
@@ -7999,7 +7008,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_3436, pr_3912],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         chain_by_num = {r["number"]: r for r in chain_results}
         self.assertTrue(chain_by_num[3912]["should_close"])
@@ -8037,7 +7045,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_canon, pr_empty_sib, pr_non_empty_sib],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         sib_by_num = {r["number"]: r for r in sib_results}
         self.assertTrue(sib_by_num[3912]["should_close"])
@@ -8059,7 +7066,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_4001, pr_4002],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         out_by_num = {r["number"]: r for r in out_results}
         self.assertTrue(out_by_num[4001]["should_close"])
@@ -8081,7 +7087,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[cyc_100, cyc_200],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         cyc_by_num = {r["number"]: r for r in cyc_results}
         self.assertTrue(cyc_by_num[200]["should_close"])
@@ -8149,7 +7154,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                         pull_requests=[normal_pr],
                         required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                         merge_method="MERGE",
-                        sensitive_policy={},
                     )
                 self.assertFalse(res[0]["should_close"])
                 self.assertEqual([c for c in client.calls if c[0] == "close_pull_request"], [])
@@ -8176,7 +7180,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         dec_b = audit.classify_pr(
             conflict_b,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy={},
             duplicate_info=dup_map[4101],
         )
         self.assertNotIn(audit.LABEL_DUPLICATE_PR, dec_b.desired_labels)
@@ -8201,7 +7204,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_canon, pr_dup],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         pass1_by_num = {r["number"]: r for r in pass1}
         self.assertNotIn(audit.LABEL_DUPLICATE_PR, pass1_by_num[4200]["desired_labels"])
@@ -8240,7 +7242,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_dup_after_close],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         self.assertFalse(pass2[0]["is_duplicate"])
         self.assertFalse(pass2[0]["should_close"])
@@ -8346,7 +7347,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_6562],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         item = results[0]
         self.assertTrue(item["should_close"])
@@ -8372,7 +7372,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[fork_6563],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         self.assertFalse(fork_results[0]["should_close"])
         self.assertNotIn(("close_pull_request", "PR_6563"), fork_client.calls)
@@ -8414,7 +7413,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_no_close],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             close_superseded=False,
         )
         self.assertFalse(no_close_results[0]["should_close"])
@@ -8441,7 +7439,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                     pull_requests=[pr_opt_out],
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                 )
                 self.assertFalse(opt_results[0]["should_close"])
                 self.assertFalse(opt_results[0]["closed"])
@@ -8476,7 +7473,6 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             pull_requests=[pr_reopened],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         self.assertFalse(reopen_results[0]["should_close"])
         self.assertFalse(reopen_results[0]["closed"])
@@ -8525,14 +7521,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         return (
             {
                 "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
-                "status": "COMPLETED",
-                "conclusion": "SUCCESS",
-                "startedAt": "2026-12-24T10:00:00Z",
-                "completedAt": "2026-12-24T10:01:00Z",
-            },
-            {
-                "__typename": "CheckRun",
                 "name": "verify / Verify Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
@@ -8551,24 +7539,16 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
 
     def test_readiness_tier_ordering_prioritizes_passing_stalled_failing_excluded(self) -> None:
         now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
-        sensitive_policy = {"ci": [".github/workflows/**"]}
 
         # Deliberately assign lower PR numbers to lower-priority tiers to prove
         # ascending PR number does NOT starve higher-priority newer PRs.
         excluded_pr = make_pr(
             number=101,
+            files_complete=False,
             behind_by=40,
             head_ref_oid="1" * 40,
             changed_files=(".github/workflows/ci.yml",),
             check_contexts=(
-                {
-                    "__typename": "CheckRun",
-                    "name": "sensitive-path-gate / Sensitive Path Gate",
-                    "status": "COMPLETED",
-                    "conclusion": "FAILURE",
-                    "startedAt": "2026-12-24T10:00:00Z",
-                    "completedAt": "2026-12-24T10:01:00Z",
-                },
                 {
                     "__typename": "CheckRun",
                     "name": "verify / Verify Gate",
@@ -8620,7 +7600,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                     pull_requests=prs,
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy=sensitive_policy,
                     max_branch_updates=cap,
                     now=now,
                     branch_update_client=branch_client,
@@ -8637,11 +7616,10 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
 
     def test_skipped_only_stalled_pr_qualifies_for_tier1_stall_recovery_and_respects_edge_cases(self) -> None:
         now = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
-        sensitive_policy = {"ci": [".github/workflows/**"]}
         skipped_draft_era_checks = (
             {
                 "__typename": "CheckRun",
-                "name": "sensitive-path-gate / Sensitive Path Gate",
+                "name": "verify / Verify Gate",
                 "status": "COMPLETED",
                 "conclusion": "SKIPPED",
                 "startedAt": "2026-12-26T10:00:00Z",
@@ -8669,7 +7647,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         skipped_decision = audit.classify_pr(
             skipped_stalled_pr,
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
-            sensitive_policy=sensitive_policy,
         )
         self.assertFalse(skipped_decision.is_excluded)
         self.assertEqual(skipped_decision.classification, "waiting")
@@ -8781,18 +7758,11 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         # Tier 0 (passing #304) -> Tier 1 (skipped-check stalled #303) -> Tier 2 (failing #302) -> Tier 3 (excluded #301).
         excluded_pr = make_pr(
             number=301,
+            files_complete=False,
             behind_by=40,
             head_ref_oid="1" * 40,
             changed_files=(".github/workflows/ci.yml",),
             check_contexts=(
-                {
-                    "__typename": "CheckRun",
-                    "name": "sensitive-path-gate / Sensitive Path Gate",
-                    "status": "COMPLETED",
-                    "conclusion": "FAILURE",
-                    "startedAt": "2026-12-26T10:00:00Z",
-                    "completedAt": "2026-12-26T10:01:00Z",
-                },
                 {
                     "__typename": "CheckRun",
                     "name": "verify / Verify Gate",
@@ -8832,7 +7802,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             pull_requests=(excluded_pr, failing_pr, skipped_stalled_pr, passing_pr),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy=sensitive_policy,
             max_branch_updates=4,
             now=now,
             branch_update_client=branch_client,
@@ -8896,7 +7865,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             pull_requests=(pr_recent, pr_older_refresh, pr_never_refreshed),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             max_branch_updates=2,
             branch_update_cooldown_hours=2.0,
             now=now,
@@ -8967,7 +7935,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             ),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             max_branch_updates=5,
             max_unknown_mergeable_rechecks=2,
             now=now,
@@ -9061,7 +8028,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             pull_requests=(pr_missing_checks, pr_passing_non_stale, pr_active_check, pr_failing),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             max_branch_updates=0,
             max_unknown_mergeable_rechecks=2,
             now=now,
@@ -9087,7 +8053,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             behind_by=0,
             labels=(audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH),
         )
-        decision = audit.classify_pr(pr_unknown, audit.DEFAULT_REQUIRED_CHECKS, sensitive_policy={})
+        decision = audit.classify_pr(pr_unknown, audit.DEFAULT_REQUIRED_CHECKS)
         self.assertNotIn(audit.LABEL_MERGE_CONFLICT, decision.desired_labels)
 
         plan_unverified = audit.plan_actions(
@@ -9118,7 +8084,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
                 repo_root="/tmp/fake-repo",
-                sensitive_policy={},
             )
         self.assertNotIn(("remove_label", 5639, audit.LABEL_MERGE_CONFLICT), client.calls)
         self.assertIn(("remove_label", 5639, audit.LABEL_STALE_BRANCH), client.calls)
@@ -9177,7 +8142,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             pull_requests=(pr_too_fresh, pr_stalled_a, pr_stalled_b, pr_stalled_on_cooldown),
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             max_branch_updates=5,
             branch_update_cooldown_hours=2.0,
             auto_recover_stalled_max=1,
@@ -9265,8 +8229,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                         "Kaleaon/Linkpoint-Android",
                         "--ruleset",
                         str(RULESET_PATH),
-                        "--sensitive-paths",
-                        str(SENSITIVE_PATHS_FILE),
                         "--max-branch-updates",
                         "10",
                         "--require-branch-update-token",
@@ -9834,8 +8796,6 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                         "Kaleaon/Linkpoint-Android",
                         "--ruleset",
                         str(RULESET_PATH),
-                        "--sensitive-paths",
-                        str(SENSITIVE_PATHS_FILE),
                         "--max-branch-updates",
                         "10",
                         "--require-branch-update-token",
@@ -10677,7 +9637,6 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
                     repo_root=tmpdir,
-                    sensitive_policy={},
                 )
         self.assertEqual(compare_calls, [("main", "4" * 40)])
         self.assertEqual(results[0]["behind_by"], 24)
@@ -10705,8 +9664,6 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
             "Kaleaon/Linkpoint-Android",
             "--ruleset",
             str(RULESET_PATH),
-            "--sensitive-paths",
-            str(SENSITIVE_PATHS_FILE),
         ]
         with (
             mock.patch.dict("os.environ", {"GH_TOKEN": "tok"}, clear=True),
@@ -10819,7 +9776,6 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
             pull_requests=[canon, dup_slug],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
         )
         by_num_default = {r["number"]: r for r in res_default}
         self.assertTrue(by_num_default[7401]["is_duplicate"])
@@ -10833,7 +9789,6 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
             pull_requests=[canon, dup_slug],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             close_automated_duplicates=True,
         )
         by_num_enabled = {r["number"]: r for r in res_enabled}
@@ -10881,7 +9836,6 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
             all_open_prs=[canon_candidate],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             close_automated_duplicates=True,
         )
         self.assertTrue(res_single[0]["should_close"])
@@ -11017,7 +9971,6 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
                     pull_requests=[canon_pr, dup_pr],
                     required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                     merge_method="MERGE",
-                    sensitive_policy={},
                     close_automated_duplicates=True,
                 )
                 by_num = {r["number"]: r for r in results}
@@ -11053,7 +10006,6 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
             pull_requests=[older_unknown, newer_healthy],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             close_automated_duplicates=True,
         )
         by_num_unknown = {r["number"]: r for r in res_unknown}
@@ -11073,7 +10025,6 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
             pull_requests=[older_conflicting, newer_healthy],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             close_automated_duplicates=True,
         )
         by_num_flip = {r["number"]: r for r in res_flip}
@@ -11094,7 +10045,6 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
             pull_requests=[older_mergeable, newer_healthy],
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
-            sensitive_policy={},
             close_automated_duplicates=True,
         )
         by_num_resolved = {r["number"]: r for r in res_resolved}

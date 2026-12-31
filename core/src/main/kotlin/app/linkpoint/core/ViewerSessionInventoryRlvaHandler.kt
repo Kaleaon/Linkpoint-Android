@@ -866,7 +866,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
         }
     }
-    var rlvaReleased = false
+    val rlvaReleaseIds = LinkedHashSet<UUID>()
     val detachedAttachmentIds = LinkedHashSet<UUID>()
     val candidateWearableAliasesByItemId = LinkedHashMap<UUID, MutableSet<UUID>>()
     val unwornWearableCleanupIds = LinkedHashSet<UUID>()
@@ -918,9 +918,8 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             }
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
             val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
-            attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
+            val _ = rlvaReleaseIds.addAll(attachmentRlvaGate.collectDetachedItemReleaseIds(rawItem.id, targetId))
             attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = false)
-            rlvaReleased = true
             detachedAttachmentIds += idsToClear
         } else if (wearablesReady) {
             if (inv.isUnresolvedAmbiguousWearableLink(rawItem)) {
@@ -947,9 +946,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             }
         }
     }
-    if (rlvaReleased && rlva.enabled) {
-        publishRlvaRestrictionsState()
-    }
+    releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
     val hasCandidateWearables = candidateWearableAliasesByItemId.isNotEmpty()
     val initialSnapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
     var committedStackableOrder = if (hasCandidateWearables) {
@@ -1424,10 +1421,9 @@ private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
     if (remainingNonCofDetachIds.isNotEmpty()) {
         attachmentStateReconciler.recordDetach(remainingNonCofDetachIds, recordOptimisticCofRemoval = false)
     }
-    for (id in rlvaReleaseIds) {
-        rlva.releaseObject(id)
-    }
-    if (rlva.enabled) {
+    if (rlvaReleaseIds.isNotEmpty()) {
+        releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
+    } else if (rlva.enabled) {
         publishRlvaRestrictionsState()
     }
 

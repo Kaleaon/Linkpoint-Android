@@ -230,10 +230,49 @@ internal fun ViewerSession.returnParcelObjectsImpl(returnType: Long, ownerIds: L
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()
-    val effectiveReturnType = if (ownerIds.isNotEmpty()) 16L else returnType
+    val effectiveReturnType = if (ownerIds.isNotEmpty()) ParcelReturnType.LIST else returnType
     circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, cur.localId, effectiveReturnType, ownerIds))
+    clearParcelObjectHighlightImpl()
     system("Requested object return on parcel")
     return true
+}
+
+/**
+ * Request the simulator to select/highlight objects on the current parcel (`ParcelSelectObjects`, Low 202).
+ * Simulator replies with one or more `ForceObjectSelect` (`Low 205`) packets carrying matching object local IDs.
+ */
+internal fun ViewerSession.selectParcelObjectsImpl(
+    returnType: Long,
+    ownerIds: List<UUID> = emptyList(),
+    label: String = "",
+    primCount: Int? = null,
+): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
+    val cur = _parcel.value ?: return false
+    if (cur.localId < 0 || !canManageParcel(cur)) return false
+    requireConnected()
+    val effectiveReturnType = if (ownerIds.isNotEmpty()) ParcelReturnType.LIST else returnType
+    circuit!!.send(Messages.parcelSelectObjects(agentId, sessionId, cur.localId, effectiveReturnType, ownerIds))
+    _parcelHighlightedLocalIds.value = emptySet()
+    _parcelObjectHighlight.value = ParcelObjectHighlightState(
+        parcelLocalId = cur.localId,
+        returnType = effectiveReturnType,
+        ownerIds = ownerIds.toSet(),
+        label = label,
+        primCount = primCount,
+        objectCount = 0,
+    )
+    return true
+}
+
+/** Clears active 3D parcel object highlight state immediately. */
+internal fun ViewerSession.clearParcelObjectHighlightImpl() {
+    if (_parcelHighlightedLocalIds.value.isNotEmpty()) {
+        _parcelHighlightedLocalIds.value = emptySet()
+    }
+    if (_parcelObjectHighlight.value != null) {
+        _parcelObjectHighlight.value = null
+    }
 }
 
 /** Request per-owner prim counts for the current parcel (`ParcelObjectOwnersRequest`, Low 56). */

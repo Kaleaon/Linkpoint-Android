@@ -1095,6 +1095,7 @@ open class ViewerService : Service() {
             metadata: ParcelMediaDisplayMetadata?,
             isPlaying: Boolean,
             masterMuted: Boolean,
+            backgroundMuted: Boolean = false,
             sleepTimerRemainingText: String? = null,
         ) {
             syncMediaNotificationImpl(
@@ -1103,6 +1104,7 @@ open class ViewerService : Service() {
                 metadata = metadata,
                 isPlaying = isPlaying,
                 masterMuted = masterMuted,
+                backgroundMuted = backgroundMuted,
                 sleepTimerRemainingText = sleepTimerRemainingText,
             )
         }

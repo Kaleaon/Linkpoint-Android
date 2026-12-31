@@ -6,6 +6,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
 import app.linkpoint.viewer.world.gles.allocateShadowDepthTextureWithFallback
+import app.linkpoint.viewer.world.gles.syncVSyncAndDisplayInfo
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CoroutineScope
@@ -1649,6 +1651,107 @@ class GlesWorldRendererTeardownHygieneTest {
             assertTrue(deletedSkyIblTextures.isEmpty())
             assertTrue(deletedTextureCacheIds.isEmpty())
         } finally {
+            EGL14.EGL_NO_DISPLAY = prevNoDisplay
+            EGL14.EGL_NO_CONTEXT = prevNoContext
+            EGL14.EGL_NO_SURFACE = prevNoSurface
+            sharedPool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun glesSyncVSyncAndDrainPendingDeviceTierPropagateWorkerConcurrencyToSharedPool() {
+        val stubHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sharedPool = SharedRenderResourcePool()
+        val prevNoDisplay = EGL14.EGL_NO_DISPLAY
+        val prevNoContext = EGL14.EGL_NO_CONTEXT
+        val prevNoSurface = EGL14.EGL_NO_SURFACE
+        var renderer: GlesWorldRenderer? = null
+        try {
+            if (EGL14.EGL_NO_DISPLAY == null) {
+                val ctor = EGLDisplay::class.java.getDeclaredConstructor(Long::class.javaPrimitiveType).apply {
+                    isAccessible = true
+                }
+                EGL14.EGL_NO_DISPLAY = ctor.newInstance(0L)
+            }
+            if (EGL14.EGL_NO_CONTEXT == null) {
+                val ctor = EGLContext::class.java.getDeclaredConstructor(Long::class.javaPrimitiveType).apply {
+                    isAccessible = true
+                }
+                EGL14.EGL_NO_CONTEXT = ctor.newInstance(0L)
+            }
+            if (EGL14.EGL_NO_SURFACE == null) {
+                val ctor = EGLSurface::class.java.getDeclaredConstructor(Long::class.javaPrimitiveType).apply {
+                    isAccessible = true
+                }
+                EGL14.EGL_NO_SURFACE = ctor.newInstance(0L)
+            }
+            val session = ViewerSession(stubHttp, scope)
+            val meshes = MeshFetcher(stubHttp, scope, { null })
+            val textureFetcher = TextureFetcher(stubHttp, scope, { null })
+            val sculpts = SculptFetcher(stubHttp, scope, { null })
+            val highEndBudget = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * 1024L * 1024L,
+                totalDeviceRamBytes = 12L * 1024L * 1024L * 1024L,
+                isLowRamDevice = false,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            val activeRenderer = GlesWorldRenderer(
+                context = ApplicationProvider.getApplicationContext(),
+                session = session,
+                meshes = meshes,
+                textureFetcher = textureFetcher,
+                sculpts = sculpts,
+                sharedPool = sharedPool,
+                memoryBudgetProfile = highEndBudget,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            renderer = activeRenderer
+            val expectedHighEnd = SharedFramePacingCoordinator.workerCountForDeviceTier(DeviceTier.HIGH_END)
+            activeRenderer.syncVSyncAndDisplayInfo()
+            assertEquals(expectedHighEnd, sharedPool.textureStreamer.currentWorkerPoolMaxSize())
+            assertEquals(expectedHighEnd, sharedPool.splitPackWorkerPermitLimiter.maxConcurrentWorkers)
+
+            // Enabling Battery Saver clamps sharedPool workers to 1 and survives applyBudgetProfile.
+            activeRenderer.batterySaverEnabled = true
+            activeRenderer.syncVSyncAndDisplayInfo()
+            assertEquals(1, sharedPool.textureStreamer.currentWorkerPoolMaxSize())
+            assertEquals(1, sharedPool.splitPackWorkerPermitLimiter.maxConcurrentWorkers)
+
+            sharedPool.applyBudgetProfile(highEndBudget)
+            assertEquals(1, sharedPool.textureStreamer.currentWorkerPoolMaxSize())
+            assertEquals(1, sharedPool.splitPackWorkerPermitLimiter.maxConcurrentWorkers)
+
+            // Disabling Battery Saver restores HIGH_END worker concurrency.
+            activeRenderer.batterySaverEnabled = false
+            activeRenderer.syncVSyncAndDisplayInfo()
+            assertEquals(expectedHighEnd, sharedPool.textureStreamer.currentWorkerPoolMaxSize())
+            assertEquals(expectedHighEnd, sharedPool.splitPackWorkerPermitLimiter.maxConcurrentWorkers)
+
+            // Runtime DeviceTier downgrade via drainPendingDeviceTier shrinks sharedPool workers to 1.
+            activeRenderer.updateDeviceTier(DeviceTier.CONSTRAINED)
+            activeRenderer.drainPendingDeviceTier()
+            assertEquals(1, sharedPool.textureStreamer.currentWorkerPoolMaxSize())
+            assertEquals(1, sharedPool.splitPackWorkerPermitLimiter.maxConcurrentWorkers)
+        } finally {
+            renderer?.destroy()
             EGL14.EGL_NO_DISPLAY = prevNoDisplay
             EGL14.EGL_NO_CONTEXT = prevNoContext
             EGL14.EGL_NO_SURFACE = prevNoSurface

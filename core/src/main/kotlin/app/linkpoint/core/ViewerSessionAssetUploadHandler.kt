@@ -168,21 +168,16 @@ internal suspend fun ViewerSession.requestAssetUploadQuoteImpl(
             null
         }
         ?: throw java.io.IOException("This region does not advertise NewFileAgentInventory")
-    if (targetFolderId != null) {
-        requireNotLibraryFolder(targetFolderId, "Cannot upload assets into the Library.", SessionNoticeReason.CannotCreateInLibrary(InventoryCreationKind.UPLOAD))
-    }
     val targetFolder = targetFolderId
         ?: _inventory.value.personalSystemFolderId(typeDefaultFolder)
         ?: _inventory.value.rootId
         ?: Messages.NULL_UUID
-    requireNotTrashFolder(
-        targetFolder,
-        "Cannot upload assets into Trash.",
-        SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.UPLOAD),
-    )
-    requireNotCurrentOutfitFolder(
-        targetFolder,
-        "Cannot upload assets into Current Outfit.",
+    requireCreationDestinationAllowed(
+        folderId = targetFolder,
+        kind = InventoryCreationKind.UPLOAD,
+        libraryMessage = "Cannot upload assets into the Library.",
+        trashMessage = "Cannot upload assets into Trash.",
+        currentOutfitMessage = "Cannot upload assets into Current Outfit.",
     )
     val cleanName = name.take(63)
     val cleanDesc = description.take(127)

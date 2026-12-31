@@ -5,6 +5,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 
@@ -13,16 +14,18 @@ import androidx.compose.ui.unit.sp
  * inline status banners (`LinkpointInlineStatusBanner`), and notification cards
  * (`resolveNotificationCardSurfaceStyle`).
  *
- * Pure JVM-testable (no Android framework calls). In [ChromeProfile.BRUTALIST], enforces:
- * - Opaque 1dp (`look.controlBorderWidth`, `alpha == 1.0f`) card borders meeting WCAG 2.2 AA
+ * Pure JVM-testable (no Android framework calls). When [ResolvedLook.usesWireframeChromePolicy]
+ * is active ([ChromeProfile.BRUTALIST] and [ChromeProfile.TERMINAL_CRT]), enforces:
+ * - Opaque (`look.controlBorderWidth`, `alpha == 1.0f`) card borders meeting WCAG 2.2 AA
  *   contrast (`>= 3.0:1`, `>= 4.5:1` in high-contrast mode).
- * - Opaque flat icon-box surface fill with an opaque 1dp border ([iconBoxBorder]) and
+ * - Opaque flat icon-box surface fill with an opaque framed border ([iconBoxBorder]) and
  *   WCAG AA contrasting [iconTint] (`>= 4.5:1`, `>= 7.0:1` in high-contrast mode).
  * - Uppercase monospace header typography (`look.monoFontFamily`, `look.headerLetterSpacing`)
- *   matching `ThemedToolChrome.kt` Brutalist header conventions.
+ *   matching wireframe header conventions.
  *
- * Non-Brutalist layout packs preserve their existing subtle icon-box fills, border policies,
- * and unmodified title typography.
+ * Metro ([CardStyle.FLAT]) applies lowercase [FontWeight.Light] header typography with
+ * `look.headerLetterSpacing`. Other non-wireframe layout packs preserve their existing subtle
+ * icon-box fills, border policies, and unmodified title typography.
  */
 @Immutable
 data class FeedbackCardChrome(
@@ -52,16 +55,17 @@ fun resolveFeedbackCardChrome(
     requireCardBorder: Boolean = true,
     baseTitleStyle: TextStyle = TextStyle.Default,
 ): FeedbackCardChrome {
-    if (look.chromeProfile == ChromeProfile.BRUTALIST) {
+    if (look.usesWireframeChromePolicy) {
+        val inactiveBorderColor = look.wireframeInactiveBorderColor(colorScheme).copy(alpha = 1f)
         val opaqueAccent = if (accentColor == Color.Transparent || accentColor == Color.Unspecified) {
-            colorScheme.outlineVariant.copy(alpha = 1f)
+            inactiveBorderColor
         } else {
             accentColor.copy(alpha = 1f)
         }
         val rawBorderColor = if (isActive) {
             opaqueAccent
         } else {
-            colorScheme.outlineVariant.copy(alpha = 1f)
+            inactiveBorderColor
         }
         val border = look.borderStroke(
             color = rawBorderColor,
@@ -151,12 +155,26 @@ fun resolveFeedbackCardChrome(
     } else {
         accentColor.copy(alpha = NON_BRUTALIST_ICON_BOX_ALPHA) to accentColor
     }
+    val isMetro = look.look.card == CardStyle.FLAT
+    val headerTitleStyle = if (isMetro) {
+        baseTitleStyle.copy(
+            fontWeight = FontWeight.Light,
+            letterSpacing = look.headerLetterSpacing.sp,
+        )
+    } else {
+        baseTitleStyle
+    }
+    val formatTitle: (String) -> String = if (isMetro) {
+        { title -> title.lowercase() }
+    } else {
+        { title -> title }
+    }
     return FeedbackCardChrome(
         border = border,
         iconBoxContainerColor = iconBoxContainerColor,
         iconBoxBorder = null,
         iconTint = iconTint,
-        headerTitleStyle = baseTitleStyle,
-        formatTitle = { title -> title },
+        headerTitleStyle = headerTitleStyle,
+        formatTitle = formatTitle,
     )
 }

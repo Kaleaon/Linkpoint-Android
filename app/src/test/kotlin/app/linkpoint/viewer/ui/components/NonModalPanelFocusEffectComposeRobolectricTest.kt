@@ -9,6 +9,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -342,7 +343,7 @@ class NonModalPanelFocusEffectComposeRobolectricTest {
         var visible by mutableStateOf(true)
         var triggerFocused by mutableStateOf(false)
         val selfPos = mutableStateOf(Vec3(128f, 128f, 25f))
-        val yawRad = mutableStateOf(0f)
+        val yawRad = mutableFloatStateOf(0f)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

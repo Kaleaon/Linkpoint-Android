@@ -92,7 +92,6 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.cyberpunkChamferShape
@@ -2221,7 +2220,11 @@ class DesktopCameraHudComposeRobolectricTest {
             val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
             val look = LookResolver.resolve(LayoutPacks.STARGATE, cs, extra, palette.effects, palette.desktopAdaptation)
-            val tactical = stargateTacticalColors(cs, surfaceBackground = look.viewportOverlaySurface)
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                surfaceBackground = look.viewportOverlaySurface,
+                highContrast = look.highContrast,
+            )
             val bg = look.viewportOverlaySurface.copy(alpha = 1f)
             assertTrue(
                 "Stargate divider contrast for ${palette.key} must satisfy WCAG AA chrome (>= 3.0)",

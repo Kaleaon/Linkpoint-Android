@@ -29,15 +29,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -45,10 +48,14 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.input.InputConfig
@@ -62,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.DpadCaptureCoordinator
+import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.LocalDpadCaptureCoordinator
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
@@ -2216,6 +2224,442 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
             }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun softKeyBarDimsDefaultBlockedActionsDuringInternalAndExternalTextFocusWhileOptInRightRemainsActive() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+            externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
+        )
+        var leftCount = 0
+        var rightCount = 0
+
+        fun slotTextAlpha(tag: String): Float {
+            val layouts = mutableListOf<TextLayoutResult>()
+            val action = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            assertTrue("Expected GetTextLayoutResult on $tag", action.action?.invoke(layouts) == true)
+            return layouts.first().layoutInput.style.color.alpha
+        }
+
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost = softKeyHost) {
+                RegisterSoftKeys(
+                    left = SoftKeyAction("Options") { leftCount++ },
+                    center = SoftKeyAction("Select", legendOnly = true),
+                    right = SoftKeyAction("Close", allowDuringTextInput = true) { rightCount++ },
+                )
+                SoftKeyBar(registry = softKeyHost, applySystemBarPadding = false)
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1f, slotTextAlpha("soft_key_left"), 0.02f)
+        assertEquals(1f, slotTextAlpha("soft_key_right"), 0.02f)
+
+        // Internal Compose text-input focus dims default left action and blocks it, while keeping opted-in right active.
+        composeRule.runOnUiThread { softKeyHost.acquireTextInputFocus() }
+        composeRule.waitForIdle()
+        assertEquals(0.5f, slotTextAlpha("soft_key_left"), 0.02f)
+        assertEquals(1f, slotTextAlpha("soft_key_right"), 0.02f)
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertEquals(0, leftCount)
+        assertEquals(1, rightCount)
+
+        composeRule.runOnUiThread { softKeyHost.releaseTextInputFocus() }
+        composeRule.waitForIdle()
+        assertEquals(1f, slotTextAlpha("soft_key_left"), 0.02f)
+        assertEquals(1f, slotTextAlpha("soft_key_right"), 0.02f)
+
+        // External WorldInputController focus also dims default left action in SoftKeyBar and blocks it.
+        var externalFocusLease: WorldInputController.TextInputFocusLease? = null
+        composeRule.runOnUiThread { externalFocusLease = worldInput.acquireTextInputFocus() }
+        composeRule.waitForIdle()
+        assertEquals(0.5f, slotTextAlpha("soft_key_left"), 0.02f)
+        assertEquals(1f, slotTextAlpha("soft_key_right"), 0.02f)
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertEquals(0, leftCount)
+        assertEquals(2, rightCount)
+
+        composeRule.runOnUiThread { externalFocusLease?.release() }
+        composeRule.waitForIdle()
+        assertEquals(1f, slotTextAlpha("soft_key_left"), 0.02f)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertEquals(1, leftCount)
+    }
+
+    @Test
+    fun inlineTranscriptSearchBarFocusUpdatesSoftKeyHostAndBlocksDefaultSoftKeys() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+            externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
+        )
+        var query by mutableStateOf("")
+        var leftCount = 0
+        var rightCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides worldInput) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") { leftCount++ },
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back", allowDuringTextInput = true) { rightCount++ },
+                    )
+                    Column {
+                        InlineTranscriptSearchBar(
+                            visible = true,
+                            query = query,
+                            onQueryChange = { query = it },
+                            activeMatchIndex = 0,
+                            totalMatches = 0,
+                            onPrevious = {},
+                            onNext = {},
+                            onClose = {},
+                            worldInput = worldInput,
+                            testTagPrefix = "transcript",
+                        )
+                        SoftKeyBar(registry = softKeyHost, applySystemBarPadding = false)
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("transcript_search_input").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("InlineTranscriptSearchBar must register focus with WorldInputController", worldInput.textInputFocused)
+        assertTrue("InlineTranscriptSearchBar must register focus with SoftKeyHost", softKeyHost.isTextInputFocused.value)
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertEquals(0, leftCount)
+        assertEquals(1, rightCount)
+    }
+
+    @Test
+    fun dispatchSoftKeyIfEligibleBlocksDefaultActionsAndDispatchesOptInRightDuringTextInputFocus() {
+        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { worldInput.captureListener != null },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+            externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
+        )
+        var leftInvoked = 0
+        var rightInvoked = 0
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "modal",
+                left = SoftKeyAction("Options") { leftInvoked++ },
+                right = SoftKeyAction("Close", allowDuringTextInput = true) { rightInvoked++ },
+            ),
+        )
+
+        val focusLease = worldInput.acquireTextInputFocus()
+        assertFalse(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = null,
+                isImeVisible = false,
+            ),
+        )
+        assertFalse(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = null,
+                isImeVisible = false,
+            ),
+        )
+        assertTrue(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = null,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(0, leftInvoked)
+        assertEquals(1, rightInvoked)
+
+        // Visible IME still blocks opted-in right-soft-key dispatch.
+        assertFalse(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = null,
+                isImeVisible = true,
+            ),
+        )
+        assertEquals(1, rightInvoked)
+
+        // Releasing focus restores default left/menu dispatch.
+        focusLease.release()
+        assertTrue(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = null,
+                isImeVisible = false,
+            ),
+        )
+        assertEquals(1, leftInvoked)
+    }
+
+    @Test
+    fun softKeyHostResolvesByPriorityTierThenLifoWithinTierAndRemainsIdempotent() {
+        val softKeyHost = SoftKeyHost()
+        val events = mutableListOf<String>()
+
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "screen",
+                right = SoftKeyAction("Back") { events += "screen" },
+                priority = SoftKeyPriority.SCREEN,
+            ),
+        )
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "modal_1",
+                right = SoftKeyAction("Close") { events += "modal_1" },
+                priority = SoftKeyPriority.MODAL,
+            ),
+        )
+        // Late-arriving TOP_OVERLAY must not displace active MODAL.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "top_overlay",
+                right = SoftKeyAction("Dismiss") { events += "top_overlay_v1" },
+                priority = SoftKeyPriority.TOP_OVERLAY,
+            ),
+        )
+
+        assertEquals("modal_1", softKeyHost.activeEntry.value?.id)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(listOf("modal_1"), events)
+
+        // Second MODAL wins by LIFO within the MODAL tier.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "modal_2",
+                right = SoftKeyAction("Close") { events += "modal_2" },
+                priority = SoftKeyPriority.MODAL,
+            ),
+        )
+        assertEquals("modal_2", softKeyHost.activeEntry.value?.id)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(listOf("modal_1", "modal_2"), events)
+
+        // Popping modal_2 restores modal_1 above top_overlay.
+        softKeyHost.pop("modal_2")
+        assertEquals("modal_1", softKeyHost.activeEntry.value?.id)
+
+        // Popping modal_1 exposes top_overlay above screen.
+        softKeyHost.pop("modal_1")
+        val publishedOverlay = softKeyHost.activeEntry.value
+        assertEquals("top_overlay", publishedOverlay?.id)
+        assertEquals("Dismiss", publishedOverlay?.right?.label)
+
+        // Re-pushing identical visible state stays idempotent while updating the dispatch lambda.
+        softKeyHost.pushOrUpdate(
+            SoftKeyEntry(
+                id = "top_overlay",
+                right = SoftKeyAction("Dismiss") { events += "top_overlay_v2" },
+                priority = SoftKeyPriority.TOP_OVERLAY,
+            ),
+        )
+        assertSame(publishedOverlay, softKeyHost.activeEntry.value)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(listOf("modal_1", "modal_2", "top_overlay_v2"), events)
+
+        // Popping top_overlay restores screen.
+        softKeyHost.pop("top_overlay")
+        assertEquals("screen", softKeyHost.activeEntry.value?.id)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        assertEquals(listOf("modal_1", "modal_2", "top_overlay_v2", "screen"), events)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun lateArrivingTopOverlayToastYieldsToGlobalAndScreenLocalModalsUntilModalCloses() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDnd = host.session.doNotDisturb.value
+        host.session.setDoNotDisturb(false)
+        host.setPrivacyShieldManualEnabled(false)
+        host.onScreenRecordingStateChanged(false)
+        host.notificationPresentation.reset()
+        host.quickReplyToasts.clear()
+
+        val softKeyHost = SoftKeyHost()
+        val modalCases = listOf(
+            "themed_dialog",
+            "themed_bottom_sheet",
+            "accessible_overlay",
+            "balance_dialog",
+            "appearance_sheet",
+        )
+        var activeModal by mutableStateOf<String?>(null)
+        var modalDismissCount = 0
+        var screenBackCount = 0
+        val createdAlertIds = mutableListOf<String>()
+
+        try {
+            composeRule.setContent {
+                val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back", allowDuringTextInput = true) { screenBackCount++ },
+                    )
+                    Box(Modifier.fillMaxSize()) {
+                        RootMainTopOverlayHost(
+                            host = host,
+                            privacyShield = privacyShield,
+                            zenMode = false,
+                            shellTopOverlayInsetDp = 0.dp,
+                            onOpenOptions = {},
+                        )
+                        SoftKeyBar(applySystemBarPadding = false)
+                        when (activeModal) {
+                            "themed_dialog" -> ThemedDialog(
+                                title = "Screen Local Dialog",
+                                onDismissRequest = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            ) {
+                                Text("Dialog Body")
+                            }
+
+                            "themed_bottom_sheet" -> ThemedBottomSheet(
+                                title = "Screen Local Sheet",
+                                onDismissRequest = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            ) {
+                                Text("Sheet Body")
+                            }
+
+                            "accessible_overlay" -> AccessibleModalOverlayHost(
+                                paneTitle = "Screen Local Overlay",
+                                overlayTestTag = "modal_priority_accessible_overlay",
+                                onDismiss = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            ) { _, _ ->
+                                Text("Overlay Body")
+                            }
+
+                            "balance_dialog" -> BalanceAndPaymentsDialog(
+                                host = host,
+                                onDismiss = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            )
+
+                            "appearance_sheet" -> AppearanceBottomSheet(
+                                host = host,
+                                onDismiss = {
+                                    modalDismissCount++
+                                    activeModal = null
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            modalCases.forEachIndexed { index, modalKind ->
+                val alertId = "late-toast-$modalKind"
+                createdAlertIds += alertId
+
+                // 1. Open modal first so its MODAL entry registers before the toast arrives.
+                composeRule.runOnUiThread { activeModal = modalKind }
+                composeRule.waitForIdle()
+                assertEquals(
+                    "Expected Close right soft key while $modalKind is open",
+                    "Close",
+                    softKeyHost.activeEntry.value?.right?.label,
+                )
+
+                // 2. Post a late-arriving alert toast while the modal is already open.
+                host.notificationPresentation.onLiveNotification(
+                    NotificationRecord(
+                        id = alertId,
+                        category = NotificationCategory.ALERTS,
+                        kind = NotificationKind.SIMULATOR_ALERT,
+                        title = "Late Toast ($modalKind)",
+                        subtitle = "",
+                        body = "Arrived while modal was open",
+                        timestampMs = 1_700_000_000_000L + index,
+                        modal = false,
+                    ),
+                )
+                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                    composeRule.onAllNodesWithTag("alert_toast_card_$alertId").fetchSemanticsNodes().isNotEmpty()
+                }
+                composeRule.waitForIdle()
+
+                // 3. Blocking modal must keep Close ownership on Right Soft Key.
+                assertEquals(
+                    "Late toast must not hijack Right Soft Key from $modalKind",
+                    "Close",
+                    softKeyHost.activeEntry.value?.right?.label,
+                )
+
+                // 4. First Right Soft Key closes the modal and leaves the toast active.
+                composeRule.runOnUiThread {
+                    assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+                }
+                composeRule.waitForIdle()
+                assertEquals("Expected $modalKind to close on first Right Soft Key", index + 1, modalDismissCount)
+                assertEquals(1, host.activeAlertToasts.value.size)
+
+                // 5. After modal closes, remaining top overlay takes over with Dismiss.
+                assertEquals(
+                    "Expected Dismiss right soft key after $modalKind closed",
+                    "Dismiss",
+                    softKeyHost.activeEntry.value?.right?.label,
+                )
+                val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Dismiss")
+
+                // 6. Second Right Soft Key dismisses the toast and restores underlying Back.
+                composeRule.runOnUiThread {
+                    assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+                }
+                composeRule.waitForIdle()
+                assertTrue(host.activeAlertToasts.value.isEmpty())
+                assertEquals(0, screenBackCount)
+                assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+            }
+        } finally {
+            createdAlertIds.forEach { host.dismissAlertToast(it) }
+            host.quickReplyToasts.clear()
+            host.dismissPrivacyShieldScreenshotNotice()
+            host.session.setDoNotDisturb(wasDnd)
         }
     }
 }

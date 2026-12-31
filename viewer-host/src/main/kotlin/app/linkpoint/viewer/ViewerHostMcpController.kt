@@ -8,6 +8,7 @@ import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStorageCodec
+import app.linkpoint.core.mcp.AutomationTriggerPayload
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
@@ -103,17 +104,41 @@ fun startMcpForegroundService(
     }
 }
 
+/** Typed action shown on an [AutomationBannerState] snackbar or inline status banner. */
+enum class AutomationBannerAction {
+    UNDO,
+    KEEP,
+}
+
+/** Typed banner event rendered into localized copy by the Compose UI layer. */
+sealed interface AutomationBannerEvent {
+    data class AutomaticRuleExecuted(
+        val trigger: AutomationTriggerPayload,
+        val routineId: String,
+        val routineName: String,
+    ) : AutomationBannerEvent
+
+    data class VenueProfileApplied(
+        val parcelName: String?,
+    ) : AutomationBannerEvent
+
+    data class VenueProfileReverted(
+        val parcelName: String?,
+    ) : AutomationBannerEvent
+}
+
 /** Non-blocking banner state surfaced when an automatic rule or venue profile runs/reverts. */
 data class AutomationBannerState(
     val executionId: Long,
-    val ruleName: String,
-    val routineName: String,
-    val message: String,
+    val event: AutomationBannerEvent,
     val canUndo: Boolean,
     val isRunning: Boolean,
-    val actionLabel: String? = null,
-    val isVenueProfile: Boolean = false,
-)
+    val action: AutomationBannerAction? = if (canUndo) AutomationBannerAction.UNDO else null,
+) {
+    val isVenueProfile: Boolean
+        get() = event is AutomationBannerEvent.VenueProfileApplied ||
+            event is AutomationBannerEvent.VenueProfileReverted
+}
 
 /** Snapshot of restorable local viewer settings captured right before a routine executes. */
 data class AutomationUndoSnapshot(
@@ -779,51 +804,62 @@ class ViewerHostMcpController(
         host.setPrivacyShieldManualEnabled(snapshot.privacyShieldManualEnabled)
     }
 
-    fun onBeforeAutomaticRuleExecute(rule: AutomationRule, routine: QuickRoutine, reason: String) {
+    fun onBeforeAutomaticRuleExecute(
+        rule: AutomationRule,
+        routine: QuickRoutine,
+        trigger: AutomationTriggerPayload,
+    ) {
+        val _ = rule
         lastManualUndoSnapshot = null
         host.canUndoQuickRoutineStateFlow.value = false
         lastUndoSnapshot = captureUndoSnapshot()
         host.automationBannerStateFlow.value = AutomationBannerState(
             executionId = System.nanoTime(),
-            ruleName = rule.name,
-            routineName = routine.name,
-            message = reason,
+            event = AutomationBannerEvent.AutomaticRuleExecuted(
+                trigger = trigger,
+                routineId = routine.id,
+                routineName = routine.name,
+            ),
             canUndo = true,
             isRunning = true,
+            action = AutomationBannerAction.UNDO,
         )
     }
 
-    fun onRoutineStatusUpdated(status: app.linkpoint.core.mcp.QuickRoutineStatus) {
+    fun onRoutineStatusUpdated(status: QuickRoutineStatus) {
         val banner = host.automationBannerStateFlow.value ?: return
         when (status) {
-            is app.linkpoint.core.mcp.QuickRoutineStatus.Running -> {
+            is QuickRoutineStatus.Running -> {
                 if (status.triggerSource != null && !banner.isRunning) {
                     host.automationBannerStateFlow.value = banner.copy(isRunning = true)
                 }
             }
 
-            is app.linkpoint.core.mcp.QuickRoutineStatus.Completed -> {
+            is QuickRoutineStatus.Completed -> {
                 if (banner.isRunning) {
+                    val canUndo = lastUndoSnapshot != null
                     host.automationBannerStateFlow.value = banner.copy(
                         isRunning = false,
-                        message = status.triggerSource ?: banner.message,
-                        canUndo = lastUndoSnapshot != null,
+                        canUndo = canUndo,
+                        action = if (canUndo) AutomationBannerAction.UNDO else null,
                     )
                 }
             }
 
-            is app.linkpoint.core.mcp.QuickRoutineStatus.Cancelled,
-            is app.linkpoint.core.mcp.QuickRoutineStatus.Failed,
+            is QuickRoutineStatus.Cancelled,
+            is QuickRoutineStatus.Failed,
             -> {
                 if (banner.isRunning) {
+                    val canUndo = lastUndoSnapshot != null
                     host.automationBannerStateFlow.value = banner.copy(
                         isRunning = false,
-                        canUndo = lastUndoSnapshot != null,
+                        canUndo = canUndo,
+                        action = if (canUndo) AutomationBannerAction.UNDO else null,
                     )
                 }
             }
 
-            app.linkpoint.core.mcp.QuickRoutineStatus.Idle -> Unit
+            QuickRoutineStatus.Idle -> Unit
         }
     }
 

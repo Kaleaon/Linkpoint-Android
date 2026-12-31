@@ -12,6 +12,12 @@ import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.core.sim.PfsReadLimits
 import java.util.Locale
 
+/** Per-tier and Battery-Saver-scaled storage caps for neighboring simulator world payloads. */
+data class NeighborStorageBudget(
+    val maxActiveNeighborRegions: Int,
+    val maxNeighborObjectsPerRegion: Int,
+)
+
 /**
  * Coarse hardware capability tier used to select safe first-launch fallback defaults
  * without persisting hardware-specific choices into user preferences.
@@ -201,7 +207,35 @@ data class DeviceTierDefaults(
     val legacyBakeDecodeTargetPx: Int = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
     val legacyBakeStrictDecodeBound: Boolean = false,
     val maxCompanionSessions: Int = STANDARD_MAX_COMPANION_SESSIONS,
+    val maxActiveNeighborRegions: Int = STANDARD_MAX_ACTIVE_NEIGHBOR_REGIONS,
+    val maxNeighborObjectsPerRegion: Int = STANDARD_MAX_NEIGHBOR_OBJECTS_PER_REGION,
 ) {
+    /**
+     * Resolve effective neighbor world storage limits for this device tier, applying Battery Saver
+     * scaling aligned with `MultiRegionRenderPolicy.resolveCaps`.
+     */
+    fun resolveNeighborStorageBudget(batterySaverEnabled: Boolean = false): NeighborStorageBudget {
+        if (!batterySaverEnabled) {
+            return NeighborStorageBudget(
+                maxActiveNeighborRegions = maxActiveNeighborRegions,
+                maxNeighborObjectsPerRegion = maxNeighborObjectsPerRegion,
+            )
+        }
+        val scaledRegions = if (tier == DeviceTier.CONSTRAINED) {
+            minOf(maxActiveNeighborRegions, CONSTRAINED_BATTERY_SAVER_MAX_ACTIVE_NEIGHBOR_REGIONS)
+        } else {
+            minOf(maxActiveNeighborRegions, BATTERY_SAVER_MAX_ACTIVE_NEIGHBOR_REGIONS)
+        }
+        val scaledObjects = maxOf(
+            MIN_NEIGHBOR_OBJECTS_PER_REGION,
+            (maxNeighborObjectsPerRegion * BATTERY_SAVER_NEIGHBOR_OBJECT_SCALE).toInt(),
+        )
+        return NeighborStorageBudget(
+            maxActiveNeighborRegions = scaledRegions,
+            maxNeighborObjectsPerRegion = scaledObjects,
+        )
+    }
+
     companion object {
         private const val SSAO_OFF_KEY = "off"
         private const val SSAO_MEDIUM_KEY = "medium"
@@ -474,6 +508,16 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_MAX_COMPANION_SESSIONS: Int = 1
         const val STANDARD_MAX_COMPANION_SESSIONS: Int = 2
         const val HIGH_END_MAX_COMPANION_SESSIONS: Int = 2
+        const val CONSTRAINED_MAX_ACTIVE_NEIGHBOR_REGIONS: Int = 3
+        const val STANDARD_MAX_ACTIVE_NEIGHBOR_REGIONS: Int = 8
+        const val HIGH_END_MAX_ACTIVE_NEIGHBOR_REGIONS: Int = 8
+        const val CONSTRAINED_BATTERY_SAVER_MAX_ACTIVE_NEIGHBOR_REGIONS: Int = 2
+        const val BATTERY_SAVER_MAX_ACTIVE_NEIGHBOR_REGIONS: Int = 3
+        const val CONSTRAINED_MAX_NEIGHBOR_OBJECTS_PER_REGION: Int = 64
+        const val STANDARD_MAX_NEIGHBOR_OBJECTS_PER_REGION: Int = 160
+        const val HIGH_END_MAX_NEIGHBOR_OBJECTS_PER_REGION: Int = 320
+        const val MIN_NEIGHBOR_OBJECTS_PER_REGION: Int = 16
+        const val BATTERY_SAVER_NEIGHBOR_OBJECT_SCALE: Float = 0.5f
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -732,6 +776,8 @@ data class DeviceTierDefaults(
             legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = true,
             maxCompanionSessions = CONSTRAINED_MAX_COMPANION_SESSIONS,
+            maxActiveNeighborRegions = CONSTRAINED_MAX_ACTIVE_NEIGHBOR_REGIONS,
+            maxNeighborObjectsPerRegion = CONSTRAINED_MAX_NEIGHBOR_OBJECTS_PER_REGION,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -880,6 +926,8 @@ data class DeviceTierDefaults(
             legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
             maxCompanionSessions = STANDARD_MAX_COMPANION_SESSIONS,
+            maxActiveNeighborRegions = STANDARD_MAX_ACTIVE_NEIGHBOR_REGIONS,
+            maxNeighborObjectsPerRegion = STANDARD_MAX_NEIGHBOR_OBJECTS_PER_REGION,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -1028,6 +1076,8 @@ data class DeviceTierDefaults(
             legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
             maxCompanionSessions = HIGH_END_MAX_COMPANION_SESSIONS,
+            maxActiveNeighborRegions = HIGH_END_MAX_ACTIVE_NEIGHBOR_REGIONS,
+            maxNeighborObjectsPerRegion = HIGH_END_MAX_NEIGHBOR_OBJECTS_PER_REGION,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

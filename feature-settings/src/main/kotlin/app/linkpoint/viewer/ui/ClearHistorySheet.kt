@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,6 +41,7 @@ import app.linkpoint.viewer.loadClearHistorySnapshot
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -54,9 +56,9 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Default checked categories when opening Clear History.
@@ -194,12 +196,7 @@ fun ClearHistorySheet(
                 logTag = "ClearHistorySheet",
             )
             errorState = ClearHistoryErrorState.LoadFailed(
-                ViewerResourceBridge.getStringByName(
-                    context = context,
-                    name = "settings_clear_history_error_load",
-                    fallbackText = "Could not load history counts: %1\$s",
-                    detail,
-                ),
+                context.getString(FeatureSettingsR.string.settings_clear_history_error_load, detail),
             )
         }
     }
@@ -273,12 +270,7 @@ fun ClearHistorySheet(
                     ).ifEmpty { categoriesToClear }
                 }
                 errorState = ClearHistoryErrorState.ClearFailed(
-                    ViewerResourceBridge.getStringByName(
-                        context = context,
-                        name = "settings_clear_history_error_clear",
-                        fallbackText = "Could not clear history: %1\$s",
-                        detail,
-                    ),
+                    context.getString(FeatureSettingsR.string.settings_clear_history_error_clear, detail),
                 )
             } finally {
                 isClearing = false
@@ -289,20 +281,20 @@ fun ClearHistorySheet(
         container = cs.error,
         preferred = cs.onError,
         alternate = cs.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = LocalLinkpointLook.current.textFloor,
     )
 
     val displayGridLabel = snapshot.activeGridLabel.ifBlank { activeGridLabel }
-    val activeScopeLabel = viewerStringResource("settings_clear_history_scope_active", "Active Grid (%1\$s)", displayGridLabel)
-    val allScopeLabel = viewerStringResource("settings_clear_history_scope_all", "All Grids")
+    val activeScopeLabel = stringResource(FeatureSettingsR.string.settings_clear_history_scope_active, displayGridLabel)
+    val allScopeLabel = stringResource(FeatureSettingsR.string.settings_clear_history_scope_all)
 
     ThemedBottomSheet(
         onDismissRequest = { if (!isClearing) onDismissRequest() },
-        title = viewerStringResource("settings_clear_history_title", "Clear History"),
-        subtitle = viewerStringResource("settings_clear_history_sheet_subtitle", "3D texture and mesh caches stay intact."),
+        title = stringResource(FeatureSettingsR.string.settings_clear_history_title),
+        subtitle = stringResource(FeatureSettingsR.string.settings_clear_history_sheet_subtitle),
         onClose = { if (!isClearing) onDismissRequest() },
         closeTestTag = CLEAR_HISTORY_CLOSE_TAG,
-        closeContentDescription = viewerStringResource("settings_clear_history_close_cd", "Close Clear History"),
+        closeContentDescription = stringResource(FeatureSettingsR.string.settings_clear_history_close_cd),
         canDismiss = !isClearing,
         scrollableBody = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -322,7 +314,7 @@ fun ClearHistorySheet(
                         .testTag(CLEAR_HISTORY_CANCEL_TAG),
                 ) {
                     Text(
-                        text = viewerStringResource("settings_clear_history_cancel", "Cancel"),
+                        text = stringResource(FeatureSettingsR.string.settings_clear_history_cancel),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -341,9 +333,9 @@ fun ClearHistorySheet(
                 ) {
                     Text(
                         text = when {
-                            isClearing -> viewerStringResource("settings_clear_history_clearing", "Clearing…")
+                            isClearing -> stringResource(FeatureSettingsR.string.settings_clear_history_clearing)
 
-                            selectedCount == 0 -> viewerStringResource("settings_clear_history_confirm_none", "Clear Selected")
+                            selectedCount == 0 -> stringResource(FeatureSettingsR.string.settings_clear_history_confirm_none)
 
                             else -> viewerPluralStringResource(
                                 "settings_clear_history_confirm_categories",
@@ -422,7 +414,7 @@ fun ClearHistorySheet(
                         )
                         Spacer(Modifier.width(density.compactSpacing))
                         Text(
-                            text = viewerStringResource("settings_clear_history_retry", "Retry"),
+                            text = stringResource(FeatureSettingsR.string.settings_clear_history_retry),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -437,7 +429,7 @@ fun ClearHistorySheet(
         Column(modifier = Modifier.fillMaxWidth()) {
             ClearHistoryCategoryRow(
                 category = ClearHistoryCategory.TELEPORT_HISTORY,
-                title = viewerStringResource("settings_clear_history_cat_teleports", "Teleport History"),
+                title = stringResource(FeatureSettingsR.string.settings_clear_history_cat_teleports),
                 summary = null,
                 trailingText = viewerPluralStringResource(
                     "settings_clear_history_count_locations",
@@ -457,7 +449,7 @@ fun ClearHistorySheet(
 
             ClearHistoryCategoryRow(
                 category = ClearHistoryCategory.SYSTEM_SEARCH_INDEX,
-                title = viewerStringResource("settings_clear_history_cat_search_index", "System Search Index"),
+                title = stringResource(FeatureSettingsR.string.settings_clear_history_cat_search_index),
                 summary = null,
                 trailingText = viewerPluralStringResource(
                     "settings_clear_history_count_items",
@@ -477,8 +469,8 @@ fun ClearHistorySheet(
 
             ClearHistoryCategoryRow(
                 category = ClearHistoryCategory.CHAT_IM_LOGS,
-                title = viewerStringResource("settings_clear_history_cat_chat_logs", "Chat & IM Logs"),
-                summary = viewerStringResource("settings_clear_history_sub_active_account", "Active account"),
+                title = stringResource(FeatureSettingsR.string.settings_clear_history_cat_chat_logs),
+                summary = stringResource(FeatureSettingsR.string.settings_clear_history_sub_active_account),
                 trailingText = viewerPluralStringResource(
                     "settings_clear_history_count_messages",
                     "%1\$,d message",
@@ -497,8 +489,8 @@ fun ClearHistorySheet(
 
             ClearHistoryCategoryRow(
                 category = ClearHistoryCategory.LINDEN_TRANSACTIONS,
-                title = viewerStringResource("settings_clear_history_cat_linden_tx", "Linden Transaction History"),
-                summary = viewerStringResource("settings_clear_history_sub_active_account", "Active account"),
+                title = stringResource(FeatureSettingsR.string.settings_clear_history_cat_linden_tx),
+                summary = stringResource(FeatureSettingsR.string.settings_clear_history_sub_active_account),
                 trailingText = viewerPluralStringResource(
                     "settings_clear_history_count_entries",
                     "%1\$,d entry",
@@ -517,8 +509,8 @@ fun ClearHistorySheet(
 
             ClearHistoryCategoryRow(
                 category = ClearHistoryCategory.WEB_MEDIA_COOKIES,
-                title = viewerStringResource("settings_clear_history_cat_web_cookies", "Web & Media Cookies"),
-                summary = viewerStringResource("settings_clear_history_sub_web_cookies", "Browser & parcel media"),
+                title = stringResource(FeatureSettingsR.string.settings_clear_history_cat_web_cookies),
+                summary = stringResource(FeatureSettingsR.string.settings_clear_history_sub_web_cookies),
                 trailingText = AssetCacheManager.formatBytes(snapshot.webViewBytes),
                 hasData = snapshot.hasData(ClearHistoryCategory.WEB_MEDIA_COOKIES),
                 checked = ClearHistoryCategory.WEB_MEDIA_COOKIES in effectiveSelection,
@@ -531,8 +523,8 @@ fun ClearHistorySheet(
 
             ClearHistoryCategoryRow(
                 category = ClearHistoryCategory.SAVED_PASSWORDS,
-                title = viewerStringResource("settings_clear_history_cat_saved_passwords", "Saved Passwords"),
-                summary = viewerStringResource("settings_clear_history_sub_saved_passwords", "All grids · unchecked by default"),
+                title = stringResource(FeatureSettingsR.string.settings_clear_history_cat_saved_passwords),
+                summary = stringResource(FeatureSettingsR.string.settings_clear_history_sub_saved_passwords),
                 trailingText = viewerPluralStringResource(
                     "settings_clear_history_count_accounts",
                     "%1\$,d account",
@@ -593,12 +585,12 @@ private fun categoryLabel(
     context: android.content.Context,
     category: ClearHistoryCategory,
 ): String = when (category) {
-    ClearHistoryCategory.TELEPORT_HISTORY -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_teleports", "Teleport History"))
-    ClearHistoryCategory.SYSTEM_SEARCH_INDEX -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_search_index", "System Search Index"))
-    ClearHistoryCategory.CHAT_IM_LOGS -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_chat_logs", "Chat & IM Logs"))
-    ClearHistoryCategory.LINDEN_TRANSACTIONS -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_linden_tx", "Linden Transaction History"))
-    ClearHistoryCategory.WEB_MEDIA_COOKIES -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_web_cookies", "Web & Media Cookies"))
-    ClearHistoryCategory.SAVED_PASSWORDS -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_cat_saved_passwords", "Saved Passwords"))
+    ClearHistoryCategory.TELEPORT_HISTORY -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_teleports)
+    ClearHistoryCategory.SYSTEM_SEARCH_INDEX -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_search_index)
+    ClearHistoryCategory.CHAT_IM_LOGS -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_chat_logs)
+    ClearHistoryCategory.LINDEN_TRANSACTIONS -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_linden_tx)
+    ClearHistoryCategory.WEB_MEDIA_COOKIES -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_web_cookies)
+    ClearHistoryCategory.SAVED_PASSWORDS -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_saved_passwords)
 }
 
 private fun formatClearHistoryPartialError(
@@ -606,12 +598,7 @@ private fun formatClearHistoryPartialError(
     failedCategories: Set<ClearHistoryCategory>,
 ): String {
     val labels = failedCategories.map { category -> categoryLabel(context, category) }
-    return ViewerResourceBridge.getStringByName(
-        context = context,
-        name = "settings_clear_history_error_partial",
-        fallbackText = "Could not clear %1\$s; please try again.",
-        labels.joinToString(", "),
-    )
+    return context.getString(FeatureSettingsR.string.settings_clear_history_error_partial, labels.joinToString(", "))
 }
 
 private fun formatClearHistorySummary(
@@ -621,14 +608,14 @@ private fun formatClearHistorySummary(
     val labels = result.clearedCategories.map { category -> categoryLabel(context, category) }
     val scopeLabel = when (result.scope) {
         ClearHistoryScope.ACTIVE_GRID -> context.getString(
-            ViewerResourceBridge.stringResByName("settings_clear_history_scope_active", "Active Grid (%1\$s)"),
+            FeatureSettingsR.string.settings_clear_history_scope_active,
             result.activeGridLabel,
         )
 
-        ClearHistoryScope.ALL_GRIDS -> context.getString(ViewerResourceBridge.stringResByName("settings_clear_history_scope_all", "All Grids"))
+        ClearHistoryScope.ALL_GRIDS -> context.getString(FeatureSettingsR.string.settings_clear_history_scope_all)
     }
     return context.getString(
-        ViewerResourceBridge.stringResByName("settings_clear_history_summary_done", "Cleared %1\$s (%2\$s)."),
+        FeatureSettingsR.string.settings_clear_history_summary_done,
         labels.joinToString(", "),
         scopeLabel,
     )

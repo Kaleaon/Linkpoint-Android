@@ -11,7 +11,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RlvaChatFilter
-import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaIncomingChatDecision
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -35,14 +34,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         onSceneObjectsUpdatedForPostRezPermissions()
         val killed = scene.drainKilledObjects()
         if (killed.nonAttachedFullIds.isNotEmpty()) {
-            val releaseEffects = ArrayList<RlvaEffect>()
-            for (fullId in killed.nonAttachedFullIds) {
-                releaseEffects += rlva.releaseObjectWithEffects(fullId)
-            }
-            publishRlvaRestrictionsState()
-            if (releaseEffects.isNotEmpty()) {
-                dispatchRlvaEffects(releaseEffects)
-            }
+            releaseRlvaObjectsAndDispatch(killed.nonAttachedFullIds)
         }
         clearFollowCamObjects(killed.allFullIds)
         reconcileAttachmentLifecycle()
@@ -422,6 +414,9 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         is Incoming.RegionHandshake -> {
             lastRegionHandshakeAt = monotonicClock()
             val previousRegion = _region.value
+            if (previousRegion != null && previousRegion.name != m.regionName) {
+                clearParcelObjectHighlightImpl()
+            }
             val selfId = agentIdBacking
             val sid = sessionIdBacking
             val activeCircuit = circuit
@@ -1038,7 +1033,9 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
 
-        is Incoming.GenericStreaming -> onGenericStreaming(m)
+        is Incoming.GenericStreaming -> {
+            val _ = onGenericStreaming(m)
+        }
 
         is Incoming.DirPlacesReply,
         is Incoming.DirLandReply,
@@ -1112,6 +1109,25 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             val groupIds = resolved.filter { it.isGroupOwned && it.name.isBlank() }.map { it.ownerId }
             if (residentIds.isNotEmpty()) requestNames(residentIds)
             if (groupIds.isNotEmpty()) requestGroupNames(groupIds)
+        }
+
+        is Incoming.ForceObjectSelect -> {
+            val nextIds = if (m.resetList) {
+                m.objectLocalIds.toSet()
+            } else {
+                _parcelHighlightedLocalIds.value + m.objectLocalIds
+            }
+            val currentHighlight = _parcelObjectHighlight.value
+            if (currentHighlight != null) {
+                _parcelObjectHighlight.value = currentHighlight.copy(objectCount = nextIds.size)
+            } else if (nextIds.isNotEmpty()) {
+                _parcelObjectHighlight.value = ParcelObjectHighlightState(
+                    parcelLocalId = _parcel.value?.localId ?: -1,
+                    returnType = 0L,
+                    objectCount = nextIds.size,
+                )
+            }
+            _parcelHighlightedLocalIds.value = nextIds
         }
 
         is Incoming.ParcelDwellReply -> {

@@ -1226,13 +1226,19 @@ class OfflineSceneBuildBackend(
         if (existingAssetId != null && state.taskAssetTextFor(existingAssetId) == source) {
             return true
         }
-        val resolvedAssetId = existingAssetId ?: UUID.randomUUID()
+        val needsNewAssetId = existingAssetId == null ||
+            state.isTaskAssetShared(
+                assetId = existingAssetId,
+                excludingLocalId = localId,
+                excludingItemId = itemId,
+            )
+        val resolvedAssetId = if (needsNewAssetId) UUID.randomUUID() else existingAssetId
         return state.commitMutation(
             kind = OfflineSceneEditKind.CONTENTS,
             affectedLocalIds = listOf(localId),
             label = "Edit Script",
         ) {
-            if (existingAssetId == null) {
+            if (needsNewAssetId) {
                 val updatedItems = existing.toMutableList()
                 updatedItems[targetIndex] = target.copy(assetId = resolvedAssetId)
                 state.setTaskInventoryInternal(localId, updatedItems)
@@ -1269,13 +1275,19 @@ class OfflineSceneBuildBackend(
         if (existingAssetId != null && state.taskAssetTextFor(existingAssetId) == body) {
             return true
         }
-        val resolvedAssetId = existingAssetId ?: UUID.randomUUID()
+        val needsNewAssetId = existingAssetId == null ||
+            state.isTaskAssetShared(
+                assetId = existingAssetId,
+                excludingLocalId = localId,
+                excludingItemId = itemId,
+            )
+        val resolvedAssetId = if (needsNewAssetId) UUID.randomUUID() else existingAssetId
         return state.commitMutation(
             kind = OfflineSceneEditKind.CONTENTS,
             affectedLocalIds = listOf(localId),
             label = "Edit Notecard",
         ) {
-            if (existingAssetId == null) {
+            if (needsNewAssetId) {
                 val updatedItems = existing.toMutableList()
                 updatedItems[targetIndex] = target.copy(assetId = resolvedAssetId)
                 state.setTaskInventoryInternal(localId, updatedItems)

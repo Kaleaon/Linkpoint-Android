@@ -30,27 +30,28 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
 private fun PoseStandStance.labelRes(): Int = when (this) {
-    PoseStandStance.T_POSE -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_t_pose", "T-Pose")
-    PoseStandStance.ARMS_DOWNWARD -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_downward", "Arms Down")
-    PoseStandStance.ARMS_FORWARD -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_forward", "Arms Forward")
-    PoseStandStance.ARMS_STRAIGHT -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_straight", "Arms Straight")
-    PoseStandStance.ARMS_UPWARD -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_arms_upward", "Arms Up")
-    PoseStandStance.NEUTRAL_STAND -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_neutral_stand", "Stand")
-    PoseStandStance.NEUTRAL_SIT -> ViewerResourceBridge.stringResByName("world_pose_stand_stance_neutral_sit", "Sit")
+    PoseStandStance.T_POSE -> UiComponentsR.string.world_pose_stand_stance_t_pose
+    PoseStandStance.ARMS_DOWNWARD -> UiComponentsR.string.world_pose_stand_stance_arms_downward
+    PoseStandStance.ARMS_FORWARD -> UiComponentsR.string.world_pose_stand_stance_arms_forward
+    PoseStandStance.ARMS_STRAIGHT -> UiComponentsR.string.world_pose_stand_stance_arms_straight
+    PoseStandStance.ARMS_UPWARD -> UiComponentsR.string.world_pose_stand_stance_arms_upward
+    PoseStandStance.NEUTRAL_STAND -> UiComponentsR.string.world_pose_stand_stance_neutral_stand
+    PoseStandStance.NEUTRAL_SIT -> UiComponentsR.string.world_pose_stand_stance_neutral_sit
 }
 
 /**
@@ -102,56 +103,60 @@ fun PoseStandControlCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    val toggleInteractionSource = remember { MutableInteractionSource() }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        shape = look.chipShape,
-                        containerColor = if (poseStand.active) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else contentCs.surfaceContainer,
-                        contentColor = if (poseStand.active) contentCs.primary else contentCs.onSurface,
-                        borderColor = if (poseStand.active) contentCs.primary else null,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .linkpointFocusRingIndicator(toggleInteractionSource, shape = look.chipShape)
-                            .themedInteractiveState(
-                                interactionSource = toggleInteractionSource,
-                                shape = look.chipShape,
+                    val performUiAudio = rememberUiAudioPerformer()
+                    val statusDot: (@Composable () -> Unit)? = if (poseStand.active) {
+                        {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                                    .background(contentCs.primary)
+                                    .testTag("${tagPrefix}_pose_stand_status_dot"),
                             )
-                            .audioToggleable(
-                                value = poseStand.active,
-                                interactionSource = toggleInteractionSource,
-                                indication = LocalIndication.current,
-                                role = Role.Switch,
-                                onValueChange = { host.togglePoseStand() },
-                            )
-                            .testTag("${tagPrefix}_pose_stand_toggle"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            if (poseStand.active) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                        .background(contentCs.primary)
-                                        .testTag("${tagPrefix}_pose_stand_status_dot"),
-                                )
+                        }
+                    } else {
+                        null
+                    }
+                    val toggleModifier = if (look.chipsEnabled) {
+                        Modifier
+                            .semantics {
+                                toggleableState = ToggleableState(poseStand.active)
                             }
+                            .testTag("${tagPrefix}_pose_stand_toggle")
+                    } else {
+                        Modifier.testTag("${tagPrefix}_pose_stand_toggle")
+                    }
+                    ThemedChip(
+                        onClick = {
+                            if (look.chipsEnabled) {
+                                LinkpointUiAudio.performToggle(performUiAudio, !poseStand.active)
+                            }
+                            host.togglePoseStand()
+                        },
+                        checked = if (look.chipsEnabled) null else poseStand.active,
+                        active = poseStand.active,
+                        role = Role.Switch,
+                        playInteractionSound = !look.chipsEnabled,
+                        leadingIcon = statusDot,
+                        label = {
                             Text(
                                 text = stringResource(
-                                    if (poseStand.active) ViewerResourceBridge.stringResByName("world_pose_stand_on", "Pose Stand: On") else ViewerResourceBridge.stringResByName("world_pose_stand_off", "Pose Stand: Off"),
+                                    if (poseStand.active) {
+                                        UiComponentsR.string.world_pose_stand_on
+                                    } else {
+                                        UiComponentsR.string.world_pose_stand_off
+                                    },
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                        }
-                    }
+                        },
+                        modifier = toggleModifier,
+                    )
 
                     if (poseStand.aoPausedByStand) {
                         Text(
-                            text = viewerStringResource("world_pose_stand_ao_paused", "AO Paused"),
+                            text = stringResource(UiComponentsR.string.world_pose_stand_ao_paused),
                             style = MaterialTheme.typography.labelSmall,
                             color = contentCs.onSurfaceVariant,
                             modifier = Modifier
@@ -210,48 +215,26 @@ fun PoseStandControlCard(
             ) {
                 items(PoseStandStance.entries, key = { it.id }) { stance ->
                     val isSelected = poseStand.selectedStance == stance
-                    val chipInteractionSource = remember(stance.id) { MutableInteractionSource() }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        shape = look.chipShape,
-                        containerColor = if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else contentCs.surfaceContainer,
-                        contentColor = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
-                        borderColor = if (isSelected) contentCs.primary else null,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .linkpointFocusRingIndicator(chipInteractionSource, shape = look.chipShape)
-                            .themedInteractiveState(
-                                interactionSource = chipInteractionSource,
-                                shape = look.chipShape,
-                            )
-                            .audioSelectable(
-                                selected = isSelected,
-                                interactionSource = chipInteractionSource,
-                                indication = LocalIndication.current,
-                                role = Role.RadioButton,
-                                onClick = { host.selectPoseStandStance(stance) },
-                            )
-                            .testTag("${tagPrefix}_pose_stand_stance_${stance.id}"),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                        ) {
+                    ThemedChip(
+                        onClick = { host.selectPoseStandStance(stance) },
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        label = {
                             Text(
                                 text = stringResource(stance.labelRes()),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             )
-                        }
-                    }
+                        },
+                        modifier = Modifier.testTag("${tagPrefix}_pose_stand_stance_${stance.id}"),
+                    )
                 }
             }
 
             poseStand.localPreviewStance?.let { previewStance ->
                 Text(
-                    text = viewerStringResource(
-                        "world_pose_stand_local_preview",
-                        "Local preview · %1\$s",
+                    text = stringResource(
+                        UiComponentsR.string.world_pose_stand_local_preview,
                         stringResource(previewStance.labelRes()),
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -272,12 +255,11 @@ fun PoseStandControlCard(
                         viewerStringResource("world_ao_server_override_fallback", "Server-side AO")
 
                     app.linkpoint.core.tools.ExternalAoConflictKind.HUD, null ->
-                        viewerStringResource("world_pose_stand_hud_ao_default_name", "HUD AO")
+                        stringResource(UiComponentsR.string.world_pose_stand_hud_ao_default_name)
                 }
                 Text(
-                    text = viewerStringResource(
-                        "world_pose_stand_hud_ao_hint",
-                        "Scripted HUD AO (%1\$s) may override Pose Stand until paused.",
+                    text = stringResource(
+                        UiComponentsR.string.world_pose_stand_hud_ao_hint,
                         aoRuntime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: fallbackExternalName,
                     ),
                     style = MaterialTheme.typography.bodySmall,

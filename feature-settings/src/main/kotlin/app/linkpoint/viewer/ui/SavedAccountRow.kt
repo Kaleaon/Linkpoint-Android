@@ -20,7 +20,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -30,7 +29,7 @@ import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun SavedAccountRow(
@@ -90,7 +89,7 @@ fun SavedAccountRow(
                     ) {
                         Text(
                             text = if (isActive) {
-                                viewerStringResource("social_accounts_grid_active", "%1\$s · Active", gridLabel)
+                                stringResource(FeatureSettingsR.string.social_accounts_grid_active, gridLabel)
                             } else {
                                 gridLabel
                             },
@@ -102,7 +101,7 @@ fun SavedAccountRow(
                         if (hasSavedPassword) {
                             Icon(
                                 imageVector = LinkpointIcons.System.AuthKey,
-                                contentDescription = viewerStringResource("social_accounts_saved_password_cd", "Saved password"),
+                                contentDescription = stringResource(FeatureSettingsR.string.social_accounts_saved_password_cd),
                                 tint = contentCs.primary,
                                 modifier = Modifier.size(12.dp),
                             )
@@ -118,7 +117,7 @@ fun SavedAccountRow(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Trash,
-                        contentDescription = viewerStringResource("social_accounts_remove_resident_cd", "Remove %1\$s", profile.residentName),
+                        contentDescription = stringResource(FeatureSettingsR.string.social_accounts_remove_resident_cd, profile.residentName),
                         tint = contentCs.onSurfaceVariant,
                     )
                 }
@@ -132,9 +131,9 @@ fun SavedAccountRow(
                     ThemedEntityActionButton(
                         actionLabel = stringResource(
                             if (isMonitored) {
-                                ViewerResourceBridge.stringResByName("social_presence_and_logs_monitoring", "Monitoring")
+                                FeatureSettingsR.string.social_presence_and_logs_monitoring
                             } else {
-                                ViewerResourceBridge.stringResByName("social_presence_and_logs_monitor", "Monitor")
+                                FeatureSettingsR.string.social_presence_and_logs_monitor
                             },
                         ),
                         entityName = profile.residentName,
@@ -145,7 +144,7 @@ fun SavedAccountRow(
                         modifier = Modifier.testTag("alt_monitor_${profile.gridKey}_${profile.residentName}"),
                     )
                     ThemedEntityActionButton(
-                        actionLabel = viewerStringResource("social_presence_and_logs_switch", "Switch"),
+                        actionLabel = stringResource(FeatureSettingsR.string.social_presence_and_logs_switch),
                         entityName = profile.residentName,
                         style = EntityActionButtonStyle.TONAL,
                         icon = LinkpointIcons.Avatar.SwitchAccount,

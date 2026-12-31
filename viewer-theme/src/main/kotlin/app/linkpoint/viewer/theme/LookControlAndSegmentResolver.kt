@@ -513,6 +513,7 @@ fun resolveRetroControlBevel(layout: LayoutPack): RetroControlBevelTokens = when
         sunkenPolarity = false,
         closeButtonSize = 28.dp,
         closeButtonCornerRadius = 0.dp,
+        compactThickness = 1.dp,
     )
 
     NavChrome.WINAMP_CLASSIC -> RetroControlBevelTokens(
@@ -523,6 +524,7 @@ fun resolveRetroControlBevel(layout: LayoutPack): RetroControlBevelTokens = when
         sunkenPolarity = false,
         closeButtonSize = 28.dp,
         closeButtonCornerRadius = 0.dp,
+        compactThickness = 1.25.dp,
     )
 
     NavChrome.BOTTOM_DOCK,
@@ -552,6 +554,7 @@ fun resolveRetroControlBevel(layout: LayoutPack): RetroControlBevelTokens = when
         sunkenPolarity = false,
         closeButtonSize = 28.dp,
         closeButtonCornerRadius = 0.dp,
+        compactThickness = 0.dp,
     )
 }
 
@@ -1272,6 +1275,12 @@ fun resolveDialogFooterChrome(navChrome: NavChrome): DialogFooterChromeTokens = 
         horizontalInsetOffset = 2.dp,
     )
 
+    NavChrome.STARGATE_COMMAND -> DialogFooterChromeTokens(
+        dividerKind = DialogFooterDividerKind.STARGATE_RULE,
+        backgroundRole = DialogFooterBackgroundRole.TRANSPARENT,
+        horizontalInsetOffset = 2.dp,
+    )
+
     NavChrome.BOTTOM_DOCK,
     NavChrome.BOTTOM_TERMINAL,
     NavChrome.COMPACT_DOCK,
@@ -1284,7 +1293,6 @@ fun resolveDialogFooterChrome(navChrome: NavChrome): DialogFooterChromeTokens = 
     NavChrome.PIP_BOY,
     NavChrome.PSP_XMB,
     NavChrome.SKEUOMORPH,
-    NavChrome.STARGATE_COMMAND,
     NavChrome.TOP_PIVOT,
     NavChrome.WIN95_CLASSIC,
     NavChrome.WINAMP_CLASSIC,
@@ -1396,7 +1404,7 @@ fun resolveSectionTitleChrome(navChrome: NavChrome): SectionTitleChromeTokens = 
     )
 
     NavChrome.STARGATE_COMMAND -> SectionTitleChromeTokens(
-        dividerKind = SectionTitleDividerKind.NONE,
+        dividerKind = SectionTitleDividerKind.STARGATE_TACTICAL_RULE,
         typographyRole = SectionTitleTypographyRole.LABEL_LARGE,
         leadingIndicator = SectionTitleLeadingIndicator.STARGATE_CHEVRON,
         titleColorRole = SectionTitleColorRole.PRIMARY,

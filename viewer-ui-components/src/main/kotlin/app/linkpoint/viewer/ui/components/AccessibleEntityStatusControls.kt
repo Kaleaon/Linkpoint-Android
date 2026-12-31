@@ -34,13 +34,13 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -301,6 +301,7 @@ fun ThemedStatusBadge(
         warn = lp.warn,
         outlineVariant = cs.outlineVariant,
         blendFraction = blendFraction,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
         highContrast = look.highContrast,
     )
     ThemedSurface(
@@ -376,6 +377,7 @@ fun ThemedStatusCard(
         outlineVariant = cs.outlineVariant,
         blendFraction = blendFraction,
         rawTitleAccent = rawTitleAccent,
+        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
         highContrast = look.highContrast,
     )
     val borderStroke = borderWidth?.let { width ->

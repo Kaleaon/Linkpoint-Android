@@ -7,6 +7,7 @@ import app.linkpoint.core.model.DirGroupResult
 import app.linkpoint.core.model.DirLandResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
+import app.linkpoint.core.model.EstateOwnerReply
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -17,6 +18,37 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
+
+interface IncomingMessageDecoders {
+    /** Decode a received message. Returns null for a start-ping/ack that the circuit handles itself. */
+    fun parse(id: Int, body: ByteArray): Incoming = try {
+        Messages.parseOrThrow(id, body)
+    } catch (e: IllegalArgumentException) {
+        Incoming.Unhandled(id)
+    }
+
+    fun parseGotoUrlPayload(message: String, binaryBucket: ByteArray): Pair<String, String> {
+        val bucketUrl = binaryBucket.toString(Charsets.UTF_8).trimEnd('\u0000').trim()
+        if (bucketUrl.isNotEmpty()) {
+            return message.trim() to bucketUrl
+        }
+        val urlRegex = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
+        val match = urlRegex.find(message)
+        if (match != null) {
+            val extracted = match.value.trimEnd('.', ',', ';', ')')
+            val prompt = message.removeRange(match.range).trim()
+            return prompt to extracted
+        }
+        return message.trim() to ""
+    }
+
+    /**
+     * Decodes the payload of an incoming `EstateOwnerMessage` (Low 260) reply into a typed
+     * [EstateOwnerReply] for `estateupdateinfo`, `setaccess`, `setmanagers`, `setallowedgroups`,
+     * and `setbanned`.
+     */
+    fun decodeEstateOwnerReply(method: String, params: List<String>): EstateOwnerReply = decodeEstateOwnerReplyPayload(method, params)
+}
 
 internal fun Messages.parseOrThrow(id: Int, body: ByteArray): Incoming {
     val r = WireReader(body)
@@ -990,6 +1022,20 @@ private fun Messages.parseIncomingPrimaryOrNull(id: Int, r: WireReader): Incomin
             }
         }
         Incoming.ParcelObjectOwnersReply(owners)
+    }
+
+    Msg.ForceObjectSelect -> {
+        val resetList = if (r.remaining >= 1) r.bool() else true
+        val n = if (r.remaining >= 1) r.u8() else 0
+        val ids = ArrayList<Long>(n)
+        repeat(n) {
+            if (r.remaining < 4) return@repeat
+            val localId = r.u32()
+            if (localId > 0L) {
+                ids += localId
+            }
+        }
+        Incoming.ForceObjectSelect(resetList = resetList, objectLocalIds = ids)
     }
 
     Msg.ParcelDwellReply -> {

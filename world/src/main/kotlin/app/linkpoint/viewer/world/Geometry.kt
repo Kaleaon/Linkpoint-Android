@@ -548,7 +548,6 @@ object Geometry {
     /** Pack a static [MeshFace] into reusable direct buffers for Filament (and shared pool retention) using pure-Kotlin tangent-frame quaternions. */
     fun packStaticFace(
         f: MeshFace,
-        @Suppress("UNUSED_PARAMETER") scratchPool: NativeBufferPool = defaultScratchPool,
         tangentScratch: FloatArray? = null,
         bitangentScratch: FloatArray? = null,
         vertexLayout: FilamentVertexLayout? = null,
@@ -707,7 +706,6 @@ object Geometry {
     fun packRiggedFace(
         f: MeshFace,
         maxBoneIndex: Int,
-        @Suppress("UNUSED_PARAMETER") scratchPool: NativeBufferPool = defaultScratchPool,
         tangentScratch: FloatArray? = null,
         bitangentScratch: FloatArray? = null,
         vertexLayout: FilamentVertexLayout? = null,
@@ -1297,7 +1295,7 @@ object Geometry {
         stagingPool = scratchPool,
         retainWireframeIndices = retainWireframeIndices,
     ).firstOrNull()
-        ?: uploadPacked(engine, packStaticFace(f, scratchPool), retainWireframeIndices = retainWireframeIndices)
+        ?: uploadPacked(engine, packStaticFace(f), retainWireframeIndices = retainWireframeIndices)
 
     /**
      * Upload a static bind-pose rigged face with GPU `BONE_INDICES` (`UBYTE4`) and normalized
@@ -1317,7 +1315,7 @@ object Geometry {
         stagingPool = scratchPool,
         retainWireframeIndices = retainWireframeIndices,
     ).firstOrNull()
-        ?: uploadPacked(engine, packRiggedFace(f, maxBoneIndex, scratchPool), retainWireframeIndices = retainWireframeIndices)
+        ?: uploadPacked(engine, packRiggedFace(f, maxBoneIndex), retainWireframeIndices = retainWireframeIndices)
 
     /**
      * Encode a unit surface normal `(nx, ny, nz)` into a Filament-compatible right-handed TBN
@@ -1529,65 +1527,11 @@ object Geometry {
         return true
     }
 
-    /**
-     * Re-upload morphed bind-pose vertex positions and tangent frames into stream 0 of a
-     * consolidated multi-face [VertexBuffer] (such as a dedicated GPU-skinned system avatar body)
-     * without touching skin weights (stream 1) or the index buffer.
-     *
-     * When [ownedFaces] is provided, only indices where `ownedFaces[i]` is `true` are validated
-     * against their shared dedicated [VertexBuffer] and packed into stream 0, leaving shared
-     * unmorphed faces (`FACE_UPPER`, `FACE_LOWER`) untouched.
-     */
-    fun updateConsolidatedVertices(
-        engine: Engine,
-        gpuFaces: List<GpuFace>,
-        faces: List<MeshFace>,
-        stagingPool: NativeBufferPool? = null,
-        ownedFaces: BooleanArray? = null,
-    ): Boolean {
-        if (gpuFaces.isEmpty() || gpuFaces.size != faces.size) return false
-        var sharedVb: VertexBuffer? = null
-        var sharedLayout: FilamentVertexLayout? = null
-        var totalVertices = 0
-        for (i in faces.indices) {
-            if (ownedFaces != null && (i >= ownedFaces.size || !ownedFaces[i])) continue
-            val gf = gpuFaces[i]
-            val f = faces[i]
-            if (sharedVb == null) {
-                sharedVb = gf.vb
-                sharedLayout = gf.vertexLayout
-            } else if (gf.vb !== sharedVb || gf.vertexLayout != sharedLayout) {
-                return false
-            }
-            if (f.vertexCount != gf.vertexCount || f.vertexCount <= 0) return false
-            totalVertices += f.vertexCount
-        }
-        val targetVb = sharedVb ?: return false
-        val targetLayout = sharedLayout ?: return false
-        if (totalVertices <= 0) return false
-        val pool = stagingPool ?: defaultScratchPool
-        val vertexBytes = totalVertices * targetLayout.strideBytes
-        val vertexSlab = pool.acquire(vertexBytes)
-        return try {
-            for (i in faces.indices) {
-                if (ownedFaces != null && (i >= ownedFaces.size || !ownedFaces[i])) continue
-                val _ = packFaceVerticesInto(faces[i], vertexSlab, targetLayout)
-            }
-            vertexSlab.flip()
-            submitVertexBuffer(engine, targetVb, 0, vertexSlab, vertexBytes, pool)
-            true
-        } catch (t: Throwable) {
-            pool.release(vertexSlab)
-            throw t
-        }
-    }
-
     /** Re-upload skinned or flex vertex positions and normals into an existing [GpuFace] with zero steady-state allocations or JNI tangent builds. */
     fun updateVertices(
         engine: Engine,
         gpuFace: GpuFace,
         f: MeshFace,
-        @Suppress("UNUSED_PARAMETER") scratchPool: NativeBufferPool = defaultScratchPool,
     ): Box? {
         if (f.vertexCount != gpuFace.vertexCount || f.vertexCount <= 0) return null
         val layout = gpuFace.vertexLayout

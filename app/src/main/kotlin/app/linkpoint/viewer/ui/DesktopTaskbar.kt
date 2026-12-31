@@ -88,6 +88,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -151,6 +152,7 @@ internal fun DesktopTaskbar(
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isPressEditorial = state.layout.navChrome == NavChrome.BOTTOM_EDITORIAL
     val isSwissGrid = isSwissGridLayout(state.layout)
     val showFullBleedSwissDivider = isSwissGrid && !isFloatingDock && !showFullBleedFrostedDivider
     val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
@@ -162,6 +164,11 @@ internal fun DesktopTaskbar(
         0.dp
     }
     val taskbarMinHeight = maxOf(DESKTOP_MIN_TARGET_SIZE, taskbarChrome.height)
+    val sharpBevelInset = resolveSharpBevelFrameInset(
+        look = state.look,
+        layout = state.layout,
+        isSharpBevel = isSharpBevel,
+    )
     val barContainerColor = resolveDesktopBarContainerColor(
         colorScheme = cs,
         showLcarsSweep = showLcarsSweep,
@@ -169,6 +176,8 @@ internal fun DesktopTaskbar(
         isGlossTreatment = isGlossTreatment,
         isAquaPorcelain = isAquaPorcelain,
         useFrostedGlass = useFrostedGlass,
+        isPressEditorial = isPressEditorial,
+        isMenuBar = false,
     )
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
@@ -181,7 +190,11 @@ internal fun DesktopTaskbar(
         null
     }
     val stargateColors = if (isStargateCommand) {
-        stargateTacticalColors(cs, surfaceBackground = barContainerColor)
+        stargateTacticalColors(
+            colorScheme = cs,
+            surfaceBackground = barContainerColor,
+            highContrast = state.look.highContrast,
+        )
     } else {
         null
     }
@@ -215,7 +228,7 @@ internal fun DesktopTaskbar(
         orbitalAccentBorderColor != null ->
             state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
 
-        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider ->
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider || isPressEditorial ->
             null
 
         else ->
@@ -272,7 +285,7 @@ internal fun DesktopTaskbar(
     }
     val taskbarSurfaceModifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = taskbarMinHeight)
+        .heightIn(min = taskbarMinHeight + sharpBevelInset * 2)
         .then(
             when {
                 useFrostedGlass ->
@@ -327,6 +340,8 @@ internal fun DesktopTaskbar(
                     isCyberpunk = isCyberpunk,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
                     showFullBleedSwissDivider = showFullBleedSwissDivider,
+                    isPressEditorial = isPressEditorial,
+                    useDoubleEditorialRule = false,
                     chromeRuleWidth = chromeRuleWidth,
                     barContainerColor = barContainerColor,
                 )
@@ -335,14 +350,20 @@ internal fun DesktopTaskbar(
                 ) {
                     DesktopTaskbarChatAnnouncements(chatController)
                     val fontScale = currentEffectiveFontScale()
-                    val taskbarVerticalPadding = 2.dp
+                    val taskbarVerticalPadding = maxOf(2.dp, sharpBevelInset)
                     val baseTaskbarHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
-                    val resolvedTaskbarHeight = maxOf(taskbarMinHeight, DESKTOP_MIN_TARGET_SIZE + taskbarVerticalPadding * 2)
-                    val taskbarHorizontalPadding = LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
-                        layout = state.layout,
-                        basePadding = baseTaskbarHorizontalPadding,
-                        barHeight = resolvedTaskbarHeight,
-                        verticalPadding = taskbarVerticalPadding,
+                    val resolvedTaskbarHeight = maxOf(
+                        taskbarMinHeight + sharpBevelInset * 2,
+                        DESKTOP_MIN_TARGET_SIZE + taskbarVerticalPadding * 2,
+                    )
+                    val taskbarHorizontalPadding = maxOf(
+                        sharpBevelInset,
+                        LookResolver.resolveDesktopCapsuleBarHorizontalPadding(
+                            layout = state.layout,
+                            basePadding = baseTaskbarHorizontalPadding,
+                            barHeight = resolvedTaskbarHeight,
+                            verticalPadding = taskbarVerticalPadding,
+                        ),
                     )
                     val extraCapsuleHorizontalInset = (taskbarHorizontalPadding - baseTaskbarHorizontalPadding).coerceAtLeast(0.dp) * 2
                     val leadingControlReserve = resolveDesktopTaskbarLeadingControlReserve(
@@ -363,7 +384,7 @@ internal fun DesktopTaskbar(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = taskbarMinHeight)
+                            .heightIn(min = taskbarMinHeight + sharpBevelInset * 2)
                             // ui-audio-quiet: Escape returns keyboard focus to the 3D world viewport
                             .onKeyEvent { keyEvent ->
                                 if (keyEvent.type == KeyEventType.KeyDown &&

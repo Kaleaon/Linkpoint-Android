@@ -28,29 +28,14 @@ class LiveRegionsAndPanelFocusTest {
 
     private fun readAppSource(relPath: String): String {
         val repoRoot = KotlinPackageSourceLookup.findRepoRoot()
-        val appDir = File(repoRoot, "app")
-        val file = listOf(File(relPath), File("app", relPath), File(appDir, relPath)).firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
+        val file = KotlinPackageSourceLookup.resolveAppSourceFile(relPath, repoRoot)
         if (file.name == "WorldScreen.kt") {
             return readUiPackageSource()
         }
+        if (file.name == "GlesWorldRenderer.kt") {
+            return KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.gles")
+        }
         val files = when (file.name) {
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
             "SettingsScreen.kt" -> listOf(
                 file,
                 File(file.parentFile, "SettingsLocalRegionPanel.kt"),
@@ -330,6 +315,129 @@ class LiveRegionsAndPanelFocusTest {
     }
 
     @Test
+    fun imeHideViewportFocusRestorationGuardsDockedSurfacesAndNonTouchMode() {
+        // Touch mode with world active, IME transitioning visible -> hidden, and no overlay/floater/docked surface open restores focus
+        assertTrue(
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+
+        // Each individual guard condition must return false when not satisfied
+        assertFalse(
+            "Must not restore when IME was not previously visible",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = false,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore while IME is still visible",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = true,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when world is inactive",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = false,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore in non-touch (hardware keyboard) mode",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = false,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when world input overlay is suppressed (modal overlay or non-trackpad Theater Mode tab)",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = true,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when a desktop floater holds focus",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = true,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when split-cockpit pane is docked",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = true,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when a docked viewport tool panel is open",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = true,
+            ),
+        )
+    }
+
+    @Test
     fun poseCaptureLandmarkDetectionStateThrottlesConsecutiveFrames() {
         assertEquals(
             PoseCaptureLandmarkDetectionState.NONE,
@@ -502,11 +610,6 @@ class LiveRegionsAndPanelFocusTest {
                 "LiveRegionMode.Assertive",
                 "my_environments_error",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt" to listOf(
-                "ThemedInlineStatusBanner(",
-                "LiveRegionMode.Assertive",
-                "map_search_error",
-            ),
             "src/main/kotlin/app/linkpoint/viewer/ui/NotificationCardSections.kt" to listOf(
                 "ThemedInlineStatusBanner(",
                 "LiveRegionMode.Assertive",
@@ -540,6 +643,22 @@ class LiveRegionsAndPanelFocusTest {
                     token in source,
                 )
             }
+        }
+
+        val mapSearchSource = KotlinPackageSourceLookup.readSymbolSource(
+            "app",
+            "app.linkpoint.viewer.ui",
+            "WorldMapFloatingSearchResultsOverlay",
+        )
+        assertFalse(
+            "WorldMapFloatingSearchResultsOverlay must not use deprecated View.announceForAccessibility",
+            "announceForAccessibility" in mapSearchSource,
+        )
+        for (token in listOf("ThemedInlineStatusBanner(", "LiveRegionMode.Assertive", "map_search_error")) {
+            assertTrue(
+                "WorldMapFloatingSearchResultsOverlay must wire live-region contract token '$token'",
+                token in mapSearchSource,
+            )
         }
 
         val lslEditorSource = readUiPackageSource()

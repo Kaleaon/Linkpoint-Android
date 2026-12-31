@@ -473,25 +473,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val primaryBuckets = CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS +
             CatalogOverlayVisualSnapshotSpec.STRESS_BUCKETS
 
-        val iconOnlyFontScaleExemptSurfaces = setOf(
-            "world_movement_pad_overlay",
-            "world_theater_and_snapshot_overlays",
-            "sound_radar_overlay",
-        )
-        val radiallySymmetricRtlExemptSurfaces = setOf(
-            "sound_radar_overlay",
-        )
-        val fontScaleBuckets = setOf(
-            CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_1_5X,
-            CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
-        )
-
         for (surfaceId in CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS) {
-            val bucketsToCheck = primaryBuckets.filterNot { bucket ->
-                (surfaceId in iconOnlyFontScaleExemptSurfaces && bucket in fontScaleBuckets) ||
-                    (surfaceId in radiallySymmetricRtlExemptSurfaces && bucket == CatalogOverlayVisualSnapshotSpec.BUCKET_RTL_360DP)
-            }
-            val bucketFiles = bucketsToCheck.map { bucket ->
+            val bucketFiles = primaryBuckets.map { bucket ->
                 bucket to File(
                     snapshotsDir,
                     CatalogOverlayVisualSnapshotSpec.snapshotFileName(
@@ -772,6 +755,24 @@ class CatalogVisualSnapshotCompletenessTest {
             if (flipHash == compactHash) {
                 identicalPairs += "flipPhone320dpShellChrome matches compactPhone320dp (sha256=${flipHash.take(12)}): $flipName == $compactName"
             }
+        }
+
+        val fontScaleBucketsToCompare = listOf(
+            PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_1_5X,
+            PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP_FONT_SCALE_2_0X,
+        )
+        for (screenId in PhoneCatalogVisualSnapshotSpec.REPRESENTATIVE_PHONE_SCREEN_IDS) {
+            val labeled = (listOf(PhoneCatalogVisualSnapshotSpec.BUCKET_STANDARD_PHONE_412DP) + fontScaleBucketsToCompare)
+                .map { bucket ->
+                    bucket to File(
+                        snapshotsDir,
+                        PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId),
+                    )
+                }
+            identicalPairs += findDuplicatePngHashes(
+                scopeLabel = "phoneCatalogFontScale=$screenId",
+                labeledFiles = labeled,
+            )
         }
 
         assertTrue(
@@ -1227,66 +1228,166 @@ class CatalogVisualSnapshotCompletenessTest {
         private const val SHELL_CHROME_REGION_SUBTITLE_DESCRIPTOR = "text='Ahern · 128,128'"
 
         /**
-         * Canonical cross-suite anchors where `LayoutPackMatrixVisualSnapshotTest`'s default
-         * `m3_expressive` pack on `settings` (at `360dp` dark/light/RTL and `1024dp` tablet light)
-         * intentionally matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings`
-         * captures, and `PhoneCatalogVisualSnapshotTest`'s `flipPhone320dp_login` intentionally
-         * matches `CatalogFormFactorVisualSnapshotTest`'s `catalog_login_flip_phone_320dp` capture.
+         * Canonical cross-suite anchors where two suites intentionally render the exact same
+         * screen, viewport, theme, and layout pack:
+         * - `LayoutPackMatrixVisualSnapshotTest`'s default `m3_expressive` pack vs
+         *   `CatalogFormFactorVisualSnapshotTest` across shared screens and form factors.
+         * - `PhoneCatalogVisualSnapshotTest`'s 21-pack `compactPhone360dpShellChromePack_<pack>_chat`
+         *   vs `LayoutPackMatrixVisualSnapshotTest`'s `layout_pack_<pack>_phone_360dp_chat`.
+         * - `PhoneCatalogVisualSnapshotTest`'s `flipPhone320dp*` and `landscapePhone640dp*`
+         *   captures vs `CatalogFormFactorVisualSnapshotTest`'s matching form-factor buckets.
          */
-        val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = setOf(
-            setOf(
-                "catalog_settings_compact_phone_360dp.png",
-                "layout_pack_m3_expressive_phone_360dp.png",
-            ),
-            setOf(
-                "catalog_settings_compact_phone_360dp_light.png",
-                "layout_pack_m3_expressive_phone_360dp_light.png",
-            ),
-            setOf(
-                "catalog_settings_tablet_1024dp_light.png",
-                "layout_pack_m3_expressive_tablet_1024dp_light.png",
-            ),
-            setOf(
-                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dp_login.png",
-                "catalog_login_flip_phone_320dp.png",
-            ),
-            setOf(
-                "catalog_login_landscape_640x360dp.png",
-                "layout_pack_m3_expressive_landscape_640dp.png",
-            ),
-            setOf(
-                "catalog_login_font_scale_2.0x.png",
-                "layout_pack_m3_expressive_font_scale_2.0x.png",
-            ),
-            setOf(
-                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.compactPhone360dpShellChromePack_orbital_chat.png",
-                "layout_pack_orbital_phone_360dp_chat.png",
-            ),
-            setOf(
-                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_friends.png",
-                "catalog_friends_flip_phone_320dp.png",
-            ),
-            setOf(
-                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_inventory.png",
-                "catalog_inventory_flip_phone_320dp.png",
-            ),
-            setOf(
-                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_map.png",
-                "catalog_map_flip_phone_320dp.png",
-            ),
-            setOf(
-                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_more.png",
-                "catalog_more_flip_phone_320dp.png",
-            ),
-            setOf(
-                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_settings.png",
-                "catalog_settings_flip_phone_320dp.png",
-            ),
-            setOf(
-                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_world.png",
-                "catalog_world_flip_phone_320dp.png",
-            ),
-        )
+        val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = buildSet {
+            add(
+                setOf(
+                    "catalog_settings_compact_phone_360dp.png",
+                    "layout_pack_m3_expressive_phone_360dp.png",
+                ),
+            )
+            add(
+                setOf(
+                    "catalog_settings_compact_phone_360dp_light.png",
+                    "layout_pack_m3_expressive_phone_360dp_light.png",
+                ),
+            )
+            add(
+                setOf(
+                    "catalog_settings_foldable_book_600dp.png",
+                    "layout_pack_m3_expressive_foldable_book_600dp.png",
+                ),
+            )
+            add(
+                setOf(
+                    "catalog_settings_foldable_tabletop_600dp_light.png",
+                    "layout_pack_m3_expressive_foldable_tabletop_600dp_light.png",
+                ),
+            )
+            add(
+                setOf(
+                    "catalog_settings_tablet_1024dp.png",
+                    "layout_pack_m3_expressive_tablet_1024dp.png",
+                ),
+            )
+            add(
+                setOf(
+                    "catalog_settings_tablet_1024dp_light.png",
+                    "layout_pack_m3_expressive_tablet_1024dp_light.png",
+                ),
+            )
+            add(
+                setOf(
+                    "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dp_login.png",
+                    "catalog_login_flip_phone_320dp.png",
+                ),
+            )
+            add(
+                setOf(
+                    "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.landscapePhone640dp_login.png",
+                    "catalog_login_landscape_640x360dp.png",
+                    "layout_pack_m3_expressive_landscape_640dp.png",
+                ),
+            )
+            add(
+                setOf(
+                    "catalog_login_font_scale_2.0x.png",
+                    "layout_pack_m3_expressive_font_scale_2.0x.png",
+                ),
+            )
+            add(
+                setOf(
+                    "catalog_chat_compact_phone_360dp_ime_open.png",
+                    "layout_pack_m3_expressive_phone_360dp_ime_open_chat.png",
+                ),
+            )
+            add(
+                setOf(
+                    "catalog_chat_tablet_1024dp.png",
+                    "layout_pack_m3_expressive_tablet_1024dp_chat.png",
+                ),
+            )
+            for (screenId in listOf("login", "map", "radar", "world")) {
+                add(
+                    setOf(
+                        "catalog_${screenId}_compact_phone_360dp.png",
+                        "layout_pack_m3_expressive_phone_360dp_$screenId.png",
+                    ),
+                )
+                add(
+                    setOf(
+                        "catalog_${screenId}_foldable_book_600dp.png",
+                        "layout_pack_m3_expressive_foldable_book_600dp_$screenId.png",
+                    ),
+                )
+                add(
+                    setOf(
+                        "catalog_${screenId}_tablet_1024dp.png",
+                        "layout_pack_m3_expressive_tablet_1024dp_$screenId.png",
+                    ),
+                )
+            }
+            for (packId in listOf(
+                "brutalist",
+                "compact",
+                "cyberpunk",
+                "frutiger_aero",
+                "lcars",
+                "liquid_glass",
+                "m3_expressive",
+                "mac_aqua",
+                "metro",
+                "orbital",
+                "pipboy",
+                "polished",
+                "press",
+                "psp_xmb",
+                "rule_rail",
+                "skeuomorph",
+                "stargate",
+                "swiss",
+                "terminal",
+                "win95",
+                "winamp",
+            )) {
+                add(
+                    setOf(
+                        "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.compactPhone360dpShellChromePack_${packId}_chat.png",
+                        "layout_pack_${packId}_phone_360dp_chat.png",
+                    ),
+                )
+            }
+            add(
+                setOf(
+                    "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.landscapePhone640dpShellChromePack_m3_expressive_chat.png",
+                    "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.landscapePhone640dp_chat.png",
+                    "catalog_chat_landscape_640x360dp.png",
+                ),
+            )
+            for (screenId in listOf(
+                "friends",
+                "groups",
+                "inventory",
+                "map",
+                "notices",
+                "planet",
+                "profile",
+                "world",
+            )) {
+                add(
+                    setOf(
+                        "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.landscapePhone640dp_$screenId.png",
+                        "catalog_${screenId}_landscape_640x360dp.png",
+                    ),
+                )
+            }
+            for (screenId in listOf("friends", "inventory", "map", "more", "settings", "world")) {
+                add(
+                    setOf(
+                        "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_$screenId.png",
+                        "catalog_${screenId}_flip_phone_320dp.png",
+                    ),
+                )
+            }
+        }
 
         val PNG_SIGNATURE = byteArrayOf(
             0x89.toByte(),

@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
@@ -194,8 +197,11 @@ class PhysicsAppearanceAndGraphicsTest {
         composeRule.waitForIdle()
 
         // Switch to Mesh & Avatars tab
-        val _ = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars").performScrollTo().performClick()
+        val meshTab = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars")
+        val _ = meshTab.performScrollTo()
+        val _ = meshTab.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+        val _ = meshTab.assertIsSelected()
 
         val _ = composeRule.onNodeWithTag("settings_avatar_physics_slider").performScrollTo().assertIsDisplayed()
 

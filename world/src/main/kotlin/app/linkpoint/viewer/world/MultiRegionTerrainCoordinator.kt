@@ -52,6 +52,14 @@ internal interface FilamentTerrainControlTarget {
 
     fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager)
 
+    /**
+     * Live-frame eviction teardown: detach/destroy chunk entities and mesh buffers immediately,
+     * and retire owned MaterialInstances and GPU Textures through deferred reclamation without
+     * calling `engine.flushAndWait()`.
+     */
+    fun destroyDeferred()
+
+    /** Immediate teardown safe only after `engine.flushAndWait()` during full renderer destroy. */
     fun destroy()
 }
 
@@ -230,7 +238,10 @@ internal class MultiRegionTerrainCoordinator<T : FilamentTerrainControlTarget>(
         }
     }
 
-    /** Destroy and remove every neighbor terrain whose region handle is not in [activeHandles]. */
+    /**
+     * Evict and remove every neighbor terrain whose region handle is not in [activeHandles] using
+     * deferred GPU texture and material retirement (safe during live frame sync without flush).
+     */
     fun retainNeighbors(activeHandles: Set<Long>) {
         var i = neighborList.size - 1
         while (i >= 0) {
@@ -239,24 +250,37 @@ internal class MultiRegionTerrainCoordinator<T : FilamentTerrainControlTarget>(
                 val evicted = neighborList.removeAt(i)
                 val _ = neighborHandles.removeAt(i)
                 val _ = neighborsByHandle.remove(handle)
-                evicted.destroy()
+                evicted.destroyDeferred()
             }
             i--
         }
     }
 
+    /**
+     * Evict all active neighbor terrains during live rendering (for example, when the root region
+     * clears during transitions) using deferred GPU texture and material retirement.
+     */
     fun destroyAllNeighbors() {
         for (i in 0 until neighborList.size) {
-            neighborList[i].destroy()
+            neighborList[i].destroyDeferred()
         }
         neighborList.clear()
         neighborHandles.clear()
         neighborsByHandle.clear()
     }
 
+    /**
+     * Immediately destroy root and all active neighbor terrains. Safe only after
+     * `engine.flushAndWait()` during full renderer teardown.
+     */
     fun destroyAll() {
         root.destroy()
-        destroyAllNeighbors()
+        for (i in 0 until neighborList.size) {
+            neighborList[i].destroy()
+        }
+        neighborList.clear()
+        neighborHandles.clear()
+        neighborsByHandle.clear()
     }
 
     fun clearNeighborsCpuOnly() {

@@ -26,6 +26,8 @@ import java.util.UUID
 class TryOnSandboxControllerTest {
 
     private class FakeTryOnSandboxGateway : TryOnSandboxGateway {
+        var crowdDietActive = false
+        var crowdDietNotice = "Restore your Crowd Diet outfit before starting Try-On."
         var captureCount = 0
         var revertSnapshots = mutableListOf<TryOnOutfitSnapshot>()
         var restoreWearableSlotOrderCalls = mutableListOf<Pair<TryOnOutfitSnapshot, WearableType>>()
@@ -65,6 +67,10 @@ class TryOnSandboxControllerTest {
                 percentDelta = 15,
             ),
         )
+
+        override fun isCrowdDietActive(): Boolean = crowdDietActive
+
+        override fun crowdDietActiveNotice(): String = crowdDietNotice
 
         override fun captureSnapshot(): TryOnOutfitSnapshot {
             captureCount++
@@ -672,5 +678,90 @@ class TryOnSandboxControllerTest {
         assertNotNull(completed)
         assertTrue(completed!!.undoCommand === command)
         assertEquals(error, completed.errorMessage)
+    }
+
+    @Test
+    fun capSkippedRevertKeepsSessionActiveRefreshesDiffAndDisplaysAttachmentLimitNotice() = runTest {
+        val gateway = FakeTryOnSandboxGateway()
+        val skippedId = UUID.randomUUID()
+        val limitMsg = "Attachment limit reached (38 / 38). Skipped 1 attachment."
+        gateway.nextRevertResult = TryOnRevertResult(
+            restoredAttachmentCount = 1,
+            detachedAttachmentCount = 0,
+            skippedAttachmentIds = setOf(skippedId),
+            attachmentLimitMessage = limitMsg,
+        )
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Demo Hair") {
+            OutfitActionResult.Success(itemCount = 1)
+        }
+
+        val result = controller.revert()
+        assertFalse("Cap-skipped revert must not report full revert", result.isFullRevert)
+        assertTrue("Cap-skipped revert must report partial revert", result.isPartialRevert)
+
+        val remaining = controller.session.value
+        assertNotNull("Session must stay active when baseline attachments are cap-skipped", remaining)
+        assertFalse(remaining!!.isReverting)
+        assertTrue(remaining.lastNoticeIsError)
+        assertEquals(UiText.DynamicString(limitMsg), remaining.lastNotice)
+        assertNull("Handoff prompt must not open on partial cap-skipped revert", controller.handoff.value)
+
+        // Combined RLVa-blocked slot and attachment cap overflow surfaces both notices.
+        val zeroFitMsg = "Attachment limit reached (38 / 38). Detach an item before adding more attachments."
+        gateway.nextRevertResult = TryOnRevertResult(
+            blockedSlots = listOf(
+                TryOnBlockedSlot(slotLabel = "Right Hand", reason = "RLVa @remattach=n", pointId = 6),
+            ),
+            skippedAttachmentIds = setOf(skippedId),
+            attachmentLimitMessage = zeroFitMsg,
+        )
+        val combined = controller.revert()
+        assertFalse(combined.isFullRevert)
+        assertTrue(combined.isPartialRevert)
+        assertEquals(
+            UiText.StringResource(
+                R.string.try_on_notice_partial_revert_pair,
+                UiText.StringResource(
+                    R.string.try_on_notice_rlva_blocked_revert,
+                    UiText.StringResource(R.string.enum_attachment_point_right_hand),
+                ),
+                UiText.DynamicString(zeroFitMsg),
+            ),
+            controller.session.value?.lastNotice,
+        )
+    }
+
+    @Test
+    fun tryOnFolderBlocksStartWhileCrowdDietIsActiveAndSucceedsAfterRestore() = runTest {
+        val gateway = FakeTryOnSandboxGateway().apply {
+            crowdDietActive = true
+        }
+        val controller = TryOnSandboxController(gateway)
+        val folderId = UUID.randomUUID()
+        var wearCalls = 0
+
+        val blocked = controller.tryOnFolder(folderId, "Cyber Jacket Demo") {
+            wearCalls++
+            OutfitActionResult.Success(itemCount = 2)
+        }
+
+        assertTrue("Expected OutfitActionResult.Failed when Crowd Diet is active", blocked is OutfitActionResult.Failed)
+        assertEquals(gateway.crowdDietNotice, (blocked as OutfitActionResult.Failed).reason)
+        assertEquals("Baseline snapshot must not be captured while Crowd Diet is active", 0, gateway.captureCount)
+        assertEquals("Wear action must not execute while Crowd Diet is active", 0, wearCalls)
+        assertNull("Try-On session must remain null when blocked by Crowd Diet", controller.session.value)
+
+        // Once Crowd Diet is restored, Try-On proceeds normally and captures the full baseline.
+        gateway.crowdDietActive = false
+        val allowed = controller.tryOnFolder(folderId, "Cyber Jacket Demo") {
+            wearCalls++
+            OutfitActionResult.Success(itemCount = 2)
+        }
+
+        assertTrue(allowed.isSuccess)
+        assertEquals(1, gateway.captureCount)
+        assertEquals(1, wearCalls)
+        assertNotNull(controller.session.value)
     }
 }

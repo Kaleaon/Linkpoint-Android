@@ -180,7 +180,11 @@ private fun SkinCheckboxIndicatorContent(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .bevel3DFrame(raised = false, thickness = retroBevel.thickness)
+                    .retroBevelChrome(
+                        tokens = retroBevel,
+                        polarity = RetroBevelPolarity.SUNKEN,
+                        compact = true,
+                    )
                     .background(cs.surface)
                     .testTag("skin_checkbox_win95"),
                 contentAlignment = Alignment.Center,
@@ -197,10 +201,9 @@ private fun SkinCheckboxIndicatorContent(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(18.dp)
-                    .bevel3DFrame(
-                        raised = false,
-                        thickness = retroBevel.thickness,
-                        doubleBevel = retroBevel.doubleBevel,
+                    .retroBevelChrome(
+                        tokens = retroBevel,
+                        polarity = RetroBevelPolarity.SUNKEN,
                     )
                     .background(cs.background)
                     .testTag("skin_checkbox_winamp"),

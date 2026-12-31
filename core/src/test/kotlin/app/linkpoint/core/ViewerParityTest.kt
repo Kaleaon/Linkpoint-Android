@@ -59,7 +59,6 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -814,6 +813,11 @@ class ViewerParityTest {
                         ),
                     )
                     val _ = session.region.awaitState(what = "East region") { it?.name == "East" }
+                    // Departed-object RLVa release is deferred until the destination handshake
+                    // commits, which lands after the region name flips; await it event-driven.
+                    val _ = session.rlvaRestrictions.awaitState(what = "departed RLVa restrictions released") {
+                        it.size == 1 && session.rlva.canSendChat(0) && !session.rlva.canFly()
+                    }
 
                     assertTrue("Rezzed object @sendchat=n must clear on region crossing", session.rlva.canSendChat(0))
                     assertFalse("Worn attachment @fly=n must persist across region crossing", session.rlva.canFly())
@@ -1045,7 +1049,12 @@ class ViewerParityTest {
                 val mediaJobsField = ViewerSession::class.java.getDeclaredField("mediaFetchJobs").apply { isAccessible = true }
 
                 @Suppress("UNCHECKED_CAST")
-                val inFlightMediaJobs = (mediaJobsField.get(session) as Map<UUID, kotlinx.coroutines.Job>).values.toList()
+                val inFlightMediaJobs = buildList {
+                    val iterator = (mediaJobsField.get(session) as Map<UUID, kotlinx.coroutines.Job>).values.iterator()
+                    while (iterator.hasNext()) {
+                        add(iterator.next())
+                    }
+                }
                 inFlightMediaJobs.forEach { it.join() }
                 assertTrue("Expected all media impls to be initialized", mediaObjectIds.all { session.mediaImplFor(it, 0) != null })
 

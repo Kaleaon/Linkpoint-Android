@@ -53,11 +53,11 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
 import app.linkpoint.viewer.ui.components.linkpointFieldLabel
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.themedEnabledState
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
 @Composable
@@ -1326,7 +1326,7 @@ internal fun ClassicInventoryStickyToolbar(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
                                     .linkpointFieldLabel(placeholderText)
-                                    .worldTextInputFocus(host.worldInput)
+                                    .autoWorldTextInputFocus()
                                     .testTag("inventory_search_input"),
                                 decorationBox = { innerTextField ->
                                     Box(

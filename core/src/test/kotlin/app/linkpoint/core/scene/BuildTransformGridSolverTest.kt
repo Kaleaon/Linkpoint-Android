@@ -16,6 +16,13 @@ import kotlin.math.sin
 class BuildTransformGridSolverTest {
 
     @Test
+    fun coordinateFrameNextCyclesWorldLocalReference() {
+        assertEquals(BuildCoordinateFrame.LOCAL, BuildCoordinateFrame.WORLD.next())
+        assertEquals(BuildCoordinateFrame.REFERENCE, BuildCoordinateFrame.LOCAL.next())
+        assertEquals(BuildCoordinateFrame.WORLD, BuildCoordinateFrame.REFERENCE.next())
+    }
+
+    @Test
     fun worldLocalAndReferenceFrameConversionsRoundTrip() {
         val objPos = Vec3(128.5f, 96.0f, 24.2f)
         val objRot = Quat.fromEulerDegrees(0f, 0f, 37f)

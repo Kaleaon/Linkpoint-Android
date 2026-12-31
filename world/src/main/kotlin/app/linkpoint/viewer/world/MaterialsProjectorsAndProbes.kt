@@ -844,8 +844,8 @@ internal fun Materials.updateAvatarSilhouetteInstanceImpl(
 internal fun Materials.destroyImpl() {
     destroyed = true
     cancelPendingWarmups()
-    terrainInstance = null
-    unlitTerrainInstance = null
+    terrainInstances.clear()
+    unlitTerrainInstances.clear()
     TextureBindingIndexLogic.clear(textureBindings, instanceTextures)
     projectorState.clear()
     projectorGoboAtlas.clear()
@@ -887,6 +887,7 @@ internal fun Materials.destroyImpl() {
     retiredAvatarSkinSssMaskInstances.clear()
     retiredUnlitInstances.clear()
     retiredMirrorInstances.clear()
+    retiredTerrainInstances.clear()
     staticBatchLitInstances.clear()
     staticBatchUnlitInstances.clear()
     particleInstances.clear()

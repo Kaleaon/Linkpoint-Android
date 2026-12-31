@@ -149,7 +149,7 @@ class AutomationRuleEngineTest {
             scope = scope,
             rulesProvider = { listOf(rule) },
             routinesProvider = { BuiltInRoutines.ALL + routine },
-            onBeforeExecute = { _, _, reason -> firedReasons += reason },
+            onBeforeExecute = { _, _, payload -> firedReasons += payload.toDiagnosticSummary() },
             clockMs = { nowMs.get() },
         )
 
@@ -844,7 +844,7 @@ class AutomationRuleEngineTest {
             scope = scope,
             rulesProvider = { listOf(rule) },
             routinesProvider = { BuiltInRoutines.ALL },
-            onBeforeExecute = { _, _, reason -> fired += reason },
+            onBeforeExecute = { _, _, payload -> fired += payload.toDiagnosticSummary() },
             clockMs = { nowMs.get() },
         )
 
@@ -899,7 +899,7 @@ class AutomationRuleEngineTest {
             scope = scope,
             rulesProvider = { listOf(rule) },
             routinesProvider = { BuiltInRoutines.ALL },
-            onBeforeExecute = { _, _, reason -> fired += reason },
+            onBeforeExecute = { _, _, payload -> fired += payload.toDiagnosticSummary() },
             clockMs = { nowMs.get() },
         )
 
@@ -957,7 +957,7 @@ class AutomationRuleEngineTest {
             scope = scope,
             rulesProvider = { listOf(nearbyRule, onlineRule) },
             routinesProvider = { BuiltInRoutines.ALL },
-            onBeforeExecute = { _, _, reason -> fired += reason },
+            onBeforeExecute = { _, _, payload -> fired += payload.toDiagnosticSummary() },
         )
 
         // Baseline: General region, no friends nearby/online.
@@ -1023,7 +1023,7 @@ class AutomationRuleEngineTest {
             scope = scope,
             rulesProvider = { listOf(rule) },
             routinesProvider = { BuiltInRoutines.ALL },
-            onBeforeExecute = { _, _, reason -> fired += reason },
+            onBeforeExecute = { _, _, payload -> fired += payload.toDiagnosticSummary() },
         )
 
         // Baseline: 19:59 on Wi-Fi.
@@ -1157,7 +1157,7 @@ class AutomationRuleEngineTest {
             scope = scope,
             rulesProvider = { listOf(rule) },
             routinesProvider = { BuiltInRoutines.ALL },
-            onBeforeExecute = { _, _, reason -> fired += reason },
+            onBeforeExecute = { _, _, payload -> fired += payload.toDiagnosticSummary() },
         )
 
         engine.onContextChanged(
@@ -1326,7 +1326,7 @@ class AutomationRuleEngineTest {
             scope = scope,
             rulesProvider = { activeRules },
             routinesProvider = { BuiltInRoutines.ALL },
-            onBeforeExecute = { rule, _, reason -> fired += rule.id to reason },
+            onBeforeExecute = { rule, _, payload -> fired += rule.id to payload.toDiagnosticSummary() },
             clockMs = { nowMs.get() },
         )
 
@@ -1545,6 +1545,344 @@ class AutomationRuleEngineTest {
             )
             delay(40L)
             assertEquals(listOf(friendRule.id), fired.toList())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun emitsTypedTriggerPayloadForAllEighteenTriggerTypes() = runBlocking {
+        val bridge = RecordingBridge()
+        val policy = McpPolicyController()
+        val runner = QuickRoutineRunner(policy, bridge)
+        val scope = CoroutineScope(SupervisorJob())
+
+        data class TriggerCase(
+            val rule: AutomationRule,
+            val baseline: AutomationContextSnapshot,
+            val next: AutomationContextSnapshot,
+            val expected: AutomationTriggerPayload,
+        )
+
+        val scheduleWindow = AutomationScheduleWindow(
+            startMinuteOfDay = 20 * 60,
+            endMinuteOfDay = 2 * 60,
+            daysOfWeek = setOf(5, 6),
+        )
+
+        val cases = listOf(
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_region",
+                    name = "Region Rule",
+                    routineId = BuiltInRoutines.CLUB_ARRIVAL.id,
+                    triggerType = AutomationTriggerType.REGION_ENTER,
+                    matchValue = "Neon",
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(regionName = "Home", regionHandle = 1L),
+                next = AutomationContextSnapshot(regionName = "Neon District", regionHandle = 2L),
+                expected = AutomationTriggerPayload.RegionEntered("Region Rule", "Neon District"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_parcel",
+                    name = "Parcel Rule",
+                    routineId = BuiltInRoutines.CLUB_ARRIVAL.id,
+                    triggerType = AutomationTriggerType.PARCEL_ENTER,
+                    matchValue = "Stage",
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(regionHandle = 1L, parcelLocalId = 1, parcelName = "Lobby"),
+                next = AutomationContextSnapshot(regionHandle = 1L, parcelLocalId = 2, parcelName = "Stage Floor"),
+                expected = AutomationTriggerPayload.ParcelEntered("Parcel Rule", "Stage Floor"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_maturity",
+                    name = "Maturity Rule",
+                    routineId = BuiltInRoutines.PRIVACY_SHIELD.id,
+                    triggerType = AutomationTriggerType.REGION_MATURITY_ENTER,
+                    matchValue = "ADULT",
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(regionHandle = 1L, regionMaturity = RegionRatingKind.GENERAL),
+                next = AutomationContextSnapshot(regionHandle = 2L, regionMaturity = RegionRatingKind.ADULT),
+                expected = AutomationTriggerPayload.RegionMaturityEntered("Maturity Rule", RegionRatingKind.ADULT),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_crowd_high",
+                    name = "Crowd High Rule",
+                    routineId = BuiltInRoutines.CLUB_ARRIVAL.id,
+                    triggerType = AutomationTriggerType.CROWD_COUNT_HIGH,
+                    matchValue = "20",
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(nearbyAvatarCount = 5),
+                next = AutomationContextSnapshot(nearbyAvatarCount = 25),
+                expected = AutomationTriggerPayload.CrowdCountHigh("Crowd High Rule", 25),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_crowd_low",
+                    name = "Crowd Low Rule",
+                    routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+                    triggerType = AutomationTriggerType.CROWD_COUNT_LOW,
+                    matchValue = "5",
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(nearbyAvatarCount = 12),
+                next = AutomationContextSnapshot(nearbyAvatarCount = 1),
+                expected = AutomationTriggerPayload.CrowdCountLow("Crowd Low Rule", 1),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_friend_nearby",
+                    name = "Friend Nearby Rule",
+                    routineId = BuiltInRoutines.CLUB_ARRIVAL.id,
+                    triggerType = AutomationTriggerType.FRIEND_NEARBY,
+                    matchValue = "",
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(),
+                next = AutomationContextSnapshot(nearbyFriendIds = setOf("f-1")),
+                expected = AutomationTriggerPayload.FriendNearby("Friend Nearby Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_friend_online",
+                    name = "Friend Online Rule",
+                    routineId = BuiltInRoutines.CLUB_ARRIVAL.id,
+                    triggerType = AutomationTriggerType.FRIEND_ONLINE,
+                    matchValue = "",
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(),
+                next = AutomationContextSnapshot(onlineFriendIds = setOf("f-1")),
+                expected = AutomationTriggerPayload.FriendOnline("Friend Online Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_schedule",
+                    name = "Schedule Rule",
+                    routineId = BuiltInRoutines.CLUB_ARRIVAL.id,
+                    triggerType = AutomationTriggerType.SCHEDULE_WINDOW_START,
+                    matchValue = scheduleWindow.format(),
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(localMinuteOfDay = 19 * 60 + 55, localDayOfWeek = 5),
+                next = AutomationContextSnapshot(localMinuteOfDay = 20 * 60 + 5, localDayOfWeek = 5),
+                expected = AutomationTriggerPayload.ScheduleWindowStarted("Schedule Rule", scheduleWindow),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_battery",
+                    name = "Battery Rule",
+                    routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                    triggerType = AutomationTriggerType.BATTERY_SAVER,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(batterySaverActive = false),
+                next = AutomationContextSnapshot(batterySaverActive = true),
+                expected = AutomationTriggerPayload.BatterySaverActivated("Battery Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_thermal",
+                    name = "Thermal Rule",
+                    routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                    triggerType = AutomationTriggerType.THERMAL_THROTTLE,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(thermalThrottlingActive = false),
+                next = AutomationContextSnapshot(thermalThrottlingActive = true),
+                expected = AutomationTriggerPayload.ThermalThrottleActivated("Thermal Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_power_thermal",
+                    name = "Power Thermal Rule",
+                    routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                    triggerType = AutomationTriggerType.BATTERY_OR_THERMAL,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(),
+                next = AutomationContextSnapshot(thermalThrottlingActive = true),
+                expected = AutomationTriggerPayload.BatteryOrThermalActivated(
+                    "Power Thermal Rule",
+                    AutomationPowerCause.THERMAL_THROTTLE,
+                ),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_power_battery",
+                    name = "Power Battery Rule",
+                    routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                    triggerType = AutomationTriggerType.BATTERY_OR_THERMAL,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(),
+                next = AutomationContextSnapshot(batterySaverActive = true),
+                expected = AutomationTriggerPayload.BatteryOrThermalActivated(
+                    "Power Battery Rule",
+                    AutomationPowerCause.BATTERY_SAVER,
+                ),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_bg",
+                    name = "Background Rule",
+                    routineId = BuiltInRoutines.STEALTH_AWAY.id,
+                    triggerType = AutomationTriggerType.APP_BACKGROUND,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(appInForeground = true),
+                next = AutomationContextSnapshot(appInForeground = false),
+                expected = AutomationTriggerPayload.AppBackgrounded("Background Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_bt_conn",
+                    name = "BT Connected Rule",
+                    routineId = BuiltInRoutines.COMMUTE_MODE.id,
+                    triggerType = AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(bluetoothAudioConnected = false),
+                next = AutomationContextSnapshot(
+                    bluetoothAudioConnected = true,
+                    bluetoothAudioDeviceLabel = "Studio Pods",
+                ),
+                expected = AutomationTriggerPayload.BluetoothAudioConnected("BT Connected Rule", "Studio Pods"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_bt_disc",
+                    name = "BT Disconnected Rule",
+                    routineId = BuiltInRoutines.STEALTH_AWAY.id,
+                    triggerType = AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(bluetoothAudioConnected = true),
+                next = AutomationContextSnapshot(bluetoothAudioConnected = false),
+                expected = AutomationTriggerPayload.BluetoothAudioDisconnected("BT Disconnected Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_wifi",
+                    name = "Wi-Fi Rule",
+                    routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+                    triggerType = AutomationTriggerType.NETWORK_WIFI,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(networkTransport = NetworkTransport.CELLULAR),
+                next = AutomationContextSnapshot(networkTransport = NetworkTransport.WIFI),
+                expected = AutomationTriggerPayload.NetworkWifiConnected("Wi-Fi Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_cell",
+                    name = "Cellular Rule",
+                    routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                    triggerType = AutomationTriggerType.NETWORK_CELLULAR,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(networkTransport = NetworkTransport.WIFI),
+                next = AutomationContextSnapshot(networkTransport = NetworkTransport.CELLULAR),
+                expected = AutomationTriggerPayload.NetworkCellularConnected("Cellular Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_car_conn",
+                    name = "Car Connected Rule",
+                    routineId = BuiltInRoutines.COMMUTE_MODE.id,
+                    triggerType = AutomationTriggerType.CAR_MODE_CONNECTED,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(carModeActive = false),
+                next = AutomationContextSnapshot(carModeActive = true),
+                expected = AutomationTriggerPayload.CarModeConnected("Car Connected Rule"),
+            ),
+            TriggerCase(
+                rule = AutomationRule(
+                    id = "r_car_disc",
+                    name = "Car Disconnected Rule",
+                    routineId = BuiltInRoutines.STEALTH_AWAY.id,
+                    triggerType = AutomationTriggerType.CAR_MODE_DISCONNECTED,
+                    enabled = true,
+                    debounceMs = 0L,
+                    cooldownMs = 5_000L,
+                ),
+                baseline = AutomationContextSnapshot(carModeActive = true),
+                next = AutomationContextSnapshot(carModeActive = false),
+                expected = AutomationTriggerPayload.CarModeDisconnected("Car Disconnected Rule"),
+            ),
+        )
+
+        val coveredTriggerTypes = HashSet<AutomationTriggerType>()
+        try {
+            for (case in cases) {
+                val captured = CopyOnWriteArrayList<AutomationTriggerPayload>()
+                val engine = AutomationRuleEngine(
+                    runner = runner,
+                    policy = policy,
+                    scope = scope,
+                    rulesProvider = { listOf(case.rule) },
+                    routinesProvider = { BuiltInRoutines.ALL },
+                    onBeforeExecute = { _, _, payload -> captured += payload },
+                )
+                engine.onContextChanged(case.baseline)
+                engine.onContextChanged(case.next)
+                assertEquals(
+                    "Expected exactly one payload for ${case.rule.triggerType}",
+                    listOf(case.expected),
+                    captured.toList(),
+                )
+                assertEquals(case.rule.triggerType, captured[0].triggerType)
+                assertTrue(captured[0].toDiagnosticSummary().contains(case.rule.name))
+                val _ = coveredTriggerTypes.add(case.rule.triggerType)
+                // Ensure runner finishes before next case so single-flight does not block it.
+                runner.stop()
+                delay(20L)
+            }
+            assertEquals(AutomationTriggerType.entries.toSet(), coveredTriggerTypes)
         } finally {
             scope.cancel()
         }

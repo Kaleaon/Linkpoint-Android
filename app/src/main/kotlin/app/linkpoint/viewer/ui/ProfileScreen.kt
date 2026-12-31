@@ -954,7 +954,11 @@ private fun ProfileHeroHeader(
             Box(
                 modifier = Modifier
                     .size(76.dp)
-                    .themedBorder(border = look.borderStroke(color = cs.surface, width = portraitBorderWidth), shape = portraitShape)
+                    .themedBorder(
+                        border = look.borderStroke(color = cs.surface, width = portraitBorderWidth),
+                        shape = portraitShape,
+                        allowOnTonal = true,
+                    )
                     .clip(portraitShape),
             ) {
                 ProfileTexturePreview(

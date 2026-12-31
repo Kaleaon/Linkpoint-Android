@@ -44,7 +44,7 @@ internal fun Materials.validBindableTexture(texture: Texture?): Texture? = textu
 }
 
 internal fun Materials.registerTerrainInstanceImpl(mi: MaterialInstance) {
-    terrainInstance = mi
+    val _ = terrainInstances.add(mi)
     mi.setParameter("uUseProjector", 0f)
     mi.setParameter("uProjMap", white, sampler)
     mi.setParameter("uUseProjector1", 0f)
@@ -90,27 +90,31 @@ internal fun Materials.createUnlitTerrainInstanceImpl(
 }
 
 internal fun Materials.unregisterTerrainInstanceImpl(mi: MaterialInstance) {
-    if (terrainInstance === mi) {
-        terrainInstance = null
-    }
+    val _ = terrainInstances.remove(mi)
     projectorShadowScope.onInstanceRetired(mi)
 }
 
 internal fun Materials.retireTerrainInstanceImpl(mi: MaterialInstance) {
     unregisterTerrainInstance(mi)
+    unbindShadowOnRetiredInstance(mi)
     val _ = retiredInstances.add(mi)
+    val _ = retiredTerrainInstances.add(mi)
 }
 
 internal fun Materials.registerUnlitTerrainInstanceImpl(mi: MaterialInstance) {
-    unlitTerrainInstance = mi
+    val _ = unlitTerrainInstances.add(mi)
     applyLight(mi, lastLighting)
     applyCachedWorldFog(mi)
 }
 
 internal fun Materials.unregisterUnlitTerrainInstanceImpl(mi: MaterialInstance) {
-    if (unlitTerrainInstance === mi) {
-        unlitTerrainInstance = null
-    }
+    val _ = unlitTerrainInstances.remove(mi)
+}
+
+internal fun Materials.retireUnlitTerrainInstanceImpl(mi: MaterialInstance) {
+    unregisterUnlitTerrainInstance(mi)
+    val _ = retiredInstances.add(mi)
+    val _ = retiredTerrainInstances.add(mi)
 }
 
 internal fun Materials.registerParticleInstanceImpl(mi: MaterialInstance) {
@@ -156,7 +160,7 @@ internal inline fun Materials.forEachLitPrimInstance(action: (MaterialInstance) 
 
 internal inline fun Materials.forEachLitAndMaskedInstance(action: (MaterialInstance) -> Unit) {
     forEachLitPrimInstance(action)
-    terrainInstance?.let { mi ->
+    for (mi in terrainInstances) {
         if (safeMaterialNativeObject(mi) != 0L) action(mi)
     }
 }
@@ -215,6 +219,8 @@ internal fun Materials.faceLitImpl(
     sheenTextureRequiresShaderSrgbDecode: Boolean,
     anisotropyTexture: Texture?,
     anisotropyKhr: TextureTransform?,
+    iridescenceKhr: TextureTransform?,
+    iridescenceChannelMask: Float,
     stripTint: Boolean,
     localProbeId: Long,
 ): MaterialInstance = resolveLitFaceInstance(
@@ -258,6 +264,8 @@ internal fun Materials.faceLitImpl(
     sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
     anisotropyTexture = anisotropyTexture,
     anisotropyKhr = anisotropyKhr,
+    iridescenceKhr = iridescenceKhr,
+    iridescenceChannelMask = iridescenceChannelMask,
     stripTint = stripTint,
     localProbeId = localProbeId,
 )
@@ -298,6 +306,8 @@ internal fun Materials.faceLitMaskedImpl(
     sheenTextureRequiresShaderSrgbDecode: Boolean,
     anisotropyTexture: Texture?,
     anisotropyKhr: TextureTransform?,
+    iridescenceKhr: TextureTransform?,
+    iridescenceChannelMask: Float,
     stripTint: Boolean,
     localProbeId: Long,
 ): MaterialInstance = resolveLitFaceInstance(
@@ -341,6 +351,8 @@ internal fun Materials.faceLitMaskedImpl(
     sheenTextureRequiresShaderSrgbDecode = sheenTextureRequiresShaderSrgbDecode,
     anisotropyTexture = anisotropyTexture,
     anisotropyKhr = anisotropyKhr,
+    iridescenceKhr = iridescenceKhr,
+    iridescenceChannelMask = iridescenceChannelMask,
     cutoff = cutoff,
     stripTint = stripTint,
     localProbeId = localProbeId,

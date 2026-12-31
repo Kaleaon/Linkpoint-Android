@@ -139,6 +139,11 @@ internal fun OfflineBuildStudioState.commitMutationImpl(
         OfflineBuildStudioState.SceneChangeKind.TRANSFORM -> sceneTransformVersion++
         OfflineBuildStudioState.SceneChangeKind.NONE -> Unit
     }
+    if (beforeEditableMeshes != afterEditableMeshes) {
+        val changedEditableIds = allIds.filter { id -> beforeEditableMeshes[id] != afterEditableMeshes[id] }
+        lastEditedMeshLocalId = changedEditableIds.singleOrNull()
+        editedMeshRevision++
+    }
     markSceneMutated()
     return true
 }

@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -473,12 +474,12 @@ class LocalGridServiceLifecycleTest {
         assertNotNull(cls.getDeclaredMethod("onTimeout", Int::class.javaPrimitiveType))
         assertNotNull(cls.getDeclaredMethod("onTaskRemoved", Intent::class.java))
 
-        val sourceFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/LocalGridService.kt")
+        val sourceFile = KotlinPackageSourceLookup.resolveAppSourceFile("src/main/kotlin/app/linkpoint/viewer/LocalGridService.kt")
         assertTrue("LocalGridService.kt must exist", sourceFile.exists())
         val source = sourceFile.readText()
         assertFalse("LocalGridService must not return START_STICKY", source.contains("return START_STICKY"))
 
-        val manifestFile = resolveAppManifestFile()
+        val manifestFile = KotlinPackageSourceLookup.resolveAppManifestFile()
         assertTrue("AndroidManifest.xml must exist", manifestFile.exists())
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
         val services = doc.getElementsByTagName("service")
@@ -1222,12 +1223,4 @@ class LocalGridServiceLifecycleTest {
             val _ = service.awaitPendingTeardownAutosave()
         }
     }
-
-    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
-
-    private fun resolveAppManifestFile(): File = listOf(
-        File("../app/src/main/AndroidManifest.xml"),
-        File("app/src/main/AndroidManifest.xml"),
-        File("src/main/AndroidManifest.xml"),
-    ).firstOrNull { it.exists() } ?: File("app/src/main/AndroidManifest.xml")
 }
