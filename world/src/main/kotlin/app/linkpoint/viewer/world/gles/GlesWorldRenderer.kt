@@ -733,6 +733,7 @@ class GlesWorldRenderer(
     internal var frameAvatarSkinPhaseNs: Long = 0L
     internal var frameUiPhaseNs: Long = 0L
     internal val frameCounters = GlesFrameCounters()
+    internal val offscreenFrameCounters = GlesFrameCounters()
     internal val lastPostPassTelemetry = GlesPostPassTelemetrySnapshot()
     internal val skipFrameStats = GlesSkipFrameStatsTracker()
     internal val gpuMemoryBreakdown = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
@@ -1371,6 +1372,7 @@ class GlesWorldRenderer(
         targetFps: Int = currentVSyncDecision.targetFps.roundToInt(),
         tex: GlesTextureCache? = textures,
     ) {
+        val memBreakdown = computeGpuMemoryBreakdown()
         stats = buildGles1HzWorldStats(
             currentStats = stats,
             frameCount = frameCount,
@@ -1388,7 +1390,8 @@ class GlesWorldRenderer(
             textureFetcher = textureFetcher,
             previewMipCount = tex?.previewMipCount ?: 0,
             upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
-            texBytesUsed = computeGpuMemoryBreakdown().textureBytes,
+            texBytesUsed = memBreakdown.textureBytes,
+            gpuMemoryBreakdown = memBreakdown,
             gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
             gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
             skipFrameIdleCount = skipFrameStats.idleCount,

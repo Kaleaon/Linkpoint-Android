@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.opengl.GLES20
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.image.KeyedTextureLruTracker
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
@@ -31,6 +32,8 @@ import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
+import app.linkpoint.viewer.world.gles.GlesWaterRippleField
+import app.linkpoint.viewer.world.gles.GlesWaterRippleGlOps
 import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.gles.computeGpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
@@ -1283,6 +1286,64 @@ class TerrainVramAccountingAndTieredTrimTest {
             env.destroy()
             assertEquals(0L, env.estimatedGpuTextureBytes)
             assertEquals(0L, env.estimatedGeometryBytes)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun glesEnvironmentPassesEstimatedGpuTextureBytesIncludesWaterRippleFieldAndIsNullSafe() {
+        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val unsafe = unsafeField.get(null) as Unsafe
+
+        fun setField(target: Any, name: String, value: Any?) {
+            target.javaClass.getDeclaredField(name).apply {
+                isAccessible = true
+                set(target, value)
+            }
+        }
+
+        // Unsafe-allocated fixture with null waterRippleField stays null-safe.
+        val uninitializedEnv = unsafe.allocateInstance(GlesEnvironmentPasses::class.java) as GlesEnvironmentPasses
+        assertEquals(0L, uninitializedEnv.estimatedGpuTextureBytes)
+
+        val harness = createGlesCacheHarness()
+        try {
+            val env = GlesEnvironmentPasses(isEs3 = true, textures = harness.cache)
+            assertEquals(0L, env.estimatedGpuTextureBytes)
+
+            val rippleGlOps = object : GlesWaterRippleGlOps {
+                private var nextId = 500
+                override fun createTexture(dim: Int, initialRgba: ByteBuffer): Int = nextId++
+                override fun uploadSubImage(textureId: Int, dim: Int, rgba: ByteBuffer) = Unit
+                override fun deleteTexture(textureId: Int) = Unit
+            }
+            val rippleField = GlesWaterRippleField(glOps = rippleGlOps)
+            setField(env, "waterRippleField", rippleField)
+
+            val _ = rippleField.update(
+                avatarX = 128f,
+                avatarY = 128f,
+                avatarZ = 19.5f,
+                waterHeight = 20f,
+                dtSeconds = 1f / 60f,
+                config = WaterRippleTierConfig.STANDARD,
+            )
+            val expectedRippleBytes =
+                WaterRippleTierConfig.STANDARD.gridSize.toLong() *
+                    WaterRippleTierConfig.STANDARD.gridSize.toLong() * 4L
+            assertEquals(expectedRippleBytes, rippleField.allocatedBytes)
+            assertEquals(expectedRippleBytes, env.estimatedGpuTextureBytes)
+
+            val glesRenderer = unsafe.allocateInstance(GlesWorldRenderer::class.java) as GlesWorldRenderer
+            setField(glesRenderer, "envPasses", env)
+            val breakdown = glesRenderer.computeGpuMemoryBreakdown(GpuMemoryBreakdown())
+            assertEquals(expectedRippleBytes, breakdown.textureBytes)
+            assertEquals(expectedRippleBytes, breakdown.totalBytes)
+
+            env.handleContextLost()
+            assertEquals(0L, rippleField.allocatedBytes)
+            assertEquals(0L, env.estimatedGpuTextureBytes)
         } finally {
             harness.close()
         }
