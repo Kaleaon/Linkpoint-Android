@@ -1450,6 +1450,107 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_tier1_shared_glossary_rules_and_marketplace_exemptions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            bad_cases = [
+                (
+                    "bad_ja_inventory_stock",
+                    "Search all inventory…",
+                    "values-ja",
+                    "すべての在庫を検索…",
+                    "glossary_inventory_stock_mistranslation",
+                ),
+                (
+                    "bad_ja_inventories_plural",
+                    "Returns objects to their owners\\' inventories.",
+                    "values-ja",
+                    "オブジェクトを所有者の在庫に戻します。",
+                    "glossary_inventory_stock_mistranslation",
+                ),
+                (
+                    "bad_ko_inventory_stock",
+                    "Search all inventory…",
+                    "values-ko",
+                    "모든 재고를 검색…",
+                    "glossary_inventory_stock_mistranslation",
+                ),
+                (
+                    "bad_ko_rebake_oven",
+                    "Rebake Region Navmesh",
+                    "values-ko",
+                    "리전 내비메시 다시 굽기",
+                    "glossary_bake_culinary_mistranslation",
+                ),
+                (
+                    "bad_ko_quote_citation",
+                    "Quoted Fee: %1$s",
+                    "values-ko",
+                    "인용된 요금: %1$s",
+                    "glossary_quote_citation_mistranslation",
+                ),
+                (
+                    "bad_ko_from_prefix",
+                    "From: %1$s",
+                    "values-ko",
+                    "부터: %1$s",
+                    "glossary_ko_from_prefix_mistranslation",
+                ),
+                (
+                    "bad_zh_unconditional_cs1",
+                    "You\\'re on the latest version — v%1$s",
+                    "values-zh-rCN",
+                    "最新版本是V%1$s,请检查url=值 (帮助).",
+                    "glossary_zh_nmt_hallucination",
+                ),
+                (
+                    "bad_ar_controller_comptroller",
+                    "Controller: L-Stick Move",
+                    "values-ar",
+                    "المراقب المالي: عصا اليسار للحركة",
+                    "glossary_ar_domain_mistranslation",
+                ),
+                (
+                    "bad_ar_broadcast_transmitter",
+                    "Broadcast Region Notice Message",
+                    "values-ar",
+                    "جهاز إرسال",
+                    "glossary_ar_domain_mistranslation",
+                ),
+            ]
+            for name, base_text, target_locale, bad_text, _ in bad_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            for name, _, target_locale, _, expected_category in bad_cases:
+                self.assertIn(f"[{expected_category}]", result.stderr)
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            good_cases = [
+                ("inventory_marketplace_sort_stock", "Inventory stock", "values-ja", "在庫"),
+                ("inventory_marketplace_action_sync_stock", "Sync inventory stock", "values-ko", "재고 동기화"),
+                ("ok_ja_inventory", "Search all inventory…", "values-ja", "すべてのインベントリを検索…"),
+                ("ok_ko_inventory", "Search all inventory…", "values-ko", "모든 인벤토리 검색…"),
+                ("ok_ko_rebake", "Rebake Region Navmesh", "values-ko", "리전 내비메시 리베이크"),
+                ("ok_ko_quote_fee", "Quoted Fee: %1$s", "values-ko", "예상 수수료: %1$s"),
+                ("ok_ko_from_sender", "From: %1$s", "values-ko", "보낸 사람: %1$s"),
+                ("ok_zh_up_to_date", "You\\'re on the latest version — v%1$s", "values-zh-rCN", "您当前使用的是最新版本 — v%1$s"),
+                ("ok_ar_controller", "Controller: L-Stick Move", "values-ar", "وحدة التحكم: عصا اليسار للحركة"),
+                ("ok_ar_broadcast", "Broadcast Region Notice Message", "values-ar", "بث رسالة إشعار المنطقة"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1", "--require-wear")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
