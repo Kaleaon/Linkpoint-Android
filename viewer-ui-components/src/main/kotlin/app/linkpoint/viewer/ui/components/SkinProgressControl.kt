@@ -125,6 +125,8 @@ fun resolveHairlineSliderTrackColors(look: ResolvedLook): HairlineSliderTrackCol
     endTickColor = look.controlBorder,
 )
 
+fun resolveHairlineSliderTrackHeight(highContrast: Boolean): Dp = if (highContrast) 3.dp else 2.dp
+
 data class SkeuomorphRecessedLighting(
     val topShadowColor: Color,
     val bottomCatchlightColor: Color,
