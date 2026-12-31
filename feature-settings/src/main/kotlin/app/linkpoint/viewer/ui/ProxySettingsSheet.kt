@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private sealed class ProxyStatusBanner {
     data class Running(val text: String) : ProxyStatusBanner()
@@ -74,22 +76,15 @@ private sealed class ProxyStatusBanner {
 fun proxyRoutingStatusSummary(config: ProxyConfig): String = when {
     config.socks5Enabled && config.httpEnabled &&
         config.socks5Host.isNotBlank() && config.httpHost.isNotBlank() ->
-        viewerStringResource(
-            "settings_proxy_status_socks5_and_http",
-            "SOCKS5 UDP (%1\$s:%2\$d) + HTTP (%3\$s:%4\$d)",
-            config.socks5Host,
-            config.socks5Port,
-            config.httpHost,
-            config.httpPort,
-        )
+        stringResource(FeatureSettingsR.string.settings_proxy_status_socks5_and_http, config.socks5Host, config.socks5Port, config.httpHost, config.httpPort)
 
     config.socks5Enabled && config.socks5Host.isNotBlank() ->
-        viewerStringResource("settings_proxy_status_socks5", "SOCKS5 UDP: %1\$s:%2\$d", config.socks5Host, config.socks5Port)
+        stringResource(FeatureSettingsR.string.settings_proxy_status_socks5, config.socks5Host, config.socks5Port)
 
     config.httpEnabled && config.httpHost.isNotBlank() ->
-        viewerStringResource("settings_proxy_status_http", "HTTP proxy: %1\$s:%2\$d", config.httpHost, config.httpPort)
+        stringResource(FeatureSettingsR.string.settings_proxy_status_http, config.httpHost, config.httpPort)
 
-    else -> viewerStringResource("settings_proxy_status_direct", "Direct connection (no proxy)")
+    else -> stringResource(FeatureSettingsR.string.settings_proxy_status_direct)
 }
 
 /**
@@ -151,20 +146,20 @@ fun ProxySettingsSheet(
         )
     }
 
-    val sheetTitle = viewerStringResource("settings_proxy_title", "Proxy Settings")
-    val testingLabel = viewerStringResource("settings_proxy_test_running", "Testing proxy connection…")
-    val applyingLabel = viewerStringResource("settings_proxy_apply_running", "Applying proxy configuration…")
-    val savedBannerLabel = viewerStringResource("settings_proxy_saved_banner", "Proxy configuration saved & applied")
+    val sheetTitle = stringResource(FeatureSettingsR.string.settings_proxy_title)
+    val testingLabel = stringResource(FeatureSettingsR.string.settings_proxy_test_running)
+    val applyingLabel = stringResource(FeatureSettingsR.string.settings_proxy_apply_running)
+    val savedBannerLabel = stringResource(FeatureSettingsR.string.settings_proxy_saved_banner)
     val rebindFailedBannerLabel = viewerStringResource("settings_proxy_rebind_failed_banner", "Proxy settings saved, but rebinding active simulator connections failed. Live traffic stayed on the previous transport.")
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = sheetTitle,
-        subtitle = viewerStringResource("settings_proxy_subtitle", "Routes login, assets, and simulator traffic"),
+        subtitle = stringResource(FeatureSettingsR.string.settings_proxy_subtitle),
         sheetState = sheetState,
         onClose = onDismiss,
         closeTestTag = "proxy_settings_close_button",
-        closeContentDescription = viewerStringResource("settings_proxy_close_cd", "Close proxy settings"),
+        closeContentDescription = stringResource(FeatureSettingsR.string.settings_proxy_close_cd),
         scrollableBody = true,
         compactHeightScrollAdaptive = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -205,7 +200,7 @@ fun ProxySettingsSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("proxy_test_button"),
                 ) {
-                    Text(viewerStringResource("settings_proxy_test_action", "Test Proxy"))
+                    Text(stringResource(FeatureSettingsR.string.settings_proxy_test_action))
                 }
                 ThemedButton(
                     onClick = {
@@ -240,7 +235,7 @@ fun ProxySettingsSheet(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("proxy_save_button"),
                 ) {
-                    Text(viewerStringResource("settings_proxy_save_apply", "Save & Apply"))
+                    Text(stringResource(FeatureSettingsR.string.settings_proxy_save_apply))
                 }
             }
         },
@@ -265,8 +260,8 @@ fun ProxySettingsSheet(
                         fillMaxWidth = true,
                     )
                     ThemedSwitchRow(
-                        title = viewerStringResource("settings_proxy_socks5_enable_title", "Enable SOCKS5 UDP Proxy"),
-                        summary = viewerStringResource("settings_proxy_socks5_enable_summary", "Routes simulator UDP packets through a SOCKS5 relay"),
+                        title = stringResource(FeatureSettingsR.string.settings_proxy_socks5_enable_title),
+                        summary = stringResource(FeatureSettingsR.string.settings_proxy_socks5_enable_summary),
                         checked = socks5Enabled,
                         onCheckedChange = { enabled ->
                             socks5Enabled = enabled
@@ -289,7 +284,7 @@ fun ProxySettingsSheet(
                                 value = socks5Host,
                                 onValueChange = { socks5Host = it },
                                 label = { Text(viewerStringResource("settings_proxy_host_label", "Host")) },
-                                placeholder = { Text(viewerStringResource("settings_proxy_socks5_host_placeholder", "proxy.campus.edu")) },
+                                placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_socks5_host_placeholder)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
                                     autoCorrectEnabled = false,
@@ -309,7 +304,7 @@ fun ProxySettingsSheet(
                                     socks5PortText = value.filter { it.isDigit() }.take(5)
                                 },
                                 label = { Text(viewerStringResource("settings_proxy_port_label", "Port")) },
-                                placeholder = { Text(viewerStringResource("settings_proxy_socks5_port_placeholder", "1080")) },
+                                placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_socks5_port_placeholder)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
@@ -330,7 +325,7 @@ fun ProxySettingsSheet(
                         }
 
                         Text(
-                            text = viewerStringResource("settings_proxy_auth_label", "Authentication"),
+                            text = stringResource(FeatureSettingsR.string.settings_proxy_auth_label),
                             style = MaterialTheme.typography.labelSmall,
                             color = contentCs.onSurfaceVariant,
                         )
@@ -342,7 +337,7 @@ fun ProxySettingsSheet(
                             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
                             ThemedChip(
-                                label = viewerStringResource("settings_proxy_auth_none", "None"),
+                                label = stringResource(FeatureSettingsR.string.settings_proxy_auth_none),
                                 selected = socks5AuthKey == Socks5AuthMode.NONE.storageKey,
                                 accent = contentCs.primary,
                                 role = Role.RadioButton,
@@ -350,7 +345,7 @@ fun ProxySettingsSheet(
                                 modifier = Modifier.testTag("proxy_socks5_auth_none"),
                             )
                             ThemedChip(
-                                label = viewerStringResource("settings_proxy_auth_user_pass", "Username & Password"),
+                                label = stringResource(FeatureSettingsR.string.settings_proxy_auth_user_pass),
                                 selected = socks5AuthKey == Socks5AuthMode.USERNAME_PASSWORD.storageKey,
                                 accent = contentCs.primary,
                                 role = Role.RadioButton,
@@ -363,7 +358,7 @@ fun ProxySettingsSheet(
                             ThemedTextField(
                                 value = socks5Username,
                                 onValueChange = { socks5Username = it },
-                                label = { Text(viewerStringResource("settings_proxy_username_label", "Username")) },
+                                label = { Text(stringResource(FeatureSettingsR.string.settings_proxy_username_label)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
                                     autoCorrectEnabled = false,
@@ -418,7 +413,7 @@ fun ProxySettingsSheet(
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
-                                    text = viewerStringResource("settings_proxy_keystore_note", "Encrypted with Android Keystore"),
+                                    text = stringResource(FeatureSettingsR.string.settings_proxy_keystore_note),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = contentCs.onSurfaceVariant,
                                 )
@@ -443,8 +438,8 @@ fun ProxySettingsSheet(
                         fillMaxWidth = true,
                     )
                     ThemedSwitchRow(
-                        title = viewerStringResource("settings_proxy_http_enable_title", "Enable HTTP Proxy"),
-                        summary = viewerStringResource("settings_proxy_http_enable_summary", "Optional separate proxy for web and asset requests"),
+                        title = stringResource(FeatureSettingsR.string.settings_proxy_http_enable_title),
+                        summary = stringResource(FeatureSettingsR.string.settings_proxy_http_enable_summary),
                         checked = httpEnabled,
                         onCheckedChange = { enabled ->
                             httpEnabled = enabled
@@ -467,7 +462,7 @@ fun ProxySettingsSheet(
                                 value = httpHost,
                                 onValueChange = { httpHost = it },
                                 label = { Text(viewerStringResource("settings_proxy_host_label", "Host")) },
-                                placeholder = { Text(viewerStringResource("settings_proxy_http_host_placeholder", "proxy.example.com")) },
+                                placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_http_host_placeholder)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
                                     autoCorrectEnabled = false,
@@ -486,7 +481,7 @@ fun ProxySettingsSheet(
                                     httpPortText = value.filter { it.isDigit() }.take(5)
                                 },
                                 label = { Text(viewerStringResource("settings_proxy_port_label", "Port")) },
-                                placeholder = { Text(viewerStringResource("settings_proxy_http_port_placeholder", "8080")) },
+                                placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_http_port_placeholder)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Number,
@@ -543,7 +538,7 @@ fun ProxySettingsSheet(
                             modifier = Modifier.testTag("proxy_other_http_direct"),
                         )
                         ThemedChip(
-                            label = viewerStringResource("settings_proxy_other_http", "Use HTTP Proxy"),
+                            label = stringResource(FeatureSettingsR.string.settings_proxy_other_http),
                             selected = otherHttpKey == OtherHttpProxyMode.USE_HTTP_PROXY.storageKey,
                             accent = contentCs.primary,
                             role = Role.RadioButton,
@@ -551,7 +546,7 @@ fun ProxySettingsSheet(
                             modifier = Modifier.testTag("proxy_other_http_http"),
                         )
                         ThemedChip(
-                            label = viewerStringResource("settings_proxy_other_socks5", "Use SOCKS5 Proxy"),
+                            label = stringResource(FeatureSettingsR.string.settings_proxy_other_socks5),
                             selected = otherHttpKey == OtherHttpProxyMode.USE_SOCKS5_PROXY.storageKey,
                             accent = contentCs.primary,
                             role = Role.RadioButton,

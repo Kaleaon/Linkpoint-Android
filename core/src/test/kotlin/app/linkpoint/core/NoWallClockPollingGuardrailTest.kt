@@ -154,6 +154,72 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun noFeatureInventoryUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("feature-inventory")
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("feature-inventory", testRoot)
+        assertTrue(
+            "Wall-clock polling / microbenchmark guardrail failed in :feature-inventory unit tests:\n" +
+                pollingErrors.joinToString("\n\n"),
+            pollingErrors.isEmpty(),
+        )
+        val dispatcherBaseline =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val dispatcherErrors =
+            WallClockPollingScanner.verifyRealDispatcherBaseline("feature-inventory", testRoot, dispatcherBaseline)
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :feature-inventory unit tests:\n" +
+                dispatcherErrors.joinToString("\n\n"),
+            dispatcherErrors.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noFeatureSocialUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("feature-social")
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("feature-social", testRoot)
+        assertTrue(
+            "Wall-clock polling / microbenchmark guardrail failed in :feature-social unit tests:\n" +
+                pollingErrors.joinToString("\n\n"),
+            pollingErrors.isEmpty(),
+        )
+        val dispatcherBaseline =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val dispatcherErrors =
+            WallClockPollingScanner.verifyRealDispatcherBaseline("feature-social", testRoot, dispatcherBaseline)
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :feature-social unit tests:\n" +
+                dispatcherErrors.joinToString("\n\n"),
+            dispatcherErrors.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noFeatureWorldToolsUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
+        val testRoot = WallClockPollingScanner.resolveModuleTestRoot("feature-world-tools")
+        val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("feature-world-tools", testRoot)
+        assertTrue(
+            "Wall-clock polling / microbenchmark guardrail failed in :feature-world-tools unit tests:\n" +
+                pollingErrors.joinToString("\n\n"),
+            pollingErrors.isEmpty(),
+        )
+        val dispatcherBaseline =
+            WallClockPollingScanner.resolveBaselineFile(
+                WallClockPollingScanner.DEFAULT_REAL_DISPATCHER_BASELINE_PATH,
+            )
+        val dispatcherErrors =
+            WallClockPollingScanner.verifyRealDispatcherBaseline("feature-world-tools", testRoot, dispatcherBaseline)
+        assertTrue(
+            "Real-dispatcher test ratchet failed in :feature-world-tools unit tests:\n" +
+                dispatcherErrors.joinToString("\n\n"),
+            dispatcherErrors.isEmpty(),
+        )
+    }
+
+    @Test
     fun noViewerUiComponentsUnitTestsContainWallClockPollingOrRealDispatcherRaces() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("viewer-ui-components")
         val pollingErrors = WallClockPollingScanner.verifyNoWallClockPolling("viewer-ui-components", testRoot)

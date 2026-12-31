@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,7 +67,10 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -92,6 +97,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import android.util.Size as AndroidSize
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Maximum square power-of-two edge used for interactive PBR slider preview synthesis. */
 const val PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION: Int = 256
@@ -235,7 +241,7 @@ private fun defaultCameraSessionBinder(
                                     rotationDegrees = rotation,
                                     maxDimension = clampedCap,
                                     decodeFailureMessage =
-                                    ctx.getString(ViewerResourceBridge.stringResByName("upload_camera_decode_failed", "Failed to decode captured frame")),
+                                    ctx.getString(BuildStudioR.string.upload_camera_decode_failed),
                                 )
                             },
                             onSuccess = onSuccess,
@@ -531,7 +537,7 @@ fun CameraTextureCaptureDialog(
                                                                 maxDimension = clampedCap,
                                                                 decodeFailureMessage =
                                                                 ctx.getString(
-                                                                    ViewerResourceBridge.stringResByName("upload_camera_decode_failed", "Failed to decode captured frame"),
+                                                                    BuildStudioR.string.upload_camera_decode_failed,
                                                                 ),
                                                             )
                                                         },
@@ -584,7 +590,7 @@ fun CameraTextureCaptureDialog(
     ThemedDialog(
         title = stringResource(
             if (mode == CameraCaptureMode.PBR_MATERIAL) {
-                ViewerResourceBridge.stringResByName("upload_pbr_dialog_title", "Scan PBR Material")
+                BuildStudioR.string.upload_pbr_dialog_title
             } else {
                 ViewerResourceBridge.stringResByName("upload_camera_dialog_title", "Capture Texture Photo")
             },
@@ -596,6 +602,7 @@ fun CameraTextureCaptureDialog(
         },
         canDismiss = !isConfirmBusy,
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(
@@ -702,9 +709,9 @@ fun CameraTextureCaptureDialog(
                         Text(
                             stringResource(
                                 if (isPbrBusy) {
-                                    ViewerResourceBridge.stringResByName("upload_pbr_synthesizing", "Synthesizing PBR maps…")
+                                    BuildStudioR.string.upload_pbr_synthesizing
                                 } else {
-                                    ViewerResourceBridge.stringResByName("upload_camera_encoding", "Preparing…")
+                                    BuildStudioR.string.upload_camera_encoding
                                 },
                             ),
                         )
@@ -714,9 +721,9 @@ fun CameraTextureCaptureDialog(
                         Text(
                             stringResource(
                                 if (mode == CameraCaptureMode.PBR_MATERIAL) {
-                                    ViewerResourceBridge.stringResByName("upload_pbr_use_material", "Use PBR Material")
+                                    BuildStudioR.string.upload_pbr_use_material
                                 } else {
-                                    ViewerResourceBridge.stringResByName("upload_camera_use_photo", "Use Photo")
+                                    BuildStudioR.string.upload_camera_use_photo
                                 },
                             ),
                         )
@@ -758,17 +765,22 @@ fun CameraTextureCaptureDialog(
                             modifier = Modifier.testTag("camera_capture_snap_busy"),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(viewerStringResource("upload_camera_capturing", "Capturing…"))
+                        Text(stringResource(BuildStudioR.string.upload_camera_capturing))
                     } else {
                         Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(viewerStringResource("upload_camera_snap", "Snap"))
+                        Text(stringResource(BuildStudioR.string.upload_camera_snap))
                     }
                 }
             }
         },
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val previewScrollState = rememberScrollState()
+        val controlsScrollState = rememberScrollState()
+        val singleColumnScrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -776,210 +788,254 @@ fun CameraTextureCaptureDialog(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
-            if (previewBmp != null) {
-                val activeDisplayBmp = if (mode == CameraCaptureMode.PBR_MATERIAL) {
-                    pbrChannelBitmap?.takeUnless { it.isRecycled } ?: previewBmp
+            MovableTwoPaneContainer(
+                useTwoPane = twoColumn,
+                twoPaneModifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                stackedModifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
                 } else {
-                    previewBmp
-                }
-                val imageBitmap = remember(activeDisplayBmp) { activeDisplayBmp.asImageBitmap() }
-                ThemedSurface(
-                    containerColor = contentCs.surface,
-                    contentColor = contentCs.onSurface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
-                        .clip(LocalLinkpointLook.current.cardShape)
-                        .testTag("camera_capture_preview_surface"),
-                ) {
-                    if (tilePreviewEnabled) {
-                        Column(modifier = Modifier.fillMaxSize().testTag("camera_capture_tile_grid")) {
-                            repeat(2) {
-                                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    repeat(2) {
-                                        Image(
-                                            bitmap = imageBitmap,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.weight(1f).fillMaxSize(),
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(previewScrollState)
+                },
+                secondaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(controlsScrollState)
+                },
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                primaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("camera_capture_preview_pane"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        if (previewBmp != null) {
+                            val activeDisplayBmp = if (mode == CameraCaptureMode.PBR_MATERIAL) {
+                                pbrChannelBitmap?.takeUnless { it.isRecycled } ?: previewBmp
+                            } else {
+                                previewBmp
+                            }
+                            val imageBitmap = remember(activeDisplayBmp) { activeDisplayBmp.asImageBitmap() }
+                            ThemedSurface(
+                                containerColor = contentCs.surface,
+                                contentColor = contentCs.onSurface,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
+                                    .clip(LocalLinkpointLook.current.cardShape)
+                                    .testTag("camera_capture_preview_surface"),
+                            ) {
+                                if (tilePreviewEnabled) {
+                                    Column(modifier = Modifier.fillMaxSize().testTag("camera_capture_tile_grid")) {
+                                        repeat(2) {
+                                            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                                repeat(2) {
+                                                    Image(
+                                                        bitmap = imageBitmap,
+                                                        contentDescription = null,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.weight(1f).fillMaxSize(),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Image(
+                                        bitmap = imageBitmap,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
+                                    .clip(LocalLinkpointLook.current.cardShape)
+                                    .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
+                                    .testTag("camera_capture_viewfinder"),
+                            ) {
+                                DialogCameraPreview(
+                                    onPreviewViewCreated = { previewView = it },
+                                    onPreviewViewReleased = { releasedView ->
+                                        if (previewView === releasedView) {
+                                            previewView = null
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                // 1:1 square crop framing guide + rule-of-thirds grid overlay
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val inset = size.minDimension * 0.04f
+                                    val squareSize = size.minDimension - inset * 2f
+                                    val topLeft = Offset((size.width - squareSize) / 2f, (size.height - squareSize) / 2f)
+                                    drawRect(
+                                        color = Color.White.copy(alpha = 0.85f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
+                                        topLeft = topLeft,
+                                        size = Size(squareSize, squareSize),
+                                        style = Stroke(width = 2.dp.toPx()),
+                                    )
+                                    val third = squareSize / 3f
+                                    for (i in 1..2) {
+                                        drawLine(
+                                            color = Color.White.copy(alpha = 0.35f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
+                                            start = Offset(topLeft.x + third * i, topLeft.y),
+                                            end = Offset(topLeft.x + third * i, topLeft.y + squareSize),
+                                            strokeWidth = 1.dp.toPx(),
+                                        )
+                                        drawLine(
+                                            color = Color.White.copy(alpha = 0.35f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
+                                            start = Offset(topLeft.x, topLeft.y + third * i),
+                                            end = Offset(topLeft.x + squareSize, topLeft.y + third * i),
+                                            strokeWidth = 1.dp.toPx(),
                                         )
                                     }
                                 }
                             }
                         }
-                    } else {
-                        Image(
-                            bitmap = imageBitmap,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
                     }
-                }
-                if (mode == CameraCaptureMode.PBR_MATERIAL) {
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 6.dp,
-                        verticalSpacing = 6.dp,
+                },
+                secondaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("camera_capture_controls_pane"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
-                        for (channel in PbrPreviewChannel.entries) {
-                            ThemedChip(
-                                selected = pbrChannel == channel,
-                                onClick = {
-                                    pbrChannel = channel
-                                    if (!pbrConfirming) {
-                                        if (pbrPreviewSourceRgba == null) {
-                                            pbrPreviewReloadNonce += 1
-                                        } else if (synthesizedPbrMaps == null) {
-                                            pbrSynthesisReloadNonce += 1
-                                        } else if (pbrChannelBitmap == null) {
-                                            pbrChannelReloadNonce += 1
-                                        }
+                        if (previewBmp != null) {
+                            if (mode == CameraCaptureMode.PBR_MATERIAL) {
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = 6.dp,
+                                    verticalSpacing = 6.dp,
+                                ) {
+                                    for (channel in PbrPreviewChannel.entries) {
+                                        ThemedChip(
+                                            selected = pbrChannel == channel,
+                                            onClick = {
+                                                pbrChannel = channel
+                                                if (!pbrConfirming) {
+                                                    if (pbrPreviewSourceRgba == null) {
+                                                        pbrPreviewReloadNonce += 1
+                                                    } else if (synthesizedPbrMaps == null) {
+                                                        pbrSynthesisReloadNonce += 1
+                                                    } else if (pbrChannelBitmap == null) {
+                                                        pbrChannelReloadNonce += 1
+                                                    }
+                                                }
+                                            },
+                                            label = { Text(stringResource(channel.labelRes)) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("camera_pbr_channel_${channel.tagSuffix}"),
+                                        )
                                     }
-                                },
-                                label = { Text(stringResource(channel.labelRes)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("camera_pbr_channel_${channel.tagSuffix}"),
-                            )
-                        }
-                    }
-                    val pbrControlsEnabled = !isConfirmBusy && !pbrConfirming
-                    PbrScannerSliderControls(
-                        params = pbrParams,
-                        enabled = pbrControlsEnabled,
-                        onParamsChange = { next ->
-                            if (pbrControlsEnabled) {
-                                pbrParams = next
-                                if (pbrPreviewSourceRgba == null) {
-                                    pbrPreviewReloadNonce += 1
+                                }
+                                val pbrControlsEnabled = !isConfirmBusy && !pbrConfirming
+                                PbrScannerSliderControls(
+                                    params = pbrParams,
+                                    enabled = pbrControlsEnabled,
+                                    onParamsChange = { next ->
+                                        if (pbrControlsEnabled) {
+                                            pbrParams = next
+                                            if (pbrPreviewSourceRgba == null) {
+                                                pbrPreviewReloadNonce += 1
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            ThemedFlowActionRow(
+                                horizontalSpacing = density.listSpacing,
+                                verticalSpacing = 6.dp,
+                            ) {
+                                ThemedChip(
+                                    selected = tilePreviewEnabled,
+                                    onClick = { tilePreviewEnabled = !tilePreviewEnabled },
+                                    label = { Text(stringResource(BuildStudioR.string.upload_camera_tile_preview)) },
+                                    leadingIcon = { Icon(LinkpointIcons.Nav.TilesGrid, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_tile_toggle"),
+                                )
+                                ThemedButton(
+                                    enabled = !isConfirmBusy,
+                                    onClick = {
+                                        pbrConfirmJob?.cancel()
+                                        pbrConfirmJob = null
+                                        pbrConfirming = false
+                                        capturedBitmap = null
+                                        tilePreviewEnabled = false
+                                        pbrPreviewSourceRgba = null
+                                        synthesizedPbrMaps = null
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retake_btn"),
+                                ) {
+                                    Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                    Text(stringResource(BuildStudioR.string.upload_camera_retake))
                                 }
                             }
-                        },
-                    )
-                }
-                ThemedFlowActionRow(
-                    horizontalSpacing = density.listSpacing,
-                    verticalSpacing = 6.dp,
-                ) {
-                    ThemedChip(
-                        selected = tilePreviewEnabled,
-                        onClick = { tilePreviewEnabled = !tilePreviewEnabled },
-                        label = { Text(viewerStringResource("upload_camera_tile_preview", "2×2 Tile Preview")) },
-                        leadingIcon = { Icon(LinkpointIcons.Nav.TilesGrid, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_tile_toggle"),
-                    )
-                    ThemedButton(
-                        enabled = !isConfirmBusy,
-                        onClick = {
-                            pbrConfirmJob?.cancel()
-                            pbrConfirmJob = null
-                            pbrConfirming = false
-                            capturedBitmap = null
-                            tilePreviewEnabled = false
-                            pbrPreviewSourceRgba = null
-                            synthesizedPbrMaps = null
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retake_btn"),
-                    ) {
-                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                        Text(viewerStringResource("upload_camera_retake", "Retake"))
-                    }
-                }
-            } else {
-                Text(
-                    text = viewerStringResource("upload_camera_frame_hint", "Align surface inside the 1:1 square frame"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = 1f, compactHeightFraction = 0.50f, minHeight = 140.dp)
-                        .clip(LocalLinkpointLook.current.cardShape)
-                        .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
-                        .testTag("camera_capture_viewfinder"),
-                ) {
-                    DialogCameraPreview(
-                        onPreviewViewCreated = { previewView = it },
-                        onPreviewViewReleased = { releasedView ->
-                            if (previewView === releasedView) {
-                                previewView = null
+                        } else {
+                            Text(
+                                text = stringResource(BuildStudioR.string.upload_camera_frame_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentCs.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (twoColumn) Arrangement.Start else Arrangement.End,
+                            ) {
+                                ThemedButton(
+                                    onClick = { useFrontCamera = !useFrontCamera },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_flip_btn"),
+                                ) {
+                                    Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                    Text(viewerStringResource("upload_camera_flip", "Flip Camera"))
+                                }
                             }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    // 1:1 square crop framing guide + rule-of-thirds grid overlay
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val inset = size.minDimension * 0.04f
-                        val squareSize = size.minDimension - inset * 2f
-                        val topLeft = Offset((size.width - squareSize) / 2f, (size.height - squareSize) / 2f)
-                        drawRect(
-                            color = Color.White.copy(alpha = 0.85f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
-                            topLeft = topLeft,
-                            size = Size(squareSize, squareSize),
-                            style = Stroke(width = 2.dp.toPx()),
-                        )
-                        val third = squareSize / 3f
-                        for (i in 1..2) {
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.35f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
-                                start = Offset(topLeft.x + third * i, topLeft.y),
-                                end = Offset(topLeft.x + third * i, topLeft.y + squareSize),
-                                strokeWidth = 1.dp.toPx(),
-                            )
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.35f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
-                                start = Offset(topLeft.x, topLeft.y + third * i),
-                                end = Offset(topLeft.x + squareSize, topLeft.y + third * i),
-                                strokeWidth = 1.dp.toPx(),
-                            )
+                        }
+
+                        cameraError?.let { err ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = err,
+                                    color = contentCs.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f).testTag("camera_capture_error"),
+                                )
+                                ThemedButton(
+                                    onClick = {
+                                        cameraError = null
+                                        bindRetryNonce++
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retry_btn"),
+                                ) {
+                                    Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                    Text(viewerStringResource("upload_camera_retry", "Retry"))
+                                }
+                            }
                         }
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    ThemedButton(
-                        onClick = { useFrontCamera = !useFrontCamera },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_flip_btn"),
-                    ) {
-                        Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(viewerStringResource("upload_camera_flip", "Flip Camera"))
-                    }
-                }
-            }
-
-            cameraError?.let { err ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = err,
-                        color = contentCs.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f).testTag("camera_capture_error"),
-                    )
-                    ThemedButton(
-                        onClick = {
-                            cameraError = null
-                            bindRetryNonce++
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retry_btn"),
-                    ) {
-                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                        Text(viewerStringResource("upload_camera_retry", "Retry"))
-                    }
-                }
-            }
+                },
+            )
         }
     }
 }
@@ -999,7 +1055,7 @@ private fun PbrScannerSliderControls(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         PbrParamSliderRow(
-            label = viewerStringResource("upload_pbr_seam_blend", "Seam Blend"),
+            label = stringResource(BuildStudioR.string.upload_pbr_seam_blend),
             valueText = readouts.seamBlendText,
             value = params.seamBlendWidth,
             valueRange = 0f..0.5f,
@@ -1008,7 +1064,7 @@ private fun PbrScannerSliderControls(
             onValueChange = { onParamsChange(params.copy(seamBlendWidth = it)) },
         )
         PbrParamSliderRow(
-            label = viewerStringResource("upload_pbr_normal_strength", "Normal Strength"),
+            label = stringResource(BuildStudioR.string.upload_pbr_normal_strength),
             valueText = readouts.normalStrengthText,
             value = params.normalStrength,
             valueRange = 0f..6f,
@@ -1017,7 +1073,7 @@ private fun PbrScannerSliderControls(
             onValueChange = { onParamsChange(params.copy(normalStrength = it)) },
         )
         PbrParamSliderRow(
-            label = viewerStringResource("upload_pbr_roughness_bias", "Roughness"),
+            label = stringResource(BuildStudioR.string.upload_pbr_roughness_bias),
             valueText = readouts.roughnessBiasText,
             value = params.roughnessBias,
             valueRange = 0f..1f,
@@ -1026,7 +1082,7 @@ private fun PbrScannerSliderControls(
             onValueChange = { onParamsChange(params.copy(roughnessBias = it)) },
         )
         PbrParamSliderRow(
-            label = viewerStringResource("upload_pbr_metallic", "Metallic"),
+            label = stringResource(BuildStudioR.string.upload_pbr_metallic),
             valueText = readouts.metallicFactorText,
             value = params.metallicFactor,
             valueRange = 0f..1f,
@@ -1039,7 +1095,7 @@ private fun PbrScannerSliderControls(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val invertNormalYLabel = viewerStringResource("upload_pbr_invert_normal_y", "Invert Normal Y")
+            val invertNormalYLabel = stringResource(BuildStudioR.string.upload_pbr_invert_normal_y)
             Text(
                 text = invertNormalYLabel,
                 style = MaterialTheme.typography.bodySmall,

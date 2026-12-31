@@ -2,6 +2,7 @@ import app.linkpoint.buildlogic.isImportBuild
 
 plugins {
     id("linkpoint.android-compose-library")
+    id("linkpoint.android-library-robolectric")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
     // linkpoint.android-compose-library applies org.jetbrains.kotlin.plugin.compose.
@@ -53,7 +54,15 @@ dependencies {
         if (hasViewerUiStateTestFixtures) {
             testImplementation(testFixtures(project(":viewer-ui-state")))
         }
+        testImplementation(platform(libs.compose.bom))
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
+        testImplementation(libs.robolectric)
+        testImplementation(libs.androidx.test.core.ktx)
+        testImplementation(libs.androidx.test.ext.junit)
+        testImplementation(libs.androidx.window)
+        testImplementation(libs.compose.ui.test.junit4)
+        debugImplementation(platform(libs.compose.bom))
+        debugImplementation(libs.compose.ui.test.manifest)
     }
 }

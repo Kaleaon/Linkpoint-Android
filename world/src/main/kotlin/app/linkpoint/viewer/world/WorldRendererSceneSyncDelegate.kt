@@ -151,7 +151,10 @@ internal class WorldRendererSceneSyncDelegate(
         targetDim: Int,
     ): ResolvedExtendedPbrTextures = fetchExtendedPbrTexturesImpl(plan, prioritize, prioTier, distMeters, targetDim)
 
-    internal fun peekResidentExtendedPbrTextures(plan: ExtendedPbrPlan): ResolvedExtendedPbrTextures = peekResidentExtendedPbrTexturesImpl(plan)
+    internal fun peekResidentExtendedPbrTextures(
+        plan: ExtendedPbrPlan,
+        targetDim: Int,
+    ): ResolvedExtendedPbrTextures = peekResidentExtendedPbrTexturesImpl(plan, targetDim)
 
     fun instanceForWithLabel(
         o: SimObject,

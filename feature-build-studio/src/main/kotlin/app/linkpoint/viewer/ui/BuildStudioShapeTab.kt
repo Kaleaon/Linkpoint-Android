@@ -50,15 +50,16 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 enum class PrimHollowShape(
     val bits: Int,
     @param:StringRes val labelRes: Int,
     val testTag: String,
 ) {
-    DEFAULT(0x00, ViewerResourceBridge.stringResByName("world_build_studio_hollow_shape_default", "Default"), "build_hollow_shape_default"),
-    CIRCLE(0x10, ViewerResourceBridge.stringResByName("world_build_studio_hollow_shape_circle", "Circle"), "build_hollow_shape_circle"),
-    SQUARE(0x20, ViewerResourceBridge.stringResByName("world_build_studio_hollow_shape_square", "Square"), "build_hollow_shape_square"),
+    DEFAULT(0x00, BuildStudioR.string.world_build_studio_hollow_shape_default, "build_hollow_shape_default"),
+    CIRCLE(0x10, BuildStudioR.string.world_build_studio_hollow_shape_circle, "build_hollow_shape_circle"),
+    SQUARE(0x20, BuildStudioR.string.world_build_studio_hollow_shape_square, "build_hollow_shape_square"),
     TRIANGLE(0x30, ViewerResourceBridge.stringResByName("world_build_studio_hollow_shape_triangle", "Triangle"), "build_hollow_shape_triangle"),
 }
 
@@ -67,10 +68,10 @@ enum class SculptStitchingType(
     @param:StringRes val labelRes: Int,
     val testTag: String,
 ) {
-    SPHERE(1, ViewerResourceBridge.stringResByName("world_build_studio_sculpt_stitching_sphere", "Sphere"), "build_sculpt_stitching_sphere"),
+    SPHERE(1, BuildStudioR.string.world_build_studio_sculpt_stitching_sphere, "build_sculpt_stitching_sphere"),
     TORUS(2, ViewerResourceBridge.stringResByName("world_build_studio_sculpt_stitching_torus", "Torus"), "build_sculpt_stitching_torus"),
-    PLANE(3, ViewerResourceBridge.stringResByName("world_build_studio_sculpt_stitching_plane", "Plane"), "build_sculpt_stitching_plane"),
-    CYLINDER(4, ViewerResourceBridge.stringResByName("world_build_studio_sculpt_stitching_cylinder", "Cylinder"), "build_sculpt_stitching_cylinder"),
+    PLANE(3, BuildStudioR.string.world_build_studio_sculpt_stitching_plane, "build_sculpt_stitching_plane"),
+    CYLINDER(4, BuildStudioR.string.world_build_studio_sculpt_stitching_cylinder, "build_sculpt_stitching_cylinder"),
 }
 
 object BuildStudioShapeLogic {
@@ -240,9 +241,9 @@ fun BuildStudioShapeTab(
         val isGrass = PCode.isGrass(selectedObject.pcode)
         val kindLabel = stringResource(
             if (isGrass) {
-                ViewerResourceBridge.stringResByName("world_build_studio_shape_foliage_kind_grass", "Linden Grass")
+                BuildStudioR.string.world_build_studio_shape_foliage_kind_grass
             } else {
-                ViewerResourceBridge.stringResByName("world_build_studio_shape_foliage_kind_tree", "Linden Tree")
+                BuildStudioR.string.world_build_studio_shape_foliage_kind_tree
             },
         )
         val speciesName = if (isGrass) {
@@ -251,7 +252,7 @@ fun BuildStudioShapeTab(
             FoliageMeshGenerator.treeSpecies(selectedObject.treeSpecies).name
         }
         val canopyStyleLabel = if (isGrass) {
-            viewerStringResource("world_build_studio_shape_foliage_canopy_ground_cover", "Ground Cover")
+            stringResource(BuildStudioR.string.world_build_studio_shape_foliage_canopy_ground_cover)
         } else {
             stringResource(FoliageMeshGenerator.treeSpecies(selectedObject.treeSpecies).canopyStyle.labelRes())
         }
@@ -266,12 +267,12 @@ fun BuildStudioShapeTab(
                 verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("world_build_studio_shape_foliage_title", "Linden Foliage"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_shape_foliage_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = contentCs.onSurface,
                 )
                 Text(
-                    text = viewerStringResource("world_build_studio_shape_foliage_read_only", "Linden foliage species is set at creation time. Geometric prim shape parameters do not apply."),
+                    text = stringResource(BuildStudioR.string.world_build_studio_shape_foliage_read_only),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -280,7 +281,7 @@ fun BuildStudioShapeTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = viewerStringResource("world_build_studio_shape_foliage_kind_label", "Object Kind"),
+                        text = stringResource(BuildStudioR.string.world_build_studio_shape_foliage_kind_label),
                         style = MaterialTheme.typography.bodyMedium,
                         color = contentCs.onSurfaceVariant,
                     )
@@ -296,7 +297,7 @@ fun BuildStudioShapeTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = viewerStringResource("world_build_foliage_species_label", "Species"),
+                        text = stringResource(BuildStudioR.string.world_build_foliage_species_label),
                         style = MaterialTheme.typography.bodyMedium,
                         color = contentCs.onSurfaceVariant,
                     )
@@ -312,7 +313,7 @@ fun BuildStudioShapeTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = viewerStringResource("world_build_studio_shape_foliage_canopy_label", "Canopy Style"),
+                        text = stringResource(BuildStudioR.string.world_build_studio_shape_foliage_canopy_label),
                         style = MaterialTheme.typography.bodyMedium,
                         color = contentCs.onSurfaceVariant,
                     )
@@ -373,13 +374,13 @@ fun BuildStudioShapeTab(
         onDispose { onBufferedEditsDirtyChange(false) }
     }
 
-    val invalidUuidMsg = viewerStringResource("world_build_studio_invalid_uuid_error", "Enter a valid 36-character UUID or pick from Inventory.")
-    val sculptPickerTitle = viewerStringResource("world_build_studio_sculpt_map_picker_title", "Pick Sculpt Map Texture")
-    val sculptUpdatedMsg = viewerStringResource("world_build_studio_sculpt_status_updated", "Sent sculpt parameters update")
-    val shapeCopiedStatus = viewerStringResource("world_build_studio_shape_copied_status", "Shape parameters copied")
-    val shapePastedStatus = viewerStringResource("world_build_studio_shape_pasted_status", "Shape parameters pasted")
-    val shapeCopyMeshUnsupportedMsg = viewerStringResource("world_build_studio_shape_copy_mesh_unsupported", "Cannot copy shape parameters from uploaded mesh objects")
-    val shapeCopyInvalidSculptMsg = viewerStringResource("world_build_studio_shape_copy_invalid_sculpt", "Enter a valid sculpt map UUID before copying sculpted shape")
+    val invalidUuidMsg = stringResource(BuildStudioR.string.world_build_studio_invalid_uuid_error)
+    val sculptPickerTitle = stringResource(BuildStudioR.string.world_build_studio_sculpt_map_picker_title)
+    val sculptUpdatedMsg = stringResource(BuildStudioR.string.world_build_studio_sculpt_status_updated)
+    val shapeCopiedStatus = stringResource(BuildStudioR.string.world_build_studio_shape_copied_status)
+    val shapePastedStatus = stringResource(BuildStudioR.string.world_build_studio_shape_pasted_status)
+    val shapeCopyMeshUnsupportedMsg = stringResource(BuildStudioR.string.world_build_studio_shape_copy_mesh_unsupported)
+    val shapeCopyInvalidSculptMsg = stringResource(BuildStudioR.string.world_build_studio_shape_copy_invalid_sculpt)
     var showLocalMeshManager by remember(selectedObject.localId) { mutableStateOf(false) }
     val hasLocalMeshOverride = (selectedObject.sculpt?.assetId ?: sculptInfo?.assetId)?.let(
         LocalMeshRegistry::isLocalMeshId,
@@ -397,15 +398,15 @@ fun BuildStudioShapeTab(
                 verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("world_local_mesh_title", "Local Mesh Manager (L\$0)"),
+                    text = stringResource(BuildStudioR.string.world_local_mesh_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = frostedCs.onSurface,
                 )
                 Text(
                     text = if (hasLocalMeshOverride) {
-                        viewerStringResource("world_local_mesh_override_active_hint", "Local Mesh preview is active on this object (visible only to you).")
+                        stringResource(BuildStudioR.string.world_local_mesh_override_active_hint)
                     } else {
-                        viewerStringResource("world_local_mesh_entry_hint", "Preview .dae, .gltf, or .glb meshes locally on this object at zero L\$ cost.")
+                        stringResource(BuildStudioR.string.world_local_mesh_entry_hint)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = frostedCs.onSurfaceVariant,
@@ -428,7 +429,7 @@ fun BuildStudioShapeTab(
                             onClick = {
                                 if (host.localMeshController.clearLocalMeshOverride(selectedObject.localId)) {
                                     onStatus(
-                                        resources.getString(ViewerResourceBridge.stringResByName("world_local_mesh_cleared_status", "Cleared local mesh override.")),
+                                        resources.getString(BuildStudioR.string.world_local_mesh_cleared_status),
                                         false,
                                     )
                                 }
@@ -438,7 +439,7 @@ fun BuildStudioShapeTab(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("build_shape_clear_local_mesh_button"),
                         ) {
-                            Text(text = viewerStringResource("world_local_mesh_clear_action", "Clear"))
+                            Text(text = stringResource(BuildStudioR.string.world_local_mesh_clear_action))
                         }
                     }
                 }
@@ -463,7 +464,7 @@ fun BuildStudioShapeTab(
         ) {
             val innerCs = MaterialTheme.colorScheme
             Text(
-                text = viewerStringResource("world_build_studio_shape_mesh_read_only", "Uploaded mesh objects have read-only shape geometry and cannot be modified here."),
+                text = stringResource(BuildStudioR.string.world_build_studio_shape_mesh_read_only),
                 style = MaterialTheme.typography.bodyMedium,
                 color = innerCs.onSurfaceVariant,
             )
@@ -527,7 +528,7 @@ fun BuildStudioShapeTab(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = viewerStringResource("world_build_studio_copy_shape", "Copy Shape"),
+                text = stringResource(BuildStudioR.string.world_build_studio_copy_shape),
                 modifier = Modifier.padding(start = density.compactSpacing),
             )
         }
@@ -591,13 +592,13 @@ fun BuildStudioShapeTab(
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = viewerStringResource("world_build_studio_paste_shape", "Paste Shape"),
+                text = stringResource(BuildStudioR.string.world_build_studio_paste_shape),
                 modifier = Modifier.padding(start = density.compactSpacing),
             )
         }
     }
 
-    ThemedSectionTitle(viewerStringResource("world_build_section_prim_type_preset", "Prim Type Preset"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_prim_type_preset))
     ThemedRadioChipGroup(
         horizontalSpacing = density.listSpacing,
         verticalSpacing = density.listSpacing,
@@ -651,7 +652,7 @@ fun BuildStudioShapeTab(
             selected = isSculptMode,
             enabled = canEdit,
             onClick = { isSculptMode = true },
-            label = { Text(viewerStringResource("world_build_studio_prim_type_sculpted", "Sculpted")) },
+            label = { Text(stringResource(BuildStudioR.string.world_build_studio_prim_type_sculpted)) },
             modifier = Modifier.testTag("build_prim_preset_sculpted"),
         )
     }
@@ -663,7 +664,7 @@ fun BuildStudioShapeTab(
                 .testTag("build_sculpt_controls"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            ThemedSectionTitle(viewerStringResource("world_build_studio_sculpt_map_label", "Sculpt Map Texture"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_sculpt_map_label))
             val resolvedSculptName = remember(assetDisplayNames, sculptUuid, pickedSculptName) {
                 pickedSculptName ?: BuildStudioTextureLogic.resolveAssetDisplayName(
                     assetDisplayNames,
@@ -685,7 +686,7 @@ fun BuildStudioShapeTab(
                     pickedSculptName = null
                     sculptUuidError = null
                 },
-                label = { Text(viewerStringResource("world_build_studio_sculpt_map_label", "Sculpt Map Texture")) },
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_sculpt_map_label)) },
                 singleLine = true,
                 enabled = canEdit,
                 isError = sculptUuidError != null,
@@ -710,10 +711,10 @@ fun BuildStudioShapeTab(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_sculpt_pick_texture"),
             ) {
-                Text(viewerStringResource("world_build_studio_sculpt_map_pick", "Pick Texture"))
+                Text(stringResource(BuildStudioR.string.world_build_studio_sculpt_map_pick))
             }
 
-            ThemedSectionTitle(viewerStringResource("world_build_studio_sculpt_stitching", "Stitching Type"))
+            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_sculpt_stitching))
             ThemedRadioChipGroup(
                 horizontalSpacing = density.listSpacing,
                 verticalSpacing = density.listSpacing,
@@ -730,7 +731,7 @@ fun BuildStudioShapeTab(
             }
 
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_sculpt_mirror", "Mirror"),
+                title = stringResource(BuildStudioR.string.world_build_studio_sculpt_mirror),
                 checked = sculptMirror,
                 enabled = canEdit,
                 onCheckedChange = { sculptMirror = it },
@@ -739,7 +740,7 @@ fun BuildStudioShapeTab(
                     .testTag("build_sculpt_mirror"),
             )
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_sculpt_invert", "Invert"),
+                title = stringResource(BuildStudioR.string.world_build_studio_sculpt_invert),
                 checked = sculptInvert,
                 enabled = canEdit,
                 onCheckedChange = { sculptInvert = it },
@@ -778,12 +779,12 @@ fun BuildStudioShapeTab(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_apply_sculpt"),
             ) {
-                Text(viewerStringResource("world_build_studio_sculpt_apply", "Apply Sculpt Parameters"))
+                Text(stringResource(BuildStudioR.string.world_build_studio_sculpt_apply))
             }
         }
     } else {
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_hollow", "Hollow"),
+            label = stringResource(BuildStudioR.string.world_build_studio_hollow),
             value = shapeParams.profileHollow,
             range = 0f..0.95f,
             defaultValue = 0f,
@@ -794,7 +795,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(profileHollow = it))
         }
 
-        ThemedSectionTitle(viewerStringResource("world_build_studio_hollow_shape", "Hollow Shape"))
+        ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_hollow_shape))
         ThemedRadioChipGroup(
             horizontalSpacing = density.listSpacing,
             verticalSpacing = density.listSpacing,
@@ -815,7 +816,7 @@ fun BuildStudioShapeTab(
 
         if (BuildStudioShapeLogic.isCircularPathPrim(shapeParams)) {
             ShapeSlider(
-                label = viewerStringResource("world_build_studio_hole_size_x", "Hole Size X"),
+                label = stringResource(BuildStudioR.string.world_build_studio_hole_size_x),
                 value = shapeParams.pathScaleX,
                 range = BuildStudioShapeLogic.HOLE_SIZE_X_RANGE,
                 defaultValue = 1.0f,
@@ -826,7 +827,7 @@ fun BuildStudioShapeTab(
                 onShapeParamsChange(shapeParams.copy(pathScaleX = it))
             }
             ShapeSlider(
-                label = viewerStringResource("world_build_studio_hole_size_y", "Hole Size Y"),
+                label = stringResource(BuildStudioR.string.world_build_studio_hole_size_y),
                 value = shapeParams.pathScaleY,
                 range = BuildStudioShapeLogic.HOLE_SIZE_Y_RANGE,
                 defaultValue = 0.25f,
@@ -837,7 +838,7 @@ fun BuildStudioShapeTab(
                 onShapeParamsChange(shapeParams.copy(pathScaleY = it))
             }
             ShapeSlider(
-                label = viewerStringResource("world_build_studio_revolutions", "Revolutions"),
+                label = stringResource(BuildStudioR.string.world_build_studio_revolutions),
                 value = shapeParams.revolutions,
                 range = BuildStudioShapeLogic.REVOLUTIONS_RANGE,
                 defaultValue = 1.0f,
@@ -848,7 +849,7 @@ fun BuildStudioShapeTab(
                 onShapeParamsChange(shapeParams.copy(revolutions = it))
             }
             ShapeSlider(
-                label = viewerStringResource("world_build_studio_radius_offset", "Radius Offset"),
+                label = stringResource(BuildStudioR.string.world_build_studio_radius_offset),
                 value = shapeParams.radiusOffset,
                 range = BuildStudioShapeLogic.RADIUS_OFFSET_RANGE,
                 defaultValue = 0.0f,
@@ -859,7 +860,7 @@ fun BuildStudioShapeTab(
                 onShapeParamsChange(shapeParams.copy(radiusOffset = it))
             }
             ShapeSlider(
-                label = viewerStringResource("world_build_studio_skew", "Skew"),
+                label = stringResource(BuildStudioR.string.world_build_studio_skew),
                 value = shapeParams.skew,
                 range = BuildStudioShapeLogic.SKEW_RANGE,
                 defaultValue = 0.0f,
@@ -872,7 +873,7 @@ fun BuildStudioShapeTab(
         }
 
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_path_cut_begin", "Path Cut Begin"),
+            label = stringResource(BuildStudioR.string.world_build_studio_path_cut_begin),
             value = shapeParams.pathBegin,
             range = 0f..0.95f,
             defaultValue = 0f,
@@ -882,7 +883,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f)))
         }
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_path_cut_end", "Path Cut End"),
+            label = stringResource(BuildStudioR.string.world_build_studio_path_cut_end),
             value = shapeParams.pathEnd,
             range = 0.05f..1f,
             defaultValue = 1f,
@@ -892,7 +893,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f)))
         }
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_profile_cut_begin", "Profile Cut Begin"),
+            label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_begin),
             value = shapeParams.profileBegin,
             range = 0f..0.95f,
             defaultValue = 0f,
@@ -902,7 +903,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f)))
         }
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_profile_cut_end", "Profile Cut End"),
+            label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_end),
             value = shapeParams.profileEnd,
             range = 0.05f..1f,
             defaultValue = 1f,
@@ -912,7 +913,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f)))
         }
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_twist", "Twist"),
+            label = stringResource(BuildStudioR.string.world_build_studio_twist),
             value = shapeParams.twist,
             range = -1f..1f,
             defaultValue = 0f,
@@ -922,7 +923,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(twist = it))
         }
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_twist_begin", "Twist Begin"),
+            label = stringResource(BuildStudioR.string.world_build_studio_twist_begin),
             value = shapeParams.twistBegin,
             range = -1f..1f,
             defaultValue = 0f,
@@ -932,7 +933,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(twistBegin = it))
         }
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_taper_x", "Taper X"),
+            label = stringResource(BuildStudioR.string.world_build_studio_taper_x),
             value = shapeParams.taperX,
             range = -1f..1f,
             defaultValue = 0f,
@@ -942,7 +943,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(taperX = it))
         }
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_taper_y", "Taper Y"),
+            label = stringResource(BuildStudioR.string.world_build_studio_taper_y),
             value = shapeParams.taperY,
             range = -1f..1f,
             defaultValue = 0f,
@@ -952,7 +953,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(taperY = it))
         }
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_top_shear_x", "Top Shear X"),
+            label = stringResource(BuildStudioR.string.world_build_studio_top_shear_x),
             value = shapeParams.shearX,
             range = -0.5f..0.5f,
             defaultValue = 0f,
@@ -962,7 +963,7 @@ fun BuildStudioShapeTab(
             onShapeParamsChange(shapeParams.copy(shearX = it))
         }
         ShapeSlider(
-            label = viewerStringResource("world_build_studio_top_shear_y", "Top Shear Y"),
+            label = stringResource(BuildStudioR.string.world_build_studio_top_shear_y),
             value = shapeParams.shearY,
             range = -0.5f..0.5f,
             defaultValue = 0f,
@@ -977,13 +978,13 @@ fun BuildStudioShapeTab(
                 if (backend.updateObjectShape(selectedObject.localId, shapeParams, onError = { onStatus(it, true) })) {
                     onBufferedEditsDirtyChange(false)
                     onRecordShapeEdit?.invoke(shapeParams, sculptInfo)
-                    onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_sent_shape_update", "Sent shape update")), false)
+                    onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_sent_shape_update), false)
                 }
             },
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("build_apply_shape"),
-        ) { Text(viewerStringResource("world_build_studio_apply_shape_parameters", "Apply Shape Parameters")) }
+        ) { Text(stringResource(BuildStudioR.string.world_build_studio_apply_shape_parameters)) }
     }
 }

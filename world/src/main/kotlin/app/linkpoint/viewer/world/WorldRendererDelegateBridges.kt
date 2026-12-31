@@ -197,7 +197,15 @@ internal fun WorldRenderer.buildRiggedOrStaticMeshDrawn(
 
 internal fun WorldRenderer.stepDynamicEffects(nowNanos: Long) = avatarEffectsDelegate.stepDynamicEffects(nowNanos)
 
-internal fun WorldRenderer.setDrawnCastShadows(d: Drawn, castShadows: Boolean) = avatarEffectsDelegate.setDrawnCastShadows(d, castShadows)
+internal fun WorldRenderer.setDrawnCastShadows(
+    d: Drawn,
+    castShadows: Boolean,
+    transparentShadowsEnabled: Boolean = WorldRenderOptimization.isTransparentShadowCastingEnabled(
+        deviceTier = deviceTier,
+        budgetTier = currentBudget.tier,
+        batterySaverEnabled = effectiveBatterySaver,
+    ),
+) = avatarEffectsDelegate.setDrawnCastShadows(d, castShadows, transparentShadowsEnabled)
 
 internal fun WorldRenderer.setDrawnSceneHidden(
     d: Drawn,

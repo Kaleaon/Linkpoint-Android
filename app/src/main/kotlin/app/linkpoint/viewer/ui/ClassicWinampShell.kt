@@ -124,6 +124,8 @@ internal fun WinampClassicShell(
             .testTag("shell_winamp_root"),
     ) {
         if (showStartRail) {
+            val effectiveFontScale = currentEffectiveFontScale()
+            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
                 modifier = Modifier
@@ -140,8 +142,15 @@ internal fun WinampClassicShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveVerticalRailItemMinHeight(
+                    fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
+                    compressedVerticalPadding = 4.dp + LocalLinkpointDensity.current.microSpacing,
+                    iconHeight = 16.dp,
+                ),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
+                labelLineHeight = railLabelLineHeight,
                 overflowFadeColor = cs.surfaceContainerHigh,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
@@ -359,8 +368,9 @@ private fun LiveWinampEqVisualizer(
     val parcelAudio by state.host.parcelAudio.state.collectAsStateWithLifecycle()
     val audioSettings by state.host.audioSettings.collectAsStateWithLifecycle()
     val connectionState by state.host.session.state.collectAsStateWithLifecycle()
-    val liveFps = if (state.telemetry != null) {
-        state.telemetry.fps
+    val telemetry = state.telemetry
+    val liveFps = if (telemetry != null) {
+        telemetry.fps
     } else {
         val fpsFlow = remember(state.host) {
             state.host.latestWorldStats

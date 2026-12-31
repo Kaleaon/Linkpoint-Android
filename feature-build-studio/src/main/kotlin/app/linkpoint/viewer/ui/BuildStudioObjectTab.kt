@@ -45,7 +45,6 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
@@ -69,6 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun BuildStudioObjectTab(
@@ -131,9 +131,9 @@ fun BuildStudioObjectTab(
     androidx.compose.runtime.DisposableEffect(selectedObject.localId) {
         onDispose { onBufferedMetadataDirtyChange(false) }
     }
-    val invalidNumberMsg = viewerStringResource("world_build_studio_invalid_number_error", "Invalid number")
-    val fixInvalidNumbersStatus = viewerStringResource("world_build_studio_fix_invalid_numbers_status", "Fix invalid number fields before applying")
-    val gridOptionsSavedStatus = viewerStringResource("world_build_studio_grid_options_saved_status", "Saved grid options")
+    val invalidNumberMsg = stringResource(BuildStudioR.string.world_build_studio_invalid_number_error)
+    val fixInvalidNumbersStatus = stringResource(BuildStudioR.string.world_build_studio_fix_invalid_numbers_status)
+    val gridOptionsSavedStatus = stringResource(BuildStudioR.string.world_build_studio_grid_options_saved_status)
     var localChosenReferenceLocalId by remember(effectiveSelectedIds) {
         mutableStateOf(effectiveSelectedIds.lastOrNull())
     }
@@ -195,17 +195,17 @@ fun BuildStudioObjectTab(
             else -> localClipboard = update(localClipboard)
         }
     }
-    val copiedPosStatus = viewerStringResource("world_build_studio_position_copied", "Copied position")
-    val pastedPosStatus = viewerStringResource("world_build_studio_position_pasted", "Pasted position")
-    val copiedSizeStatus = viewerStringResource("world_build_studio_size_copied", "Copied size")
-    val pastedSizeStatus = viewerStringResource("world_build_studio_size_pasted", "Pasted size")
-    val sizeRatioLockedStatus = viewerStringResource("world_build_studio_size_ratio_locked_status", "Size aspect ratio locked")
-    val sizeRatioUnlockedStatus = viewerStringResource("world_build_studio_size_ratio_unlocked_status", "Size aspect ratio unlocked")
-    val copiedRotStatus = viewerStringResource("world_build_studio_rotation_copied", "Copied rotation")
-    val pastedRotStatus = viewerStringResource("world_build_studio_rotation_pasted", "Pasted rotation")
-    val lockedNoticeMsg = viewerStringResource("world_build_studio_locked_notice", "Object is locked. Unlock it under Prim Flags to edit transforms.")
-    val lockedStatusMsg = viewerStringResource("world_build_studio_locked_status", "Object locked")
-    val unlockedStatusMsg = viewerStringResource("world_build_studio_unlocked_status", "Object unlocked")
+    val copiedPosStatus = stringResource(BuildStudioR.string.world_build_studio_position_copied)
+    val pastedPosStatus = stringResource(BuildStudioR.string.world_build_studio_position_pasted)
+    val copiedSizeStatus = stringResource(BuildStudioR.string.world_build_studio_size_copied)
+    val pastedSizeStatus = stringResource(BuildStudioR.string.world_build_studio_size_pasted)
+    val sizeRatioLockedStatus = stringResource(BuildStudioR.string.world_build_studio_size_ratio_locked_status)
+    val sizeRatioUnlockedStatus = stringResource(BuildStudioR.string.world_build_studio_size_ratio_unlocked_status)
+    val copiedRotStatus = stringResource(BuildStudioR.string.world_build_studio_rotation_copied)
+    val pastedRotStatus = stringResource(BuildStudioR.string.world_build_studio_rotation_pasted)
+    val lockedNoticeMsg = stringResource(BuildStudioR.string.world_build_studio_locked_notice)
+    val lockedStatusMsg = stringResource(BuildStudioR.string.world_build_studio_locked_status)
+    val unlockedStatusMsg = stringResource(BuildStudioR.string.world_build_studio_unlocked_status)
 
     if (isObjectLocked) {
         Text(
@@ -221,15 +221,15 @@ fun BuildStudioObjectTab(
     val positionSectionTitle = when (gridSettings.frame) {
         BuildCoordinateFrame.WORLD -> stringResource(
             if (isChildPrim) {
-                ViewerResourceBridge.stringResByName("world_build_studio_local_offset_section", "Local Offset (m)")
+                BuildStudioR.string.world_build_studio_local_offset_section
             } else {
-                ViewerResourceBridge.stringResByName("world_build_studio_region_pos_section", "Region Pos (m)")
+                BuildStudioR.string.world_build_studio_region_pos_section
             },
         )
 
-        BuildCoordinateFrame.LOCAL -> viewerStringResource("world_build_studio_position_local_section", "Position (Local)")
+        BuildCoordinateFrame.LOCAL -> stringResource(BuildStudioR.string.world_build_studio_position_local_section)
 
-        BuildCoordinateFrame.REFERENCE -> viewerStringResource("world_build_studio_position_reference_section", "Position (Reference)")
+        BuildCoordinateFrame.REFERENCE -> stringResource(BuildStudioR.string.world_build_studio_position_reference_section)
     }
     val snapLinearStepOption = if (gridSettings.snapEnabled) {
         val stepVal = gridSettings.effectiveLinearStepMeters
@@ -251,8 +251,8 @@ fun BuildStudioObjectTab(
     }
     TransformSectionHeader(
         title = positionSectionTitle,
-        copyContentDescription = viewerStringResource("world_build_studio_copy_position_cd", "Copy position"),
-        pasteContentDescription = viewerStringResource("world_build_studio_paste_position_cd", "Paste position"),
+        copyContentDescription = stringResource(BuildStudioR.string.world_build_studio_copy_position_cd),
+        pasteContentDescription = stringResource(BuildStudioR.string.world_build_studio_paste_position_cd),
         pasteEnabled = !isObjectLocked && activeTransformClipboard.position != null,
         copyTag = "build_copy_pos",
         pasteTag = "build_paste_pos",
@@ -373,9 +373,9 @@ fun BuildStudioObjectTab(
         onStatus = onStatus,
     )
     TransformSectionHeader(
-        title = viewerStringResource("world_build_studio_rotation_section", "Rotation (deg)"),
-        copyContentDescription = viewerStringResource("world_build_studio_copy_rotation_cd", "Copy rotation"),
-        pasteContentDescription = viewerStringResource("world_build_studio_paste_rotation_cd", "Paste rotation"),
+        title = stringResource(BuildStudioR.string.world_build_studio_rotation_section),
+        copyContentDescription = stringResource(BuildStudioR.string.world_build_studio_copy_rotation_cd),
+        pasteContentDescription = stringResource(BuildStudioR.string.world_build_studio_paste_rotation_cd),
         pasteEnabled = !isObjectLocked && activeTransformClipboard.rotationDegrees != null,
         copyTag = "build_copy_rot",
         pasteTag = "build_paste_rot",
@@ -594,7 +594,7 @@ fun BuildStudioObjectTab(
                         texture = nextTexSnapshot ?: base.texture,
                     )
                 }
-                onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_applied_transform", "Applied transform & rotation")), false)
+                onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_applied_transform), false)
             }
         },
         modifier =
@@ -603,7 +603,7 @@ fun BuildStudioObjectTab(
             .defaultMinSize(
                 minHeight = 48.dp,
             ).testTag("build_apply_transform"),
-    ) { Text(viewerStringResource("world_build_studio_apply_transform", "Apply Transform")) }
+    ) { Text(stringResource(BuildStudioR.string.world_build_studio_apply_transform)) }
 
     // Quick Permissions (Next Owner) matching approved Stitch mockup
     BuildStudioQuickPermissionsSection(
@@ -684,12 +684,12 @@ fun BuildStudioObjectTab(
                     onRecordEditTransition(BuildEditKind.OBJECT_SALE, { it }) { base ->
                         base.copy(sale = nextSale)
                     }
-                    onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_updated_sale_settings", "Updated sale settings")), false)
+                    onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_sale_settings), false)
                 }
             },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
             variant = ThemedButtonVariant.OUTLINED,
-        ) { Text(viewerStringResource("world_build_studio_set_sale", "Set Sale")) }
+        ) { Text(stringResource(BuildStudioR.string.world_build_studio_set_sale)) }
     }
 }
 
@@ -711,7 +711,7 @@ private fun BuildStudioPrimFlagsSection(
     onStatus: (String, Boolean) -> Unit,
 ) {
     val canMutate = backend.canMutate && rlvaAllowsEdit
-    ThemedSectionTitle(viewerStringResource("world_build_section_prim_flags", "Prim Flags"))
+    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_prim_flags))
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -789,7 +789,7 @@ private fun BuildStudioPrimFlagsSection(
             }
         }
         FlagToggle(
-            label = viewerStringResource("world_build_studio_flag_shadows", "Shadows"),
+            label = stringResource(BuildStudioR.string.world_build_studio_flag_shadows),
             checked = extendedFields.castShadows,
             enabled = canMutate,
             modifier = Modifier.testTag("build_flag_shadows"),
@@ -868,7 +868,7 @@ fun BuildStudioAddItemDialog(
     val rlvaLocked = rlvaInventoryLocked || rlvaDropEligibility != ObjectPermissionsLogic.TaskDropEligibility.ELIGIBLE
     val requireTransferable = dropTarget.requiresTransferPermission
     var filter by remember { mutableStateOf("") }
-    val noCopyBadge = viewerStringResource("world_build_studio_no_copy_badge", "No Copy (moves out of Inventory)")
+    val noCopyBadge = stringResource(BuildStudioR.string.world_build_studio_no_copy_badge)
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
     var candidates by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
@@ -900,7 +900,7 @@ fun BuildStudioAddItemDialog(
         hasLoadedCandidates = true
     }
     ThemedDialog(
-        title = viewerStringResource("world_build_studio_add_item_title", "Add Inventory Item to Object"),
+        title = stringResource(BuildStudioR.string.world_build_studio_add_item_title),
         onDismissRequest = onDismiss,
         scrollableBody = false,
         confirmButton = {
@@ -917,7 +917,7 @@ fun BuildStudioAddItemDialog(
             val lockTitle = if (rlvaInventoryLocked) {
                 viewerStringResource("more_inventory_label", "Inventory")
             } else {
-                viewerStringResource("world_build_studio_add_item_title", "Add Inventory Item to Object")
+                stringResource(BuildStudioR.string.world_build_studio_add_item_title)
             }
             val lockMessage = when {
                 rlvaInventoryLocked -> viewerStringResource(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE)
@@ -950,7 +950,7 @@ fun BuildStudioAddItemDialog(
         ) {
             if (requireTransferable) {
                 Text(
-                    text = viewerStringResource("world_build_studio_add_item_transferable_only_hint", "Only transferable items can be added to objects you do not own."),
+                    text = stringResource(BuildStudioR.string.world_build_studio_add_item_transferable_only_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("contents_add_item_transferable_only_hint"),
@@ -959,7 +959,7 @@ fun BuildStudioAddItemDialog(
             ThemedSearchTextField(
                 value = filter,
                 onValueChange = { filter = it },
-                label = { Text(viewerStringResource("world_build_studio_add_item_search", "Filter loaded inventory items")) },
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_add_item_search)) },
                 singleLine = true,
                 modifier =
                 Modifier
@@ -971,9 +971,9 @@ fun BuildStudioAddItemDialog(
                 Text(
                     text = stringResource(
                         if (requireTransferable) {
-                            ViewerResourceBridge.stringResByName("world_build_studio_add_item_empty_transferable", "No loaded transferable inventory items match. Open folders in Inventory to load items.")
+                            BuildStudioR.string.world_build_studio_add_item_empty_transferable
                         } else {
-                            ViewerResourceBridge.stringResByName("world_build_studio_add_item_empty", "No loaded inventory items match. Open folders in Inventory to load items.")
+                            BuildStudioR.string.world_build_studio_add_item_empty
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -999,7 +999,7 @@ fun BuildStudioAddItemDialog(
                                             onStatus(it, true)
                                         }
                                     ) {
-                                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_added_item", "Added %1\$s"), invItem.name), false)
+                                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_added_item, invItem.name), false)
                                     }
                                     onDismiss()
                                 }
