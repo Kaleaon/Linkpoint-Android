@@ -838,6 +838,7 @@ internal fun Main(
     val teleportSession by session.teleportSession.collectAsStateWithLifecycle()
     val shellActiveMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
     val shellActiveMoreState = rememberUpdatedState(shellActiveMore)
+    val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
     val hasOpenModal = showAppearanceSheet ||
         showBalanceDialog ||
         inventoryShareTarget != null ||
@@ -850,39 +851,29 @@ internal fun Main(
 
     val isPersistentRadarMapPaneVisible: (NavDestination, RootPostRailSplitState) -> Boolean =
         { targetDestination, postRailSplitState ->
-            val effectiveDestination = resolveEffectiveSplitDestination(
+            isPersistentRadarMapPaneVisible(
                 destination = targetDestination,
+                postRailSplitState = postRailSplitState,
+                sidePaneVisible = sidePaneVisible,
                 activeMoreSubscreen = shellActiveMore,
+                activePeopleHubTab = shellActivePeopleHubTab,
             )
-            !effectiveDestination.isDetailSplitDestination() &&
-                allowedSidePaneModesFor(effectiveDestination).size > 1 &&
-                isSwitchableSecondaryPaneVisible(
-                    destination = effectiveDestination,
-                    windowClass = postRailSplitState.windowClass,
-                    containerWidthDp = postRailSplitState.containerWidthDp,
-                    sidePaneVisible = sidePaneVisible,
-                )
         }
 
     val cyclePersistentSidePane: (NavDestination, Boolean) -> Unit = { targetDestination, reverse ->
-        if (allowedSidePaneModesFor(targetDestination).size > 1) {
-            val currentEffectiveMode = resolveEffectiveSidePaneMode(
-                destination = targetDestination,
-                paneMode = persistentSidePaneMode,
-                hasExplicitModeForDestination = explicitSidePaneModeDestination == targetDestination,
-            )
-            persistentSidePaneMode = if (reverse) {
-                previousAllowedSidePaneMode(
-                    destination = targetDestination,
-                    currentMode = currentEffectiveMode,
-                )
-            } else {
-                nextAllowedSidePaneMode(
-                    destination = targetDestination,
-                    currentMode = currentEffectiveMode,
-                )
-            }
-            explicitSidePaneModeDestination = targetDestination
+        val next = cyclePersistentSidePane(
+            destination = targetDestination,
+            paneMode = persistentSidePaneMode,
+            explicitSidePaneModeDestination = explicitSidePaneModeDestination,
+            reverse = reverse,
+            activeMoreSubscreen = shellActiveMore,
+            activePeopleHubTab = shellActivePeopleHubTab,
+        )
+        if (next.paneMode != persistentSidePaneMode) {
+            persistentSidePaneMode = next.paneMode
+        }
+        if (next.explicitSidePaneModeDestination != explicitSidePaneModeDestination) {
+            explicitSidePaneModeDestination = next.explicitSidePaneModeDestination
         }
     }
 

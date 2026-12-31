@@ -186,7 +186,7 @@ internal class InventoryUiState(
     var itemTags by mutableStateOf<Map<UUID, InventoryItemTagEntry>>(emptyMap())
     var showSaveSmartCollectionDialog by mutableStateOf(false)
     var managingSmartCollection by mutableStateOf<InventorySmartCollection?>(null)
-    var taggingTarget by mutableStateOf<InventoryTarget?>(null)
+    var taggingTarget by modalSaveableStates.taggingTargetState
     var linkManagerRequest: LinkManagerLaunchRequest?
         get() = getLinkManagerRequest()
         set(value) = setLinkManagerRequest(value)

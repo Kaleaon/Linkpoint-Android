@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +51,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ChromeProfile
@@ -1271,6 +1274,79 @@ class TerminalShellAndControlsComposeRobolectricTest {
     }
 
     @Test
+    fun terminalSubtleAndDoubleEditorialDividersPreserveWireframeThicknessAndContrastAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val stdCs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(LayoutPacks.TERMINAL, stdCs, stdExtra, highContrast = false)
+            val stdBgRef = stdLook.cardContrastSurface.copy(alpha = 1f)
+
+            val stdSubtle = resolveThemedDividerStyle(stdLook, style = ThemedDividerStyle.SUBTLE)
+            assertEquals(
+                "${palette.key}: Terminal SUBTLE divider must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdSubtle.thickness,
+            )
+            assertEquals(
+                "${palette.key}: Terminal SUBTLE secondaryThickness must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdSubtle.secondaryThickness,
+            )
+            val stdSubtleContrast = ColorContrast.contrastRatio(stdSubtle.color, stdBgRef)
+            assertTrue(
+                "${palette.key}: Terminal SUBTLE divider must meet WCAG AA chrome contrast >= 3.0:1, got $stdSubtleContrast",
+                stdSubtleContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            val stdEditorial = resolveThemedDividerStyle(stdLook, style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+            assertEquals(
+                "${palette.key}: Terminal DOUBLE_EDITORIAL secondaryThickness must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdEditorial.secondaryThickness,
+            )
+            assertEquals(
+                "${palette.key}: Terminal DOUBLE_EDITORIAL gap must stay 2.dp",
+                2.dp,
+                stdEditorial.doubleRuleGap,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(LayoutPacks.TERMINAL, hcCs, hcExtra, highContrast = true)
+            val hcBgRef = hcLook.cardContrastSurface.copy(alpha = 1f)
+
+            val hcSubtle = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.SUBTLE,
+                highContrast = true,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Terminal SUBTLE divider must be >= 2.dp, got ${hcSubtle.thickness}",
+                hcSubtle.thickness >= 2.dp,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Terminal SUBTLE secondaryThickness must be >= 2.dp, got ${hcSubtle.secondaryThickness}",
+                hcSubtle.secondaryThickness >= 2.dp,
+            )
+            val hcSubtleContrast = ColorContrast.contrastRatio(hcSubtle.color, hcBgRef)
+            assertTrue(
+                "${palette.key}: High-contrast Terminal SUBTLE divider must meet 4.5:1 contrast, got $hcSubtleContrast",
+                hcSubtleContrast >= 4.5 - 0.01,
+            )
+
+            val hcEditorial = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                highContrast = true,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Terminal DOUBLE_EDITORIAL secondaryThickness must be >= 2.dp, got ${hcEditorial.secondaryThickness}",
+                hcEditorial.secondaryThickness >= 2.dp,
+            )
+        }
+    }
+
+    @Test
     fun terminalVerticalDividerAndAdaptivePreviewCardHonorPrimaryColorAndHighContrastThickness() {
         var highContrast by mutableStateOf(false)
         var stacked by mutableStateOf(false)
@@ -1353,5 +1429,39 @@ class TerminalShellAndControlsComposeRobolectricTest {
         val hcStackedDividerBounds = composeRule.onNodeWithTag("adaptive_probe_divider").getUnclippedBoundsInRoot()
         assertTrue("Expected full-width stacked divider (> 200dp), got ${hcStackedDividerBounds.width}", hcStackedDividerBounds.width > 200.dp)
         assertTrue("Expected 2dp High Contrast stacked adaptive divider height, got ${hcStackedDividerBounds.height}", hcStackedDividerBounds.height in 1.75.dp..2.25.dp)
+    }
+
+    @Test
+    fun virtualTouchJoystickRendersAndUsesButtonShapeCaptureRingUnderTerminal() {
+        var observedCaptureShape: Shape? = null
+        var observedButtonShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = darkPalette,
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                val look = LocalLinkpointLook.current
+                observedCaptureShape = resolveJoystickCaptureShape(look)
+                observedButtonShape = look.buttonShape
+                VirtualTouchJoystick(
+                    horizontalMode = JoystickHorizontalMode.STRAFE,
+                    onStateChanged = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_touch_joystick").assertIsDisplayed()
+        assertNotNull(observedButtonShape)
+        assertEquals(
+            "Terminal joystick capture shape must match look.buttonShape",
+            observedButtonShape,
+            observedCaptureShape,
+        )
+        assertNotEquals(
+            "Terminal joystick capture shape must not fall back to CircleShape",
+            CircleShape,
+            observedCaptureShape,
+        )
     }
 }

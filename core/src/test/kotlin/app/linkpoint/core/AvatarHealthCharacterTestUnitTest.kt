@@ -31,7 +31,14 @@ class AvatarHealthCharacterTestUnitTest {
     private val femaleStarterId = UUID.fromString("00000000-0000-4000-8000-00000000a011")
 
     private fun slLibraryState(
-        loaded: Set<UUID> = setOf(libRootId, libClothingId, initialOutfitsId, classicCategoryId),
+        loaded: Set<UUID> = setOf(
+            libRootId,
+            libClothingId,
+            initialOutfitsId,
+            classicCategoryId,
+            maleStarterId,
+            femaleStarterId,
+        ),
     ): InventoryState = InventoryState(
         libraryRootId = libRootId,
         folders = mapOf(
@@ -71,7 +78,16 @@ class AvatarHealthCharacterTestUnitTest {
                 maleMeshId to InventoryFolder(maleMeshId, meshCategoryId, "Aiden Male Starter", -1, 1),
                 maleClassicId to InventoryFolder(maleClassicId, classicCategoryId, "Roth Classic Male", -1, 1),
             ),
-            loaded = setOf(libRootId, libClothingId, initialOutfitsId, meshCategoryId, classicCategoryId),
+            loaded = setOf(
+                libRootId,
+                libClothingId,
+                initialOutfitsId,
+                meshCategoryId,
+                classicCategoryId,
+                femaleClassicId,
+                maleMeshId,
+                maleClassicId,
+            ),
         )
 
         // Prefers Classic category over Mesh category for deterministic fallback.
@@ -146,6 +162,10 @@ class AvatarHealthCharacterTestUnitTest {
                         loaded = currentInv.loaded + initialOutfitsId,
                     )
 
+                    femaleStarterId in ids -> currentInv.copy(
+                        loaded = currentInv.loaded + femaleStarterId,
+                    )
+
                     else -> currentInv
                 }
             },
@@ -173,7 +193,7 @@ class AvatarHealthCharacterTestUnitTest {
         assertTrue(result.success)
         assertTrue(result.rebakedAppearance)
         assertTrue(rebaked)
-        assertEquals(3, fetchedBatches.size)
+        assertEquals(4, fetchedBatches.size)
         assertEquals(
             AvatarHealthOutcome.CharacterTestCompleteWithBackup(
                 gender = CharacterTestGender.FEMALE,
@@ -300,5 +320,263 @@ class AvatarHealthCharacterTestUnitTest {
         assertFalse(offlineRes.success)
         assertTrue(offlineRes.offline)
         assertEquals(AvatarHealthOutcome.Offline, offlineRes.outcome)
+    }
+
+    @Test
+    fun resolveCharacterTestStarterFolderExcludesUnloadedCategoryFoldersButAllowsProtocolOutfitLeaves() {
+        val unloadedCategoryId = UUID.fromString("00000000-0000-4000-8000-00000000c001")
+        val protocolOutfitId = UUID.fromString("00000000-0000-4000-8000-00000000c002")
+
+        val stateWithUnloadedCategory = InventoryState(
+            libraryRootId = libRootId,
+            folders = mapOf(
+                libRootId to InventoryFolder(libRootId, UUID(0, 0), "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+                initialOutfitsId to InventoryFolder(initialOutfitsId, libClothingId, "Initial Outfits", -1, 1),
+                unloadedCategoryId to InventoryFolder(unloadedCategoryId, initialOutfitsId, "Female Avatars", -1, 1),
+            ),
+            loaded = setOf(libRootId, libClothingId, initialOutfitsId),
+        )
+
+        // Unloaded non-outfit category folder must NOT match gender tokens.
+        assertNull(stateWithUnloadedCategory.resolveCharacterTestStarterFolder(CharacterTestGender.FEMALE))
+
+        // Default collectStarterOutfitEntries still projects unloaded folders for the Starter Avatars UI.
+        val (_, projectedEntries) = stateWithUnloadedCategory.collectStarterOutfitEntries()
+        assertEquals(listOf(unloadedCategoryId), projectedEntries.map { it.folder.id })
+
+        // Protocol outfit folder (typeDefault == 47) qualifies without being in loaded.
+        val stateWithProtocolOutfit = stateWithUnloadedCategory.copy(
+            folders = stateWithUnloadedCategory.folders + (
+                protocolOutfitId to InventoryFolder(protocolOutfitId, initialOutfitsId, "Female Shape & Outfit", 47, 1)
+                ),
+        )
+        assertEquals(
+            protocolOutfitId,
+            stateWithProtocolOutfit.resolveCharacterTestStarterFolder(CharacterTestGender.FEMALE)?.id,
+        )
+    }
+
+    @Test
+    fun runCharacterTestFetchesNestedClassicCategoryBeforeScoringNonClassicSibling() = runTest {
+        val meshCategoryId = UUID.fromString("00000000-0000-4000-8000-00000000d001")
+        val femaleMeshId = UUID.fromString("00000000-0000-4000-8000-00000000d002")
+        val femaleCategoryId = UUID.fromString("00000000-0000-4000-8000-00000000d003")
+        val femaleFantasyId = UUID.fromString("00000000-0000-4000-8000-00000000d004")
+
+        var currentInv = InventoryState(
+            libraryRootId = libRootId,
+            folders = mapOf(
+                libRootId to InventoryFolder(libRootId, UUID(0, 0), "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+                initialOutfitsId to InventoryFolder(initialOutfitsId, libClothingId, "Initial Outfits", -1, 1),
+                meshCategoryId to InventoryFolder(meshCategoryId, initialOutfitsId, "Mesh Avatars", -1, 1),
+                femaleMeshId to InventoryFolder(femaleMeshId, meshCategoryId, "Mesh Female Starter", -1, 1),
+                femaleCategoryId to InventoryFolder(femaleCategoryId, initialOutfitsId, "Female Fantasy", -1, 1),
+                classicCategoryId to InventoryFolder(classicCategoryId, initialOutfitsId, "Classic", -1, 1),
+            ),
+            loaded = setOf(libRootId, libClothingId, initialOutfitsId, meshCategoryId, femaleMeshId),
+        )
+
+        var wornFolderId: UUID? = null
+        val fetchedBatches = mutableListOf<List<UUID>>()
+        val coordinator = AvatarHealthCoordinator(
+            scene = SceneStore(),
+            isConnected = { true },
+            agentIdProvider = { UUID.randomUUID() },
+            sessionIdProvider = { UUID.randomUUID() },
+            scriptControlsProvider = { ScriptControlState() },
+            sendPacket = {},
+            sendAnimations = {},
+            releaseScriptControls = {},
+            rebakeAvatarTextures = {},
+            syncWornAttachments = {},
+            logSystem = {},
+            inventoryStateProvider = { currentInv },
+            fetchInventoryFolders = { ids ->
+                fetchedBatches.add(ids.toList())
+                var nextFolders = currentInv.folders
+                var nextLoaded = currentInv.loaded
+                if (femaleCategoryId in ids) {
+                    nextFolders = nextFolders + (
+                        femaleFantasyId to InventoryFolder(femaleFantasyId, femaleCategoryId, "Female Elf", -1, 1)
+                        )
+                    nextLoaded = nextLoaded + femaleCategoryId
+                }
+                if (classicCategoryId in ids) {
+                    nextFolders = nextFolders + (
+                        femaleStarterId to InventoryFolder(femaleStarterId, classicCategoryId, "Female Shape & Outfit", -1, 1)
+                        )
+                    nextLoaded = nextLoaded + classicCategoryId
+                }
+                if (femaleFantasyId in ids) {
+                    nextLoaded = nextLoaded + femaleFantasyId
+                }
+                if (femaleStarterId in ids) {
+                    nextLoaded = nextLoaded + femaleStarterId
+                }
+                currentInv = currentInv.copy(folders = nextFolders, loaded = nextLoaded)
+            },
+            wearOutfitFolder = { folderId, _, _ ->
+                wornFolderId = folderId
+                OutfitActionResult.Success(itemCount = 5)
+            },
+        )
+
+        val result = coordinator.runCharacterTest(
+            gender = CharacterTestGender.FEMALE,
+            saveBackup = false,
+            onResetSkeleton = {},
+        )
+
+        assertTrue(result.success)
+        assertEquals(femaleStarterId, wornFolderId)
+        assertEquals(
+            AvatarHealthOutcome.CharacterTestComplete(CharacterTestGender.FEMALE, "Female Shape & Outfit"),
+            result.outcome,
+        )
+        assertEquals(2, fetchedBatches.size)
+        assertTrue(classicCategoryId in fetchedBatches[0])
+        assertTrue(femaleStarterId in fetchedBatches[1])
+    }
+
+    @Test
+    fun runCharacterTestTraversesDepthTwoSubfoldersAcrossSixFetchPasses() = runTest {
+        val legacySubCategoryId = UUID.fromString("00000000-0000-4000-8000-00000000e001")
+
+        var currentInv = InventoryState(
+            libraryRootId = libRootId,
+            folders = mapOf(
+                libRootId to InventoryFolder(libRootId, UUID(0, 0), "Library", 8, 1),
+            ),
+            loaded = emptySet(),
+        )
+
+        var wornFolderId: UUID? = null
+        val fetchedBatches = mutableListOf<List<UUID>>()
+        val coordinator = AvatarHealthCoordinator(
+            scene = SceneStore(),
+            isConnected = { true },
+            agentIdProvider = { UUID.randomUUID() },
+            sessionIdProvider = { UUID.randomUUID() },
+            scriptControlsProvider = { ScriptControlState() },
+            sendPacket = {},
+            sendAnimations = {},
+            releaseScriptControls = {},
+            rebakeAvatarTextures = {},
+            syncWornAttachments = {},
+            logSystem = {},
+            inventoryStateProvider = { currentInv },
+            fetchInventoryFolders = { ids ->
+                fetchedBatches.add(ids.toList())
+                currentInv = when {
+                    libRootId in ids -> currentInv.copy(
+                        folders = currentInv.folders + (libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1)),
+                        loaded = currentInv.loaded + libRootId,
+                    )
+
+                    libClothingId in ids -> currentInv.copy(
+                        folders = currentInv.folders + (initialOutfitsId to InventoryFolder(initialOutfitsId, libClothingId, "Initial Outfits", -1, 1)),
+                        loaded = currentInv.loaded + libClothingId,
+                    )
+
+                    initialOutfitsId in ids -> currentInv.copy(
+                        folders = currentInv.folders + (classicCategoryId to InventoryFolder(classicCategoryId, initialOutfitsId, "Classic", -1, 1)),
+                        loaded = currentInv.loaded + initialOutfitsId,
+                    )
+
+                    classicCategoryId in ids -> currentInv.copy(
+                        folders = currentInv.folders + (legacySubCategoryId to InventoryFolder(legacySubCategoryId, classicCategoryId, "Legacy", -1, 1)),
+                        loaded = currentInv.loaded + classicCategoryId,
+                    )
+
+                    legacySubCategoryId in ids -> currentInv.copy(
+                        folders = currentInv.folders + (femaleStarterId to InventoryFolder(femaleStarterId, legacySubCategoryId, "Female Shape & Outfit", -1, 1)),
+                        loaded = currentInv.loaded + legacySubCategoryId,
+                    )
+
+                    femaleStarterId in ids -> currentInv.copy(
+                        loaded = currentInv.loaded + femaleStarterId,
+                    )
+
+                    else -> currentInv
+                }
+            },
+            wearOutfitFolder = { folderId, _, _ ->
+                wornFolderId = folderId
+                OutfitActionResult.Success(itemCount = 5)
+            },
+        )
+
+        val result = coordinator.runCharacterTest(
+            gender = CharacterTestGender.FEMALE,
+            saveBackup = false,
+            onResetSkeleton = {},
+        )
+
+        assertTrue(result.success)
+        assertEquals(femaleStarterId, wornFolderId)
+        assertEquals(6, fetchedBatches.size)
+        assertEquals(
+            listOf(
+                listOf(libRootId),
+                listOf(libClothingId),
+                listOf(initialOutfitsId),
+                listOf(classicCategoryId),
+                listOf(legacySubCategoryId),
+                listOf(femaleStarterId),
+            ),
+            fetchedBatches,
+        )
+    }
+
+    @Test
+    fun runCharacterTestReturnsMissingInsteadOfEquippingUnloadedCategoryOnFetchFailure() = runTest {
+        val femaleCategoryId = UUID.fromString("00000000-0000-4000-8000-00000000f001")
+
+        val currentInv = InventoryState(
+            libraryRootId = libRootId,
+            folders = mapOf(
+                libRootId to InventoryFolder(libRootId, UUID(0, 0), "Library", 8, 1),
+                libClothingId to InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+                initialOutfitsId to InventoryFolder(initialOutfitsId, libClothingId, "Initial Outfits", -1, 1),
+                femaleCategoryId to InventoryFolder(femaleCategoryId, initialOutfitsId, "Female Avatars", -1, 1),
+            ),
+            loaded = setOf(libRootId, libClothingId, initialOutfitsId),
+        )
+
+        var wearCalls = 0
+        val coordinator = AvatarHealthCoordinator(
+            scene = SceneStore(),
+            isConnected = { true },
+            agentIdProvider = { UUID.randomUUID() },
+            sessionIdProvider = { UUID.randomUUID() },
+            scriptControlsProvider = { ScriptControlState() },
+            sendPacket = {},
+            sendAnimations = {},
+            releaseScriptControls = {},
+            rebakeAvatarTextures = {},
+            syncWornAttachments = {},
+            logSystem = {},
+            inventoryStateProvider = { currentInv },
+            fetchInventoryFolders = { throw IllegalStateException("Simulated fetch failure") },
+            wearOutfitFolder = { _, _, _ ->
+                wearCalls++
+                OutfitActionResult.Success(itemCount = 5)
+            },
+        )
+
+        val result = coordinator.runCharacterTest(
+            gender = CharacterTestGender.FEMALE,
+            saveBackup = false,
+            onResetSkeleton = {},
+        )
+
+        assertFalse(result.success)
+        assertEquals(0, wearCalls)
+        assertEquals(
+            AvatarHealthOutcome.CharacterTestStarterFolderMissing(CharacterTestGender.FEMALE),
+            result.outcome,
+        )
     }
 }
