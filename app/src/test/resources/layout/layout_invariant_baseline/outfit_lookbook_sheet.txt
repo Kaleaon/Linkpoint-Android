@@ -1,2 +1,0 @@
-outfit_lookbook_sheet|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='outfit_lookbook_sheet'
-outfit_lookbook_sheet|overlay_catalog_foldable_tabletop_600dp|vertical_clipping|tag='outfit_lookbook_sheet'
