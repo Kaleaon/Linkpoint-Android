@@ -40,6 +40,7 @@ import app.linkpoint.viewer.loadClearHistorySnapshot
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -289,7 +290,7 @@ fun ClearHistorySheet(
         container = cs.error,
         preferred = cs.onError,
         alternate = cs.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = LocalLinkpointLook.current.textFloor,
     )
 
     val displayGridLabel = snapshot.activeGridLabel.ifBlank { activeGridLabel }
