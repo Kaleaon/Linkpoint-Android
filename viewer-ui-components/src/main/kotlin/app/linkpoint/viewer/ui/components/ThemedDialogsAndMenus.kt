@@ -847,7 +847,7 @@ fun ThemedDropdownMenuItem(
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val stateTokens = rememberThemedControlStateTokens()
     val resolvedColors = colors ?: resolveThemedDropdownMenuItemColors(look, cs, selected, stateTokens)
     val resolvedContentPadding = contentPadding ?: look.densityTokens.menuItemContentPadding
     val performUiAudio = rememberUiAudioPerformer()

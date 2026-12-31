@@ -233,19 +233,97 @@ fun resolveFrostedInsetContainerColor(
 ): Color = colorScheme.surfaceContainerLowest.copy(alpha = if (isLight) 0.20f else 0.18f)
 
 /**
- * Returns a single subtle hairline border for child tiles/cards nested inside an active frosted
- * glass host, avoiding a second rim shader while maintaining clear visual separation.
+ * Computes a contrast-verified color for a 1.dp hairline inset border rendered inside an active
+ * frosted glass host, ensuring at least [minChromeContrast] (WCAG 2.2 AA `>= 3.0:1`, or `>= 4.5:1`
+ * in high contrast) against every sample in the frosted composite envelope as well as the nested
+ * inset container fill composited over that envelope.
+ */
+fun resolveFrostedInsetBorderColor(
+    rawBorderColor: Color,
+    colorScheme: ColorScheme,
+    baseSurface: Color,
+    isLight: Boolean,
+    highlight: Color = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight),
+    overlayColor: Color = Color.Unspecified,
+    overlayOpacity: Float = 0f,
+    overlayBlendMode: String? = null,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
+): Color {
+    val opaqueBase = baseSurface.copy(alpha = 1f)
+    val insetFill = resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLight)
+    val baseEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = opaqueBase,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = minTextContrast,
+    )
+    val surfaceHighOpaque = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val surfaceHighEnvelope = if (
+        surfaceHighOpaque != opaqueBase &&
+        ColorContrast.isLightSurface(surfaceHighOpaque) == isLight
+    ) {
+        ColorContrast.frostedControlCompositeEnvelope(
+            baseSurface = surfaceHighOpaque,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+            minTextContrast = minTextContrast,
+        )
+    } else {
+        emptyList()
+    }
+    val hostEnvelope = (baseEnvelope + surfaceHighEnvelope).distinct()
+    val insetEnvelope = hostEnvelope.map { bg -> ColorContrast.compositeOver(insetFill, bg) }
+    val allBackgrounds = (hostEnvelope + insetEnvelope).distinct()
+    val seedBorder = ColorContrast.blend(rawBorderColor.copy(alpha = 1f), opaqueBase, 0.35f)
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = seedBorder,
+        backgrounds = allBackgrounds,
+        minRatio = minChromeContrast,
+    )
+}
+
+/**
+ * Returns a single contrast-verified 1.dp hairline border for child tiles/cards nested inside an
+ * active frosted glass host, avoiding a second rim shader while guaranteeing WCAG 2.2 AA chrome
+ * contrast (`>= 3.0:1`, or `>= 4.5:1` in high contrast) against both the frosted composite
+ * envelope and the nested inset fill.
  */
 fun resolveFrostedInsetBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
 ): BorderStroke {
-    val borderColor = if (look.liquidGlassRimBorder != Color.Unspecified) {
+    val rawBorderColor = if (look.liquidGlassRimBorder != Color.Unspecified) {
         look.liquidGlassRimBorder
     } else {
         colorScheme.outlineVariant
     }
-    return look.borderStroke(color = borderColor.copy(alpha = 0.42f), width = 1.dp)
+    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+    val calibratedColor = resolveFrostedInsetBorderColor(
+        rawBorderColor = rawBorderColor,
+        colorScheme = colorScheme,
+        baseSurface = look.cardContrastSurface,
+        isLight = look.isLight,
+        highlight = look.specularHighlight,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
+    )
+    return LookResolver.borderStroke(color = calibratedColor, width = 1.dp)
 }
 
 /**
