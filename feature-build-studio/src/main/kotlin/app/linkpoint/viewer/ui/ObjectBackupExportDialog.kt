@@ -740,16 +740,18 @@ private fun OxpBackupSummaryCard(
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("oxp_backup_summary_counts"),
             )
-            if (report.canExportAnything) {
-                ThemedHorizontalDivider()
-                ThemedSwitchRow(
-                    title = stringResource(BuildStudioR.string.world_oxp_backup_include_contents_title),
-                    summary = stringResource(BuildStudioR.string.world_oxp_backup_include_contents_summary),
-                    checked = includeContents,
-                    onCheckedChange = onIncludeContentsChange,
-                    modifier = Modifier.testTag("oxp_backup_include_contents_toggle"),
-                )
-            }
+            ThemedHorizontalDivider()
+            ThemedSwitchRow(
+                title = stringResource(BuildStudioR.string.world_oxp_backup_include_contents_title),
+                summary = if (report.canExportAnything) {
+                    stringResource(BuildStudioR.string.world_oxp_backup_include_contents_summary)
+                } else {
+                    null
+                },
+                checked = includeContents,
+                onCheckedChange = onIncludeContentsChange,
+                modifier = Modifier.testTag("oxp_backup_include_contents_toggle"),
+            )
         }
     }
 }
