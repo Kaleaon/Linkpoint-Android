@@ -397,6 +397,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     pendingGpuCacheFlush.clear()
     drawn.clear()
     neighborDrawn.clear()
+    neighborSceneStructuralVersions.clear()
     ownedDrawnGeometryTracker.clear()
     frameCounters.reset()
     offscreenFrameCounters.reset()
