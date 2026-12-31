@@ -4401,6 +4401,7 @@ class LookTokenAndControlContractTest {
             SheetDragHandleStyle.SHARP_BAR,
             SheetDragHandleStyle.TERMINAL_RULE,
             SheetDragHandleStyle.CHAMFERED_BAR,
+            SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE,
             SheetDragHandleStyle.ART_DECO_STEPPED_RULE,
         )
 

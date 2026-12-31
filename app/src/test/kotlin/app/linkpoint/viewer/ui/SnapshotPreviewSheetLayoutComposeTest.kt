@@ -6,6 +6,8 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -113,6 +115,52 @@ class SnapshotPreviewSheetLayoutComposeTest {
 
             val imageBounds = composeRule.onNodeWithTag("snapshot_preview_image").getUnclippedBoundsInRoot()
             val destBounds = composeRule.onNodeWithTag("snapshot_preview_destination_row").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected preview image bottom (${imageBounds.bottom}) to sit above destination row top (${destBounds.top})",
+                imageBounds.bottom <= destBounds.top,
+            )
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscapePhoneBoundsPreviewHeightAndKeepsPrimaryControlsVisible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SnapshotPreviewSheet(
+                        host = app.host,
+                        rawBitmap = bitmap,
+                        selectedFormat = SnapshotFormat.PNG,
+                        selectedResolution = SnapshotResolution.NATIVE,
+                        hideHudBeforeCapture = false,
+                        retaking = false,
+                        onSelectFormat = {},
+                        onSelectResolution = {},
+                        onHideHudBeforeCaptureChange = {},
+                        onRetake = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Below 840dp width uses single-column layout with viewport-bounded preview height.
+            composeRule.onNodeWithTag("snapshot_preview_two_column_row").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_image").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_destination_row").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_retake").assertIsDisplayed()
+
+            val imageBounds = composeRule.onNodeWithTag("snapshot_preview_image").getUnclippedBoundsInRoot()
+            val destBounds = composeRule.onNodeWithTag("snapshot_preview_destination_row").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected compact landscape preview image height (${imageBounds.height}) to be > 0.dp and <= 152.dp",
+                imageBounds.height > 0.dp && imageBounds.height <= 152.dp,
+            )
             assertTrue(
                 "Expected preview image bottom (${imageBounds.bottom}) to sit above destination row top (${destBounds.top})",
                 imageBounds.bottom <= destBounds.top,
