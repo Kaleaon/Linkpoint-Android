@@ -504,7 +504,7 @@
     <string name="world_action_arc_triage_over_limit">한도 초과</string>
     <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
-    <string name="world_action_backup_object_chip">오브젝트 백업</string>
+    <string name="world_action_backup_object_chip">오브젝트 내보내기</string>
     <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
     <string name="world_action_build_chip">빌드</string>
     <string name="world_action_buy_linden">L$%1$d 구매</string>

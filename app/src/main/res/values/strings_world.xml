@@ -527,7 +527,7 @@
     <string name="world_action_arc_triage_over_limit">Over limit</string>
     <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
-    <string name="world_action_backup_object_chip">Backup Object</string>
+    <string name="world_action_backup_object_chip">Export Object</string>
     <string name="world_action_block_particle_owner">Block Particle Owner</string>
     <string name="world_action_build_chip">Build</string>
     <string name="world_action_buy_linden">Buy L$%1$d</string>

@@ -504,7 +504,7 @@
     <string name="world_action_arc_triage_over_limit">上限超過</string>
     <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
-    <string name="world_action_backup_object_chip">オブジェクトをバックアップ</string>
+    <string name="world_action_backup_object_chip">オブジェクトをエクスポート</string>
     <string name="world_action_block_particle_owner">パーティクル所有者をブロック</string>
     <string name="world_action_build_chip">ビルド</string>
     <string name="world_action_buy_linden">L$%1$dを購入する</string>
