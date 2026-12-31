@@ -71,6 +71,7 @@ internal fun RootMainZenShellHost(
         ),
         right = SoftKeyAction(
             label = zenBackSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = onExitZenMode,
         ),
     )
@@ -429,6 +430,7 @@ internal fun RootMainChromeShellHost(
             right = if (destination != homeDestination) {
                 SoftKeyAction(
                     label = softKeyBackLabel,
+                    allowDuringTextInput = true,
                     onInvoke = { onSelectDestination(homeDestination) },
                 )
             } else {

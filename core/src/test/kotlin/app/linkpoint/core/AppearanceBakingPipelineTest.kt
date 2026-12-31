@@ -7920,9 +7920,12 @@ class AppearanceBakingPipelineTest {
                     appearancePacketsBefore + 1,
                     sim.appearancePackets.size,
                 )
+                // Coarse deadline bound (LEGACY_CACHE_WAIT_MS = 1_200 ms), not a tight benchmark:
+                // the rebake must finish before the legacy cache-wait budget would have elapsed.
+                val legacyCacheWaitBudgetMs = LEGACY_CACHE_WAIT_MS
                 assertTrue(
                     "Forced full rebake must not block for LEGACY_CACHE_WAIT_MS ($LEGACY_CACHE_WAIT_MS ms), took ${elapsedMs}ms",
-                    elapsedMs < LEGACY_CACHE_WAIT_MS,
+                    elapsedMs < legacyCacheWaitBudgetMs,
                 )
                 assertEquals(
                     "Shared skin texture across HEAD/UPPER/LOWER must be fetched once",
