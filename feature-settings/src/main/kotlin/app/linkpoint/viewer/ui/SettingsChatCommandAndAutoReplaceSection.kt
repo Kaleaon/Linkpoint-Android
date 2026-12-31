@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -23,6 +22,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun SettingsChatCommandAndAutoReplaceSection(
@@ -39,13 +39,13 @@ fun SettingsChatCommandAndAutoReplaceSection(
     var showAutoReplaceManager by rememberSaveable { mutableStateOf(false) }
 
     ThemedSwitchRow(
-        title = viewerStringResource("settings_chat_bar_command_line_title", "Chat bar command line"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_bar_command_line_title),
         summary =
         stringResource(
             if (chatBarCommandLineEnabled) {
-                ViewerResourceBridge.stringResByName("settings_chat_bar_command_line_summary_on", "Run Firestorm commands (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) without a leading slash")
+                FeatureSettingsR.string.settings_chat_bar_command_line_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_bar_command_line_summary_off", "Require a leading slash for chat bar commands; bare words send to local chat")
+                FeatureSettingsR.string.settings_chat_bar_command_line_summary_off
             },
         ),
         checked = chatBarCommandLineEnabled,
@@ -67,13 +67,13 @@ fun SettingsChatCommandAndAutoReplaceSection(
         sliderModifier = Modifier.testTag("settings_chat_rez_platform_size_slider"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_chat_allow_mu_pose_title", "Allow MU* poses"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_allow_mu_pose_title),
         summary =
         stringResource(
             if (chatAllowMuPose) {
-                ViewerResourceBridge.stringResByName("settings_chat_allow_mu_pose_summary_on", "Convert leading : and :' poses into /me emotes on channel 0, IM, and group chat")
+                FeatureSettingsR.string.settings_chat_allow_mu_pose_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_allow_mu_pose_summary_off", "Send leading : text as typed without converting to /me emotes")
+                FeatureSettingsR.string.settings_chat_allow_mu_pose_summary_off
             },
         ),
         checked = chatAllowMuPose,
@@ -81,13 +81,13 @@ fun SettingsChatCommandAndAutoReplaceSection(
         modifier = Modifier.testTag("settings_chat_allow_mu_pose_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_chat_auto_close_ooc_title", "Auto-close OOC delimiters"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_auto_close_ooc_title),
         summary =
         stringResource(
             if (chatAutoCloseOoc) {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_close_ooc_summary_on", "Automatically append )) or ]] to unclosed out-of-character remarks")
+                FeatureSettingsR.string.settings_chat_auto_close_ooc_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_close_ooc_summary_off", "Send out-of-character (( and [[ remarks without appending closing delimiters")
+                FeatureSettingsR.string.settings_chat_auto_close_ooc_summary_off
             },
         ),
         checked = chatAutoCloseOoc,
@@ -95,13 +95,13 @@ fun SettingsChatCommandAndAutoReplaceSection(
         modifier = Modifier.testTag("settings_chat_auto_close_ooc_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_chat_auto_split_long_messages_title", "Auto-split long messages"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_auto_split_long_messages_title),
         summary =
         stringResource(
             if (chatAutoSplitLongMessages) {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_split_long_messages_summary_on", "Split messages over 1,023 bytes on word boundaries into ordered packets")
+                FeatureSettingsR.string.settings_chat_auto_split_long_messages_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_split_long_messages_summary_off", "Send messages in a single packet without splitting at 1,023 bytes")
+                FeatureSettingsR.string.settings_chat_auto_split_long_messages_summary_off
             },
         ),
         checked = chatAutoSplitLongMessages,
@@ -109,13 +109,13 @@ fun SettingsChatCommandAndAutoReplaceSection(
         modifier = Modifier.testTag("settings_chat_auto_split_long_messages_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_chat_auto_replace_title", "Auto-Replace chat keywords"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_auto_replace_title),
         summary =
         stringResource(
             if (chatAutoReplaceEnabled) {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_replace_summary_on", "Enabled — expand configured chat keywords automatically across local chat, IMs, and groups")
+                FeatureSettingsR.string.settings_chat_auto_replace_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_auto_replace_summary_off", "Off — chat abbreviations and spelling corrections are sent as typed")
+                FeatureSettingsR.string.settings_chat_auto_replace_summary_off
             },
         ),
         checked = chatAutoReplaceEnabled,
@@ -133,9 +133,8 @@ fun SettingsChatCommandAndAutoReplaceSection(
         variant = ThemedButtonVariant.TONAL,
     ) {
         Text(
-            viewerStringResource(
-                "settings_manage_auto_replace_lists_button",
-                "Manage Auto-Replace Lists (%1\$d)",
+            stringResource(
+                FeatureSettingsR.string.settings_manage_auto_replace_lists_button,
                 chatAutoReplaceLists.size,
             ),
         )

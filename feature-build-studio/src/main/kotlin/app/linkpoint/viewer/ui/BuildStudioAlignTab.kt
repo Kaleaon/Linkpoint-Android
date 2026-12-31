@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 fun executeBuildStudioAlign(
     backend: BuildMutationBackend,
     resources: Resources,
@@ -150,7 +151,7 @@ fun resolveBuildUndoRedoUiState(
     val preferBatchUndo = !preferBatchCreationUndo && canUndoBatch && (activeTab == BuildStudioTab.ALIGN || lastEditWasBatch || !canUndoBuild)
     val preferBatchRedo = canRedoBatch && (activeTab == BuildStudioTab.ALIGN || lastEditWasBatch || !canRedoBuild)
     val alignLabel = resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_ALIGN_EDIT_KIND))
-    val arrayLabel = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_tab_array", "Array"))
+    val arrayLabel = resources.getString(BuildStudioR.string.world_build_studio_tab_array)
     val undoContentDesc = when {
         preferBatchCreationUndo -> resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_UNDO_KIND_CD), arrayLabel)
         preferBatchUndo -> resources.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_UNDO_KIND_CD), alignLabel)

@@ -27,7 +27,6 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +37,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 data class BuildStudioRecompositionObserver(
     val onRootComposition: () -> Unit = {},
@@ -231,7 +231,7 @@ fun BuildStudioEditLinkedBarHost(
                 },
                 onDelinkPart = { part ->
                     if (backend.delinkObjects(listOf(part.localId)) { onStatus(it, true) }) {
-                        onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_delink_requested", "Delink requested")), false)
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_delink_requested), false)
                     }
                 },
                 onRequestVisiblePartProperties = requestPartProperties,

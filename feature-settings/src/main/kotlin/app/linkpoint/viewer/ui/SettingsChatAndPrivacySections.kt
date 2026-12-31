@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /**
  * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
@@ -92,10 +93,10 @@ fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int): String 
 
 @Composable
 fun colorVisionModeLabel(mode: ColorVisionMode): String = when (mode) {
-    ColorVisionMode.OFF -> viewerStringResource("settings_color_vision_mode_off", "Off")
-    ColorVisionMode.PROTANOPIA -> viewerStringResource("settings_color_vision_mode_protanopia", "Protanopia")
+    ColorVisionMode.OFF -> stringResource(FeatureSettingsR.string.settings_color_vision_mode_off)
+    ColorVisionMode.PROTANOPIA -> stringResource(FeatureSettingsR.string.settings_color_vision_mode_protanopia)
     ColorVisionMode.DEUTERANOPIA -> viewerStringResource("settings_color_vision_mode_deuteranopia", "Deuteranopia")
-    ColorVisionMode.TRITANOPIA -> viewerStringResource("settings_color_vision_mode_tritanopia", "Tritanopia")
+    ColorVisionMode.TRITANOPIA -> stringResource(FeatureSettingsR.string.settings_color_vision_mode_tritanopia)
 }
 
 @Composable
@@ -109,14 +110,14 @@ fun settingsDisplayAccessibilitySubtitle(
 ): String {
     val activeLabels = buildList {
         if (colorVisionMode != ColorVisionMode.OFF) add(colorVisionModeLabel(colorVisionMode))
-        if (dyslexiaReadingModeEnabled) add(viewerStringResource("settings_dyslexia_reading_mode_title", "Dyslexia Reading Mode"))
-        if (compactDensityEnabled) add(viewerStringResource("settings_compact_density_title", "Compact density mode"))
-        if (largeTypeEnabled) add(viewerStringResource("settings_large_type_title", "Large type"))
-        if (desktopFloatersEnabled) add(viewerStringResource("settings_desktop_floaters_title", "Desktop floaters"))
+        if (dyslexiaReadingModeEnabled) add(stringResource(FeatureSettingsR.string.settings_dyslexia_reading_mode_title))
+        if (compactDensityEnabled) add(stringResource(FeatureSettingsR.string.settings_compact_density_title))
+        if (largeTypeEnabled) add(stringResource(FeatureSettingsR.string.settings_large_type_title))
+        if (desktopFloatersEnabled) add(stringResource(FeatureSettingsR.string.settings_desktop_floaters_title))
         if (reduceMotionEnabled) add(viewerStringResource("settings_reduce_motion", "Reduce motion"))
     }
     return if (activeLabels.isEmpty()) {
-        viewerStringResource("settings_display_accessibility_subtitle_default", "Standard density · Default text")
+        stringResource(FeatureSettingsR.string.settings_display_accessibility_subtitle_default)
     } else {
         activeLabels.joinToString(" · ")
     }
@@ -133,9 +134,9 @@ fun DisplayAccessibilityColorVisionSection(
     val density = LocalLinkpointDensity.current
 
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSectionTitle(viewerStringResource("settings_color_vision_section_title", "Color-Vision Mode"))
+    ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_color_vision_section_title))
     Text(
-        text = viewerStringResource("settings_color_vision_section_summary", "Remaps status alerts, minimap radar pips, and 3D build gizmos to colorblind-safe palettes with shape and dash cues."),
+        text = stringResource(FeatureSettingsR.string.settings_color_vision_section_summary),
         style = MaterialTheme.typography.bodySmall,
         color = cs.onSurfaceVariant,
     )
@@ -173,7 +174,7 @@ fun DisplayAccessibilityColorVisionSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = viewerStringResource("settings_color_vision_preview_label", "Live preview"),
+                text = stringResource(FeatureSettingsR.string.settings_color_vision_preview_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = contentCs.onSurfaceVariant,
             )
@@ -186,21 +187,21 @@ fun DisplayAccessibilityColorVisionSection(
                     kind = PresenceMarkerKind.ONLINE,
                     markerColor = extra.ok,
                     label = viewerStringResource("settings_color_vision_preview_online", "Online (Alex)"),
-                    contentDescription = viewerStringResource("settings_color_vision_preview_online_cd", "Alex, online"),
+                    contentDescription = stringResource(FeatureSettingsR.string.settings_color_vision_preview_online_cd),
                     testTag = "settings_color_vision_preview_online",
                 )
                 ColorVisionPreviewStatusChip(
                     kind = PresenceMarkerKind.BLOCKED,
                     markerColor = contentCs.error,
                     label = viewerStringResource("settings_color_vision_preview_blocked", "Blocked (Spam)"),
-                    contentDescription = viewerStringResource("settings_color_vision_preview_blocked_cd", "Spam, blocked"),
+                    contentDescription = stringResource(FeatureSettingsR.string.settings_color_vision_preview_blocked_cd),
                     testTag = "settings_color_vision_preview_blocked",
                 )
                 ColorVisionPreviewStatusChip(
                     kind = PresenceMarkerKind.OFFLINE,
                     markerColor = contentCs.outline,
                     label = viewerStringResource("settings_color_vision_preview_offline", "Offline (Sam)"),
-                    contentDescription = viewerStringResource("settings_color_vision_preview_offline_cd", "Sam, offline"),
+                    contentDescription = stringResource(FeatureSettingsR.string.settings_color_vision_preview_offline_cd),
                     testTag = "settings_color_vision_preview_offline",
                 )
             }
@@ -334,12 +335,12 @@ fun DisplayAccessibilityDyslexiaSection(
 
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSwitchRow(
-        title = viewerStringResource("settings_dyslexia_reading_mode_title", "Dyslexia Reading Mode"),
+        title = stringResource(FeatureSettingsR.string.settings_dyslexia_reading_mode_title),
         summary = stringResource(
             if (dyslexiaReadingModeEnabled) {
-                ViewerResourceBridge.stringResByName("settings_dyslexia_reading_mode_summary_on", "Atkinson Hyperlegible font with wider letter spacing and 1.55× line height across chat, notecards, and group notices.")
+                FeatureSettingsR.string.settings_dyslexia_reading_mode_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_dyslexia_reading_mode_summary_off", "Use Atkinson Hyperlegible font with wider letter spacing and 1.55× line height on reading surfaces.")
+                FeatureSettingsR.string.settings_dyslexia_reading_mode_summary_off
             },
         ),
         checked = dyslexiaReadingModeEnabled,
@@ -361,7 +362,7 @@ fun DisplayAccessibilityDyslexiaSection(
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             Text(
-                text = viewerStringResource("settings_dyslexia_reading_mode_preview_label", "Reading preview"),
+                text = stringResource(FeatureSettingsR.string.settings_dyslexia_reading_mode_preview_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = contentCs.onSurfaceVariant,
             )
@@ -394,33 +395,33 @@ fun settingsChatBehaviorSubtitle(
 ): String {
     val activeLabels = buildList {
         if (showImsInLocalChat && showGroupChatInLocalChat) {
-            add(viewerStringResource("settings_chat_behavior_subtitle_mirror_im_and_group", "IM & group mirroring"))
+            add(stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_mirror_im_and_group))
         } else if (showImsInLocalChat) {
-            add(viewerStringResource("settings_chat_behavior_subtitle_mirror_im", "IM mirroring"))
+            add(stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_mirror_im))
         } else if (showGroupChatInLocalChat) {
-            add(viewerStringResource("settings_chat_behavior_subtitle_mirror_group", "Group mirroring"))
+            add(stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_mirror_group))
         }
         if (showChatTimestamps) {
             add(
                 stringResource(
                     if (showChatTimestampSeconds) {
-                        ViewerResourceBridge.stringResByName("settings_chat_behavior_subtitle_timestamps_seconds", "Timestamps (seconds)")
+                        FeatureSettingsR.string.settings_chat_behavior_subtitle_timestamps_seconds
                     } else {
-                        ViewerResourceBridge.stringResByName("settings_chat_behavior_subtitle_timestamps", "Timestamps")
+                        FeatureSettingsR.string.settings_chat_behavior_subtitle_timestamps
                     },
                 ),
             )
         }
         if (chatFontSize != ChatFontSize.MEDIUM) {
-            add(viewerStringResource("settings_chat_behavior_subtitle_font_size", "%1\$s text", chatFontSizeLabel(chatFontSize)))
+            add(stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_font_size, chatFontSizeLabel(chatFontSize)))
         }
-        if (typingIndicatorsActive) add(viewerStringResource("settings_chat_behavior_subtitle_typing", "Typing indicators"))
-        if (showChatBubbles) add(viewerStringResource("settings_chat_behavior_subtitle_bubbles", "Overhead bubbles"))
-        if (chatAutoReplaceEnabled) add(viewerStringResource("settings_chat_behavior_subtitle_auto_replace", "Auto-replace"))
-        if (autoSendDictatedChat) add(viewerStringResource("settings_chat_behavior_subtitle_dictation", "Auto-send dictation"))
+        if (typingIndicatorsActive) add(stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_typing))
+        if (showChatBubbles) add(stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_bubbles))
+        if (chatAutoReplaceEnabled) add(stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_auto_replace))
+        if (autoSendDictatedChat) add(stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_dictation))
     }
     return if (activeLabels.isEmpty()) {
-        viewerStringResource("settings_chat_behavior_subtitle_default", "Typing & bubbles off")
+        stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_default)
     } else {
         activeLabels.joinToString(" · ")
     }
@@ -444,7 +445,7 @@ fun SettingsChatBehaviorPanel(
     val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
     val chatDisplayPrefs = rememberChatDisplayPrefs(host)
     ThemedToolPanel(
-        title = viewerStringResource("settings_chat_behavior_panel_title", "Chat Behavior & Input"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_behavior_panel_title),
         subtitle = settingsChatBehaviorSubtitle(
             autoSendDictatedChat = autoSendDictatedChat,
             typingIndicatorsActive = playTypingAnimation || sendLocalTypingIndicators || sendImTypingIndicators,
@@ -464,13 +465,13 @@ fun SettingsChatBehaviorPanel(
         modifier = Modifier.testTag(SETTINGS_CHAT_BEHAVIOR_PANEL_KEY),
     ) {
         ThemedSwitchRow(
-            title = viewerStringResource("settings_auto_send_dictated_chat_title", "Auto-send dictated messages"),
+            title = stringResource(FeatureSettingsR.string.settings_auto_send_dictated_chat_title),
             summary =
             stringResource(
                 if (autoSendDictatedChat) {
-                    ViewerResourceBridge.stringResByName("settings_auto_send_dictated_chat_summary_on", "Enabled — voice dictation in the 3D chat bar sends immediately when recognition finishes")
+                    FeatureSettingsR.string.settings_auto_send_dictated_chat_summary_on
                 } else {
-                    ViewerResourceBridge.stringResByName("settings_auto_send_dictated_chat_summary_off", "Off — dictated text stays in the chat bar so you can review before sending")
+                    FeatureSettingsR.string.settings_auto_send_dictated_chat_summary_off
                 },
             ),
             checked = autoSendDictatedChat,
@@ -497,14 +498,14 @@ fun SettingsAntiSpamSection(host: ViewerHost) {
     val includeOwnObjects by host.antiSpamIncludeOwnObjects.collectAsStateWithLifecycle()
 
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSectionTitle(viewerStringResource("settings_anti_spam_section_title", "Anti-Spam Protection"))
+    ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_anti_spam_section_title))
     ThemedSwitchRow(
-        title = viewerStringResource("settings_anti_spam_enabled_title", "Enable anti-spam protection"),
+        title = stringResource(FeatureSettingsR.string.settings_anti_spam_enabled_title),
         summary = stringResource(
             if (antiSpamEnabled) {
-                ViewerResourceBridge.stringResByName("settings_anti_spam_enabled_summary_on", "Auto-quarantine chat, IM, script dialog, offer, and teleport lure floods")
+                FeatureSettingsR.string.settings_anti_spam_enabled_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_anti_spam_enabled_summary_off", "Communication flood and newline-bomb protection is paused")
+                FeatureSettingsR.string.settings_anti_spam_enabled_summary_off
             },
         ),
         checked = antiSpamEnabled,
@@ -512,12 +513,12 @@ fun SettingsAntiSpamSection(host: ViewerHost) {
         modifier = Modifier.testTag("settings_anti_spam_enabled_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_anti_spam_own_objects_title", "Check own objects"),
+        title = stringResource(FeatureSettingsR.string.settings_anti_spam_own_objects_title),
         summary = stringResource(
             if (includeOwnObjects) {
-                ViewerResourceBridge.stringResByName("settings_anti_spam_own_objects_summary_on", "Apply anti-spam rate limits to non-HUD objects you own")
+                FeatureSettingsR.string.settings_anti_spam_own_objects_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_anti_spam_own_objects_summary_off", "Objects you own are exempt from anti-spam rate limits")
+                FeatureSettingsR.string.settings_anti_spam_own_objects_summary_off
             },
         ),
         checked = includeOwnObjects,
@@ -526,7 +527,7 @@ fun SettingsAntiSpamSection(host: ViewerHost) {
         modifier = Modifier.testTag("settings_anti_spam_own_objects_toggle"),
     )
     ThemedLabeledSlider(
-        label = viewerStringResource("settings_anti_spam_event_threshold_label", "Burst limit (events)"),
+        label = stringResource(FeatureSettingsR.string.settings_anti_spam_event_threshold_label),
         value = eventThreshold.toFloat(),
         onValueChange = { host.setAntiSpamEventThreshold(it.roundToInt()) },
         sliderModifier = Modifier.testTag("settings_anti_spam_event_threshold_slider"),
@@ -534,11 +535,11 @@ fun SettingsAntiSpamSection(host: ViewerHost) {
         steps = Prefs.MAX_ANTI_SPAM_EVENT_THRESHOLD - Prefs.MIN_ANTI_SPAM_EVENT_THRESHOLD - 1,
         unit = SliderValueUnit.INTEGER,
         valueFormatter = { v -> v.roundToInt().toString() },
-        summary = viewerStringResource("settings_anti_spam_event_threshold_summary", "Quarantine a source after this many messages, dialogs, or offers in one window"),
+        summary = stringResource(FeatureSettingsR.string.settings_anti_spam_event_threshold_summary),
         enabled = antiSpamEnabled,
     )
     ThemedLabeledSlider(
-        label = viewerStringResource("settings_anti_spam_window_seconds_label", "Detection window (seconds)"),
+        label = stringResource(FeatureSettingsR.string.settings_anti_spam_window_seconds_label),
         value = windowSeconds.toFloat(),
         onValueChange = { host.setAntiSpamWindowSeconds(it.roundToInt()) },
         sliderModifier = Modifier.testTag("settings_anti_spam_window_seconds_slider"),
@@ -546,11 +547,11 @@ fun SettingsAntiSpamSection(host: ViewerHost) {
         steps = Prefs.MAX_ANTI_SPAM_WINDOW_SECONDS - Prefs.MIN_ANTI_SPAM_WINDOW_SECONDS - 1,
         unit = SliderValueUnit.INTEGER,
         valueFormatter = { v -> "${v.roundToInt()}s" },
-        summary = viewerStringResource("settings_anti_spam_window_seconds_summary", "Rolling time window used to count rapid communication bursts"),
+        summary = stringResource(FeatureSettingsR.string.settings_anti_spam_window_seconds_summary),
         enabled = antiSpamEnabled,
     )
     ThemedLabeledSlider(
-        label = viewerStringResource("settings_anti_spam_newline_cap_label", "Max newlines per message"),
+        label = stringResource(FeatureSettingsR.string.settings_anti_spam_newline_cap_label),
         value = newlineCap.toFloat(),
         onValueChange = { host.setAntiSpamNewlineCap(it.roundToInt()) },
         sliderModifier = Modifier.testTag("settings_anti_spam_newline_cap_slider"),
@@ -558,7 +559,7 @@ fun SettingsAntiSpamSection(host: ViewerHost) {
         steps = (Prefs.MAX_ANTI_SPAM_NEWLINE_CAP - Prefs.MIN_ANTI_SPAM_NEWLINE_CAP) / 5 - 1,
         unit = SliderValueUnit.INTEGER,
         valueFormatter = { v -> v.roundToInt().toString() },
-        summary = viewerStringResource("settings_anti_spam_newline_cap_summary", "Block chat or IM messages exceeding this many line breaks"),
+        summary = stringResource(FeatureSettingsR.string.settings_anti_spam_newline_cap_summary),
         enabled = antiSpamEnabled,
     )
     ThemedButton(
@@ -580,13 +581,13 @@ fun SettingsChatTypingSection(host: ViewerHost) {
     val sendImTypingIndicators by host.sendImTypingIndicators.collectAsStateWithLifecycle()
 
     ThemedSwitchRow(
-        title = viewerStringResource("settings_chat_play_typing_animation_title", "Play typing animation"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_play_typing_animation_title),
         summary =
         stringResource(
             if (playTypingAnimation) {
-                ViewerResourceBridge.stringResByName("settings_chat_play_typing_animation_summary_on", "Enabled — play avatar typing animation while typing in local chat")
+                FeatureSettingsR.string.settings_chat_play_typing_animation_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_play_typing_animation_summary_off", "Off — avatar keeps its current pose while typing in local chat")
+                FeatureSettingsR.string.settings_chat_play_typing_animation_summary_off
             },
         ),
         checked = playTypingAnimation,
@@ -594,13 +595,13 @@ fun SettingsChatTypingSection(host: ViewerHost) {
         modifier = Modifier.testTag("settings_play_typing_animation_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_chat_send_local_typing_indicators_title", "Send local chat typing status"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_send_local_typing_indicators_title),
         summary =
         stringResource(
             if (sendLocalTypingIndicators) {
-                ViewerResourceBridge.stringResByName("settings_chat_send_local_typing_indicators_summary_on", "Enabled — broadcast typing status to nearby residents in local chat")
+                FeatureSettingsR.string.settings_chat_send_local_typing_indicators_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_send_local_typing_indicators_summary_off", "Off — do not broadcast typing status to nearby residents in local chat")
+                FeatureSettingsR.string.settings_chat_send_local_typing_indicators_summary_off
             },
         ),
         checked = sendLocalTypingIndicators,
@@ -608,13 +609,13 @@ fun SettingsChatTypingSection(host: ViewerHost) {
         modifier = Modifier.testTag("settings_send_local_typing_indicators_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_chat_send_im_typing_indicators_title", "Send IM typing notifications"),
+        title = stringResource(FeatureSettingsR.string.settings_chat_send_im_typing_indicators_title),
         summary =
         stringResource(
             if (sendImTypingIndicators) {
-                ViewerResourceBridge.stringResByName("settings_chat_send_im_typing_indicators_summary_on", "Enabled — notify the other resident when you are typing in 1-to-1 instant messages")
+                FeatureSettingsR.string.settings_chat_send_im_typing_indicators_summary_on
             } else {
-                ViewerResourceBridge.stringResByName("settings_chat_send_im_typing_indicators_summary_off", "Off — hide your typing indicator during 1-to-1 instant messages")
+                FeatureSettingsR.string.settings_chat_send_im_typing_indicators_summary_off
             },
         ),
         checked = sendImTypingIndicators,
@@ -634,7 +635,7 @@ fun SettingsLookAtPrivacySection(host: ViewerHost) {
     val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
     val privatePointAtTarget by host.privatePointAtTarget.collectAsStateWithLifecycle()
 
-    ThemedSectionTitle(viewerStringResource("settings_privacy_lookat_section_title", "LookAt privacy & crosshairs"))
+    ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_privacy_lookat_section_title))
     ThemedSwitchRow(
         title = viewerStringResource("world_quick_prefs_pointat_show_beam_title", "Show selection beam"),
         summary = viewerStringResource("world_quick_prefs_pointat_show_beam_summary", "Display selection beams when editing objects"),

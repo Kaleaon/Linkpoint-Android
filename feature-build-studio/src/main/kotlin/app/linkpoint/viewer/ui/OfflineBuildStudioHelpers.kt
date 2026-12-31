@@ -10,6 +10,7 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.io.File
 import java.io.FileNotFoundException
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 data class OfflineBuildUndoRedoUiState(
     val canUndo: Boolean,
@@ -121,7 +122,7 @@ fun formatOfflineColladaExportError(
     error: Throwable,
 ): String = when (error) {
     is PrimToColladaExporter.FaceLimitExceededException -> resources.getString(
-        ViewerResourceBridge.stringResByName("offline_build_collada_face_limit_error", "%1\$s exceeds the %3\$d-face limit (face count: %2\$d). Choose Split meshes or Remap excess to export."),
+        BuildStudioR.string.offline_build_collada_face_limit_error,
         error.primName,
         error.faceCount,
         error.maxFaces,

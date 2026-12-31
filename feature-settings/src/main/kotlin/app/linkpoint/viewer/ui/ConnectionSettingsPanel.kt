@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private val CONNECTION_CACHE_QUICK_PRESETS_MB = listOf(256, 512, 1024, 2048)
 
@@ -139,9 +140,9 @@ fun ConnectionSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.CONNECTIVITY, presetGroup, cs, lp)
     val reconnectSubtitle = stringResource(
         if (autoReconnect) {
-            ViewerResourceBridge.stringResByName("settings_connection_subtitle_reconnect_on", "Auto-reconnect on")
+            FeatureSettingsR.string.settings_connection_subtitle_reconnect_on
         } else {
-            ViewerResourceBridge.stringResByName("settings_connection_subtitle_reconnect_off", "Auto-reconnect off")
+            FeatureSettingsR.string.settings_connection_subtitle_reconnect_off
         },
     )
     val batterySubtitle = stringResource(
@@ -188,7 +189,7 @@ fun ConnectionSettingsPanel(
         val densityTokens = LocalLinkpointLook.current.densityTokens
         val bandwidthLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
         Text(
-            text = viewerStringResource("settings_connection_max_bandwidth_title", "Maximum bandwidth"),
+            text = stringResource(FeatureSettingsR.string.settings_connection_max_bandwidth_title),
             style = MaterialTheme.typography.labelLarge,
             color = cs.onSurface,
         )
@@ -214,12 +215,12 @@ fun ConnectionSettingsPanel(
             }
         }
         Text(
-            text = viewerStringResource("settings_connection_max_bandwidth_summary", "Caps foreground simulator UDP traffic."),
+            text = stringResource(FeatureSettingsR.string.settings_connection_max_bandwidth_summary),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
         Text(
-            text = viewerStringResource("settings_connection_disk_cache_title", "Disk cache capacity"),
+            text = stringResource(FeatureSettingsR.string.settings_connection_disk_cache_title),
             style = MaterialTheme.typography.labelLarge,
             color = cs.onSurface,
         )
@@ -261,7 +262,7 @@ fun ConnectionSettingsPanel(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(densityTokens.compactSpacing))
-                Text(viewerStringResource("settings_connection_open_cache_manager", "Open advanced cache manager"))
+                Text(stringResource(FeatureSettingsR.string.settings_connection_open_cache_manager))
             }
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -291,7 +292,7 @@ fun ConnectionSettingsPanel(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = viewerStringResource("settings_proxy_row_title", "Proxy Settings"),
+                    text = stringResource(FeatureSettingsR.string.settings_proxy_row_title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                 )
@@ -314,7 +315,7 @@ fun ConnectionSettingsPanel(
                 Text(
                     text = stringResource(
                         if (proxyConfig.isAnyProxyEnabled) {
-                            ViewerResourceBridge.stringResByName("settings_proxy_status_badge_active", "Active")
+                            FeatureSettingsR.string.settings_proxy_status_badge_active
                         } else {
                             ViewerResourceBridge.stringResByName("settings_proxy_status_badge_direct", "Direct")
                         },
@@ -336,22 +337,22 @@ fun ConnectionSettingsPanel(
         }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
-            title = viewerStringResource("settings_connection_auto_reconnect_title", "Auto-Reconnect After Network Change"),
+            title = stringResource(FeatureSettingsR.string.settings_connection_auto_reconnect_title),
             summary = if (autoReconnect) {
-                viewerStringResource("settings_connection_auto_reconnect_summary_on", "Active — if the connection drops or you switch networks, Linkpoint logs back in at your last location automatically")
+                stringResource(FeatureSettingsR.string.settings_connection_auto_reconnect_summary_on)
             } else {
-                viewerStringResource("settings_connection_auto_reconnect_summary_off", "Off — a dropped connection stays logged out until you sign in again")
+                stringResource(FeatureSettingsR.string.settings_connection_auto_reconnect_summary_off)
             },
             checked = autoReconnect,
             onCheckedChange = { host.setAutoReconnect(it) },
             modifier = Modifier.testTag("settings_auto_reconnect_toggle"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("settings_background_keep_wifi_on_title", "Keep Wi-Fi Awake While Connected"),
+            title = stringResource(FeatureSettingsR.string.settings_background_keep_wifi_on_title),
             summary = if (keepWifiOn) {
-                viewerStringResource("settings_background_keep_wifi_on_summary_on", "Active — holds a low-latency Wi-Fi lock while active, on voice calls, or reconnecting, and releases it when idle in the background")
+                stringResource(FeatureSettingsR.string.settings_background_keep_wifi_on_summary_on)
             } else {
-                viewerStringResource("settings_background_keep_wifi_on_summary_off", "Off — lets Android sleep Wi-Fi when idle to save battery")
+                stringResource(FeatureSettingsR.string.settings_background_keep_wifi_on_summary_off)
             },
             checked = keepWifiOn,
             onCheckedChange = { host.setKeepWifiOn(it) },
@@ -382,7 +383,7 @@ fun ConnectionSettingsPanel(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = viewerStringResource("settings_background_battery_opt_title", "Android Battery Optimization"),
+                    text = stringResource(FeatureSettingsR.string.settings_background_battery_opt_title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                 )
@@ -427,7 +428,7 @@ fun ConnectionSettingsPanel(
         }
         if (batterySettingsUnavailable) {
             ThemedInlineStatusBanner(
-                message = viewerStringResource("settings_background_battery_opt_unavailable", "Could not open system battery settings automatically. Open Android Settings, go to Apps, select Linkpoint, and choose Battery."),
+                message = stringResource(FeatureSettingsR.string.settings_background_battery_opt_unavailable),
                 tone = StatusBadgeTone.WARNING,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("settings_battery_optimization_unavailable_notice"),
@@ -459,7 +460,7 @@ fun ConnectionSettingsPanel(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = viewerStringResource("settings_background_exact_alarm_title", "Alarms & reminders"),
+                        text = stringResource(FeatureSettingsR.string.settings_background_exact_alarm_title),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurface,
                     )
@@ -504,7 +505,7 @@ fun ConnectionSettingsPanel(
             }
             if (exactAlarmSettingsUnavailable) {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("settings_background_exact_alarm_unavailable", "Could not open Alarms & reminders settings automatically. Open Android Settings, go to Apps, select Linkpoint, and allow Alarms & reminders."),
+                    message = stringResource(FeatureSettingsR.string.settings_background_exact_alarm_unavailable),
                     tone = StatusBadgeTone.WARNING,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("settings_exact_alarm_unavailable_notice"),
@@ -519,28 +520,28 @@ fun ConnectionSettingsPanel(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
-                text = viewerStringResource("settings_connection_handoff_section_title", "Device Handoff (Android 17)"),
+                text = stringResource(FeatureSettingsR.string.settings_connection_handoff_section_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
             )
             ThemedSwitchRow(
-                title = viewerStringResource("settings_connection_handoff_enabled_title", "Android 17 Handoff (Continue On)"),
+                title = stringResource(FeatureSettingsR.string.settings_connection_handoff_enabled_title),
                 summary = if (androidHandoffEnabled) {
-                    viewerStringResource("settings_connection_handoff_enabled_summary_on", "Active — lets nearby Android 17 devices continue your region and active tab (or open a web SLURL on desktop)")
+                    stringResource(FeatureSettingsR.string.settings_connection_handoff_enabled_summary_on)
                 } else {
-                    viewerStringResource("settings_connection_handoff_enabled_summary_off", "Off — Linkpoint will not advertise active session navigation to nearby Android 17 devices")
+                    stringResource(FeatureSettingsR.string.settings_connection_handoff_enabled_summary_off)
                 },
                 checked = androidHandoffEnabled,
                 onCheckedChange = { host.setAndroidHandoffEnabled(it) },
                 modifier = Modifier.testTag("settings_android_handoff_toggle"),
             )
             ThemedSwitchRow(
-                title = viewerStringResource("settings_connection_handoff_local_release_title", "Local-Network Session Release"),
+                title = stringResource(FeatureSettingsR.string.settings_connection_handoff_local_release_title),
                 summary = if (localHandoffReleaseEnabled) {
-                    viewerStringResource("settings_connection_handoff_local_release_summary_on", "Opted in — briefly advertises a single-use local Wi-Fi release token during handoff so this device logs out cleanly before the other device signs in")
+                    stringResource(FeatureSettingsR.string.settings_connection_handoff_local_release_summary_on)
                 } else {
-                    viewerStringResource("settings_connection_handoff_local_release_summary_off", "Off — receiving devices sign in normally without requesting an automatic LAN logout from this device")
+                    stringResource(FeatureSettingsR.string.settings_connection_handoff_local_release_summary_off)
                 },
                 checked = localHandoffReleaseEnabled,
                 onCheckedChange = { host.setLocalHandoffReleaseEnabled(it) },
@@ -561,7 +562,7 @@ fun ConnectionSettingsPanel(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("settings_cellular_data_saver_title", "Cellular Data Saver"),
+                    text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
@@ -575,9 +576,9 @@ fun ConnectionSettingsPanel(
                     val contentCs = MaterialTheme.colorScheme
                     Text(
                         text = if (dataSaverActive) {
-                            viewerStringResource("settings_cellular_data_saver_badge_active", "Active")
+                            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_badge_active)
                         } else {
-                            viewerStringResource("settings_cellular_data_saver_badge_standby", "Standby")
+                            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_badge_standby)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (dataSaverActive) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
@@ -589,7 +590,7 @@ fun ConnectionSettingsPanel(
                 }
             }
             Text(
-                text = viewerStringResource("settings_cellular_data_saver_summary", "Caps texture resolution, pauses predictive preloading, and holds parcel audio on metered cellular networks without changing saved Wi-Fi settings"),
+                text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_summary),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
@@ -597,8 +598,8 @@ fun ConnectionSettingsPanel(
                 options = CellularDataSaverMode.entries.map { mode ->
                     val modeLabel = when (mode) {
                         CellularDataSaverMode.OFF -> viewerStringResource("settings_cellular_data_saver_mode_off", "Off")
-                        CellularDataSaverMode.AUTO_ON_METERED -> viewerStringResource("settings_cellular_data_saver_mode_auto", "Auto on cellular")
-                        CellularDataSaverMode.ALWAYS_ON -> viewerStringResource("settings_cellular_data_saver_mode_always", "Always on")
+                        CellularDataSaverMode.AUTO_ON_METERED -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_mode_auto)
+                        CellularDataSaverMode.ALWAYS_ON -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_mode_always)
                     }
                     ThemedSegmentedOption(
                         value = mode,
@@ -612,14 +613,14 @@ fun ConnectionSettingsPanel(
                 compact = true,
             )
             Text(
-                text = viewerStringResource("settings_cellular_data_saver_preset_title", "Cellular Texture Preset"),
+                text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_title),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurface,
             )
             ThemedSegmentedSelector(
                 options = CellularDataSaverPreset.entries.map { preset ->
                     val presetLabel = when (preset) {
-                        CellularDataSaverPreset.BALANCED -> viewerStringResource("settings_cellular_data_saver_preset_balanced", "Balanced (512 px)")
+                        CellularDataSaverPreset.BALANCED -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_balanced)
                         CellularDataSaverPreset.STRICT -> viewerStringResource("settings_cellular_data_saver_preset_strict", "Strict (256 px)")
                     }
                     ThemedSegmentedOption(
@@ -646,7 +647,7 @@ fun ConnectionSettingsPanel(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("settings_cellular_data_saver_usage_label", "Session metered usage: %1\$s MB", sessionMbText),
+                    text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_usage_label, sessionMbText),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurface,
                     modifier = Modifier
@@ -658,11 +659,11 @@ fun ConnectionSettingsPanel(
                     variant = ThemedButtonVariant.TONAL,
                     modifier = Modifier.testTag("settings_cellular_usage_reset"),
                 ) {
-                    Text(viewerStringResource("settings_cellular_data_saver_usage_reset", "Reset"))
+                    Text(stringResource(FeatureSettingsR.string.settings_cellular_data_saver_usage_reset))
                 }
             }
             Text(
-                text = viewerStringResource("settings_cellular_data_saver_budget_title", "Session MB Warning Limit"),
+                text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_budget_title),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurface,
             )
@@ -675,7 +676,7 @@ fun ConnectionSettingsPanel(
             ) {
                 for (optionMb in CellularDataSaverPolicy.BUDGET_OPTIONS_MB) {
                     val budgetLabel = if (optionMb == 0) {
-                        viewerStringResource("settings_cellular_data_saver_budget_off", "Off")
+                        stringResource(FeatureSettingsR.string.settings_cellular_data_saver_budget_off)
                     } else {
                         viewerStringResource("settings_cellular_data_saver_budget_mb", "%1\$d MB", optionMb)
                     }
@@ -691,12 +692,7 @@ fun ConnectionSettingsPanel(
             }
             if (budgetWarningActive && dataBudgetMb > 0) {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource(
-                        "settings_cellular_data_saver_budget_warning",
-                        "Session cellular usage (%1\$s MB) has reached your %2\$d MB warning limit.",
-                        sessionMbText,
-                        dataBudgetMb,
-                    ),
+                    message = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_budget_warning, sessionMbText, dataBudgetMb),
                     tone = StatusBadgeTone.ERROR,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("settings_cellular_budget_warning"),

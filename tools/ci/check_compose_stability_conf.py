@@ -5,6 +5,9 @@ Validates compose_stability.conf against Kotlin sources across the non-Compose
 library modules (:wear-contract, :core, :world, :viewer-contracts, :viewer-data,
 :media-audio, :viewer-host, :viewer-theme, :viewer-ui-state) and all Compose
 consumer modules (:app, :wear, :viewer-ui-components, :feature-settings,
+consumer modules (:app, :wear, :viewer-ui-components, :feature-inventory,
+consumer modules (:app, :wear, :viewer-ui-components, :feature-social,
+consumer modules (:app, :wear, :viewer-ui-components, :feature-world-tools,
 :feature-build-studio, plus any additional Compose modules included in
 settings.gradle.kts) using only the Python 3 standard library.
 
@@ -80,6 +83,9 @@ COMPOSE_CONSUMER_MODULES: tuple[tuple[str, Path], ...] = (
     (":viewer-ui-components", Path("viewer-ui-components/src/main/kotlin")),
     (":viewer-host-ui", Path("viewer-host-ui/src/main/kotlin")),
     (":feature-settings", Path("feature-settings/src/main/kotlin")),
+    (":feature-inventory", Path("feature-inventory/src/main/kotlin")),
+    (":feature-social", Path("feature-social/src/main/kotlin")),
+    (":feature-world-tools", Path("feature-world-tools/src/main/kotlin")),
     (":feature-build-studio", Path("feature-build-studio/src/main/kotlin")),
 )
 

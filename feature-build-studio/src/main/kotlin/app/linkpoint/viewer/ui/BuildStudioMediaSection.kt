@@ -44,7 +44,6 @@ import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -74,6 +73,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
 fun BuildStudioMediaSection(
@@ -182,7 +182,7 @@ fun BuildStudioMediaSection(
     var urlError by remember(liveObject.localId, faceIdx) { mutableStateOf<String?>(null) }
     var sizeError by remember(liveObject.localId, faceIdx) { mutableStateOf<String?>(null) }
 
-    val capabilityUnavailableMsg = viewerStringResource("world_build_studio_media_capability_unavailable", "Shared Media authoring is unavailable on the current region (ObjectMedia capability missing).")
+    val capabilityUnavailableMsg = stringResource(BuildStudioR.string.world_build_studio_media_capability_unavailable)
     val invalidUrlMsg = viewerStringResource("world_build_studio_media_invalid_url_error", "Enter a valid http:// or https:// URL.")
     val invalidSizeMsg = viewerStringResource("world_build_studio_media_invalid_size_error", "Width and Height must be integers between 0 and 2048 px.")
 
@@ -286,13 +286,13 @@ fun BuildStudioMediaSection(
                             }
                             onSceneVersionRefresh()
                             onStatus(
-                                context.getString(ViewerResourceBridge.stringResByName("world_build_studio_media_status_applied", "Updated Shared Media on %1\$s."), targetFaceLabel),
+                                context.getString(BuildStudioR.string.world_build_studio_media_status_applied, targetFaceLabel),
                                 false,
                             )
                         }.onFailure { err ->
                             onStatus(
                                 context.getString(
-                                    ViewerResourceBridge.stringResByName("world_build_studio_media_status_apply_failed", "Failed to update Shared Media: %1\$s"),
+                                    BuildStudioR.string.world_build_studio_media_status_apply_failed,
                                     err.message ?: capabilityUnavailableMsg,
                                 ),
                                 true,
@@ -329,7 +329,7 @@ fun BuildStudioMediaSection(
                 onTextureEntryUpdated(textureEntry, alignedTe)
                 onSceneVersionRefresh()
                 onStatus(
-                    context.getString(ViewerResourceBridge.stringResByName("world_build_studio_media_status_aligned", "Aligned media UV on %1\$s."), targetFaceLabel),
+                    context.getString(BuildStudioR.string.world_build_studio_media_status_aligned, targetFaceLabel),
                     false,
                 )
             }
@@ -443,13 +443,13 @@ fun BuildStudioMediaSection(
                                 }
                                 onSceneVersionRefresh()
                                 onStatus(
-                                    context.getString(ViewerResourceBridge.stringResByName("world_build_studio_media_status_removed", "Removed Shared Media from %1\$s."), targetFaceLabel),
+                                    context.getString(BuildStudioR.string.world_build_studio_media_status_removed, targetFaceLabel),
                                     false,
                                 )
                             }.onFailure { err ->
                                 onStatus(
                                     context.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_media_status_remove_failed", "Failed to remove Shared Media: %1\$s"),
+                                        BuildStudioR.string.world_build_studio_media_status_remove_failed,
                                         err.message ?: capabilityUnavailableMsg,
                                     ),
                                     true,
@@ -530,22 +530,17 @@ private fun BuildStudioMediaSummaryCard(
                 Column(modifier = Modifier.weight(1f)) {
                     val summaryTitle = if (inspectedEntry != null) {
                         if (inspectedEntry.widthPx > 0 && inspectedEntry.heightPx > 0) {
-                            viewerStringResource(
-                                "world_build_studio_media_active_title",
-                                "Active Media · %1\$d × %2\$d px",
-                                inspectedEntry.widthPx,
-                                inspectedEntry.heightPx,
-                            )
+                            stringResource(BuildStudioR.string.world_build_studio_media_active_title, inspectedEntry.widthPx, inspectedEntry.heightPx)
                         } else {
-                            viewerStringResource("world_build_studio_media_active_title_auto", "Active Media · Auto size")
+                            stringResource(BuildStudioR.string.world_build_studio_media_active_title_auto)
                         }
                     } else {
-                        viewerStringResource("world_build_studio_media_empty_title", "No Shared Media")
+                        stringResource(BuildStudioR.string.world_build_studio_media_empty_title)
                     }
                     val summarySubtitle = if (inspectedEntry != null || hasActiveMedia) {
-                        viewerStringResource("world_build_studio_media_bound_subtitle", "Web media surface bound to %1\$s", targetFaceLabel)
+                        stringResource(BuildStudioR.string.world_build_studio_media_bound_subtitle, targetFaceLabel)
                     } else {
-                        viewerStringResource("world_build_studio_media_empty_subtitle", "Enter a Home URL below and tap Apply to bind Shared Media to %1\$s.", targetFaceLabel)
+                        stringResource(BuildStudioR.string.world_build_studio_media_empty_subtitle, targetFaceLabel)
                     }
                     Text(
                         text = summaryTitle,
@@ -578,7 +573,7 @@ private fun BuildStudioMediaSummaryCard(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("build_media_apply"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_media_apply", "Apply"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_media_apply))
                 }
                 ThemedButton(
                     enabled = alignEnabled,
@@ -588,7 +583,7 @@ private fun BuildStudioMediaSummaryCard(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("build_media_align_uv"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_media_align_uv", "Align UV"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_media_align_uv))
                 }
                 ThemedButton(
                     enabled = authoringEnabled && hasActiveMedia,
@@ -599,7 +594,7 @@ private fun BuildStudioMediaSummaryCard(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("build_media_remove"),
                 ) {
-                    Text(viewerStringResource("world_build_studio_media_remove", "Remove"))
+                    Text(stringResource(BuildStudioR.string.world_build_studio_media_remove))
                 }
             }
         }
@@ -638,7 +633,7 @@ private fun BuildStudioMediaGeneralControls(
         value = homeUrl,
         onValueChange = onHomeUrlChange,
         enabled = authoringEnabled,
-        label = { Text(viewerStringResource("world_build_studio_media_home_url", "Home URL")) },
+        label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_home_url)) },
         placeholder = { Text(viewerStringResource("world_build_studio_media_home_url_placeholder", "https://example.org")) },
         errorMessage = urlError,
         singleLine = true,
@@ -665,7 +660,7 @@ private fun BuildStudioMediaGeneralControls(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
-                text = viewerStringResource("world_build_studio_media_current_url", "Current URL"),
+                text = stringResource(BuildStudioR.string.world_build_studio_media_current_url),
                 style = MaterialTheme.typography.labelSmall,
                 color = contentCs.onSurfaceVariant,
             )
@@ -687,7 +682,7 @@ private fun BuildStudioMediaGeneralControls(
             value = widthText,
             onValueChange = onWidthChange,
             enabled = authoringEnabled,
-            label = { Text(viewerStringResource("world_build_studio_media_width_px", "Width (px)")) },
+            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_width_px)) },
             errorMessage = sizeError,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -700,7 +695,7 @@ private fun BuildStudioMediaGeneralControls(
             value = heightText,
             onValueChange = onHeightChange,
             enabled = authoringEnabled,
-            label = { Text(viewerStringResource("world_build_studio_media_height_px", "Height (px)")) },
+            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_height_px)) },
             errorMessage = sizeError,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -737,7 +732,7 @@ private fun BuildStudioMediaGeneralControls(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_media_auto_play", "Auto Play"),
+                title = stringResource(BuildStudioR.string.world_build_studio_media_auto_play),
                 checked = autoPlay,
                 enabled = authoringEnabled,
                 onCheckedChange = onAutoPlayChange,
@@ -748,7 +743,7 @@ private fun BuildStudioMediaGeneralControls(
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_media_auto_loop", "Auto Loop"),
+                title = stringResource(BuildStudioR.string.world_build_studio_media_auto_loop),
                 checked = autoLoop,
                 enabled = authoringEnabled,
                 onCheckedChange = onAutoLoopChange,
@@ -759,7 +754,7 @@ private fun BuildStudioMediaGeneralControls(
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_media_auto_scale", "Auto Scale"),
+                title = stringResource(BuildStudioR.string.world_build_studio_media_auto_scale),
                 checked = autoScale,
                 enabled = authoringEnabled,
                 onCheckedChange = onAutoScaleChange,
@@ -770,7 +765,7 @@ private fun BuildStudioMediaGeneralControls(
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_media_auto_zoom", "Auto Zoom"),
+                title = stringResource(BuildStudioR.string.world_build_studio_media_auto_zoom),
                 checked = autoZoom,
                 enabled = authoringEnabled,
                 onCheckedChange = onAutoZoomChange,
@@ -781,7 +776,7 @@ private fun BuildStudioMediaGeneralControls(
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSwitchRow(
-                title = viewerStringResource("world_build_studio_media_first_click_interact", "First Click Interact"),
+                title = stringResource(BuildStudioR.string.world_build_studio_media_first_click_interact),
                 checked = firstClickInteract,
                 enabled = authoringEnabled,
                 onCheckedChange = onFirstClickInteractChange,
@@ -849,12 +844,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource(
-                        "world_build_studio_media_permissions_header",
-                        "Permissions & Controls · %1\$s, %2\$s",
-                        controlsStyleLabel,
-                        interactSummaryLabel,
-                    ),
+                    text = stringResource(BuildStudioR.string.world_build_studio_media_permissions_header, controlsStyleLabel, interactSummaryLabel),
                     style = MaterialTheme.typography.bodyMedium,
                     color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
@@ -874,7 +864,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                         .padding(cardPadding),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    ThemedSectionTitle(viewerStringResource("world_build_studio_media_control_bar_style", "Control Bar Style"))
+                    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_media_control_bar_style))
                     FlowRow(
                         modifier = Modifier.selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -900,7 +890,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                         )
                     }
 
-                    ThemedSectionTitle(viewerStringResource("world_build_studio_media_permissions_interact", "Interact Permissions"))
+                    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_media_permissions_interact))
                     MediaPermissionBitmaskRow(
                         mask = permsInteract,
                         enabled = authoringEnabled,
@@ -908,7 +898,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                         onToggleBit = onToggleInteractBit,
                     )
 
-                    ThemedSectionTitle(viewerStringResource("world_build_studio_media_permissions_control", "Control Permissions"))
+                    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_media_permissions_control))
                     MediaPermissionBitmaskRow(
                         mask = permsControl,
                         enabled = authoringEnabled,
@@ -939,9 +929,9 @@ private fun BuildStudioMediaWhitelistAccordion(
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val cardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
     val headerText = if (whitelistEnable) {
-        viewerStringResource("world_build_studio_media_whitelist_header_on", "Security Whitelist · On (%1\$d)", whitelistEntries.size)
+        stringResource(BuildStudioR.string.world_build_studio_media_whitelist_header_on, whitelistEntries.size)
     } else {
-        viewerStringResource("world_build_studio_media_whitelist_header_off", "Security Whitelist · Off")
+        stringResource(BuildStudioR.string.world_build_studio_media_whitelist_header_off)
     }
 
     ThemedSurface(
@@ -998,7 +988,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
                     ThemedSwitchRow(
-                        title = viewerStringResource("world_build_studio_media_whitelist_enable", "Enable Whitelist"),
+                        title = stringResource(BuildStudioR.string.world_build_studio_media_whitelist_enable),
                         checked = whitelistEnable,
                         enabled = authoringEnabled,
                         onCheckedChange = onWhitelistEnableChange,
@@ -1016,7 +1006,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                             value = newPattern,
                             onValueChange = onNewPatternChange,
                             enabled = authoringEnabled,
-                            label = { Text(viewerStringResource("world_build_studio_media_whitelist_pattern_label", "Allowed URL pattern")) },
+                            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_pattern_label)) },
                             placeholder = { Text(viewerStringResource("world_build_studio_media_whitelist_pattern_placeholder", "https://example.org/*")) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -1033,13 +1023,13 @@ private fun BuildStudioMediaWhitelistAccordion(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("build_media_whitelist_add"),
                         ) {
-                            Text(viewerStringResource("world_build_studio_media_whitelist_add", "Add"))
+                            Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_add))
                         }
                     }
 
                     if (whitelistEntries.isEmpty()) {
                         Text(
-                            text = viewerStringResource("world_build_studio_media_whitelist_empty", "No whitelist URL patterns added."),
+                            text = stringResource(BuildStudioR.string.world_build_studio_media_whitelist_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("build_media_whitelist_empty"),
@@ -1089,7 +1079,7 @@ private fun BuildStudioMediaRemoveConfirmDialog(
     onConfirm: () -> Unit,
 ) {
     ThemedDialog(
-        title = viewerStringResource("world_build_studio_media_remove_confirm_title", "Remove Shared Media?"),
+        title = stringResource(BuildStudioR.string.world_build_studio_media_remove_confirm_title),
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("build_media_remove_dialog"),
         dismissButton = {
@@ -1111,13 +1101,13 @@ private fun BuildStudioMediaRemoveConfirmDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("build_media_remove_confirm"),
             ) {
-                Text(viewerStringResource("world_build_studio_media_remove", "Remove"))
+                Text(stringResource(BuildStudioR.string.world_build_studio_media_remove))
             }
         },
     ) {
         val contentCs = MaterialTheme.colorScheme
         Text(
-            text = viewerStringResource("world_build_studio_media_remove_confirm_body", "Remove Shared Media from %1\$s and restore a normal texture face?", targetFaceLabel),
+            text = stringResource(BuildStudioR.string.world_build_studio_media_remove_confirm_body, targetFaceLabel),
             style = MaterialTheme.typography.bodyMedium,
             color = contentCs.onSurfaceVariant,
         )
@@ -1133,9 +1123,9 @@ private fun MediaPermissionBitmaskRow(
 ) {
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val items = listOf(
-        Triple(ObjectMediaPlayback.PERM_OWNER, ViewerResourceBridge.stringResByName("world_build_studio_media_perm_owner", "Owner"), "owner"),
-        Triple(ObjectMediaPlayback.PERM_GROUP, ViewerResourceBridge.stringResByName("world_build_studio_media_perm_group", "Group"), "group"),
-        Triple(ObjectMediaPlayback.PERM_ANYONE, ViewerResourceBridge.stringResByName("world_build_studio_media_perm_anyone", "Anyone"), "anyone"),
+        Triple(ObjectMediaPlayback.PERM_OWNER, BuildStudioR.string.world_build_studio_media_perm_owner, "owner"),
+        Triple(ObjectMediaPlayback.PERM_GROUP, BuildStudioR.string.world_build_studio_media_perm_group, "group"),
+        Triple(ObjectMediaPlayback.PERM_ANYONE, BuildStudioR.string.world_build_studio_media_perm_anyone, "anyone"),
     )
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -1157,10 +1147,10 @@ private fun MediaPermissionBitmaskRow(
 
 @Composable
 private fun formatMediaPermsSummary(mask: Int): String {
-    val owner = viewerStringResource("world_build_studio_media_perm_owner", "Owner")
-    val group = viewerStringResource("world_build_studio_media_perm_group", "Group")
-    val anyone = viewerStringResource("world_build_studio_media_perm_anyone", "Anyone")
-    val none = viewerStringResource("world_build_studio_media_perm_none", "None")
+    val owner = stringResource(BuildStudioR.string.world_build_studio_media_perm_owner)
+    val group = stringResource(BuildStudioR.string.world_build_studio_media_perm_group)
+    val anyone = stringResource(BuildStudioR.string.world_build_studio_media_perm_anyone)
+    val none = stringResource(BuildStudioR.string.world_build_studio_media_perm_none)
     val parts = buildList {
         if ((mask and ObjectMediaPlayback.PERM_OWNER) != 0) add(owner)
         if ((mask and ObjectMediaPlayback.PERM_GROUP) != 0) add(group)

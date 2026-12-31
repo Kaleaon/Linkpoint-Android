@@ -64,6 +64,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ContactSetsComposeRobolectricTest {
@@ -185,7 +186,7 @@ class ContactSetsComposeRobolectricTest {
             .assertIsNotSelected()
         val _ = composeRule.onNodeWithText("Club Staff (2)", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithContentDescription(
-            app.getString(R.string.social_contact_sets_alerts_muted),
+            app.getString(FeatureSocialR.string.social_contact_sets_alerts_muted),
             useUnmergedTree = true,
         ).assertIsDisplayed()
 

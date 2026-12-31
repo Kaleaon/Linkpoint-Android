@@ -26,6 +26,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class LslEditorDismissAction {
     DISMISS,
@@ -832,32 +833,32 @@ fun formatScriptLintDiagnostic(
     diagnostic: ScriptLintDiagnostic,
 ): String {
     val severityTag = when (diagnostic.severity) {
-        ScriptLintSeverity.ERROR -> context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_severity_error", "ERROR"))
-        ScriptLintSeverity.WARNING -> context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_severity_warning", "WARNING"))
+        ScriptLintSeverity.ERROR -> context.getString(UiComponentsR.string.world_lsl_script_editor_lint_severity_error)
+        ScriptLintSeverity.WARNING -> context.getString(UiComponentsR.string.world_lsl_script_editor_lint_severity_warning)
     }
     val message = when (val reason = diagnostic.reason) {
         ScriptLintReason.UnterminatedLslBlockComment ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unterminated_lsl_comment", "Unterminated block comment '/*'"))
+            context.getString(UiComponentsR.string.world_lsl_script_editor_lint_unterminated_lsl_comment)
 
         ScriptLintReason.UnterminatedSluaBlockComment ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unterminated_slua_comment", "Unterminated SLua block comment"))
+            context.getString(UiComponentsR.string.world_lsl_script_editor_lint_unterminated_slua_comment)
 
         ScriptLintReason.UnterminatedMultiLineString ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unterminated_multiline_string", "Unterminated multi-line string literal"))
+            context.getString(UiComponentsR.string.world_lsl_script_editor_lint_unterminated_multiline_string)
 
         ScriptLintReason.UnterminatedString ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unterminated_string", "Unterminated string literal"))
+            context.getString(UiComponentsR.string.world_lsl_script_editor_lint_unterminated_string)
 
         is ScriptLintReason.UnexpectedClosingDelimiter ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unexpected_closing_delimiter", "Unexpected closing '%1\$s' without matching '%2\$s'"),
+                UiComponentsR.string.world_lsl_script_editor_lint_unexpected_closing_delimiter,
                 reason.closer.toString(),
                 reason.expectedOpener.toString(),
             )
 
         is ScriptLintReason.MismatchedClosingDelimiter ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_mismatched_closing_delimiter", "Mismatched closing '%1\$s' (expected '%2\$s' for '%3\$s' at line %4\$d)"),
+                UiComponentsR.string.world_lsl_script_editor_lint_mismatched_closing_delimiter,
                 reason.closer.toString(),
                 reason.expectedCloser.toString(),
                 reason.opener.toString(),
@@ -866,26 +867,26 @@ fun formatScriptLintDiagnostic(
 
         is ScriptLintReason.UnclosedDelimiter ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unclosed_delimiter", "Unclosed '%1\$s' (missing '%2\$s')"),
+                UiComponentsR.string.world_lsl_script_editor_lint_unclosed_delimiter,
                 reason.opener.toString(),
                 reason.expectedCloser.toString(),
             )
 
         is ScriptLintReason.UnknownLslFunction ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unknown_lsl_function", "Unknown LSL function '%1\$s'"),
+                UiComponentsR.string.world_lsl_script_editor_lint_unknown_lsl_function,
                 reason.functionName,
             )
 
         is ScriptLintReason.UnknownSluaFunction ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unknown_slua_function", "Unknown SLua function '%1\$s'"),
+                UiComponentsR.string.world_lsl_script_editor_lint_unknown_slua_function,
                 reason.functionName,
             )
 
         is ScriptLintReason.WrongArgCount ->
             context.resources.getQuantityString(
-                ViewerResourceBridge.pluralResByName("world_lsl_script_editor_lint_wrong_arg_count", "'%1\$s' expects %2\$d argument, got %3\$d: %4\$s", "'%1\$s' expects %2\$d arguments, got %3\$d: %4\$s"),
+                UiComponentsR.plurals.world_lsl_script_editor_lint_wrong_arg_count,
                 reason.expectedArgs,
                 reason.functionName,
                 reason.expectedArgs,
@@ -894,51 +895,51 @@ fun formatScriptLintDiagnostic(
             )
 
         ScriptLintReason.MissingSemicolon ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_missing_semicolon", "Missing ';' at end of statement"))
+            context.getString(UiComponentsR.string.world_lsl_script_editor_lint_missing_semicolon)
 
         ScriptLintReason.SluaUnexpectedUntil ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_slua_unexpected_until", "Unexpected 'until' without matching 'repeat'"))
+            context.getString(UiComponentsR.string.world_lsl_script_editor_lint_slua_unexpected_until)
 
         ScriptLintReason.SluaUnexpectedEnd ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_slua_unexpected_end", "Unexpected 'end' without a matching block opener"))
+            context.getString(UiComponentsR.string.world_lsl_script_editor_lint_slua_unexpected_end)
 
         is ScriptLintReason.SluaRepeatClosedWithEnd ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_slua_repeat_closed_with_end", "'repeat' block at line %1\$d must be closed with 'until', not 'end'"),
+                UiComponentsR.string.world_lsl_script_editor_lint_slua_repeat_closed_with_end,
                 reason.repeatLine,
             )
 
         is ScriptLintReason.SluaUnclosedBlock ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_slua_unclosed_block", "Unclosed '%1\$s' block (missing '%2\$s')"),
+                UiComponentsR.string.world_lsl_script_editor_lint_slua_unclosed_block,
                 reason.opener,
                 reason.expectedCloser,
             )
 
         ScriptLintReason.OpenPublicChannelListener ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_open_channel_0_listener", "Open channel-0 listener"))
+            context.getString(UiComponentsR.string.world_lsl_script_editor_lint_open_channel_0_listener)
 
         is ScriptLintReason.FastTimerInterval ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_fast_timer", "Fast timer (%1\$ss)"),
+                UiComponentsR.string.world_lsl_script_editor_lint_fast_timer,
                 reason.intervalSeconds,
             )
 
         is ScriptLintReason.FastSensorRepeatInterval ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_fast_sensor", "Fast sensor repeat (%1\$ss)"),
+                UiComponentsR.string.world_lsl_script_editor_lint_fast_sensor,
                 reason.intervalSeconds,
             )
 
         is ScriptLintReason.UnguardedListGrowth ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unguarded_list_growth", "Unguarded list growth (%1\$s)"),
+                UiComponentsR.string.world_lsl_script_editor_lint_unguarded_list_growth,
                 reason.variableName,
             )
 
         is ScriptLintReason.TightSleepInLoop ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_sleep_in_loop", "Sleep inside loop (%1\$s)"),
+                UiComponentsR.string.world_lsl_script_editor_lint_sleep_in_loop,
                 reason.functionName,
             )
     }
@@ -951,35 +952,35 @@ fun formatScriptLintWarningTitle(
 ): String {
     val label = when (val reason = diagnostic.reason) {
         ScriptLintReason.OpenPublicChannelListener ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_open_channel_0_listener", "Open channel-0 listener"))
+            context.getString(UiComponentsR.string.world_lsl_script_editor_lint_open_channel_0_listener)
 
         is ScriptLintReason.FastTimerInterval ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_fast_timer", "Fast timer (%1\$ss)"),
+                UiComponentsR.string.world_lsl_script_editor_lint_fast_timer,
                 reason.intervalSeconds,
             )
 
         is ScriptLintReason.FastSensorRepeatInterval ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_fast_sensor", "Fast sensor repeat (%1\$ss)"),
+                UiComponentsR.string.world_lsl_script_editor_lint_fast_sensor,
                 reason.intervalSeconds,
             )
 
         is ScriptLintReason.UnguardedListGrowth ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unguarded_list_growth", "Unguarded list growth (%1\$s)"),
+                UiComponentsR.string.world_lsl_script_editor_lint_unguarded_list_growth,
                 reason.variableName,
             )
 
         is ScriptLintReason.TightSleepInLoop ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_sleep_in_loop", "Sleep inside loop (%1\$s)"),
+                UiComponentsR.string.world_lsl_script_editor_lint_sleep_in_loop,
                 reason.functionName,
             )
 
         else -> diagnostic.message
     }
-    return context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_line_prefix", "Line %1\$d · %2\$s"), diagnostic.line, label)
+    return context.getString(UiComponentsR.string.world_lsl_script_editor_lint_line_prefix, diagnostic.line, label)
 }
 
 fun formatScriptLintImpactTip(
@@ -987,20 +988,20 @@ fun formatScriptLintImpactTip(
     diagnostic: ScriptLintDiagnostic,
 ): String? = when (val reason = diagnostic.reason) {
     ScriptLintReason.OpenPublicChannelListener ->
-        context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_open_channel_0_listener_tip", "Processes all public chat in the region."))
+        context.getString(UiComponentsR.string.world_lsl_script_editor_lint_open_channel_0_listener_tip)
 
     is ScriptLintReason.FastTimerInterval ->
-        context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_fast_timer_tip", "Sub-second timers increase simulator frame time."))
+        context.getString(UiComponentsR.string.world_lsl_script_editor_lint_fast_timer_tip)
 
     is ScriptLintReason.FastSensorRepeatInterval ->
-        context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_fast_sensor_tip", "Frequent repeating sensors increase simulator load."))
+        context.getString(UiComponentsR.string.world_lsl_script_editor_lint_fast_sensor_tip)
 
     is ScriptLintReason.UnguardedListGrowth ->
-        context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_unguarded_list_growth_tip", "Appending in loops or repeating events risks Mono stack-heap collisions."))
+        context.getString(UiComponentsR.string.world_lsl_script_editor_lint_unguarded_list_growth_tip)
 
     is ScriptLintReason.TightSleepInLoop ->
         context.getString(
-            ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_sleep_in_loop_tip", "Calling %1\$s inside a loop stalls script event queues."),
+            UiComponentsR.string.world_lsl_script_editor_lint_sleep_in_loop_tip,
             reason.functionName,
         )
 
@@ -1012,13 +1013,13 @@ fun formatScriptLintQuickFixLabel(
     quickFix: ScriptLintQuickFix,
 ): String = when (quickFix.kind) {
     ScriptLintQuickFixKind.FILTER_LISTENER_TO_OWNER ->
-        context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_quick_fix_filter_owner", "Filter to owner"))
+        context.getString(UiComponentsR.string.world_lsl_script_editor_lint_quick_fix_filter_owner)
 
     ScriptLintQuickFixKind.SET_TIMER_INTERVAL_ONE_SECOND ->
-        context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_quick_fix_set_timer_1s", "Set 1.0s"))
+        context.getString(UiComponentsR.string.world_lsl_script_editor_lint_quick_fix_set_timer_1s)
 
     ScriptLintQuickFixKind.SET_SENSOR_INTERVAL_TWO_SECONDS ->
-        context.getString(ViewerResourceBridge.stringResByName("world_lsl_script_editor_lint_quick_fix_set_sensor_2s", "Set 2.0s"))
+        context.getString(UiComponentsR.string.world_lsl_script_editor_lint_quick_fix_set_sensor_2s)
 }
 
 fun formatLslPreprocessorDiagnostic(
@@ -1037,76 +1038,76 @@ fun formatLslPreprocessorDiagnostic(
     val arg2 = diagnostic.args.getOrNull(2).orEmpty()
     val message = when (diagnostic.code) {
         LslPreprocessorDiagnosticCode.UNTERMINATED_CONDITIONAL ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_unterminated_conditional", "Unterminated conditional directive (missing #endif)"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_unterminated_conditional)
 
         LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_IFDEF ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_expected_macro_name_after_ifdef", "Expected macro name after #ifdef"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_expected_macro_name_after_ifdef)
 
         LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_IFNDEF ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_expected_macro_name_after_ifndef", "Expected macro name after #ifndef"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_expected_macro_name_after_ifndef)
 
         LslPreprocessorDiagnosticCode.UNEXPECTED_ELIF ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_unexpected_elif", "Unexpected #elif without matching #if"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_unexpected_elif)
 
         LslPreprocessorDiagnosticCode.ELIF_AFTER_ELSE ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_elif_after_else", "#elif cannot follow #else"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_elif_after_else)
 
         LslPreprocessorDiagnosticCode.UNEXPECTED_ELSE ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_unexpected_else", "Unexpected #else without matching #if"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_unexpected_else)
 
         LslPreprocessorDiagnosticCode.DUPLICATE_ELSE ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_duplicate_else", "Duplicate #else in conditional block"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_duplicate_else)
 
         LslPreprocessorDiagnosticCode.UNEXPECTED_ENDIF ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_unexpected_endif", "Unexpected #endif without matching #if"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_unexpected_endif)
 
         LslPreprocessorDiagnosticCode.EXPECTED_MACRO_NAME_AFTER_UNDEF ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_expected_macro_name_after_undef", "Expected macro name after #undef"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_expected_macro_name_after_undef)
 
         LslPreprocessorDiagnosticCode.WARNING_DIRECTIVE ->
-            arg0.ifEmpty { context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_warning_directive_empty", "Warning directive triggered")) }
+            arg0.ifEmpty { context.getString(UiComponentsR.string.world_lsl_preproc_diag_warning_directive_empty) }
 
         LslPreprocessorDiagnosticCode.ERROR_DIRECTIVE ->
-            arg0.ifEmpty { context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_error_directive_empty", "Error directive triggered")) }
+            arg0.ifEmpty { context.getString(UiComponentsR.string.world_lsl_preproc_diag_error_directive_empty) }
 
         LslPreprocessorDiagnosticCode.UNKNOWN_DIRECTIVE ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_unknown_directive", "Unknown preprocessor directive #%1\$s"), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_unknown_directive, arg0)
 
         LslPreprocessorDiagnosticCode.INVALID_DEFINE_DIRECTIVE ->
             context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_invalid_define_directive", "Invalid #define directive"))
 
         LslPreprocessorDiagnosticCode.UNTERMINATED_MACRO_PARAM_LIST ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_unterminated_macro_param_list", "Unterminated parameter list in #define %1\$s"), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_unterminated_macro_param_list, arg0)
 
         LslPreprocessorDiagnosticCode.INVALID_MACRO_PARAM ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_invalid_macro_param", "Invalid macro parameter in #define %1\$s"), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_invalid_macro_param, arg0)
 
         LslPreprocessorDiagnosticCode.INVALID_INCLUDE_SYNTAX ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_invalid_include_syntax", "Invalid #include syntax: expected \"name\" or <name>"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_invalid_include_syntax)
 
         LslPreprocessorDiagnosticCode.CIRCULAR_INCLUDE ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_circular_include", "Circular #include detected: %1\$s"), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_circular_include, arg0)
 
         LslPreprocessorDiagnosticCode.MAX_INCLUDE_DEPTH_EXCEEDED ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_max_include_depth_exceeded", "Maximum #include depth (%1\$d) exceeded while including \"%2\$s\""),
+                UiComponentsR.string.world_lsl_preproc_diag_max_include_depth_exceeded,
                 arg0.toIntOrNull() ?: 0,
                 arg1,
             )
 
         LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_include_not_found", "Unable to resolve #include \"%1\$s\""), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_include_not_found, arg0)
 
         LslPreprocessorDiagnosticCode.INCLUDE_NOT_FOUND_WITH_LOCATIONS ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_include_not_found_with_locations", "Unable to resolve #include \"%1\$s\" (searched: %2\$s)"),
+                UiComponentsR.string.world_lsl_preproc_diag_include_not_found_with_locations,
                 arg0,
                 arg1,
             )
 
         LslPreprocessorDiagnosticCode.INCLUDE_LOAD_FAILED ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_include_load_failed", "Failed to load #include \"%1\$s\": %2\$s"),
+                UiComponentsR.string.world_lsl_preproc_diag_include_load_failed,
                 arg0,
                 arg1,
             )
@@ -1115,7 +1116,7 @@ fun formatLslPreprocessorDiagnostic(
             val expectedCount = arg1.toIntOrNull() ?: 0
             val actualCount = arg2.toIntOrNull() ?: 0
             context.resources.getQuantityString(
-                ViewerResourceBridge.pluralResByName("world_lsl_preproc_diag_macro_arg_count_mismatch", "Macro %1\$s expects %2\$d argument but got %3\$d", "Macro %1\$s expects %2\$d arguments but got %3\$d"),
+                UiComponentsR.plurals.world_lsl_preproc_diag_macro_arg_count_mismatch,
                 expectedCount,
                 arg0,
                 expectedCount,
@@ -1124,63 +1125,63 @@ fun formatLslPreprocessorDiagnostic(
         }
 
         LslPreprocessorDiagnosticCode.EMPTY_IF_EXPRESSION ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_empty_if_expression", "Empty #if/#elif expression"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_empty_if_expression)
 
         LslPreprocessorDiagnosticCode.IF_EXPR_UNEXPECTED_TOKEN ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_if_expr_unexpected_token", "Invalid #if/#elif expression: unexpected token '%1\$s'"), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_if_expr_unexpected_token, arg0)
 
         LslPreprocessorDiagnosticCode.IF_EXPR_EXPECTED_TERNARY_COLON ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_if_expr_expected_ternary_colon", "Invalid #if/#elif expression: expected ':' in ternary expression"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_if_expr_expected_ternary_colon)
 
         LslPreprocessorDiagnosticCode.IF_EXPR_DIVISION_BY_ZERO ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_if_expr_division_by_zero", "Invalid #if/#elif expression: division by zero"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_if_expr_division_by_zero)
 
         LslPreprocessorDiagnosticCode.IF_EXPR_MODULO_BY_ZERO ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_if_expr_modulo_by_zero", "Invalid #if/#elif expression: modulo by zero"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_if_expr_modulo_by_zero)
 
         LslPreprocessorDiagnosticCode.IF_EXPR_MISSING_CLOSING_PAREN ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_if_expr_missing_closing_paren", "Invalid #if/#elif expression: missing closing ')'"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_if_expr_missing_closing_paren)
 
         LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_HEX_LITERAL ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_if_expr_invalid_hex_literal", "Invalid #if/#elif expression: invalid hex literal 0x%1\$s"), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_if_expr_invalid_hex_literal, arg0)
 
         LslPreprocessorDiagnosticCode.IF_EXPR_INVALID_INT_LITERAL ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_if_expr_invalid_int_literal", "Invalid #if/#elif expression: invalid integer literal %1\$s"), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_if_expr_invalid_int_literal, arg0)
 
         LslPreprocessorDiagnosticCode.IF_EXPR_EXPECTED_EXPRESSION ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_if_expr_expected_expression", "Invalid #if/#elif expression: expected expression"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_if_expr_expected_expression)
 
         LslPreprocessorDiagnosticCode.EXPANSION_CHAR_BUDGET_EXCEEDED ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_expansion_char_budget_exceeded", "Macro expansion exceeded the %1\$d-character safety budget"),
+                UiComponentsR.string.world_lsl_preproc_diag_expansion_char_budget_exceeded,
                 arg0.toLongOrNull() ?: 0L,
             )
 
         LslPreprocessorDiagnosticCode.MAX_MACRO_EXPANSIONS_EXCEEDED ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_max_macro_expansions_exceeded", "Maximum macro expansions (%1\$d) exceeded while expanding %2\$s"),
+                UiComponentsR.string.world_lsl_preproc_diag_max_macro_expansions_exceeded,
                 arg0.toIntOrNull() ?: 0,
                 arg1,
             )
 
         LslPreprocessorDiagnosticCode.MAX_INCLUDE_EXPANSIONS_EXCEEDED ->
             context.getString(
-                ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_max_include_expansions_exceeded", "Maximum total #include expansions (%1\$d) exceeded while including \"%2\$s\""),
+                UiComponentsR.string.world_lsl_preproc_diag_max_include_expansions_exceeded,
                 arg0.toIntOrNull() ?: 0,
                 arg1,
             )
 
         LslPreprocessorDiagnosticCode.SWITCH_UNTERMINATED_EXPRESSION ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_switch_unterminated_expression", "Unterminated switch(…) expression"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_switch_unterminated_expression)
 
         LslPreprocessorDiagnosticCode.SWITCH_EXPECTED_OPEN_BRACE ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_switch_expected_open_brace", "Expected '{' after switch(%1\$s)"), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_switch_expected_open_brace, arg0)
 
         LslPreprocessorDiagnosticCode.SWITCH_UNTERMINATED_BLOCK ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_switch_unterminated_block", "Unterminated switch block (missing '}')"))
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_switch_unterminated_block)
 
         LslPreprocessorDiagnosticCode.SWITCH_DUPLICATE_DEFAULT ->
-            context.getString(ViewerResourceBridge.stringResByName("world_lsl_preproc_diag_switch_duplicate_default", "Duplicate default: label in switch(%1\$s)"), arg0)
+            context.getString(UiComponentsR.string.world_lsl_preproc_diag_switch_duplicate_default, arg0)
 
         LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED -> {
             val count = arg0.toIntOrNull() ?: 0

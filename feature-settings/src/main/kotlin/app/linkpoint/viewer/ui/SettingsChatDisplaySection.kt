@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,25 +73,26 @@ import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 fun chatFontSizeLabel(size: ChatFontSize): String = when (size) {
-    ChatFontSize.SMALL -> viewerStringResource("settings_chat_font_size_small", "Small")
-    ChatFontSize.MEDIUM -> viewerStringResource("settings_chat_font_size_medium", "Medium")
+    ChatFontSize.SMALL -> stringResource(FeatureSettingsR.string.settings_chat_font_size_small)
+    ChatFontSize.MEDIUM -> stringResource(FeatureSettingsR.string.settings_chat_font_size_medium)
     ChatFontSize.LARGE -> viewerStringResource("settings_chat_font_size_large", "Large")
-    ChatFontSize.HUGE -> viewerStringResource("settings_chat_font_size_huge", "Huge")
+    ChatFontSize.HUGE -> stringResource(FeatureSettingsR.string.settings_chat_font_size_huge)
 }
 
 @Composable
 fun chatColorSourceLabel(source: ChatColorSource): String = when (source) {
-    ChatColorSource.OWN -> viewerStringResource("settings_chat_text_colors_source_own", "Own")
-    ChatColorSource.OTHERS -> viewerStringResource("settings_chat_text_colors_source_others", "Others")
-    ChatColorSource.FRIENDS -> viewerStringResource("settings_chat_text_colors_source_friends", "Friends")
-    ChatColorSource.OBJECTS -> viewerStringResource("settings_chat_text_colors_source_objects", "Objects")
-    ChatColorSource.OWNER_SAY -> viewerStringResource("settings_chat_text_colors_source_owner_say", "Owner Say")
-    ChatColorSource.SYSTEM -> viewerStringResource("settings_chat_text_colors_source_system", "System")
-    ChatColorSource.IM -> viewerStringResource("settings_chat_text_colors_source_im", "IM")
-    ChatColorSource.GROUP -> viewerStringResource("settings_chat_text_colors_source_group", "Group")
+    ChatColorSource.OWN -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_own)
+    ChatColorSource.OTHERS -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_others)
+    ChatColorSource.FRIENDS -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_friends)
+    ChatColorSource.OBJECTS -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_objects)
+    ChatColorSource.OWNER_SAY -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_owner_say)
+    ChatColorSource.SYSTEM -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_system)
+    ChatColorSource.IM -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_im)
+    ChatColorSource.GROUP -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_group)
 }
 
 private data class ChatColorPreviewLine(
@@ -133,9 +135,9 @@ fun SettingsChatDisplaySection(
     }
 
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSectionTitle(viewerStringResource("settings_chat_display_section_title", "Chat Display"))
+    ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_chat_display_section_title))
     Text(
-        text = viewerStringResource("settings_chat_font_size_label", "Chat font size"),
+        text = stringResource(FeatureSettingsR.string.settings_chat_font_size_label),
         style = MaterialTheme.typography.labelLarge,
         color = cs.onSurface,
     )
@@ -153,37 +155,37 @@ fun SettingsChatDisplaySection(
         }
     }
     ThemedSwitchRow(
-        title = viewerStringResource("settings_chat_dyslexia_shortcut_title", "Dyslexia Reading Mode"),
-        summary = viewerStringResource("settings_chat_dyslexia_shortcut_summary", "Applies Atkinson Hyperlegible with expanded spacing to chat, notecards, and group notices."),
+        title = stringResource(FeatureSettingsR.string.settings_chat_dyslexia_shortcut_title),
+        summary = stringResource(FeatureSettingsR.string.settings_chat_dyslexia_shortcut_summary),
         checked = dyslexiaReadingModeEnabled,
         onCheckedChange = { enabled -> host.setDyslexiaReadingModeEnabled(enabled) },
         modifier = Modifier.testTag("settings_chat_dyslexia_reading_mode_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_show_chat_timestamps_title", "Show chat timestamps"),
-        summary = viewerStringResource("settings_show_chat_timestamps_summary", "Display message times in nearby, IM, group, and conference chat"),
+        title = stringResource(FeatureSettingsR.string.settings_show_chat_timestamps_title),
+        summary = stringResource(FeatureSettingsR.string.settings_show_chat_timestamps_summary),
         checked = showChatTimestamps,
         onCheckedChange = { enabled -> host.setShowChatTimestamps(enabled) },
         modifier = Modifier.testTag("settings_show_chat_timestamps_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_show_chat_timestamp_seconds_title", "Show seconds in timestamps"),
-        summary = viewerStringResource("settings_show_chat_timestamp_seconds_summary", "Include seconds in message times for script debugging"),
+        title = stringResource(FeatureSettingsR.string.settings_show_chat_timestamp_seconds_title),
+        summary = stringResource(FeatureSettingsR.string.settings_show_chat_timestamp_seconds_summary),
         checked = showChatTimestampSeconds,
         onCheckedChange = { enabled -> host.setShowChatTimestampSeconds(enabled) },
         enabled = showChatTimestamps,
         modifier = Modifier.testTag("settings_show_chat_timestamp_seconds_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_show_ims_in_local_chat_title", "Show IMs in Local Chat"),
-        summary = viewerStringResource("settings_show_ims_in_local_chat_summary", "Mirror incoming 1:1 and conference IMs into Local Chat"),
+        title = stringResource(FeatureSettingsR.string.settings_show_ims_in_local_chat_title),
+        summary = stringResource(FeatureSettingsR.string.settings_show_ims_in_local_chat_summary),
         checked = showImsInLocalChat,
         onCheckedChange = { enabled -> host.setShowImsInLocalChat(enabled) },
         modifier = Modifier.testTag("settings_show_ims_in_local_chat_toggle"),
     )
     ThemedSwitchRow(
-        title = viewerStringResource("settings_show_group_chat_in_local_chat_title", "Show Group Chat in Local Chat"),
-        summary = viewerStringResource("settings_show_group_chat_in_local_chat_summary", "Mirror active group chat into Local Chat"),
+        title = stringResource(FeatureSettingsR.string.settings_show_group_chat_in_local_chat_title),
+        summary = stringResource(FeatureSettingsR.string.settings_show_group_chat_in_local_chat_summary),
         checked = showGroupChatInLocalChat,
         onCheckedChange = { enabled -> host.setShowGroupChatInLocalChat(enabled) },
         modifier = Modifier.testTag("settings_show_group_chat_in_local_chat_toggle"),
@@ -195,7 +197,7 @@ fun SettingsChatDisplaySection(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text = viewerStringResource("settings_chat_text_colors_title", "Chat Text Colors"),
+            text = stringResource(FeatureSettingsR.string.settings_chat_text_colors_title),
             style = MaterialTheme.typography.labelLarge,
             color = cs.primary,
             modifier = Modifier.weight(1f),
@@ -310,13 +312,13 @@ fun SettingsChatDisplaySection(
                                 selected = customArgb == null,
                                 onClick = { host.setChatTextColor(source, null) },
                                 label = {
-                                    Text(viewerStringResource("settings_chat_text_colors_theme_default", "Theme default"))
+                                    Text(stringResource(FeatureSettingsR.string.settings_chat_text_colors_theme_default))
                                 },
                                 modifier = Modifier.testTag("settings_chat_color_preset_default_${source.storageKey}"),
                             )
                             ChatDisplayPrefs.PRESET_COLOR_ARGBS.forEachIndexed { idx, presetArgb ->
                                 val isPicked = customArgb == presetArgb
-                                val swatchCd = viewerStringResource("settings_chat_text_colors_swatch_cd", "Color preset %1\$d", idx + 1)
+                                val swatchCd = stringResource(FeatureSettingsR.string.settings_chat_text_colors_swatch_cd, idx + 1)
                                 val swatchColor = resolveContrastSafeChatTextColor(
                                     colorArgb = presetArgb,
                                     surface = contentCs.surfaceContainer,
@@ -390,24 +392,24 @@ fun SettingsChatDisplaySection(
     val previewLines = listOf(
         ChatColorPreviewLine(
             source = ChatColorSource.FRIENDS,
-            sender = viewerStringResource("settings_chat_display_preview_sender", "Aria Vance"),
+            sender = stringResource(FeatureSettingsR.string.settings_chat_display_preview_sender),
             message = viewerStringResource("settings_chat_display_preview_message", "Welcome to Linden Village! Meet by the fountain."),
             isPrimarySample = true,
         ),
         ChatColorPreviewLine(
             source = ChatColorSource.OBJECTS,
-            sender = viewerStringResource("settings_chat_display_preview_objects_sender", "Fountain Greeter"),
-            message = viewerStringResource("settings_chat_display_preview_objects_message", "Click the bench to sit and relax."),
+            sender = stringResource(FeatureSettingsR.string.settings_chat_display_preview_objects_sender),
+            message = stringResource(FeatureSettingsR.string.settings_chat_display_preview_objects_message),
         ),
         ChatColorPreviewLine(
             source = ChatColorSource.OWNER_SAY,
-            sender = viewerStringResource("settings_chat_display_preview_owner_say_sender", "HUD Script"),
-            message = viewerStringResource("settings_chat_display_preview_owner_say_message", "Radar scan complete: 14 residents nearby."),
+            sender = stringResource(FeatureSettingsR.string.settings_chat_display_preview_owner_say_sender),
+            message = stringResource(FeatureSettingsR.string.settings_chat_display_preview_owner_say_message),
         ),
         ChatColorPreviewLine(
             source = ChatColorSource.SYSTEM,
-            sender = viewerStringResource("settings_chat_display_preview_system_sender", "System"),
-            message = viewerStringResource("settings_chat_display_preview_system_message", "You have entered Linden Village."),
+            sender = stringResource(FeatureSettingsR.string.settings_chat_display_preview_system_sender),
+            message = stringResource(FeatureSettingsR.string.settings_chat_display_preview_system_message),
         ),
     )
 
@@ -426,7 +428,7 @@ fun SettingsChatDisplaySection(
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Text(
-                text = viewerStringResource("settings_chat_display_preview_label", "Live preview"),
+                text = stringResource(FeatureSettingsR.string.settings_chat_display_preview_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = frostedCs.onSurfaceVariant,
             )
