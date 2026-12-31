@@ -367,6 +367,14 @@ def validate_pss_soak_candidate(
                 str(workflow_path),
                 baseline_source=str(candidate_path),
             )
+        if artifact_key == "physical_pss_soak":
+            emulator_pss_path = repo_root / TARGET_REL_PATHS["pss_soak"]
+            if emulator_pss_path.is_file():
+                report_pss_soak.validate_distinct_backends(
+                    validated,
+                    str(emulator_pss_path),
+                    baseline_source=str(candidate_path),
+                )
     except (OSError, ValueError) as exc:
         raise PromotionValidationError(
             f"PSS soak candidate ({artifact_key}) failed validation: {exc}"

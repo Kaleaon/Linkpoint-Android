@@ -2667,6 +2667,59 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         guardrails_stage2 = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
         self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-1}"', guardrails_stage2)
 
+    def test_physical_pss_soak_rejects_duplicate_emulator_backends_and_preserves_ratchets(self) -> None:
+        self._populate_all_valid_candidates()
+        emulator_pss = json.loads(
+            (self.root / "tools/ci/pss_soak_baseline.json").read_text(encoding="utf-8")
+        )
+        dup_candidate = _build_valid_pss_soak_candidate(physical=True)
+        dup_candidate["backends"] = copy.deepcopy(emulator_pss["backends"])
+        self._write_candidate(
+            "physical-instrumentation",
+            "pss_soak_baseline_physical_candidate.json",
+            dup_candidate,
+        )
+
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        original_ratchet_json = (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+
+        with self.assertRaisesRegex(
+            promote_device_baselines.PromotionValidationError,
+            "duplicates",
+        ):
+            promote_device_baselines.promote_baselines(
+                repo_root=self.root,
+                scope="physical",
+                artifacts_dir=self.artifacts_dir,
+            )
+
+        self.assertEqual(
+            (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+            original_guardrails,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8"),
+            original_ratchet_json,
+        )
+
+        # Once distinct hardware PSS metrics are provided, physical promotion succeeds and flips ratchets.
+        distinct_candidate = _build_valid_pss_soak_candidate(physical=True)
+        self._write_candidate(
+            "physical-instrumentation",
+            "pss_soak_baseline_physical_candidate.json",
+            distinct_candidate,
+        )
+        _, ratchets, _ = promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="physical",
+            artifacts_dir=self.artifacts_dir,
+        )
+        self.assertIn("check_repo_guardrails.sh: PHYSICAL_PSS_SOAK_STRICT=1", ratchets)
+        self.assertIn(
+            "device_baseline_ratchet.json: physicalMacrobenchmarkFailOnNew=true (--fail-on-new)",
+            ratchets,
+        )
+
     def test_cli_returns_nonzero_when_candidate_missing(self) -> None:
         rc = promote_device_baselines.main(
             [
