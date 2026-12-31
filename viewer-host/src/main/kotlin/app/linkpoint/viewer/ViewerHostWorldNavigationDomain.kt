@@ -176,6 +176,7 @@ interface ViewerHostWorldNavigationDomain {
         routineId: String,
         triggerSource: String,
         userInitiated: Boolean = false,
+        actor: app.linkpoint.core.mcp.McpAuditActor = app.linkpoint.core.mcp.McpAuditActor.fromClientName(triggerSource),
     ): Boolean
     fun moveCustomRoutine(routineId: String, delta: Int)
     fun requestBuildStudioEdit(
@@ -1149,11 +1150,13 @@ internal class ViewerHostWorldNavigationDomainImpl(
         routineId: String,
         triggerSource: String,
         userInitiated: Boolean,
+        actor: app.linkpoint.core.mcp.McpAuditActor,
     ): Boolean = with(host) {
         mcpController.runRoutineFromTrigger(
             routineId = routineId,
             triggerSource = triggerSource,
             userInitiated = userInitiated,
+            actor = actor,
         )
     }
 
