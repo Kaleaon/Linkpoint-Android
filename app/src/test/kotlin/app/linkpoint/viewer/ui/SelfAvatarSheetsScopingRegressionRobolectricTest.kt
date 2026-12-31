@@ -574,7 +574,7 @@ class SelfAvatarSheetsScopingRegressionRobolectricTest {
                         wornHuds = listOf(hudOption),
                         visibleHudIds = listOf(hudLocalId),
                         detachedSessionHuds = emptyList(),
-                        hudGlobalScale = 1f,
+                        hudScalePercent = 100,
                         performHaptic = {},
                         onDetachedSessionHudsChanged = {},
                         onSyncHudState = {},

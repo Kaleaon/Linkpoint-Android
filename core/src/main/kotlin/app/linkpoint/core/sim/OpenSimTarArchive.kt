@@ -15,6 +15,7 @@ import java.util.zip.GZIPOutputStream
  * path validator, and byte helpers shared by [LocalGridIarCodec] and [LocalGridOarCodec].
  */
 internal object OpenSimTarArchive {
+    internal const val DEFAULT_MAX_EXTENDED_HEADER_BYTES: Long = 64L * 1024L
     private val DRIVE_PREFIX_REGEX = Regex("""^[A-Za-z]:""")
 
     /**
@@ -99,10 +100,17 @@ internal object OpenSimTarArchive {
         onMaxEntriesExceeded: (Int) -> Throwable,
         onMaxDecompressedBytesExceeded: (Long) -> Throwable,
         onMalformedPath: (entryPath: String, message: String) -> Throwable,
+        maxExtendedHeaderBytes: Long = DEFAULT_MAX_EXTENDED_HEADER_BYTES,
+        onMaxExtendedHeaderBytesExceeded: (Long) -> Throwable = { limit ->
+            IllegalArgumentException("$archiveLabel archive extended header exceeds maximum size ($limit bytes)")
+        },
         onEntry: (TarEntry) -> Unit,
     ) {
         var entryCount = 0
         val skipScratch = ByteArray(4096)
+        var pendingLongLinkPath: String? = null
+        var pendingPaxPath: String? = null
+        var globalPaxPath: String? = null
 
         BoundedInputStream(
             delegate = GZIPInputStream(input),
@@ -140,14 +148,39 @@ internal object OpenSimTarArchive {
                     throw onMaxDecompressedBytesExceeded(maxTotalDecompressedBytes)
                 }
 
-                val entryName = validateAndNormalizeEntryPath(rawEntryName, archiveLabel, onMalformedPath)
+                if (typeFlag == 'L' || typeFlag == 'x' || typeFlag == 'g') {
+                    if (size > maxExtendedHeaderBytes) {
+                        throw onMaxExtendedHeaderBytesExceeded(maxExtendedHeaderBytes)
+                    }
+                    val payload = readExtendedHeaderPayload(
+                        stream = bounded,
+                        size = size,
+                        pad = pad,
+                        skipScratch = skipScratch,
+                        strictEof = strictEof,
+                        archiveLabel = archiveLabel,
+                        typeFlag = typeFlag,
+                    ) ?: break
+                    when (typeFlag) {
+                        'L' -> pendingLongLinkPath = decodeGnuLongLinkPath(payload)
+                        'x' -> parsePaxPath(payload)?.let { pendingPaxPath = it }
+                        'g' -> parsePaxPath(payload)?.let { globalPaxPath = it.ifEmpty { null } }
+                    }
+                    continue
+                }
+
+                val effectiveRawName = pendingPaxPath ?: pendingLongLinkPath ?: globalPaxPath ?: rawEntryName
+                pendingPaxPath = null
+                pendingLongLinkPath = null
+
+                val entryName = validateAndNormalizeEntryPath(effectiveRawName, archiveLabel, onMalformedPath)
                 if (typeFlag == '1' || typeFlag == '2') {
-                    throw onMalformedPath(rawEntryName, "$archiveLabel archive entry '$rawEntryName' must not be a tar link")
+                    throw onMalformedPath(effectiveRawName, "$archiveLabel archive entry '$effectiveRawName' must not be a tar link")
                 }
 
                 val entry = TarEntry(
                     name = entryName,
-                    rawName = rawEntryName,
+                    rawName = effectiveRawName,
                     typeFlag = typeFlag,
                     size = size,
                     pad = pad,
@@ -160,6 +193,81 @@ internal object OpenSimTarArchive {
                 entry.ensureConsumed()
             }
         }
+    }
+
+    private fun readExtendedHeaderPayload(
+        stream: InputStream,
+        size: Long,
+        pad: Long,
+        skipScratch: ByteArray,
+        strictEof: Boolean,
+        archiveLabel: String,
+        typeFlag: Char,
+    ): ByteArray? {
+        val payload = if (size > 0L) {
+            val buf = ByteArray(size.toInt())
+            val read = readFully(stream, buf)
+            if (read != buf.size) {
+                if (strictEof) {
+                    throw EOFException("Truncated $archiveLabel extended tar header ('$typeFlag') payload")
+                }
+                return null
+            }
+            buf
+        } else {
+            ByteArray(0)
+        }
+        if (pad > 0L) {
+            skipFully(stream, pad, skipScratch, strictEof = strictEof, archiveLabel = archiveLabel)
+        }
+        return payload
+    }
+
+    private fun decodeGnuLongLinkPath(payload: ByteArray): String {
+        var end = payload.size
+        while (end > 0 && payload[end - 1].toInt() == 0) {
+            end--
+        }
+        return String(payload, 0, end, Charsets.UTF_8)
+    }
+
+    private fun parsePaxPath(payload: ByteArray): String? {
+        var pos = 0
+        var resolvedPath: String? = null
+        while (pos < payload.size) {
+            var spaceIdx = pos
+            while (spaceIdx < payload.size && payload[spaceIdx] != ' '.code.toByte()) {
+                spaceIdx++
+            }
+            if (spaceIdx == pos || spaceIdx >= payload.size) {
+                throw IllegalArgumentException("Malformed PAX extended header record at offset $pos")
+            }
+            val lengthStr = String(payload, pos, spaceIdx - pos, Charsets.US_ASCII)
+            val recordLen = lengthStr.toIntOrNull()
+                ?: throw IllegalArgumentException("Invalid PAX extended header length '$lengthStr'")
+            val minLen = (spaceIdx - pos) + 2
+            if (recordLen < minLen || recordLen > payload.size - pos) {
+                throw IllegalArgumentException("PAX extended header length $recordLen out of bounds at offset $pos")
+            }
+            val recordEnd = pos + recordLen
+            if (payload[recordEnd - 1] != '\n'.code.toByte()) {
+                throw IllegalArgumentException("PAX extended header record at offset $pos missing trailing newline")
+            }
+            val bodyStart = spaceIdx + 1
+            val bodyEnd = recordEnd - 1
+            var eqIdx = bodyStart
+            while (eqIdx < bodyEnd && payload[eqIdx] != '='.code.toByte()) {
+                eqIdx++
+            }
+            if (eqIdx in (bodyStart + 1) until bodyEnd) {
+                val key = String(payload, bodyStart, eqIdx - bodyStart, Charsets.UTF_8)
+                if (key == "path") {
+                    resolvedPath = String(payload, eqIdx + 1, bodyEnd - (eqIdx + 1), Charsets.UTF_8)
+                }
+            }
+            pos = recordEnd
+        }
+        return resolvedPath
     }
 
     private fun validateTarEnd(input: InputStream, scratch: ByteArray, archiveLabel: String) {
@@ -349,19 +457,59 @@ internal object OpenSimTarArchive {
         }
 
         private fun writeEntry(name: String, data: ByteArray, typeFlag: String) {
-            val h = ByteArray(512)
-            fun put(off: Int, s: String) = s.toByteArray(Charsets.UTF_8).copyInto(h, off)
             val nameBytes = name.toByteArray(Charsets.UTF_8)
-            if (nameBytes.size <= 99) {
-                put(0, name)
-            } else {
-                val split = name.lastIndexOf('/')
-                if (split in 1..154 && name.length - split - 1 <= 99) {
-                    put(0, name.substring(split + 1))
-                    put(345, name.substring(0, split))
-                } else {
-                    put(0, name.take(99))
+            if (nameBytes.size <= MAX_USTAR_NAME_BYTES) {
+                writeHeaderAndPayload(nameBytes, EMPTY_BYTES, data, typeFlag)
+                return
+            }
+
+            val split = findUstarSplit(name)
+            if (split != null) {
+                writeHeaderAndPayload(split.second, split.first, data, typeFlag)
+                return
+            }
+
+            // Emit a GNU LongLink ('L') header with the full UTF-8 path (NUL-terminated) followed
+            // by a ustar entry header whose fallback name fits safely within 99 UTF-8 bytes.
+            val longLinkPayload = ByteArray(nameBytes.size + 1)
+            val _ = nameBytes.copyInto(longLinkPayload, 0)
+            writeHeaderAndPayload(GNU_LONGLINK_NAME_BYTES, EMPTY_BYTES, longLinkPayload, "L")
+            val fallbackNameBytes = truncateUtf8(name, MAX_USTAR_NAME_BYTES)
+            writeHeaderAndPayload(fallbackNameBytes, EMPTY_BYTES, data, typeFlag)
+        }
+
+        private fun findUstarSplit(name: String): Pair<ByteArray, ByteArray>? {
+            // Exclude any trailing slash from split candidates so directory ustar name fields are never empty.
+            var end = name.length
+            while (end > 0 && name[end - 1] == '/') {
+                end--
+            }
+            if (end <= 1) return null
+            var split = name.lastIndexOf('/', startIndex = end - 1)
+            while (split > 0) {
+                val prefixBytes = name.substring(0, split).toByteArray(Charsets.UTF_8)
+                val suffixBytes = name.substring(split + 1).toByteArray(Charsets.UTF_8)
+                if (prefixBytes.size in 1..MAX_USTAR_PREFIX_BYTES && suffixBytes.size in 1..MAX_USTAR_NAME_BYTES) {
+                    return prefixBytes to suffixBytes
                 }
+                split = name.lastIndexOf('/', startIndex = split - 1)
+            }
+            return null
+        }
+
+        private fun writeHeaderAndPayload(
+            nameFieldBytes: ByteArray,
+            prefixFieldBytes: ByteArray,
+            data: ByteArray,
+            typeFlag: String,
+        ) {
+            val h = ByteArray(512)
+            fun put(off: Int, s: String) {
+                val _ = s.toByteArray(Charsets.UTF_8).copyInto(h, off)
+            }
+            val _ = nameFieldBytes.copyInto(h, 0)
+            if (prefixFieldBytes.isNotEmpty()) {
+                val _ = prefixFieldBytes.copyInto(h, 345)
             }
             put(100, if (typeFlag == "5") "0000755\u0000" else "0000644\u0000")
             put(108, "0000000\u0000")
@@ -380,8 +528,31 @@ internal object OpenSimTarArchive {
             }
         }
 
+        private fun truncateUtf8(value: String, maxBytes: Int): ByteArray {
+            val out = ByteArray(maxBytes)
+            var outLen = 0
+            var i = 0
+            while (i < value.length) {
+                val codePoint = value.codePointAt(i)
+                val charCount = Character.charCount(codePoint)
+                val encoded = value.substring(i, i + charCount).toByteArray(Charsets.UTF_8)
+                if (outLen + encoded.size > maxBytes) break
+                val _ = encoded.copyInto(out, outLen)
+                outLen += encoded.size
+                i += charCount
+            }
+            return out.copyOf(outLen)
+        }
+
         fun finish() {
             out.write(ByteArray(1024))
+        }
+
+        private companion object {
+            const val MAX_USTAR_NAME_BYTES = 99
+            const val MAX_USTAR_PREFIX_BYTES = 154
+            val EMPTY_BYTES = ByteArray(0)
+            val GNU_LONGLINK_NAME_BYTES = "././@LongLink".toByteArray(Charsets.UTF_8)
         }
     }
 }

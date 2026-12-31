@@ -21,7 +21,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
@@ -321,6 +323,215 @@ class PlanetRendererOptimizationTest {
                 "PlanetRenderer has no refractive materials so screenSpaceRefractionEnabled must be false on $tier",
                 profile.screenSpaceRefractionEnabled,
             )
+        }
+    }
+
+    @Test
+    fun `PlanetMeshReloadCoordinator swaps terrain and sea handles on tier, battery saver, and preset changes while preserving avatar`() {
+        data class FakeMeshHandle(
+            val kind: String,
+            val resolution: Int,
+            val ownedMaterialId: String? = null,
+        )
+
+        val avatarHandle = FakeMeshHandle(kind = "avatar", resolution = 0)
+        val destroyedHandles = mutableListOf<FakeMeshHandle>()
+        val coordinator = PlanetMeshReloadCoordinator<FakeMeshHandle>()
+
+        fun applyResolution(resolution: PlanetMeshResolution): Boolean = coordinator.requestReloadIfNeeded(resolution) { gen, res ->
+            val replaced = coordinator.replaceHandlesIfCurrent(
+                expectedGeneration = gen,
+                destroyed = false,
+                destroyHandle = { destroyedHandles += it },
+                uploadTerrain = { FakeMeshHandle(kind = "terrain", resolution = res.terrain) },
+                uploadSea = {
+                    FakeMeshHandle(
+                        kind = "sea",
+                        resolution = res.sea,
+                        ownedMaterialId = "sea-mat-${res.sea}",
+                    )
+                },
+            )
+            assertTrue("Expected current generation $gen to apply", replaced)
+            null
+        }
+
+        // Initial load on STANDARD + HIGH resolves 48/32.
+        val initialRes = PlanetRendererConfig.resolveMeshResolution(
+            settings = PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH),
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertTrue(applyResolution(initialRes))
+        assertEquals(FakeMeshHandle("terrain", 48), coordinator.terrainHandle)
+        assertEquals(FakeMeshHandle("sea", 32, "sea-mat-32"), coordinator.seaHandle)
+        assertTrue(destroyedHandles.isEmpty())
+
+        // Tier downgrade to CONSTRAINED resolves 24/16 and destroys old terrain + sea (including owned sea material).
+        val constrainedRes = PlanetRendererConfig.resolveMeshResolution(
+            settings = PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertTrue(applyResolution(constrainedRes))
+        assertEquals(FakeMeshHandle("terrain", 24), coordinator.terrainHandle)
+        assertEquals(FakeMeshHandle("sea", 16, "sea-mat-16"), coordinator.seaHandle)
+        assertEquals(
+            listOf(FakeMeshHandle("terrain", 48), FakeMeshHandle("sea", 32, "sea-mat-32")),
+            destroyedHandles,
+        )
+        assertFalse("avatar handle must never be destroyed on mesh swap", avatarHandle in destroyedHandles)
+
+        // Enabling battery saver while already CONSTRAINED keeps 24/16 -> no redundant reload.
+        val batteryRes = PlanetRendererConfig.resolveMeshResolution(
+            settings = PlanetRenderSettings.fromPreset(GraphicsPreset.HIGH, batterySaverEnabled = true),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse("same resolved resolution must not trigger reload", applyResolution(batteryRes))
+
+        // Restoring STANDARD + LOW_MID reloads to 36/24 and destroys previous 24/16 handles.
+        val lowMidRes = PlanetRendererConfig.resolveMeshResolution(
+            settings = PlanetRenderSettings.fromPreset(GraphicsPreset.LOW_MID),
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertTrue(applyResolution(lowMidRes))
+        assertEquals(FakeMeshHandle("terrain", 36), coordinator.terrainHandle)
+        assertEquals(FakeMeshHandle("sea", 24, "sea-mat-24"), coordinator.seaHandle)
+        assertEquals(
+            listOf(
+                FakeMeshHandle("terrain", 48),
+                FakeMeshHandle("sea", 32, "sea-mat-32"),
+                FakeMeshHandle("terrain", 24),
+                FakeMeshHandle("sea", 16, "sea-mat-16"),
+            ),
+            destroyedHandles,
+        )
+
+        // Teardown destroys active terrain and sea handles cleanly, and abandon clears CPU references only.
+        coordinator.destroyHandles { destroyedHandles += it }
+        assertEquals(null, coordinator.terrainHandle)
+        assertEquals(null, coordinator.seaHandle)
+        assertEquals(6, destroyedHandles.size)
+
+        coordinator.setInitialHandles(
+            resolution = PlanetMeshResolution(48, 32),
+            terrain = FakeMeshHandle("terrain", 48),
+            sea = FakeMeshHandle("sea", 32, "sea-mat-32"),
+        )
+        coordinator.abandonHandlesCpuOnly()
+        assertEquals(null, coordinator.terrainHandle)
+        assertEquals(null, coordinator.seaHandle)
+        assertEquals("abandonHandlesCpuOnly must not invoke native destroy", 6, destroyedHandles.size)
+    }
+
+    @Test
+    fun `PlanetMeshReloadCoordinator cancels and drops stale PlanetMeshLoader loads and destroyed callbacks`() = runBlocking {
+        val computeExecutor = Executors.newFixedThreadPool(2) { r -> Thread(r, "planet-reload-compute") }
+        val uploadExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "planet-reload-upload") }
+        val computeDispatcher = computeExecutor.asCoroutineDispatcher()
+        val uploadDispatcher = uploadExecutor.asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + computeDispatcher)
+
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val blockFirst = AtomicBoolean(true)
+        val secondUploaded = CompletableDeferred<Unit>()
+        val coordinator = PlanetMeshReloadCoordinator<Int>()
+        val destroyedFlag = AtomicBoolean(false)
+        val uploadedVertexCounts = mutableListOf<Int>()
+        val destroyedHandles = mutableListOf<Int>()
+
+        try {
+            val baseSession = LocalWorldSession(PlanetParams(seed = 42L), "Tester")
+            val session = object : app.linkpoint.core.worlds.WorldSession by baseSession {
+                override fun heightAt(direction: Vec3d): Double {
+                    if (blockFirst.compareAndSet(true, false)) {
+                        firstStarted.countDown()
+                        val _ = releaseFirst.await(5, TimeUnit.SECONDS)
+                    }
+                    return baseSession.heightAt(direction)
+                }
+            }
+
+            // Launch first load (36/24) and wait until it is in flight.
+            val startedFirst = coordinator.requestReloadIfNeeded(PlanetMeshResolution(36, 24)) { gen, res ->
+                PlanetMeshLoader.launchLoad(
+                    scope = scope,
+                    session = session,
+                    computeDispatcher = computeDispatcher,
+                    uploadDispatcher = uploadDispatcher,
+                    terrainResolution = res.terrain,
+                    seaResolution = res.sea,
+                    isDestroyed = { destroyedFlag.get() || !coordinator.isGenerationCurrent(gen) },
+                    onReady = { meshes ->
+                        val _ = coordinator.replaceHandlesIfCurrent(
+                            expectedGeneration = gen,
+                            destroyed = destroyedFlag.get(),
+                            destroyHandle = { destroyedHandles += it },
+                            uploadTerrain = { meshes.terrain.vertexCount.also { uploadedVertexCounts += it } },
+                            uploadSea = { meshes.sea.vertexCount.also { uploadedVertexCounts += it } },
+                        )
+                    },
+                )
+            }
+            assertTrue(startedFirst)
+            assertTrue("first load entered heightAt", firstStarted.await(5, TimeUnit.SECONDS))
+
+            // Supersede with 24/16 load before first completes.
+            val startedSecond = coordinator.requestReloadIfNeeded(PlanetMeshResolution(24, 16)) { gen, res ->
+                PlanetMeshLoader.launchLoad(
+                    scope = scope,
+                    session = session,
+                    computeDispatcher = computeDispatcher,
+                    uploadDispatcher = uploadDispatcher,
+                    terrainResolution = res.terrain,
+                    seaResolution = res.sea,
+                    isDestroyed = { destroyedFlag.get() || !coordinator.isGenerationCurrent(gen) },
+                    onReady = { meshes ->
+                        val applied = coordinator.replaceHandlesIfCurrent(
+                            expectedGeneration = gen,
+                            destroyed = destroyedFlag.get(),
+                            destroyHandle = { destroyedHandles += it },
+                            uploadTerrain = { meshes.terrain.vertexCount.also { uploadedVertexCounts += it } },
+                            uploadSea = { meshes.sea.vertexCount.also { uploadedVertexCounts += it } },
+                        )
+                        if (applied) {
+                            val _ = secondUploaded.complete(Unit)
+                        }
+                    },
+                )
+            }
+            assertTrue(startedSecond)
+            secondUploaded.await()
+
+            // Release the stale first load and verify it is completely ignored.
+            releaseFirst.countDown()
+            val drained = CountDownLatch(1)
+            uploadExecutor.execute { drained.countDown() }
+            assertTrue(drained.await(5, TimeUnit.SECONDS))
+
+            assertEquals(listOf(6 * 25 * 25, 6 * 17 * 17), uploadedVertexCounts)
+            assertEquals(6 * 25 * 25, coordinator.terrainHandle)
+            assertEquals(6 * 17 * 17, coordinator.seaHandle)
+            assertTrue(destroyedHandles.isEmpty())
+
+            // Late callback after destroyed=true must not swap handles.
+            destroyedFlag.set(true)
+            coordinator.cancelLoads()
+            val appliedAfterDestroy = coordinator.replaceHandlesIfCurrent(
+                expectedGeneration = 2L,
+                destroyed = true,
+                destroyHandle = { destroyedHandles += it },
+                uploadTerrain = { 999 },
+                uploadSea = { 888 },
+            )
+            assertFalse(appliedAfterDestroy)
+            assertTrue(destroyedHandles.isEmpty())
+        } finally {
+            releaseFirst.countDown()
+            scope.cancel()
+            computeDispatcher.close()
+            uploadDispatcher.close()
+            computeExecutor.shutdownNow()
+            uploadExecutor.shutdownNow()
         }
     }
 }
