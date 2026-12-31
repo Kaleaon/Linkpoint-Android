@@ -8991,7 +8991,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "  refresh-pss-soak-baseline:\n"
                 "    name: Generate Candidate PSS Soak Baseline\n"
                 "    runs-on: ubuntu-latest\n"
-                "    timeout-minutes: 75\n"
+                "    timeout-minutes: 110\n"
                 "    permissions:\n"
                 "      contents: read\n"
             )
@@ -8999,7 +8999,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "  refresh-pss-soak-baseline:\n"
                 "    name: Generate Candidate PSS Soak Baseline\n"
                 "    runs-on: ubuntu-latest\n"
-                "    timeout-minutes: 75\n"
+                "    timeout-minutes: 110\n"
                 "    permissions:\n"
                 "      contents: write\n"
             )
