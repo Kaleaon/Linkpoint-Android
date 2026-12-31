@@ -1113,6 +1113,17 @@ internal class WorldRendererAvatarEffectsDelegate(
                 maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
                 nowNanos = now,
             )
+            parcelHighlightOverlayRenderer.sync(
+                engine = engine,
+                scene = scene,
+                tm = tm,
+                materials = materials,
+                lighting = lighting,
+                highlightedLocalIds = parcelHighlightedLocalIds,
+                cameraPos = Vec3(camPos[0], camPos[1], camPos[2]),
+                deviceTier = deviceTier,
+                nowNanos = now,
+            )
             val metaCamPos = Vec3(camPos[0], camPos[1], camPos[2])
             val metaCamForward = (lastCameraPose.center - lastCameraPose.eye)
                 .normalized(1e-6f, Vec3(1f, 0f, 0f))

@@ -1,12 +1,15 @@
 package app.linkpoint.viewer.audio
 
 import android.content.SharedPreferences
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.saveUiSoundCustomUuids
 import app.linkpoint.viewer.data.uiSoundCustomUuids
 import app.linkpoint.viewer.data.uiSoundImSplitMigrated
 import app.linkpoint.viewer.data.uiSoundMutedEventNames
@@ -237,6 +240,40 @@ class UiSoundPerEventSettingsTest {
         assertNull(reloaded.customSoundUuidFor(UiSoundEffect.VIP_FRIEND_IM))
         assertNull(reloaded.customSoundUuidFor(UiSoundEffect.GROUP_CHAT_MESSAGE))
         assertNull(reloaded.customSoundUuidFor(UiSoundEffect.CONFERENCE_CHAT_MESSAGE))
+    }
+
+    @Test
+    fun audioSettingsLoadIsolatesCustomUiSoundUuidsPerGridAndMigratesLegacyGlobalKeyLazily() {
+        val backing = InMemorySharedPreferences()
+        val legacyImUuid = UUID.fromString("42345678-1234-4123-8123-123456789abc")
+        val osgridMoneyUuid = UUID.fromString("52345678-1234-4123-8123-123456789abc")
+        val _ = backing.edit()
+            .putString("ui_sound_custom_uuids", "${UiSoundEffect.IM_RECEIVED.name}=$legacyImUuid")
+            .commit()
+
+        val prefs = Prefs(backing)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        prefs.activeGridCacheKey = agniScope
+
+        val agniLoaded = AudioSettings.load(prefs)
+        assertEquals(legacyImUuid, agniLoaded.customSoundUuidFor(UiSoundEffect.IM_RECEIVED))
+        assertEquals(legacyImUuid, agniLoaded.customSoundUuidFor(UiSoundEffect.VIP_FRIEND_IM))
+        assertFalse(backing.contains("ui_sound_custom_uuids"))
+        assertTrue(backing.contains("${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$agniScope"))
+
+        // Switching active grid scope isolates custom UI sounds cleanly without leaking Agni's map.
+        prefs.activeGridCacheKey = osgridScope
+        val osgridInitial = AudioSettings.load(prefs)
+        assertTrue(osgridInitial.customUiSoundUuids.isEmpty())
+
+        prefs.saveUiSoundCustomUuids(mapOf(UiSoundEffect.MONEY_INCREASE.name to osgridMoneyUuid.toString()), osgridScope)
+        val osgridLoaded = AudioSettings.loadCustomUiSoundUuids(prefs, osgridScope)
+        assertEquals(mapOf(UiSoundEffect.MONEY_INCREASE to osgridMoneyUuid), osgridLoaded)
+
+        val agniReloaded = AudioSettings.loadCustomUiSoundUuids(prefs, agniScope)
+        assertEquals(legacyImUuid, agniReloaded[UiSoundEffect.IM_RECEIVED])
+        assertNull(agniReloaded[UiSoundEffect.MONEY_INCREASE])
     }
 
     @Test

@@ -5224,6 +5224,17 @@
     <string name="world_parcel_flag_restrict_pushobject">Ограничить толкание</string>
     <string name="world_parcel_flag_use_access_list">Ограничить доступ списком разрешённых</string>
     <string name="world_parcel_flag_use_ban_list">Применять список банов</string>
+    <string name="world_parcel_highlight_banner_clear">Сбросить</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Снять 3D-подсветку объектов участка</string>
+    <string name="world_parcel_highlight_banner_default">Подсвечено объектов участка: %1$d</string>
+    <string name="world_parcel_highlight_banner_label_objects">Подсветка: %1$s · %2$d объектов</string>
+    <string name="world_parcel_highlight_banner_label_only">Подсветка: %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="one">Подсветка: %1$s · %2$d прим</item>
+        <item quantity="few">Подсветка: %1$s · %2$d прима</item>
+        <item quantity="many">Подсветка: %1$s · %2$d примов</item>
+        <item quantity="other">Подсветка: %1$s · %2$d прима</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Разрешённые и заблокированные жители</string>
     <string name="world_parcel_section_rights_flags">Права и флаги участка</string>
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>
