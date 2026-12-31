@@ -36,20 +36,22 @@ internal fun SharedSceneCuller.capSingleAvatarAttachmentsInPlace(
     val count = candidates.size - startIndex
     if (count <= maxAttachmentsPerAvatar) return 0
     scratch.ensureAttachmentRankBuffers(attachmentCount = count)
-    val primGroupIndices = scratch.attPrimGroupIndices
+    val primGroupIds = scratch.attGroupIds
     val groupRootIds = scratch.attGroupRootIds
     val groupRiggedFlags = scratch.attGroupRiggedFlags
-    val groupMaxRadii = scratch.attGroupMaxRadii
+    val groupRadii = scratch.attGroupRadii
     val groupOrder = scratch.attGroupOrder
     val groupKeepFlags = scratch.attGroupKeepFlags
 
+    // Group candidate prims by attachment linkset root (attachRoot.localId) with zero allocations.
+    // SceneStore.bodyAttachmentsOf emits linkset subtrees contiguously, so checking the last group
+    // first is an O(1) hit in the common case.
     var groupCount = 0
     for (k in 0 until count) {
         val c = candidates[startIndex + k]
         val rootId = c.attachRoot?.localId ?: c.obj.localId
         val rigged = isRiggedBodyAttachment(c.obj, isRiggedMesh)
         val radius = c.attachRoot?.let { attachmentSizeCullRadius(c.obj, it) } ?: worldObjectRadius(c.obj)
-
         var groupIdx = -1
         if (groupCount > 0 && groupRootIds[groupCount - 1] == rootId) {
             groupIdx = groupCount - 1
@@ -62,57 +64,55 @@ internal fun SharedSceneCuller.capSingleAvatarAttachmentsInPlace(
             }
         }
         if (groupIdx < 0) {
-            groupIdx = groupCount++
+            groupIdx = groupCount
             groupRootIds[groupIdx] = rootId
             groupRiggedFlags[groupIdx] = rigged
-            groupMaxRadii[groupIdx] = radius
+            groupRadii[groupIdx] = radius
             groupOrder[groupIdx] = groupIdx
+            groupCount++
         } else {
             if (rigged) groupRiggedFlags[groupIdx] = true
-            if (radius > groupMaxRadii[groupIdx]) groupMaxRadii[groupIdx] = radius
+            if (radius > groupRadii[groupIdx]) groupRadii[groupIdx] = radius
         }
-        primGroupIndices[k] = groupIdx
+        primGroupIds[k] = groupIdx
     }
     if (groupCount <= maxAttachmentsPerAvatar) return 0
 
-    // In-place insertion sort on linkset groups (typical avatar has <= 38 worn attachments),
-    // zero heap allocations, deterministic order: rigged first, then largest max prim radius, then attachRoot.localId asc.
+    // In-place insertion sort on linkset groups (typical avatar has <= 38 worn linksets),
+    // zero heap allocations, deterministic order: rigged first, then largest max prim radius,
+    // then ascending attachRoot.localId.
     for (i in 1 until groupCount) {
-        val gIdx = groupOrder[i]
-        val rig = groupRiggedFlags[gIdx]
-        val rad = groupMaxRadii[gIdx]
-        val rootId = groupRootIds[gIdx]
+        val g = groupOrder[i]
+        val rig = groupRiggedFlags[g]
+        val rad = groupRadii[g]
+        val rootId = groupRootIds[g]
         var j = i - 1
         while (j >= 0) {
             val prevG = groupOrder[j]
-            if (!attachmentRanksAhead(rig, rad, rootId, groupRiggedFlags[prevG], groupMaxRadii[prevG], groupRootIds[prevG])) {
+            if (!attachmentRanksAhead(rig, rad, rootId, groupRiggedFlags[prevG], groupRadii[prevG], groupRootIds[prevG])) {
                 break
             }
             groupOrder[j + 1] = prevG
             j--
         }
-        groupOrder[j + 1] = gIdx
+        groupOrder[j + 1] = g
     }
 
-    for (rank in 0 until maxAttachmentsPerAvatar) {
-        groupKeepFlags[groupOrder[rank]] = true
-    }
-    for (rank in maxAttachmentsPerAvatar until groupCount) {
-        groupKeepFlags[groupOrder[rank]] = false
+    for (r in 0 until groupCount) {
+        groupKeepFlags[groupOrder[r]] = r < maxAttachmentsPerAvatar
     }
 
     var outIdx = startIndex
-    var dropped = 0
     for (k in 0 until count) {
-        if (groupKeepFlags[primGroupIndices[k]]) {
-            if (outIdx != startIndex + k) {
-                candidates[outIdx] = candidates[startIndex + k]
+        if (groupKeepFlags[primGroupIds[k]]) {
+            val srcIdx = startIndex + k
+            if (outIdx != srcIdx) {
+                candidates[outIdx] = candidates[srcIdx]
             }
             outIdx++
-        } else {
-            dropped++
         }
     }
+    val dropped = candidates.size - outIdx
     while (candidates.size > outIdx) {
         val _ = candidates.removeAt(candidates.lastIndex)
     }
@@ -125,10 +125,10 @@ internal fun SharedSceneCuller.enforcePerAvatarAttachmentCapUnindexed(
     isolatedLocalId: Long?,
     friendAvatarIds: Set<UUID>,
     alwaysShowFriends: Boolean,
-    avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
     maxAttachmentsPerAvatar: Int,
     isRiggedMesh: (UUID) -> Boolean,
     scratch: SharedSceneCuller.Scratch,
+    avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
 ): Int {
     val totalCandidates = candidates.size
     if (totalCandidates <= maxAttachmentsPerAvatar) return 0
@@ -138,8 +138,9 @@ internal fun SharedSceneCuller.enforcePerAvatarAttachmentCapUnindexed(
         val owner = c.ownerAvatar ?: continue
         if (owner.localId == selfLocalId) continue
         if (c.obj.localId == isolatedLocalId) continue
-        if (owner.fullId != null && avatarOverrides[owner.fullId] == AvatarRenderOverride.ALWAYS_RENDER) continue
-        if (alwaysShowFriends && owner.fullId != null && owner.fullId in friendAvatarIds) continue
+        val ownerFullId = owner.fullId
+        if (ownerFullId != null && avatarOverrides[ownerFullId] == AvatarRenderOverride.ALWAYS_RENDER) continue
+        if (alwaysShowFriends && ownerFullId != null && ownerFullId in friendAvatarIds) continue
         attCount++
     }
     if (attCount <= maxAttachmentsPerAvatar) return 0
@@ -147,16 +148,9 @@ internal fun SharedSceneCuller.enforcePerAvatarAttachmentCapUnindexed(
     scratch.ensureAttachmentRankBuffers(attachmentCount = attCount, candidateCount = totalCandidates)
     val indices = scratch.attCandidateIndices
     val owners = scratch.attOwnerIds
-    val rootIds = scratch.attRootIds
+    val roots = scratch.attRootIds
     val riggedFlags = scratch.attRiggedFlags
     val radii = scratch.attRadii
-    val primGroupIndices = scratch.attPrimGroupIndices
-    val groupOwnerIds = scratch.attGroupOwnerIds
-    val groupRootIds = scratch.attGroupRootIds
-    val groupRiggedFlags = scratch.attGroupRiggedFlags
-    val groupMaxRadii = scratch.attGroupMaxRadii
-    val groupOrder = scratch.attGroupOrder
-    val groupKeepFlags = scratch.attGroupKeepFlags
     val keepFlags = scratch.attKeepFlags
     for (i in 0 until totalCandidates) {
         keepFlags[i] = true
@@ -167,117 +161,115 @@ internal fun SharedSceneCuller.enforcePerAvatarAttachmentCapUnindexed(
         val owner = c.ownerAvatar ?: continue
         if (owner.localId == selfLocalId) continue
         if (c.obj.localId == isolatedLocalId) continue
-        if (owner.fullId != null && avatarOverrides[owner.fullId] == AvatarRenderOverride.ALWAYS_RENDER) continue
-        if (alwaysShowFriends && owner.fullId != null && owner.fullId in friendAvatarIds) continue
+        val ownerFullId = owner.fullId
+        if (ownerFullId != null && avatarOverrides[ownerFullId] == AvatarRenderOverride.ALWAYS_RENDER) continue
+        if (alwaysShowFriends && ownerFullId != null && ownerFullId in friendAvatarIds) continue
         indices[writeIdx] = i
         owners[writeIdx] = owner.localId
-        rootIds[writeIdx] = c.attachRoot?.localId ?: c.obj.localId
+        roots[writeIdx] = c.attachRoot?.localId ?: c.obj.localId
         riggedFlags[writeIdx] = isRiggedBodyAttachment(c.obj, isRiggedMesh)
         radii[writeIdx] = c.attachRoot?.let { attachmentSizeCullRadius(c.obj, it) } ?: worldObjectRadius(c.obj)
         writeIdx++
     }
 
-    // In-place insertion sort grouped by (ownerId asc, attachRoot.localId asc) so each linkset is contiguous.
+    // Sort prim entries by (ownerId asc, rootId asc) so every linkset forms a contiguous span.
     for (i in 1 until attCount) {
         val idx = indices[i]
         val own = owners[i]
-        val rootId = rootIds[i]
+        val root = roots[i]
         val rig = riggedFlags[i]
         val rad = radii[i]
         var j = i - 1
         while (j >= 0) {
             val prevOwn = owners[j]
-            val prevRoot = rootIds[j]
-            val precedes = if (own != prevOwn) {
-                own < prevOwn
-            } else {
-                rootId < prevRoot
-            }
+            val precedes = if (own != prevOwn) own < prevOwn else root < roots[j]
             if (!precedes) break
             indices[j + 1] = indices[j]
             owners[j + 1] = prevOwn
-            rootIds[j + 1] = prevRoot
+            roots[j + 1] = roots[j]
             riggedFlags[j + 1] = riggedFlags[j]
             radii[j + 1] = radii[j]
             j--
         }
         indices[j + 1] = idx
         owners[j + 1] = own
-        rootIds[j + 1] = rootId
+        roots[j + 1] = root
         riggedFlags[j + 1] = rig
         radii[j + 1] = rad
     }
 
-    // Collapse contiguous (ownerId, attachRoot.localId) runs into atomic linkset groups.
+    // Aggregate contiguous (ownerId, rootId) spans into atomic linkset groups.
+    val groupOwnerIds = scratch.attGroupOwnerIds
+    val groupRootIds = scratch.attGroupRootIds
+    val groupRiggedFlags = scratch.attGroupRiggedFlags
+    val groupRadii = scratch.attGroupRadii
+    val groupPrimStarts = scratch.attGroupPrimStarts
+    val groupPrimEnds = scratch.attGroupPrimEnds
+    val groupOrder = scratch.attGroupOrder
     var groupCount = 0
-    for (k in 0 until attCount) {
-        val own = owners[k]
-        val rootId = rootIds[k]
-        val rig = riggedFlags[k]
-        val rad = radii[k]
-        val groupIdx = if (groupCount == 0 || groupOwnerIds[groupCount - 1] != own || groupRootIds[groupCount - 1] != rootId) {
-            val g = groupCount++
-            groupOwnerIds[g] = own
-            groupRootIds[g] = rootId
-            groupRiggedFlags[g] = rig
-            groupMaxRadii[g] = rad
-            groupOrder[g] = g
-            g
-        } else {
-            val g = groupCount - 1
-            if (rig) groupRiggedFlags[g] = true
-            if (rad > groupMaxRadii[g]) groupMaxRadii[g] = rad
-            g
+    var p = 0
+    while (p < attCount) {
+        val own = owners[p]
+        val root = roots[p]
+        var anyRigged = riggedFlags[p]
+        var maxRadius = radii[p]
+        val spanStart = p
+        p++
+        while (p < attCount && owners[p] == own && roots[p] == root) {
+            if (riggedFlags[p]) anyRigged = true
+            if (radii[p] > maxRadius) maxRadius = radii[p]
+            p++
         }
-        primGroupIndices[k] = groupIdx
+        groupOwnerIds[groupCount] = own
+        groupRootIds[groupCount] = root
+        groupRiggedFlags[groupCount] = anyRigged
+        groupRadii[groupCount] = maxRadius
+        groupPrimStarts[groupCount] = spanStart
+        groupPrimEnds[groupCount] = p
+        groupOrder[groupCount] = groupCount
+        groupCount++
     }
 
-    // Rank each owner's linkset groups independently and keep up to maxAttachmentsPerAvatar complete linksets.
-    var ownerGroupStart = 0
-    while (ownerGroupStart < groupCount) {
-        val own = groupOwnerIds[ownerGroupStart]
-        var ownerGroupEnd = ownerGroupStart + 1
-        while (ownerGroupEnd < groupCount && groupOwnerIds[ownerGroupEnd] == own) {
-            ownerGroupEnd++
+    // Sort linkset groups by ownerId asc, then rigged desc, max prim radius desc, rootId asc.
+    for (i in 1 until groupCount) {
+        val g = groupOrder[i]
+        val own = groupOwnerIds[g]
+        val rig = groupRiggedFlags[g]
+        val rad = groupRadii[g]
+        val root = groupRootIds[g]
+        var j = i - 1
+        while (j >= 0) {
+            val prevG = groupOrder[j]
+            val prevOwn = groupOwnerIds[prevG]
+            val precedes = if (own != prevOwn) {
+                own < prevOwn
+            } else {
+                attachmentRanksAhead(rig, rad, root, groupRiggedFlags[prevG], groupRadii[prevG], groupRootIds[prevG])
+            }
+            if (!precedes) break
+            groupOrder[j + 1] = prevG
+            j--
         }
-        val ownerGroupCount = ownerGroupEnd - ownerGroupStart
-        if (ownerGroupCount <= maxAttachmentsPerAvatar) {
-            for (g in ownerGroupStart until ownerGroupEnd) {
-                groupKeepFlags[g] = true
-            }
-        } else {
-            for (i in ownerGroupStart + 1 until ownerGroupEnd) {
-                val gIdx = groupOrder[i]
-                val rig = groupRiggedFlags[gIdx]
-                val rad = groupMaxRadii[gIdx]
-                val rootId = groupRootIds[gIdx]
-                var j = i - 1
-                while (j >= ownerGroupStart) {
-                    val prevG = groupOrder[j]
-                    if (!attachmentRanksAhead(rig, rad, rootId, groupRiggedFlags[prevG], groupMaxRadii[prevG], groupRootIds[prevG])) {
-                        break
-                    }
-                    groupOrder[j + 1] = prevG
-                    j--
-                }
-                groupOrder[j + 1] = gIdx
-            }
-            val keepEnd = ownerGroupStart + maxAttachmentsPerAvatar
-            for (i in ownerGroupStart until keepEnd) {
-                groupKeepFlags[groupOrder[i]] = true
-            }
-            for (i in keepEnd until ownerGroupEnd) {
-                groupKeepFlags[groupOrder[i]] = false
-            }
-        }
-        ownerGroupStart = ownerGroupEnd
+        groupOrder[j + 1] = g
     }
 
     var dropped = 0
-    for (k in 0 until attCount) {
-        if (!groupKeepFlags[primGroupIndices[k]]) {
-            keepFlags[indices[k]] = false
-            dropped++
+    var currentOwner = Long.MIN_VALUE
+    var keptForOwner = 0
+    for (r in 0 until groupCount) {
+        val g = groupOrder[r]
+        val own = groupOwnerIds[g]
+        if (own != currentOwner) {
+            currentOwner = own
+            keptForOwner = 0
+        }
+        if (keptForOwner < maxAttachmentsPerAvatar) {
+            keptForOwner++
+        } else {
+            for (k in groupPrimStarts[g] until groupPrimEnds[g]) {
+                keepFlags[indices[k]] = false
+                dropped++
+            }
         }
     }
     if (dropped > 0) {

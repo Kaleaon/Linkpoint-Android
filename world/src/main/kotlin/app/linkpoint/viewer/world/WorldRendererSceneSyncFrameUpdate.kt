@@ -1101,9 +1101,9 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
             isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
+            retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume,
             avatarOverrides = avatarRenderer.avatarOverrides,
             avatarOverridesVersion = avatarRenderer.avatarOverridesVersion,
-            retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume,
         )
     }
 }

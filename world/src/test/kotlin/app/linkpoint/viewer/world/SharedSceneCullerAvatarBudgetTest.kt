@@ -244,172 +244,6 @@ class SharedSceneCullerAvatarBudgetTest {
     }
 
     @Test
-    fun `multi-prim linksets stay intact and rigged child prim ranks its linkset ahead in both culler paths`() {
-        val selfId = UUID.randomUUID()
-        val remoteId = UUID.randomUUID()
-        val riggedMeshId = UUID.randomUUID()
-        val rigidMeshId = UUID.randomUUID()
-
-        val selfAv = avatar(localId = 1L, fullId = selfId)
-        val remoteAv = avatar(localId = 2L, fullId = remoteId, pos = Vec3(130f, 128f, 25f))
-
-        // Linkset A (root 100): unrigged small root + 1 rigged child prim + 1 unrigged child prim -> should rank #1 (rigged).
-        val rootA = prim(localId = 100L, parentId = remoteAv.localId, pos = Vec3.ZERO, attachmentPoint = 2, scale = Vec3(0.2f, 0.2f, 0.2f), meshAssetId = rigidMeshId)
-        val childA1 = prim(localId = 101L, parentId = rootA.localId, pos = Vec3(0.1f, 0f, 0f), scale = Vec3(0.15f, 0.15f, 0.15f), meshAssetId = riggedMeshId)
-        val childA2 = prim(localId = 102L, parentId = rootA.localId, pos = Vec3(-0.1f, 0f, 0f), scale = Vec3(0.1f, 0.1f, 0.1f))
-
-        // Linkset B (root 200): unrigged small root + large unrigged child prim -> should rank #2 (largest max prim radius).
-        val rootB = prim(localId = 200L, parentId = remoteAv.localId, pos = Vec3.ZERO, attachmentPoint = 3, scale = Vec3(0.2f, 0.2f, 0.2f))
-        val childB1 = prim(localId = 201L, parentId = rootB.localId, pos = Vec3(0f, 0.2f, 0f), scale = Vec3(2.0f, 2.0f, 2.0f), meshAssetId = rigidMeshId)
-        val childB2 = prim(localId = 202L, parentId = rootB.localId, pos = Vec3(0f, -0.2f, 0f), scale = Vec3(0.2f, 0.2f, 0.2f))
-
-        // Linkset C (root 300): unrigged medium linkset (2 prims) -> should be dropped atomically under cap = 2.
-        val rootC = prim(localId = 300L, parentId = remoteAv.localId, pos = Vec3.ZERO, attachmentPoint = 4, scale = Vec3(0.8f, 0.8f, 0.8f))
-        val childC1 = prim(localId = 301L, parentId = rootC.localId, pos = Vec3(0f, 0f, 0.1f), scale = Vec3(0.7f, 0.7f, 0.7f))
-
-        val scene = SceneStore().apply {
-            listOf(
-                selfAv, remoteAv,
-                rootA, childA1, childA2,
-                rootB, childB1, childB2,
-                rootC, childC1,
-            ).forEach { putForTest(it) }
-        }
-        val scratch = SharedSceneCuller.Scratch()
-        val isRigged: (UUID) -> Boolean = { it == riggedMeshId }
-
-        fun assertLinksetsIntact(result: SceneCullingResult) {
-            val drawnIds = result.candidates.map { it.obj.localId }.toSet()
-            // Linkset A (3 prims) completely kept due to rigged child prim.
-            assertTrue(setOf(100L, 101L, 102L).all { it in drawnIds })
-            // Linkset B (3 prims) completely kept due to large child prim.
-            assertTrue(setOf(200L, 201L, 202L).all { it in drawnIds })
-            // Linkset C (2 prims) completely dropped (no partial prims left behind).
-            assertTrue(setOf(300L, 301L).none { it in drawnIds })
-            assertEquals(2, result.culledCount)
-        }
-
-        val indexed = SharedSceneCuller.collectCandidates(
-            scene = scene,
-            camX = 126f,
-            camY = 128f,
-            camZ = 26f,
-            drawDistanceMeters = 128f,
-            culler = null,
-            filter = RenderDebugFilter(),
-            selfLocalId = selfAv.localId,
-            isMouselook = false,
-            waterHiddenLocalIds = emptySet(),
-            isJellyDolled = { false },
-            selfAvatarId = selfId,
-            scratch = scratch,
-            maxAttachmentsPerAvatar = 2,
-            isRiggedMesh = isRigged,
-        )
-        assertLinksetsIntact(indexed)
-
-        // Reverse snapshot order to verify unindexed grouping does not depend on input prim ordering.
-        val unindexed = SharedSceneCuller.collectCandidates(
-            all = scene.snapshot().reversed(),
-            scene = scene,
-            camX = 126f,
-            camY = 128f,
-            camZ = 26f,
-            drawDistanceMeters = 128f,
-            culler = null,
-            filter = RenderDebugFilter(),
-            selfLocalId = selfAv.localId,
-            isMouselook = false,
-            waterHiddenLocalIds = emptySet(),
-            isJellyDolled = { false },
-            selfAvatarId = selfId,
-            scratch = scratch,
-            maxAttachmentsPerAvatar = 2,
-            isRiggedMesh = isRigged,
-        )
-        assertLinksetsIntact(unindexed)
-    }
-
-    @Test
-    fun `ALWAYS_RENDER exempts remote resident from attachment cap in both paths even when alwaysShowFriends is false`() {
-        val selfId = UUID.randomUUID()
-        val protectedId = UUID.randomUUID()
-        val normalId = UUID.randomUUID()
-
-        val selfAv = avatar(localId = 1L, fullId = selfId)
-        val protectedAv = avatar(localId = 2L, fullId = protectedId, pos = Vec3(130f, 128f, 25f))
-        val normalAv = avatar(localId = 3L, fullId = normalId, pos = Vec3(132f, 128f, 25f))
-
-        val protectedAtts = (0 until 4).map { idx ->
-            prim(localId = 20L + idx, parentId = protectedAv.localId, pos = Vec3.ZERO, attachmentPoint = 2 + idx)
-        }
-        val normalAtts = (0 until 4).map { idx ->
-            prim(localId = 30L + idx, parentId = normalAv.localId, pos = Vec3.ZERO, attachmentPoint = 2 + idx)
-        }
-
-        val scene = SceneStore().apply {
-            (listOf(selfAv, protectedAv, normalAv) + protectedAtts + normalAtts).forEach { putForTest(it) }
-        }
-        val overrides = mapOf(protectedId to AvatarRenderOverride.ALWAYS_RENDER)
-        val scratch = SharedSceneCuller.Scratch()
-
-        fun assertAlwaysRenderExempt(result: SceneCullingResult) {
-            val drawnIds = result.candidates.map { it.obj.localId }.toSet()
-            assertEquals(
-                "ALWAYS_RENDER resident must keep all worn attachments",
-                setOf(20L, 21L, 22L, 23L),
-                setOf(20L, 21L, 22L, 23L).filter { it in drawnIds }.toSet(),
-            )
-            assertEquals(
-                "Non-exempt remote resident must still be capped to 2",
-                2,
-                setOf(30L, 31L, 32L, 33L).count { it in drawnIds },
-            )
-        }
-
-        val indexed = SharedSceneCuller.collectCandidates(
-            scene = scene,
-            camX = 126f,
-            camY = 128f,
-            camZ = 26f,
-            drawDistanceMeters = 128f,
-            culler = null,
-            filter = RenderDebugFilter(),
-            selfLocalId = selfAv.localId,
-            isMouselook = false,
-            waterHiddenLocalIds = emptySet(),
-            isJellyDolled = { false },
-            selfAvatarId = selfId,
-            scratch = scratch,
-            maxAttachmentsPerAvatar = 2,
-            alwaysShowFriends = false,
-            avatarOverrides = overrides,
-        )
-        assertAlwaysRenderExempt(indexed)
-
-        val unindexed = SharedSceneCuller.collectCandidates(
-            all = scene.snapshot(),
-            scene = scene,
-            camX = 126f,
-            camY = 128f,
-            camZ = 26f,
-            drawDistanceMeters = 128f,
-            culler = null,
-            filter = RenderDebugFilter(),
-            selfLocalId = selfAv.localId,
-            isMouselook = false,
-            waterHiddenLocalIds = emptySet(),
-            isJellyDolled = { false },
-            selfAvatarId = selfId,
-            scratch = scratch,
-            maxAttachmentsPerAvatar = 2,
-            alwaysShowFriends = false,
-            avatarOverrides = overrides,
-        )
-        assertAlwaysRenderExempt(unindexed)
-    }
-
-    @Test
     fun `remote avatars and attachments stay visible beyond shrunken world draw distance up to maxAvatarDistanceMeters`() {
         val selfId = UUID.randomUUID()
         val midAvId = UUID.randomUUID()
@@ -476,5 +310,193 @@ class SharedSceneCullerAvatarBudgetTest {
             maxAvatarDistanceMeters = 108.8f,
         )
         assertExpandedAvatarRange(unindexed)
+    }
+
+    @Test
+    fun `multi-prim attachment linksets stay intact and rank by rigged child then max prim radius then rootId`() {
+        val selfId = UUID.randomUUID()
+        val remoteId = UUID.randomUUID()
+        val riggedMeshId = UUID.randomUUID()
+        val rigidMeshId = UUID.randomUUID()
+
+        val selfAv = avatar(localId = 1L, fullId = selfId)
+        val remoteAv = avatar(localId = 2L, fullId = remoteId, pos = Vec3(130f, 128f, 25f))
+
+        // Linkset A (root 100): unrigged small root + rigged child -> MUST rank #1 (rigged linkset).
+        val linkARoot = prim(localId = 100L, parentId = remoteAv.localId, pos = Vec3.ZERO, attachmentPoint = 2, scale = Vec3(0.1f, 0.1f, 0.1f), meshAssetId = rigidMeshId)
+        val linkAChildRigged = prim(localId = 101L, parentId = linkARoot.localId, pos = Vec3(0.05f, 0f, 0f), scale = Vec3(0.15f, 0.15f, 0.15f), meshAssetId = riggedMeshId)
+        val linkAChildDecor = prim(localId = 102L, parentId = linkARoot.localId, pos = Vec3(-0.05f, 0f, 0f), scale = Vec3(0.08f, 0.08f, 0.08f))
+
+        // Linkset B (root 200): unrigged small root + large unrigged child -> ranks #2 (largest max prim radius).
+        val linkBRoot = prim(localId = 200L, parentId = remoteAv.localId, pos = Vec3.ZERO, attachmentPoint = 3, scale = Vec3(0.2f, 0.2f, 0.2f), meshAssetId = rigidMeshId)
+        val linkBChildLarge = prim(localId = 201L, parentId = linkBRoot.localId, pos = Vec3(0f, 0.1f, 0f), scale = Vec3(1.6f, 1.6f, 1.6f), meshAssetId = rigidMeshId)
+
+        // Linkset C (root 300): unrigged medium linkset (2 prims) -> ranks #3, dropped completely when cap = 2.
+        val linkCRoot = prim(localId = 300L, parentId = remoteAv.localId, pos = Vec3.ZERO, attachmentPoint = 4, scale = Vec3(0.6f, 0.6f, 0.6f), meshAssetId = rigidMeshId)
+        val linkCChild = prim(localId = 301L, parentId = linkCRoot.localId, pos = Vec3(0f, -0.1f, 0f), scale = Vec3(0.5f, 0.5f, 0.5f))
+
+        // Linkset D (root 400): unrigged small single-prim -> ranks #4, dropped when cap = 2.
+        val linkDRoot = prim(localId = 400L, parentId = remoteAv.localId, pos = Vec3.ZERO, attachmentPoint = 5, scale = Vec3(0.25f, 0.25f, 0.25f))
+
+        val scene = SceneStore().apply {
+            listOf(
+                selfAv,
+                remoteAv,
+                linkDRoot,
+                linkCRoot,
+                linkCChild,
+                linkBRoot,
+                linkBChildLarge,
+                linkARoot,
+                linkAChildRigged,
+                linkAChildDecor,
+            ).forEach { putForTest(it) }
+        }
+        val scratch = SharedSceneCuller.Scratch()
+        val isRigged: (UUID) -> Boolean = { it == riggedMeshId }
+
+        fun assertLinksetCap(result: SceneCullingResult) {
+            val drawnIds = result.candidates.map { it.obj.localId }.toSet()
+            // Cap = 2 linksets keeps ALL 5 prims of Linkset A (100,101,102) and Linkset B (200,201)
+            // and drops ALL 3 prims of Linkset C (300,301) and Linkset D (400).
+            val remoteAttIds = setOf(100L, 101L, 102L, 200L, 201L, 300L, 301L, 400L)
+            assertEquals(setOf(100L, 101L, 102L, 200L, 201L), remoteAttIds.filter { it in drawnIds }.toSet())
+            assertEquals("Dropped prim count should equal all prims of dropped linksets", 3, result.culledCount)
+        }
+
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = RenderDebugFilter(),
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            scratch = scratch,
+            maxAttachmentsPerAvatar = 2,
+            isRiggedMesh = isRigged,
+        )
+        assertLinksetCap(indexed)
+
+        // Unindexed pass with interleaved linkset child order
+        val interleaved = listOf(
+            selfAv,
+            remoteAv,
+            linkAChildDecor,
+            linkCChild,
+            linkBRoot,
+            linkDRoot,
+            linkARoot,
+            linkBChildLarge,
+            linkCRoot,
+            linkAChildRigged,
+        )
+        val unindexed = SharedSceneCuller.collectCandidates(
+            all = interleaved,
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = RenderDebugFilter(),
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            scratch = scratch,
+            maxAttachmentsPerAvatar = 2,
+            isRiggedMesh = isRigged,
+        )
+        assertLinksetCap(unindexed)
+    }
+
+    @Test
+    fun `always render override exempts remote avatar from attachment cap in both culling paths`() {
+        val selfId = UUID.randomUUID()
+        val alwaysRenderId = UUID.randomUUID()
+        val regularId = UUID.randomUUID()
+
+        val selfAv = avatar(localId = 1L, fullId = selfId)
+        val alwaysAv = avatar(localId = 2L, fullId = alwaysRenderId, pos = Vec3(130f, 128f, 25f))
+        val alwaysAtt1 = prim(localId = 21L, parentId = alwaysAv.localId, pos = Vec3.ZERO, attachmentPoint = 2, scale = Vec3(0.4f, 0.4f, 0.4f))
+        val alwaysAtt2 = prim(localId = 22L, parentId = alwaysAv.localId, pos = Vec3.ZERO, attachmentPoint = 3, scale = Vec3(0.3f, 0.3f, 0.3f))
+        val alwaysAtt3 = prim(localId = 23L, parentId = alwaysAv.localId, pos = Vec3.ZERO, attachmentPoint = 4, scale = Vec3(0.2f, 0.2f, 0.2f))
+
+        val regularAv = avatar(localId = 3L, fullId = regularId, pos = Vec3(132f, 128f, 25f))
+        val regularAtt1 = prim(localId = 31L, parentId = regularAv.localId, pos = Vec3.ZERO, attachmentPoint = 2, scale = Vec3(0.5f, 0.5f, 0.5f))
+        val regularAtt2 = prim(localId = 32L, parentId = regularAv.localId, pos = Vec3.ZERO, attachmentPoint = 3, scale = Vec3(0.3f, 0.3f, 0.3f))
+        val regularAtt3 = prim(localId = 33L, parentId = regularAv.localId, pos = Vec3.ZERO, attachmentPoint = 4, scale = Vec3(0.1f, 0.1f, 0.1f))
+
+        val scene = SceneStore().apply {
+            listOf(
+                selfAv,
+                alwaysAv, alwaysAtt1, alwaysAtt2, alwaysAtt3,
+                regularAv, regularAtt1, regularAtt2, regularAtt3,
+            ).forEach { putForTest(it) }
+        }
+        val overrides = mapOf(alwaysRenderId to AvatarRenderOverride.ALWAYS_RENDER)
+        val scratch = SharedSceneCuller.Scratch()
+
+        fun assertAlwaysRenderExempt(result: SceneCullingResult) {
+            val drawnIds = result.candidates.map { it.obj.localId }.toSet()
+            assertEquals(
+                "ALWAYS_RENDER resident must keep all attachments even when alwaysShowFriends is false",
+                setOf(21L, 22L, 23L),
+                setOf(21L, 22L, 23L).filter { it in drawnIds }.toSet(),
+            )
+            assertEquals(
+                "Non-exempt resident must still be capped to 1 attachment",
+                setOf(31L),
+                setOf(31L, 32L, 33L).filter { it in drawnIds }.toSet(),
+            )
+        }
+
+        val indexed = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = RenderDebugFilter(),
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            scratch = scratch,
+            maxAttachmentsPerAvatar = 1,
+            alwaysShowFriends = false,
+            avatarOverrides = overrides,
+        )
+        assertAlwaysRenderExempt(indexed)
+
+        val unindexed = SharedSceneCuller.collectCandidates(
+            all = scene.snapshot(),
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = RenderDebugFilter(),
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            scratch = scratch,
+            maxAttachmentsPerAvatar = 1,
+            alwaysShowFriends = false,
+            avatarOverrides = overrides,
+        )
+        assertAlwaysRenderExempt(unindexed)
     }
 }

@@ -191,7 +191,6 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val meshDecodeVer = meshes.decodeCompletionVersion
         val jellyStateVer = avatarRenderer.jellyDollStateVersion
         val avatarOverridesVer = avatarRenderer.avatarOverridesVersion
-        val avatarOverrides = avatarRenderer.avatarOverrides
         val retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume
         val occlusionEnabled = occlusionViewProjValid && SoftwareOcclusionPolicy.isEnabled(
             deviceTier = deviceTier,
@@ -226,8 +225,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                     maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarRenderer.alwaysShowFriends,
-                    avatarOverridesVersion = avatarOverridesVer,
                     retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+                    avatarOverridesVersion = avatarOverridesVer,
                     occlusionEnabled = occlusionEnabled,
                 )
             }
@@ -266,8 +265,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
             isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
-            avatarOverrides = avatarOverrides,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+            avatarOverrides = avatarRenderer.avatarOverrides,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates

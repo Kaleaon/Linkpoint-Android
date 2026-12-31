@@ -742,48 +742,47 @@ class BackgroundFramePrepWorkerCoalescingTest {
     }
 
     @Test
-    fun `changing avatarOverrides invalidates culling key without JellyDoll flip and exempts ALWAYS_RENDER`() {
-        val scene = buildSceneWithSelfMesh()
+    fun `changing avatarOverrides invalidates cached cull key without jellyDollStateVersion flip`() {
+        val remoteId = UUID.randomUUID()
         val remoteLocalId = 2L
-        val remoteFullId = UUID(1L, remoteLocalId)
-        scene.putForTest(
-            SimObject(
-                localId = remoteLocalId,
-                fullId = remoteFullId,
-                pcode = PCode.AVATAR,
-                position = Vec3(128f, 134f, 25f),
-                rotation = Quat.IDENTITY,
-                scale = Vec3(0.5f, 0.5f, 1.8f),
-                params = PrimParams(),
-            ),
-        )
-        val remoteAttIds = (0 until 4).map { idx ->
-            val id = 20L + idx
-            scene.putForTest(
+        val scene = buildSceneWithSelfMesh().apply {
+            putForTest(
                 SimObject(
-                    localId = id,
-                    fullId = UUID(0L, id),
-                    parentId = remoteLocalId,
-                    pcode = PCode.PRIM,
-                    position = Vec3.ZERO,
+                    localId = remoteLocalId,
+                    fullId = remoteId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 134f, 25f),
                     rotation = Quat.IDENTITY,
-                    scale = Vec3(0.3f, 0.3f, 0.3f),
+                    scale = Vec3(0.5f, 0.5f, 1.8f),
                     params = PrimParams(),
-                    attachmentPoint = 2 + idx,
                 ),
             )
-            id
-        }.toSet()
-
+            for (i in 0 until 3) {
+                putForTest(
+                    SimObject(
+                        localId = 30L + i,
+                        fullId = UUID(0L, 30L + i),
+                        parentId = remoteLocalId,
+                        pcode = PCode.PRIM,
+                        position = Vec3.ZERO,
+                        rotation = Quat.IDENTITY,
+                        scale = Vec3(0.3f, 0.3f, 0.3f),
+                        params = PrimParams(),
+                        attachmentPoint = 2 + i,
+                    ),
+                )
+            }
+        }
         val coordinator = SharedAvatarPoseCoordinator()
-        val initialOverridesVer = coordinator.avatarOverridesVersion
+        val initialOverrideVer = coordinator.avatarOverridesVersion
         val initialJellyVer = coordinator.jellyDollStateVersion
-        val worker = BackgroundFramePrepWorker("test-avatar-overrides-key")
-        val camPos = Vec3(128f, 128f, 25f)
+
+        val worker = BackgroundFramePrepWorker("test-avatar-overrides-invalidation")
+        val camPos = Vec3(128f, 126f, 25f)
         val filter = RenderDebugFilter()
         val sceneVer = scene.structuralVersion
-
         try {
+            // Initial pass with empty overrides and cap = 1 drops 2 of remote's 3 attachments.
             worker.schedule(
                 scene = scene,
                 camPos = camPos,
@@ -795,13 +794,13 @@ class BackgroundFramePrepWorkerCoalescingTest {
                 waterHiddenLocalIds = emptySet(),
                 isJellyDolledSnapshot = emptySet(),
                 jellyDollStateVersion = initialJellyVer,
-                maxAttachmentsPerAvatar = 2,
+                maxAttachmentsPerAvatar = 1,
                 avatarOverrides = coordinator.avatarOverrides,
-                avatarOverridesVersion = initialOverridesVer,
+                avatarOverridesVersion = initialOverrideVer,
             )
             assertTrue(worker.awaitIdleForTest(3_000L))
             assertTrue(
-                "Cached snapshot must match current avatarOverridesVersion",
+                "Cached result must match initial override version",
                 worker.hasFreshOrInFlight(
                     sceneVersion = sceneVer,
                     camPos = camPos,
@@ -810,19 +809,19 @@ class BackgroundFramePrepWorkerCoalescingTest {
                     filter = filter,
                     selfLocalId = selfLocalId,
                     jellyDollStateVersion = initialJellyVer,
-                    maxAttachmentsPerAvatar = 2,
-                    avatarOverridesVersion = initialOverridesVer,
+                    maxAttachmentsPerAvatar = 1,
+                    avatarOverridesVersion = initialOverrideVer,
                 ),
             )
 
-            // Flip remote resident to ALWAYS_RENDER without changing JellyDoll state.
-            coordinator.avatarOverrides = mapOf(remoteFullId to AvatarRenderOverride.ALWAYS_RENDER)
-            val updatedOverridesVer = coordinator.avatarOverridesVersion
-            assertTrue("avatarOverridesVersion must increment on override change", updatedOverridesVer > initialOverridesVer)
+            // Flip remote resident to ALWAYS_RENDER without changing jellyDollStateVersion.
+            coordinator.avatarOverrides = mapOf(remoteId to AvatarRenderOverride.ALWAYS_RENDER)
+            val updatedOverrideVer = coordinator.avatarOverridesVersion
+            assertTrue("avatarOverridesVersion must increment when overrides change", updatedOverrideVer > initialOverrideVer)
             assertEquals("jellyDollStateVersion must remain unchanged", initialJellyVer, coordinator.jellyDollStateVersion)
 
             assertFalse(
-                "Changing avatarOverridesVersion must invalidate hasFreshOrInFlight",
+                "Cached cull key must invalidate on avatarOverridesVersion change",
                 worker.hasFreshOrInFlight(
                     sceneVersion = sceneVer,
                     camPos = camPos,
@@ -831,12 +830,12 @@ class BackgroundFramePrepWorkerCoalescingTest {
                     filter = filter,
                     selfLocalId = selfLocalId,
                     jellyDollStateVersion = initialJellyVer,
-                    maxAttachmentsPerAvatar = 2,
-                    avatarOverridesVersion = updatedOverridesVer,
+                    maxAttachmentsPerAvatar = 1,
+                    avatarOverridesVersion = updatedOverrideVer,
                 ),
             )
             assertNull(
-                "Changing avatarOverridesVersion must miss consumeIfFresh",
+                "consumeIfFresh must miss when avatarOverridesVersion changes",
                 worker.consumeIfFresh(
                     sceneVersion = sceneVer,
                     camPos = camPos,
@@ -845,12 +844,12 @@ class BackgroundFramePrepWorkerCoalescingTest {
                     filter = filter,
                     selfLocalId = selfLocalId,
                     jellyDollStateVersion = initialJellyVer,
-                    maxAttachmentsPerAvatar = 2,
-                    avatarOverridesVersion = updatedOverridesVer,
+                    maxAttachmentsPerAvatar = 1,
+                    avatarOverridesVersion = updatedOverrideVer,
                 ),
             )
 
-            // Re-schedule with updated overrides -> all 4 attachments on ALWAYS_RENDER resident are kept.
+            // Re-schedule with updated overrides -> all 3 remote attachments are kept despite cap = 1.
             worker.schedule(
                 scene = scene,
                 camPos = camPos,
@@ -862,12 +861,12 @@ class BackgroundFramePrepWorkerCoalescingTest {
                 waterHiddenLocalIds = emptySet(),
                 isJellyDolledSnapshot = emptySet(),
                 jellyDollStateVersion = initialJellyVer,
-                maxAttachmentsPerAvatar = 2,
+                maxAttachmentsPerAvatar = 1,
                 avatarOverrides = coordinator.avatarOverrides,
-                avatarOverridesVersion = updatedOverridesVer,
+                avatarOverridesVersion = updatedOverrideVer,
             )
             assertTrue(worker.awaitIdleForTest(3_000L))
-            val fresh = worker.consumeIfFresh(
+            val result = worker.consumeIfFresh(
                 sceneVersion = sceneVer,
                 camPos = camPos,
                 drawDistanceMeters = 128f,
@@ -875,12 +874,16 @@ class BackgroundFramePrepWorkerCoalescingTest {
                 filter = filter,
                 selfLocalId = selfLocalId,
                 jellyDollStateVersion = initialJellyVer,
-                maxAttachmentsPerAvatar = 2,
-                avatarOverridesVersion = updatedOverridesVer,
+                maxAttachmentsPerAvatar = 1,
+                avatarOverridesVersion = updatedOverrideVer,
             )
-            assertNotNull("Updated background cull should be consumable", fresh)
-            val drawnIds = fresh!!.candidates.map { it.obj.localId }.toSet()
-            assertEquals(remoteAttIds, remoteAttIds.filter { it in drawnIds }.toSet())
+            assertNotNull("Fresh result must be returned for updated override version", result)
+            val drawnIds = result!!.candidates.map { it.obj.localId }.toSet()
+            assertEquals(
+                "ALWAYS_RENDER resident must keep all 3 attachments after background re-cull",
+                setOf(30L, 31L, 32L),
+                setOf(30L, 31L, 32L).filter { it in drawnIds }.toSet(),
+            )
         } finally {
             worker.shutdown()
         }

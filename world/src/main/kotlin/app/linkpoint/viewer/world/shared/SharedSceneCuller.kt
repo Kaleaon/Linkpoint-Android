@@ -172,11 +172,13 @@ object SharedSceneCuller {
         internal var attRootIds: LongArray = LongArray(0)
         internal var attRiggedFlags: BooleanArray = BooleanArray(0)
         internal var attRadii: FloatArray = FloatArray(0)
-        internal var attPrimGroupIndices: IntArray = IntArray(0)
+        internal var attGroupIds: IntArray = IntArray(0)
         internal var attGroupOwnerIds: LongArray = LongArray(0)
         internal var attGroupRootIds: LongArray = LongArray(0)
         internal var attGroupRiggedFlags: BooleanArray = BooleanArray(0)
-        internal var attGroupMaxRadii: FloatArray = FloatArray(0)
+        internal var attGroupRadii: FloatArray = FloatArray(0)
+        internal var attGroupPrimStarts: IntArray = IntArray(0)
+        internal var attGroupPrimEnds: IntArray = IntArray(0)
         internal var attGroupOrder: IntArray = IntArray(0)
         internal var attGroupKeepFlags: BooleanArray = BooleanArray(0)
         internal var attKeepFlags: BooleanArray = BooleanArray(0)
@@ -192,11 +194,13 @@ object SharedSceneCuller {
                 attRootIds = LongArray(nextSize)
                 attRiggedFlags = BooleanArray(nextSize)
                 attRadii = FloatArray(nextSize)
-                attPrimGroupIndices = IntArray(nextSize)
+                attGroupIds = IntArray(nextSize)
                 attGroupOwnerIds = LongArray(nextSize)
                 attGroupRootIds = LongArray(nextSize)
                 attGroupRiggedFlags = BooleanArray(nextSize)
-                attGroupMaxRadii = FloatArray(nextSize)
+                attGroupRadii = FloatArray(nextSize)
+                attGroupPrimStarts = IntArray(nextSize)
+                attGroupPrimEnds = IntArray(nextSize)
                 attGroupOrder = IntArray(nextSize)
                 attGroupKeepFlags = BooleanArray(nextSize)
             }
@@ -335,8 +339,8 @@ object SharedSceneCuller {
         maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         isRiggedMesh: (UUID) -> Boolean = { false },
         alwaysShowFriends: Boolean = false,
-        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
         retainMouselookSelfForReflections: Boolean = false,
+        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val avatarVisibility = AvatarVisibilityFilter(
@@ -721,10 +725,10 @@ object SharedSceneCuller {
                 isolatedLocalId = filter.isolatedLocalId,
                 friendAvatarIds = friendAvatarIds,
                 alwaysShowFriends = alwaysShowFriends,
-                avatarOverrides = avatarOverrides,
                 maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                 isRiggedMesh = isRiggedMesh,
                 scratch = s,
+                avatarOverrides = avatarOverrides,
             )
         }
 
@@ -801,8 +805,8 @@ object SharedSceneCuller {
         maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         isRiggedMesh: (UUID) -> Boolean = { false },
         alwaysShowFriends: Boolean = false,
-        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
         retainMouselookSelfForReflections: Boolean = false,
+        avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val avatarVisibility = AvatarVisibilityFilter(
