@@ -1053,6 +1053,19 @@ private fun CameraTrackpadPane(
                         onCapturedKeyEvent = { event ->
                             if (!driveState.inputEnabled || worldKeyboardFocusActive) return@linkpointDpadCapture false
                             if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                            when (classifyKeypadZoomKey(event.key, event.type)) {
+                                KeypadZoomAction.ZOOM_IN -> {
+                                    zoomIn()
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadZoomAction.ZOOM_OUT -> {
+                                    zoomOut()
+                                    return@linkpointDpadCapture true
+                                }
+
+                                null -> Unit
+                            }
                             when (event.key) {
                                 Key.DirectionLeft -> {
                                     orbitLeft()
@@ -1071,16 +1084,6 @@ private fun CameraTrackpadPane(
 
                                 Key.DirectionDown -> {
                                     orbitDown()
-                                    true
-                                }
-
-                                Key.Plus, Key.Equals -> {
-                                    zoomIn()
-                                    true
-                                }
-
-                                Key.Minus -> {
-                                    zoomOut()
                                     true
                                 }
 
