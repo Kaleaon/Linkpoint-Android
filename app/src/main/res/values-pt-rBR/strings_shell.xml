@@ -765,6 +765,11 @@
     <string name="shell_classic_start">Comecem.</string>
     <string name="shell_classic_start_menu">Menu de início</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
+    <string name="shell_crt_status_off_cd">Linhas de varredura CRT desativadas</string>
+    <string name="shell_crt_status_on_cd">Linhas de varredura CRT ativadas</string>
+    <string name="shell_crt_status_paused_a11y_cd">Linhas de varredura CRT pausadas por alto contraste ou movimento reduzido</string>
+    <string name="shell_crt_status_paused_power_cd">Linhas de varredura CRT pausadas por política de bateria ou temperatura</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">Linhas de varredura CRT desativadas sobre a visualização 3D</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">CONEXÃO</string>
@@ -959,6 +964,7 @@
     <string name="shell_login_connecting">Conectando…</string>
     <string name="shell_login_crt_off">CRT:NÃO</string>
     <string name="shell_login_crt_on">CRT:SIM</string>
+    <string name="shell_login_crt_paused">CRT:PAUSA</string>
     <string name="shell_login_custom_region_or_slurl">Região personalizada ou SLurl…</string>
     <string name="shell_login_delete_active_custom_grid_error">Desconecte ou cancele a reconexão antes de excluir uma grade personalizada ativa.</string>
     <string name="shell_login_destination">Destino: %1$s</string>
@@ -1168,8 +1174,10 @@
     <string name="shell_stargate_sector_cartography">Cartografia</string>
     <string name="shell_stargate_sector_command">Comando</string>
     <string name="shell_stargate_sector_operations">Operações</string>
+    <string name="shell_state_3d_off">3D DESL.</string>
     <string name="shell_state_off">DESL.</string>
     <string name="shell_state_on">LIG.</string>
+    <string name="shell_state_paused">PAUSADO</string>
     <string name="shell_subview_cache">Memória cache</string>
     <string name="shell_subview_destinations_categories">Categorias</string>
     <string name="shell_subview_destinations_featured">Destaques</string>

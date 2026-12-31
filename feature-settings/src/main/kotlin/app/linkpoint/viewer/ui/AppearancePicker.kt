@@ -629,11 +629,12 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                        crtEffectsEnabled = crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
                                         largeTypeEnabled = largeTypeEnabled,
+                                        crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
                                     )
                                     FeaturedDesignCombosStrip(
                                         currentLayoutKey = layoutKey,
@@ -680,11 +681,12 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                        crtEffectsEnabled = crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
                                         largeTypeEnabled = largeTypeEnabled,
+                                        crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
                                     )
                                     AppearanceLayoutsDisplayToggles(
                                         compactDensityEnabled = compactDensityEnabled,
@@ -707,6 +709,7 @@ fun AppearanceBottomSheet(
                                         glassEffectsEnabled = glassEffectsEnabled,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                        crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
                                         onSelectLayout = host::setLayout,
                                         onToggleCrtEffects = host::setCrtEffectsEnabled,
                                         onToggleGlassEffects = host::setGlassEffectsEnabled,
@@ -1040,6 +1043,7 @@ fun AppearanceStudioLauncherCard(
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier,
     crtPausedByPowerPolicy: Boolean = false,
+    crtPausedByReducedMotion: Boolean = false,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -1054,8 +1058,13 @@ fun AppearanceStudioLauncherCard(
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val highContrast = LocalHighContrastEnabled.current
     val reducedMotion = rememberReducedMotionEnabled()
-    val crtPaused = crtPausedByPowerPolicy || (crtEffectsEnabled && (highContrast || reducedMotion))
-    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
+    val crtStatus = resolveCrtStatus(
+        crtEffectsEnabled = crtEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        highContrast = highContrast,
+        reducedMotion = reducedMotion,
+        crtPausedByReducedMotion = crtPausedByReducedMotion,
+    )
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1066,10 +1075,15 @@ fun AppearanceStudioLauncherCard(
     )
     val crtLabel = if (isPipBoy) {
         stringResource(
-            when {
-                crtPaused -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
-                effectiveCrtEnabled -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
-                else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+            when (crtStatus) {
+                CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y ->
+                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
+
+                CrtStatus.ON ->
+                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
+
+                CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT ->
+                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
             },
         )
     } else {
@@ -1122,10 +1136,10 @@ fun AppearanceStudioLauncherCard(
                     if (crtLabel != null) {
                         SettingsAccentBadge(
                             text = crtLabel,
-                            accent = when {
-                                crtPaused -> lp.warn
-                                effectiveCrtEnabled -> lp.ok
-                                else -> cs.onSurfaceVariant
+                            accent = when (crtStatus) {
+                                CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y -> lp.warn
+                                CrtStatus.ON -> lp.ok
+                                CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT -> cs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("settings_appearance_crt_badge"),
                         )

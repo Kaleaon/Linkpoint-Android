@@ -189,6 +189,11 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_bug_report_status_error" -> R.string.shell_bug_report_status_error
     "shell_bug_report_viewer" -> R.string.shell_bug_report_viewer
     "shell_chrome_close_named_cd" -> R.string.shell_chrome_close_named_cd
+    "shell_crt_status_off_cd" -> R.string.shell_crt_status_off_cd
+    "shell_crt_status_on_cd" -> R.string.shell_crt_status_on_cd
+    "shell_crt_status_paused_a11y_cd" -> R.string.shell_crt_status_paused_a11y_cd
+    "shell_crt_status_paused_power_cd" -> R.string.shell_crt_status_paused_power_cd
+    "shell_crt_status_suppressed_viewport_cd" -> R.string.shell_crt_status_suppressed_viewport_cd
     "shell_desktop_nearby_chat_placeholder" -> R.string.shell_desktop_nearby_chat_placeholder
     "shell_dest_oar_import_open_failed" -> R.string.shell_dest_oar_import_open_failed
     "shell_dest_oar_open_failed" -> R.string.shell_dest_oar_open_failed
@@ -223,6 +228,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_login_connecting" -> R.string.shell_login_connecting
     "shell_login_crt_off" -> R.string.shell_login_crt_off
     "shell_login_crt_on" -> R.string.shell_login_crt_on
+    "shell_login_crt_paused" -> R.string.shell_login_crt_paused
     "shell_login_custom_region_or_slurl" -> R.string.shell_login_custom_region_or_slurl
     "shell_login_delete_active_custom_grid_error" -> R.string.shell_login_delete_active_custom_grid_error
     "shell_login_destination" -> R.string.shell_login_destination

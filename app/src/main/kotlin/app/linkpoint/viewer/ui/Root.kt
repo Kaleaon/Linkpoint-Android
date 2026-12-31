@@ -146,6 +146,7 @@ fun LinkpointApp(
     val layoutKey by host.layout.collectAsStateWithLifecycle()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
+    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
     val colorVisionModeKey by host.colorVisionModeKey.collectAsStateWithLifecycle()
@@ -209,7 +210,7 @@ fun LinkpointApp(
             palette = Palettes.byKey(paletteKey),
             layout = activePack,
             customTheme = customTheme,
-            crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+            crtEffectsEnabled = crtEffectsEnabled,
             glassEffectsEnabled = uiEffects.glassEffectsEnabled,
             decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
             largeTypeEnabled = largeTypeEnabled,

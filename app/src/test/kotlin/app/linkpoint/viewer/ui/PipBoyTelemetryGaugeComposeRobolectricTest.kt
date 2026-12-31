@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
@@ -36,8 +37,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.readAppLocaleCatalogText
+import app.linkpoint.viewer.theme.CrtStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalCrtStatus
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -685,6 +689,96 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
             setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
         }
+    }
+
+    @Test
+    fun resolvePipBoyShellCrtStatusPreservesPausePrecedenceOverWorldViewportSuppression() {
+        assertEquals(
+            CrtStatus.SUPPRESSED_VIEWPORT,
+            resolvePipBoyShellCrtStatus(CrtStatus.ON, NavDestination.WORLD),
+        )
+        assertEquals(
+            CrtStatus.ON,
+            resolvePipBoyShellCrtStatus(CrtStatus.ON, NavDestination.INVENTORY),
+        )
+        assertEquals(
+            CrtStatus.PAUSED_POWER,
+            resolvePipBoyShellCrtStatus(CrtStatus.PAUSED_POWER, NavDestination.WORLD),
+        )
+        assertEquals(
+            CrtStatus.PAUSED_A11Y,
+            resolvePipBoyShellCrtStatus(CrtStatus.PAUSED_A11Y, NavDestination.WORLD),
+        )
+        assertEquals(
+            CrtStatus.OFF,
+            resolvePipBoyShellCrtStatus(CrtStatus.OFF, NavDestination.WORLD),
+        )
+    }
+
+    @Test
+    fun pipBoyTelemetryStripAndRailReflectPausedAndWorldSuppressedCrtStatesWithTalkBackDescriptions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var crtStatus by mutableStateOf(CrtStatus.ON)
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var isWide by mutableStateOf(true)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "World",
+                subtitle = "Connected",
+                balance = "L$ 1,250",
+                isWide = isWide,
+                isCompactHeight = isWide,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selectedDestination,
+                onSelectDestination = {},
+            )
+            LinkpointTheme(palette = Palettes.byKey("pipboy"), layout = LayoutPacks.byKey("pipboy")) {
+                CompositionLocalProvider(
+                    LocalCrtStatus provides crtStatus,
+                    LocalCrtEffectsEnabled provides (crtStatus == CrtStatus.ON),
+                ) {
+                    PipBoyConsoleShell(state) { Text("PipBoy body") }
+                }
+            }
+        }
+
+        val state3dOff = app.getString(R.string.shell_state_3d_off)
+        val statePaused = app.getString(R.string.shell_state_paused)
+        val cdViewport = app.getString(R.string.shell_crt_status_suppressed_viewport_cd)
+        val cdPower = app.getString(R.string.shell_crt_status_paused_power_cd)
+        val cdA11y = app.getString(R.string.shell_crt_status_paused_a11y_cd)
+
+        // Wide rail on World tab with CRT ON -> shows 3D OFF, hides overlay, announces full TalkBack description
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").performScrollTo()
+        composeRule.waitForIdle()
+        val inRailTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_rail_telemetry"))
+        val _ = composeRule.onNode(inRailTelemetry and hasText(state3dOff), useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(cdViewport)).assertIsDisplayed()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+
+        // Power pause on World tab preserves PAUSED precedence over 3D OFF
+        crtStatus = CrtStatus.PAUSED_POWER
+        composeRule.waitForIdle()
+        val _ = composeRule.onNode(inRailTelemetry and hasText(statePaused), useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(cdPower)).assertIsDisplayed()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+
+        // Compact top telemetry strip on non-World tab under accessibility pause -> shows PAUSED + spoken a11y description
+        isWide = false
+        selectedDestination = NavDestination.INVENTORY
+        crtStatus = CrtStatus.PAUSED_A11Y
+        composeRule.waitForIdle()
+        val inTelemetryBar = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+        val _ = composeRule.onNode(inTelemetryBar and hasText(statePaused), useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasContentDescription(cdA11y)).assertIsDisplayed()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
     }
 
     private fun SemanticsNodeInteraction.assertNoTextVisualOverflow(description: String) {
