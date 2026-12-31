@@ -29,6 +29,7 @@ object ScreenCatalogVerifier {
         screenCatalogFile: File,
         upstreamDesignRepoDir: File? = null,
         verifyUpstreamRemote: Boolean = false,
+        requireDesignHead: Boolean = false,
     ) {
         val errors = mutableListOf<String>()
 
@@ -95,23 +96,15 @@ object ScreenCatalogVerifier {
             declaredSourceHash != null &&
             contentHashRegex.matches(declaredSourceHash)
         ) {
-            val upstreamParsed =
-                SkinContractsVerifier.loadUpstreamDesignJson(
-                    repoRelativePath = "docs/screen-catalog.json",
-                    sourceCommit = sourceCommit,
-                    upstreamDesignRepoDir = upstreamDesignRepoDir,
-                    verifyUpstreamRemote = verifyUpstreamRemote,
-                    errors = errors,
-                )
-            if (upstreamParsed != null) {
-                val upstreamHash = SkinContractsVerifier.computeContentHash(upstreamParsed)
-                if (declaredSourceHash != upstreamHash) {
-                    errors +=
-                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
-                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit docs/screen-catalog.json. " +
-                        "Update linkpoint-design/docs/screen-catalog.json first and re-sync Android."
-                }
-            }
+            SkinContractsVerifier.verifyUpstreamDesignProvenance(
+                repoRelativePath = "docs/screen-catalog.json",
+                sourceCommit = sourceCommit,
+                declaredSourceHash = declaredSourceHash,
+                upstreamDesignRepoDir = upstreamDesignRepoDir,
+                verifyUpstreamRemote = verifyUpstreamRemote,
+                requireDesignHead = requireDesignHead,
+                errors = errors,
+            )
         }
 
         val screens = parsed["screens"] as? List<Map<String, Any?>>
