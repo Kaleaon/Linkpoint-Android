@@ -3,15 +3,23 @@ package app.linkpoint.viewer.ui
 import android.app.Application
 import android.content.Context
 import android.view.TextureView
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
@@ -789,5 +797,93 @@ class OfflineBuildStudioViewportRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("fallback_marker").assertIsDisplayed()
         composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertDoesNotExist()
+    }
+
+    @Test
+    fun focusableZoomButtonsUpdateCameraWithinCompactViewportBounds() {
+        val session = OfflineBuildStudioSession()
+        val budget = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        var camera by mutableStateOf(BuildStudioCameraState.reset())
+        val initialDistance = camera.distanceMeters
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineBuildStudioViewport(
+                    session = session,
+                    deviceTier = DeviceTier.STANDARD,
+                    memoryBudgetProfile = budget,
+                    cameraState = camera,
+                    onCameraChange = { camera = it },
+                    gizmoConfig = ViewportGizmoConfig(),
+                    gizmoCallbacks = ViewportGizmoCallbacks(),
+                    onGizmoModeChange = {},
+                    onGizmoCoordFrameToggle = {},
+                    onGizmoSnapToggle = {},
+                    onPickHit = {},
+                    viewportContentDescription = "Build Studio 3D viewport",
+                    modifier = Modifier.size(width = 320.dp, height = 180.dp),
+                    preFlightEvaluator = { _, backend, _ ->
+                        BuildStudioPreFlightDecision(
+                            activeBackend = backend,
+                            activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                            fallbackReason = null,
+                        )
+                    },
+                    rendererFactory = { _, _ -> FakeBuildStudioRenderer() },
+                    fallbackContent = { Text("2D fallback") },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val viewportBounds = composeRule.onNodeWithTag("offline_build_studio_viewport").getUnclippedBoundsInRoot()
+        val zoomInNode = composeRule.onNodeWithTag("offline_build_studio_zoom_in")
+        val zoomOutNode = composeRule.onNodeWithTag("offline_build_studio_zoom_out")
+
+        val _ = zoomInNode
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals("Zoom in camera")
+        val _ = zoomOutNode
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals("Zoom out camera")
+
+        val zoomInBounds = zoomInNode.getUnclippedBoundsInRoot()
+        val zoomOutBounds = zoomOutNode.getUnclippedBoundsInRoot()
+        assertTrue("Zoom in button must stay within viewport left bound", zoomInBounds.left >= viewportBounds.left)
+        assertTrue("Zoom out button must stay within viewport right bound", zoomOutBounds.right <= viewportBounds.right)
+        assertTrue("Zoom controls must stay within viewport bottom bound", zoomOutBounds.bottom <= viewportBounds.bottom)
+        assertTrue("Zoom controls must stay within viewport top bound", zoomInBounds.top >= viewportBounds.top)
+        assertTrue(
+            "Zoom in button must be focusable/clickable",
+            hasClickAction().matches(zoomInNode.fetchSemanticsNode()),
+        )
+        assertTrue(
+            "Zoom out button must be focusable/clickable",
+            hasClickAction().matches(zoomOutNode.fetchSemanticsNode()),
+        )
+
+        val _ = zoomInNode.performClick()
+        composeRule.waitForIdle()
+        val afterZoomIn = camera.distanceMeters
+        assertTrue(
+            "Zoom in button must move camera closer (initial=$initialDistance, after=$afterZoomIn)",
+            afterZoomIn < initialDistance,
+        )
+
+        val _ = zoomOutNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Zoom out button must move camera farther (afterZoomIn=$afterZoomIn, afterZoomOut=${camera.distanceMeters})",
+            camera.distanceMeters > afterZoomIn,
+        )
     }
 }
