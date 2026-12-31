@@ -10523,6 +10523,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">تم إلغاء التبديل لـ %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">اختر وجهة أخرى للتبديل مع %1$s</string>
     <string name="settings_nav_layout_announce_swapped">تم تبديل %1$s و%2$s</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">معاينة الشريط السفلي</string>
     <string name="settings_nav_layout_compact_preview_title">معاينة الشريط المضغوط</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="zero">%1$d خانة</item>
@@ -10562,10 +10563,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">معاينة التخطيط المحفوظ لغير سطح المكتب</string>
     <string name="settings_nav_layout_show_cd">إظهار %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">الشريط السفلي والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">الشريط السفلي فقط</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">المحوري العلوي والسفلي والجانبي</string>
+    <string name="settings_nav_layout_status_dual_bars_only">الشريط المحوري العلوي والسفلي</string>
     <string name="settings_nav_layout_status_hidden">مخفي</string>
     <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
     <string name="settings_nav_layout_status_pivot_bar">الشريط المحوري والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_pivot_only">الشريط المحوري فقط</string>
     <string name="settings_nav_layout_status_pivot_overflow">المزيد والشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
@@ -10573,10 +10579,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">محفوظ · مركز المزيد</string>
     <string name="settings_nav_layout_status_saved_wide_rail">محفوظ · الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">الشريط المحوري العلوي والجانبي العريض</string>
+    <string name="settings_nav_layout_status_top_pivot_only">الشريط المحوري العلوي فقط</string>
     <string name="settings_nav_layout_status_wide_rail">الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_swap_cancel_cd">إلغاء التبديل لـ %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">تبديل %1$s مع %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">تبديل %1$s مع وجهة أخرى</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">معاينة الشريط المحوري العلوي</string>
     <string name="settings_nav_layout_wide_rail_preview_title">معاينة الشريط الجانبي العريض</string>
     <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">بـاء - أطر الإخطار</string>
@@ -16074,7 +16083,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d ألف ARC</string>
     <string name="venue_profile_complexity_unlimited">غير محدود</string>
     <string name="venue_profile_delete_cd">حذف ملف المكان</string>
-    <string name="venue_profile_device_caps_note">تبقى حدود البيانات أو البطارية أو الحرارة النشطة للجهاز مفروضة كحدود عليا.</string>
+    <string name="venue_profile_device_caps_note">تبقى حدود فئة العتاد أو البيانات أو البطارية أو الحرارة النشطة للجهاز مفروضة كحدود عليا.</string>
     <string name="venue_profile_graphics_custom">مخصص</string>
     <string name="venue_profile_graphics_value">%1$s · رسم %2$d م</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -18154,6 +18163,11 @@
     <string name="world_build_studio_remove_from_object_title">أبتعد عن الجسم؟</string>
     <string name="world_build_studio_repeat_u">تكرار U</string>
     <string name="world_build_studio_repeat_v">الكرر الخامس</string>
+    <string name="world_build_studio_repeats_per_meter">التكرارات لكل متر</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">جميع الأوجه · أبعاد كل وجه</string>
+    <string name="world_build_studio_repeats_per_meter_apply">تطبيق</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">وجه %1$sم × %2$sم</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">أدخل قيمة بين 0.01 و100</string>
     <string name="world_build_studio_revolutions">الدورات</string>
     <string name="world_build_studio_rgb_channels">أحمر %1$d  أخضر %2$d  أزرق %3$d</string>
     <string name="world_build_studio_rot_x">دوران X</string>
@@ -20914,7 +20928,9 @@
     <string name="world_poser_reset_all_avatars_undo">تم مسح جميع وضعيات وإزاحات الأفاتارات المنظمة</string>
     <string name="world_poser_reset_all_undo">أعيدوا كلّ عظام الأفاتار</string>
     <string name="world_poser_reset_joint_chip">إعادة ضبط المفصل</string>
+    <string name="world_poser_reset_joint_undo">تمت إعادة تعيين مفصل %1$s</string>
     <string name="world_poser_reset_target">إعادة تعيين الهدف</string>
+    <string name="world_poser_reset_target_undo">تم مسح وضعية وإزاحة الصورة الرمزية المستهدفة</string>
     <string name="world_poser_save">حفظ</string>
     <string name="world_poser_save_group_preset_name">اسم الإعداد الجماعي</string>
     <string name="world_poser_save_pose_name">احفظ اسم الفصيلة</string>
@@ -20936,6 +20952,7 @@
     <string name="world_poser_target_self">أنا (ذاتي)</string>
     <string name="world_poser_timeline_add_keyframe">إضافة إطار مفتاحي</string>
     <string name="world_poser_timeline_delete_keyframe">حذف</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">تم حذف الإطار الرئيسي</string>
     <string name="world_poser_timeline_duplicate_keyframe">تكرار</string>
     <string name="world_poser_timeline_empty_hint">أضف إطارات مفتاحية أو سجّل مقطع كاميرا لإنشاء رسوم متحركة متعددة الإطارات لـ Second Life (حتى 60 ثانية).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s ث</string>

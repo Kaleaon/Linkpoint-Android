@@ -9403,6 +9403,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Cancelled swap for %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Select another destination to swap with %1$s</string>
     <string name="settings_nav_layout_announce_swapped">Swapped %1$s and %2$s</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Bottom Bar Preview</string>
     <string name="settings_nav_layout_compact_preview_title">Compact Bar Preview</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d slot</item>
@@ -9434,10 +9435,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Saved Non-Desktop Layout Preview</string>
     <string name="settings_nav_layout_show_cd">Show %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Bottom bar &amp; rail</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Bottom bar only</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Top pivot, bottom bar &amp; rail</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Top pivot &amp; bottom bar</string>
     <string name="settings_nav_layout_status_hidden">Hidden</string>
     <string name="settings_nav_layout_status_more_hub">More hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot bar &amp; rail</string>
+    <string name="settings_nav_layout_status_pivot_only">Pivot bar only</string>
     <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
@@ -9445,10 +9451,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Top pivot &amp; wide rail</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Top pivot only</string>
     <string name="settings_nav_layout_status_wide_rail">Wide rail</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Swap %1$s with %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Swap %1$s with another destination</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Top Pivot Preview</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Wide Rail Preview</string>
     <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Notification settings</string>
@@ -14381,7 +14390,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="venue_profile_complexity_k_arc">%1$dk ARC</string>
     <string name="venue_profile_complexity_unlimited">Unlimited</string>
     <string name="venue_profile_delete_cd">Delete venue profile</string>
-    <string name="venue_profile_device_caps_note">Active device data, battery, or thermal limits remain enforced as upper bounds.</string>
+    <string name="venue_profile_device_caps_note">Active device hardware tier, data, battery, or thermal limits remain enforced as upper bounds.</string>
     <string name="venue_profile_graphics_custom">Custom</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Draw</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -16047,6 +16056,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_repeat_u">Repeat U</string>
     <string name="world_build_studio_repeat_v">Repeat V</string>
+    <string name="world_build_studio_repeats_per_meter">Repeats per meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">All faces · per-face dimensions</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Apply</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm face</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Enter a value between 0.01 and 100</string>
     <string name="world_build_studio_revolutions">Revolutions</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot X</string>
@@ -18500,7 +18514,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_reset_all_avatars_undo">All staged avatar poses and offsets cleared</string>
     <string name="world_poser_reset_all_undo">Reset all posed avatar bones</string>
     <string name="world_poser_reset_joint_chip">Reset Joint</string>
+    <string name="world_poser_reset_joint_undo">Reset %1$s joint</string>
     <string name="world_poser_reset_target">Reset Target</string>
+    <string name="world_poser_reset_target_undo">Target avatar pose and offset cleared</string>
     <string name="world_poser_save">Save</string>
     <string name="world_poser_save_group_preset_name">Group preset name</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
@@ -18522,6 +18538,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_target_self">Me (Self)</string>
     <string name="world_poser_timeline_add_keyframe">Add Keyframe</string>
     <string name="world_poser_timeline_delete_keyframe">Delete</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Keyframe deleted</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicate</string>
     <string name="world_poser_timeline_empty_hint">Add keyframes or record a camera clip to build a multi-frame Second Life animation (up to 60s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$ss</string>

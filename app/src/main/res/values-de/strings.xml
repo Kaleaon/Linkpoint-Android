@@ -9371,6 +9371,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Tausch für %1$s abgebrochen</string>
     <string name="settings_nav_layout_announce_swap_started">Wähle ein anderes Ziel zum Tauschen mit %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s und %2$s getauscht</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Vorschau der unteren Leiste</string>
     <string name="settings_nav_layout_compact_preview_title">Vorschau der Kompaktleiste</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d Platz</item>
@@ -9402,10 +9403,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Vorschau des gespeicherten Nicht-Desktop-Layouts</string>
     <string name="settings_nav_layout_show_cd">%1$s einblenden</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Untere Leiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Nur untere Leiste</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Obere Pivot-, untere &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Obere Pivot- &amp; untere Leiste</string>
     <string name="settings_nav_layout_status_hidden">Ausgeblendet</string>
     <string name="settings_nav_layout_status_more_hub">Mehr-Hub</string>
     <string name="settings_nav_layout_status_pivot_bar">Pivot-Leiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_pivot_only">Nur Pivot-Leiste</string>
     <string name="settings_nav_layout_status_pivot_overflow">Mehr &amp; breite Seitenleiste</string>
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
@@ -9413,10 +9419,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Gespeichert · Mehr-Hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Gespeichert · Breite Seitenleiste</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Obere Pivot- &amp; breite Seitenleiste</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Nur obere Pivot-Leiste</string>
     <string name="settings_nav_layout_status_wide_rail">Breite Seitenleiste</string>
     <string name="settings_nav_layout_swap_cancel_cd">Tausch für %1$s abbrechen</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$s mit %2$s tauschen</string>
     <string name="settings_nav_layout_swap_start_cd">%1$s mit einem anderen Ziel tauschen</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Vorschau der oberen Pivot-Leiste</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Vorschau der breiten Seitenleiste</string>
     <string name="settings_notification_channel_shortcut">Android-Kanaleinstellungen (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Einstellungen für Mitteilungen</string>
@@ -14318,7 +14327,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="venue_profile_complexity_k_arc">%1$d Tsd. ARC</string>
     <string name="venue_profile_complexity_unlimited">Unbegrenzt</string>
     <string name="venue_profile_delete_cd">Ortsprofil löschen</string>
-    <string name="venue_profile_device_caps_note">Aktive Daten-, Akku- oder Wärmegrenzen des Geräts bleiben als Obergrenzen aktiv.</string>
+    <string name="venue_profile_device_caps_note">Aktive Hardware-Stufen-, Daten-, Akku- oder Wärmegrenzen des Geräts bleiben als Obergrenzen aktiv.</string>
     <string name="venue_profile_graphics_custom">Benutzerdefiniert</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Sichtweite</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -15978,6 +15987,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_remove_from_object_title">Vom Objekt entfernen?</string>
     <string name="world_build_studio_repeat_u">Wiederholen U</string>
     <string name="world_build_studio_repeat_v">Wiederhol V</string>
+    <string name="world_build_studio_repeats_per_meter">Wiederholungen pro Meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Alle Flächen · Maße je Fläche</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Anwenden</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Fläche %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Gib einen Wert zwischen 0,01 und 100 ein</string>
     <string name="world_build_studio_revolutions">Umdrehungen</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d (RGB)</string>
     <string name="world_build_studio_rot_x">Dreh. X</string>
@@ -18414,7 +18428,9 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_reset_all_avatars_undo">Alle aufgestellten Avatar-Posen und Versätze gelöscht</string>
     <string name="world_poser_reset_all_undo">Zurücksetzen aller posierten Avatarknochen</string>
     <string name="world_poser_reset_joint_chip">Gelenk zurücksetzen</string>
+    <string name="world_poser_reset_joint_undo">Gelenk %1$s zurückgesetzt</string>
     <string name="world_poser_reset_target">Ziel zurücksetzen</string>
+    <string name="world_poser_reset_target_undo">Pose und Versatz des Ziel-Avatars zurückgesetzt</string>
     <string name="world_poser_save">Speichern</string>
     <string name="world_poser_save_group_preset_name">Name der Gruppen-Vorlage</string>
     <string name="world_poser_save_pose_name">Posennamen speichern</string>
@@ -18436,6 +18452,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_target_self">Ich (Selbst)</string>
     <string name="world_poser_timeline_add_keyframe">Keyframe hinzufügen</string>
     <string name="world_poser_timeline_delete_keyframe">Löschen</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Schlüsselbild gelöscht</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplizieren</string>
     <string name="world_poser_timeline_empty_hint">Füge Keyframes hinzu oder nimm einen Kameraclip auf, um eine mehrstufige Second-Life-Animation (bis 60 s) zu erstellen.</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>

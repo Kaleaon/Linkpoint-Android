@@ -9947,6 +9947,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Обмен для %1$s отменён</string>
     <string name="settings_nav_layout_announce_swap_started">Выберите другой раздел для обмена с %1$s</string>
     <string name="settings_nav_layout_announce_swapped">%1$s и %2$s поменялись местами</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Предпросмотр нижней панели</string>
     <string name="settings_nav_layout_compact_preview_title">Предпросмотр компактной панели</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d слот</item>
@@ -9982,10 +9983,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Предпросмотр сохранённого не-настольного макета</string>
     <string name="settings_nav_layout_show_cd">Показать %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Нижняя и боковая панели</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Только нижняя панель</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Верхняя, нижняя и боковая панели</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Верхняя и нижняя панели</string>
     <string name="settings_nav_layout_status_hidden">Скрыто</string>
     <string name="settings_nav_layout_status_more_hub">Раздел «Ещё»</string>
     <string name="settings_nav_layout_status_pivot_bar">Панель разделов и боковая панель</string>
+    <string name="settings_nav_layout_status_pivot_only">Только панель разделов</string>
     <string name="settings_nav_layout_status_pivot_overflow">Ещё и широкая боковая панель</string>
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
@@ -9993,10 +9999,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Сохранено · раздел «Ещё»</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Сохранено · широкая панель</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Верхняя и широкая боковая панели</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Только верхняя панель разделов</string>
     <string name="settings_nav_layout_status_wide_rail">Широкая боковая панель</string>
     <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Поменять %1$s местами с %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Поменять %1$s местами с другим разделом</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Предпросмотр верхней панели разделов</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Предпросмотр широкой боковой панели</string>
     <string name="settings_notification_channel_shortcut">Настройки канала Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Настройки уведомлений</string>
@@ -15196,7 +15205,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d тыс. ARC</string>
     <string name="venue_profile_complexity_unlimited">Без ограничений</string>
     <string name="venue_profile_delete_cd">Удалить профиль площадки</string>
-    <string name="venue_profile_device_caps_note">Активные ограничения устройства по трафику, батарее и нагреву продолжают действовать как верхний предел.</string>
+    <string name="venue_profile_device_caps_note">Активные ограничения устройства по классу оборудования, трафику, батарее и нагреву продолжают действовать как верхний предел.</string>
     <string name="venue_profile_graphics_custom">Пользовательские</string>
     <string name="venue_profile_graphics_value">%1$s · прорисовка %2$d м</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -17066,6 +17075,11 @@
     <string name="world_build_studio_remove_from_object_title">Удалить из объекта?</string>
     <string name="world_build_studio_repeat_u">Повтор U</string>
     <string name="world_build_studio_repeat_v">Повтор V</string>
+    <string name="world_build_studio_repeats_per_meter">Повторы на метр</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Все грани · размеры каждой грани</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Применить</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Грань %1$sм × %2$sм</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Введите значение от 0,01 до 100</string>
     <string name="world_build_studio_revolutions">Обороты</string>
     <string name="world_build_studio_rgb_channels">К %1$d  З %2$d  С %3$d</string>
     <string name="world_build_studio_rot_x">Повор. X</string>
@@ -19664,7 +19678,9 @@
     <string name="world_poser_reset_all_avatars_undo">Все позы и смещения расставленных аватаров сброшены</string>
     <string name="world_poser_reset_all_undo">Все кости позы аватара сброшены</string>
     <string name="world_poser_reset_joint_chip">Сбросить сустав</string>
+    <string name="world_poser_reset_joint_undo">Сустав %1$s сброшен</string>
     <string name="world_poser_reset_target">Сбросить цель</string>
+    <string name="world_poser_reset_target_undo">Поза и смещение целевого аватара сброшены</string>
     <string name="world_poser_save">Сохранить</string>
     <string name="world_poser_save_group_preset_name">Название группового пресета</string>
     <string name="world_poser_save_pose_name">Название позы</string>
@@ -19686,6 +19702,7 @@
     <string name="world_poser_target_self">Я (свой)</string>
     <string name="world_poser_timeline_add_keyframe">Добавить ключевой кадр</string>
     <string name="world_poser_timeline_delete_keyframe">Удалить</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Ключевой кадр удалён</string>
     <string name="world_poser_timeline_duplicate_keyframe">Дублировать</string>
     <string name="world_poser_timeline_empty_hint">Добавьте ключевые кадры или запишите клип с камеры, чтобы создать многокадровую анимацию Second Life (до 60 с).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s с</string>

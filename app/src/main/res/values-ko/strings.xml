@@ -9083,6 +9083,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">%1$s 위치 바꾸기 취소됨</string>
     <string name="settings_nav_layout_announce_swap_started">%1$s과(와) 위치를 바꿀 다른 항목을 선택하세요</string>
     <string name="settings_nav_layout_announce_swapped">%1$s과(와) %2$s의 위치를 바꿈</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">하단 바 미리보기</string>
     <string name="settings_nav_layout_compact_preview_title">컴팩트 바 미리보기</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="other">%1$d개 슬롯</item>
@@ -9112,10 +9113,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">저장된 비데스크톱 레이아웃 미리보기</string>
     <string name="settings_nav_layout_show_cd">%1$s 표시</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">하단 바 및 레일</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">하단 바 전용</string>
     <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">상단 피벗, 하단 바 및 레일</string>
+    <string name="settings_nav_layout_status_dual_bars_only">상단 피벗 및 하단 바</string>
     <string name="settings_nav_layout_status_hidden">숨김</string>
     <string name="settings_nav_layout_status_more_hub">더 보기 허브</string>
     <string name="settings_nav_layout_status_pivot_bar">피벗 바 및 레일</string>
+    <string name="settings_nav_layout_status_pivot_only">피벗 바 전용</string>
     <string name="settings_nav_layout_status_pivot_overflow">더보기 및 와이드 레일</string>
     <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>
     <string name="settings_nav_layout_status_rail_only">와이드 레일 및 오버플로</string>
@@ -9123,10 +9129,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">저장됨 · 더보기 허브</string>
     <string name="settings_nav_layout_status_saved_wide_rail">저장됨 · 와이드 레일</string>
     <string name="settings_nav_layout_status_swap_source">교체 대상으로 선택됨 · 다른 항목을 선택하세요</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">상단 피벗 및 와이드 레일</string>
+    <string name="settings_nav_layout_status_top_pivot_only">상단 피벗 전용</string>
     <string name="settings_nav_layout_status_wide_rail">와이드 레일</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$s 위치 바꾸기 취소</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$s과(와) %2$s 위치 바꾸기</string>
     <string name="settings_nav_layout_swap_start_cd">%1$s을(를) 다른 항목과 위치 바꾸기</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">상단 피벗 미리보기</string>
     <string name="settings_nav_layout_wide_rail_preview_title">와이드 레일 미리보기</string>
     <string name="settings_notification_channel_shortcut">Android 채널 설정 (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">알림 설정</string>
@@ -13879,7 +13888,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d천 ARC</string>
     <string name="venue_profile_complexity_unlimited">무제한</string>
     <string name="venue_profile_delete_cd">장소 프로필 삭제</string>
-    <string name="venue_profile_device_caps_note">활성 기기 데이터, 배터리 또는 발열 제한은 계속 상한으로 적용됩니다.</string>
+    <string name="venue_profile_device_caps_note">활성 기기 하드웨어 등급, 데이터, 배터리 또는 발열 제한은 계속 상한으로 적용됩니다.</string>
     <string name="venue_profile_graphics_custom">사용자 지정</string>
     <string name="venue_profile_graphics_value">%1$s · 가시거리 %2$d m</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -15434,6 +15443,11 @@
     <string name="world_build_studio_remove_from_object_title">객체에서 제거?</string>
     <string name="world_build_studio_repeat_u">반복 U</string>
     <string name="world_build_studio_repeat_v">반복 V</string>
+    <string name="world_build_studio_repeats_per_meter">미터당 반복</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">모든 면 · 면별 크기</string>
+    <string name="world_build_studio_repeats_per_meter_apply">적용</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm 면</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">0.01에서 100 사이의 값을 입력하세요</string>
     <string name="world_build_studio_revolutions">회전 수</string>
     <string name="world_build_studio_rgb_channels">빨강 %1$d  초록 %2$d  파랑 %3$d</string>
     <string name="world_build_studio_rot_x">회전 X</string>
@@ -17789,7 +17803,9 @@
     <string name="world_poser_reset_all_avatars_undo">배치된 모든 아바타 포즈와 오프셋을 초기화했습니다</string>
     <string name="world_poser_reset_all_undo">모든 아바타 뼈를 재설정</string>
     <string name="world_poser_reset_joint_chip">관절 초기화</string>
+    <string name="world_poser_reset_joint_undo">%1$s 관절을 초기화했습니다</string>
     <string name="world_poser_reset_target">대상 초기화</string>
+    <string name="world_poser_reset_target_undo">대상 아바타의 포즈와 오프셋을 초기화했습니다</string>
     <string name="world_poser_save">저장</string>
     <string name="world_poser_save_group_preset_name">그룹 프리셋 이름</string>
     <string name="world_poser_save_pose_name">Pose 이름 저장</string>
@@ -17811,6 +17827,7 @@
     <string name="world_poser_target_self">나 (본인)</string>
     <string name="world_poser_timeline_add_keyframe">키프레임 추가</string>
     <string name="world_poser_timeline_delete_keyframe">삭제</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">키프레임이 삭제되었습니다</string>
     <string name="world_poser_timeline_duplicate_keyframe">복제</string>
     <string name="world_poser_timeline_empty_hint">키프레임을 추가하거나 카메라 클립을 녹화해 멀티프레임 Second Life 애니메이션(최대 60초)을 만드세요.</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s초</string>

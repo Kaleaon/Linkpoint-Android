@@ -9659,6 +9659,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Scambio annullato per %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Seleziona un\'altra destinazione da scambiare con %1$s</string>
     <string name="settings_nav_layout_announce_swapped">Scambiati %1$s e %2$s</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Anteprima barra inferiore</string>
     <string name="settings_nav_layout_compact_preview_title">Anteprima barra compatta</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d spazio</item>
@@ -9692,10 +9693,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Anteprima layout salvato non desktop</string>
     <string name="settings_nav_layout_show_cd">Mostra %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferiore e binario</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferiore</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compatta e binario</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Pivot superiore, barra inferiore e binario</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Pivot superiore e barra inferiore</string>
     <string name="settings_nav_layout_status_hidden">Nascosto</string>
     <string name="settings_nav_layout_status_more_hub">Centro Altro</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra pivot e binario</string>
+    <string name="settings_nav_layout_status_pivot_only">Solo barra pivot</string>
     <string name="settings_nav_layout_status_pivot_overflow">Altro e binario ampio</string>
     <string name="settings_nav_layout_status_protected">Obbligatorio · sempre raggiungibile</string>
     <string name="settings_nav_layout_status_rail_only">Binario ampio e overflow</string>
@@ -9703,10 +9709,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Salvato · hub Altro</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Salvato · binario ampio</string>
     <string name="settings_nav_layout_status_swap_source">Selezionato per scambio · scegli un\'altra destinazione</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Pivot superiore e binario ampio</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Solo pivot superiore</string>
     <string name="settings_nav_layout_status_wide_rail">Binario ampio</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annulla scambio per %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Scambia %1$s con %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Scambia %1$s con un\'altra destinazione</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Anteprima pivot superiore</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Anteprima binario ampio</string>
     <string name="settings_notification_channel_shortcut">Impostazioni canale Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Impostazioni notifiche</string>
@@ -14757,7 +14766,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="venue_profile_complexity_k_arc">%1$d mila ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimitato</string>
     <string name="venue_profile_delete_cd">Elimina profilo luogo</string>
-    <string name="venue_profile_device_caps_note">I limiti attivi di dati, batteria o temperatura del dispositivo restano applicati come soglie massime.</string>
+    <string name="venue_profile_device_caps_note">I limiti attivi di fascia hardware, dati, batteria o temperatura del dispositivo restano applicati come soglie massime.</string>
     <string name="venue_profile_graphics_custom">Personalizzato</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m disegno</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -16522,6 +16531,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_remove_from_object_title">Rimuovere dall\'oggetto?</string>
     <string name="world_build_studio_repeat_u">Ripeti U</string>
     <string name="world_build_studio_repeat_v">Ripeti V</string>
+    <string name="world_build_studio_repeats_per_meter">Ripetizioni per metro</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Tutte le facce · dimensioni per faccia</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Applica</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Faccia %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Inserisci un valore tra 0,01 e 100</string>
     <string name="world_build_studio_revolutions">Giri</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
@@ -19039,7 +19053,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_reset_all_avatars_undo">Tutte le pose e gli scostamenti degli avatar sono stati azzerati</string>
     <string name="world_poser_reset_all_undo">Tutte le ossa in posa dell\'avatar reimpostate</string>
     <string name="world_poser_reset_joint_chip">Ripristina articolazione</string>
+    <string name="world_poser_reset_joint_undo">Articolazione %1$s ripristinata</string>
     <string name="world_poser_reset_target">Ripristina bersaglio</string>
+    <string name="world_poser_reset_target_undo">Posa e spostamento dell\'avatar di destinazione azzerati</string>
     <string name="world_poser_save">Salva</string>
     <string name="world_poser_save_group_preset_name">Nome preset di gruppo</string>
     <string name="world_poser_save_pose_name">Nome posa da salvare</string>
@@ -19061,6 +19077,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_target_self">Io (Proprio)</string>
     <string name="world_poser_timeline_add_keyframe">Aggiungi fotogramma chiave</string>
     <string name="world_poser_timeline_delete_keyframe">Elimina</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Fotogramma chiave eliminato</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplica</string>
     <string name="world_poser_timeline_empty_hint">Aggiungi fotogrammi chiave o registra una clip dalla fotocamera per creare un\'animazione Second Life (fino a 60 s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>

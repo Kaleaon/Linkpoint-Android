@@ -9083,6 +9083,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">已取消%1$s的位置互换</string>
     <string name="settings_nav_layout_announce_swap_started">请选择另一个导航项以与%1$s互换</string>
     <string name="settings_nav_layout_announce_swapped">已互换%1$s和%2$s</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">底栏预览</string>
     <string name="settings_nav_layout_compact_preview_title">紧凑栏预览</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="other">%1$d 个槽位</item>
@@ -9112,10 +9113,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">已保存的非桌面布局预览</string>
     <string name="settings_nav_layout_show_cd">显示%1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">底栏与侧边栏</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">仅底栏</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">顶部枢轴栏、底栏与侧边栏</string>
+    <string name="settings_nav_layout_status_dual_bars_only">顶部枢轴栏与底栏</string>
     <string name="settings_nav_layout_status_hidden">已隐藏</string>
     <string name="settings_nav_layout_status_more_hub">更多中心</string>
     <string name="settings_nav_layout_status_pivot_bar">枢轴栏与侧边栏</string>
+    <string name="settings_nav_layout_status_pivot_only">仅枢轴栏</string>
     <string name="settings_nav_layout_status_pivot_overflow">更多与宽侧边栏</string>
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
@@ -9123,10 +9129,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">已保存 · 更多中心</string>
     <string name="settings_nav_layout_status_saved_wide_rail">已保存 · 宽侧边栏</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">顶部枢轴栏与宽侧边栏</string>
+    <string name="settings_nav_layout_status_top_pivot_only">仅顶部枢轴栏</string>
     <string name="settings_nav_layout_status_wide_rail">宽侧边栏</string>
     <string name="settings_nav_layout_swap_cancel_cd">取消%1$s的位置互换</string>
     <string name="settings_nav_layout_swap_complete_cd">将%1$s与%2$s互换</string>
     <string name="settings_nav_layout_swap_start_cd">将%1$s与另一个导航项互换</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">顶部枢轴栏预览</string>
     <string name="settings_nav_layout_wide_rail_preview_title">宽侧边栏预览</string>
     <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
     <string name="settings_notification_drawer_settings_cd">通知设置</string>
@@ -13879,7 +13888,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">无限制</string>
     <string name="venue_profile_delete_cd">删除场地配置</string>
-    <string name="venue_profile_device_caps_note">设备当前的数据、电量或温控限制仍将作为上限强制生效。</string>
+    <string name="venue_profile_device_caps_note">设备当前的硬件等级、数据、电量或温控限制仍将作为上限强制生效。</string>
     <string name="venue_profile_graphics_custom">自定义</string>
     <string name="venue_profile_graphics_value">%1$s · 绘制 %2$d 米</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -15434,6 +15443,11 @@
     <string name="world_build_studio_remove_from_object_title">从对象中移除吗 ?</string>
     <string name="world_build_studio_repeat_u">重复 U 时</string>
     <string name="world_build_studio_repeat_v">重复五号</string>
+    <string name="world_build_studio_repeats_per_meter">每米重复次数</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">所有面 · 按面尺寸计算</string>
+    <string name="world_build_studio_repeats_per_meter_apply">应用</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm 面</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">请输入 0.01 到 100 之间的数值</string>
     <string name="world_build_studio_revolutions">旋转圈数</string>
     <string name="world_build_studio_rgb_channels">红 %1$d  绿 %2$d  蓝 %3$d</string>
     <string name="world_build_studio_rot_x">烂X</string>
@@ -17789,7 +17803,9 @@
     <string name="world_poser_reset_all_avatars_undo">已清除所有编排的虚拟形象姿势与偏移</string>
     <string name="world_poser_reset_all_undo">重置所有浮雕骨头</string>
     <string name="world_poser_reset_joint_chip">重置关节</string>
+    <string name="world_poser_reset_joint_undo">已重置 %1$s 关节</string>
     <string name="world_poser_reset_target">重置目标</string>
+    <string name="world_poser_reset_target_undo">已清除目标虚拟化身的姿势和偏移</string>
     <string name="world_poser_save">保存</string>
     <string name="world_poser_save_group_preset_name">合照预设名称</string>
     <string name="world_poser_save_pose_name">保存 Pose 名称</string>
@@ -17811,6 +17827,7 @@
     <string name="world_poser_target_self">我（自己）</string>
     <string name="world_poser_timeline_add_keyframe">添加关键帧</string>
     <string name="world_poser_timeline_delete_keyframe">删除</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">已删除关键帧</string>
     <string name="world_poser_timeline_duplicate_keyframe">复制</string>
     <string name="world_poser_timeline_empty_hint">添加关键帧或录制相机片段，以构建多帧 Second Life 动画（最长 60 秒）。</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s 秒</string>

@@ -9659,6 +9659,7 @@
     <string name="settings_nav_layout_announce_swap_cancelled">Se canceló el intercambio de %1$s</string>
     <string name="settings_nav_layout_announce_swap_started">Selecciona otro destino para intercambiar con %1$s</string>
     <string name="settings_nav_layout_announce_swapped">Se intercambiaron %1$s y %2$s</string>
+    <string name="settings_nav_layout_bottom_bar_preview_title">Vista previa de la barra inferior</string>
     <string name="settings_nav_layout_compact_preview_title">Vista previa de la barra compacta</string>
     <plurals name="settings_nav_layout_compact_slots_option">
         <item quantity="one">%1$d espacio</item>
@@ -9692,10 +9693,15 @@
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
     <string name="settings_nav_layout_saved_preview_title">Vista previa del diseño guardado no de escritorio</string>
     <string name="settings_nav_layout_show_cd">Mostrar %1$s</string>
+    <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferior y riel</string>
+    <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferior</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compacta y riel</string>
+    <string name="settings_nav_layout_status_dual_bars_and_rail">Pivote superior, barra inferior y riel</string>
+    <string name="settings_nav_layout_status_dual_bars_only">Pivote superior y barra inferior</string>
     <string name="settings_nav_layout_status_hidden">Oculto</string>
     <string name="settings_nav_layout_status_more_hub">Centro Más</string>
     <string name="settings_nav_layout_status_pivot_bar">Barra de pivote y riel</string>
+    <string name="settings_nav_layout_status_pivot_only">Solo barra de pivote</string>
     <string name="settings_nav_layout_status_pivot_overflow">Más y riel ancho</string>
     <string name="settings_nav_layout_status_protected">Obligatorio · siempre accesible</string>
     <string name="settings_nav_layout_status_rail_only">Riel ancho y desbordamiento</string>
@@ -9703,10 +9709,13 @@
     <string name="settings_nav_layout_status_saved_more_hub">Guardado · centro Más</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Guardado · riel ancho</string>
     <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>
+    <string name="settings_nav_layout_status_top_pivot_and_rail">Pivote superior y riel ancho</string>
+    <string name="settings_nav_layout_status_top_pivot_only">Solo pivote superior</string>
     <string name="settings_nav_layout_status_wide_rail">Riel ancho</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar intercambio de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Intercambiar %1$s con %2$s</string>
     <string name="settings_nav_layout_swap_start_cd">Intercambiar %1$s con otro destino</string>
+    <string name="settings_nav_layout_top_pivot_preview_title">Vista previa del pivote superior</string>
     <string name="settings_nav_layout_wide_rail_preview_title">Vista previa del riel ancho</string>
     <string name="settings_notification_channel_shortcut">Ajustes del canal de Android (%1$s)</string>
     <string name="settings_notification_drawer_settings_cd">Ajustes de notificación</string>
@@ -11353,7 +11362,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 — Inicio de sesión en red</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua — Iniciar sesión</string>
     <string name="shell_login_linkpoint_is_an_open_source">Linkpoint es un visor de terceros de código abierto. No está hecho por, afiliado con, o respaldado por Linden Lab. Second Life es una marca comercial de Linden Lab.</string>
-    <string name="shell_login_linkpoint_os_sign_in">[SIGNO DE LINKPOINT OS // ENTRAR]</string>
+    <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // ENTRAR ]</string>
     <string name="shell_login_liquid_glass_grid_access">Vidrio líquido · Acceso a la plancha</string>
     <string name="shell_login_local_sim_failed">Error en el simulador local: %1$s</string>
     <string name="shell_login_local_sim_running_lan">Simulador local: En ejecución (Wi-Fi/LAN)</string>
@@ -14757,7 +14766,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
     <string name="venue_profile_delete_cd">Eliminar perfil del lugar</string>
-    <string name="venue_profile_device_caps_note">Los límites activos de datos, batería o temperatura del dispositivo siguen aplicándose como topes máximos.</string>
+    <string name="venue_profile_device_caps_note">Los límites activos de nivel de hardware, datos, batería o temperatura del dispositivo siguen aplicándose como topes máximos.</string>
     <string name="venue_profile_graphics_custom">Personalizado</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m dibujo</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -16522,6 +16531,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_remove_from_object_title">¿Retirarse del objeto?</string>
     <string name="world_build_studio_repeat_u">Repito U</string>
     <string name="world_build_studio_repeat_v">Repito V</string>
+    <string name="world_build_studio_repeats_per_meter">Repeticiones por metro</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Todas las caras · dimensiones por cara</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Aplicar</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Cara de %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Introduce un valor entre 0,01 y 100</string>
     <string name="world_build_studio_revolutions">Vueltas</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  A %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
@@ -19039,7 +19053,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_reset_all_avatars_undo">Se borraron todas las poses y desplazamientos de avatares</string>
     <string name="world_poser_reset_all_undo">Reiniciar todos los huesos de avatar planteados</string>
     <string name="world_poser_reset_joint_chip">Restablecer articulación</string>
+    <string name="world_poser_reset_joint_undo">Articulación %1$s restablecida</string>
     <string name="world_poser_reset_target">Restablecer objetivo</string>
+    <string name="world_poser_reset_target_undo">Pose y desplazamiento del avatar objetivo restablecidos</string>
     <string name="world_poser_save">Guardar</string>
     <string name="world_poser_save_group_preset_name">Nombre del preajuste grupal</string>
     <string name="world_poser_save_pose_name">Guardar el nombre de Pose</string>
@@ -19061,6 +19077,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_target_self">Yo (Propio)</string>
     <string name="world_poser_timeline_add_keyframe">Añadir fotograma clave</string>
     <string name="world_poser_timeline_delete_keyframe">Eliminar</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Fotograma clave eliminado</string>
     <string name="world_poser_timeline_duplicate_keyframe">Duplicar</string>
     <string name="world_poser_timeline_empty_hint">Añade fotogramas clave o graba un clip con cámara para crear una animación de Second Life (hasta 60 s).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s s</string>
