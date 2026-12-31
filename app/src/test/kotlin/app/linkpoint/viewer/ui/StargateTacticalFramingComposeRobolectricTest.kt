@@ -2145,11 +2145,29 @@ class StargateTacticalFramingComposeRobolectricTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
             )
-            assertSame(
-                "Expected chromeSurfaceFrame to be a no-op for ${nonStargatePack.key}",
-                baseModifier,
-                resultModifier,
-            )
+            if (nonStargatePack == LayoutPacks.PIP_BOY) {
+                assertNotEquals(
+                    "Expected chromeSurfaceFrame to attach Pip-Boy CRT brackets by default for ${nonStargatePack.key}",
+                    baseModifier,
+                    resultModifier,
+                )
+                assertSame(
+                    "Expected chromeSurfaceFrame to be a no-op for ${nonStargatePack.key} when includePipBoyBrackets=false",
+                    baseModifier,
+                    baseModifier.chromeSurfaceFrame(
+                        pack = nonStargatePack,
+                        colorScheme = cs,
+                        containerColor = cs.surfaceContainerLow,
+                        includePipBoyBrackets = false,
+                    ),
+                )
+            } else {
+                assertSame(
+                    "Expected chromeSurfaceFrame to be a no-op for ${nonStargatePack.key}",
+                    baseModifier,
+                    resultModifier,
+                )
+            }
             if (nonStargatePack == LayoutPacks.METRO || nonStargatePack == LayoutPacks.ORBITAL) {
                 val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, nonStargatePack)
                 assertNotNull(

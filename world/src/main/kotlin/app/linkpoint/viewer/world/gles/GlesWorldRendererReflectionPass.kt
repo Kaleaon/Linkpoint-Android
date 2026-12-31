@@ -53,6 +53,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
             if (probePass.hasAllocatedTargets) {
                 probePass.releaseTargets()
             }
+            reflectionCulling.resetLocalProbePass()
             activeLocalProbeTexId = 0
             activeLocalProbeUniforms = null
             localProbeCrossFade.reset()
@@ -294,6 +295,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                 hasAllocatedTargets = mirrorPass.hasAllocatedTargets,
                 releaseTargets = mirrorPass::releaseTargets,
                 markSkippedThisFrame = mirrorPass::markSkippedThisFrame,
+                resetCullingState = reflectionCulling::resetPlanarMirrorPass,
             )
         } else {
             val visibleMirror = reflectionCulling.activePlanarMirror ?: PlanarMirrorMath.findNearestVisibleMirror(

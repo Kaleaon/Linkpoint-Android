@@ -7583,6 +7583,7 @@ class InventoryActionLogicTest {
                     failed = 1,
                     errors = listOf("child folder locked"),
                     failedIds = setOf(childFolderId),
+                    succeededIds = setOf(childItem.id),
                 )
             },
             trashFolder = { trashed += it },
@@ -7598,7 +7599,13 @@ class InventoryActionLogicTest {
             folder = wrapperFolder,
             currentState = { state },
             fetchFolder = { error("Already loaded") },
-            moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 2, failed = 0) },
+            moveTargetsBulk = { _, _, _, _ ->
+                BulkInventoryResult(
+                    succeeded = 2,
+                    failed = 0,
+                    succeededIds = setOf(childFolderId, childItem.id),
+                )
+            },
             trashFolder = { trashed += it },
         ) as InventoryActionLogic.UngroupFolderOutcome.Completed
         assertTrue(fullOutcome.wrapperTrashed)
@@ -7628,7 +7635,13 @@ class InventoryActionLogicTest {
             folder = wrapperFolder,
             currentState = { state },
             fetchFolder = { error("Already loaded") },
-            moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 2, failed = 0) },
+            moveTargetsBulk = { _, _, _, _ ->
+                BulkInventoryResult(
+                    succeeded = 2,
+                    failed = 0,
+                    succeededIds = setOf(childFolderId, childItem.id),
+                )
+            },
             trashFolder = { throw IllegalStateException("Trash folder unavailable") },
             formatError = { "Localized trash failure" },
         ) as InventoryActionLogic.UngroupFolderOutcome.Completed
@@ -7646,7 +7659,13 @@ class InventoryActionLogicTest {
             folder = wrapperFolder,
             currentState = { state },
             fetchFolder = { error("Already loaded") },
-            moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 2, failed = 0) },
+            moveTargetsBulk = { _, _, _, _ ->
+                BulkInventoryResult(
+                    succeeded = 2,
+                    failed = 0,
+                    succeededIds = setOf(childFolderId, childItem.id),
+                )
+            },
             trashFolder = { throw IllegalStateException("internal stack detail") },
         ) as InventoryActionLogic.UngroupFolderOutcome.Completed
         assertFalse(withDefaultFallback.wrapperTrashed)
@@ -7675,7 +7694,13 @@ class InventoryActionLogicTest {
                 folder = wrapperFolder,
                 currentState = { state },
                 fetchFolder = { error("Already loaded") },
-                moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 1, failed = 0) },
+                moveTargetsBulk = { _, _, _, _ ->
+                    BulkInventoryResult(
+                        succeeded = 1,
+                        failed = 0,
+                        succeededIds = setOf(childItem.id),
+                    )
+                },
                 trashFolder = { throw CancellationException("cancelled") },
             )
         } catch (e: CancellationException) {

@@ -1383,6 +1383,7 @@ internal class AvatarRenderer(
     fun trimBoneStagingBuffers() {
         boneStaging.clear()
         skinningAtlas.trimStagingBuffers()
+        cpuSkinScratch.clear()
         cpuPaletteScratch = null
     }
 
@@ -1391,6 +1392,7 @@ internal class AvatarRenderer(
         inBatchedSkinningFrame = false
         boneStaging.clear()
         skinningAtlas.clear()
+        cpuSkinScratch.clear()
         cpuPaletteScratch = null
         coordinator.clear()
     }

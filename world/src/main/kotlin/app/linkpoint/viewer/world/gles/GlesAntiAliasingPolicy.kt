@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.world.AntiAliasingMode
 
 /**
@@ -47,6 +48,22 @@ internal object GlesAntiAliasingPolicy {
         if (requestedSamples < MIN_MSAA_SAMPLES || maxSamples < MIN_MSAA_SAMPLES) return 0
         return minOf(requestedSamples, maxSamples)
     }
+
+    /**
+     * Pure-Kotlin gate deciding whether the OpenGL ES 2.0 fallback may probe multisampled
+     * window-surface EGL configs (`EGL_SAMPLE_BUFFERS` / `EGL_SAMPLES`).
+     *
+     * Because OpenGL ES 2.0 has no runtime `glDisable(GL_MULTISAMPLE)` toggle, window-surface
+     * MSAA is permitted only when the user explicitly requested [AntiAliasingMode.MSAA_4X] on a
+     * non-constrained device with battery saver disabled.
+     */
+    fun shouldAllowEs2WindowMsaa(
+        requestedMode: AntiAliasingMode,
+        deviceTier: DeviceTier,
+        batterySaverEnabled: Boolean,
+    ): Boolean = requestedMode == AntiAliasingMode.MSAA_4X &&
+        deviceTier != DeviceTier.CONSTRAINED &&
+        !batterySaverEnabled
 
     fun resolve(
         requestedMode: AntiAliasingMode,

@@ -698,7 +698,7 @@ internal suspend fun ViewerSession.saveAndSyncShapeImpl(
             clearDirtyAppearanceSlot(WearableType.SHAPE)
             val syncState = syncResult.syncState
             if (syncState is AppearanceSyncState.Succeeded) {
-                system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
+                system(SystemChatReason.SavedBodyShape(shapeName = targetName, isNewShape = !shouldUpdateInPlace))
                 true
             } else {
                 false
@@ -1200,7 +1200,7 @@ internal suspend fun ViewerSession.saveWornShapeAsImpl(
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
             }
             if (syncState is AppearanceSyncState.Succeeded) {
-                system("Saved and equipped new shape \"$cleanName\"")
+                system(SystemChatReason.SavedAndEquippedNewShape(cleanName))
                 ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
             } else {
                 val msg = (syncState as? AppearanceSyncState.Failed)?.failureReason?.diagnosticDetail
@@ -1404,7 +1404,7 @@ internal suspend fun ViewerSession.saveWearableInPlaceImpl(
             }
             clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
         }
-        system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
+        system(SystemChatReason.SavedWearable(wearableType, updatedWorn.name))
         newAssetId
     }
 }
@@ -1582,7 +1582,7 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
         ) {
             clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
         }
-        system("Saved copy \"$cleanName\" and equipped it")
+        system(SystemChatReason.SavedCopyAndEquipped(cleanName))
         newWorn
     }
 }

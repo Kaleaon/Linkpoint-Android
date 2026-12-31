@@ -51,8 +51,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactDockedScrollableBody
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -62,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.resolveAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.world.PixelCopyCapturePolicy
@@ -184,9 +187,23 @@ internal fun WorldScreenState.WorldDockedToolContent(
                         .fillMaxWidth()
                         .testTag("world_active_tool_sheet"),
                 ) {
+                    val dockedStudioSheetSpec = if (
+                        !camControlsExpanded &&
+                        activeTool.dockedWidthTier == DockedToolHostWidthTier.CREATIVE_STUDIO
+                    ) {
+                        resolveAdaptiveSheetSpec(
+                            windowWidthDp = maxWidth,
+                            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                            windowHeightDp = viewportMaxHeight,
+                            safePaneWidthDp = dockedHostLayout.widthDp,
+                        )
+                    } else {
+                        LocalAdaptiveSheetSpec.current
+                    }
                     CompositionLocalProvider(
                         LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester,
                         LocalDockedToolDismissGuardRegistrar provides ::registerDockedToolDismissGuard,
+                        LocalAdaptiveSheetSpec provides dockedStudioSheetSpec,
                     ) {
                         when {
                             camControlsExpanded -> {
@@ -340,6 +357,8 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                 onSelectGroupOverride = { poserSelectedGroup = it },
                                 selectedBoneOverride = poserSelectedBone,
                                 onSelectBoneOverride = { poserSelectedBone = it },
+                                ikModeOverride = poserIkMode,
+                                onIkModeChangeOverride = { poserIkMode = it },
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
