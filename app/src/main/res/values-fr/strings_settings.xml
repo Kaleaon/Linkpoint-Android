@@ -2442,6 +2442,7 @@
     <string name="settings_nav_layout_status_saved_more_hub">Enregistré · hub Plus</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Enregistré · rail large</string>
     <string name="settings_nav_layout_status_swap_source">Sélectionné pour échanger · choisissez une autre destination</string>
+    <string name="settings_nav_layout_status_visible">Affiché</string>
     <string name="settings_nav_layout_status_wide_rail">Rail large</string>
     <string name="settings_nav_layout_swap_cancel_cd">Annuler l\'échange pour %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Échanger %1$s avec %2$s</string>

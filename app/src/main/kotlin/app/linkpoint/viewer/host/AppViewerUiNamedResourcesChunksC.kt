@@ -306,6 +306,7 @@ internal fun resolveStringResChunk15(name: String): Int = when (name) {
     "settings_nav_layout_status_saved_more_hub" -> R.string.settings_nav_layout_status_saved_more_hub
     "settings_nav_layout_status_saved_wide_rail" -> R.string.settings_nav_layout_status_saved_wide_rail
     "settings_nav_layout_status_swap_source" -> R.string.settings_nav_layout_status_swap_source
+    "settings_nav_layout_status_visible" -> R.string.settings_nav_layout_status_visible
     "settings_nav_layout_status_wide_rail" -> R.string.settings_nav_layout_status_wide_rail
     "settings_nav_layout_swap_cancel_cd" -> R.string.settings_nav_layout_swap_cancel_cd
     "settings_nav_layout_swap_complete_cd" -> R.string.settings_nav_layout_swap_complete_cd

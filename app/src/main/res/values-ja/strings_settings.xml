@@ -2322,6 +2322,7 @@
     <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
     <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
+    <string name="settings_nav_layout_status_visible">表示</string>
     <string name="settings_nav_layout_status_wide_rail">ワイドレール</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$sの入れ替えをキャンセル</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$sと%2$sを入れ替える</string>

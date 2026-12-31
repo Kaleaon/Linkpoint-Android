@@ -706,10 +706,20 @@ fun NavigationLayoutDestinationRow(
 
         else -> viewerStringResource("settings_nav_layout_swap_start_cd", "Swap %1\$s with another destination", destinationLabel)
     }
+    val swapStateDescription = if (isSwapSource) {
+        viewerStringResource("settings_nav_layout_status_swap_source", "Selected to swap · choose another destination")
+    } else {
+        null
+    }
     val visibilityLabel = when {
         isProtected -> viewerStringResource("settings_nav_layout_protected_cd", "%1\$s stays visible for recovery", destinationLabel)
         isHidden -> viewerStringResource("settings_nav_layout_show_cd", "Show %1\$s", destinationLabel)
         else -> viewerStringResource("settings_nav_layout_hide_cd", "Hide %1\$s", destinationLabel)
+    }
+    val visibilityStateDescription = when {
+        isProtected -> viewerStringResource("settings_nav_layout_status_protected", "Required · always reachable")
+        isHidden -> viewerStringResource("settings_nav_layout_status_hidden", "Hidden")
+        else -> viewerStringResource("settings_nav_layout_status_visible", "Visible")
     }
     val statusText = when {
         isSwapSource -> viewerStringResource("settings_nav_layout_status_swap_source", "Selected to swap · choose another destination")
@@ -924,7 +934,8 @@ fun NavigationLayoutDestinationRow(
                 }
                 ThemedIconButton(
                     onClick = onSwapClick,
-                    checked = isSwapSource,
+                    stateDescription = swapStateDescription,
+                    activeContainer = isSwapSource,
                     minSize = 48.dp,
                     modifier = Modifier
                         .then(
@@ -944,7 +955,8 @@ fun NavigationLayoutDestinationRow(
                 ThemedIconButton(
                     onClick = onToggleHidden,
                     enabled = !isProtected,
-                    checked = !isHidden && !isProtected,
+                    stateDescription = visibilityStateDescription,
+                    activeContainer = !isHidden && !isProtected,
                     minSize = 48.dp,
                     modifier = Modifier.testTag("settings_nav_layout_visibility_$key"),
                 ) {

@@ -2502,6 +2502,7 @@
     <string name="settings_nav_layout_status_saved_more_hub">Сохранено · раздел «Ещё»</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Сохранено · широкая панель</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
+    <string name="settings_nav_layout_status_visible">Видимо</string>
     <string name="settings_nav_layout_status_wide_rail">Широкая боковая панель</string>
     <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Поменять %1$s местами с %2$s</string>
