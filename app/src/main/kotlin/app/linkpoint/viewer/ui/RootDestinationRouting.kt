@@ -34,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -299,6 +300,7 @@ internal fun ShellBodyWithOverlayInsets(
     val imeVisible = rememberImeVisible()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val overlayInsets = LocalShellOverlayInsets.current
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
     val layoutDirection = LocalLayoutDirection.current
     val isWorld = destination == NavDestination.WORLD
     val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
@@ -308,15 +310,40 @@ internal fun ShellBodyWithOverlayInsets(
     )
     if (isWorld) {
         var parcelAudioOverlayBottomPx by remember { mutableIntStateOf(0) }
+        var parcelAudioOverlayWidthPx by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
         val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
         val worldOverlayTop = overlayInsets.calculateTopPadding()
         val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
         val worldOverlayBottom = overlayInsets.calculateBottomPadding()
-        val effectiveWorldTopInset = if (showParcelAudioBar) {
+        val useTopLeadingClearanceForAudio = topLeadingClearance.isActive && worldOverlayTop <= 0.dp
+        val effectiveWorldTopInset = if (showParcelAudioBar && !useTopLeadingClearanceForAudio) {
             maxOf(worldOverlayTop, with(density) { parcelAudioOverlayBottomPx.toDp() })
         } else {
             worldOverlayTop
+        }
+        val effectiveTopLeadingClearance = if (showParcelAudioBar && useTopLeadingClearanceForAudio) {
+            val measuredBottomDp = with(density) { parcelAudioOverlayBottomPx.toDp() }
+            val measuredOccupiedWidthDp = if (parcelAudioOverlayWidthPx > 0) {
+                worldOverlayStart + with(density) { parcelAudioOverlayWidthPx.toDp() }
+            } else {
+                topLeadingClearance.occupiedWidthDp
+            }
+            topLeadingClearance.copy(
+                heightDp = maxOf(topLeadingClearance.heightDp, measuredBottomDp),
+                occupiedWidthDp = maxOf(topLeadingClearance.occupiedWidthDp, measuredOccupiedWidthDp),
+            )
+        } else {
+            topLeadingClearance
+        }
+        val topLeadingClearanceReporter = LocalShellTopLeadingClearanceReporter.current
+        if (useTopLeadingClearanceForAudio && showParcelAudioBar) {
+            DisposableEffect(topLeadingClearanceReporter, effectiveTopLeadingClearance) {
+                topLeadingClearanceReporter?.invoke(effectiveTopLeadingClearance)
+                onDispose {
+                    topLeadingClearanceReporter?.invoke(topLeadingClearance)
+                }
+            }
         }
         val worldContentOverlayInsets = if (effectiveWorldTopInset != worldOverlayTop) {
             PaddingValues(
@@ -329,7 +356,10 @@ internal fun ShellBodyWithOverlayInsets(
             overlayInsets
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalShellOverlayInsets provides worldContentOverlayInsets) {
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides worldContentOverlayInsets,
+                LocalShellTopLeadingClearance provides effectiveTopLeadingClearance,
+            ) {
                 content()
             }
             if (showParcelAudioBar) {
@@ -358,6 +388,11 @@ internal fun ShellBodyWithOverlayInsets(
                 val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
                 val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
                     (useStartRail || worldOverlayStart > 0.dp)
+                val parcelAudioTopOffset = if (useTopLeadingClearanceForAudio) {
+                    topLeadingClearance.heightDp
+                } else {
+                    worldOverlayTop
+                }
                 Box(
                     modifier = Modifier.bookLeadingPaneOverlayHost(
                         boxScope = this,
@@ -365,14 +400,15 @@ internal fun ShellBodyWithOverlayInsets(
                         bookAlignment = Alignment.TopStart,
                         defaultAlignment = Alignment.TopStart,
                         startOffsetDp = worldOverlayStart,
-                        verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
+                        verticalSafeAreaSide = if (parcelAudioTopOffset <= 0.dp) WindowInsetsSides.Top else null,
                         applySafeAreaPadding = true,
                         startEdgeCovered = worldOverlayStart > 0.dp || useStartRail,
                         endEdgeCovered = worldOverlayEnd > 0.dp,
                         onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
                     )
+                        .onSizeChanged { parcelAudioOverlayWidthPx = it.width }
                         .padding(
-                            top = worldOverlayTop,
+                            top = parcelAudioTopOffset,
                             end = if (leadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
                         )
                         .padding(horizontal = audioBarHorizontalMargin)
@@ -445,12 +481,20 @@ internal fun RootDestinationBody(
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
     visibleNavDestinations: List<NavDestination>? = null,
+    worldViewportExitDestination: NavDestination = visibleNavDestinations?.let { visible ->
+        val home = visible.firstOrNull { it != NavDestination.MORE } ?: NavDestination.WORLD
+        if (home != NavDestination.WORLD) {
+            home
+        } else {
+            visible.firstOrNull { it != NavDestination.WORLD } ?: NavDestination.MORE
+        }
+    } ?: resolveWorldViewportExitDestination(),
     destinationBadges: Map<NavDestination, Int> = emptyMap(),
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         if (currentDestination != NavDestination.WORLD && mountWorldViewport) {
-            worldViewport(false, false, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+            worldViewport(false, false, toggleZen) { onSelectDestination(worldViewportExitDestination) }
         }
         when (currentDestination) {
             NavDestination.CHAT -> {
@@ -520,7 +564,7 @@ internal fun RootDestinationBody(
                             LocalWorldHudExtraBottomClearance provides collapsedVerticalExpandClearance,
                             LocalWorldHudExtraEndClearance provides collapsedHorizontalExpandClearance,
                         ) {
-                            worldViewport(true, isZen, toggleZen) { onSelectDestination(NavDestination.CHAT) }
+                            worldViewport(true, isZen, toggleZen) { onSelectDestination(worldViewportExitDestination) }
                         }
                     }
                     if (!isZen && canSplit && !splitCockpitEnabled) {
@@ -658,6 +702,7 @@ internal fun TopOverlayStack(
     privacyShield: PrivacyShieldState,
     modifier: Modifier = Modifier,
     topChromeInsetDp: Dp = 0.dp,
+    topLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
     maxHeightDp: Dp = Dp.Unspecified,
 ) {
     val regionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
@@ -694,6 +739,19 @@ internal fun TopOverlayStack(
         }
     }
 
+    val topOverlayMaxWidth = 460.dp
+    val intersectsLeadingClearance = topLeadingClearance.isActive &&
+        doesCenteredOverlayIntersectLeadingClearance(
+            containerWidthDp = rememberWindowWidthDp(),
+            centeredWidthDp = topOverlayMaxWidth,
+            occupiedLeadingWidthDp = topLeadingClearance.occupiedWidthDp,
+        )
+    val effectiveTopChromeInsetDp = if (intersectsLeadingClearance) {
+        maxOf(topChromeInsetDp, topLeadingClearance.heightDp)
+    } else {
+        topChromeInsetDp
+    }
+
     Column(
         modifier = modifier
             .then(
@@ -704,16 +762,16 @@ internal fun TopOverlayStack(
                 },
             )
             .then(
-                if (topChromeInsetDp > 0.dp) {
+                if (effectiveTopChromeInsetDp > 0.dp) {
                     Modifier
                         .safeAreaChromePadding(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                        .padding(top = topChromeInsetDp)
+                        .padding(top = effectiveTopChromeInsetDp)
                 } else {
                     Modifier.safeAreaChromePadding()
                 },
             )
             .imePadding()
-            .widthIn(max = 460.dp)
+            .widthIn(max = topOverlayMaxWidth)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)

@@ -1326,7 +1326,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d тыс. ARC</string>
     <string name="venue_profile_complexity_unlimited">Без ограничений</string>
     <string name="venue_profile_delete_cd">Удалить профиль площадки</string>
-    <string name="venue_profile_device_caps_note">Активные ограничения устройства по трафику, батарее и нагреву продолжают действовать как верхний предел.</string>
+    <string name="venue_profile_device_caps_note">Активные ограничения устройства по классу оборудования, трафику, батарее и нагреву продолжают действовать как верхний предел.</string>
     <string name="venue_profile_graphics_custom">Пользовательские</string>
     <string name="venue_profile_graphics_value">%1$s · прорисовка %2$d м</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -3152,6 +3152,11 @@
     <string name="world_build_studio_remove_from_object_title">Удалить из объекта?</string>
     <string name="world_build_studio_repeat_u">Повтор U</string>
     <string name="world_build_studio_repeat_v">Повтор V</string>
+    <string name="world_build_studio_repeats_per_meter">Повторы на метр</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Все грани · размеры каждой грани</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Применить</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Грань %1$sм × %2$sм</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Введите значение от 0,01 до 100</string>
     <string name="world_build_studio_revolutions">Обороты</string>
     <string name="world_build_studio_rgb_channels">К %1$d  З %2$d  С %3$d</string>
     <string name="world_build_studio_rot_x">Повор. X</string>
@@ -5652,7 +5657,9 @@
     <string name="world_poser_reset_all_avatars_undo">Все позы и смещения расставленных аватаров сброшены</string>
     <string name="world_poser_reset_all_undo">Все кости позы аватара сброшены</string>
     <string name="world_poser_reset_joint_chip">Сбросить сустав</string>
+    <string name="world_poser_reset_joint_undo">Сустав %1$s сброшен</string>
     <string name="world_poser_reset_target">Сбросить цель</string>
+    <string name="world_poser_reset_target_undo">Поза и смещение целевого аватара сброшены</string>
     <string name="world_poser_save">Сохранить</string>
     <string name="world_poser_save_group_preset_name">Название группового пресета</string>
     <string name="world_poser_save_pose_name">Название позы</string>
@@ -5674,6 +5681,7 @@
     <string name="world_poser_target_self">Я (свой)</string>
     <string name="world_poser_timeline_add_keyframe">Добавить ключевой кадр</string>
     <string name="world_poser_timeline_delete_keyframe">Удалить</string>
+    <string name="world_poser_timeline_delete_keyframe_undo">Ключевой кадр удалён</string>
     <string name="world_poser_timeline_duplicate_keyframe">Дублировать</string>
     <string name="world_poser_timeline_empty_hint">Добавьте ключевые кадры или запишите клип с камеры, чтобы создать многокадровую анимацию Second Life (до 60 с).</string>
     <string name="world_poser_timeline_keyframe_chip">#%1$d · %2$s с</string>
@@ -5873,7 +5881,9 @@
     <string name="world_script_debug_command_placeholder">Команда в кан. %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Скопировано в буфер обмена</string>
-    <string name="world_script_debug_copy_line_cd">Копировать строку ошибки</string>
+    <string name="world_script_debug_copy_entry_cd">Копировать %1$s от %2$s в %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Копировать %1$s в %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Копировать исходящую команду в канале %1$d в %2$s</string>
     <string name="world_script_debug_empty_body">Ошибки выполнения LSL и предупреждения DEBUG_CHANNEL отображаются здесь вместо локального чата.</string>
     <string name="world_script_debug_empty_filtered_body">Нет сообщений для выбранного фильтра.</string>
     <string name="world_script_debug_empty_title">Ошибок скриптов нет</string>
@@ -5909,6 +5919,8 @@
     <string name="world_script_debug_tag_error">[Ошибка]</string>
     <string name="world_script_debug_tag_object">[Объект]</string>
     <string name="world_script_debug_tag_owner_say">[Владельцу]</string>
+    <string name="world_script_debug_tag_runtime_error">[Ошибка выполнения]</string>
+    <string name="world_script_debug_title">Отладка скриптов</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d байт</item>
         <item quantity="few">%1$d / %2$d байта</item>

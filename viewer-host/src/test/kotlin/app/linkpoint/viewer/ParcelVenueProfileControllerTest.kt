@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ParcelInfo
@@ -18,6 +19,7 @@ import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SsaoQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -154,10 +156,15 @@ class ParcelVenueProfileControllerTest {
             venue = resolved.effective
         }
 
-        fun restore(baseline: ParcelVenueBaseline, @Suppress("UNUSED_PARAMETER") caps: ParcelVenueRuntimeCaps) {
+        fun restore(baseline: ParcelVenueBaseline, caps: ParcelVenueRuntimeCaps) {
             restoreCount++
-            graphics = baseline.graphicsSnapshot
-            venue = baseline.venueSnapshot
+            val resolved = ParcelVenueProfilePolicy.resolveRestore(
+                baseline = baseline,
+                caps = caps,
+                currentSettings = venue,
+            )
+            graphics = resolved.effectiveGraphicsSnapshot
+            venue = resolved.effectiveVenueSnapshot
         }
     }
 
@@ -475,6 +482,289 @@ class ParcelVenueProfileControllerTest {
         assertEquals(GraphicsPreset.LOW_MID, batteryResolved.effectiveGraphicsPreset)
         assertEquals(ParcelVenueProfilePolicy.BATTERY_SAVER_MAX_DRAW_DISTANCE_METERS, batteryResolved.effective.drawDistanceMeters)
         assertEquals(ParcelVenueProfilePolicy.BATTERY_SAVER_MAX_AVATAR_COMPLEXITY, batteryResolved.effective.maxAvatarComplexity)
+    }
+
+    @Test
+    fun runtimeCapsHasActiveLimitsIncludesConstrainedDeviceTier() {
+        assertFalse(ParcelVenueRuntimeCaps(deviceTier = DeviceTier.STANDARD).hasActiveLimits)
+        assertFalse(ParcelVenueRuntimeCaps(deviceTier = DeviceTier.HIGH_END).hasActiveLimits)
+        assertTrue(ParcelVenueRuntimeCaps(deviceTier = DeviceTier.CONSTRAINED).hasActiveLimits)
+    }
+
+    @Test
+    fun constrainedDeviceTierClampsApplyAndLeavesStandardAndHighEndUncapped() {
+        val requestedUltra = ParcelVenueSnapshot(
+            graphicsPresetKey = GraphicsPreset.ULTRA.key,
+            drawDistanceMeters = ParcelVenueSnapshot.MAX_DRAW_DISTANCE_METERS,
+            maxAvatarComplexity = 0, // Unlimited
+            musicOn = true,
+            musicVolume = 0.8f,
+            mediaOn = true,
+            voiceMuted = false,
+            miniMapVisible = true,
+        )
+        val requestedHigh = requestedUltra.copy(
+            graphicsPresetKey = GraphicsPreset.HIGH.key,
+            drawDistanceMeters = 224f,
+            maxAvatarComplexity = 200_000,
+        )
+        val current = ParcelVenueSnapshot()
+
+        for (requested in listOf(requestedHigh, requestedUltra)) {
+            val constrained = ParcelVenueProfilePolicy.resolveApply(
+                requested = requested,
+                caps = ParcelVenueRuntimeCaps(deviceTier = DeviceTier.CONSTRAINED),
+                currentSettings = current,
+            )
+            assertTrue(constrained.clampedByDeviceLimits)
+            assertEquals(GraphicsPreset.LOW, constrained.effectiveGraphicsPreset)
+            assertEquals(GraphicsPreset.LOW.key, constrained.effective.graphicsPresetKey)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.drawDistanceMeters, constrained.effective.drawDistanceMeters)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity, constrained.effective.maxAvatarComplexity)
+            val snap = constrained.effectivePresetSnapshot
+            assertNotNull(snap)
+            assertEquals(0, snap!!.shadowDetail)
+            assertEquals(SsaoQuality.OFF, snap.ssaoQuality)
+            assertFalse(snap.ssrEnabled)
+            assertEquals(AntiAliasingMode.NONE, snap.antiAliasingMode)
+            assertFalse(snap.pbrMaterialsEnabled)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.drawDistanceMeters, snap.drawDistanceMeters)
+            assertEquals(DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity, snap.maxAvatarComplexity)
+        }
+
+        // Standard and High-End devices with no active power/data flags must not be clamped.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val resolved = ParcelVenueProfilePolicy.resolveApply(
+                requested = requestedUltra,
+                caps = ParcelVenueRuntimeCaps(deviceTier = tier),
+                currentSettings = current,
+            )
+            assertFalse("Expected no clamping on $tier", resolved.clampedByDeviceLimits)
+            assertEquals(GraphicsPreset.ULTRA, resolved.effectiveGraphicsPreset)
+            assertEquals(ParcelVenueSnapshot.MAX_DRAW_DISTANCE_METERS, resolved.effective.drawDistanceMeters)
+            assertEquals(0, resolved.effective.maxAvatarComplexity)
+            assertTrue(resolved.effectivePresetSnapshot!!.ssrEnabled)
+            assertTrue(resolved.effectivePresetSnapshot.pbrMaterialsEnabled)
+        }
+    }
+
+    @Test
+    fun resolveRestoreClampsBaselineUnderThermalBatteryCellularAndConstrainedTier() {
+        val highBaseline = ParcelVenueBaseline(
+            graphicsSnapshot = GraphicsPreset.ULTRA.toSnapshot().copy(
+                drawDistanceMeters = 256f,
+                maxAvatarComplexity = 0, // Unlimited
+            ),
+            venueSnapshot = ParcelVenueSnapshot(
+                graphicsPresetKey = GraphicsPreset.ULTRA.key,
+                drawDistanceMeters = 256f,
+                maxAvatarComplexity = 0,
+                musicOn = true,
+                musicVolume = 0.65f,
+                mediaOn = true,
+                voiceMuted = true,
+                miniMapVisible = false,
+            ),
+        )
+
+        // Uncapped on STANDARD and HIGH_END when no power/data limits are active.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val uncapped = ParcelVenueProfilePolicy.resolveRestore(
+                baseline = highBaseline,
+                caps = ParcelVenueRuntimeCaps(deviceTier = tier),
+            )
+            assertFalse(uncapped.clampedByDeviceLimits)
+            assertEquals(highBaseline.graphicsSnapshot, uncapped.effectiveGraphicsSnapshot)
+            assertEquals(highBaseline.venueSnapshot, uncapped.effectiveVenueSnapshot)
+        }
+
+        // Thermal protection and CONSTRAINED tier both cap restored baseline to LOW / 64m / 35k.
+        val lowCapCases = listOf(
+            ParcelVenueRuntimeCaps(thermalProtectionActive = true),
+            ParcelVenueRuntimeCaps(deviceTier = DeviceTier.CONSTRAINED),
+        )
+        for (caps in lowCapCases) {
+            val resolved = ParcelVenueProfilePolicy.resolveRestore(
+                baseline = highBaseline,
+                caps = caps,
+            )
+            assertTrue(resolved.clampedByDeviceLimits)
+            assertEquals(GraphicsPreset.LOW.key, resolved.effectiveVenueSnapshot.graphicsPresetKey)
+            assertEquals(64f, resolved.effectiveVenueSnapshot.drawDistanceMeters)
+            assertEquals(35_000, resolved.effectiveVenueSnapshot.maxAvatarComplexity)
+            assertEquals(64f, resolved.effectiveGraphicsSnapshot.drawDistanceMeters)
+            assertEquals(35_000, resolved.effectiveGraphicsSnapshot.maxAvatarComplexity)
+            assertEquals(0, resolved.effectiveGraphicsSnapshot.shadowDetail)
+            assertEquals(SsaoQuality.OFF, resolved.effectiveGraphicsSnapshot.ssaoQuality)
+            assertFalse(resolved.effectiveGraphicsSnapshot.ssrEnabled)
+            assertEquals(AntiAliasingMode.NONE, resolved.effectiveGraphicsSnapshot.antiAliasingMode)
+            assertFalse(resolved.effectiveGraphicsSnapshot.pbrMaterialsEnabled)
+            // Audio, voice, and minimap preferences are preserved.
+            assertTrue(resolved.effectiveVenueSnapshot.musicOn)
+            assertEquals(0.65f, resolved.effectiveVenueSnapshot.musicVolume)
+            assertTrue(resolved.effectiveVenueSnapshot.mediaOn)
+            assertTrue(resolved.effectiveVenueSnapshot.voiceMuted)
+            assertFalse(resolved.effectiveVenueSnapshot.miniMapVisible)
+        }
+
+        // Battery saver and thermal pre-throttle cap restored baseline to LOW_MID / 96m / 60k.
+        val midCapCases = listOf(
+            ParcelVenueRuntimeCaps(batterySaverActive = true),
+            ParcelVenueRuntimeCaps(thermalPreThrottle = true),
+        )
+        for (caps in midCapCases) {
+            val resolved = ParcelVenueProfilePolicy.resolveRestore(
+                baseline = highBaseline,
+                caps = caps,
+            )
+            assertTrue(resolved.clampedByDeviceLimits)
+            assertEquals(GraphicsPreset.LOW_MID.key, resolved.effectiveVenueSnapshot.graphicsPresetKey)
+            assertEquals(96f, resolved.effectiveVenueSnapshot.drawDistanceMeters)
+            assertEquals(60_000, resolved.effectiveVenueSnapshot.maxAvatarComplexity)
+            assertEquals(96f, resolved.effectiveGraphicsSnapshot.drawDistanceMeters)
+            assertEquals(60_000, resolved.effectiveGraphicsSnapshot.maxAvatarComplexity)
+            assertEquals(0, resolved.effectiveGraphicsSnapshot.shadowDetail)
+            assertFalse(resolved.effectiveGraphicsSnapshot.ssrEnabled)
+            assertEquals(AntiAliasingMode.FXAA, resolved.effectiveGraphicsSnapshot.antiAliasingMode)
+        }
+
+        // Cellular Data Saver clamps texture dimension, preloading, and blocks turning streams ON.
+        val cellularResolved = ParcelVenueProfilePolicy.resolveRestore(
+            baseline = highBaseline,
+            caps = ParcelVenueRuntimeCaps(
+                cellularDataSaverActive = true,
+                cellularDataSaverPreset = CellularDataSaverPreset.STRICT,
+            ),
+            currentSettings = ParcelVenueSnapshot(musicOn = false, mediaOn = false),
+        )
+        assertTrue(cellularResolved.clampedByDeviceLimits)
+        assertEquals(256, cellularResolved.effectiveGraphicsSnapshot.maxTextureDimension)
+        assertFalse(cellularResolved.effectiveGraphicsSnapshot.predictiveTexturePreloading)
+        assertFalse(cellularResolved.effectiveVenueSnapshot.musicOn)
+        assertFalse(cellularResolved.effectiveVenueSnapshot.mediaOn)
+
+        // Already-below-cap baseline is never raised on CONSTRAINED hardware.
+        val lowBaseline = ParcelVenueBaseline(
+            graphicsSnapshot = GraphicsPreset.LOW.toSnapshot().copy(
+                drawDistanceMeters = 48f,
+                maxAvatarComplexity = 20_000,
+            ),
+            venueSnapshot = ParcelVenueSnapshot(
+                graphicsPresetKey = GraphicsPreset.LOW.key,
+                drawDistanceMeters = 48f,
+                maxAvatarComplexity = 20_000,
+            ),
+        )
+        val lowResolved = ParcelVenueProfilePolicy.resolveRestore(
+            baseline = lowBaseline,
+            caps = ParcelVenueRuntimeCaps(deviceTier = DeviceTier.CONSTRAINED),
+        )
+        assertFalse(lowResolved.clampedByDeviceLimits)
+        assertEquals(48f, lowResolved.effectiveGraphicsSnapshot.drawDistanceMeters)
+        assertEquals(20_000, lowResolved.effectiveGraphicsSnapshot.maxAvatarComplexity)
+    }
+
+    @Test
+    fun controllerClampsConstrainedApplyAndClampedRestoreOnExitUndoDisconnectPauseAndDelete() {
+        val (store, fake, controller) = createHarness()
+        val venueUuid = UUID.randomUUID()
+        val homeUuid = UUID.randomUUID()
+
+        val ultraProfile = ParcelVenueProfile(
+            key = ParcelVenueKey(gridScope = "second_life", parcelId = venueUuid.toString()),
+            parcelName = "Ultra Gallery",
+            regionName = "Art Sim",
+            snapshot = ParcelVenueSnapshot(
+                graphicsPresetKey = GraphicsPreset.ULTRA.key,
+                drawDistanceMeters = 256f,
+                maxAvatarComplexity = 250_000,
+                musicOn = true,
+                musicVolume = 0.5f,
+                mediaOn = true,
+                voiceMuted = true,
+                miniMapVisible = false,
+            ),
+        )
+        val _ = store.upsert(ultraProfile)
+
+        // 1. Entering Ultra parcel on CONSTRAINED tier clamps immediately and marks UI clamped.
+        fake.caps = ParcelVenueRuntimeCaps(deviceTier = DeviceTier.CONSTRAINED)
+        controller.onLocationChanged(
+            ParcelVenueLocation("second_life", 1L, "Art Sim", parcel(1, "Ultra Gallery", venueUuid), isConnected = true),
+        )
+        assertTrue(controller.uiState.value.clampedByDeviceLimits)
+        assertEquals(GraphicsPreset.LOW.key, fake.venue.graphicsPresetKey)
+        assertEquals(64f, fake.venue.drawDistanceMeters)
+        assertEquals(35_000, fake.venue.maxAvatarComplexity)
+        assertEquals(0, fake.graphics.shadowDetail)
+
+        // 2. Undo while CONSTRAINED restores clamped baseline (not uncapped HIGH baseline).
+        assertTrue(controller.undoOrKeepBannerAction())
+        assertEquals(GraphicsPreset.LOW.key, fake.venue.graphicsPresetKey)
+        assertEquals(64f, fake.venue.drawDistanceMeters)
+        assertEquals(35_000, fake.venue.maxAvatarComplexity)
+        assertEquals(64f, fake.graphics.drawDistanceMeters)
+        assertEquals(0, fake.graphics.shadowDetail)
+
+        // 3. Reset baseline to HIGH on STANDARD, enter parcel, then thermal protection activates before exit.
+        fake.caps = ParcelVenueRuntimeCaps(deviceTier = DeviceTier.STANDARD)
+        fake.graphics = GraphicsPreset.HIGH.toSnapshot()
+        fake.venue = ParcelVenueSnapshot(
+            graphicsPresetKey = GraphicsPreset.HIGH.key,
+            drawDistanceMeters = 224f,
+            maxAvatarComplexity = 200_000,
+            musicOn = false,
+            musicVolume = 0.7f,
+            mediaOn = true,
+            voiceMuted = false,
+            miniMapVisible = true,
+        )
+        controller.onLocationChanged(
+            ParcelVenueLocation("second_life", 2L, "Home Sim", parcel(2, "Home", homeUuid), isConnected = true),
+        )
+        controller.onLocationChanged(
+            ParcelVenueLocation("second_life", 1L, "Art Sim", parcel(1, "Ultra Gallery", venueUuid), isConnected = true),
+        )
+        assertFalse(controller.uiState.value.clampedByDeviceLimits)
+        assertEquals(GraphicsPreset.ULTRA.key, fake.venue.graphicsPresetKey)
+
+        // Thermal protection engages before leaving parcel -> exit restores clamped baseline.
+        fake.caps = ParcelVenueRuntimeCaps(thermalProtectionActive = true)
+        controller.onLocationChanged(
+            ParcelVenueLocation("second_life", 2L, "Home Sim", parcel(2, "Home", homeUuid), isConnected = true),
+        )
+        assertEquals(GraphicsPreset.LOW.key, fake.venue.graphicsPresetKey)
+        assertEquals(64f, fake.venue.drawDistanceMeters)
+        assertEquals(35_000, fake.venue.maxAvatarComplexity)
+        assertEquals(0, fake.graphics.shadowDetail)
+        assertTrue(fake.venue.miniMapVisible)
+
+        // 4. Battery saver engages before pause -> pause restores clamped baseline.
+        fake.caps = ParcelVenueRuntimeCaps(deviceTier = DeviceTier.STANDARD)
+        fake.graphics = GraphicsPreset.HIGH.toSnapshot()
+        fake.venue = fake.venue.copy(
+            graphicsPresetKey = GraphicsPreset.HIGH.key,
+            drawDistanceMeters = 224f,
+            maxAvatarComplexity = 200_000,
+        )
+        controller.onLocationChanged(
+            ParcelVenueLocation("second_life", 1L, "Art Sim", parcel(1, "Ultra Gallery", venueUuid), isConnected = true),
+        )
+        fake.caps = ParcelVenueRuntimeCaps(batterySaverActive = true)
+        controller.setCurrentParcelPaused(true)
+        assertEquals(GraphicsPreset.LOW_MID.key, fake.venue.graphicsPresetKey)
+        assertEquals(96f, fake.venue.drawDistanceMeters)
+        assertEquals(60_000, fake.venue.maxAvatarComplexity)
+
+        // 5. Unpause under thermal pre-throttle -> applies clamped; delete restores clamped baseline.
+        fake.caps = ParcelVenueRuntimeCaps(thermalPreThrottle = true)
+        controller.setCurrentParcelPaused(false)
+        assertTrue(controller.uiState.value.clampedByDeviceLimits)
+        assertEquals(GraphicsPreset.LOW_MID.key, fake.venue.graphicsPresetKey)
+        controller.deleteCurrentParcelProfile()
+        assertEquals(GraphicsPreset.LOW_MID.key, fake.venue.graphicsPresetKey)
+        assertEquals(96f, fake.venue.drawDistanceMeters)
+        assertEquals(60_000, fake.venue.maxAvatarComplexity)
     }
 
     @Test
