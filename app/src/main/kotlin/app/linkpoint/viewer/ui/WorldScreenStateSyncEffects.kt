@@ -883,6 +883,11 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     this.avatarHealth = avatarHealth
     this.parcelAllowsDamage = parcelAllowsDamage
     this.quickTouch = quickTouch
+    LaunchedEffect(isFlying, isSeated) {
+        if (isFlying || isSeated) {
+            postureExpanded = false
+        }
+    }
 }
 
 @Composable
