@@ -449,14 +449,6 @@ class SharedRenderResourcePool(
             newMaxEntries = profile.splitSpecularPackCacheEntries,
             newMaxBytes = profile.splitSpecularPackCacheBytes,
         )
-        splitClearcoatPackCache.resize(
-            newMaxEntries = profile.splitSpecularPackCacheEntries,
-            newMaxBytes = profile.splitSpecularPackCacheBytes,
-        )
-        splitSheenPackCache.resize(
-            newMaxEntries = profile.splitSpecularPackCacheEntries,
-            newMaxBytes = profile.splitSpecularPackCacheBytes,
-        )
         splitTransmissionThicknessPackCache.resize(
             newMaxEntries = profile.splitTransmissionThicknessPackCacheEntries,
             newMaxBytes = profile.splitTransmissionThicknessPackCacheBytes,
@@ -464,6 +456,14 @@ class SharedRenderResourcePool(
         ormRepackPackCache.resize(
             newMaxEntries = profile.ormRepackPackCacheEntries,
             newMaxBytes = profile.ormRepackPackCacheBytes,
+        )
+        splitClearcoatPackCache.resize(
+            newMaxEntries = profile.splitClearcoatPackCacheEntries,
+            newMaxBytes = profile.splitClearcoatPackCacheBytes,
+        )
+        splitSheenPackCache.resize(
+            newMaxEntries = profile.splitSheenPackCacheEntries,
+            newMaxBytes = profile.splitSheenPackCacheBytes,
         )
         clearcoatIridescencePackCache.resize(
             newMaxEntries = profile.ormRepackPackCacheEntries,
