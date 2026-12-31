@@ -339,28 +339,28 @@ fun OfflineGridScreen(
                             subtitle = stringResource(R.string.dest_offline_grid_assets_subtitle),
                             accentColor = cs.primary,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.dest_offline_grid_assets_scene_count,
-                                        maxOf(scenePrims.size, liveSceneCount),
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                ThemedButton(
-                                    onClick = { scenePrims = LocalGridRuntime.sceneObjects() },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.offline_grid_assets_refresh))
-                                }
-                            }
+                            AdaptiveCompactEntityHeader(
+                                title = {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.dest_offline_grid_assets_scene_count,
+                                            maxOf(scenePrims.size, liveSceneCount),
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                },
+                                trailing = {
+                                    ThemedButton(
+                                        onClick = { scenePrims = LocalGridRuntime.sceneObjects() },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                    ) {
+                                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.offline_grid_assets_refresh))
+                                    }
+                                },
+                            )
                             ThemedSearchTextField(
                                 value = assetQuery,
                                 onValueChange = { assetQuery = it },

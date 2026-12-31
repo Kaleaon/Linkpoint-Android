@@ -748,6 +748,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
                             failed = 1,
                             failedIds = setOf(protectedFolderId),
                             errors = listOf(failureReason),
+                            succeededIds = setOf(okFolderId),
                         )
                     },
                 )
@@ -821,7 +822,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
                     )
                 },
                 { throw IllegalStateException("This grid has no Trash folder.") },
-                { BulkInventoryResult(succeeded = 1, failed = 0) },
+                { BulkInventoryResult(succeeded = 1, failed = 0, succeededIds = setOf(demoFolderId)) },
             ),
         )
         composeRule.setContent {
@@ -1046,7 +1047,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").assertIsNotEnabled()
         assertEquals(1, trashCalls.get())
 
-        assertTrue(trashGate.complete(BulkInventoryResult(succeeded = 1, failed = 0)))
+        assertTrue(trashGate.complete(BulkInventoryResult(succeeded = 1, failed = 0, succeededIds = setOf(trashFolderId))))
         val expectedTrashComplete = app.resources.getQuantityString(R.plurals.commerce_wishlist_trash_complete, 1, 1)
         composeRule.waitUntil(timeoutMillis = 5_000L) { statusBannerText() == expectedTrashComplete }
         val _ = composeRule.onNodeWithTag("shopping_wishlist_trash_skipped").assertIsEnabled()

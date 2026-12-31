@@ -1929,7 +1929,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     ),
                     visibleHudIds = listOf(2001L),
                     detachedSessionHuds = emptyList(),
-                    hudGlobalScale = 1.0f,
+                    hudScalePercent = 100,
                     performHaptic = {},
                     onDetachedSessionHudsChanged = {},
                     onSyncHudState = {},
