@@ -214,6 +214,7 @@ class SoundScene(
         val historyEntryId: Long,
         val nonSpatial: Boolean = false,
         val activeShot: Shot? = null,
+        val generation: Long = 0L,
     )
     private class Shot(
         val n: Long,
@@ -237,6 +238,7 @@ class SoundScene(
         val pose: SpatialSourcePose,
         val nonSpatial: Boolean,
         val shot: Shot? = null,
+        val generation: Long = 0L,
     )
 
     private class AttachedEntry(
@@ -244,6 +246,7 @@ class SoundScene(
         val recordedAt: Long,
         var resolvedOnce: Boolean = false,
         val baselineObjectSoundId: UUID? = null,
+        val generation: Long = 0L,
     )
 
     private class StopOverride(
@@ -275,6 +278,7 @@ class SoundScene(
     private var nextChannel = 1
     private var nextShot = 1L
     private var nextHistoryId = 1L
+    private var nextAttachedGeneration = 1L
 
     /** Play-once object sounds that have already played: object -> sound. Cleared when the object stops carrying that sound. */
     private val playedOnce = HashMap<UUID, UUID>()
@@ -461,7 +465,12 @@ class SoundScene(
                             putBounded(
                                 attached,
                                 e.objectId,
-                                AttachedEntry(e, clock(), baselineObjectSoundId = lastObjectSoundId[e.objectId]),
+                                AttachedEntry(
+                                    event = e,
+                                    recordedAt = clock(),
+                                    baselineObjectSoundId = lastObjectSoundId[e.objectId],
+                                    generation = nextAttachedGeneration++,
+                                ),
                             )
                             if (!paused && canFetchAssets && e.soundId !in blacklisted) {
                                 assets.request(e.soundId)
@@ -531,6 +540,7 @@ class SoundScene(
                             recordedAt = clock(),
                             resolvedOnce = true,
                             baselineObjectSoundId = lastObjectSoundId[key.id],
+                            generation = nextAttachedGeneration++,
                         ),
                     )
                 }
@@ -693,6 +703,7 @@ class SoundScene(
                         loops: Boolean,
                         baseGain: Float,
                         radius: Float,
+                        generation: Long = 0L,
                     ) {
                         val id = o.fullId ?: return
                         val _ = seen.add(id)
@@ -795,7 +806,7 @@ class SoundScene(
                             val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                                 ?: "Object ${id.toString().take(8)}"
                             val category = classifySourceCategory(o, scene, id, o.ownerId)
-                            wanted += Candidate(Key.Obj(id), id, o.ownerId, label, category, soundId, loops, pos, p, pose, false)
+                            wanted += Candidate(Key.Obj(id), id, o.ownerId, label, category, soundId, loops, pos, p, pose, false, generation = generation)
                             return
                         }
                         val p = if (nonSpatial) {
@@ -836,7 +847,7 @@ class SoundScene(
                         val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                             ?: "Object ${id.toString().take(8)}"
                         val category = classifySourceCategory(o, scene, id, o.ownerId)
-                        wanted += Candidate(Key.Obj(id), id, o.ownerId, label, category, soundId, loops, pos, p, pose, nonSpatial)
+                        wanted += Candidate(Key.Obj(id), id, o.ownerId, label, category, soundId, loops, pos, p, pose, nonSpatial, generation = generation)
                     }
                     val it = attached.entries.iterator()
                     while (it.hasNext()) {
@@ -876,6 +887,7 @@ class SoundScene(
                             loops = loops,
                             baseGain = gainChanges[objId] ?: a.gain,
                             radius = currentObjectSound?.radius ?: 0f,
+                            generation = entry.generation,
                         )
                     }
                     val activeObjectSoundIds = HashSet<UUID>()
@@ -1105,7 +1117,13 @@ class SoundScene(
                         }
                         for (cand in chosen) {
                             val existing = channels[cand.key]
-                            if (existing != null && existing.soundId == cand.soundId && existing.nonSpatial == cand.nonSpatial) {
+                            if (
+                                existing != null &&
+                                existing.soundId == cand.soundId &&
+                                existing.nonSpatial == cand.nonSpatial &&
+                                existing.loop == cand.loop &&
+                                (cand.loop || existing.generation == cand.generation)
+                            ) {
                                 ops += BackendOp.Volume(existing.id, cand.params.left, cand.params.right)
                                 if (!cand.nonSpatial) {
                                     val spatial = SpatialAudio.channelSpatialState(
@@ -1146,7 +1164,16 @@ class SoundScene(
                                 active = true,
                                 timestampMs = now,
                             )
-                            val ch = Channel(cand.key, id, cand.soundId, cand.loop, historyEntryId, cand.nonSpatial, cand.shot)
+                            val ch = Channel(
+                                key = cand.key,
+                                id = id,
+                                soundId = cand.soundId,
+                                loop = cand.loop,
+                                historyEntryId = historyEntryId,
+                                nonSpatial = cand.nonSpatial,
+                                activeShot = cand.shot,
+                                generation = cand.generation,
+                            )
                             channels[cand.key] = ch
                             channelKeys[id] = cand.key
                             ops += BackendOp.Play(id, cand.soundId, cand.loop, cand.params.left, cand.params.right, cand.nonSpatial)
