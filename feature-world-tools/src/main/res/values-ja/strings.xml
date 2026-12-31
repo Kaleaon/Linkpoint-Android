@@ -1066,6 +1066,8 @@
     <string name="settings_parcel_admin_auto_return_apply">適用</string>
     <string name="settings_parcel_admin_auto_return_label">自動返却時間（分、0 = オフ）</string>
     <string name="settings_parcel_admin_category_actions_title">カテゴリ別にハイライトと返却</string>
+    <string name="settings_parcel_admin_highlight_state_active">ハイライト中</string>
+    <string name="settings_parcel_admin_highlight_state_inactive">ハイライトなし</string>
     <string name="settings_parcel_admin_no_object_owners">この区画にはまだオブジェクトが報告されていません。</string>
     <string name="settings_parcel_admin_no_object_owners_title">区画にオブジェクトがありません</string>
     <string name="settings_parcel_admin_object_owners_title">オブジェクト所有者</string>

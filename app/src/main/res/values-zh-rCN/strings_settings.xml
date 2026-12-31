@@ -1010,7 +1010,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
-    <string name="settings_parcel_admin_hide_owner_cd">清除 %1$s 的 3D 高亮</string>
+    <string name="settings_parcel_admin_hide_owner_cd">显示 %1$s 的 3D 物体：清除高亮</string>
     <string name="settings_parcel_admin_highlight_group_label">群组</string>
     <string name="settings_parcel_admin_highlight_others_label">其他</string>
     <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
@@ -1094,7 +1094,7 @@
     <string name="settings_parcel_admin_show_group">显示群组</string>
     <string name="settings_parcel_admin_show_others">显示其他</string>
     <string name="settings_parcel_admin_show_owner">显示</string>
-    <string name="settings_parcel_admin_show_owner_cd">在 3D 中高亮 %1$s 的物体</string>
+    <string name="settings_parcel_admin_show_owner_cd">显示 %1$s 的 3D 物体</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
     <string name="settings_parcel_admin_subtitle">区域：%1$s · %2$d m² · 图元 %3$s/%4$s</string>

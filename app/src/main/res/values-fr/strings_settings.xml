@@ -1120,7 +1120,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Saisissez un UUID de résident valide (ex. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Recherchez et sélectionnez d\'abord un résident.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Cacher l\'entrée UUID avancée</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Effacer la surbrillance 3D de %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Afficher les objets de %1$s en 3D : effacer la surbrillance</string>
     <string name="settings_parcel_admin_highlight_group_label">Groupe</string>
     <string name="settings_parcel_admin_highlight_others_label">Autres</string>
     <string name="settings_parcel_admin_highlight_owner_label">Propriétaire</string>
@@ -1206,7 +1206,7 @@
     <string name="settings_parcel_admin_show_group">Afficher le groupe</string>
     <string name="settings_parcel_admin_show_others">Afficher les autres</string>
     <string name="settings_parcel_admin_show_owner">Afficher</string>
-    <string name="settings_parcel_admin_show_owner_cd">Mettre en évidence les objets de %1$s en 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Afficher les objets de %1$s en 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Limite les sons des gestes et des objets aux bordures de la parcelle</string>
     <string name="settings_parcel_admin_sound_local_title">Restreindre le son à cette parcelle</string>
     <string name="settings_parcel_admin_subtitle">Région : %1$s · %2$d m² · Prims %3$s/%4$s</string>

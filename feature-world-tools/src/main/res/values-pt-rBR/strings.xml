@@ -1104,6 +1104,8 @@
     <string name="settings_parcel_admin_auto_return_apply">Aplicar</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de retorno automático (0 = desativado)</string>
     <string name="settings_parcel_admin_category_actions_title">Destacar e devolver por categoria</string>
+    <string name="settings_parcel_admin_highlight_state_active">Destacado</string>
+    <string name="settings_parcel_admin_highlight_state_inactive">Não destacado</string>
     <string name="settings_parcel_admin_no_object_owners">Nenhum objeto reportado neste terreno ainda.</string>
     <string name="settings_parcel_admin_no_object_owners_title">Nenhum objeto no terreno</string>
     <string name="settings_parcel_admin_object_owners_title">Proprietários de objetos</string>

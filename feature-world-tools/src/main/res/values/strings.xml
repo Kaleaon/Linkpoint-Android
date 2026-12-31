@@ -1091,6 +1091,8 @@
     <string name="settings_parcel_admin_auto_return_apply">Apply</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Return Minutes (0 = off)</string>
     <string name="settings_parcel_admin_category_actions_title">Highlight &amp; Return by Category</string>
+    <string name="settings_parcel_admin_highlight_state_active">Highlighted</string>
+    <string name="settings_parcel_admin_highlight_state_inactive">Not highlighted</string>
     <string name="settings_parcel_admin_no_object_owners">No objects reported on this parcel yet.</string>
     <string name="settings_parcel_admin_no_object_owners_title">No parcel objects</string>
     <string name="settings_parcel_admin_object_owners_title">Object Owners</string>
