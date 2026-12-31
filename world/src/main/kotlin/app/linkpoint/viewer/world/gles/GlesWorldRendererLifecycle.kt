@@ -4,7 +4,6 @@ import android.opengl.GLES20
 import android.os.Build
 import android.view.Surface
 import android.view.SurfaceHolder
-import android.view.ViewConfiguration
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.scene.ClassicVertexMorphWeights
 import app.linkpoint.core.scene.PickHit
@@ -17,14 +16,10 @@ import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.GlesRiggedMeshCacheKey
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.RenderBackendProbe
-import app.linkpoint.viewer.world.ViewportTapDetector
-import app.linkpoint.viewer.world.ViewportTouchController
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
 import app.linkpoint.viewer.world.WorldSurfaceView
-import app.linkpoint.viewer.world.dispatchGuardedHudGrabDown
-import app.linkpoint.viewer.world.isHudEditAllowedForTouch
 import app.linkpoint.viewer.world.isParcelOverlayActive
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
@@ -1616,88 +1611,6 @@ internal fun GlesWorldRenderer.reclaimRetiredGeometry() {
     val _ = riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
     val _ = sculptCache.sweepPending(activeBuffers) { it.destroy() }
     val _ = sweepRetiredJellyDollSilhouetteBuffers(activeBuffers)
-}
-
-internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController {
-    val viewConfig = ViewConfiguration.get(context)
-    val touchSlop = viewConfig.scaledTouchSlop.toFloat().coerceAtLeast(16f)
-    val doubleTapSlop = viewConfig.scaledDoubleTapSlop.toFloat().coerceAtLeast(touchSlop * 2f)
-    return ViewportTouchController(
-        cameraRig = cameraRig,
-        touchSlopPx = touchSlop,
-        tapMaxDurationMs = ViewportTapDetector.DEFAULT_TAP_MAX_DURATION_MS,
-        doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout().toLong().coerceAtLeast(150L),
-        doubleTapSlopPx = doubleTapSlop,
-        isHudEditActive = { isHudEditAllowedForTouch(gizmoController.isMeasureMode, hudControls::isHudEditActive) },
-        onHudPinch = hudControls::onHudPinch,
-        onHudPan = hudControls::onHudPan,
-        onHudGrabDown = { view, x, y ->
-            dispatchGuardedHudGrabDown(gizmoController.isMeasureMode, view, x, y, hudControls::onHudGrabDown)
-        },
-        onHudGrabMove = hudControls::onHudGrabMove,
-        onHudGrabUp = hudControls::onHudGrabUp,
-        onHudGrabCancel = hudControls::onHudGrabCancel,
-        onGizmoGrabDown = { _, x, y, toolType -> gizmoController.onGizmoGrabDown(x, y, toolType) },
-        onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
-        onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
-        onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
-        onGizmoPressureUpdate = gizmoController::updatePointerPressure,
-        canHandoffGizmoToTwoFingerCamera = { gizmoController.isTerrainSculptActive },
-        onWorldGrabHold = { view, x, y -> !gizmoController.isMeasureMode && worldTouchGrab.onWorldGrabHold(view, x, y) },
-        onWorldGrabMove = worldTouchGrab::onWorldGrabMove,
-        onWorldGrabUp = worldTouchGrab::onWorldGrabUp,
-        onWorldGrabCancel = worldTouchGrab::onWorldGrabCancel,
-        isHapticsEnabled = { hapticsEnabled },
-        isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode && !gizmoController.isMeasureMode },
-        onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
-        onFallbackDoubleTap = { view, x, y -> val _ = dispatchViewportDoubleTap(view, x, y) },
-        onStylusPrimaryButton = { view, x, y ->
-            viewportPicker.dispatchStylusContextPick(view, x, y) { hit ->
-                (onStylusContextMenu ?: onWorldPick)?.invoke(hit)
-            }
-        },
-        onSecondaryClick = { view, x, y ->
-            val _ = viewportPicker.dispatchSecondaryPick(view, x, y)
-        },
-        onAltPrimaryFocusDown = { view, x, y ->
-            viewportPicker.dispatchAltFocusPick(view, x, y)
-        },
-        isHudLoupeModeEnabled = { hudLoupeModeEnabled && !gizmoController.isMeasureMode },
-        canStartHudLoupeAt = { view, x, y ->
-            onHudLoupeStart != null && hudControls.canStartHudLoupeAt(view, x, y)
-        },
-        onHudLoupeStart = { _, x, y -> onHudLoupeStart?.invoke(x, y) == true },
-        onHudLoupeMove = { _, x, y -> onHudLoupeMove?.invoke(x, y) },
-        onHudLoupeCommit = { _, x, y -> onHudLoupeCommit?.invoke(x, y) },
-        onHudLoupeCancel = { onHudLoupeCancel?.invoke() },
-        isBoxSelectModeEnabled = { boxSelectModeEnabled },
-        onMarqueeStart = { _, x, y ->
-            activeMarqueeStartX = x
-            activeMarqueeStartY = y
-            onMarqueeRectChanged?.invoke(
-                app.linkpoint.viewer.world.shared.MarqueeSelectionRect(x, y, x, y),
-            )
-        },
-        onMarqueeMove = { _, x, y ->
-            onMarqueeRectChanged?.invoke(
-                app.linkpoint.viewer.world.shared.MarqueeSelectionRect(
-                    activeMarqueeStartX,
-                    activeMarqueeStartY,
-                    x,
-                    y,
-                ),
-            )
-        },
-        onMarqueeCommit = { view, startX, startY, endX, endY ->
-            onMarqueeRectChanged?.invoke(null)
-            val _ = viewportPicker.dispatchMarqueeSelect(view, startX, startY, endX, endY) { ids ->
-                onMarqueeSelectionResult?.invoke(ids)
-            }
-        },
-        onMarqueeCancel = {
-            onMarqueeRectChanged?.invoke(null)
-        },
-    )
 }
 
 internal fun GlesWorldRenderer.destroyImpl() {
