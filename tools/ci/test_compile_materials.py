@@ -375,8 +375,7 @@ class CompileMaterialsScriptTest(unittest.TestCase):
             # or material fields; actual matc rejects these undeclared symbols.
             for name in ("particle", "particle_add", "particle_multiply", "particle_screen",
                          "prim", "prim_mask", "prim_blend", "prim_blend_2pass",
-                         "prim_instanced", "prim_mask_instanced", "prim_blend_instanced",
-                         "prim_blend_2pass_instanced"):
+                         "prim_instanced", "prim_mask_instanced"):
                 expanded = (out_dir / f"{name}.filamat").read_text(encoding="utf-8")
                 self.assertIn("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));", expanded, name)
                 self.assertNotIn("material.baseColor.rgb *= spectralTint;", expanded, name)
@@ -453,7 +452,10 @@ class CompileMaterialsScriptTest(unittest.TestCase):
                     self.assertNotIn("vsm", filters,
                                      f"{path.stem} casts shadows; vsm filter "
                                      "removes its depth-moment variant")
-                    if path.stem != "prim_mirror":  # unskinned mirror surface
+                    if path.stem.endswith("_instanced"):
+                        self.assertIn("skinning", filters,
+                                      f"{path.stem} is static-instanced only and must filter skinning")
+                    elif path.stem != "prim_mirror":  # unskinned mirror surface
                         self.assertNotIn("skinning", filters,
                                          f"{path.stem} must support skinned "
                                          "shadow casting (MNT|DEP|SKN)")

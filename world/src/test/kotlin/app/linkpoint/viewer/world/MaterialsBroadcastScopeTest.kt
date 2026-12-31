@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureTransform
+import com.google.android.filament.Material
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -25,8 +26,8 @@ class MaterialsBroadcastScopeTest {
     fun `resolveInstancedTintMaterialName maps core prims per tier and returns null for non-instanced shaders`() {
         assertEquals("prim_instanced", Materials.resolveInstancedTintMaterialName("prim", DeviceTier.STANDARD))
         assertEquals("prim_mask_instanced", Materials.resolveInstancedTintMaterialName("prim_mask", DeviceTier.CONSTRAINED))
-        assertEquals("prim_blend_instanced", Materials.resolveInstancedTintMaterialName("prim_blend", DeviceTier.HIGH_END))
-        assertEquals("prim_blend_2pass_instanced", Materials.resolveInstancedTintMaterialName("prim_blend_2pass", DeviceTier.STANDARD))
+        assertNull(Materials.resolveInstancedTintMaterialName("prim_blend", DeviceTier.HIGH_END))
+        assertNull(Materials.resolveInstancedTintMaterialName("prim_blend_2pass", DeviceTier.STANDARD))
 
         assertEquals("prim_lit_instanced", Materials.resolveInstancedTintMaterialName("prim_lit", DeviceTier.STANDARD))
         assertEquals("prim_lit_instanced", Materials.resolveInstancedTintMaterialName("prim_lit", DeviceTier.HIGH_END))
@@ -35,8 +36,8 @@ class MaterialsBroadcastScopeTest {
         assertEquals("prim_lit_mask_instanced", Materials.resolveInstancedTintMaterialName("prim_lit_mask", DeviceTier.STANDARD))
         assertEquals("prim_lit_mask_low_instanced", Materials.resolveInstancedTintMaterialName("prim_lit_mask", DeviceTier.CONSTRAINED))
 
-        assertEquals("prim_lit_blend_instanced", Materials.resolveInstancedTintMaterialName("prim_lit_blend", DeviceTier.STANDARD))
-        assertEquals("prim_lit_blend_2pass_instanced", Materials.resolveInstancedTintMaterialName("prim_lit_blend_2pass", DeviceTier.STANDARD))
+        assertNull(Materials.resolveInstancedTintMaterialName("prim_lit_blend", DeviceTier.STANDARD))
+        assertNull(Materials.resolveInstancedTintMaterialName("prim_lit_blend_2pass", DeviceTier.STANDARD))
 
         for (tier in DeviceTier.entries) {
             assertEquals(
@@ -135,12 +136,8 @@ class MaterialsBroadcastScopeTest {
         val instancedNames = listOf(
             Materials.MATERIAL_PRIM_INSTANCED,
             Materials.MATERIAL_PRIM_MASK_INSTANCED,
-            Materials.MATERIAL_PRIM_BLEND_INSTANCED,
-            Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_MASK_INSTANCED,
-            Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED,
-            Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
@@ -149,6 +146,8 @@ class MaterialsBroadcastScopeTest {
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
         )
         for (name in instancedNames) {
             assertFalse("$name must be lazy-loaded, not in eager startup lists", name in eager)
@@ -244,12 +243,10 @@ class MaterialsBroadcastScopeTest {
     }
 
     @Test
-    fun `variantMaskFor includes skinned scene SSR and VSM bits for extended PBR instanced tint variants`() {
-        val expected = MaterialVariantWarmupCoordinator.variantMaskFor(
-            name = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
-            ssrEnabled = true,
-            vsmEnabled = true,
-        )
+    fun `variantMaskFor uses non-skinned scene SSR and VSM bits for extended PBR instanced tint variants`() {
+        val expected = MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK or
+            Material.UserVariantFilterBit.SSR or
+            Material.UserVariantFilterBit.VSM
         val extInstancedNames = listOf(
             Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
@@ -257,12 +254,20 @@ class MaterialsBroadcastScopeTest {
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
         )
         for (name in extInstancedNames) {
+            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(name, ssrEnabled = true, vsmEnabled = true)
             assertEquals(
-                "$name must match extended PBR skinned scene variant mask with SSR and VSM",
+                "$name must match non-skinned scene variant mask with SSR and VSM",
                 expected,
-                MaterialVariantWarmupCoordinator.variantMaskFor(name, ssrEnabled = true, vsmEnabled = true),
+                mask,
+            )
+            assertEquals(
+                "$name must omit SKINNING bit",
+                0,
+                mask and Material.UserVariantFilterBit.SKINNING,
             )
         }
     }

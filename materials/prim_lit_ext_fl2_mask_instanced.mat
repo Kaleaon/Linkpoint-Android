@@ -21,7 +21,7 @@ material {
     specularAntiAliasing : true,
     specularAmbientOcclusion : bentNormals,
     multiBounceAmbientOcclusion : true,
-    variantFilter : [ stereo, fog ],
+    variantFilter : [ stereo, fog, skinning ],
     parameters : [
 //!include pbr_water_fog_params.glsl
 //!include pbr_aerial_fog_params.glsl
