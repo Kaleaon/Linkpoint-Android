@@ -2317,7 +2317,6 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_inventory_trash_confirm_body">Spostare \"%1$s\" nel cestino?</string>
     <string name="split_detail_inventory_trash_failed">Impossibile spostare \"%1$s\" nel cestino</string>
     <string name="split_detail_inventory_trashed_notice">\"%1$s\" spostato nel cestino</string>
-    <string name="split_detail_inventory_wear_failed">Impossibile indossare \"%1$s\"</string>
     <string name="split_detail_label_area">Area</string>
     <string name="split_detail_label_balance">Saldo</string>
     <string name="split_detail_label_blocked_objects">Oggetti</string>

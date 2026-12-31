@@ -2317,7 +2317,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_inventory_trash_confirm_body">Mover \"%1$s\" para a lixeira?</string>
     <string name="split_detail_inventory_trash_failed">Não foi possível mover \"%1$s\" para a lixeira</string>
     <string name="split_detail_inventory_trashed_notice">\"%1$s\" movido para a lixeira</string>
-    <string name="split_detail_inventory_wear_failed">Não foi possível vestir \"%1$s\"</string>
     <string name="split_detail_label_area">Área</string>
     <string name="split_detail_label_balance">Saldo</string>
     <string name="split_detail_label_blocked_objects">Objetos</string>
