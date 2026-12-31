@@ -1003,6 +1003,8 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
         isRiggedMesh = meshes::peekIsRigged,
         alwaysShowFriends = avatarTracker.alwaysShowFriends,
+        avatarOverrides = avatarTracker.avatarOverrides,
+        avatarOverridesVersion = avatarTracker.avatarOverridesVersion,
     )
 }
 
@@ -1062,6 +1064,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     )
     val avatarQuality = resolveAvatarQualityPolicy(budget)
     val jellyStateVer = avatarTracker.jellyDollStateVersion
+    val avatarOverridesVer = avatarTracker.avatarOverridesVersion
     val reflCuller = reflectionCulling.reflectionFrustumCuller
     val reflWaterHeight = session.region.value?.waterHeight ?: lighting.waterHeight
     val localProbeVol = reflectionCulling.localProbeCullingVolume
@@ -1105,6 +1108,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                     maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarTracker.alwaysShowFriends,
+                    avatarOverridesVersion = avatarOverridesVer,
                     occlusionEnabled = occlusionEnabled,
                 )
             }
@@ -1145,6 +1149,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
             isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarTracker.alwaysShowFriends,
+            avatarOverrides = avatarTracker.avatarOverrides,
         )
     cubemapCapture.markSceneSynced(activeFrameCubemapToken)
     val candidates = culling.candidates
