@@ -179,7 +179,8 @@ fun ContactSheetStudioSheet(
         }
     }
 
-    val captureAnchor = remember(tiles.firstOrNull()?.bitmap) {
+    val firstTileBitmap = tiles.firstOrNull()?.bitmap
+    val captureAnchor = remember(firstTileBitmap) {
         captureSnapshotAnchor(host.session)
     }
     val resolvedMetadata = remember(snapshotMetadata, captureAnchor, host.session.selfName) {

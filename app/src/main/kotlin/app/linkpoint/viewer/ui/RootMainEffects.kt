@@ -140,7 +140,9 @@ internal fun RootMainSnackbarEffects(
     val bannerMessage = automationBanner?.let { localizedAutomationBannerMessage(it.event) }
     val bannerActionLabel = automationBanner?.let { localizedAutomationBannerActionLabel(it) }
 
-    LaunchedEffect(automationBanner?.executionId, automationBanner?.isRunning, bannerMessage, bannerActionLabel) {
+    val automationExecutionId = automationBanner?.executionId
+    val automationIsRunning = automationBanner?.isRunning
+    LaunchedEffect(automationExecutionId, automationIsRunning, bannerMessage, bannerActionLabel) {
         val current = automationBanner ?: return@LaunchedEffect
         val message = bannerMessage ?: return@LaunchedEffect
         val actionLabel = bannerActionLabel ?: return@LaunchedEffect
