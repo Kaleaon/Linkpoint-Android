@@ -95,6 +95,7 @@ enum class WornItemBlockedAction {
     EMPTY,
     SHARE,
     ADD_TO_OBJECT,
+    REZ,
 }
 
 /**
