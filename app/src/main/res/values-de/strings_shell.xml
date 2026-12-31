@@ -1009,10 +1009,14 @@
     <string name="shell_more_block_manager_title">Blockier- &amp; Stummschalt-Manager</string>
     <string name="shell_more_block_no_objects">Keine passenden Objekte in der Nähe gefunden. Gib unten eine UUID ein.</string>
     <string name="shell_more_block_no_residents">Keine passenden Bewohner gefunden. Gib unten einen Namen oder eine UUID ein.</string>
+    <string name="shell_more_block_no_sounds">Keine passenden aktuellen Sounds. Wähle einen aus dem Inventar oder gib unten eine UUID ein.</string>
     <string name="shell_more_block_search_objects">Objekte in der Nähe suchen</string>
     <string name="shell_more_block_search_residents">Bewohner suchen</string>
+    <string name="shell_more_block_search_sounds">Aktuelle Sounds durchsuchen</string>
     <string name="shell_more_block_sound_name_optional">Tonbezeichnung (optional)</string>
+    <string name="shell_more_block_sound_selected">Ausgewählter Sound: %1$s</string>
     <string name="shell_more_block_sound_type">Ton</string>
+    <string name="shell_more_block_sound_unnamed">Weltsound</string>
     <string name="shell_more_block_sound_uuid_label">Ton-UUID</string>
     <string name="shell_more_block_summary_counts">Gesamt: %1$d · Bewohner: %2$d · Objekte: %3$d · Töne: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">Blockierte UUID</string>

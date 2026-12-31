@@ -2255,6 +2255,9 @@
     <string name="link_manager_error_unexpected_delete">Erreur inattendue lors de la suppression des liens.</string>
     <string name="link_manager_error_unexpected_replace">Erreur inattendue lors du remplacement des liens.</string>
     <string name="link_manager_error_unknown_folder">dossier inconnu</string>
+    <string name="manual_uuid_disclosure_hide">Masquer l’UUID manuel</string>
+    <string name="manual_uuid_disclosure_show">Saisir l’UUID manuellement</string>
+    <string name="manual_uuid_error_invalid">Saisissez un UUID valide de 36 caractères.</string>
     <string name="mic_permission_recovery_cancel">Annuler</string>
     <string name="mic_permission_recovery_dictation_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de dicter des messages.</string>
     <string name="mic_permission_recovery_sound_upload_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin d\'enregistrer des extraits audio à téléverser.</string>

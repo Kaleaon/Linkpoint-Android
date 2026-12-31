@@ -1060,10 +1060,14 @@
     <string name="shell_more_block_manager_title">Gestor de bloqueos y silencios</string>
     <string name="shell_more_block_no_objects">No se encontraron objetos cercanos coincidentes. Prueba introducir un UUID abajo.</string>
     <string name="shell_more_block_no_residents">No se encontraron residentes coincidentes. Prueba escribir un nombre o introducir un UUID abajo.</string>
+    <string name="shell_more_block_no_sounds">No hay sonidos recientes que coincidan. Elige uno del inventario o introduce un UUID abajo.</string>
     <string name="shell_more_block_search_objects">Buscar objetos cercanos</string>
     <string name="shell_more_block_search_residents">Buscar residentes</string>
+    <string name="shell_more_block_search_sounds">Buscar sonidos recientes</string>
     <string name="shell_more_block_sound_name_optional">Etiqueta del sonido (opcional)</string>
+    <string name="shell_more_block_sound_selected">Sonido seleccionado: %1$s</string>
     <string name="shell_more_block_sound_type">Sonido</string>
+    <string name="shell_more_block_sound_unnamed">Sonido del mundo</string>
     <string name="shell_more_block_sound_uuid_label">UUID del sonido</string>
     <string name="shell_more_block_summary_counts">Total: %1$d · Residentes: %2$d · Objetos: %3$d · Sonidos: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">UUID bloqueado</string>

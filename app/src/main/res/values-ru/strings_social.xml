@@ -658,6 +658,11 @@
     <string name="social_contacts_add_name_label">Имя жителя</string>
     <string name="social_contacts_add_note_label">Заметка (необязательно)</string>
     <string name="social_contacts_add_pick_section">Друзья и недавние жители</string>
+    <string name="social_contacts_add_rlva_hidden">Имена жителей и поиск по каталогу скрыты, пока активны ограничения приватности RLVa.</string>
+    <string name="social_contacts_add_search_clear_cd">Очистить поиск жителей</string>
+    <string name="social_contacts_add_search_empty">Подходящие жители не найдены. При необходимости введите UUID вручную ниже.</string>
+    <string name="social_contacts_add_search_label">Поиск жителей</string>
+    <string name="social_contacts_add_search_placeholder">Введите имя жителя…</string>
     <string name="social_contacts_add_uuid_label">UUID жителя</string>
     <string name="social_contacts_blocked_empty">Нет заблокированных жителей, объектов или групп.</string>
     <string name="social_contacts_blocked_filter_empty">Нет заблокированных записей по запросу «%1$s».</string>

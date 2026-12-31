@@ -958,10 +958,14 @@
     <string name="shell_more_block_manager_title">차단 및 음소거 관리자</string>
     <string name="shell_more_block_no_objects">일치하는 주변 오브젝트가 없습니다. 아래에 UUID를 입력해 보세요.</string>
     <string name="shell_more_block_no_residents">일치하는 주민이 없습니다. 아래에 이름 또는 UUID를 입력해 보세요.</string>
+    <string name="shell_more_block_no_sounds">일치하는 최근 사운드가 없습니다. 인벤토리에서 선택하거나 아래에 UUID를 입력하세요.</string>
     <string name="shell_more_block_search_objects">주변 오브젝트 검색</string>
     <string name="shell_more_block_search_residents">주민 검색</string>
+    <string name="shell_more_block_search_sounds">최근 사운드 검색</string>
     <string name="shell_more_block_sound_name_optional">사운드 이름(선택 사항)</string>
+    <string name="shell_more_block_sound_selected">선택된 사운드: %1$s</string>
     <string name="shell_more_block_sound_type">사운드</string>
+    <string name="shell_more_block_sound_unnamed">월드 사운드</string>
     <string name="shell_more_block_sound_uuid_label">사운드 UUID</string>
     <string name="shell_more_block_summary_counts">전체: %1$d · 주민: %2$d · 오브젝트: %3$d · 사운드: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">차단된 UUID</string>

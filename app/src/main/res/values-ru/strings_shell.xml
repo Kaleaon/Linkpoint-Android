@@ -1111,10 +1111,14 @@
     <string name="shell_more_block_manager_title">Менеджер блокировок и заглушения</string>
     <string name="shell_more_block_no_objects">Подходящие объекты рядом не найдены. Попробуйте ввести UUID ниже.</string>
     <string name="shell_more_block_no_residents">Подходящие жители не найдены. Попробуйте ввести имя или UUID ниже.</string>
+    <string name="shell_more_block_no_sounds">Подходящие недавние звуки не найдены. Выберите звук из инвентаря или введите UUID ниже.</string>
     <string name="shell_more_block_search_objects">Поиск объектов рядом</string>
     <string name="shell_more_block_search_residents">Поиск жителей</string>
+    <string name="shell_more_block_search_sounds">Поиск недавних звуков</string>
     <string name="shell_more_block_sound_name_optional">Название звука (необязательно)</string>
+    <string name="shell_more_block_sound_selected">Выбранный звук: %1$s</string>
     <string name="shell_more_block_sound_type">Звук</string>
+    <string name="shell_more_block_sound_unnamed">Звук мира</string>
     <string name="shell_more_block_sound_uuid_label">UUID звука</string>
     <string name="shell_more_block_summary_counts">Всего: %1$d · Жители: %2$d · Объекты: %3$d · Звуки: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">Заблокированный UUID</string>

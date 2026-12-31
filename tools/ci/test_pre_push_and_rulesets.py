@@ -357,7 +357,7 @@ else:
         main_ruleset["id"] = 1
         for rule in main_ruleset["rules"]:
             if rule["type"] == "pull_request":
-                rule["parameters"]["required_review_thread_resolution"] = False
+                rule["parameters"]["required_review_thread_resolution"] = True
 
         shared_ruleset = json.loads(SHARED_RULESET_FILE.read_text(encoding="utf-8"))
         shared_ruleset["id"] = 2
@@ -374,7 +374,7 @@ else:
 
         result = self._run_apply_script("--verify", fake_gh_dir=fake_gh_dir)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("pull_request.required_review_thread_resolution=false (expected true)", result.stderr)
+        self.assertIn("pull_request.required_review_thread_resolution=true (expected false)", result.stderr)
 
     def test_verify_detects_forbidden_deletion_rule_on_shared_branches(self) -> None:
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))

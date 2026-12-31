@@ -2255,6 +2255,9 @@
     <string name="link_manager_error_unexpected_delete">Erro inesperado ao excluir os links.</string>
     <string name="link_manager_error_unexpected_replace">Erro inesperado ao substituir os links.</string>
     <string name="link_manager_error_unknown_folder">pasta desconhecida</string>
+    <string name="manual_uuid_disclosure_hide">Ocultar UUID manual</string>
+    <string name="manual_uuid_disclosure_show">Inserir UUID manualmente</string>
+    <string name="manual_uuid_error_invalid">Insira um UUID válido de 36 caracteres.</string>
     <string name="mic_permission_recovery_cancel">Cancelar</string>
     <string name="mic_permission_recovery_dictation_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e ditar mensagens de chat.</string>
     <string name="mic_permission_recovery_sound_upload_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e gravar clipes de som para envio.</string>

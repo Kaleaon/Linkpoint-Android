@@ -1060,10 +1060,14 @@
     <string name="shell_more_block_manager_title">Gestionnaire de blocage et mise en sourdine</string>
     <string name="shell_more_block_no_objects">Aucun objet à proximité correspondant trouvé. Essayez de saisir un UUID ci-dessous.</string>
     <string name="shell_more_block_no_residents">Aucun résident correspondant trouvé. Essayez de saisir un nom ou un UUID ci-dessous.</string>
+    <string name="shell_more_block_no_sounds">Aucun son récent correspondant. Choisissez-en un dans l’inventaire ou saisissez un UUID ci-dessous.</string>
     <string name="shell_more_block_search_objects">Rechercher des objets à proximité</string>
     <string name="shell_more_block_search_residents">Rechercher des résidents</string>
+    <string name="shell_more_block_search_sounds">Rechercher des sons récents</string>
     <string name="shell_more_block_sound_name_optional">Nom du son (facultatif)</string>
+    <string name="shell_more_block_sound_selected">Son sélectionné : %1$s</string>
     <string name="shell_more_block_sound_type">Son</string>
+    <string name="shell_more_block_sound_unnamed">Son du monde</string>
     <string name="shell_more_block_sound_uuid_label">UUID du son</string>
     <string name="shell_more_block_summary_counts">Total : %1$d · Résidents : %2$d · Objets : %3$d · Sons : %4$d</string>
     <string name="shell_more_block_uuid_clip_label">UUID bloqué</string>

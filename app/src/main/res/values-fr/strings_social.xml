@@ -627,6 +627,11 @@
     <string name="social_contacts_add_name_label">Nom du résident</string>
     <string name="social_contacts_add_note_label">Note (facultatif)</string>
     <string name="social_contacts_add_pick_section">Amis et résidents récents</string>
+    <string name="social_contacts_add_rlva_hidden">Les noms des résidents et la recherche d’annuaire sont masqués lorsque les restrictions de confidentialité RLVa sont actives.</string>
+    <string name="social_contacts_add_search_clear_cd">Effacer la recherche de résidents</string>
+    <string name="social_contacts_add_search_empty">Aucun résident correspondant trouvé. Saisissez un UUID manuellement ci-dessous si nécessaire.</string>
+    <string name="social_contacts_add_search_label">Rechercher des résidents</string>
+    <string name="social_contacts_add_search_placeholder">Saisissez un nom de résident…</string>
     <string name="social_contacts_add_uuid_label">UUID du résident</string>
     <string name="social_contacts_blocked_empty">Aucun résident, objet ou groupe bloqué.</string>
     <string name="social_contacts_blocked_filter_empty">Aucune entrée bloquée ne correspond à « %1$s ».</string>

@@ -22,7 +22,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,7 +83,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.requestFocusSafely
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -460,7 +458,7 @@ fun LandWatchdogPanel(
         onDispose { host.landWatchdog.onPanelClosed() }
     }
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val calendarExportState = rememberCalendarExportState(key = "land_watchdog")
     var mode by rememberSaveable { mutableStateOf(LandWatchdogMode.MY_LEASES) }
     var editingLease by remember { mutableStateOf<RentLeaseRecord?>(null) }
     var pendingDeleteLease by remember { mutableStateOf<RentLeaseRecord?>(null) }
@@ -490,14 +488,17 @@ fun LandWatchdogPanel(
         leases = leases,
         nowMs = clock(),
         onAddLeaseClick = {
+            calendarExportState.clearError()
             actionErrorMessage = null
             showCreateDialog = true
         },
         onEditLeaseClick = {
+            calendarExportState.clearError()
             actionErrorMessage = null
             editingLease = it
         },
         onDeleteLeaseClick = {
+            calendarExportState.clearError()
             actionErrorMessage = null
             pendingDeleteLease = it
         },
@@ -510,9 +511,15 @@ fun LandWatchdogPanel(
         onExportCalendarClick = { lease ->
             actionErrorMessage = null
             val draft = EventCalendarIntents.fromRentLease(lease, context = ctx)
-            val _ = scope.launch {
-                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-            }
+            calendarExportState.exportDraft(draft)
+        },
+        isExportingCalendar = calendarExportState.isExporting,
+        exportErrorBanner = {
+            CalendarExportErrorBanner(
+                state = calendarExportState,
+                modifier = Modifier.testTag("land_watchdog_export_error"),
+                retryButtonTestTag = "land_watchdog_export_retry",
+            )
         },
         tenantLeases = tenantLeases,
         selectedMode = mode,
@@ -658,6 +665,7 @@ fun LandWatchdogPanel(
             onConfirm = {
                 pendingDeleteLease = null
                 actionErrorMessage = null
+                calendarExportState.clearError()
                 host.landWatchdog.deleteLease(target.id)
             },
             onDismiss = { pendingDeleteLease = null },
@@ -677,6 +685,8 @@ fun LandWatchdogPanelContent(
     onTeleportLeaseClick: (RentLeaseRecord) -> Unit,
     onExportCalendarClick: (RentLeaseRecord) -> Unit,
     modifier: Modifier = Modifier,
+    isExportingCalendar: Boolean = false,
+    exportErrorBanner: (@Composable () -> Unit)? = null,
     tenantLeases: List<TenantLeaseRecord> = emptyList(),
     selectedMode: LandWatchdogMode? = null,
     onModeChange: ((LandWatchdogMode) -> Unit)? = null,
@@ -720,6 +730,8 @@ fun LandWatchdogPanelContent(
             containerTestTag = "land_watchdog_mode_selector",
             modifier = Modifier.fillMaxWidth(),
         )
+
+        exportErrorBanner?.invoke()
 
         actionErrorMessage?.let { errorMessage ->
             ThemedInlineStatusBanner(
@@ -802,6 +814,7 @@ fun LandWatchdogPanelContent(
                                 onDelete = { onDeleteLeaseClick(lease) },
                                 onTeleport = { onTeleportLeaseClick(lease) },
                                 onExportCalendar = { onExportCalendarClick(lease) },
+                                isExportingCalendar = isExportingCalendar,
                             )
                         }
                     }
@@ -1088,6 +1101,7 @@ private fun RentLeaseCard(
     onDelete: () -> Unit,
     onTeleport: () -> Unit,
     onExportCalendar: () -> Unit,
+    isExportingCalendar: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val countdown = formatReminderCountdownLabel(startTimeUtcMs = lease.expiryTimeUtcMs, nowMs = nowMs)
@@ -1178,6 +1192,7 @@ private fun RentLeaseCard(
                     icon = LinkpointIcons.World.Event,
                     contentDescription = stringResource(ViewerResourceBridge.stringResByName("land_watchdog_action_calendar_cd"), leaseTitle),
                     labelMaxLines = 2,
+                    enabled = !isExportingCalendar,
                     onClick = onExportCalendar,
                     modifier = Modifier.testTag("rent_lease_calendar_${lease.id}"),
                 )

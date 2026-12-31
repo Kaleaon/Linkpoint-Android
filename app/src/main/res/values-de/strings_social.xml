@@ -596,6 +596,11 @@
     <string name="social_contacts_add_name_label">Bewohnername</string>
     <string name="social_contacts_add_note_label">Notiz (optional)</string>
     <string name="social_contacts_add_pick_section">Freunde &amp; kürzliche Bewohner</string>
+    <string name="social_contacts_add_rlva_hidden">Bewohnernamen und Verzeichnissuche sind ausgeblendet, solange RLVa-Datenschutzbeschränkungen aktiv sind.</string>
+    <string name="social_contacts_add_search_clear_cd">Bewohnersuche löschen</string>
+    <string name="social_contacts_add_search_empty">Keine passenden Bewohner gefunden. Gib bei Bedarf unten eine UUID manuell ein.</string>
+    <string name="social_contacts_add_search_label">Bewohner suchen</string>
+    <string name="social_contacts_add_search_placeholder">Bewohnernamen eingeben…</string>
     <string name="social_contacts_add_uuid_label">Bewohner-UUID</string>
     <string name="social_contacts_blocked_empty">Keine blockierten Bewohner, Objekte oder Gruppen.</string>
     <string name="social_contacts_blocked_filter_empty">Keine blockierten Einträge für „%1$s“.</string>

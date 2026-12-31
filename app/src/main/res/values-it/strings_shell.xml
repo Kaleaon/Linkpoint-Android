@@ -1060,10 +1060,14 @@
     <string name="shell_more_block_manager_title">Gestione blocchi e silenziamento</string>
     <string name="shell_more_block_no_objects">Nessun oggetto vicino corrispondente trovato. Prova a inserire un UUID qui sotto.</string>
     <string name="shell_more_block_no_residents">Nessun residente corrispondente trovato. Prova a digitare un nome o inserire un UUID qui sotto.</string>
+    <string name="shell_more_block_no_sounds">Nessun suono recente corrispondente. Scegline uno dall’inventario o inserisci un UUID qui sotto.</string>
     <string name="shell_more_block_search_objects">Cerca oggetti vicini</string>
     <string name="shell_more_block_search_residents">Cerca residenti</string>
+    <string name="shell_more_block_search_sounds">Cerca suoni recenti</string>
     <string name="shell_more_block_sound_name_optional">Etichetta suono (facoltativa)</string>
+    <string name="shell_more_block_sound_selected">Suono selezionato: %1$s</string>
     <string name="shell_more_block_sound_type">Suono</string>
+    <string name="shell_more_block_sound_unnamed">Suono del mondo</string>
     <string name="shell_more_block_sound_uuid_label">UUID suono</string>
     <string name="shell_more_block_summary_counts">Totale: %1$d · Residenti: %2$d · Oggetti: %3$d · Suoni: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">UUID bloccato</string>
