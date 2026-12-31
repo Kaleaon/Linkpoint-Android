@@ -41,6 +41,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -1492,6 +1493,13 @@ fun PanelChromeHeader(
     val clampedMaxMeasure = maxMeasure?.takeIf { it != Dp.Unspecified && it > 0.dp }
     val measureModifier = clampedMaxMeasure?.let { Modifier.widthIn(max = it) } ?: Modifier
     val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
+    if (reportHeaderHeight != null) {
+        DisposableEffect(reportHeaderHeight) {
+            onDispose {
+                reportHeaderHeight(0)
+            }
+        }
+    }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
