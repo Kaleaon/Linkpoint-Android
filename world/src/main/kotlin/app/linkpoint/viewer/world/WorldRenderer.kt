@@ -46,6 +46,8 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
+import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
+import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
@@ -392,6 +394,30 @@ class WorldRenderer(
 
     internal fun splitTransmissionThicknessGpuBytes(): Long = if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
         splitTransmissionThicknessGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
+
+    internal val splitClearcoatPackCache: SplitClearcoatPackCache
+        get() = sharedPool.splitClearcoatPackCache
+    internal val splitClearcoatGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitClearcoatGpuCache() }
+    internal val splitClearcoatGpuCache: FilamentSplitClearcoatCache
+        by splitClearcoatGpuCacheLazy
+
+    internal fun splitClearcoatGpuBytes(): Long = if (splitClearcoatGpuCacheLazy.isInitialized()) {
+        splitClearcoatGpuCache.estimatedGpuBytes
+    } else {
+        0L
+    }
+
+    internal val splitSheenPackCache: SplitSheenPackCache
+        get() = sharedPool.splitSheenPackCache
+    internal val splitSheenGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitSheenGpuCache() }
+    internal val splitSheenGpuCache: FilamentSplitSheenCache
+        by splitSheenGpuCacheLazy
+
+    internal fun splitSheenGpuBytes(): Long = if (splitSheenGpuCacheLazy.isInitialized()) {
+        splitSheenGpuCache.estimatedGpuBytes
     } else {
         0L
     }
