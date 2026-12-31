@@ -194,6 +194,7 @@ object J2kDecoder {
         bytes: ByteArray,
         discardLevels: Int = 0,
         maxSourcePixels: Long = DEFAULT_MAX_SOURCE_PIXELS,
+        allowTruncated: Boolean = false,
     ): J2kImage {
         val safeDiscard = discardLevels.coerceAtLeast(0)
         val safeMaxPixels = maxSourcePixels.coerceAtLeast(1L)
@@ -216,7 +217,7 @@ object J2kDecoder {
                 // Fall back to pure-Kotlin decoder on unexpected native bridge errors.
             }
         }
-        val decoded = decodePureKotlin(bytes, safeDiscard, safeMaxPixels)
+        val decoded = decodePureKotlin(bytes, safeDiscard, safeMaxPixels, allowTruncated = allowTruncated)
         recordDecodeDurationNanos(
             durationNanos = System.nanoTime() - startNanos,
             decodedPixels = decoded.width.toLong() * decoded.height.toLong(),
@@ -230,7 +231,11 @@ object J2kDecoder {
         bytes: ByteArray,
         discardLevels: Int = 0,
         maxSourcePixels: Long = DEFAULT_MAX_SOURCE_PIXELS,
-    ): J2kImage = Codestream(bytes, maxSourcePixels.coerceAtLeast(1L)).decode(discardLevels.coerceAtLeast(0))
+        allowTruncated: Boolean = false,
+    ): J2kImage = Codestream(bytes, maxSourcePixels.coerceAtLeast(1L)).decode(
+        discard = discardLevels.coerceAtLeast(0),
+        allowTruncated = allowTruncated,
+    )
 }
 
 private fun ceilDiv(a: Int, b: Int): Int = (a + b - 1).floorDiv(b)
@@ -469,11 +474,11 @@ private class Codestream(
         }
     }
 
-    fun decode(discard: Int): J2kImage {
+    fun decode(discard: Int, allowTruncated: Boolean = false): J2kImage {
         try {
             val (start, end) = locateCodestream()
-            parseMarkers(start, end)
-            return render(discard)
+            parseMarkers(start, end, allowTruncated)
+            return render(discard, allowTruncated)
         } catch (e: J2kException) {
             throw e
         } catch (e: RuntimeException) {
@@ -512,7 +517,7 @@ private class Codestream(
         throw J2kException("No codestream found")
     }
 
-    private fun parseMarkers(start: Int, end: Int) {
+    private fun parseMarkers(start: Int, end: Int, allowTruncated: Boolean = false) {
         var p = start
         var current: Tile? = null
         var inMain = true
@@ -605,11 +610,19 @@ private class Codestream(
                     if (++tilePartCount > MAX_TILE_PARTS) throw J2kException("Too many tile-parts")
                     val headerEnd = (p + len).toLong()
                     val partEndLong = if (psot == 0L) {
-                        (end - 2).toLong()
+                        val hasTrailingEoc = end >= 2 && u16(end - 2) == 0xFFD9
+                        if (allowTruncated && !hasTrailingEoc) end.toLong() else (end - 2).toLong()
                     } else {
                         val declaredEnd = (p - 2).toLong() + psot
-                        if (declaredEnd > end.toLong()) throw J2kException("SOT tile-part extends past end of stream")
-                        declaredEnd
+                        if (declaredEnd > end.toLong()) {
+                            if (allowTruncated && headerEnd <= end.toLong()) {
+                                end.toLong()
+                            } else {
+                                throw J2kException("SOT tile-part extends past end of stream")
+                            }
+                        } else {
+                            declaredEnd
+                        }
                     }
                     if (partEndLong < headerEnd) throw J2kException("Invalid SOT tile-part bounds")
                     val partEnd = partEndLong.toInt()
@@ -1234,7 +1247,7 @@ private class Codestream(
         }
     }
 
-    private fun render(discard: Int): J2kImage {
+    private fun render(discard: Int, allowTruncated: Boolean = false): J2kImage {
         val csiz = siz.csiz
         val cod0 = mainCod ?: throw J2kException("Missing COD")
         val d = min(discard, cod0.levels)
@@ -1267,6 +1280,24 @@ private class Codestream(
                 if (tile.comps.all { c -> c.resolutions.all { r -> r.bands.all { b -> b.precincts.all { it == null || it.blocks.none { cb -> cb.segments.any { s -> s.chunks.isNotEmpty() } } } } } }) {
                     // nothing decoded: fail
                     throw e
+                }
+            }
+            if (allowTruncated) {
+                // Verify every component decoded at least one code-block chunk within the rendered
+                // resolution range so truncated non-progressive (e.g. CPRL) prefixes fail cleanly
+                // and trigger a full-download fallback instead of rendering missing color channels.
+                val allComponentsPresent = tile.comps.all { comp ->
+                    val topRes = comp.cod.levels - min(d, comp.cod.levels)
+                    (0..topRes).any { r ->
+                        comp.resolutions[r].bands.any { band ->
+                            band.precincts.any { pb ->
+                                pb != null && pb.blocks.any { cb -> cb.segments.any { seg -> seg.chunks.isNotEmpty() } }
+                            }
+                        }
+                    }
+                }
+                if (!allComponentsPresent) {
+                    throw J2kException("Truncated prefix missing component data for discard=$d")
                 }
             }
 

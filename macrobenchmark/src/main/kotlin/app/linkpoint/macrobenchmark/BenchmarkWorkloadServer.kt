@@ -81,6 +81,7 @@ internal class BenchmarkWorkloadServer(
     private val advertisedHost: String = "127.0.0.1",
     regionCountOverride: Int? = null,
     val assetNamespace: UUID = UUID.randomUUID(),
+    private val traceSectionEmitter: (String) -> Unit = ::emitAndroidTraceSection,
 ) : AutoCloseable {
 
     val tierSpec: CanonicalWorkloadTier = CanonicalWorkloads.tierById(
@@ -359,6 +360,7 @@ internal class BenchmarkWorkloadServer(
         fetchedUniqueMeshesByRegion[regionIndex]?.clear()
         fetchedUniquePbrMaterialsByRegion[regionIndex]?.clear()
         fetchedUniqueLegacyMaterialsByRegion[regionIndex]?.clear()
+        emitSceneRezWindowStartTrace()
     }
 
     fun regionRezSnapshot(regionIndex: Int): RegionRezConvergenceSnapshot {
@@ -883,11 +885,12 @@ internal class BenchmarkWorkloadServer(
         }
     }
 
+    private fun emitSceneRezWindowStartTrace() {
+        traceSectionEmitter(SECTION_SCENE_REZ_WINDOW_START)
+    }
+
     private fun emitSceneRezConvergedTrace() {
-        val _ = runCatching {
-            Trace.beginSection(SECTION_SCENE_REZ_CONVERGED)
-            Trace.endSection()
-        }
+        traceSectionEmitter(SECTION_SCENE_REZ_CONVERGED)
     }
 
     private fun writeHttpResponse(socket: Socket, status: Int, contentType: String, body: ByteArray) {
@@ -1333,6 +1336,14 @@ internal class BenchmarkWorkloadServer(
         ): ByteArray = CanonicalLoopbackCodec.buildMultiLodRiggedLlMesh(variant, jointNames)
 
         private const val UNSET_TIMESTAMP_NANOS = -1L
+        internal const val SECTION_SCENE_REZ_WINDOW_START = "Linkpoint.SceneRezWindowStart"
         internal const val SECTION_SCENE_REZ_CONVERGED = "Linkpoint.SceneRezConverged"
+
+        private fun emitAndroidTraceSection(sectionName: String) {
+            val _ = runCatching {
+                Trace.beginSection(sectionName)
+                Trace.endSection()
+            }
+        }
     }
 }

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -43,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -63,10 +60,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.media.ParcelVideoPlaybackState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -74,7 +74,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSplitCockpitWorldPaneBounds
@@ -85,6 +84,7 @@ import app.linkpoint.viewer.ui.components.SplitCockpitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHorizontalSplitWorldPaneBounds
@@ -289,6 +289,24 @@ internal fun selectShellDestinationWithAudio(
     return resolved
 }
 
+internal fun shouldShowShellParcelAudioBar(
+    destination: NavDestination,
+    imeVisible: Boolean,
+    availableHeightDp: Dp,
+    audioState: ParcelAudioState,
+    voiceState: VoiceSessionState,
+    voicePttActive: Boolean,
+    parcelVideoState: ParcelVideoPlaybackState = ParcelVideoPlaybackState(),
+): Boolean {
+    if (!ParcelAudioBarLogic.shouldShowParcelAudioBar(imeVisible, availableHeightDp, audioState, parcelVideoState)) {
+        return false
+    }
+    if (destination == NavDestination.CHAT && shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
+        return false
+    }
+    return true
+}
+
 @Composable
 internal fun ShellBodyWithOverlayInsets(
     host: ViewerHost,
@@ -300,6 +318,8 @@ internal fun ShellBodyWithOverlayInsets(
 ) {
     val imeVisible = rememberImeVisible()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val voiceState by host.session.voice.state.collectAsStateWithLifecycle()
+    val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
     val parcelVideoState by host.parcelVideo.state.collectAsStateWithLifecycle()
     val popOutVideoUrl by host.parcelVideo.popOutVideoUrl.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -307,10 +327,13 @@ internal fun ShellBodyWithOverlayInsets(
     val topLeadingClearance = LocalShellTopLeadingClearance.current
     val layoutDirection = LocalLayoutDirection.current
     val isWorld = destination == NavDestination.WORLD
-    val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
+    val showParcelAudioBar = shouldShowShellParcelAudioBar(
+        destination = destination,
         imeVisible = imeVisible,
         availableHeightDp = shellHeight,
         audioState = parcelAudioState,
+        voiceState = voiceState,
+        voicePttActive = voicePttActive,
         parcelVideoState = parcelVideoState,
     )
     popOutVideoUrl?.let { url ->
@@ -1119,21 +1142,6 @@ internal fun ShellHeaderRow(
     showInlineSubtitle: Boolean = true,
 ) {
     val compactHeight = collapseToSingleLine
-    val density = LocalDensity.current
-    val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
-    val scaledTitleLineHeightDp = with(density) {
-        val lineHeight = titleStyle.lineHeight
-        when {
-            lineHeight.isSp -> lineHeight.toDp()
-            titleStyle.fontSize.isSp -> titleStyle.fontSize.toDp() * 1.25f
-            else -> 0.dp
-        }
-    }
-    val baseCompactMinHeight = minOf(SHELL_COMPACT_HEADER_MIN_HEIGHT, minHeight)
-    val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
-        .coerceAtLeast(scaledTitleLineHeightDp)
-    val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
-        .coerceAtLeast(compactMinHeight)
     val subscreenHeader = state.subscreenHeader
     val effectiveTitleText = subscreenHeader?.title?.let(subscreenTitleTransform)?.let(titleTransform)
         ?: titleTransform(titleText)
@@ -1178,61 +1186,34 @@ internal fun ShellHeaderRow(
             trailingActions()
         }
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (compactHeight) {
-                    modifier.heightIn(
-                        min = compactMinHeight,
-                        max = compactMaxHeight,
-                    )
-                } else {
-                    Modifier
-                        .heightIn(min = minHeight)
-                        .then(modifier)
-                },
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        effectiveLeadingContent?.invoke()
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clipToBounds()
-                .testTag("shell_header_title_slot"),
-        ) {
-            ShellTitleHeading(
-                text = effectiveTitleText,
-                modifier = if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier,
-                style = titleStyle,
-                color = titleColor,
-                fontWeight = titleFontWeight,
-                letterSpacing = titleLetterSpacing,
-                textAlign = titleTextAlign,
-                contentDescription = if (subscreenHeader != null) null else titleContentDescription,
-                semanticText = if (subscreenHeader != null) null else titleSemanticText,
-            )
-            if (!compactHeight && effectiveSubtitleText.isNotBlank()) {
-                val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
-                Text(
-                    text = effectiveSubtitleText,
-                    modifier = if (subtitleMaxWidth != Dp.Unspecified) {
-                        Modifier.widthIn(max = subtitleMaxWidth)
-                    } else {
-                        Modifier
-                    },
-                    style = subtitleStyle,
-                    color = subtitleColor,
-                    fontWeight = subtitleFontWeight,
-                    maxLines = resolvedSubtitleMaxLines,
-                    overflow = if (resolvedSubtitleMaxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-                )
-            }
-        }
-        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
-        effectiveTrailingActions()
-    }
+    ThemedScreenHeader(
+        title = effectiveTitleText,
+        subtitle = effectiveSubtitleText.ifBlank { null },
+        leadingContent = effectiveLeadingContent,
+        trailingActions = effectiveTrailingActions,
+        contentModifier = modifier,
+        titleSlotTestTag = "shell_header_title_slot",
+        applyDefaultContentPadding = false,
+        minHeight = minHeight,
+        collapseToSingleLine = compactHeight,
+        compactOnNarrowOrLargeFont = false,
+        showContainerBackground = false,
+        showDivider = false,
+        showHeadDecorators = false,
+        titleStyleOverride = titleStyle,
+        titleColorOverride = titleColor,
+        titleFontWeightOverride = titleFontWeight,
+        titleLetterSpacingOverride = titleLetterSpacing,
+        titleTextAlign = titleTextAlign,
+        titleContentDescription = if (subscreenHeader != null) null else titleContentDescription,
+        titleSemanticText = if (subscreenHeader != null) null else titleSemanticText,
+        titleTransformOverride = { it },
+        subtitleStyleOverride = subtitleStyle,
+        subtitleColorOverride = subtitleColor,
+        subtitleFontWeightOverride = subtitleFontWeight,
+        subtitleMaxLines = subtitleMaxLines,
+        subtitleMaxWidth = subtitleMaxWidth,
+    )
 }
 
 /** Dispatches the active [NavChrome] to its corresponding Linkpoint layout shell. */

@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
@@ -148,6 +149,87 @@ fun doesCenteredOverlayIntersectLeadingClearance(
     val safeCenteredWidth = if (centeredWidthDp.value.isFinite()) centeredWidthDp.coerceIn(0.dp, availableWidth) else availableWidth
     val overlayStart = safeStartPad + (availableWidth - safeCenteredWidth) / 2f
     return overlayStart < occupiedLeadingWidthDp
+}
+
+/**
+ * Resolves the effective top clearance in [Dp] for a horizontally centered overlay of
+ * [centeredWidthDp] inside a container of [containerWidthDp].
+ *
+ * When this [ShellTopLeadingClearance] is active and the centered overlay's horizontal span
+ * intersects the leading clearance span ([occupiedContentWidthDp] when [useContentRelativeWidth]
+ * is `true` for containers already offset by [contentStartOffsetDp], or [occupiedWidthDp] when
+ * `false` for full-bleed viewport containers), returns at least
+ * `resolveUnconsumedTopClearanceDp(topSafeAreaInsetDp) + clearanceGapDp`. Otherwise returns
+ * [baseTopClearanceDp] unchanged.
+ */
+fun ShellTopLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+    baseTopClearanceDp: Dp,
+    topSafeAreaInsetDp: Dp,
+    containerWidthDp: Dp,
+    centeredWidthDp: Dp,
+    startPaddingDp: Dp = 0.dp,
+    endPaddingDp: Dp = 0.dp,
+    clearanceGapDp: Dp = 0.dp,
+    useContentRelativeWidth: Boolean = false,
+): Dp {
+    val safeBase = if (baseTopClearanceDp.value.isFinite()) baseTopClearanceDp.coerceAtLeast(0.dp) else 0.dp
+    if (!isActive) return safeBase
+    val unconsumedTop = resolveUnconsumedTopClearanceDp(topSafeAreaInsetDp)
+    if (unconsumedTop <= 0.dp) return safeBase
+    val occupiedLeadingWidthDp = if (useContentRelativeWidth) {
+        occupiedContentWidthDp
+    } else {
+        occupiedWidthDp
+    }
+    val intersects = doesCenteredOverlayIntersectLeadingClearance(
+        containerWidthDp = containerWidthDp,
+        centeredWidthDp = centeredWidthDp,
+        occupiedLeadingWidthDp = occupiedLeadingWidthDp,
+        startPaddingDp = startPaddingDp,
+        endPaddingDp = endPaddingDp,
+    )
+    if (!intersects) return safeBase
+    val safeGap = if (clearanceGapDp.value.isFinite()) clearanceGapDp.coerceAtLeast(0.dp) else 0.dp
+    return maxOf(safeBase, unconsumedTop + safeGap)
+}
+
+/**
+ * Computes the effective top clamp in pixels for an overlay rectangle whose horizontal span is
+ * `[overlayLeftPx, overlayRightPx]` inside a container of width [containerWidthPx], accounting
+ * for a region-scoped top-leading exclusion box of width [leadingOccupiedWidthPx] and vertical
+ * depth [leadingClearanceTopPx].
+ *
+ * In [LayoutDirection.Ltr] the exclusion box occupies `[0, leadingOccupiedWidthPx]`; in
+ * [LayoutDirection.Rtl] it mirrors to `[containerWidthPx - leadingOccupiedWidthPx, containerWidthPx]`.
+ * When the overlay's horizontal span intersects the exclusion box, returns
+ * `maxOf(baseSafeTopPx, leadingClearanceTopPx)`; otherwise returns [baseSafeTopPx].
+ */
+fun resolveRegionalTopLeadingExclusionClampPx(
+    baseSafeTopPx: Float,
+    overlayLeftPx: Float,
+    overlayRightPx: Float,
+    containerWidthPx: Float,
+    leadingOccupiedWidthPx: Float,
+    leadingClearanceTopPx: Float,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+): Float {
+    val safeBaseTop = if (baseSafeTopPx.isFinite()) baseSafeTopPx.coerceAtLeast(0f) else 0f
+    if (!containerWidthPx.isFinite() || containerWidthPx <= 0f) return safeBaseTop
+    if (!leadingOccupiedWidthPx.isFinite() || leadingOccupiedWidthPx <= 0f) return safeBaseTop
+    if (!leadingClearanceTopPx.isFinite() || leadingClearanceTopPx <= 0f) return safeBaseTop
+    if (!overlayLeftPx.isFinite() || !overlayRightPx.isFinite()) return safeBaseTop
+    val spanLeft = minOf(overlayLeftPx, overlayRightPx)
+    val spanRight = maxOf(overlayLeftPx, overlayRightPx)
+    val clampedOccupiedWidth = leadingOccupiedWidthPx.coerceAtMost(containerWidthPx)
+    val intersects = when (layoutDirection) {
+        LayoutDirection.Ltr -> spanLeft < clampedOccupiedWidth && spanRight > 0f
+        LayoutDirection.Rtl -> spanRight > (containerWidthPx - clampedOccupiedWidth) && spanLeft < containerWidthPx
+    }
+    return if (intersects) {
+        maxOf(safeBaseTop, leadingClearanceTopPx)
+    } else {
+        safeBaseTop
+    }
 }
 
 /**

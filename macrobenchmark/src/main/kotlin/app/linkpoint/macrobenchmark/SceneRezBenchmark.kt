@@ -279,10 +279,12 @@ class SceneRezBenchmark {
                     server.pbrMaterialNotFoundCount == 0,
                 )
                 assertTrue(
-                    "Expected >= 90% region asset convergence during $backendLabel/${workload.argValue} scene-rez " +
+                    "Expected 100% region asset convergence during $backendLabel/${workload.argValue} scene-rez " +
                         "(fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
-                        "fraction=${snapshot.convergenceFraction}, ${server.diagnosticSummary()})",
-                    converged || snapshot.convergenceFraction >= 0.90,
+                        "fraction=${snapshot.convergenceFraction}, rez90Ms=${snapshot.rez90DurationMs}, " +
+                        "rez100Ms=${snapshot.rez100DurationMs}, ${server.diagnosticSummary()})",
+                    converged && snapshot.convergenceFraction >= 1.0 &&
+                        (snapshot.expectedTotalAssets == 0 || snapshot.rez100DurationMs != null),
                 )
                 if (workload == BenchmarkWorkload.HEAVY_COMBINED) {
                     assertTrue(
@@ -420,10 +422,12 @@ class SceneRezBenchmark {
                     server.pbrMaterialNotFoundCount == 0,
                 )
                 assertTrue(
-                    "Expected >= 90% asset convergence for teleport target region=${nextRegion.index} " +
+                    "Expected 100% asset convergence for teleport target region=${nextRegion.index} " +
                         "(fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
-                        "fraction=${snapshot.convergenceFraction}, ${server.diagnosticSummary()})",
-                    converged || snapshot.convergenceFraction >= 0.90,
+                        "fraction=${snapshot.convergenceFraction}, rez90Ms=${snapshot.rez90DurationMs}, " +
+                        "rez100Ms=${snapshot.rez100DurationMs}, ${server.diagnosticSummary()})",
+                    converged && snapshot.convergenceFraction >= 1.0 &&
+                        (snapshot.expectedTotalAssets == 0 || snapshot.rez100DurationMs != null),
                 )
             }
         } finally {
@@ -561,10 +565,12 @@ class SceneRezBenchmark {
                     server.pbrMaterialNotFoundCount == 0,
                 )
                 assertTrue(
-                    "Expected >= 90% asset convergence for region-crossing target region=$targetRegionIndex " +
+                    "Expected 100% asset convergence for region-crossing target region=$targetRegionIndex " +
                         "(fetched=${snapshot.fetchedTotalUniqueAssets}/${snapshot.expectedTotalAssets}, " +
-                        "fraction=${snapshot.convergenceFraction}, ${server.diagnosticSummary()})",
-                    converged || snapshot.convergenceFraction >= 0.90,
+                        "fraction=${snapshot.convergenceFraction}, rez90Ms=${snapshot.rez90DurationMs}, " +
+                        "rez100Ms=${snapshot.rez100DurationMs}, ${server.diagnosticSummary()})",
+                    converged && snapshot.convergenceFraction >= 1.0 &&
+                        (snapshot.expectedTotalAssets == 0 || snapshot.rez100DurationMs != null),
                 )
             }
         } finally {
@@ -591,7 +597,7 @@ class SceneRezBenchmark {
         var coldAssetFetchCount = 0
         var activeServer: BenchmarkWorkloadServer? = null
         var lastSnapshot: RegionRezConvergenceSnapshot? = null
-        val rezMetric = SceneRezMetric { lastSnapshot }
+        val rezMetric = SceneRezMetric(requireFullConvergence = false) { lastSnapshot }
 
         try {
             benchmarkRule.measureRepeated(
@@ -772,7 +778,7 @@ class SceneRezBenchmark {
             assetNamespace = UUID.randomUUID(),
         ).start()
         var lastSnapshot: RegionRezConvergenceSnapshot? = null
-        val rezMetric = SceneRezMetric { lastSnapshot }
+        val rezMetric = SceneRezMetric(requireFullConvergence = false) { lastSnapshot }
         var processResetForTest = false
         var coldHomeAssetFetches = 0
         var awayRegionWarmed = false

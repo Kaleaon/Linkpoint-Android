@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -327,7 +328,13 @@ fun OfflineBuildStudioScreen(
         }
     }
 
-    val backend = remember(state) { OfflineSceneBuildBackend(state) }
+    val configuration = LocalConfiguration.current
+    val backend = remember(state, resources, configuration) {
+        OfflineSceneBuildBackend(
+            state = state,
+            formatError = { error -> formatOfflineBuildError(resources, error) },
+        )
+    }
     val activeTransformClipboard = if (host != null) {
         host.buildTransformClipboard.collectAsStateWithLifecycle().value
     } else {
@@ -661,6 +668,7 @@ fun OfflineBuildStudioScreen(
             onShowLinearArray = { runGuardedAction { screenState.showLinearArray = true } },
             onShowColladaExportDialog = { runGuardedAction { screenState.showColladaExportDialog = true } },
             openQueueOutboxDialog = openQueueOutboxDialog,
+            onOpenFloorplanEditor = { runGuardedAction { screenState.showFloorplanEditor = true } },
             onRequestOpenPfs = { hasOverwriteRisk ->
                 runGuardedAction {
                     if (hasOverwriteRisk) {
@@ -795,6 +803,55 @@ private fun OfflineBuildStudioDialogs(
 ) {
     val ctx = LocalContext.current
     val resources = ctx.resources
+
+    if (screenState.showFloorplanEditor) {
+        FloorplanEditorDialog(
+            mode = FloorplanEditorMode.OFFLINE,
+            gridSettings = state.gridSettings,
+            onDismiss = { screenState.showFloorplanEditor = false },
+            onStatus = screenState::setStatus,
+            targetParcelBudget = state.targetParcelBudget,
+            onInsertOfflineProject = { compiledProject ->
+                val result = state.insertPrimforgeProject(
+                    project = compiledProject,
+                    label = "Insert ${compiledProject.manifest.projectName}",
+                )
+                if (result.isSuccess) {
+                    val (center, radius) = state.computeFocusTargetAndRadius(useSelectionOnly = true)
+                    screenState.cameraState = screenState.cameraState.focusOn(center, radius)
+                    screenState.setStatus(
+                        "Inserted ${result.insertedLocalIds.size} floorplan prims into offline scene.",
+                        false,
+                    )
+                    screenState.showFloorplanEditor = false
+                } else {
+                    screenState.setStatus(
+                        result.errorMessage ?: "Failed to insert floorplan.",
+                        true,
+                    )
+                }
+            },
+            onQueueOfflineProject = if (normalizedAccountScope != null && outboxStore != null) {
+                { compiledProject ->
+                    val result = state.insertPrimforgeProject(
+                        project = compiledProject,
+                        label = "Insert ${compiledProject.manifest.projectName}",
+                    )
+                    if (result.isSuccess) {
+                        screenState.showFloorplanEditor = false
+                        screenState.showOutboxQueueDialog = true
+                    } else {
+                        screenState.setStatus(
+                            result.errorMessage ?: "Failed to insert floorplan.",
+                            true,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+        )
+    }
 
     if (screenState.showOutboxQueueDialog) {
         OfflineStudioOutboxQueueDialog(

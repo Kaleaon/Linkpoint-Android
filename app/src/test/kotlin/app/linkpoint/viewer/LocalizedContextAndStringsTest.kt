@@ -1120,6 +1120,7 @@ class LocalizedContextAndStringsTest {
             "ui/InventoryActionBottomSheet.kt",
             "ui/InventoryActionFolderSection.kt",
             "ui/InventoryActionGestureSection.kt",
+            "ui/InventoryActionSettingsSection.kt",
             "ui/ProfileExtrasDialog.kt",
             "ui/MapScreen.kt",
             "ui/MapInspectorUi.kt",

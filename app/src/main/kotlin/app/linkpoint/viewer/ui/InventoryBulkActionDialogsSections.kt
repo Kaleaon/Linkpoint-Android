@@ -471,22 +471,12 @@ internal fun InventoryBulkPermanentDeleteDialog(dialogs: InventoryBulkDialogsCon
                                             deletedFolderIds = folderIds,
                                             failedIds = result.failedIds,
                                         )
-                                        val removedTagIds = buildSet {
-                                            itemIds.forEach { id ->
-                                                if (id !in result.failedIds) add(id)
-                                            }
-                                            folderIds.forEach { folderId ->
-                                                if (folderId !in result.failedIds) {
-                                                    addAll(
-                                                        collectSubtreeEntryIds(
-                                                            state = preDeleteState,
-                                                            folderId = folderId,
-                                                            includeRootFolder = true,
-                                                        ),
-                                                    )
-                                                }
-                                            }
-                                        }
+                                        val removedTagIds = collectBulkDeletedTagIds(
+                                            preDeleteState = preDeleteState,
+                                            itemIds = itemIds,
+                                            folderIds = folderIds,
+                                            succeededIds = result.succeededIds,
+                                        )
                                         pruneOrphanedInventoryTagsAsync(
                                             host = host,
                                             removedIds = removedTagIds,
@@ -518,6 +508,33 @@ internal fun InventoryBulkPermanentDeleteDialog(dialogs: InventoryBulkDialogsCon
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Collects item and folder subtree UUIDs whose tags should be pruned after a bulk permanent
+ * delete. Filters strictly by [succeededIds] so pruned descendants of a failed ancestor folder
+ * retain their tags while succeeded ancestor folders still prune their full pre-delete subtrees.
+ */
+internal fun collectBulkDeletedTagIds(
+    preDeleteState: InventoryState,
+    itemIds: Collection<UUID>,
+    folderIds: Collection<UUID>,
+    succeededIds: Set<UUID>,
+): Set<UUID> = buildSet {
+    itemIds.forEach { id ->
+        if (id in succeededIds) add(id)
+    }
+    folderIds.forEach { folderId ->
+        if (folderId in succeededIds) {
+            addAll(
+                collectSubtreeEntryIds(
+                    state = preDeleteState,
+                    folderId = folderId,
+                    includeRootFolder = true,
+                ),
+            )
         }
     }
 }

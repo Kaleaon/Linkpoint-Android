@@ -20,6 +20,7 @@ import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.isGuestHandoffActive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -166,6 +167,7 @@ data class AppFunctionsExecutionContext(
     val isAppFunctionsEnabled: () -> Boolean,
     val isExternalRoutineIntentEnabled: () -> Boolean = { false },
     val externalRoutineTriggerToken: () -> String = { "" },
+    val isGuestHandoffActive: () -> Boolean = { false },
 )
 
 /**
@@ -182,6 +184,7 @@ data class AppFunctionsExecutionContext(
 object AppFunctionsDispatcher {
 
     private const val COLD_STATUS_TOOL_NAME = "get_avatar_status"
+    private const val GUEST_HANDOFF_DENIED_MESSAGE = "Blocked while Guest Handoff Mode is active."
 
     /**
      * Lightweight preflight validation that checks the AppFunctions master toggle and function ID
@@ -191,6 +194,12 @@ object AppFunctionsDispatcher {
         context: Context,
         functionIdentifier: String,
     ): AppFunctionDispatchResult.Error? {
+        if (ViewerHostBridge.hostOrNull(context)?.isGuestHandoffActive == true) {
+            return AppFunctionDispatchResult.Error(
+                kind = AppFunctionErrorKind.DENIED,
+                reason = AppFunctionErrorReason.RawToolError(GUEST_HANDOFF_DENIED_MESSAGE),
+            )
+        }
         if (!isAppFunctionsEnabledForPreflight(context)) {
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DISABLED,
@@ -235,6 +244,7 @@ object AppFunctionsDispatcher {
             isAppFunctionsEnabled = McpRuntime.appFunctionsEnabledProvider,
             isExternalRoutineIntentEnabled = McpRuntime.externalRoutineIntentEnabledProvider,
             externalRoutineTriggerToken = McpRuntime.externalRoutineTriggerTokenProvider,
+            isGuestHandoffActive = { ViewerHostBridge.hostOrNull(context)?.isGuestHandoffActive == true },
         )
     }
 
@@ -255,6 +265,12 @@ object AppFunctionsDispatcher {
         val policy = execContext.policyController
         val actor = McpAuditActor.ExternalIntent(callingSource.trim().take(64))
         val clientName = buildExternalIntentClientName(callingSource)
+        if (execContext.isGuestHandoffActive()) {
+            return AppFunctionDispatchResult.Error(
+                kind = AppFunctionErrorKind.DENIED,
+                reason = AppFunctionErrorReason.RawToolError(GUEST_HANDOFF_DENIED_MESSAGE),
+            )
+        }
         if (!execContext.isExternalRoutineIntentEnabled()) {
             policy.recordAuditEvent(
                 actor = actor,
@@ -367,6 +383,12 @@ object AppFunctionsDispatcher {
         callingPackage: String,
         execContext: AppFunctionsExecutionContext,
     ): AppFunctionDispatchResult {
+        if (execContext.isGuestHandoffActive()) {
+            return AppFunctionDispatchResult.Error(
+                kind = AppFunctionErrorKind.DENIED,
+                reason = AppFunctionErrorReason.RawToolError(GUEST_HANDOFF_DENIED_MESSAGE),
+            )
+        }
         if (!execContext.isAppFunctionsEnabled()) {
             return AppFunctionDispatchResult.Error(
                 kind = AppFunctionErrorKind.DISABLED,

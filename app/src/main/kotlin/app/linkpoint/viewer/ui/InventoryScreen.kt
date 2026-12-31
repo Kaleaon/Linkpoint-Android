@@ -119,7 +119,6 @@ fun InventoryScreen(
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
@@ -949,7 +948,6 @@ fun InventoryScreen(
             filterState = filterState,
             wornWearables = wornWearables,
             wornAttachmentIds = wornAttachmentIds,
-            knownNames = knownNames,
             crawlProgress = crawlProgress,
             minCreationDateSec = minCreationDateSec,
             nowEpochSec = nowEpochSec,
@@ -1561,6 +1559,7 @@ private fun InventoryScreenBodyHost(
                 bulkCaps = bulkCaps,
                 quickRecentItems = quickRecentItems,
                 activeSubView = activeSubView,
+                showInlineTabs = showInlineTabs,
                 clearActiveSelection = clearActiveSelection,
                 clearSearchAndFilters = clearSearchAndFilters,
                 onPasteClipboard = onPasteClipboard,

@@ -787,6 +787,16 @@ class TerrainVramAccountingAndTieredTrimTest {
             "splitTransmissionThicknessGpuCacheLazy",
             lazy(LazyThreadSafetyMode.NONE) { error("unused") },
         )
+        setField(
+            filamentRenderer,
+            "splitClearcoatGpuCacheLazy",
+            lazy(LazyThreadSafetyMode.NONE) { error("unused") },
+        )
+        setField(
+            filamentRenderer,
+            "splitSheenGpuCacheLazy",
+            lazy(LazyThreadSafetyMode.NONE) { error("unused") },
+        )
         setField(filamentRenderer, "terrain", terrain)
         setField(filamentRenderer, "primCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
         setField(filamentRenderer, "foliageCache", BoundedGpuGeometryCache<Any, GpuFace>(16, 1024L * 1024L) { it.estimatedGpuBytes() })
@@ -999,6 +1009,16 @@ class TerrainVramAccountingAndTieredTrimTest {
         setField(
             filamentRenderer,
             "splitTransmissionThicknessGpuCacheLazy",
+            lazy(LazyThreadSafetyMode.NONE) { error("unused") },
+        )
+        setField(
+            filamentRenderer,
+            "splitClearcoatGpuCacheLazy",
+            lazy(LazyThreadSafetyMode.NONE) { error("unused") },
+        )
+        setField(
+            filamentRenderer,
+            "splitSheenGpuCacheLazy",
             lazy(LazyThreadSafetyMode.NONE) { error("unused") },
         )
         setField(filamentRenderer, "terrain", terrain)
