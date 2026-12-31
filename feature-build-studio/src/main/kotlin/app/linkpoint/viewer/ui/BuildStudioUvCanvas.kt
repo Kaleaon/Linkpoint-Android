@@ -1076,7 +1076,7 @@ fun BuildStudioPreciseNumericControlsSection(
                     }
                     .padding(horizontal = density.cardPadding, vertical = density.listSpacing)
                     .testTag("${tagPrefix}_numeric_toggle"),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -1084,6 +1084,7 @@ fun BuildStudioPreciseNumericControlsSection(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                     color = contentCs.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,

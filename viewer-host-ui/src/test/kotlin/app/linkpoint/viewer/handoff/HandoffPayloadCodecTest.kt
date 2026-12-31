@@ -15,6 +15,7 @@ class HandoffPayloadCodecTest {
     fun `round-trip encoding preserves navigation, region, and local release token under 4KB`() {
         val serviceId = HandoffNonceUtil.generateServiceId()
         val nonce = HandoffNonceUtil.generateNonce()
+        val certPin = SAMPLE_CERT_PIN
         val payload = HandoffPayload(
             tab = "world",
             moreScreen = "events",
@@ -25,6 +26,7 @@ class HandoffPayloadCodecTest {
             z = 27,
             localServiceId = serviceId,
             localNonce = nonce,
+            localCertPin = certPin,
         )
 
         val encoded = HandoffPayloadCodec.encodeToMap(payload)
@@ -45,7 +47,41 @@ class HandoffPayloadCodecTest {
         assertEquals(27, decoded.z)
         assertEquals(serviceId, decoded.localServiceId)
         assertEquals(nonce, decoded.localNonce)
+        assertEquals(certPin, decoded.localCertPin)
         assertTrue(decoded.hasLocalReleaseToken)
+    }
+
+    @Test
+    fun `partial local release token without localCertPin is dropped cleanly on encode and decode`() {
+        val legacyPayload = HandoffPayload(
+            tab = "WORLD",
+            gridKey = "agni",
+            regionName = "Ahern",
+            localServiceId = HandoffNonceUtil.generateServiceId(),
+            localNonce = HandoffNonceUtil.generateNonce(),
+            localCertPin = null,
+        )
+        assertFalse(legacyPayload.hasLocalReleaseToken)
+
+        val encoded = HandoffPayloadCodec.encodeToMap(legacyPayload)
+        assertFalse(HandoffPayloadCodec.KEY_LOCAL_SERVICE_ID in encoded)
+        assertFalse(HandoffPayloadCodec.KEY_LOCAL_NONCE in encoded)
+        assertFalse(HandoffPayloadCodec.KEY_LOCAL_CERT_PIN in encoded)
+
+        val legacyMap = mapOf(
+            HandoffPayloadCodec.KEY_VERSION to HandoffPayloadCodec.PROTOCOL_VERSION.toString(),
+            HandoffPayloadCodec.KEY_TAB to "WORLD",
+            HandoffPayloadCodec.KEY_REGION to "Ahern",
+            HandoffPayloadCodec.KEY_LOCAL_SERVICE_ID to "lp-ho-11223344",
+            HandoffPayloadCodec.KEY_LOCAL_NONCE to "legacy-nonce",
+        )
+        val decoded = HandoffPayloadCodec.decodeFromMap(legacyMap)
+        assertNotNull(decoded)
+        assertEquals("Ahern", decoded!!.regionName)
+        assertNull(decoded.localServiceId)
+        assertNull(decoded.localNonce)
+        assertNull(decoded.localCertPin)
+        assertFalse(decoded.hasLocalReleaseToken)
     }
 
     @Test
@@ -60,6 +96,7 @@ class HandoffPayloadCodecTest {
             z = 99999,
             localServiceId = HandoffNonceUtil.generateServiceId(),
             localNonce = HandoffNonceUtil.generateNonce(),
+            localCertPin = SAMPLE_CERT_PIN,
         )
 
         val encoded = HandoffPayloadCodec.encodeToMap(payload)
@@ -128,5 +165,10 @@ class HandoffPayloadCodecTest {
             ),
         )
         assertFalse(LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(LoginUi.Idle))
+    }
+
+    companion object {
+        private const val SAMPLE_CERT_PIN =
+            "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
     }
 }

@@ -328,4 +328,77 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
         assertEquals(RectangleShape, zeroRadiusChrome.shape)
         assertEquals(RectangleShape, zeroRadiusChrome.elbowBadge.shape)
     }
+
+    @Test
+    fun bottomCornerRadiusMatchesResolvedShapeAcrossHighRadiusAsymmetricAndSharpPacks() {
+        assertEquals(26.dp, resolveChrome(LayoutPacks.ORBITAL, isShaded = false).bottomCornerRadius)
+        assertEquals(14.dp, resolveChrome(LayoutPacks.ORBITAL, isShaded = true).bottomCornerRadius)
+
+        assertEquals(24.dp, resolveChrome(LayoutPacks.M3_EXPRESSIVE, isShaded = false).bottomCornerRadius)
+
+        assertEquals(22.dp, resolveChrome(LayoutPacks.LIQUID_GLASS, isShaded = false).bottomCornerRadius)
+        assertEquals(14.dp, resolveChrome(LayoutPacks.LIQUID_GLASS, isShaded = true).bottomCornerRadius)
+
+        // LCARS (isSweepDesk) is asymmetric: top=22.dp, bottom=14.dp when expanded; top=bottom=22.dp when shaded.
+        assertEquals(14.dp, resolveChrome(LayoutPacks.LCARS, isShaded = false).bottomCornerRadius)
+        assertEquals(22.dp, resolveChrome(LayoutPacks.LCARS, isShaded = true).bottomCornerRadius)
+
+        val zeroPanelRadiusAdaptation = LayoutPacks.LCARS.desktopAdaptation.copy(
+            windowChrome = LayoutPacks.LCARS.desktopAdaptation.windowChrome.copy(panelRadius = 0.dp),
+        )
+        val lcarsColorScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+        val zeroLcarsChrome = resolveFloaterChromeInternal(
+            layout = LayoutPacks.LCARS,
+            colorScheme = lcarsColorScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = zeroPanelRadiusAdaptation,
+        )
+        assertEquals(0.dp, zeroLcarsChrome.bottomCornerRadius)
+
+        // PILL cornerStyle is asymmetric: top=24.dp, bottom=16.dp when expanded; top=bottom=24.dp when shaded.
+        val pillAdaptation = LayoutPacks.POLISHED.desktopAdaptation.copy(
+            windowChrome = LayoutPacks.POLISHED.desktopAdaptation.windowChrome.copy(
+                cornerStyle = DesktopCornerStyle.PILL,
+                panelRadius = 24.dp,
+            ),
+        )
+        val polishedColorScheme = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val pillExpanded = resolveFloaterChromeInternal(
+            layout = LayoutPacks.POLISHED,
+            colorScheme = polishedColorScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = pillAdaptation,
+        )
+        val pillShaded = resolveFloaterChromeInternal(
+            layout = LayoutPacks.POLISHED,
+            colorScheme = polishedColorScheme,
+            isActive = true,
+            isShaded = true,
+            desktopAdaptation = pillAdaptation,
+        )
+        assertEquals(16.dp, pillExpanded.bottomCornerRadius)
+        assertEquals(24.dp, pillShaded.bottomCornerRadius)
+
+        // Polished uses 16.dp desktop panelRadius; Compact retains 10.dp standard bottom radius.
+        assertEquals(16.dp, resolveChrome(LayoutPacks.POLISHED, isShaded = false).bottomCornerRadius)
+        assertEquals(10.dp, resolveChrome(LayoutPacks.COMPACT, isShaded = false).bottomCornerRadius)
+
+        // Sharp, bevel, geometric-stepped, and chamfer packs report 0.dp rounded bottom radius.
+        for (sharpPack in listOf(
+            LayoutPacks.WIN95,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.SWISS,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.STARGATE,
+            LayoutPacks.CYBERPUNK,
+        )) {
+            assertEquals(
+                "${sharpPack.key} expanded must report 0.dp bottomCornerRadius",
+                0.dp,
+                resolveChrome(sharpPack, isShaded = false).bottomCornerRadius,
+            )
+        }
+    }
 }

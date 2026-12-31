@@ -16,7 +16,9 @@ internal fun ViewerSession.setMouselookImpl(active: Boolean) {
             prevFlags and AgentControl.MOUSELOOK.inv()
         }
         controlFlags = nextFlags
-        nextFlags != prevFlags
+        val mouselookChanged = nextFlags != prevFlags
+        val fireChanged = primaryFireState.syncMouselook(active)
+        mouselookChanged || fireChanged
     }
     if (changed && _state.value == ConnectionState.CONNECTED) {
         sendAgentUpdate()

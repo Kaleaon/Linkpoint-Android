@@ -261,6 +261,7 @@ class OfflineInventoryHubTest {
         assertEquals(1, host.offlineInventorySnapshotStore.loadCachedNotecards(scope).size)
 
         host.removeSavedAccount(profile)
+        runBlocking { host.awaitGridCacheIdle() }
 
         assertNull(host.offlineInventorySnapshotStore.loadSnapshot(scope))
         assertTrue(host.offlineInventorySnapshotStore.loadCachedNotecards(scope).isEmpty())
@@ -387,6 +388,7 @@ class OfflineInventoryHubTest {
         runBlocking {
             snapJob?.join()
             ncJob?.join()
+            host.awaitGridCacheIdle()
         }
 
         assertFalse(host.offlineInventorySnapshotStore.hasOfflineData(scope))
