@@ -52,11 +52,39 @@ enum class ChatColorSource(
     }
 }
 
+/**
+ * Timezone display mode for chat timestamps, inbox rows, and the World HUD clock chip.
+ */
+enum class ClockDisplayMode(
+    val storageKey: String,
+) {
+    LOCAL("local"),
+    SLT("slt"),
+    BOTH("both"),
+    ;
+
+    fun next(): ClockDisplayMode = when (this) {
+        LOCAL -> BOTH
+        BOTH -> SLT
+        SLT -> LOCAL
+    }
+
+    companion object {
+        fun fromKey(raw: String?): ClockDisplayMode = when (raw?.trim()?.lowercase()) {
+            LOCAL.storageKey -> LOCAL
+            SLT.storageKey -> SLT
+            BOTH.storageKey -> BOTH
+            else -> LOCAL
+        }
+    }
+}
+
 /** Shared preference key constants for independent chat display settings. */
 object ChatDisplayPrefs {
     const val KEY_CHAT_FONT_SIZE = "chat_font_size"
     const val KEY_SHOW_CHAT_TIMESTAMPS = "show_chat_timestamps"
     const val KEY_SHOW_CHAT_TIMESTAMP_SECONDS = "show_chat_timestamp_seconds"
+    const val KEY_CLOCK_DISPLAY_MODE = "clock_display_mode"
     const val KEY_SHOW_IMS_IN_LOCAL_CHAT = "show_ims_in_local_chat"
     const val KEY_SHOW_GROUP_CHAT_IN_LOCAL_CHAT = "show_group_chat_in_local_chat"
     const val KEY_CHAT_TEXT_COLOR_OWN = "chat_text_color_own"
@@ -107,6 +135,11 @@ var Prefs.showChatTimestamps: Boolean
 var Prefs.showChatTimestampSeconds: Boolean
     get() = sp.getBoolean(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, false)
     set(value) = sp.edit { putBoolean(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, value) }
+
+/** Active timezone display mode for chat timestamps, inbox rows, and World HUD clock (default [ClockDisplayMode.LOCAL]). */
+var Prefs.clockDisplayMode: ClockDisplayMode
+    get() = ClockDisplayMode.fromKey(sp.getString(ChatDisplayPrefs.KEY_CLOCK_DISPLAY_MODE, ClockDisplayMode.LOCAL.storageKey))
+    set(value) = sp.edit { putString(ChatDisplayPrefs.KEY_CLOCK_DISPLAY_MODE, value.storageKey) }
 
 /** Whether live 1:1 and conference IMs are mirrored into Local Chat (default `false`). */
 var Prefs.showImsInLocalChat: Boolean

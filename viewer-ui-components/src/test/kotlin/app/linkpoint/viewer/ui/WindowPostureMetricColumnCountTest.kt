@@ -4,6 +4,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -11,6 +13,16 @@ class WindowPostureMetricColumnCountTest {
 
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @Test
+    fun shouldUseCompactScriptConsoleUnifiedScroll_triggersOnCompactHeightOrLargeFontScale() {
+        assertFalse(shouldUseCompactScriptConsoleUnifiedScroll(availableHeight = 600.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldUseCompactScriptConsoleUnifiedScroll(availableHeight = 600.dp, effectiveFontScale = 1.49f))
+        assertTrue(shouldUseCompactScriptConsoleUnifiedScroll(availableHeight = 600.dp, effectiveFontScale = 1.5f))
+        assertTrue(shouldUseCompactScriptConsoleUnifiedScroll(availableHeight = 800.dp, effectiveFontScale = 2.0f))
+        assertTrue(shouldUseCompactScriptConsoleUnifiedScroll(availableHeight = 320.dp, effectiveFontScale = 1.0f))
+        assertFalse(shouldUseCompactScriptConsoleUnifiedScroll(availableHeight = 600.dp, effectiveFontScale = Float.NaN))
+    }
 
     @Test
     fun resolveAdaptiveMetricColumnCount_stepsDownAcrossWidthAndFontScaleBreakpoints() {

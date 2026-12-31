@@ -1,2 +1,0 @@
-contact_sets_manager_sheet|overlay_catalog_font_scale_1.5x|text_mid_word_wrap|text='1 member · Presence alerts'
-contact_sets_manager_sheet|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='1 member · Presence alerts'

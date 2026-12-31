@@ -68,6 +68,8 @@ enum class TexturePixelFormat(
     ETC2_EAC_RGBA8(cacheTag = "etc2rgba8", wireId = 2, blockBytes = 16, blockWidth = 4, blockHeight = 4),
     ETC2_RGB8(cacheTag = "etc2rgb8", wireId = 3, blockBytes = 8, blockWidth = 4, blockHeight = 4),
     RG8(cacheTag = "rg8", wireId = 4, blockBytes = 0, blockWidth = 1, blockHeight = 1),
+    ASTC_6X6(cacheTag = "astc6x6", wireId = 5, blockBytes = 16, blockWidth = 6, blockHeight = 6),
+    ASTC_8X8(cacheTag = "astc8x8", wireId = 6, blockBytes = 16, blockWidth = 8, blockHeight = 8),
     ;
 
     val isCompressed: Boolean get() = blockBytes > 0
@@ -91,21 +93,84 @@ enum class TexturePixelFormat(
 }
 
 /**
- * Hardware-supported compressed texture target pair probed once at renderer startup.
+ * Hardware-supported compressed texture targets probed once at renderer startup.
  *
- * [opaqueFormat] is selected for textures with no alpha channel (e.g. [TexturePixelFormat.ASTC_4X4]
- * or [TexturePixelFormat.ETC2_RGB8]); [alphaFormat] is selected for textures with alpha
- * (e.g. [TexturePixelFormat.ASTC_4X4] or [TexturePixelFormat.ETC2_EAC_RGBA8]).
+ * [opaqueFormat] and [alphaFormat] are the high-detail compressed formats kept for avatars, HUDs,
+ * and linear/PBR data maps (e.g. [TexturePixelFormat.ASTC_4X4], or [TexturePixelFormat.ETC2_RGB8]
+ * + [TexturePixelFormat.ETC2_EAC_RGBA8]).
+ *
+ * [worldDiffuseOpaqueFormat] and [worldDiffuseAlphaFormat] select the adaptive medium-compression
+ * format for standard world diffuse ([TextureUsage.SRGB_COLOR]) textures (e.g. [TexturePixelFormat.ASTC_6X6],
+ * 0.44 B/px), while [pressureDiffuseOpaqueFormat] and [pressureDiffuseAlphaFormat] select the
+ * high-compression format for distant or VRAM/thermal-pressured world diffuse textures (e.g.
+ * [TexturePixelFormat.ASTC_8X8], 0.25 B/px). Both default to [opaqueFormat]/[alphaFormat] when
+ * unsupported by the GPU.
  */
 data class TextureCompressionProfile(
     val opaqueFormat: TexturePixelFormat,
     val alphaFormat: TexturePixelFormat,
+    val worldDiffuseOpaqueFormat: TexturePixelFormat = opaqueFormat,
+    val worldDiffuseAlphaFormat: TexturePixelFormat = alphaFormat,
+    val pressureDiffuseOpaqueFormat: TexturePixelFormat = worldDiffuseOpaqueFormat,
+    val pressureDiffuseAlphaFormat: TexturePixelFormat = worldDiffuseAlphaFormat,
 ) {
-    val isEnabled: Boolean get() = opaqueFormat.isCompressed || alphaFormat.isCompressed
+    val isEnabled: Boolean
+        get() = opaqueFormat.isCompressed ||
+            alphaFormat.isCompressed ||
+            worldDiffuseOpaqueFormat.isCompressed ||
+            worldDiffuseAlphaFormat.isCompressed ||
+            pressureDiffuseOpaqueFormat.isCompressed ||
+            pressureDiffuseAlphaFormat.isCompressed
 
     fun formatFor(hasAlpha: Boolean): TexturePixelFormat = if (hasAlpha) alphaFormat else opaqueFormat
 
-    val cacheKeySuffix: String get() = "${opaqueFormat.cacheTag}_${alphaFormat.cacheTag}"
+    /**
+     * Route target block compression format by semantic [usage], priority class ([highPriority]
+     * keeps avatars and HUDs at high-detail [opaqueFormat]/[alphaFormat]), and distance/pressure
+     * ([distantOrPressured] switches world diffuse to [pressureDiffuseOpaqueFormat]/[pressureDiffuseAlphaFormat]).
+     *
+     * Linear/PBR data maps ([TextureUsage.LINEAR_DATA]) and tangent-space normal maps never
+     * downgrade to ASTC 6x6 or 8x8.
+     */
+    fun formatFor(
+        hasAlpha: Boolean,
+        usage: TextureUsage,
+        highPriority: Boolean = false,
+        distantOrPressured: Boolean = false,
+    ): TexturePixelFormat {
+        if (usage != TextureUsage.SRGB_COLOR || highPriority) {
+            return formatFor(hasAlpha)
+        }
+        if (distantOrPressured) {
+            return if (hasAlpha) pressureDiffuseAlphaFormat else pressureDiffuseOpaqueFormat
+        }
+        return if (hasAlpha) worldDiffuseAlphaFormat else worldDiffuseOpaqueFormat
+    }
+
+    /** True when [format] is one of the hardware-compressed formats supported by this profile. */
+    fun supportsCompressedFormat(format: TexturePixelFormat): Boolean = format.isCompressed &&
+        (
+            format == opaqueFormat ||
+                format == alphaFormat ||
+                format == worldDiffuseOpaqueFormat ||
+                format == worldDiffuseAlphaFormat ||
+                format == pressureDiffuseOpaqueFormat ||
+                format == pressureDiffuseAlphaFormat
+            )
+
+    /** True when this profile differentiates adaptive diffuse tiers from [opaqueFormat]/[alphaFormat]. */
+    val hasAdaptiveDiffuseTiers: Boolean
+        get() = worldDiffuseOpaqueFormat != opaqueFormat ||
+            worldDiffuseAlphaFormat != alphaFormat ||
+            pressureDiffuseOpaqueFormat != worldDiffuseOpaqueFormat ||
+            pressureDiffuseAlphaFormat != worldDiffuseAlphaFormat
+
+    val cacheKeySuffix: String
+        get() = if (!hasAdaptiveDiffuseTiers) {
+            "${opaqueFormat.cacheTag}_${alphaFormat.cacheTag}"
+        } else {
+            "${opaqueFormat.cacheTag}_${alphaFormat.cacheTag}_${worldDiffuseOpaqueFormat.cacheTag}_${pressureDiffuseOpaqueFormat.cacheTag}"
+        }
 
     companion object {
         val UNCOMPRESSED = TextureCompressionProfile(

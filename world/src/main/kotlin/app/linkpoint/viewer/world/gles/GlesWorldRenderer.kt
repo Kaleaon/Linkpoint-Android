@@ -862,8 +862,6 @@ class GlesWorldRenderer(
     internal val adaptiveExposure = AdaptiveExposure()
     internal var adaptiveExposureEv: Float = 0f
     internal var lastSyncedBounceLightLevel: Int = -1
-    internal var lastSyncedAdaptiveExposureEnabled: Boolean = false
-    internal var lastSyncedPhototoolsExposureOverride: Boolean = false
     internal var lastWeatherShelterCheckNs = 0L
     internal var cachedWeatherSheltered = false
     internal val baseSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)

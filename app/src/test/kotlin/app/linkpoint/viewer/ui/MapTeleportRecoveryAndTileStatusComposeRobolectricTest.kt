@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -16,14 +17,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -40,6 +45,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.DecodedMapTile
@@ -50,6 +56,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -639,5 +646,140 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
             defaultLook.badgeShape is RoundedCornerShape,
         )
         assertEquals(CircleShape, defaultLook.hudStatusIndicatorShape)
+    }
+
+    @Test
+    fun compactPortraitMapOverlaysClearFloatingShellDockWithoutDoublePaddingWhenFooterVisible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        seedConnectedRegion(host)
+
+        val dockHeight = 72.dp
+        val compactHeight = 340.dp
+        val standardHeight = 640.dp
+        var viewportHeight by mutableStateOf(standardHeight)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides PaddingValues(bottom = dockHeight),
+                    LocalReduceMotionPreference provides true,
+                ) {
+                    Box(Modifier.size(width = 390.dp, height = viewportHeight)) {
+                        MapScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Standard portrait (>= 360dp): MapPortraitActionFooter owns shellOverlayBottomPadding,
+        //    so teleport_recovery_sheet sits directly above map_portrait_footer with no double gap.
+        val standardAttempt = host.session.startTeleportSession("Ahern", TeleportPresentationMode.BANNER_REMOTE).attemptId
+        host.session.failTeleportSession(
+            reason = "Destination region is full",
+            reasonCode = TeleportMessages.CODE_REGION_FULL,
+            attemptId = standardAttempt,
+        )
+        composeRule.waitForIdle()
+
+        val standardRecoveryBounds = composeRule.onNodeWithTag("teleport_recovery_sheet")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val standardFooterBounds = composeRule.onNodeWithTag("map_portrait_footer")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Recovery sheet (${standardRecoveryBounds.bottom}) must sit above portrait footer (${standardFooterBounds.top})",
+            standardRecoveryBounds.bottom <= standardFooterBounds.top + 1.dp,
+        )
+        val gapAboveFooter = standardFooterBounds.top - standardRecoveryBounds.bottom
+        assertTrue(
+            "Recovery sheet must not add duplicate dock padding above portrait footer (gap=$gapAboveFooter)",
+            gapAboveFooter < dockHeight / 2,
+        )
+
+        // 2. Compact portrait (< 360dp): MapPortraitActionFooter hides, so teleport_recovery_sheet
+        //    must clear the floating dock top edge without overlapping the top search bar.
+        composeRule.runOnUiThread {
+            viewportHeight = compactHeight
+        }
+        composeRule.waitForIdle()
+
+        val compactDockTop = compactHeight - dockHeight
+        composeRule.onNodeWithTag("map_portrait_footer").assertDoesNotExist()
+        val compactRecoveryBounds = composeRule.onNodeWithTag("teleport_recovery_sheet")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val compactSearchBounds = composeRule.onNodeWithTag("map_floating_search_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact recovery sheet bottom (${compactRecoveryBounds.bottom}) must clear floating dock top ($compactDockTop)",
+            compactRecoveryBounds.bottom <= compactDockTop + 1.dp,
+        )
+        assertTrue(
+            "Compact recovery sheet top (${compactRecoveryBounds.top}) must not overlap search bar (${compactSearchBounds.bottom})",
+            compactSearchBounds.bottom <= compactRecoveryBounds.top + 1.dp,
+        )
+
+        // Dismiss teleport failure so upper overlays own compact dock clearance.
+        host.session.cancelTeleportSession()
+        composeRule.waitForIdle()
+
+        // 3. Expanded MapInspectorSheet clears floating dock top edge in compact portrait.
+        composeRule.runOnUiThread {
+            viewportHeight = standardHeight
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("map_inspector_handle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            viewportHeight = compactHeight
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("map_portrait_footer").assertDoesNotExist()
+        val inspectorBounds = composeRule.onNodeWithTag("map_inspector_scroll")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inspectorHandleBounds = composeRule.onNodeWithTag("map_inspector_handle")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inspectorSearchBounds = composeRule.onNodeWithTag("map_floating_search_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact expanded inspector bottom (${inspectorBounds.bottom}) must clear floating dock top ($compactDockTop)",
+            inspectorBounds.bottom <= compactDockTop + 1.dp,
+        )
+        assertTrue(
+            "Compact expanded inspector handle top (${inspectorHandleBounds.top}) must not overlap search bar (${inspectorSearchBounds.bottom})",
+            inspectorSearchBounds.bottom <= inspectorHandleBounds.top + 1.dp,
+        )
+
+        // 4. LinkpointSnackbarHost clears floating dock top edge in compact portrait when inspector collapses.
+        val _ = composeRule.onNodeWithTag("map_inspector_handle").performClick()
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            val _ = composeRule.onNodeWithTag("world_map_canvas").performTouchInput {
+                click(Offset(x = 12f, y = bottom - 12f))
+            }
+            composeRule.mainClock.advanceTimeBy(300L)
+
+            val offlineWaterSuffix = app.getString(R.string.world_map_offline_water_unavailable, 0, 0)
+                .substringAfter(")")
+                .trim()
+            val snackbarBounds = composeRule.onNodeWithText(offlineWaterSuffix, substring = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Compact portrait snackbar bottom (${snackbarBounds.bottom}) must clear floating dock top ($compactDockTop)",
+                snackbarBounds.bottom <= compactDockTop + 1.dp,
+            )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 }
