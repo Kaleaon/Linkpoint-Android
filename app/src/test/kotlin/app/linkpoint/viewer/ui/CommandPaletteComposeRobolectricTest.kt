@@ -301,7 +301,7 @@ class CommandPaletteComposeRobolectricTest {
     @Test
     fun emergencyKillSwitchDisablesRunButtonsAndShowsBanner() {
         val policy = McpPolicyController()
-        policy.triggerKillSwitch("Test") {}
+        policy.triggerKillSwitch(app.linkpoint.core.mcp.McpKillSwitchSource.USER) {}
 
         composeRule.setContent {
             val perms by policy.permissions.collectAsStateWithLifecycle()
