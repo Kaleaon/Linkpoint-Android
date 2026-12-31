@@ -109,6 +109,8 @@ internal fun hasMicrophoneForegroundServiceTypeImpl(
 internal fun hasActiveSessionImpl(intent: Intent?): Boolean {
     if (intent == null) return false
     if (intent.getBooleanExtra(ViewerService.EXTRA_ACTIVE_SESSION, false)) return true
+    if (intent.getBooleanExtra(ViewerService.EXTRA_MEDIA_ONLY, false)) return true
+    if (intent.getBooleanExtra(ViewerService.EXTRA_MEDIA_ACTIVE, false)) return true
     if (!intent.getStringExtra(ViewerService.EXTRA_STATUS).isNullOrBlank()) return true
     val stateName = intent.getStringExtra(ViewerService.EXTRA_STATE)
     if (!stateName.isNullOrBlank() && stateName != ConnectionState.DISCONNECTED.name) return true
@@ -344,6 +346,29 @@ internal fun ViewerService.applyForegroundNotificationImpl(
     return false
 }
 
+@SuppressLint("InlinedApi")
+internal fun ViewerService.applyMediaOnlyForegroundNotificationImpl(
+    notification: Notification,
+): Boolean {
+    val fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+    return try {
+        startForegroundCompat(ViewerService.MEDIA_NOTIFICATION_ID, notification, fgsType)
+        currentFgsType = fgsType
+        syncMicrophoneForegroundServiceState()
+        true
+    } catch (e: SecurityException) {
+        logWarning("Media-only startForeground rejected for type=$fgsType", e)
+        false
+    } catch (e: IllegalStateException) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+            logWarning("Media-only startForeground not allowed from background for type=$fgsType", e)
+        } else {
+            logWarning("Media-only startForeground failed with IllegalStateException for type=$fgsType", e)
+        }
+        false
+    }
+}
+
 internal fun ViewerService.stopColdOrRunningServiceImpl(
     startId: Int,
     ensureForegroundIfCold: Boolean = true,
@@ -368,6 +393,7 @@ internal fun ViewerService.stopColdOrRunningServiceImpl(
             }
     }
     timedOutFgsTypes = 0
+    mediaOnlyMode = false
     if (ViewerService.activeInstance === this || ViewerService.activeInstance == null) {
         ViewerService.isRunning = false
         ViewerService.clearStopPending()
@@ -425,6 +451,21 @@ internal fun ViewerService.updateVoiceAndMediaInInstanceImpl(
     syncWifiLock()
 
     if (incomingCallRinging) {
+        publishCurrentPresenceSnapshot()
+        return
+    }
+
+    if (mediaOnlyMode && !isSessionActive()) {
+        if (effectiveMediaActive) {
+            if (currentFgsType != ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK && foregroundEligible) {
+                val mediaNotification = buildMediaOnlyNotification(
+                    context = this,
+                    nowPlaying = effectiveNowPlaying,
+                )
+                val _ = applyMediaOnlyForegroundNotification(mediaNotification)
+            }
+            cancelSessionNotification()
+        }
         publishCurrentPresenceSnapshot()
         return
     }
@@ -499,6 +540,10 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
         }
         invokeMediaStop()
         cancelMediaNotification()
+        ViewerService.clearMediaNotificationSyncCache()
+        if (mediaOnlyMode && !isSessionActive()) {
+            stopColdOrRunningService(startId, ensureForegroundIfCold = false)
+        }
         return Service.START_NOT_STICKY
     }
 
@@ -747,6 +792,43 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
         return Service.START_NOT_STICKY
     }
 
+    val explicitMediaOnly = safeIntent.getBooleanExtra(ViewerService.EXTRA_MEDIA_ONLY, false)
+    val sessionActiveForStart = (
+        connectionState != ConnectionState.DISCONNECTED &&
+            connectionState != ConnectionState.LOGGING_OUT
+        ) || companionCount > 0
+    val isMediaOnlyStart = !sessionActiveForStart && (explicitMediaOnly || effectiveMediaActive)
+    if (isMediaOnlyStart) {
+        if (!effectiveMediaActive) {
+            stopColdOrRunningService(startId, ensureForegroundIfCold = !ViewerService.isRunning)
+            return Service.START_NOT_STICKY
+        }
+        mediaOnlyMode = true
+        lastVoiceActive = false
+        lastVoiceConnecting = false
+        lastVoiceCallLabel = null
+        clearCachedLiveUpdateStates()
+        val mediaNotification = buildMediaOnlyNotification(
+            context = this,
+            nowPlaying = effectiveNowPlaying,
+        )
+        val promoted = applyMediaOnlyForegroundNotification(mediaNotification)
+        if (promoted || ViewerService.isRunning) {
+            cancelSessionNotification()
+            ViewerService.isRunning = true
+            ViewerService.clearStopPending()
+            ViewerService.activeInstance = this
+            syncMicrophoneForegroundServiceState()
+            syncWifiLock()
+            publishCurrentPresenceSnapshot(forceImmediate = true)
+        } else {
+            stopColdOrRunningService(startId, ensureForegroundIfCold = false)
+        }
+        return Service.START_NOT_STICKY
+    }
+
+    val wasMediaOnly = mediaOnlyMode
+    mediaOnlyMode = false
     val notification = buildNotification(
         context = this,
         statusText = statusText,
@@ -770,6 +852,9 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
         baseFgsType = baseType,
     )
     if (promoted || ViewerService.isRunning) {
+        if (wasMediaOnly && effectiveMediaActive) {
+            ViewerService.clearMediaNotificationSyncCache()
+        }
         ViewerService.isRunning = true
         ViewerService.clearStopPending()
         ViewerService.activeInstance = this

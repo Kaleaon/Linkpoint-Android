@@ -182,7 +182,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     currentTexAnimStepDivisor = frameEffectsBudget.textureAnimStepDivisor
     currentMaxTexAnimDistanceMeters = frameEffectsBudget.maxTextureAnimDistanceMeters
     val shadowRenderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null
-    val mainShadowOpaqueItems = reflectionCulling.filterMainOpaque(buckets.opaque)
+    val sunShadowOpaqueItems = reflectionCulling.filterSunShadowOpaque(buckets.opaque)
     env.renderSunShadowMap(
         depthProgram = sunShadowPrograms.depth,
         riggedDepthProgram = sunShadowPrograms.riggedDepth,
@@ -195,7 +195,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         nowNanos = animNowNanos,
         uniformBuffers = uniformBuffers,
         uboReady = es3Pipeline && uniformBuffers.isReady,
-        opaqueItems = mainShadowOpaqueItems,
+        opaqueItems = sunShadowOpaqueItems,
         lighting = lighting,
         focusPos = lastCameraPose.center,
         viewportWidth = viewportWidth,
@@ -237,6 +237,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 deviceTier = deviceTier,
             )
         }
+    val projectorShadowOpaqueItems = reflectionCulling.filterProjectorShadowOpaque(buckets.opaque)
     env.renderProjectorShadowMap(
         depthProgram = projectorShadowPrograms.depth,
         riggedDepthProgram = projectorShadowPrograms.riggedDepth,
@@ -249,7 +250,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         nowNanos = animNowNanos,
         uniformBuffers = uniformBuffers,
         uboReady = es3Pipeline && uniformBuffers.isReady,
-        opaqueItems = mainShadowOpaqueItems,
+        opaqueItems = projectorShadowOpaqueItems,
         primaryProjector = primaryProjector,
         secondaryProjector = secondaryProjector,
         shadowDetail = activeShadowDetail,

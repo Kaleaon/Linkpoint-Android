@@ -663,43 +663,47 @@ fun BulkUploadBottomTray(
                 .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+            AdaptiveCompactEntityHeader(
                 verticalAlignment = Alignment.Bottom,
-            ) {
-                // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                title = {
+                    // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                        Text(
+                            text = stringResource(FeatureWorldToolsR.string.upload_bulk_total_fee_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                        )
+                        Text(
+                            text = AssetUploadLogic.formatLindenOrPlaceholder(quotedTotalFee),
+                            style =
+                            MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                fontFeatureSettings = "tnum",
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = if (shortfall > 0) contentCs.error else contentCs.onSurface,
+                            modifier = Modifier.testTag("bulk_total_fee_text"),
+                        )
+                    }
+                },
+                trailing = {
                     Text(
-                        text = stringResource(FeatureWorldToolsR.string.upload_bulk_total_fee_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = AssetUploadLogic.formatLindenOrPlaceholder(quotedTotalFee),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                            fontFeatureSettings = "tnum",
-                            fontWeight = FontWeight.Bold,
+                        text =
+                        pluralStringResource(
+                            FeatureWorldToolsR.plurals.upload_bulk_fee_subtext,
+                            summary.compatibleCount,
+                            summary.compatibleCount,
+                            AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden),
                         ),
-                        color = if (shortfall > 0) contentCs.error else contentCs.onSurface,
-                        modifier = Modifier.testTag("bulk_total_fee_text"),
+                        style =
+                        MaterialTheme.typography.bodySmall.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("bulk_fee_subtext"),
                     )
-                }
-                Text(
-                    text = pluralStringResource(
-                        FeatureWorldToolsR.plurals.upload_bulk_fee_subtext,
-                        summary.compatibleCount,
-                        summary.compatibleCount,
-                        AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden),
-                    ),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("bulk_fee_subtext"),
-                )
-            }
+                },
+            )
 
             if (batchQuoteState is BatchUploadQuoteState.Quoting) {
                 LinkpointLoadingState(
