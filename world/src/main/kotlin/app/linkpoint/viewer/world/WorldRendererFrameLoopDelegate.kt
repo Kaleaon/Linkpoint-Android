@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import android.annotation.SuppressLint
-import android.os.Looper
 import android.view.Choreographer
 import android.view.Display
 import android.view.SurfaceHolder
@@ -51,34 +50,9 @@ internal class WorldRendererFrameLoopDelegate(
                     vsyncDirty = true
                 },
             )
-            sv.onSurfaceTap = { x, y -> dispatchViewportTap(sv, x, y) }
-            sv.onSurfaceDoubleTap = { x, y -> dispatchViewportDoubleTap(sv, x, y) }
-            sv.virtualNodesProvider = { width, height -> buildVirtualAccessibilityNodes(width, height) }
-            sv.virtualNodeClickHandler = { node, width, height -> handleVirtualNodeClick(node, width, height) }
-            activeTouchController?.dispatchCancel()
-            val touchController = createTouchController().apply {
-                setTouchInputSuppressed(viewportTouchSuppressed)
-            }
-            activeTouchController = touchController
-            sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
-            sv.isViewportPointerSuppressedProvider = { isViewportHoverSuppressed() }
-            sv.onMouseHover = { x, y, width, height -> dispatchViewportHoverInternal(sv, x, y, width, height) }
-            sv.onMouseHoverExit = { clearViewportHover() }
-            sv.setOnTouchListener(touchController)
+            attachViewportSurfaceListeners(sv, context)
         }
     }
-
-    fun cancelActiveTouchGestures() {
-        with(host) {
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                activeTouchController?.dispatchCancel()
-            } else {
-                val _ = mainHandler.post { activeTouchController?.dispatchCancel() }
-            }
-        }
-    }
-
-    internal fun clearViewportHover() = host.clearViewportHoverInternal()
 
     fun setArCorePassthroughConfig(
         enabled: Boolean,
@@ -109,22 +83,6 @@ internal class WorldRendererFrameLoopDelegate(
     fun recomputeDrawnLoadMetrics() = recomputeDrawnLoadMetricsImpl()
 
     fun estimateShadowAndPassBufferBytes(): Long = estimateShadowAndPassBufferBytesImpl()
-
-    fun start() {
-        with(host) {
-            if (!started) {
-                started = true
-                val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
-                externalDisplayMirrorPacer.reset()
-                frameTelemetry.resetWindow()
-                vsyncDirty = true
-                displayPowerMonitor.start(attachedSurface?.display)
-                frameMetricsBridge.attach(attachedSurface)
-                pssSampler.start()
-                Choreographer.getInstance().postFrameCallback(this)
-            }
-        }
-    }
 
     fun stop() {
         with(host) {

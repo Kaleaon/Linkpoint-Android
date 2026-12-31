@@ -6,7 +6,6 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.scene.ClassicVertexMorphWeights
-import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -19,9 +18,7 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
-import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.isParcelOverlayActive
-import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -98,61 +95,6 @@ internal fun GlesWorldRenderer.syncAppliedRenderScaleStats(
     val percent = appliedRenderScalePercent()
     if (stats.maxRenderScalePercent != percent) {
         stats = stats.copy(maxRenderScalePercent = percent)
-    }
-}
-
-internal fun GlesWorldRenderer.dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
-    if (isViewportHoverSuppressed()) {
-        clearViewportHover()
-        return
-    }
-    viewportPicker.dispatchViewportHover(
-        hoverX = hoverX,
-        hoverY = hoverY,
-        viewWidth = viewWidth,
-        viewHeight = viewHeight,
-        resolveHudLabel = { localId, hudRootId -> resolveHoverHudLabel(localId, hudRootId) },
-        resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
-        postToMainThread = { action -> sv.post(action) },
-        onHoverTarget = { target ->
-            if (isViewportHoverSuppressed()) {
-                _hoveredWorldTarget.value = null
-                if (attachedSurface === sv) {
-                    sv.clearMouseHoverState(notifyExit = false)
-                }
-                return@dispatchViewportHover
-            }
-            _hoveredWorldTarget.value = target
-            if (attachedSurface === sv) {
-                sv.applyHoverPointerIcon(target?.isInteractive == true)
-            }
-        },
-        isHoverSuppressed = { isViewportHoverSuppressed() },
-    )
-}
-
-internal fun GlesWorldRenderer.resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
-    val prim = session.scene.get(localId)
-    val root = session.scene.get(hudRootId)
-    val primProps = session.objectPropertiesFor(localId, prim?.fullId)
-    val rootProps = session.objectPropertiesFor(hudRootId, root?.fullId)
-    return primProps?.name?.takeIf { it.isNotBlank() }
-        ?: prim?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-        ?: rootProps?.name?.takeIf { it.isNotBlank() }
-        ?: root?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-        ?: "HUD #$localId"
-}
-
-internal fun GlesWorldRenderer.resolveHoverWorldLabel(hit: PickHit): String {
-    val targetId = hit.fullId ?: hit.obj.fullId
-    return if (hit.isAvatar) {
-        targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: "Resident"
-    } else {
-        val props = session.objectPropertiesFor(hit.obj.localId, targetId)
-        props?.name?.takeIf { it.isNotBlank() }
-            ?: targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: "Object #${hit.obj.localId}"
     }
 }
 
@@ -1007,27 +949,6 @@ internal fun GlesWorldRenderer.buildVirtualAccessibilityNodes(
     return combined
 }
 
-internal fun GlesWorldRenderer.handleVirtualNodeClick(
-    node: VirtualWorldNode,
-    width: Int,
-    height: Int,
-): Boolean {
-    val sv = attachedSurface ?: return false
-    return if (node.isHudPrim) {
-        hudPass?.activateVirtualPrim(
-            effectiveVisibleHudIds,
-            ::hudTransformFor,
-            node.localId,
-            node.centerXPx,
-            node.centerYPx,
-            width,
-            height,
-        ) == true
-    } else {
-        dispatchViewportTap(sv, node.centerXPx, node.centerYPx)
-    }
-}
-
 internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
     val telemetry = displayPowerMonitor.telemetry.value
     val force = vsyncDirty
@@ -1326,16 +1247,6 @@ internal fun GlesWorldRenderer.releaseOffscreenPostTargets() {
     planarMirrorPass?.releaseTargets()
     envPasses?.releaseWaterRippleField()
     resetLocalProbeBindingState()
-}
-
-internal fun GlesWorldRenderer.drainPendingBudget() {
-    val budget = pendingBudget.consume() ?: return
-    val effectiveBudget = if (budget.deviceTier == deviceTier) {
-        budget
-    } else {
-        recomputeMemoryBudgetForDeviceTier(budget, deviceTier)
-    }
-    applyResolvedBudgetOnGlThread(effectiveBudget)
 }
 
 internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {

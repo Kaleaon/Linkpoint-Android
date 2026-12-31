@@ -171,7 +171,10 @@ class ViewportTouchControllerTest {
         val surface = loadPackage("world", "app.linkpoint.viewer.world")
 
         assertTrue("WorldRenderer must use shared ViewportTouchController", filament.contains("ViewportTouchController("))
-        assertTrue("GlesWorldRenderer must use shared ViewportTouchController", gles.contains("createViewportTouchController("))
+        assertTrue(
+            "GlesWorldRenderer must use shared ViewportTouchController",
+            gles.contains("attachViewportSurfaceListeners(") && filament.contains("createViewportTouchController("),
+        )
         assertFalse("WorldRenderer must not bypass CameraRig.zoom with 1.5f..80f", filament.contains(".coerceIn(1.5f, 80f)"))
         assertFalse("GlesWorldRenderer must not bypass CameraRig.zoom with 1.5f..80f", gles.contains(".coerceIn(1.5f, 80f)"))
         assertTrue(
