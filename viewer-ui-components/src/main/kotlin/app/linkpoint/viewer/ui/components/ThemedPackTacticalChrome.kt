@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.resolveChamferCutSize
+import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 
 /**
  * WCAG 2.2 AA contrast-verified color set for Stargate Command tactical framing,
@@ -539,6 +540,11 @@ fun resolveChromeSurfaceFramingSpec(
     )
 }
 
+internal fun resolveCyberpunkChromeSurfaceFrameStrokeWidth(
+    highContrast: Boolean,
+    strokeWidth: Dp,
+): Dp = resolveHighContrastHairlineWidth(highContrast = highContrast, baseWidth = strokeWidth)
+
 /**
  * Exhaustively applies the active [SurfaceCornerFrame] ornament for shared chrome surfaces
  * (dropdown menus, chat composer, parcel audio bar, and snackbars) with no silent `else`
@@ -604,6 +610,10 @@ fun Modifier.chromeSurfaceFrame(
             containerColor = containerColor,
             colorScheme = colorScheme,
             cutSize = cornerRadius ?: cyberpunkCutSize,
+            strokeWidth = resolveCyberpunkChromeSurfaceFrameStrokeWidth(
+                highContrast = highContrast,
+                strokeWidth = strokeWidth,
+            ),
             showTopEdgeTicks = showTopEdgeTicks,
             cornerRadii = cornerRadii,
             highContrast = highContrast,

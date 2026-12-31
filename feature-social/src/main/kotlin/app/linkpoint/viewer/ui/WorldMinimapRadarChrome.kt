@@ -5,6 +5,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -13,6 +15,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadarChromeProfile
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
+import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
@@ -24,7 +27,6 @@ private const val MINIMAP_TICK_HALO_PAD_DP = 2f
 private const val MINIMAP_PERIMETER_EDGE_MARGIN_PX = 1f
 private const val STARGATE_RETICLE_HALO_STROKE_PX = 3.0f
 private const val STARGATE_RETICLE_CORE_STROKE_PX = 1.25f
-private const val CYBERPUNK_CROSSHAIR_STROKE_PX = 1f
 private const val CYBERPUNK_CROSSHAIR_HALO_PAD_PX = 2f
 
 /**
@@ -92,6 +94,7 @@ data class MinimapRadarChromeTokens(
     val stargateTickColors: StargateRadarTickColors?,
     val stargateReticleColors: MinimapStargateReticleColors?,
     val cyberpunkRadarColors: CyberpunkRadarColors?,
+    val cyberpunkCrosshairStrokeWidth: Dp,
     val artDecoRadarColors: ArtDecoRadarColors?,
     val pipBoyTokens: PipBoyRuntimeContrastTokens?,
     val orbitalDualRingColors: OrbitalDualRingColors?,
@@ -199,6 +202,7 @@ fun resolveMinimapRadarChromeTokens(
         stargateTickColors = stargateTickColors,
         stargateReticleColors = stargateReticleColors,
         cyberpunkRadarColors = cyberpunkRadarColors,
+        cyberpunkCrosshairStrokeWidth = resolveHighContrastHairlineWidth(highContrast, 1.dp),
         artDecoRadarColors = artDecoRadarColors,
         pipBoyTokens = pipBoyTokens,
         orbitalDualRingColors = orbitalDualRingColors,
@@ -254,6 +258,7 @@ fun DrawScope.drawMinimapRadarChrome(
 
         RadarCrosshairStyle.CYBERPUNK -> {
             val colors = requireNotNull(tokens.cyberpunkRadarColors)
+            val strokeWidthPx = tokens.cyberpunkCrosshairStrokeWidth.toPx()
             val halo = colors.halo
             if (halo != null) {
                 drawCyberpunkDualHaloLine(
@@ -261,7 +266,7 @@ fun DrawScope.drawMinimapRadarChrome(
                     end = Offset(w, centerY),
                     strokeColor = colors.crosshair,
                     haloColor = halo,
-                    strokeWidthPx = CYBERPUNK_CROSSHAIR_STROKE_PX,
+                    strokeWidthPx = strokeWidthPx,
                     haloPadPx = CYBERPUNK_CROSSHAIR_HALO_PAD_PX,
                 )
                 drawCyberpunkDualHaloLine(
@@ -269,12 +274,12 @@ fun DrawScope.drawMinimapRadarChrome(
                     end = Offset(centerX, h),
                     strokeColor = colors.crosshair,
                     haloColor = halo,
-                    strokeWidthPx = CYBERPUNK_CROSSHAIR_STROKE_PX,
+                    strokeWidthPx = strokeWidthPx,
                     haloPadPx = CYBERPUNK_CROSSHAIR_HALO_PAD_PX,
                 )
             } else {
-                drawLine(colors.crosshair, Offset(0f, centerY), Offset(w, centerY), strokeWidth = CYBERPUNK_CROSSHAIR_STROKE_PX)
-                drawLine(colors.crosshair, Offset(centerX, 0f), Offset(centerX, h), strokeWidth = CYBERPUNK_CROSSHAIR_STROKE_PX)
+                drawLine(colors.crosshair, Offset(0f, centerY), Offset(w, centerY), strokeWidth = strokeWidthPx)
+                drawLine(colors.crosshair, Offset(centerX, 0f), Offset(centerX, h), strokeWidth = strokeWidthPx)
             }
         }
 

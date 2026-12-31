@@ -178,4 +178,33 @@ class SkinControlBorderWidthTest {
             )
         }
     }
+
+    @Test
+    fun cyberpunkChromeSurfaceFrameStrokeWidthPreservesCallerHairlineAndClampsInHighContrast() {
+        assertEquals(
+            1.25.dp,
+            resolveCyberpunkChromeSurfaceFrameStrokeWidth(highContrast = false, strokeWidth = 1.25.dp),
+        )
+        assertEquals(
+            1.5.dp,
+            resolveCyberpunkChromeSurfaceFrameStrokeWidth(highContrast = false, strokeWidth = 1.5.dp),
+        )
+        assertEquals(
+            3.dp,
+            resolveCyberpunkChromeSurfaceFrameStrokeWidth(highContrast = false, strokeWidth = 3.dp),
+        )
+
+        assertEquals(
+            2.dp,
+            resolveCyberpunkChromeSurfaceFrameStrokeWidth(highContrast = true, strokeWidth = 1.25.dp),
+        )
+        assertEquals(
+            2.dp,
+            resolveCyberpunkChromeSurfaceFrameStrokeWidth(highContrast = true, strokeWidth = 1.5.dp),
+        )
+        assertEquals(
+            3.dp,
+            resolveCyberpunkChromeSurfaceFrameStrokeWidth(highContrast = true, strokeWidth = 3.dp),
+        )
+    }
 }
