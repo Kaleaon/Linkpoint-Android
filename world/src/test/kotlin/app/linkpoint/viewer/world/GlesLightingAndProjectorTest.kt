@@ -56,6 +56,8 @@ import app.linkpoint.viewer.world.gles.resolveGlesSpotProjectors
 import app.linkpoint.viewer.world.gles.scrubGlesActiveProjectorsOnTextureDestroy
 import app.linkpoint.viewer.world.gles.shouldRedrawGlesProjectorShadowMap
 import app.linkpoint.viewer.world.gles.shouldRenderGlesProjectorShadowMap
+import app.linkpoint.viewer.world.gles.spotProjectorDiffuseHelperSnippet
+import app.linkpoint.viewer.world.gles.spotProjectorPbrHelperSnippet
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CoroutineScope
@@ -1819,5 +1821,199 @@ class GlesLightingAndProjectorTest {
         )
         assertEquals(1, resolved.projectors.size)
         assertEquals(10L, resolved.projectors[0].projector.localId)
+    }
+
+    @Test
+    fun spotProjectorDiffuseHelperSnippetCoversSubsurfaceModesAndCustomIndent() {
+        val defaultSnippet = spotProjectorDiffuseHelperSnippet("            ")
+        val noSssSnippet = spotProjectorDiffuseHelperSnippet("            ", includeSubsurface = false)
+        assertEquals("Default diffuse helper must match includeSubsurface = false", noSssSnippet, defaultSnippet)
+
+        for (indent in listOf("", "    ", "            ")) {
+            val noSss = spotProjectorDiffuseHelperSnippet(indent, includeSubsurface = false)
+            assertTrue(
+                "Diffuse without SSS must omit viewDir from signature",
+                noSss.startsWith("vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin) {\n"),
+            )
+            assertFalse("Diffuse without SSS must omit hasSss hoisting", noSss.contains("bool hasSss"))
+            assertFalse("Diffuse without SSS must omit evalSkinSubsurface", noSss.contains("evalSkinSubsurface("))
+            assertTrue(
+                "Diffuse without SSS must have no blank line between total and for loop",
+                noSss.contains(
+                    "$indent    vec3 total = vec3(0.0);\n" +
+                        "$indent    for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {",
+                ),
+            )
+            assertTrue(
+                "Diffuse without SSS must emit unscaled ambient and single accumulation line",
+                noSss.contains(
+                    "$indent        vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265);\n" +
+                        "$indent        total += (projDiffuse + projAmb) * projVis;\n" +
+                        "$indent    }",
+                ),
+            )
+            assertTrue("Closing brace must use exact indent", noSss.endsWith("\n$indent}"))
+
+            val withSss = spotProjectorDiffuseHelperSnippet(indent, includeSubsurface = true)
+            assertTrue(
+                "Diffuse with SSS must include viewDir in signature",
+                withSss.startsWith("vec3 evalSpotProjectorsDiffuse(highp vec3 worldPos, vec3 n, vec3 albedoLin, vec3 viewDir) {\n"),
+            )
+            assertTrue(
+                "Diffuse with SSS must hoist subsurface uniforms immediately before loop with exact indent",
+                withSss.contains(
+                    "$indent    vec3 total = vec3(0.0);\n" +
+                        "$indent    bool hasSss = uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001;\n" +
+                        "$indent    float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);\n" +
+                        "$indent    float sssPower = max(uSubsurfaceParams.y, 1.0);\n" +
+                        "$indent    vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));\n" +
+                        "$indent    for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {",
+                ),
+            )
+            assertTrue(
+                "Diffuse with SSS must accumulate diffuse subsurface term with exact indent",
+                withSss.contains(
+                    "$indent        total += (projDiffuse + projAmb) * projVis;\n" +
+                        "$indent        if (hasSss) {\n" +
+                        "$indent            total += evalSkinSubsurface(\n" +
+                        "$indent                n,\n" +
+                        "$indent                viewDir,\n" +
+                        "$indent                projL,\n" +
+                        "$indent                dlit * (3.25 * distAtten / 3.14159265),\n" +
+                        "$indent                albedoLin,\n" +
+                        "$indent                sssColor,\n" +
+                        "$indent                sssThickness,\n" +
+                        "$indent                sssPower\n" +
+                        "$indent            ) * projVis;\n" +
+                        "$indent        }\n" +
+                        "$indent    }",
+                ),
+            )
+            assertTrue("Closing brace must use exact indent", withSss.endsWith("\n$indent}"))
+        }
+    }
+
+    @Test
+    fun spotProjectorPbrHelperSnippetCoversAllFlagCombinationsAndCustomIndent() {
+        val defaultSnippet = spotProjectorPbrHelperSnippet("            ")
+        val explicitDefault = spotProjectorPbrHelperSnippet(
+            indent = "            ",
+            includeClearcoatSheen = false,
+            includeSubsurface = false,
+        )
+        assertEquals("Default PBR helper must match explicit false flags", explicitDefault, defaultSnippet)
+
+        for (indent in listOf("", "    ", "            ")) {
+            for (includeClearcoatSheen in listOf(false, true)) {
+                for (includeSubsurface in listOf(false, true)) {
+                    val snippet = spotProjectorPbrHelperSnippet(
+                        indent = indent,
+                        includeClearcoatSheen = includeClearcoatSheen,
+                        includeSubsurface = includeSubsurface,
+                    )
+
+                    val expectedHeader = if (includeClearcoatSheen) {
+                        "vec3 evalSpotProjectorsPbr(\n" +
+                            "$indent    highp vec3 worldPos,\n" +
+                            "$indent    vec3 n,\n" +
+                            "$indent    vec3 viewDir,\n" +
+                            "$indent    vec3 albedoLin,\n" +
+                            "$indent    float metallic,\n" +
+                            "$indent    float roughness,\n" +
+                            "$indent    vec3 F0,\n" +
+                            "$indent    float ao,\n" +
+                            "$indent    vec3 ccN,\n" +
+                            "$indent    float clearcoat,\n" +
+                            "$indent    float ccRoughness,\n" +
+                            "$indent    vec3 sheenColor,\n" +
+                            "$indent    float sheenRoughness,\n" +
+                            "$indent    float sheenMax\n" +
+                            "$indent) {\n"
+                    } else {
+                        "vec3 evalSpotProjectorsPbr(\n" +
+                            "$indent    highp vec3 worldPos,\n" +
+                            "$indent    vec3 n,\n" +
+                            "$indent    vec3 viewDir,\n" +
+                            "$indent    vec3 albedoLin,\n" +
+                            "$indent    float metallic,\n" +
+                            "$indent    float roughness,\n" +
+                            "$indent    vec3 F0,\n" +
+                            "$indent    float ao\n" +
+                            "$indent) {\n"
+                    }
+                    assertTrue(
+                        "PBR signature header mismatch for clearcoat=$includeClearcoatSheen sss=$includeSubsurface indent='${indent.length}'",
+                        snippet.startsWith(expectedHeader),
+                    )
+
+                    val expectedDirect = if (includeClearcoatSheen) {
+                        "$indent        vec3 projRadiance = dlit * (3.25 * distAtten);\n" +
+                            "$indent        vec3 projDirect = evalPbrLightLayered(n, ccN, viewDir, projL, projRadiance, albedoLin, metallic, roughness, F0, clearcoat, ccRoughness, sheenColor, sheenRoughness, sheenMax);"
+                    } else {
+                        "$indent        vec3 projRadiance = dlit * (3.25 * distAtten);\n" +
+                            "$indent        vec3 projDirect = evalPbrLightF0(n, viewDir, projL, projRadiance, albedoLin, metallic, roughness, F0);"
+                    }
+                    assertTrue("PBR direct lighting block mismatch", snippet.contains(expectedDirect))
+
+                    assertTrue(
+                        "PBR ambient must include metallic and ao scaling",
+                        snippet.contains(
+                            "$indent        vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265) * (1.0 - metallic) * ao;",
+                        ),
+                    )
+
+                    if (includeSubsurface) {
+                        assertTrue(
+                            "PBR with SSS must hoist subsurface uniforms before loop",
+                            snippet.contains(
+                                "$indent    vec3 total = vec3(0.0);\n" +
+                                    "$indent    bool hasSss = uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001;\n" +
+                                    "$indent    float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);\n" +
+                                    "$indent    float sssPower = max(uSubsurfaceParams.y, 1.0);\n" +
+                                    "$indent    vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));\n" +
+                                    "$indent    for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {",
+                            ),
+                        )
+                        assertTrue(
+                            "PBR with SSS must weight subsurface by (1.0 - metallic) * projVis",
+                            snippet.contains(
+                                "$indent        total += (projDirect + projAmb) * projVis;\n" +
+                                    "$indent        if (hasSss) {\n" +
+                                    "$indent            total += evalSkinSubsurface(\n" +
+                                    "$indent                n,\n" +
+                                    "$indent                viewDir,\n" +
+                                    "$indent                projL,\n" +
+                                    "$indent                projRadiance,\n" +
+                                    "$indent                albedoLin,\n" +
+                                    "$indent                sssColor,\n" +
+                                    "$indent                sssThickness,\n" +
+                                    "$indent                sssPower\n" +
+                                    "$indent            ) * ((1.0 - metallic) * projVis);\n" +
+                                    "$indent        }\n" +
+                                    "$indent    }",
+                            ),
+                        )
+                    } else {
+                        assertFalse("PBR without SSS must omit hasSss hoisting", snippet.contains("bool hasSss"))
+                        assertFalse("PBR without SSS must omit evalSkinSubsurface", snippet.contains("evalSkinSubsurface("))
+                        assertTrue(
+                            "PBR without SSS must have no blank line between total and loop",
+                            snippet.contains(
+                                "$indent    vec3 total = vec3(0.0);\n" +
+                                    "$indent    for (int i = 0; i < ${GlesShaderCatalog.MAX_SPOT_PROJECTORS}; i++) {",
+                            ),
+                        )
+                        assertTrue(
+                            "PBR without SSS must emit single accumulation line",
+                            snippet.contains(
+                                "$indent        total += (projDirect + projAmb) * projVis;\n" +
+                                    "$indent    }",
+                            ),
+                        )
+                    }
+                    assertTrue("Closing brace must use exact indent", snippet.endsWith("\n$indent}"))
+                }
+            }
+        }
     }
 }

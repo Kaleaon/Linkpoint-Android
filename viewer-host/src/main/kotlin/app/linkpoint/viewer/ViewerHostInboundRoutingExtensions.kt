@@ -21,6 +21,7 @@ import app.linkpoint.viewer.ViewerHost.CrossGridReminderTeleportPrompt
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
@@ -613,7 +614,13 @@ internal fun ViewerHost.handleLauncherShortcutImpl(action: LauncherShortcutActio
                         profile.residentName.equals(action.residentName, ignoreCase = true)
                 }
             if (matched != null) {
-                switchToSavedAccount(matched)
+                if (biometricSavedAccountUnlockEnabled.value &&
+                    prefs.hasSavedPassword(matched.gridKey, matched.residentName)
+                ) {
+                    pendingBiometricAccountSwitch.value = matched
+                } else {
+                    switchToSavedAccount(matched)
+                }
             }
         }
 
