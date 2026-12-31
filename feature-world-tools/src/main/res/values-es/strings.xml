@@ -1327,7 +1327,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="texture_console_state_queued">EN COLA</string>
     <string name="texture_console_state_stream">FLUJO</string>
     <string name="texture_console_subtitle_format">%1$s residentes · %2$s en cola</string>
+    <string name="texture_console_vram_bar_cd">Uso de VRAM de texturas</string>
+    <string name="texture_console_vram_bar_state">%1$s de %2$s MB (%3$s), %4$s</string>
     <string name="texture_console_vram_summary">Memoria de video %1$s / %2$s MB (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">Crítico</string>
+    <string name="texture_console_vram_tier_normal">Normal</string>
+    <string name="texture_console_vram_tier_warning">Advertencia</string>
     <string name="upload_bulk_add_files">Añadir archivos</string>
     <string name="upload_bulk_add_photos">Añadir fotos</string>
     <string name="upload_bulk_clear">Limpiar</string>

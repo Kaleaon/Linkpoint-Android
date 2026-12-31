@@ -1857,6 +1857,9 @@
     <string name="outfits_action_wear_count">Wear (%1$d)</string>
     <string name="outfits_arc_above_limit">Above %1$s limit</string>
     <string name="outfits_arc_ceiling_tris">%1$s ceiling · %2$s tris</string>
+    <string name="outfits_arc_meter_cd">Avatar complexity</string>
+    <string name="outfits_arc_meter_state_above">%1$s of %2$s, above limit</string>
+    <string name="outfits_arc_meter_state_within">%1$s of %2$s, within limit</string>
     <string name="outfits_arc_over_ceiling_tris">%1$s over ceiling · %2$s tris</string>
     <string name="outfits_arc_tris_only">%1$s tris</string>
     <string name="outfits_arc_unavailable">Avatar Complexity is unavailable until the region scene loads.</string>

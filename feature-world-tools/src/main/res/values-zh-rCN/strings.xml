@@ -1269,7 +1269,12 @@
     <string name="texture_console_state_queued">排队中</string>
     <string name="texture_console_state_stream">流式</string>
     <string name="texture_console_subtitle_format">%1$s 项常驻 · %2$s 项排队</string>
+    <string name="texture_console_vram_bar_cd">纹理显存使用量</string>
+    <string name="texture_console_vram_bar_state">%1$s / %2$s MB (%3$s)，%4$s</string>
     <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">严重</string>
+    <string name="texture_console_vram_tier_normal">正常</string>
+    <string name="texture_console_vram_tier_warning">警告</string>
     <string name="upload_bulk_add_files">添加文件</string>
     <string name="upload_bulk_add_photos">添加照片</string>
     <string name="upload_bulk_clear">清空</string>

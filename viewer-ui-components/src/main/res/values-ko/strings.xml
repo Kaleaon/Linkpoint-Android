@@ -1804,6 +1804,9 @@
     <string name="outfits_action_wear_count">착용 (%1$d)</string>
     <string name="outfits_arc_above_limit">한도 %1$s 초과</string>
     <string name="outfits_arc_ceiling_tris">한도 %1$s · 삼각형 %2$s</string>
+    <string name="outfits_arc_meter_cd">아바타 복잡도</string>
+    <string name="outfits_arc_meter_state_above">%1$s / %2$s, 한도 초과</string>
+    <string name="outfits_arc_meter_state_within">%1$s / %2$s, 한도 내</string>
     <string name="outfits_arc_over_ceiling_tris">한도 %1$s 초과 · 삼각형 %2$s</string>
     <string name="outfits_arc_tris_only">삼각형 %1$s</string>
     <string name="outfits_arc_unavailable">지역 장면이 로드될 때까지 아바타 복잡도를 사용할 수 없습니다.</string>

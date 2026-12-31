@@ -1900,6 +1900,9 @@
     <string name="outfits_action_wear_count">Vestir (%1$d)</string>
     <string name="outfits_arc_above_limit">Por encima del límite de %1$s</string>
     <string name="outfits_arc_ceiling_tris">Límite de %1$s · %2$s triángulos</string>
+    <string name="outfits_arc_meter_cd">Complejidad del avatar</string>
+    <string name="outfits_arc_meter_state_above">%1$s de %2$s, por encima del límite</string>
+    <string name="outfits_arc_meter_state_within">%1$s de %2$s, dentro del límite</string>
     <string name="outfits_arc_over_ceiling_tris">%1$s por encima del límite · %2$s triángulos</string>
     <string name="outfits_arc_tris_only">%1$s triángulos</string>
     <string name="outfits_arc_unavailable">La complejidad de avatar no está disponible hasta que cargue la escena de la región.</string>

@@ -1304,7 +1304,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="texture_console_state_queued">QUEUED</string>
     <string name="texture_console_state_stream">STREAM</string>
     <string name="texture_console_subtitle_format">%1$s resident · %2$s queued</string>
+    <string name="texture_console_vram_bar_cd">Texture VRAM usage</string>
+    <string name="texture_console_vram_bar_state">%1$s of %2$s MB (%3$s), %4$s</string>
     <string name="texture_console_vram_summary">VRAM %1$s / %2$s MB (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">Critical</string>
+    <string name="texture_console_vram_tier_normal">Normal</string>
+    <string name="texture_console_vram_tier_warning">Warning</string>
     <string name="upload_bulk_add_files">Add Files</string>
     <string name="upload_bulk_add_photos">Add Photos</string>
     <string name="upload_bulk_clear">Clear</string>

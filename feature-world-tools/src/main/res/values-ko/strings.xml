@@ -1269,7 +1269,12 @@
     <string name="texture_console_state_queued">대기 중</string>
     <string name="texture_console_state_stream">스트림</string>
     <string name="texture_console_subtitle_format">%1$s개 상주 · %2$s개 대기</string>
+    <string name="texture_console_vram_bar_cd">텍스처 VRAM 사용량</string>
+    <string name="texture_console_vram_bar_state">%1$s / %2$s MB (%3$s), %4$s</string>
     <string name="texture_console_vram_summary">비디오 메모리 %1$s / %2$s MB (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">위험</string>
+    <string name="texture_console_vram_tier_normal">정상</string>
+    <string name="texture_console_vram_tier_warning">경고</string>
     <string name="upload_bulk_add_files">파일 추가</string>
     <string name="upload_bulk_add_photos">사진 추가</string>
     <string name="upload_bulk_clear">지우기</string>

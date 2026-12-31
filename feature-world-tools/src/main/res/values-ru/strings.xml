@@ -1356,7 +1356,12 @@
     <string name="texture_console_state_queued">В ОЧЕРЕДИ</string>
     <string name="texture_console_state_stream">ПОТОК</string>
     <string name="texture_console_subtitle_format">%1$s в памяти · %2$s в очереди</string>
+    <string name="texture_console_vram_bar_cd">Использование VRAM текстур</string>
+    <string name="texture_console_vram_bar_state">%1$s из %2$s МБ (%3$s), %4$s</string>
     <string name="texture_console_vram_summary">Видеопамять %1$s / %2$s МБ (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">Критично</string>
+    <string name="texture_console_vram_tier_normal">Норма</string>
+    <string name="texture_console_vram_tier_warning">Предупреждение</string>
     <string name="upload_bulk_add_files">Добавить файлы</string>
     <string name="upload_bulk_add_photos">Добавить фото</string>
     <string name="upload_bulk_clear">Очистить</string>

@@ -1327,7 +1327,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="texture_console_state_queued">IN CODA</string>
     <string name="texture_console_state_stream">FLUSSO</string>
     <string name="texture_console_subtitle_format">%1$s residenti · %2$s in coda</string>
+    <string name="texture_console_vram_bar_cd">Utilizzo VRAM delle texture</string>
+    <string name="texture_console_vram_bar_state">%1$s di %2$s MB (%3$s), %4$s</string>
     <string name="texture_console_vram_summary">Memoria video %1$s / %2$s MB (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">Critico</string>
+    <string name="texture_console_vram_tier_normal">Normale</string>
+    <string name="texture_console_vram_tier_warning">Avviso</string>
     <string name="upload_bulk_add_files">Aggiungi file</string>
     <string name="upload_bulk_add_photos">Aggiungi foto</string>
     <string name="upload_bulk_clear">Cancella</string>

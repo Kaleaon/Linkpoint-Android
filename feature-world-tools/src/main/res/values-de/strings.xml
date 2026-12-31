@@ -1298,7 +1298,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="texture_console_state_queued">WARTEND</string>
     <string name="texture_console_state_stream">LADEN</string>
     <string name="texture_console_subtitle_format">%1$s resident · %2$s wartend</string>
+    <string name="texture_console_vram_bar_cd">Textur-VRAM-Auslastung</string>
+    <string name="texture_console_vram_bar_state">%1$s von %2$s MB (%3$s), %4$s</string>
     <string name="texture_console_vram_summary">Grafikspeicher %1$s / %2$s MB (%3$s)</string>
+    <string name="texture_console_vram_tier_critical">Kritisch</string>
+    <string name="texture_console_vram_tier_normal">Normal</string>
+    <string name="texture_console_vram_tier_warning">Warnung</string>
     <string name="upload_bulk_add_files">Dateien hinzufügen</string>
     <string name="upload_bulk_add_photos">Fotos hinzufügen</string>
     <string name="upload_bulk_clear">Leeren</string>

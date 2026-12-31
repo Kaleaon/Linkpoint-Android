@@ -1900,6 +1900,9 @@
     <string name="outfits_action_wear_count">Indossa (%1$d)</string>
     <string name="outfits_arc_above_limit">Oltre il limite di %1$s</string>
     <string name="outfits_arc_ceiling_tris">Limite %1$s · %2$s triangoli</string>
+    <string name="outfits_arc_meter_cd">Complessità dell\'avatar</string>
+    <string name="outfits_arc_meter_state_above">%1$s di %2$s, sopra il limite</string>
+    <string name="outfits_arc_meter_state_within">%1$s di %2$s, entro il limite</string>
     <string name="outfits_arc_over_ceiling_tris">%1$s oltre il limite · %2$s triangoli</string>
     <string name="outfits_arc_tris_only">%1$s triangoli</string>
     <string name="outfits_arc_unavailable">La complessità avatar non è disponibile finché la scena della regione non viene caricata.</string>

@@ -1804,6 +1804,9 @@
     <string name="outfits_action_wear_count">着用 (%1$d)</string>
     <string name="outfits_arc_above_limit">上限 %1$s を超過</string>
     <string name="outfits_arc_ceiling_tris">上限 %1$s · %2$s 三角形</string>
+    <string name="outfits_arc_meter_cd">アバター複雑度</string>
+    <string name="outfits_arc_meter_state_above">%1$s / %2$s、上限超過</string>
+    <string name="outfits_arc_meter_state_within">%1$s / %2$s、上限内</string>
     <string name="outfits_arc_over_ceiling_tris">上限を %1$s 超過 · %2$s 三角形</string>
     <string name="outfits_arc_tris_only">%1$s 三角形</string>
     <string name="outfits_arc_unavailable">リージョンのシーンが読み込まれるまでアバター複雑度は利用できません。</string>

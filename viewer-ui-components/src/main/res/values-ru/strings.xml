@@ -1948,6 +1948,9 @@
     <string name="outfits_action_wear_count">Надеть (%1$d)</string>
     <string name="outfits_arc_above_limit">Выше лимита %1$s</string>
     <string name="outfits_arc_ceiling_tris">Лимит %1$s · %2$s треуг.</string>
+    <string name="outfits_arc_meter_cd">Сложность аватара</string>
+    <string name="outfits_arc_meter_state_above">%1$s из %2$s, выше лимита</string>
+    <string name="outfits_arc_meter_state_within">%1$s из %2$s, в пределах лимита</string>
     <string name="outfits_arc_over_ceiling_tris">Превышение на %1$s · %2$s треуг.</string>
     <string name="outfits_arc_tris_only">%1$s треуг.</string>
     <string name="outfits_arc_unavailable">Сложность аватара недоступна, пока не загрузится сцена региона.</string>

@@ -1900,6 +1900,9 @@
     <string name="outfits_action_wear_count">Porter (%1$d)</string>
     <string name="outfits_arc_above_limit">Au-dessus de la limite de %1$s</string>
     <string name="outfits_arc_ceiling_tris">Plafond %1$s · %2$s triangles</string>
+    <string name="outfits_arc_meter_cd">Complexité de l\'avatar</string>
+    <string name="outfits_arc_meter_state_above">%1$s sur %2$s, au-dessus de la limite</string>
+    <string name="outfits_arc_meter_state_within">%1$s sur %2$s, dans la limite</string>
     <string name="outfits_arc_over_ceiling_tris">%1$s au-dessus du plafond · %2$s triangles</string>
     <string name="outfits_arc_tris_only">%1$s triangles</string>
     <string name="outfits_arc_unavailable">La complexité d\'avatar est indisponible tant que la scène de la région n\'est pas chargée.</string>
