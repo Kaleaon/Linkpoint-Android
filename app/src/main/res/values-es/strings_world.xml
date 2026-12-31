@@ -4881,6 +4881,33 @@
     <string name="world_parcel_flag_restrict_pushobject">Restringir el empuje</string>
     <string name="world_parcel_flag_use_access_list">Restringir el acceso a la lista permitida</string>
     <string name="world_parcel_flag_use_ban_list">Aplicar la lista de baneados</string>
+    <string name="world_parcel_highlight_banner_clear">Quitar</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Quitar resaltado de objetos de la parcela</string>
+    <plurals name="world_parcel_highlight_banner_group">
+        <item quantity="one">Resaltando grupo · %1$d objeto</item>
+        <item quantity="many">Resaltando grupo · %1$d objetos</item>
+        <item quantity="other">Resaltando grupo · %1$d objetos</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_others">
+        <item quantity="one">Resaltando otros · %1$d objeto</item>
+        <item quantity="many">Resaltando otros · %1$d objetos</item>
+        <item quantity="other">Resaltando otros · %1$d objetos</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owner">
+        <item quantity="one">Resaltando a %1$s · %2$d prim</item>
+        <item quantity="many">Resaltando a %1$s · %2$d prims</item>
+        <item quantity="other">Resaltando a %1$s · %2$d prims</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owners">
+        <item quantity="one">Resaltando %1$d propietarios · %2$d objeto</item>
+        <item quantity="many">Resaltando %1$d propietarios · %2$d objetos</item>
+        <item quantity="other">Resaltando %1$d propietarios · %2$d objetos</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_selected">
+        <item quantity="one">Resaltando objetos de la parcela · %1$d objeto</item>
+        <item quantity="many">Resaltando objetos de la parcela · %1$d objetos</item>
+        <item quantity="other">Resaltando objetos de la parcela · %1$d objetos</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Residentes permitidos y bloqueados</string>
     <string name="world_parcel_section_rights_flags">Derechos e indicadores de parcela</string>
     <string name="world_parcel_section_terraform_brush">Pincel de terraformación (alrededor del avatar)</string>

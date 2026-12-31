@@ -5080,6 +5080,38 @@
     <string name="world_parcel_flag_restrict_pushobject">Ограничить толкание</string>
     <string name="world_parcel_flag_use_access_list">Ограничить доступ списком разрешённых</string>
     <string name="world_parcel_flag_use_ban_list">Применять список банов</string>
+    <string name="world_parcel_highlight_banner_clear">Сбросить</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Снять выделение объектов участка</string>
+    <plurals name="world_parcel_highlight_banner_group">
+        <item quantity="one">Выделение группы · %1$d объект</item>
+        <item quantity="few">Выделение группы · %1$d объекта</item>
+        <item quantity="many">Выделение группы · %1$d объектов</item>
+        <item quantity="other">Выделение группы · %1$d объекта</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_others">
+        <item quantity="one">Выделение чужих · %1$d объект</item>
+        <item quantity="few">Выделение чужих · %1$d объекта</item>
+        <item quantity="many">Выделение чужих · %1$d объектов</item>
+        <item quantity="other">Выделение чужих · %1$d объекта</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owner">
+        <item quantity="one">Выделение: %1$s · %2$d прим</item>
+        <item quantity="few">Выделение: %1$s · %2$d прима</item>
+        <item quantity="many">Выделение: %1$s · %2$d примов</item>
+        <item quantity="other">Выделение: %1$s · %2$d прима</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owners">
+        <item quantity="one">Выделение (%1$d владельцев) · %2$d объект</item>
+        <item quantity="few">Выделение (%1$d владельцев) · %2$d объекта</item>
+        <item quantity="many">Выделение (%1$d владельцев) · %2$d объектов</item>
+        <item quantity="other">Выделение (%1$d владельцев) · %2$d объекта</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_selected">
+        <item quantity="one">Выделение объектов участка · %1$d объект</item>
+        <item quantity="few">Выделение объектов участка · %1$d объекта</item>
+        <item quantity="many">Выделение объектов участка · %1$d объектов</item>
+        <item quantity="other">Выделение объектов участка · %1$d объекта</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Разрешённые и заблокированные жители</string>
     <string name="world_parcel_section_rights_flags">Права и флаги участка</string>
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>

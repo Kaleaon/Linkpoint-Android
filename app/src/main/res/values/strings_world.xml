@@ -4702,6 +4702,28 @@
     <string name="world_parcel_flag_restrict_pushobject">Restrict Push</string>
     <string name="world_parcel_flag_use_access_list">Restrict Access to Allowed List</string>
     <string name="world_parcel_flag_use_ban_list">Enforce Ban List</string>
+    <string name="world_parcel_highlight_banner_clear">Clear</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Clear parcel object highlight</string>
+    <plurals name="world_parcel_highlight_banner_group">
+        <item quantity="one">Highlighting Group · %1$d object</item>
+        <item quantity="other">Highlighting Group · %1$d objects</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_others">
+        <item quantity="one">Highlighting Others · %1$d object</item>
+        <item quantity="other">Highlighting Others · %1$d objects</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owner">
+        <item quantity="one">Highlighting %1$s · %2$d prim</item>
+        <item quantity="other">Highlighting %1$s · %2$d prims</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owners">
+        <item quantity="one">Highlighting %1$d owners · %2$d object</item>
+        <item quantity="other">Highlighting %1$d owners · %2$d objects</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_selected">
+        <item quantity="one">Highlighting parcel objects · %1$d object</item>
+        <item quantity="other">Highlighting parcel objects · %1$d objects</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Allowed &amp; Banned Residents</string>
     <string name="world_parcel_section_rights_flags">Parcel Rights &amp; Flags</string>
     <string name="world_parcel_section_terraform_brush">Terraform Brush (Around Avatar)</string>

@@ -4483,6 +4483,23 @@
     <string name="world_parcel_flag_restrict_pushobject">限制推挤</string>
     <string name="world_parcel_flag_use_access_list">将访问限制为允许列表</string>
     <string name="world_parcel_flag_use_ban_list">执行封禁列表</string>
+    <string name="world_parcel_highlight_banner_clear">清除</string>
+    <string name="world_parcel_highlight_banner_clear_cd">清除地块物体高亮</string>
+    <plurals name="world_parcel_highlight_banner_group">
+        <item quantity="other">正在高亮群组 · %1$d 个物体</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_others">
+        <item quantity="other">正在高亮其他 · %1$d 个物体</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owner">
+        <item quantity="other">正在高亮 %1$s · %2$d 个图元</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owners">
+        <item quantity="other">正在高亮 %1$d 位所有者 · %2$d 个物体</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_selected">
+        <item quantity="other">正在高亮地块物体 · %1$d 个物体</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">允许与禁止的居民</string>
     <string name="world_parcel_section_rights_flags">地块权限与标志</string>
     <string name="world_parcel_section_terraform_brush">地形编辑画笔（化身周围）</string>

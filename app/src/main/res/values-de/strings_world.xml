@@ -4682,6 +4682,28 @@
     <string name="world_parcel_flag_restrict_pushobject">Schieben einschränken</string>
     <string name="world_parcel_flag_use_access_list">Zugriff auf Erlaubnisliste beschränken</string>
     <string name="world_parcel_flag_use_ban_list">Bannliste durchsetzen</string>
+    <string name="world_parcel_highlight_banner_clear">Aufheben</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Parzellen-Objekthervorhebung aufheben</string>
+    <plurals name="world_parcel_highlight_banner_group">
+        <item quantity="one">Gruppe hervorgehoben · %1$d Objekt</item>
+        <item quantity="other">Gruppe hervorgehoben · %1$d Objekte</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_others">
+        <item quantity="one">Andere hervorgehoben · %1$d Objekt</item>
+        <item quantity="other">Andere hervorgehoben · %1$d Objekte</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owner">
+        <item quantity="one">Hervorgehoben: %1$s · %2$d Prim</item>
+        <item quantity="other">Hervorgehoben: %1$s · %2$d Prims</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owners">
+        <item quantity="one">%1$d Eigentümer hervorgehoben · %2$d Objekt</item>
+        <item quantity="other">%1$d Eigentümer hervorgehoben · %2$d Objekte</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_selected">
+        <item quantity="one">Parzellenobjekte hervorgehoben · %1$d Objekt</item>
+        <item quantity="other">Parzellenobjekte hervorgehoben · %1$d Objekte</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Erlaubte &amp; gebannte Bewohner</string>
     <string name="world_parcel_section_rights_flags">Parzellenrechte &amp; Optionen</string>
     <string name="world_parcel_section_terraform_brush">Terraform-Pinsel (um Avatar)</string>

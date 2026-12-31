@@ -304,8 +304,14 @@ object Msg {
     val ParcelPropertiesUpdate = low(198)
     val ParcelReturnObjects = low(199)
     val ParcelSetOtherCleanTime = low(200)
+
+    /** ParcelSelectObjects: Low 202, NotTrusted, Zerocoded (message_template.msg). Request simulator to highlight/select parcel objects by return type or owner list. */
+    val ParcelSelectObjects = low(202)
     val EstateCovenantRequest = low(203)
     val EstateCovenantReply = low(204)
+
+    /** ForceObjectSelect: Low 205, Trusted, Unencoded (message_template.msg). Simulator reply listing local IDs of objects selected for highlighting. */
+    val ForceObjectSelect = low(205)
     val ParcelBuyPass = low(206)
     val ParcelDeedToGroup = low(207)
     val ParcelReclaim = low(208)

@@ -854,6 +854,7 @@ internal fun ViewerSession.resetSessionState() {
     _regionRestartState.value = null
     _balance.value = null
     _parcel.value = null
+    clearParcelObjectHighlightImpl()
     cancelRegionEntryParcelPropertiesFallback()
     parcelPropertiesState.clearOnRegionChangeOrDisconnect()
     _parcelOverlay.value = ParcelOverlayGrid.EMPTY

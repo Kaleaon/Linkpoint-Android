@@ -532,6 +532,19 @@ internal fun Messages.parcelReturnObjectsImpl(
     return Outgoing(Msg.ParcelReturnObjects, w.toByteArray(), true)
 }
 
+internal fun Messages.parcelSelectObjectsImpl(
+    agentId: UUID,
+    sessionId: UUID,
+    localId: Int,
+    returnType: Long,
+    ownerIds: List<UUID>,
+): Outgoing {
+    val w = agentData(agentId, sessionId).s32(localId).u32(returnType)
+    w.u8(ownerIds.size.coerceAtMost(255))
+    for (id in ownerIds.take(255)) w.uuid(id)
+    return Outgoing(Msg.ParcelSelectObjects, w.toByteArray(), reliable = true, zeroCoded = true)
+}
+
 internal fun Messages.modifyLandImpl(
     agentId: UUID,
     sessionId: UUID,

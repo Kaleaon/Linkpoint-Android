@@ -898,6 +898,7 @@ enum class TopCenterBannerKind {
     FRIENDS_ONLY,
     RENDER_FALLBACK,
     LAND_WATCHDOG,
+    PARCEL_OBJECT_HIGHLIGHT,
     AUTOPILOT,
     CAPTURE_STATUS,
     WORLD_FROZEN,
@@ -919,6 +920,7 @@ object WorldHudBannerQueue {
         friendsOnlyActive: Boolean = false,
         renderFallbackVisible: Boolean = false,
         landQuotaBannerVisible: Boolean = false,
+        parcelObjectHighlightActive: Boolean = false,
         autopilotActive: Boolean = false,
         captureStatusVisible: Boolean = false,
         worldFrozen: Boolean = false,
@@ -936,6 +938,7 @@ object WorldHudBannerQueue {
         friendsOnlyActive -> TopCenterBannerKind.FRIENDS_ONLY
         renderFallbackVisible -> TopCenterBannerKind.RENDER_FALLBACK
         landQuotaBannerVisible -> TopCenterBannerKind.LAND_WATCHDOG
+        parcelObjectHighlightActive -> TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT
         autopilotActive -> TopCenterBannerKind.AUTOPILOT
         captureStatusVisible -> TopCenterBannerKind.CAPTURE_STATUS
         worldFrozen -> TopCenterBannerKind.WORLD_FROZEN

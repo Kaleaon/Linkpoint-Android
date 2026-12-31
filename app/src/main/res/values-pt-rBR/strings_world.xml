@@ -4881,6 +4881,33 @@
     <string name="world_parcel_flag_restrict_pushobject">Restringir empurrão</string>
     <string name="world_parcel_flag_use_access_list">Restringir acesso à lista permitida</string>
     <string name="world_parcel_flag_use_ban_list">Aplicar lista de banidos</string>
+    <string name="world_parcel_highlight_banner_clear">Limpar</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Limpar destaque de objetos do terreno</string>
+    <plurals name="world_parcel_highlight_banner_group">
+        <item quantity="one">Destacando grupo · %1$d objeto</item>
+        <item quantity="many">Destacando grupo · %1$d objetos</item>
+        <item quantity="other">Destacando grupo · %1$d objetos</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_others">
+        <item quantity="one">Destacando outros · %1$d objeto</item>
+        <item quantity="many">Destacando outros · %1$d objetos</item>
+        <item quantity="other">Destacando outros · %1$d objetos</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owner">
+        <item quantity="one">Destacando %1$s · %2$d prim</item>
+        <item quantity="many">Destacando %1$s · %2$d prims</item>
+        <item quantity="other">Destacando %1$s · %2$d prims</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owners">
+        <item quantity="one">Destacando %1$d proprietários · %2$d objeto</item>
+        <item quantity="many">Destacando %1$d proprietários · %2$d objetos</item>
+        <item quantity="other">Destacando %1$d proprietários · %2$d objetos</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_selected">
+        <item quantity="one">Destacando objetos do terreno · %1$d objeto</item>
+        <item quantity="many">Destacando objetos do terreno · %1$d objetos</item>
+        <item quantity="other">Destacando objetos do terreno · %1$d objetos</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Residentes permitidos e banidos</string>
     <string name="world_parcel_section_rights_flags">Direitos e opções do terreno</string>
     <string name="world_parcel_section_terraform_brush">Pincel de terraformação (ao redor do avatar)</string>

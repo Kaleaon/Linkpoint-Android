@@ -311,6 +311,24 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                         LandWatchdogTopBanner(host = host, alert = activeQuotaAlert)
                     }
 
+                    TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT -> {
+                        val highlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
+                        val objectOwners by host.session.parcelObjectOwners.collectAsStateWithLifecycle()
+                        val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+                        val summaryText = resolveParcelHighlightBannerSummary(
+                            highlight = highlight,
+                            objectOwners = objectOwners,
+                            knownNames = knownNames,
+                        )
+                        ParcelObjectHighlightHudChip(
+                            summaryText = summaryText,
+                            onClear = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                host.session.clearParcelObjectHighlight()
+                            },
+                        )
+                    }
+
                     TopCenterBannerKind.AUTOPILOT -> {
                         WorldAutopilotTopBanner(
                             host = host,

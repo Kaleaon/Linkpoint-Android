@@ -4881,6 +4881,33 @@
     <string name="world_parcel_flag_restrict_pushobject">Restreindre la poussée</string>
     <string name="world_parcel_flag_use_access_list">Restreindre l\'accès à la liste autorisée</string>
     <string name="world_parcel_flag_use_ban_list">Appliquer la liste d\'interdiction</string>
+    <string name="world_parcel_highlight_banner_clear">Effacer</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Effacer la surbrillance des objets de la parcelle</string>
+    <plurals name="world_parcel_highlight_banner_group">
+        <item quantity="one">Groupe en surbrillance · %1$d objet</item>
+        <item quantity="many">Groupe en surbrillance · %1$d objets</item>
+        <item quantity="other">Groupe en surbrillance · %1$d objets</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_others">
+        <item quantity="one">Autres en surbrillance · %1$d objet</item>
+        <item quantity="many">Autres en surbrillance · %1$d objets</item>
+        <item quantity="other">Autres en surbrillance · %1$d objets</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owner">
+        <item quantity="one">Surbrillance : %1$s · %2$d prim</item>
+        <item quantity="many">Surbrillance : %1$s · %2$d prims</item>
+        <item quantity="other">Surbrillance : %1$s · %2$d prims</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owners">
+        <item quantity="one">%1$d propriétaires en surbrillance · %2$d objet</item>
+        <item quantity="many">%1$d propriétaires en surbrillance · %2$d objets</item>
+        <item quantity="other">%1$d propriétaires en surbrillance · %2$d objets</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_selected">
+        <item quantity="one">Objets de la parcelle · %1$d objet</item>
+        <item quantity="many">Objets de la parcelle · %1$d objets</item>
+        <item quantity="other">Objets de la parcelle · %1$d objets</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Résidents autorisés et bannis</string>
     <string name="world_parcel_section_rights_flags">Droits et options de parcelle</string>
     <string name="world_parcel_section_terraform_brush">Pinceau de terraformation (autour de l\'avatar)</string>

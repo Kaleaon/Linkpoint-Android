@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GroupInfo
@@ -38,6 +39,7 @@ import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelLandingType
+import app.linkpoint.core.model.ParcelObjectHighlightState
 import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.model.RegionInfo
@@ -994,6 +996,7 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
     knownNames: Map<UUID, String>,
     landResourcesController: ParcelLandResourcesUiController,
 ) {
+    val activeHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
     ParcelObjectsSection(
         parcel = p,
         host = host,
@@ -1037,6 +1040,48 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
         landResourcesState = landResourcesController.state,
         onRefreshScriptInfo = landResourcesController.refresh,
         onOpenBudgetInspector = { showBudgetInspector = true },
+        activeHighlight = activeHighlight,
+        onHighlightOwner = { ownerId ->
+            if (canManage && isConnected) {
+                val _ = runCatching {
+                    host.session.selectParcelObjects(
+                        ParcelObjectHighlightState.RETURN_TYPE_LIST,
+                        listOf(ownerId),
+                    )
+                }
+            }
+        },
+        onHighlightSelected = {
+            if (canManage && isConnected && selectedOwnerIds.isNotEmpty()) {
+                val _ = runCatching {
+                    host.session.selectParcelObjects(
+                        ParcelObjectHighlightState.RETURN_TYPE_LIST,
+                        selectedOwnerIds.toList(),
+                    )
+                }
+            }
+        },
+        onHighlightOthers = {
+            if (canManage && isConnected) {
+                val _ = runCatching {
+                    host.session.selectParcelObjects(
+                        ParcelObjectHighlightState.RETURN_TYPE_OTHER,
+                    )
+                }
+            }
+        },
+        onHighlightGroup = {
+            if (canManage && isConnected) {
+                val _ = runCatching {
+                    host.session.selectParcelObjects(
+                        ParcelObjectHighlightState.RETURN_TYPE_GROUP,
+                    )
+                }
+            }
+        },
+        onClearHighlight = {
+            host.session.clearParcelObjectHighlight()
+        },
     )
 }
 

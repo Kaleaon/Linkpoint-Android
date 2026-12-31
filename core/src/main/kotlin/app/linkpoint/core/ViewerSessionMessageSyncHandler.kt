@@ -1114,6 +1114,24 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             if (groupIds.isNotEmpty()) requestGroupNames(groupIds)
         }
 
+        is Incoming.ForceObjectSelect -> {
+            val nextIds = if (m.resetList) {
+                m.localIds.toSet()
+            } else {
+                val merged = LinkedHashSet<Long>(_parcelHighlightedLocalIds.value.size + m.localIds.size)
+                merged.addAll(_parcelHighlightedLocalIds.value)
+                merged.addAll(m.localIds)
+                merged
+            }
+            _parcelHighlightedLocalIds.value = nextIds
+            _parcelObjectHighlight.update { cur ->
+                cur.copy(
+                    active = cur.active || nextIds.isNotEmpty(),
+                    localIds = nextIds,
+                )
+            }
+        }
+
         is Incoming.ParcelDwellReply -> {
             if (m.dwell.isFinite() && m.dwell >= 0f) {
                 _parcel.update { cur ->

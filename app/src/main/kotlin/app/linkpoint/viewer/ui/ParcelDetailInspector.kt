@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelObjectHighlightState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
@@ -46,6 +47,7 @@ internal fun ParcelDetailInspector(
     val region by host.session.region.collectAsStateWithLifecycle()
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val objectOwners by host.session.parcelObjectOwners.collectAsStateWithLifecycle()
+    val activeHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
 
     Column(
         modifier = modifier
@@ -164,6 +166,39 @@ internal fun ParcelDetailInspector(
                             label = stringResource(R.string.split_detail_label_prims),
                             value = LocaleFormatters.formatInteger(selectedOwner.count),
                         )
+                        val canManageParcel = connState == ConnectionState.CONNECTED && host.session.canManageParcel(currentParcel)
+                        val isOwnerHighlighted = activeHighlight.active &&
+                            activeHighlight.returnType == ParcelObjectHighlightState.RETURN_TYPE_LIST &&
+                            selectedOwner.ownerId in activeHighlight.ownerIds
+                        ThemedButton(
+                            onClick = {
+                                if (isOwnerHighlighted) {
+                                    host.session.clearParcelObjectHighlight()
+                                } else {
+                                    val _ = runCatching {
+                                        host.session.selectParcelObjects(
+                                            ParcelObjectHighlightState.RETURN_TYPE_LIST,
+                                            listOf(selectedOwner.ownerId),
+                                        )
+                                    }
+                                }
+                            },
+                            enabled = canManageParcel,
+                            variant = if (isOwnerHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("detail_parcel_highlight_owner"),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (isOwnerHighlighted) {
+                                        R.string.settings_parcel_admin_clear_highlight
+                                    } else {
+                                        R.string.settings_parcel_admin_highlight_owner
+                                    },
+                                ),
+                            )
+                        }
                     }
                     if (flagBadges.isNotEmpty()) {
                         ThemedHorizontalDivider()

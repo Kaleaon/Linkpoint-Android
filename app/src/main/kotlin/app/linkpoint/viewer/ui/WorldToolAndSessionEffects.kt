@@ -235,6 +235,10 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         sharedMediaTarget?.hit?.obj?.localId?.let { ids += it }
         renderer.selectedLocalIds = ids
     }
+    val parcelHighlightedLocalIds = host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle().value
+    LaunchedEffect(renderer, parcelHighlightedLocalIds) {
+        renderer.parcelHighlightedLocalIds = parcelHighlightedLocalIds
+    }
     DisposableEffect(renderer, host) {
         renderer.setGizmoCallbacks(
             ViewportGizmoCallbacks(

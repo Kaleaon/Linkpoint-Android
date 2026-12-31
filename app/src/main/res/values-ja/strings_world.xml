@@ -4483,6 +4483,23 @@
     <string name="world_parcel_flag_restrict_pushobject">プッシュを制限</string>
     <string name="world_parcel_flag_use_access_list">アクセスを許可リストに制限</string>
     <string name="world_parcel_flag_use_ban_list">BANリストを適用</string>
+    <string name="world_parcel_highlight_banner_clear">解除</string>
+    <string name="world_parcel_highlight_banner_clear_cd">区画オブジェクトの強調表示を解除</string>
+    <plurals name="world_parcel_highlight_banner_group">
+        <item quantity="other">グループを強調表示中 · %1$d オブジェクト</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_others">
+        <item quantity="other">その他を強調表示中 · %1$d オブジェクト</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owner">
+        <item quantity="other">%1$s を強調表示中 · %2$d プリム</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owners">
+        <item quantity="other">%1$d 人の所有者を強調表示中 · %2$d オブジェクト</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_selected">
+        <item quantity="other">区画オブジェクトを強調表示中 · %1$d オブジェクト</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">許可・禁止された住人</string>
     <string name="world_parcel_section_rights_flags">区画の権限とフラグ</string>
     <string name="world_parcel_section_terraform_brush">地形編集ブラシ (アバター周辺)</string>

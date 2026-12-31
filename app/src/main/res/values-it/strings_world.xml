@@ -4881,6 +4881,33 @@
     <string name="world_parcel_flag_restrict_pushobject">Limita la spinta</string>
     <string name="world_parcel_flag_use_access_list">Limita l\'accesso all\'elenco consentito</string>
     <string name="world_parcel_flag_use_ban_list">Applica l\'elenco dei bannati</string>
+    <string name="world_parcel_highlight_banner_clear">Cancella</string>
+    <string name="world_parcel_highlight_banner_clear_cd">Rimuovi evidenziazione oggetti della parcella</string>
+    <plurals name="world_parcel_highlight_banner_group">
+        <item quantity="one">Evidenziando gruppo · %1$d oggetto</item>
+        <item quantity="many">Evidenziando gruppo · %1$d oggetti</item>
+        <item quantity="other">Evidenziando gruppo · %1$d oggetti</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_others">
+        <item quantity="one">Evidenziando altri · %1$d oggetto</item>
+        <item quantity="many">Evidenziando altri · %1$d oggetti</item>
+        <item quantity="other">Evidenziando altri · %1$d oggetti</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owner">
+        <item quantity="one">Evidenziando %1$s · %2$d prim</item>
+        <item quantity="many">Evidenziando %1$s · %2$d prim</item>
+        <item quantity="other">Evidenziando %1$s · %2$d prim</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_owners">
+        <item quantity="one">Evidenziando %1$d proprietari · %2$d oggetto</item>
+        <item quantity="many">Evidenziando %1$d proprietari · %2$d oggetti</item>
+        <item quantity="other">Evidenziando %1$d proprietari · %2$d oggetti</item>
+    </plurals>
+    <plurals name="world_parcel_highlight_banner_selected">
+        <item quantity="one">Evidenziando oggetti della parcella · %1$d oggetto</item>
+        <item quantity="many">Evidenziando oggetti della parcella · %1$d oggetti</item>
+        <item quantity="other">Evidenziando oggetti della parcella · %1$d oggetti</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">Residenti consentiti e bannati</string>
     <string name="world_parcel_section_rights_flags">Diritti e flag particella</string>
     <string name="world_parcel_section_terraform_brush">Pennello terraformazione (intorno all\'avatar)</string>

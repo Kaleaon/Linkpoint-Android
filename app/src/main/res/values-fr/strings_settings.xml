@@ -2789,6 +2789,7 @@
     <string name="settings_parcel_admin_brush_radius">Rayon du pinceau</string>
     <string name="settings_parcel_admin_brush_size">Taille de la brosse: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Petit</string>
+    <string name="settings_parcel_admin_clear_highlight">Effacer la surbrillance</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Renvoie tous les objets appartenant ou affectés à un groupe sur cette parcelle dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Retour d\'objets de groupe ?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Renvoie tous les objets de cette parcelle appartenant à d\'autres résidents dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
@@ -2806,6 +2807,9 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Saisissez un UUID de résident valide (ex. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Recherchez et sélectionnez d\'abord un résident.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Cacher l\'entrée UUID avancée</string>
+    <string name="settings_parcel_admin_highlight_owner">Afficher</string>
+    <string name="settings_parcel_admin_highlight_owner_cd">Mettre en surbrillance les objets de %1$s</string>
+    <string name="settings_parcel_admin_highlight_selected">Mettre en surbrillance (%1$d)</string>
     <string name="settings_parcel_admin_keep_editing">Continuer l\'édition</string>
     <string name="settings_parcel_admin_keep_local_edits">Conserver les modifications locales</string>
     <string name="settings_parcel_admin_land_and_parcel">Terrain et parcelle</string>
@@ -2886,6 +2890,8 @@
     <string name="settings_parcel_admin_see_avatars_title">Les avatars sur d\'autres parcelles peuvent voir et discuter avec les avatars sur cette parcelle</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Cette région ne prend pas en charge la confidentialité des avatars de parcelle.</string>
     <string name="settings_parcel_admin_selected_resident">Sélectionné : %1$s</string>
+    <string name="settings_parcel_admin_show_group">Afficher le groupe</string>
+    <string name="settings_parcel_admin_show_others">Afficher les autres</string>
     <string name="settings_parcel_admin_sound_local_summary">Limite les sons des gestes et des objets aux bordures de la parcelle</string>
     <string name="settings_parcel_admin_sound_local_title">Restreindre le son à cette parcelle</string>
     <string name="settings_parcel_admin_subtitle">Région : %1$s · %2$d m² · Prims %3$s/%4$s</string>

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,10 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelObjectHighlightState
 import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -70,6 +74,12 @@ internal fun ParcelObjectsSection(
     landResourcesState: ResourceLoadState<LandResourcesReport>,
     onRefreshScriptInfo: () -> Unit,
     onOpenBudgetInspector: (() -> Unit)? = null,
+    activeHighlight: ParcelObjectHighlightState = ParcelObjectHighlightState(),
+    onHighlightOwner: (UUID) -> Unit = {},
+    onHighlightSelected: () -> Unit = {},
+    onHighlightOthers: () -> Unit = {},
+    onHighlightGroup: () -> Unit = {},
+    onClearHighlight: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
@@ -240,48 +250,124 @@ internal fun ParcelObjectsSection(
                 } else {
                     stringResource(R.string.settings_parcel_admin_owner_prim_summary, owner.count)
                 }
-            ThemedCheckboxRow(
-                title = ownerLabel,
-                summary = summary,
-                checked = owner.ownerId in selectedOwnerIds,
-                onCheckedChange = { checked -> onToggleOwner(owner.ownerId, checked) },
-                enabled = canManage,
-                modifier = Modifier.testTag("parcel_owner_row_${owner.ownerId}"),
-            )
+            val isOwnerHighlighted = activeHighlight.active &&
+                activeHighlight.returnType == ParcelObjectHighlightState.RETURN_TYPE_LIST &&
+                owner.ownerId in activeHighlight.ownerIds
+            val showOwnerCd = stringResource(R.string.settings_parcel_admin_highlight_owner_cd, ownerLabel)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedCheckboxRow(
+                    title = ownerLabel,
+                    summary = summary,
+                    checked = owner.ownerId in selectedOwnerIds,
+                    onCheckedChange = { checked -> onToggleOwner(owner.ownerId, checked) },
+                    enabled = canManage,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("parcel_owner_row_${owner.ownerId}"),
+                )
+                ThemedButton(
+                    onClick = {
+                        if (isOwnerHighlighted && activeHighlight.ownerIds.size == 1) {
+                            onClearHighlight()
+                        } else {
+                            onHighlightOwner(owner.ownerId)
+                        }
+                    },
+                    enabled = canManage,
+                    variant = if (isOwnerHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = showOwnerCd }
+                        .testTag("parcel_owner_show_${owner.ownerId}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.VisibilityOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                    Text(stringResource(R.string.settings_parcel_admin_highlight_owner))
+                }
+            }
         }
     }
 
-    ThemedButton(
-        onClick = onRequestReturnSelected,
-        enabled = canManage && selectedOwnerIds.isNotEmpty(),
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("parcel_return_selected"),
-    ) {
-        Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
-    }
-
-    ThemedHorizontalDivider()
     AdaptiveActionButtonGroup(
         modifier = Modifier.fillMaxWidth(),
         horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) { itemModifier ->
         ThemedButton(
+            onClick = onHighlightSelected,
+            enabled = canManage && selectedOwnerIds.isNotEmpty(),
+            variant = ThemedButtonVariant.PRIMARY,
+            modifier = itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_highlight_selected"),
+        ) {
+            Text(stringResource(R.string.settings_parcel_admin_highlight_selected, selectedOwnerIds.size))
+        }
+        ThemedButton(
+            onClick = onRequestReturnSelected,
+            enabled = canManage && selectedOwnerIds.isNotEmpty(),
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_return_selected"),
+        ) {
+            Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
+        }
+    }
+
+    ThemedHorizontalDivider()
+    val isOthersHighlighted = activeHighlight.active &&
+        activeHighlight.returnType == ParcelObjectHighlightState.RETURN_TYPE_OTHER
+    val isGroupHighlighted = activeHighlight.active &&
+        activeHighlight.returnType == ParcelObjectHighlightState.RETURN_TYPE_GROUP
+    AdaptiveActionButtonGroup(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { itemModifier ->
+        ThemedButton(
+            onClick = {
+                if (isOthersHighlighted) onClearHighlight() else onHighlightOthers()
+            },
+            enabled = canManage,
+            modifier = itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_highlight_others"),
+            variant = if (isOthersHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+        ) { Text(stringResource(R.string.settings_parcel_admin_show_others)) }
+        ThemedButton(
             onClick = onRequestReturnOthers,
             enabled = canManage,
-            modifier =
-            itemModifier
+            modifier = itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_return_others"),
             variant = ThemedButtonVariant.OUTLINED,
         ) { Text(stringResource(R.string.settings_parcel_admin_return_others)) }
+    }
+    AdaptiveActionButtonGroup(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { itemModifier ->
+        ThemedButton(
+            onClick = {
+                if (isGroupHighlighted) onClearHighlight() else onHighlightGroup()
+            },
+            enabled = canManage,
+            modifier = itemModifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_highlight_group"),
+            variant = if (isGroupHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+        ) { Text(stringResource(R.string.settings_parcel_admin_show_group)) }
         ThemedButton(
             onClick = onRequestReturnGroup,
             enabled = canManage,
-            modifier =
-            itemModifier
+            modifier = itemModifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("parcel_return_group"),
             variant = ThemedButtonVariant.OUTLINED,

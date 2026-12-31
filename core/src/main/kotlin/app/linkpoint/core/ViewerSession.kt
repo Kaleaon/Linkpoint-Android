@@ -324,6 +324,10 @@ class ViewerSession private constructor(
 
     internal val _parcelObjectOwners = worldState._parcelObjectOwners
 
+    internal val _parcelHighlightedLocalIds = worldState._parcelHighlightedLocalIds
+
+    internal val _parcelObjectHighlight = worldState._parcelObjectHighlight
+
     internal val _parcelOverlay = worldState._parcelOverlay
 
     internal val _parcelPropertiesRevision = worldState._parcelPropertiesRevision

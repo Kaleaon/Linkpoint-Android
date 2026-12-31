@@ -142,6 +142,8 @@ interface ViewerSessionWorldApi {
     val parcelAllowedList: StateFlow<List<ParcelAccessEntry>>
     val parcelBannedList: StateFlow<List<ParcelAccessEntry>>
     val parcelObjectOwners: StateFlow<List<ParcelObjectOwner>>
+    val parcelHighlightedLocalIds: StateFlow<Set<Long>>
+    val parcelObjectHighlight: StateFlow<ParcelObjectHighlightState>
 
     /** Reactive My Land overview state (personal parcels, tier allowance, and active group contributions). */
     val landHoldings: StateFlow<LandHoldingsState>
@@ -377,6 +379,8 @@ interface ViewerSessionWorldApi {
     fun requestParcelExperienceLists()
     fun updateParcelExperienceList(blocked: Boolean, experienceIds: List<UUID>): Boolean
     fun returnParcelObjects(returnType: Long, ownerIds: List<UUID> = emptyList()): Boolean
+    fun selectParcelObjects(returnType: Long, ownerIds: List<UUID> = emptyList()): Boolean
+    fun clearParcelObjectHighlight()
     fun requestParcelObjectOwners()
     fun requestParcelDwell()
     fun setParcelAutoReturn(minutes: Int): Boolean

@@ -2789,6 +2789,7 @@
     <string name="settings_parcel_admin_brush_radius">Raggio pennello</string>
     <string name="settings_parcel_admin_brush_size">Dimensione pennello: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Piccolo</string>
+    <string name="settings_parcel_admin_clear_highlight">Rimuovi evidenziazione</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Restituisce tutti gli oggetti di proprietà o impostati al gruppo su questa parcella negli inventari dei proprietari. L\'operazione non può essere annullata.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Restituire oggetti del gruppo?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Restituisce tutti gli oggetti su questa parcella appartenenti ad altri residenti nei rispettivi inventari. L\'operazione non può essere annullata.</string>
@@ -2806,6 +2807,9 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Inserisci un UUID residente valido (es. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Cerca e seleziona prima un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Nascondi inserimento UUID avanzato</string>
+    <string name="settings_parcel_admin_highlight_owner">Mostra</string>
+    <string name="settings_parcel_admin_highlight_owner_cd">Evidenzia gli oggetti di %1$s</string>
+    <string name="settings_parcel_admin_highlight_selected">Evidenzia selezionati (%1$d)</string>
     <string name="settings_parcel_admin_keep_editing">Continua a modificare</string>
     <string name="settings_parcel_admin_keep_local_edits">Mantieni modifiche locali</string>
     <string name="settings_parcel_admin_land_and_parcel">Terreno e lotto</string>
@@ -2886,6 +2890,8 @@
     <string name="settings_parcel_admin_see_avatars_title">Gli avatar su altre particelle possono vedere e chattare con gli avatar su questa particella</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Questa regione non supporta la privacy degli avatar della particella.</string>
     <string name="settings_parcel_admin_selected_resident">Selezionato: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Mostra gruppo</string>
+    <string name="settings_parcel_admin_show_others">Mostra altri</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene i suoni di gesti e oggetti entro i confini della parcella</string>
     <string name="settings_parcel_admin_sound_local_title">Limita l\'audio a questa parcella</string>
     <string name="settings_parcel_admin_subtitle">Regione: %1$s · %2$d m² · Prim %3$s/%4$s</string>
