@@ -2438,4 +2438,171 @@ class InventoryLinkManagerTest {
         assertTrue(unloadedMatchesById.getValue(unloadedZeroFlagStackableLink.id).preservesWearableLayerOrder)
         assertFalse(unloadedMatchesById.getValue(unloadedZeroFlagPhysicsLink.id).preservesWearableLayerOrder)
     }
+
+    @Test
+    fun findAllLinksStopsPromptlyWhenCancelledMidScan() {
+        val folders = baseFolders().toMutableMap()
+        val items = LinkedHashMap<UUID, List<InventoryItem>>()
+        val targetId = UUID.fromString("10000000-0000-4000-8000-000000000900")
+        for (f in 0 until 20) {
+            val folderId = UUID(0x4000L, f.toLong())
+            folders[folderId] = InventoryFolder(
+                id = folderId,
+                parentId = myOutfitsId,
+                name = "Outfit $f",
+                typeDefault = -1,
+                version = 1,
+            )
+            items[folderId] = (0 until 100).map { i ->
+                InventoryItem(
+                    id = UUID(0x5000L + f, i.toLong()),
+                    parentId = folderId,
+                    name = "Link $f-$i",
+                    assetType = InventoryLinkScanner.ASSET_LINK,
+                    invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+                    description = "",
+                    assetId = targetId,
+                )
+            }
+        }
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys,
+        )
+
+        var checks = 0
+        val thrown = runCatching {
+            InventoryLinkScanner.findAllLinks(state, targetId) {
+                checks++
+                checks <= 3
+            }
+        }.exceptionOrNull()
+
+        assertTrue("Expected CancellationException, got $thrown", thrown is kotlinx.coroutines.CancellationException)
+        assertEquals(4, checks)
+    }
+
+    @Test
+    fun findBrokenLinksStopsPromptlyWhenCancelledMidScan() {
+        val folders = baseFolders().toMutableMap()
+        val items = LinkedHashMap<UUID, List<InventoryItem>>()
+        val missingTargetId = UUID.fromString("10000000-0000-4000-8000-000000000999")
+        for (f in 0 until 20) {
+            val folderId = UUID(0x6000L, f.toLong())
+            folders[folderId] = InventoryFolder(
+                id = folderId,
+                parentId = myOutfitsId,
+                name = "Outfit $f",
+                typeDefault = -1,
+                version = 1,
+            )
+            items[folderId] = (0 until 100).map { i ->
+                InventoryItem(
+                    id = UUID(0x7000L + f, i.toLong()),
+                    parentId = folderId,
+                    name = "Broken $f-$i",
+                    assetType = InventoryLinkScanner.ASSET_LINK,
+                    invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+                    description = "",
+                    assetId = missingTargetId,
+                )
+            }
+        }
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys,
+        )
+
+        for (scope in listOf(BrokenLinkScope.ALL_INVENTORY, BrokenLinkScope.MY_OUTFITS)) {
+            var checks = 0
+            val thrown = runCatching {
+                InventoryLinkScanner.findBrokenLinks(state, scope, isCrawlComplete = true) {
+                    checks++
+                    checks <= 3
+                }
+            }.exceptionOrNull()
+
+            assertTrue("Expected CancellationException for $scope, got $thrown", thrown is kotlinx.coroutines.CancellationException)
+            assertEquals("Scan should abort promptly for $scope", 4, checks)
+        }
+    }
+
+    @Test
+    fun classifyBrokenLinkSingleHopFastPathAndMultiHopCyclesMatchExpectedSemantics() {
+        val realItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000801"),
+            parentId = clothingId,
+            name = "Real Item",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000801"),
+        )
+        val validSingleHop = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000801"),
+            parentId = outfitSummerId,
+            name = "Valid Single Hop",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "",
+            assetId = realItem.id,
+        )
+        val validTwoHop = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000802"),
+            parentId = outfitSummerId,
+            name = "Valid Two Hop",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "",
+            assetId = validSingleHop.id,
+        )
+        val cycleAId = UUID.fromString("30000000-0000-4000-8000-000000000803")
+        val cycleBId = UUID.fromString("30000000-0000-4000-8000-000000000804")
+        val cycleA = InventoryItem(
+            id = cycleAId,
+            parentId = outfitSummerId,
+            name = "beta cycle",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "",
+            assetId = cycleBId,
+        )
+        val cycleB = InventoryItem(
+            id = cycleBId,
+            parentId = outfitSummerId,
+            name = "Alpha cycle",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "",
+            assetId = cycleAId,
+        )
+        val missingSingleHop = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000805"),
+            parentId = outfitSummerId,
+            name = "gamma missing",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "",
+            assetId = UUID.fromString("99999999-0000-4000-8000-000000000805"),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(
+                clothingId to listOf(realItem),
+                outfitSummerId to listOf(validSingleHop, validTwoHop, cycleA, cycleB, missingSingleHop),
+            ),
+            loaded = baseFolders().keys,
+        )
+
+        val broken = InventoryLinkScanner.findBrokenLinks(state, BrokenLinkScope.MY_OUTFITS, isCrawlComplete = true)
+        assertEquals(listOf("Alpha cycle", "beta cycle", "gamma missing"), broken.map { it.linkItem.name })
+        assertEquals(BrokenLinkReason.SELF_OR_CYCLE, broken[0].reason)
+        assertEquals(BrokenLinkReason.SELF_OR_CYCLE, broken[1].reason)
+        assertEquals(BrokenLinkReason.TARGET_MISSING, broken[2].reason)
+    }
 }

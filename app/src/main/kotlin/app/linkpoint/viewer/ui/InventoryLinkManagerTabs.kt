@@ -71,7 +71,8 @@ internal fun ColumnScope.LinkManagerReplaceTab(
     replacementItem: InventoryItem?,
     deleteLinksOnly: Boolean,
     linkMatches: List<LinkMatch>,
-    selectedReplaceLinkIds: Set<UUID>,
+    replaceSelectionDefaultAll: Boolean,
+    replaceSelectionDeltaIds: Set<UUID>,
     isRunning: Boolean,
     onPickSource: () -> Unit,
     onPickReplacement: () -> Unit,
@@ -83,8 +84,16 @@ internal fun ColumnScope.LinkManagerReplaceTab(
     val cs = MaterialTheme.colorScheme
     val mutableMatches = remember(linkMatches) { linkMatches.filter { it.isMutableInBulk } }
     val protectedCount = linkMatches.size - mutableMatches.size
-    val selectedReplaceLinks = remember(mutableMatches, selectedReplaceLinkIds) {
-        mutableMatches.filter { it.linkItem.id in selectedReplaceLinkIds }.map { it.linkItem }
+    val selectedReplaceLinks = remember(mutableMatches, replaceSelectionDefaultAll, replaceSelectionDeltaIds) {
+        mutableMatches
+            .filter {
+                if (replaceSelectionDefaultAll) {
+                    it.linkItem.id !in replaceSelectionDeltaIds
+                } else {
+                    it.linkItem.id in replaceSelectionDeltaIds
+                }
+            }
+            .map { it.linkItem }
     }
     val isFolderReplaceBlocked = source?.isFolder == true ||
         (selectedReplaceLinks.isNotEmpty() && selectedReplaceLinks.all { it.assetType == InventoryActionLogic.ASSET_LINK_FOLDER })
@@ -230,7 +239,11 @@ internal fun ColumnScope.LinkManagerReplaceTab(
                 rowChunks.forEachIndexed { rowIndex, rowMatches ->
                     Row(modifier = Modifier.fillMaxWidth()) {
                         rowMatches.forEach { match ->
-                            val checked = match.linkItem.id in selectedReplaceLinkIds
+                            val checked = if (replaceSelectionDefaultAll) {
+                                match.linkItem.id !in replaceSelectionDeltaIds
+                            } else {
+                                match.linkItem.id in replaceSelectionDeltaIds
+                            }
                             val preservesLayerOrder = if (deleteLinksOnly) {
                                 false
                             } else if (validReplacement != null) {
