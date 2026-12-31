@@ -308,7 +308,11 @@ fun metroOverflowMenuActions(
             }
             add(
                 OverflowMenuAction(
-                    label = localizedTabLabel(dest, ShellTabLabelCasing.LOWERCASE),
+                    label = localizedTabLabel(
+                        dest,
+                        ShellTabLabelCasing.LOWERCASE,
+                        allowCompactShortLabel = false,
+                    ),
                     icon = dest.icon,
                     onClick = { state.onSelectDestination(dest) },
                     testTag = "metro_appbar_dest_${dest.testTagKey}",
@@ -592,7 +596,10 @@ fun MetroCompactAppBarRow(
         }
         val moreBadgeCount = state.badgeCount(NavDestination.MORE) + foldedUnreadNotifications
         val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
-            localizedTabLabel(state.selectedDestination)
+            localizedTabLabel(
+                state.selectedDestination,
+                allowCompactShortLabel = false,
+            )
         } else {
             null
         }
@@ -617,6 +624,7 @@ fun MetroCompactAppBarRow(
                 destinationLabel = localizedTabLabel(
                     state.selectedDestination,
                     ShellTabLabelCasing.LOWERCASE,
+                    allowCompactShortLabel = false,
                 ),
                 balance = state.balance,
                 compactWorldMode = compactWorldMode,
