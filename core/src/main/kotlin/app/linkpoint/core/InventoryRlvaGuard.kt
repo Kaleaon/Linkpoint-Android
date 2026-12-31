@@ -38,6 +38,7 @@ class InventoryRlvaGuard(
         TRASH("moved to Trash"),
         DELETE("deleted"),
         SHARE("shared"),
+        ADD_TO_OBJECT("added to an object"),
         REZ("rezzed"),
     }
 
@@ -345,6 +346,29 @@ class InventoryRlvaGuard(
             itemId = itemId,
             item = item,
             action = ItemMutationAction.SHARE,
+        )
+    }
+
+    /**
+     * Evaluate whether adding [itemId] to an in-world object's contents is allowed under `#RLV`
+     * folder locks.
+     *
+     * Adding a copyable item leaves the original intact in `#RLV` and is allowed when `@rez` and
+     * `@edit`/`@share` permit; adding a no-copy item removes it from inventory and is blocked if
+     * its `#RLV` folder is locked.
+     */
+    fun canAddToObjectItem(
+        inv: InventoryState,
+        itemId: UUID,
+        item: InventoryItem? = inv.findItem(itemId),
+    ): Decision {
+        if (!rlva.enabled) return Decision.Allowed
+        if (item == null || item.canOwnerCopy) return Decision.Allowed
+        return canMutateItem(
+            inv = inv,
+            itemId = itemId,
+            item = item,
+            action = ItemMutationAction.ADD_TO_OBJECT,
         )
     }
 
@@ -782,26 +806,6 @@ internal fun ViewerSession.requireRlvaUpdateItemPropertiesAllowed(
         itemId = itemId,
         currentItem = currentItem,
         update = update,
-    )
-    if (decision is InventoryRlvaGuard.Decision.Blocked) {
-        val _ = _notices.tryEmit(
-            ViewerNotice.Error(
-                text = decision.reason,
-                typedReason = decision.typedReason,
-            ),
-        )
-        throw InventoryGuardException(decision.typedReason, decision.reason)
-    }
-}
-
-internal fun ViewerSession.requireRlvaShareItemAllowed(
-    itemId: UUID,
-    item: InventoryItem?,
-) {
-    val decision = inventoryRlvaGuard.canShareItem(
-        inv = _inventory.value,
-        itemId = itemId,
-        item = item,
     )
     if (decision is InventoryRlvaGuard.Decision.Blocked) {
         val _ = _notices.tryEmit(

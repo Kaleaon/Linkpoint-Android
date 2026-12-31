@@ -131,18 +131,11 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
     require(InventoryItem.isTaskDroppableAssetType(currentItem.assetType)) {
         "This item type cannot be added to objects."
     }
-    if (!currentItem.canOwnerCopy) {
-        requireItemNotInProtectedFolder(
-            currentItem,
-            actionDescription = "added to an object",
-            state = invState,
-        )
-        requireItemNotActivelyWorn(
-            itemId = currentItem.id,
-            item = currentItem,
-            action = WornItemBlockedAction.ADD_TO_OBJECT,
-        )
-    }
+    requireNoCopyDepartureAllowed(
+        resolved = currentItem,
+        action = NoCopyDepartureAction.ADD_TO_OBJECT,
+        inventory = invState,
+    )
     requireCanModifyTaskObject(localId)
     val targetObject = scene.get(localId)
     val targetProperties = targetObject?.fullId?.let {

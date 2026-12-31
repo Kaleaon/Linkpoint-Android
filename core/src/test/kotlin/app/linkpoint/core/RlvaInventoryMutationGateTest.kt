@@ -1219,6 +1219,339 @@ class RlvaInventoryMutationGateTest {
         }
     }
 
+    @Test
+    fun copyInventoryToTaskBlocksNoCopyItemsInLockedRlvFoldersWithoutSendingUpdateTaskInventory() = runBlocking {
+        val rlvRootId = UUID(0, 810)
+        val lockedId = UUID(0, 811)
+        val externalTargetId = UUID(0, 812)
+
+        val lockedNoCopyId = UUID(0, 821)
+        val lockedCopyableId = UUID(0, 822)
+        val symlinkedNoCopyId = UUID(0, 823)
+        val folderSymlinkId = UUID(0, 824)
+        val sentPackets = MutableStateFlow<List<Int>>(emptyList())
+
+        MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedId, rlvRootId, "Locked", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(externalTargetId, MockGrid.INV_ROOT, "ExternalTarget", typeDefault = -1),
+            )
+            extraFolderItems[rlvRootId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = folderSymlinkId,
+                    parentId = rlvRootId,
+                    name = "LinkedLocked",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 0,
+                    assetId = externalTargetId,
+                ),
+            )
+            extraFolderItems[lockedId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = lockedNoCopyId,
+                    parentId = lockedId,
+                    name = "Locked NoCopy Drop",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(12, 821),
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = lockedCopyableId,
+                    parentId = lockedId,
+                    name = "Locked Copyable Drop",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(12, 822),
+                ),
+            )
+            extraFolderItems[externalTargetId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = symlinkedNoCopyId,
+                    parentId = externalTargetId,
+                    name = "Symlinked NoCopy Drop",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(12, 823),
+                ),
+            )
+            onUdpPacket = { pkt ->
+                if (pkt.messageId == Msg.UpdateTaskInventory) {
+                    sentPackets.update { it + pkt.messageId }
+                }
+            }
+        }.start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-task-drop-test"),
+                )
+                session.connect(login)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(rlvRootId, force = true)
+                session.fetchInventoryFolder(lockedId, force = true)
+                session.fetchInventoryFolder(externalTargetId, force = true)
+
+                val noCopyMask = InventoryPermissions.PERM_TRANSFER or InventoryPermissions.PERM_MODIFY
+                val copyMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER or InventoryPermissions.PERM_MODIFY
+                session.updateInventoryState { st, _ ->
+                    st.copy(
+                        items = st.items +
+                            (
+                                lockedId to st.items[lockedId].orEmpty().map { item ->
+                                    when (item.id) {
+                                        lockedNoCopyId -> item.copy(ownerMask = noCopyMask)
+                                        lockedCopyableId -> item.copy(ownerMask = copyMask)
+                                        else -> item
+                                    }
+                                }
+                                ) +
+                            (
+                                externalTargetId to st.items[externalTargetId].orEmpty().map { item ->
+                                    if (item.id == symlinkedNoCopyId) item.copy(ownerMask = noCopyMask) else item
+                                }
+                                ),
+                    )
+                }
+
+                val _ = session.rlva.processCommand(UUID.randomUUID(), "Collar", "@detach:Locked=n,detach:LinkedLocked=n")
+
+                val lockedNoCopy = session.inventory.value.findItem(lockedNoCopyId)!!
+                val lockedCopyable = session.inventory.value.findItem(lockedCopyableId)!!
+                val symlinkedNoCopy = session.inventory.value.findItem(symlinkedNoCopyId)!!
+
+                // 1. Direct locked no-copy item and AT_LINK_FOLDER symlinked no-copy item are blocked.
+                assertGuardBlocks("copyInventoryToTask locked no-copy") {
+                    session.copyInventoryToTask(localId = 555L, item = lockedNoCopy)
+                }
+                assertGuardBlocks("copyInventoryToTask symlinked locked no-copy") {
+                    session.copyInventoryToTask(localId = 555L, item = symlinkedNoCopy)
+                }
+
+                yield()
+                assertTrue(
+                    "Blocked drops must send zero UpdateTaskInventory packets: ${sentPackets.value}",
+                    sentPackets.value.isEmpty(),
+                )
+                assertTrue(
+                    "Expected RlvaInventoryRestricted notice, got ${notices.value}",
+                    notices.value.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaInventoryRestricted },
+                )
+
+                // 2. Copyable item inside locked #RLV folder still drops normally.
+                session.copyInventoryToTask(localId = 555L, item = lockedCopyable)
+                val _ = withTimeout(2_000L) {
+                    sentPackets.first { pkts -> pkts.count { it == Msg.UpdateTaskInventory } == 1 }
+                }
+
+                // 3. Disabling RLVa allows dropping the no-copy item.
+                session.setRlvaEnabled(false)
+                session.copyInventoryToTask(localId = 555L, item = lockedNoCopy)
+                val _ = withTimeout(2_000L) {
+                    sentPackets.first { pkts -> pkts.count { it == Msg.UpdateTaskInventory } == 2 }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rezAndRestoreEnforceProtectedFolderAndActivelyWornNoCopyGuardsAcrossAllEntryPoints() = runBlocking {
+        val protectedVaultId = UUID(0, 910)
+        val objectsId = UUID(0, 911)
+
+        val protectedNoCopyId = UUID(0, 921)
+        val protectedCopyableId = UUID(0, 922)
+        val linkToProtectedNoCopyId = UUID(0, 923)
+        val wornNoCopyId = UUID(0, 924)
+        val wornCopyableId = UUID(0, 925)
+        val linkToWornNoCopyId = UUID(0, 926)
+        val sentPackets = MutableStateFlow<List<Int>>(emptyList())
+
+        MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(protectedVaultId, MockGrid.INV_ROOT, "Vault", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(objectsId, MockGrid.INV_ROOT, "ExtraObjects", typeDefault = -1),
+            )
+            extraFolderItems[protectedVaultId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = protectedNoCopyId,
+                    parentId = protectedVaultId,
+                    name = "Protected Relic",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(13, 921),
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = protectedCopyableId,
+                    parentId = protectedVaultId,
+                    name = "Protected Copyable Crate",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(13, 922),
+                ),
+            )
+            extraFolderItems[objectsId] = listOf(
+                MockGrid.MockInventoryItemSpec(
+                    id = linkToProtectedNoCopyId,
+                    parentId = objectsId,
+                    name = "Link To Protected Relic",
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 6,
+                    assetId = protectedNoCopyId,
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = wornNoCopyId,
+                    parentId = objectsId,
+                    name = "Worn NoCopy HUD",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(13, 924),
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = wornCopyableId,
+                    parentId = objectsId,
+                    name = "Worn Copyable HUD",
+                    assetType = 6,
+                    invType = 6,
+                    assetId = UUID(13, 925),
+                ),
+                MockGrid.MockInventoryItemSpec(
+                    id = linkToWornNoCopyId,
+                    parentId = objectsId,
+                    name = "Link To Worn HUD",
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 6,
+                    assetId = wornNoCopyId,
+                ),
+            )
+            onUdpPacket = { pkt ->
+                if (pkt.messageId == Msg.RezObject || pkt.messageId == Msg.RezRestoreToWorld) {
+                    sentPackets.update { it + pkt.messageId }
+                }
+            }
+        }.start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rez-departure-guards-test"),
+                )
+                session.connect(login)
+                session.fetchInventoryFolder(protectedVaultId, force = true)
+                session.fetchInventoryFolder(objectsId, force = true)
+                session.setUserProtectedFolderIds(setOf(protectedVaultId))
+
+                val noCopyMask = InventoryPermissions.PERM_TRANSFER or InventoryPermissions.PERM_MODIFY
+                val copyMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER or InventoryPermissions.PERM_MODIFY
+                session.updateInventoryState { st, _ ->
+                    st.copy(
+                        items = st.items +
+                            (
+                                protectedVaultId to st.items[protectedVaultId].orEmpty().map { item ->
+                                    when (item.id) {
+                                        protectedNoCopyId -> item.copy(ownerMask = noCopyMask)
+                                        protectedCopyableId -> item.copy(ownerMask = copyMask)
+                                        else -> item
+                                    }
+                                }
+                                ) +
+                            (
+                                objectsId to st.items[objectsId].orEmpty().map { item ->
+                                    when (item.id) {
+                                        wornNoCopyId -> item.copy(ownerMask = noCopyMask)
+                                        wornCopyableId -> item.copy(ownerMask = copyMask)
+                                        else -> item
+                                    }
+                                }
+                                ),
+                    )
+                }
+                session.attachmentStateReconciler.recordAttach(
+                    listOf(wornNoCopyId, wornCopyableId),
+                    attachmentPt = 2,
+                )
+
+                val protectedNoCopy = session.inventory.value.findItem(protectedNoCopyId)!!
+                val protectedCopyable = session.inventory.value.findItem(protectedCopyableId)!!
+                val linkToProtectedNoCopy = session.inventory.value.findItem(linkToProtectedNoCopyId)!!
+                val wornNoCopy = session.inventory.value.findItem(wornNoCopyId)!!
+                val wornCopyable = session.inventory.value.findItem(wornCopyableId)!!
+                val linkToWornNoCopy = session.inventory.value.findItem(linkToWornNoCopyId)!!
+
+                // 1. rezInventoryItemResult blocks direct and linked protected/worn no-copy items
+                assertTrue(session.rezInventoryItemResult(protectedNoCopy) is OutfitActionResult.Failed)
+                assertTrue(session.rezInventoryItemResult(linkToProtectedNoCopy) is OutfitActionResult.Failed)
+                assertTrue(session.rezInventoryItemResult(wornNoCopy) is OutfitActionResult.Failed)
+                assertTrue(session.rezInventoryItemResult(linkToWornNoCopy) is OutfitActionResult.Failed)
+
+                // 2. rezInventoryItem throws without sending RezObject
+                for (blockedItem in listOf(protectedNoCopy, wornNoCopy)) {
+                    try {
+                        val _ = session.rezInventoryItem(blockedItem)
+                        fail("Expected IllegalArgumentException for ${blockedItem.name}")
+                    } catch (_: IllegalArgumentException) {
+                        // expected
+                    }
+                }
+
+                // 3. restoreInventoryItemToWorldResult blocks even with allowNoCopyOverride = true
+                assertTrue(
+                    session.restoreInventoryItemToWorldResult(protectedNoCopy, allowNoCopyOverride = true) is OutfitActionResult.Failed,
+                )
+                assertTrue(
+                    session.restoreInventoryItemToWorldResult(wornNoCopy, allowNoCopyOverride = true) is OutfitActionResult.Failed,
+                )
+
+                yield()
+                assertTrue(
+                    "No RezObject or RezRestoreToWorld packets may be sent for blocked items: ${sentPackets.value}",
+                    sentPackets.value.isEmpty(),
+                )
+                assertTrue(
+                    "Expected ItemInsideProtectedFolder notice, got ${notices.value}",
+                    notices.value.any {
+                        (it as? ViewerNotice.Error)?.typedReason ==
+                            SessionNoticeReason.ItemInsideProtectedFolder("Protected Relic", "Vault")
+                    },
+                )
+                assertTrue(
+                    "Expected WornItemCannotRez notice, got ${notices.value}",
+                    notices.value.any {
+                        (it as? ViewerNotice.Error)?.typedReason ==
+                            SessionNoticeReason.WornItemCannotRez("Worn NoCopy HUD")
+                    },
+                )
+
+                // 4. Batch restoreInventoryItemsToWorldResult skips blocked items cleanly while restoring copyable items
+                val batchRes = session.restoreInventoryItemsToWorldResult(
+                    items = listOf(protectedNoCopy, protectedCopyable, wornNoCopy, wornCopyable),
+                    allowNoCopyOverride = true,
+                )
+                assertEquals(2, batchRes.succeeded)
+                assertEquals(2, batchRes.failed)
+                assertEquals(setOf(protectedNoCopyId, wornNoCopyId), batchRes.failedIds)
+                assertEquals(2, batchRes.outfitFailures.size)
+                assertTrue(batchRes.outfitFailures.all { it is OutfitActionResult.Failed })
+                val _ = withTimeout(2_000L) {
+                    sentPackets.first { pkts -> pkts.count { it == Msg.RezRestoreToWorld } == 2 }
+                }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
     private suspend fun assertGuardBlocks(
         label: String,
         block: suspend () -> Unit,

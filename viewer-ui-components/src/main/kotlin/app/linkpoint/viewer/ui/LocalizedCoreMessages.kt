@@ -596,6 +596,15 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         }
     }
 
+    is SessionNoticeReason.WornItemCannotRez -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_rez", "%1\$s is currently worn and cannot be rezzed without copy permission. Take off or detach it first."), listOf(name))
+        } else {
+            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_rez_generic", "Worn no-copy items cannot be rezzed. Take off or detach the worn item first."))
+        }
+    }
+
     is SessionNoticeReason.AncestorContainsWornItem -> {
         val resId = when (action) {
             WornItemBlockedAction.TRASH -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item", "Folder %1\$s contains worn item %2\$s and cannot be moved to Trash. Take off or detach it first.")
@@ -603,6 +612,7 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
             WornItemBlockedAction.EMPTY -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_empty", "Folder %1\$s contains worn item %2\$s and cannot be emptied. Take off or detach it first.")
             WornItemBlockedAction.SHARE -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_share", "Folder %1\$s contains worn no-copy item %2\$s and cannot be shared. Take off or detach it first.")
             WornItemBlockedAction.ADD_TO_OBJECT -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_add_object", "Folder %1\$s contains worn no-copy item %2\$s and cannot be added to an object. Take off or detach it first.")
+            WornItemBlockedAction.REZ -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_rez", "Folder %1\$s contains worn no-copy item %2\$s and cannot be rezzed. Take off or detach it first.")
         }
         LocalizedStringSpec(
             resId,

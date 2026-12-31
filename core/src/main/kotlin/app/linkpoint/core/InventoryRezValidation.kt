@@ -19,15 +19,17 @@ import java.util.UUID
 
 /**
  * Resolve and validate [item] before rezzing or restoring it to world.
- * When [rlvaGuard] is provided, no-copy items inside RLVa-locked `#RLV` folders are blocked before
- * [isPendingNoCopyRez] is consulted. [isPendingNoCopyRez] is only consulted when all earlier checks
- * pass and the resolved item is no-copy, matching the handler's previous short-circuit order.
+ * Enforces the shared no-copy departure guard (user-protected folder, actively worn item, and
+ * RLVa-locked `#RLV` folder when [rlvaGuard] is provided) before [isPendingNoCopyRez] is
+ * consulted. [isPendingNoCopyRez] is only consulted when all earlier checks pass and the resolved
+ * item is no-copy, matching the handler's previous short-circuit order.
  */
 internal fun validateRezInventoryItem(
     item: InventoryItem,
     canRez: Boolean,
     inventory: InventoryState,
     rlvaGuard: InventoryRlvaGuard? = null,
+    activeWornItemIds: Set<UUID> = emptySet(),
     isPendingNoCopyRez: (UUID) -> Boolean,
 ): RezItemValidation {
     if (!canRez) {
@@ -69,18 +71,36 @@ internal fun validateRezInventoryItem(
             typedReason = SessionNoticeReason.RezLinkOpenOriginalFolderFirst(item.name),
         )
     }
-    val rlvaDecision = rlvaGuard?.canRezItem(
-        inv = inventory,
-        itemId = resolved.id,
-        item = resolved,
-    )
-    if (rlvaDecision is InventoryRlvaGuard.Decision.Blocked) {
-        return RezItemValidation.Invalid(
-            result = OutfitActionResult.BlockedByRlva(rlvaDecision.reason),
-            errorMessage = rlvaDecision.reason,
-            typedReason = rlvaDecision.typedReason,
-            emitNoticeInResult = true,
+    when (
+        val departureDecision = evaluateNoCopyDepartureGuard(
+            resolved = resolved,
+            action = NoCopyDepartureAction.REZ,
+            inventory = inventory,
+            activeWornItemIds = activeWornItemIds,
+            rlvaGuard = rlvaGuard,
         )
+    ) {
+        NoCopyDepartureDecision.Allowed -> Unit
+
+        is NoCopyDepartureDecision.Blocked.RlvaLocked -> {
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.BlockedByRlva(departureDecision.reason),
+                errorMessage = departureDecision.reason,
+                typedReason = departureDecision.typedReason,
+                emitNoticeInResult = true,
+            )
+        }
+
+        is NoCopyDepartureDecision.Blocked.ProtectedFolder,
+        is NoCopyDepartureDecision.Blocked.ActivelyWorn,
+        -> {
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.Failed(departureDecision.reason),
+                errorMessage = departureDecision.reason,
+                typedReason = departureDecision.typedReason,
+                emitNoticeInResult = true,
+            )
+        }
     }
     if (!resolved.canOwnerCopy && isPendingNoCopyRez(resolved.id)) {
         val msg = "\"${resolved.name}\" is already being rezzed. Please wait a moment."

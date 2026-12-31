@@ -176,4 +176,118 @@ class InventoryAncestorProtectionTest {
         assertEquals(listOf(unprotectedItem.id), plan.itemIds)
         assertEquals(2, plan.skippedCount)
     }
+
+    @Test
+    fun capabilitiesFor_disablesRezAndRestoreForProtectedOrWornNoCopyItemsAndLinks() {
+        val protectedNoCopy = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000201"),
+            parentId = nestedSubfolderId,
+            name = "Protected NoCopy Relic",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_TRANSFER,
+        )
+        val linkToProtectedNoCopy = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000202"),
+            parentId = siblingFolderId,
+            name = "Link To Protected NoCopy",
+            assetType = 24,
+            invType = 6,
+            description = "",
+            assetId = protectedNoCopy.id,
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+        val linkToProtectedCopyable = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000203"),
+            parentId = siblingFolderId,
+            name = "Link To Protected Copyable",
+            assetType = 24,
+            invType = 6,
+            description = "",
+            assetId = nestedProtectedItem.id,
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+        val wornNoCopy = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000204"),
+            parentId = siblingFolderId,
+            name = "Worn NoCopy HUD",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_TRANSFER,
+        )
+        val linkToWornNoCopy = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000205"),
+            parentId = siblingFolderId,
+            name = "Link To Worn NoCopy HUD",
+            assetType = 24,
+            invType = 6,
+            description = "",
+            assetId = wornNoCopy.id,
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+        val wornCopyable = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000206"),
+            parentId = siblingFolderId,
+            name = "Worn Copyable HUD",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+
+        val base = sampleState()
+        val state = base.copy(
+            items = base.items + mapOf(
+                nestedSubfolderId to (base.items[nestedSubfolderId].orEmpty() + protectedNoCopy),
+                siblingFolderId to (
+                    base.items[siblingFolderId].orEmpty() + listOf(
+                        linkToProtectedNoCopy,
+                        linkToProtectedCopyable,
+                        wornNoCopy,
+                        linkToWornNoCopy,
+                        wornCopyable,
+                    )
+                    ),
+            ),
+        )
+        val activeWornIds = setOf(wornNoCopy.id, wornCopyable.id)
+
+        // Protected no-copy item and link targeting it cannot be rezzed or restored
+        for (target in listOf(protectedNoCopy, linkToProtectedNoCopy)) {
+            val caps = InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Item(target),
+                activeWornItemIds = activeWornIds,
+            )
+            assertFalse("Expected canRez=false for ${target.name}", caps.canRez)
+            assertFalse("Expected canRestoreToLastPosition=false for ${target.name}", caps.canRestoreToLastPosition)
+        }
+
+        // Actively worn no-copy item and link targeting it cannot be rezzed or restored
+        for (target in listOf(wornNoCopy, linkToWornNoCopy)) {
+            val caps = InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Item(target),
+                activeWornItemIds = activeWornIds,
+            )
+            assertFalse("Expected canRez=false for ${target.name}", caps.canRez)
+            assertFalse("Expected canRestoreToLastPosition=false for ${target.name}", caps.canRestoreToLastPosition)
+        }
+
+        // Copyable protected item, link to copyable protected item, and worn copyable item remain rezzable and restorable
+        for (target in listOf(nestedProtectedItem, linkToProtectedCopyable, wornCopyable)) {
+            val caps = InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Item(target),
+                activeWornItemIds = activeWornIds,
+            )
+            assertTrue("Expected canRez=true for ${target.name}", caps.canRez)
+            assertTrue("Expected canRestoreToLastPosition=true for ${target.name}", caps.canRestoreToLastPosition)
+        }
+    }
 }
