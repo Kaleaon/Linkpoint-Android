@@ -1935,6 +1935,16 @@
     <string name="parcel_audio_bar_play_cd">区画音楽を再生</string>
     <string name="parcel_audio_bar_retry_cd">区画音楽ストリームを再試行</string>
     <string name="parcel_audio_bar_unmuted_state">ミュート解除</string>
+    <string name="parcel_video_bar_mute_cd">区画ビデオのミュートを切り替え</string>
+    <string name="parcel_video_bar_pause_cd">インワールド区画ビデオを一時停止</string>
+    <string name="parcel_video_bar_play_cd">インワールド区画ビデオを再生</string>
+    <string name="parcel_video_bar_pop_out_cd">区画ビデオを2Dプレーヤーで開く</string>
+    <string name="parcel_video_bar_status_blocked">区画メディア · ブロック済み</string>
+    <string name="parcel_video_bar_status_buffering">区画メディア · バッファリング中</string>
+    <string name="parcel_video_bar_status_paused">区画メディア · 一時停止</string>
+    <string name="parcel_video_bar_status_playing">区画メディア · 再生中</string>
+    <string name="parcel_video_bar_status_stopped">区画メディア · 準備完了</string>
+    <string name="parcel_video_bar_title_fallback">区画ビデオ</string>
     <string name="quick_reply_channel_group_im">グループ</string>
     <string name="quick_reply_channel_private_im">ダイレクトIM</string>
     <string name="quick_reply_dismiss">閉じる</string>

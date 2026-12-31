@@ -2235,6 +2235,16 @@
     <string name="parcel_audio_bar_play_cd">تشغيل موسيقى القطعة</string>
     <string name="parcel_audio_bar_retry_cd">إعادة محاولة بث موسيقى القطعة</string>
     <string name="parcel_audio_bar_unmuted_state">غير مكتوم</string>
+    <string name="parcel_video_bar_mute_cd">كتم أو إلغاء كتم فيديو القطعة</string>
+    <string name="parcel_video_bar_pause_cd">إيقاف فيديو القطعة مؤقتًا</string>
+    <string name="parcel_video_bar_play_cd">تشغيل فيديو القطعة داخل العالم</string>
+    <string name="parcel_video_bar_pop_out_cd">فتح فيديو القطعة في مشغل ثنائي الأبعاد</string>
+    <string name="parcel_video_bar_status_blocked">وسائط القطعة · محظور</string>
+    <string name="parcel_video_bar_status_buffering">وسائط القطعة · جارٍ التحميل</string>
+    <string name="parcel_video_bar_status_paused">وسائط القطعة · متوقف مؤقتًا</string>
+    <string name="parcel_video_bar_status_playing">وسائط القطعة · قيد التشغيل</string>
+    <string name="parcel_video_bar_status_stopped">وسائط القطعة · جاهز</string>
+    <string name="parcel_video_bar_title_fallback">فيديو القطعة</string>
     <string name="quick_reply_channel_group_im">مجموعة</string>
     <string name="quick_reply_channel_private_im">رسالة مباشرة</string>
     <string name="quick_reply_dismiss">تجاهل</string>

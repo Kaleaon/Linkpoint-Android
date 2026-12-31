@@ -2389,6 +2389,7 @@
     <string name="world_screen_parcel_media_no_media_on">%1$s に利用可能なメディアはありません</string>
     <string name="world_screen_parcel_media_none_available">区画メディアは利用できません</string>
     <string name="world_screen_parcel_media_opening">区画メディアを開いています</string>
+    <string name="world_screen_parcel_media_paused">区画メディアを一時停止しました</string>
     <string name="world_screen_parcel_media_playing">区画メディアを再生中</string>
     <string name="world_screen_parcel_media_stopped">区画メディアを停止しました</string>
     <string name="world_screen_parcel_media_unable_open">区画メディアを開けませんでした</string>
@@ -2496,12 +2497,15 @@
     <string name="world_sound_media_kind_audio">オーディオ</string>
     <string name="world_sound_media_kind_video_or_web">動画またはウェブページ</string>
     <string name="world_sound_media_meta_loops">%1$s · ループ</string>
+    <string name="world_sound_mute_in_world">ビデオをミュート</string>
     <string name="world_sound_mute_world_audio">ワールドオーディオをミュート</string>
     <string name="world_sound_open_externally">外部に開く</string>
     <string name="world_sound_parcel_media_none_subtitle">区画にメディアなし</string>
     <string name="world_sound_parcel_media_panel_title">区画メディア (音声と動画)</string>
     <string name="world_sound_parcel_media_volume_label">区画メディア音量</string>
     <string name="world_sound_parcel_video_stream_title">区画ビデオストリーム</string>
+    <string name="world_sound_pause_in_world">インワールド一時停止</string>
+    <string name="world_sound_play_in_world">インワールド再生</string>
     <string name="world_sound_play_media">メディアを再生</string>
     <string name="world_sound_radar_blip_cd">%1$s、距離 %2$s。タップしてクイック音量・ミュート操作を開きます。</string>
     <string name="world_sound_radar_open_mixer">ミキサーを開く</string>
@@ -2535,6 +2539,7 @@
     <string name="world_sound_texture_only_no_url">(テクスチャのみ、URLなし)</string>
     <string name="world_sound_this_parcel_has_no_media">メディアストリームはありません。</string>
     <string name="world_sound_underwater_rolloff_factor">水中減衰</string>
+    <string name="world_sound_unmute_in_world">ビデオのミュート解除</string>
     <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
     <string name="world_sound_uuid_clip_label">サウンドUUID</string>
     <string name="world_sound_video_playback_error">動画再生エラー: %1$s</string>

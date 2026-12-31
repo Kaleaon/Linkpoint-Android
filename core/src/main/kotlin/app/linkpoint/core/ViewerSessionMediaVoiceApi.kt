@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
+import app.linkpoint.core.scene.ObjectMediaPlayback.ParcelVideoFrameEvent
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -78,6 +79,15 @@ interface ViewerSessionMediaVoiceApi {
     fun submitMediaFrame(objectId: UUID, faceIndex: Int, frame: MediaFrame): Boolean
     fun drainMediaFrames(): List<MediaFrameEvent>
     fun markMediaTextureCreated(objectId: UUID, faceIndex: Int)
+    fun submitParcelVideoFrame(
+        mediaId: UUID,
+        frame: MediaFrame,
+        clearFirst: Boolean = false,
+        backgroundColorArgb: Int = 0xFF000000.toInt(),
+    ): Boolean
+    fun drainParcelVideoFrames(): List<ParcelVideoFrameEvent>
+    fun requestParcelVideoEviction(mediaId: UUID)
+    fun drainParcelVideoEvictions(): Set<UUID>
 
     /** Play / pause / stop / seek on one media face (the LLViewerMediaImpl controls, design §6). */
     fun playObjectMedia(objectId: UUID, faceIndex: Int)

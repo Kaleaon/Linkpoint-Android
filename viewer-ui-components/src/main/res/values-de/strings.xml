@@ -1995,6 +1995,16 @@
     <string name="parcel_audio_bar_play_cd">Parzellenmusik abspielen</string>
     <string name="parcel_audio_bar_retry_cd">Parzellen-Musikstream erneut versuchen</string>
     <string name="parcel_audio_bar_unmuted_state">Ton an</string>
+    <string name="parcel_video_bar_mute_cd">Parzellenvideo stummschalten oder Ton aktivieren</string>
+    <string name="parcel_video_bar_pause_cd">Parzellenvideo in der Welt pausieren</string>
+    <string name="parcel_video_bar_play_cd">Parzellenvideo in der Welt abspielen</string>
+    <string name="parcel_video_bar_pop_out_cd">Parzellenvideo im 2D-Player öffnen</string>
+    <string name="parcel_video_bar_status_blocked">Parzellenmedien · Blockiert</string>
+    <string name="parcel_video_bar_status_buffering">Parzellenmedien · Puffert</string>
+    <string name="parcel_video_bar_status_paused">Parzellenmedien · Pausiert</string>
+    <string name="parcel_video_bar_status_playing">Parzellenmedien · Wiedergabe</string>
+    <string name="parcel_video_bar_status_stopped">Parzellenmedien · Bereit</string>
+    <string name="parcel_video_bar_title_fallback">Parzellenvideo</string>
     <string name="quick_reply_channel_group_im">Gruppe</string>
     <string name="quick_reply_channel_private_im">Direkt-IM</string>
     <string name="quick_reply_dismiss">Verwerfen</string>
