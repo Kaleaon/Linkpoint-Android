@@ -237,7 +237,11 @@ class ParcelVenueProfileControllerTest {
         assertEquals(clubSnapshot, fake.venue)
         assertTrue(controller.uiState.value.isProfileApplied)
         assertTrue(controller.uiState.value.hasActiveBaseline)
-        assertEquals(ParcelVenueProfileController.ACTION_UNDO, fake.lastBanner?.actionLabel)
+        assertEquals(
+            AutomationBannerEvent.VenueProfileApplied(parcelName = "Neon Pulse Club"),
+            fake.lastBanner?.event,
+        )
+        assertEquals(AutomationBannerAction.UNDO, fake.lastBanner?.action)
         assertTrue(fake.lastBanner?.isVenueProfile == true)
 
         // Same parcel re-emitted (metadata refresh) does not re-apply.
@@ -265,7 +269,11 @@ class ParcelVenueProfileControllerTest {
         assertEquals(initialBaseline, fake.venue)
         assertFalse(controller.uiState.value.isProfileApplied)
         assertFalse(controller.uiState.value.hasActiveBaseline)
-        assertEquals(ParcelVenueProfileController.ACTION_KEEP, fake.lastBanner?.actionLabel)
+        assertEquals(
+            AutomationBannerEvent.VenueProfileReverted(parcelName = "Neon Pulse Club"),
+            fake.lastBanner?.event,
+        )
+        assertEquals(AutomationBannerAction.KEEP, fake.lastBanner?.action)
 
         // Tapping Keep re-applies the exited club settings.
         assertTrue(controller.undoOrKeepBannerAction())

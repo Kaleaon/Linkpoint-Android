@@ -468,6 +468,7 @@
     <string name="enum_world_action_strafe_left">Шаг влево</string>
     <string name="enum_world_action_strafe_right">Шаг вправо</string>
     <string name="enum_world_action_toggle_fly">Перекл. полёт</string>
+    <string name="enum_world_action_toggle_flycam">Переключить флайкам</string>
     <string name="enum_world_action_toggle_master_mute">Выкл. / вкл. весь звук</string>
     <string name="enum_world_action_toggle_mouselook">Перекл. вид от 1-го лица</string>
     <string name="enum_world_action_toggle_run">Перекл. постоянный бег</string>
@@ -1236,6 +1237,7 @@
     <string name="settings_controller_action_short_strafe_left">Стрейф влево</string>
     <string name="settings_controller_action_short_strafe_right">Стрейф вправо</string>
     <string name="settings_controller_action_short_toggle_fly">Переключить полёт</string>
+    <string name="settings_controller_action_short_toggle_flycam">Флайкам</string>
     <string name="settings_controller_action_short_toggle_master_mute">Выключить звук</string>
     <string name="settings_controller_action_short_toggle_mouselook">Mouselook</string>
     <string name="settings_controller_action_short_toggle_run">Всегда бежать</string>
@@ -3702,6 +3704,7 @@
     <string name="theme_studio_error_unable_open_selected">Не удалось открыть выбранный файл.</string>
     <string name="theme_studio_error_unable_read_file">Не удалось прочитать файл.</string>
     <string name="theme_studio_error_unsupported_version">Неподдерживаемая версия темы: %1$s. Поддерживается только версия %2$d.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint корректирует отображаемые цвета для сохранения контраста.</string>
     <string name="theme_studio_low_contrast_title">Низкий контраст</string>
     <string name="theme_studio_name_label">Название темы</string>
     <string name="theme_studio_name_placeholder">Моя тема Linkpoint</string>

@@ -540,17 +540,16 @@ class ParcelVenueProfileController(
                     appliedProfileKey = matched.key,
                     baseline = baseline,
                 )
-                val parcelLabel = matched.parcelName.ifBlank { parcel?.name.orEmpty().ifBlank { DEFAULT_VENUE_LABEL } }
+                val parcelName = matched.parcelName.trim()
+                    .ifEmpty { parcel?.name?.trim().orEmpty() }
+                    .takeIf { it.isNotEmpty() }
                 emitBanner(
                     AutomationBannerState(
                         executionId = bannerIdCounter.incrementAndGet(),
-                        ruleName = VENUE_BANNER_TITLE,
-                        routineName = parcelLabel,
-                        message = "Applied venue profile for $parcelLabel",
+                        event = AutomationBannerEvent.VenueProfileApplied(parcelName = parcelName),
                         canUndo = true,
                         isRunning = false,
-                        actionLabel = ACTION_UNDO,
-                        isVenueProfile = true,
+                        action = AutomationBannerAction.UNDO,
                     ),
                 )
                 publishStateLocked(
@@ -603,7 +602,7 @@ class ParcelVenueProfileController(
             val current = captureBaseline().venueSnapshot
             val profile = ParcelVenueProfile(
                 key = key,
-                parcelName = parcel.name.ifBlank { existing?.parcelName.orEmpty().ifBlank { DEFAULT_VENUE_LABEL } },
+                parcelName = parcel.name.trim().ifEmpty { existing?.parcelName?.trim().orEmpty() },
                 regionName = location.regionName.ifBlank { existing?.regionName.orEmpty() },
                 snapshot = current,
                 autoRevertOnExit = autoRevertOnExit ?: existing?.autoRevertOnExit ?: true,
@@ -791,17 +790,14 @@ class ParcelVenueProfileController(
         activeAppliedProfile = null
         if (emitRevertBanner && exited != null) {
             pendingBannerAction = PendingVenueBannerAction.KeepReverted(exited)
-            val parcelLabel = exited.parcelName.ifBlank { DEFAULT_VENUE_LABEL }
+            val parcelName = exited.parcelName.trim().takeIf { it.isNotEmpty() }
             emitBanner(
                 AutomationBannerState(
                     executionId = bannerIdCounter.incrementAndGet(),
-                    ruleName = VENUE_BANNER_TITLE,
-                    routineName = parcelLabel,
-                    message = "Restored settings after leaving $parcelLabel",
+                    event = AutomationBannerEvent.VenueProfileReverted(parcelName = parcelName),
                     canUndo = true,
                     isRunning = false,
-                    actionLabel = ACTION_KEEP,
-                    isVenueProfile = true,
+                    action = AutomationBannerAction.KEEP,
                 ),
             )
         } else {
@@ -832,11 +828,6 @@ class ParcelVenueProfileController(
     }
 
     companion object {
-        const val VENUE_BANNER_TITLE: String = "Venue Profile"
-        const val ACTION_UNDO: String = "Undo"
-        const val ACTION_KEEP: String = "Keep"
-        private const val DEFAULT_VENUE_LABEL: String = "Parcel"
-
         internal fun captureViewerBaseline(host: ViewerHost): ParcelVenueBaseline {
             val graphics = host.currentGraphicsSnapshot()
             val matchedPreset = WorldRenderOptimization.matchingWorldPreset(
