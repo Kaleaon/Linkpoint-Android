@@ -373,6 +373,7 @@
     <string name="core_notice_ancestor_contains_worn_item_add_object">Папка %1$s содержит надетый некопируемый объект %2$s и не может быть добавлена в объект. Сначала снимите или отсоедините его.</string>
     <string name="core_notice_ancestor_contains_worn_item_delete">Папка %1$s содержит надетый предмет %2$s и не может быть удалена. Сначала снимите или открепите его.</string>
     <string name="core_notice_ancestor_contains_worn_item_empty">Папка %1$s содержит надетый предмет %2$s и не может быть очищена. Сначала снимите или открепите его.</string>
+    <string name="core_notice_ancestor_contains_worn_item_rez">Папка %1$s содержит надетый некопируемый объект %2$s и не может быть размещена в мире. Сначала снимите или отсоедините его.</string>
     <string name="core_notice_ancestor_contains_worn_item_share">Папка %1$s содержит надетый некопируемый объект %2$s и не может быть передана. Сначала снимите или отсоедините его.</string>
     <string name="core_notice_attachment_limit_reached">Достигнут лимит креплений (%1$d / %2$d). Открепите предмет, прежде чем добавлять другой.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
@@ -631,6 +632,8 @@
     <string name="core_notice_worn_item_cannot_add_object_generic">Надетые некопируемые объекты нельзя добавить в объект. Сначала снимите или отсоедините надетый объект.</string>
     <string name="core_notice_worn_item_cannot_delete">Предмет %1$s сейчас надет и не может быть удалён. Сначала снимите или открепите его.</string>
     <string name="core_notice_worn_item_cannot_delete_generic">Надетые предметы нельзя удалить. Сначала снимите или открепите их.</string>
+    <string name="core_notice_worn_item_cannot_rez">%1$s сейчас надет и не может быть размещён в мире без права копирования. Сначала снимите или отсоедините его.</string>
+    <string name="core_notice_worn_item_cannot_rez_generic">Надетые некопируемые объекты нельзя разместить в мире. Сначала снимите или отсоедините надетый объект.</string>
     <string name="core_notice_worn_item_cannot_share">%1$s сейчас надет и не может быть передан без права копирования. Сначала снимите или отсоедините его.</string>
     <string name="core_notice_worn_item_cannot_share_generic">Надетые некопируемые объекты нельзя передать. Сначала снимите или отсоедините надетый объект.</string>
     <string name="core_notice_worn_item_cannot_trash">Предмет %1$s сейчас надет и не может быть перемещён в Корзину. Сначала снимите или открепите его.</string>
