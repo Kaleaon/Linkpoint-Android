@@ -251,17 +251,21 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             }
         }
         for (event in session.drainParcelVideoFrames()) {
-            val wasResident = gpuTextures.hasResidentMedia(event.mediaId)
-            if (gpuTextures.updateMediaFrame(
-                    event.mediaId,
-                    event.frame,
-                    event.backgroundColorArgb,
-                    event.clearFirst,
-                )
-            ) {
-                if (!wasResident || event.clearFirst) {
-                    val _ = changedParcelMediaIds.add(event.mediaId)
+            try {
+                val wasResident = gpuTextures.hasResidentMedia(event.mediaId)
+                if (gpuTextures.updateMediaFrame(
+                        event.mediaId,
+                        event.frame,
+                        event.backgroundColorArgb,
+                        event.clearFirst,
+                    )
+                ) {
+                    if (!wasResident || event.clearFirst) {
+                        val _ = changedParcelMediaIds.add(event.mediaId)
+                    }
                 }
+            } finally {
+                event.frame.release()
             }
         }
         if (changedParcelMediaIds.isNotEmpty()) {

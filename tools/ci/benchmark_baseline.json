@@ -25,7 +25,7 @@
     "sha": "71b38e357b25243611d857aa1681de23e2244b8c",
     "ref": "stitch/add-hot-path-benchmarks-and-scene-rez-gates-jm1-a738190f-2073-46b8-9071-ef80d698a9fe",
     "timestampUtc": "2026-12-31T00:11:49Z",
-    "benchmarksSha256": "9a7f59f1ba800a563b3505ba760ce4cd598063bb5e51d90abad8664c76ca1fcb"
+    "benchmarksSha256": "ad3ebe299a1190174815fefb3de3d88f542e1819f6a21a19f06e5baea8a9bf90"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -1628,6 +1628,26 @@
       "p05": 3.0415,
       "p95": 4.114642
     },
+    "ParcelVideoPipelineBenchmarkTest::pooled_frame_submit_coalesce_and_drain_64_frames": {
+      "suite": "ParcelVideoPipelineBenchmarkTest",
+      "metric": "pooled_frame_submit_coalesce_and_drain_64_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.257947,
+      "p05": 0.189775,
+      "p95": 0.396244
+    },
+    "ParcelVideoPipelineBenchmarkTest::rgba8_strided_unpack_pooled_640x360": {
+      "suite": "ParcelVideoPipelineBenchmarkTest",
+      "metric": "rgba8_strided_unpack_pooled_640x360",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.443266,
+      "p05": 0.3655,
+      "p95": 0.61412
+    },
     "ParticlesBenchmarkTest::burst_expiry_max_live_100": {
       "suite": "ParticlesBenchmarkTest",
       "metric": "burst_expiry_max_live_100",
@@ -1987,6 +2007,16 @@
       "median": 0.484798,
       "p05": 0.460709,
       "p95": 1.12522
+    },
+    "SharedTextureCacheCoordinatorBenchmarkTest::update_media_frame_512x288_8_frames": {
+      "suite": "SharedTextureCacheCoordinatorBenchmarkTest",
+      "metric": "update_media_frame_512x288_8_frames",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.34703,
+      "p05": 0.310974,
+      "p95": 0.537048
     },
     "SharedTextureCacheCoordinatorBenchmarkTest::upload_drain_and_eviction_256_textures": {
       "suite": "SharedTextureCacheCoordinatorBenchmarkTest",
