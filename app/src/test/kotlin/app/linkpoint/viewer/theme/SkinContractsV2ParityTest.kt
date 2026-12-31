@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveEditorialControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveEditorialRadioBorderWidth
@@ -8,7 +9,6 @@ import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSegmentedBlockStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSkinControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveSwissControlBorderWidth
-import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -20,7 +20,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 /**
  * Automated parity test comparing [LookTokenModels], [resolveControlProfile],
@@ -28,6 +30,9 @@ import org.junit.Test
  * `app/src/main/design-tokens/skin-contracts.v2.json` contract.
  */
 class SkinContractsV2ParityTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun loadSkinContractsV2Root(): JsonObject {
         val candidates = listOf(
             File("src/main/design-tokens/skin-contracts.v2.json"),
