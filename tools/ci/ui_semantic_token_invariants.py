@@ -5800,6 +5800,9 @@ _MOTION_BARE_TRANSITION_CALL_RE = re.compile(
 _MOTION_TOKEN_SOURCE_REF_RE = re.compile(
     r"\b(?:LocalLinkpointMotion|rememberEffectiveLinkpointMotion|ResolvedMotionTokens)\b"
 )
+_MOTION_DECORATIVE_GATE_RE = re.compile(
+    r"\b(?:LocalDecorativeMotionAllowed|decorativeMotionAllowed|shouldRunDecorativeAnimation)\b"
+)
 
 
 def find_motion_token_bypass_violations(
@@ -5818,7 +5821,9 @@ def find_motion_token_bypass_violations(
        `LocalLinkpointMotion` / `rememberEffectiveLinkpointMotion`, with no raw `tween`/`spring`/
        `keyframes` literals.
     3. `rememberInfiniteTransition(...)` must be gated by `isMotionCollapsed` via
-       `LocalLinkpointMotion` / `rememberEffectiveLinkpointMotion`.
+       `LocalLinkpointMotion` / `rememberEffectiveLinkpointMotion` AND by decorative motion policy
+       (`LocalDecorativeMotionAllowed`, `decorativeMotionAllowed`, or
+       `shouldRunDecorativeAnimation`).
     4. `components/SkinSwitchControl.kt` must resolve `toggleSlideSpec` from motion tokens and
        contain zero raw `tween(` calls.
     """
@@ -5875,10 +5880,13 @@ def find_motion_token_bypass_violations(
             line_no = masked.count("\n", 0, match.start()) + 1
             ctx_start = max(0, line_no - 25)
             context = "\n".join(masked_lines[ctx_start:line_no])
-            if not has_motion_ref or "isMotionCollapsed" not in context:
+            has_decorative_gate = _MOTION_DECORATIVE_GATE_RE.search(context) is not None
+            if not has_motion_ref or "isMotionCollapsed" not in context or not has_decorative_gate:
                 violations.append(
                     f"{display_path}:{line_no}: rememberInfiniteTransition is not gated on "
-                    f"LocalLinkpointMotion isMotionCollapsed (use rememberEffectiveLinkpointMotion().isMotionCollapsed)"
+                    f"LocalLinkpointMotion isMotionCollapsed and decorative motion policy "
+                    f"(use AccessibleControlsDefaults.shouldRunDecorativeAnimation with "
+                    f"rememberEffectiveLinkpointMotion().isMotionCollapsed and LocalDecorativeMotionAllowed.current)"
                 )
 
     if is_skin_switch:

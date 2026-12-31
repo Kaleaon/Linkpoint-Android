@@ -91,10 +91,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -1051,7 +1053,13 @@ private fun CommandPaletteSearchBar(
     }
 
     val motion = rememberEffectiveLinkpointMotion()
-    val pulseScale = if (isListening && !motion.isMotionCollapsed) {
+    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
+    val shouldAnimatePulse = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = isListening,
+        reducedMotion = motion.isMotionCollapsed,
+        decorativeMotionAllowed = decorativeMotionAllowed,
+    )
+    val pulseScale = if (shouldAnimatePulse) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
             initialValue = 0.96f,

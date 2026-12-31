@@ -5953,6 +5953,30 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertIn("Sample.kt:5: animate*AsState bypasses LocalLinkpointMotion", hits[3])
         self.assertIn("Sample.kt:6: rememberInfiniteTransition is not gated", hits[4])
 
+        missing_decorative_gate_src = "\n".join(
+            [
+                "@Composable fun Demo(active: Boolean) {",
+                "    val motion = rememberEffectiveLinkpointMotion()",
+                "    if (active && !motion.isMotionCollapsed) {",
+                "        val t = rememberInfiniteTransition(label = \"pulse\")",
+                "    }",
+                "}",
+            ]
+        )
+        decorative_hits = find_motion_token_bypass_violations(
+            missing_decorative_gate_src,
+            "MissingDecorativeGate.kt",
+        )
+        self.assertEqual(
+            len(decorative_hits),
+            1,
+            msg=f"Expected 1 decorative motion gate hit, got: {decorative_hits}",
+        )
+        self.assertIn(
+            "MissingDecorativeGate.kt:4: rememberInfiniteTransition is not gated",
+            decorative_hits[0],
+        )
+
         compliant_src = "\n".join(
             [
                 "@Composable fun Demo(expanded: Boolean, active: Boolean) {",
@@ -5967,7 +5991,12 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "        animationSpec = motion.toggleSlideSpec(),",
                 "        label = \"v\",",
                 "    )",
-                "    if (active && !motion.isMotionCollapsed) {",
+                "    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(",
+                "        requested = active,",
+                "        reducedMotion = motion.isMotionCollapsed,",
+                "        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,",
+                "    )",
+                "    if (shouldAnimate) {",
                 "        val t = rememberInfiniteTransition(label = \"pulse\")",
                 "    }",
                 "}",
@@ -5975,6 +6004,22 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(
             find_motion_token_bypass_violations(compliant_src, "Compliant.kt"),
+            [],
+        )
+
+        param_fed_compliant_src = "\n".join(
+            [
+                "@Composable fun RadarDemo(decorativeMotionAllowed: Boolean) {",
+                "    val motion = rememberEffectiveLinkpointMotion()",
+                "    val pulseMotionActive = decorativeMotionAllowed && !motion.isMotionCollapsed",
+                "    if (pulseMotionActive) {",
+                "        val t = rememberInfiniteTransition(label = \"radar_pulse\")",
+                "    }",
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_motion_token_bypass_violations(param_fed_compliant_src, "RadarCompliant.kt"),
             [],
         )
 

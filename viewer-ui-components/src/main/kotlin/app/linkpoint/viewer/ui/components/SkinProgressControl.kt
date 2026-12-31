@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -290,6 +291,7 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
+    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val resolvedShape = look.progressTrackShape
     val defaultHeight = 12.dp
     val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else defaultHeight / 2
@@ -298,7 +300,12 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
-    val indeterminatePhase = if (clampedProgress == null && !reducedMotion) {
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = clampedProgress == null,
+        reducedMotion = reducedMotion,
+        decorativeMotionAllowed = decorativeMotionAllowed,
+    )
+    val indeterminatePhase = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "skeuomorph_linear_progress")
         val animated by transition.animateFloat(
             initialValue = 0f,
@@ -412,10 +419,16 @@ fun SkinRetroLinearProgressIndicator(
     val look = LocalLinkpointLook.current
     val retroBevel = look.retroControlBevel
     val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
+    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
-    val marqueePhase = if (clampedProgress == null && !reducedMotion) {
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = clampedProgress == null,
+        reducedMotion = reducedMotion,
+        decorativeMotionAllowed = decorativeMotionAllowed,
+    )
+    val marqueePhase = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "win95_linear_progress")
         val animated by transition.animateFloat(
             initialValue = 0f,
@@ -539,11 +552,17 @@ fun SkinRetroCircularProgressIndicator(
     val retroBevel = look.retroControlBevel
     val effectiveBevelThickness = resolveCircularSunkenBevelStrokeWidth(retroBevel.thickness, highContrast)
     val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
+    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
     }
     val segmentCount = 8
-    val activeStep = if (clampedProgress == null && !motionCollapsed) {
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = clampedProgress == null,
+        reducedMotion = motionCollapsed,
+        decorativeMotionAllowed = decorativeMotionAllowed,
+    )
+    val activeStep = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "win95_circular_progress")
         val animated by transition.animateFloat(
             initialValue = 0f,
@@ -857,7 +876,12 @@ internal fun rememberIndeterminateProgressPhase(
     label: String,
 ): Float {
     val motion = rememberEffectiveLinkpointMotion()
-    return if (active && !motion.isMotionCollapsed) {
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = active,
+        reducedMotion = motion.isMotionCollapsed,
+        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+    )
+    return if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = label)
         val animated by transition.animateFloat(
             initialValue = 0f,
@@ -881,7 +905,12 @@ internal fun rememberIndeterminateRotationDegrees(
     label: String,
 ): Float {
     val motion = rememberEffectiveLinkpointMotion()
-    return if (active && !motion.isMotionCollapsed) {
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = active,
+        reducedMotion = motion.isMotionCollapsed,
+        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+    )
+    return if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = label)
         val animated by transition.animateFloat(
             initialValue = 0f,
