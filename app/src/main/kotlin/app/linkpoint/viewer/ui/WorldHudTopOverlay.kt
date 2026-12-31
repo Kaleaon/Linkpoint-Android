@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.Vec3
@@ -1297,7 +1298,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             McpHudKillSwitchChip(
                                 killSwitchEngaged = mcpKillSwitchEngaged,
                                 pendingCount = mcpPendingApprovals.size,
-                                onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                                onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.WORLD_HUD) },
                                 onOpenCenter = {
                                     selectedPick = null
                                     lastToolTriggerFocus = mcpKillChipFocusRequester
@@ -1408,7 +1409,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             McpHudKillSwitchChip(
                                 killSwitchEngaged = mcpKillSwitchEngaged,
                                 pendingCount = mcpPendingApprovals.size,
-                                onKillSwitch = { host.triggerMcpKillSwitch("World HUD") },
+                                onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.WORLD_HUD) },
                                 onOpenCenter = {
                                     selectedPick = null
                                     lastToolTriggerFocus = mcpKillChipFocusRequester
