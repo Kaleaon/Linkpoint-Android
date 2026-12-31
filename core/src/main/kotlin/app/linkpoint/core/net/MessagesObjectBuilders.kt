@@ -1,721 +1,464 @@
 package app.linkpoint.core.net
 
-import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.PaymentValidator
-import app.linkpoint.core.net.Messages.AttachmentRezItem
-import app.linkpoint.core.net.Messages.ObjectTransformUpdate
-import app.linkpoint.core.net.Messages.ParsedGroupInvitationBucket
-import app.linkpoint.core.net.Messages.ParsedGroupNotice
-import app.linkpoint.core.net.Messages.ParsedInventoryOfferBucket
-import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.PhysicalMaterial
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
-import kotlin.math.PI
 
-internal fun Messages.agentThrottleImpl(agentId: UUID, sessionId: UUID, code: Int, bps: List<Float>): Outgoing {
-    val t = WireWriter().apply { bps.forEach { f32(it) } }.toByteArray()
-    return Outgoing(Msg.AgentThrottle, agentData(agentId, sessionId).u32(code.toLong() and 0xFFFFFFFFL).u32(0).bin1(t).toByteArray(), true)
-}
-
-internal fun Messages.wrapAngleImpl(a: Float): Float {
-    val twoPi = (2.0 * PI).toFloat()
-    var x = a % twoPi
-    if (x > PI) {
-        x -= twoPi
-    } else if (x < -PI) {
-        x += twoPi
-    }
-    return x
-}
-
-internal fun Messages.throttleForMaxBandwidthKbpsImpl(maxBandwidthKbps: Int): List<Float> {
-    val clamped = maxBandwidthKbps.coerceIn(MIN_MAX_BANDWIDTH_KBPS, MAX_MAX_BANDWIDTH_KBPS)
-    if (clamped == DEFAULT_MAX_BANDWIDTH_KBPS) return DEFAULT_THROTTLE
-    val scale = clamped.toFloat() / DEFAULT_MAX_BANDWIDTH_KBPS.toFloat()
-    return DEFAULT_THROTTLE.map { it * scale }
-}
-
-internal fun Messages.agentUpdateImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    cameraX: Float,
-    cameraY: Float,
-    cameraZ: Float,
-    farMeters: Float,
-    controlFlags: Long,
-    bodyYaw: Float,
-    headRotation: Quat?,
-    atAxis: Vec3?,
-    leftAxis: Vec3?,
-    upAxis: Vec3?,
-    state: Int,
-): Outgoing {
-    val yaw = wrapAngle(bodyYaw)
-    val qz = kotlin.math.sin(yaw / 2f)
-    val cosY = kotlin.math.cos(yaw)
-    val sinY = kotlin.math.sin(yaw)
-    val packedHead = if (headRotation != null) {
-        val q = headRotation.normalized()
-        if (q.w < 0f) Quat(-q.x, -q.y, -q.z, -q.w) else q
-    } else {
-        Quat(0f, 0f, qz, kotlin.math.cos(yaw / 2f))
-    }
-    val camAt = atAxis ?: Vec3(cosY, sinY, 0f)
-    val camLeft = leftAxis ?: Vec3(-sinY, cosY, 0f)
-    val camUp = upAxis ?: Vec3(0f, 0f, 1f)
-    val w = agentData(agentId, sessionId)
-        .quat(0f, 0f, qz) // body rotation about Z; w is implied and positive in [-pi, pi]
-        .quat(packedHead.x, packedHead.y, packedHead.z) // head rotation (pitch-aware when provided, yaw-aligned by default)
-        .u8(state and 0xFF) // state
-        .vec3(cameraX, cameraY, cameraZ) // camera centre: the simulator sends objects near here
-        .vec3(camAt.x, camAt.y, camAt.z)
-        .vec3(camLeft.x, camLeft.y, camLeft.z)
-        .vec3(camUp.x, camUp.y, camUp.z)
-        .f32(farMeters).u32(controlFlags).u8(0)
-    return Outgoing(Msg.AgentUpdate, w.toByteArray(), false)
-}
-
-internal fun Messages.viewerEffectLookAtImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    effectId: UUID,
-    sourceId: UUID,
-    targetId: UUID,
-    targetOffsetX: Double,
-    targetOffsetY: Double,
-    targetOffsetZ: Double,
-    lookAtType: Int,
-    duration: Float,
-    colorArgb: Int,
-): Outgoing {
-    val typeData = WireWriter()
-        .uuid(sourceId)
-        .uuid(targetId)
-        .vec3d(targetOffsetX, targetOffsetY, targetOffsetZ)
-        .u8(lookAtType)
-        .toByteArray()
-    val r = (colorArgb ushr 16) and 0xFF
-    val g = (colorArgb ushr 8) and 0xFF
-    val b = colorArgb and 0xFF
-    val a = (colorArgb ushr 24) and 0xFF
-    val w = agentData(agentId, sessionId)
-        .u8(1) // Effect block count
-        .uuid(effectId)
-        .uuid(agentId)
-        .u8(ViewerEffectType.LOOK_AT)
-        .f32(duration)
-        .u8(r).u8(g).u8(b).u8(a)
-        .u8(typeData.size)
-        .bytes(typeData)
-    return Outgoing(Msg.ViewerEffect, w.toByteArray(), reliable = false, zeroCoded = true)
-}
-
-internal fun Messages.viewerEffectPointAtImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    effectId: UUID,
-    sourceId: UUID,
-    targetId: UUID,
-    targetOffsetX: Double,
-    targetOffsetY: Double,
-    targetOffsetZ: Double,
-    pointAtType: Int,
-    duration: Float,
-    colorArgb: Int,
-): Outgoing {
-    val typeData = WireWriter()
-        .uuid(sourceId)
-        .uuid(targetId)
-        .vec3d(targetOffsetX, targetOffsetY, targetOffsetZ)
-        .u8(pointAtType)
-        .toByteArray()
-    val r = (colorArgb ushr 16) and 0xFF
-    val g = (colorArgb ushr 8) and 0xFF
-    val b = colorArgb and 0xFF
-    val a = (colorArgb ushr 24) and 0xFF
-    val w = agentData(agentId, sessionId)
-        .u8(1) // Effect block count
-        .uuid(effectId)
-        .uuid(agentId)
-        .u8(ViewerEffectType.POINT_AT)
-        .f32(duration)
-        .u8(r).u8(g).u8(b).u8(a)
-        .u8(typeData.size)
-        .bytes(typeData)
-    return Outgoing(Msg.ViewerEffect, w.toByteArray(), reliable = false, zeroCoded = true)
-}
-
-internal fun Messages.scriptDialogReplyImpl(agentId: UUID, sessionId: UUID, objectId: UUID, channel: Int, buttonIndex: Int, buttonLabel: String) = Outgoing(
-    Msg.ScriptDialogReply,
-    agentData(agentId, sessionId).uuid(objectId).s32(channel).s32(buttonIndex).str1(buttonLabel).toByteArray(),
-    true,
-)
-
-internal fun Messages.objectGrabImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    localId: Long,
-    faceIndex: Int,
-    position: Vec3,
-    uv: Vec3,
-    st: Vec3,
-    normal: Vec3,
-    binormal: Vec3,
-) = Outgoing(
-    Msg.ObjectGrab,
-    agentData(agentId, sessionId)
-        .u32(localId).vec3(0f, 0f, 0f) // ObjectLocalID, GrabOffset (zero for a touch)
-        .surfaceInfo(faceIndex, position, uv, st, normal, binormal)
-        .toByteArray(),
-    true,
-)
-
-internal fun Messages.objectGrabUpdateImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    objectId: UUID,
-    faceIndex: Int,
-    position: Vec3,
-    uv: Vec3,
-    st: Vec3,
-    timeSinceLastMs: Long,
-    grabOffsetInitial: Vec3,
-    grabPosition: Vec3,
-    normal: Vec3,
-    binormal: Vec3,
-) = Outgoing(
-    Msg.ObjectGrabUpdate,
-    agentData(agentId, sessionId)
-        .uuid(objectId)
-        .vec3(grabOffsetInitial.x, grabOffsetInitial.y, grabOffsetInitial.z)
-        .vec3(grabPosition.x, grabPosition.y, grabPosition.z)
-        .u32(timeSinceLastMs.coerceAtLeast(0L))
-        .surfaceInfo(faceIndex, position, uv, st, normal, binormal)
-        .toByteArray(),
-    true,
-)
-
-internal fun Messages.objectDeGrabImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    localId: Long,
-    faceIndex: Int,
-    position: Vec3,
-    uv: Vec3,
-    st: Vec3,
-    normal: Vec3,
-    binormal: Vec3,
-) = Outgoing(
-    Msg.ObjectDeGrab,
-    agentData(agentId, sessionId)
-        .u32(localId)
-        .surfaceInfo(faceIndex, position, uv, st, normal, binormal)
-        .toByteArray(),
-    true,
-)
-
-internal fun Messages.retrieveInstantMessagesImpl(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
-    Msg.RetrieveInstantMessages,
-    agentData(agentId, sessionId).toByteArray(),
-    true,
-)
-
-internal fun Messages.instantMessageImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    fromName: String,
-    toId: UUID,
-    text: String,
-    dialog: Int,
-    sessionIdForIm: UUID,
-    binaryBucket: ByteArray,
-    fromGroup: Boolean,
-) = Outgoing(
-    Msg.ImprovedInstantMessage,
-    agentData(agentId, sessionId)
-        .bool(fromGroup).uuid(toId).u32(0).uuid(NULL_UUID).vec3(0f, 0f, 0f)
-        .u8(0).u8(dialog).uuid(sessionIdForIm).u32(0).str1(fromName).str2(text).bin2(binaryBucket)
-        .u32(0) // EstateBlock
-        .toByteArray(),
-    true,
-)
-
-internal fun Messages.conferenceBucketImpl(residentIds: Collection<UUID>): ByteArray {
-    val uniqueIds = LinkedHashSet<UUID>(residentIds.size)
-    for (id in residentIds) {
-        if (id != NULL_UUID) uniqueIds.add(id)
-    }
-    if (uniqueIds.isEmpty()) return ByteArray(0)
-    val writer = WireWriter()
-    for (id in uniqueIds) {
-        writer.uuid(id)
-    }
-    return writer.toByteArray()
-}
-
-internal fun Messages.parseConferenceInviteTitleImpl(bucket: ByteArray, fallbackSender: String): String {
-    val fallback = "${fallbackSender.ifBlank { "Resident" }}'s Conference"
-    if (bucket.isEmpty()) return fallback
-    val nulIdx = bucket.indexOf(0.toByte())
-    val slice = if (nulIdx >= 0) bucket.copyOfRange(0, nulIdx) else bucket
-    if (slice.isEmpty()) return fallback
-    // Ignore raw binary UUID payloads (exact multiples of 16 bytes containing non-printable bytes).
-    val hasControl = slice.any { b ->
-        val u = b.toInt() and 0xFF
-        u < 0x20 && u != 0x09
-    }
-    if (hasControl) return fallback
-    val decoded = slice.toString(Charsets.UTF_8).trim()
-    return decoded.takeIf { it.isNotEmpty() && !it.contains('\uFFFD') } ?: fallback
-}
-
-internal fun Messages.parseInventoryOfferBucketImpl(bucket: ByteArray): ParsedInventoryOfferBucket {
-    if (bucket.isEmpty()) return ParsedInventoryOfferBucket(-1, null)
-    val assetType = bucket[0].toInt()
-    val objectId = if (bucket.size >= 17) {
-        WireReader(bucket.copyOfRange(1, 17)).uuid().takeIf { it != NULL_UUID }
-    } else {
-        null
-    }
-    return ParsedInventoryOfferBucket(assetType, objectId)
-}
-
-internal fun Messages.parseGroupInvitationBucketImpl(bucket: ByteArray): ParsedGroupInvitationBucket {
-    if (bucket.size < 4) return ParsedGroupInvitationBucket(0, null, false)
-    val r = WireReader(bucket)
-    val fee = r.s32().coerceAtLeast(0)
-    return when {
-        bucket.size == 5 -> ParsedGroupInvitationBucket(fee, null, r.u8() != 0)
-
-        bucket.size >= 20 -> {
-            val roleId = r.uuid().takeIf { it != NULL_UUID }
-            val offlineCap = if (r.remaining >= 1) r.u8() != 0 else false
-            ParsedGroupInvitationBucket(fee, roleId, offlineCap)
-        }
-
-        else -> ParsedGroupInvitationBucket(fee, null, false)
-    }
-}
-
-internal fun Messages.encodeGroupInvitationBucketImpl(membershipFee: Int, roleId: UUID?, useOfflineCap: Boolean): ByteArray {
-    val w = WireWriter().s32(membershipFee.coerceAtLeast(0))
-    if (roleId != null) {
-        w.uuid(roleId)
-        w.u8(if (useOfflineCap) 1 else 0)
-    } else if (useOfflineCap) {
-        w.u8(1)
-    }
-    return w.toByteArray()
-}
-
-internal fun Messages.parseGroupNoticePayloadImpl(fromAgentId: UUID, rawMessage: String, bucket: ByteArray): ParsedGroupNotice {
-    val pipeIdx = rawMessage.indexOf('|')
-    val subject: String
-    val body: String
-    if (pipeIdx >= 0) {
-        subject = rawMessage.substring(0, pipeIdx).trim()
-        body = rawMessage.substring(pipeIdx + 1).trim()
-    } else {
-        val trimmed = rawMessage.trim()
-        val nl = trimmed.indexOf('\n')
-        if (nl in 1..80) {
-            subject = trimmed.substring(0, nl).trim()
-            body = trimmed.substring(nl + 1).trim()
-        } else {
-            subject = trimmed.take(80)
-            body = trimmed
-        }
-    }
-    if (bucket.size >= 18) {
-        val hasInv = bucket[0].toInt() != 0
-        val assetType = bucket[1].toInt()
-        val bucketGroup = WireReader(bucket.copyOfRange(2, 18)).uuid()
-        val groupId = if (bucketGroup != NULL_UUID) bucketGroup else fromAgentId
-        val itemName = if (hasInv && bucket.size > 18) {
-            val end = (18 until bucket.size).firstOrNull { bucket[it] == 0.toByte() } ?: bucket.size
-            bucket.copyOfRange(18, end).toString(Charsets.UTF_8).trim().ifEmpty { null }
-        } else {
-            null
-        }
-        return ParsedGroupNotice(
-            groupId = groupId,
-            subject = subject,
-            body = body,
-            hasAttachment = hasInv,
-            attachmentAssetType = if (hasInv) assetType else null,
-            attachmentName = itemName,
-        )
-    }
-    return ParsedGroupNotice(fromAgentId, subject, body, false, null, null)
-}
-
-internal fun Messages.encodeGroupNoticeBucketImpl(groupId: UUID, hasAttachment: Boolean, assetType: Int, itemName: String): ByteArray {
-    val w = WireWriter().u8(if (hasAttachment) 1 else 0).u8(assetType and 0xFF).uuid(groupId)
-    if (hasAttachment && itemName.isNotEmpty()) {
-        val bytes = itemName.toByteArray(Charsets.UTF_8)
-        bytes.forEach { w.u8(it.toInt() and 0xFF) }
-        w.u8(0)
-    }
-    return w.toByteArray()
-}
-
-internal fun Messages.encodeOutboundGroupNoticeBucketImpl(itemId: UUID?, ownerId: UUID?): ByteArray {
-    if (itemId == null) return ByteArray(0)
-    val resolvedOwnerId = requireNotNull(ownerId) { "ownerId is required when attaching an inventory item" }
-    val xml =
-        Llsd.toXml(
-            linkedMapOf(
-                "item_id" to itemId,
-                "owner_id" to resolvedOwnerId,
-            ),
-        )
-    return xml.toByteArray(Charsets.UTF_8)
-}
-
-internal fun Messages.extractGroupNameFromInvitationTextImpl(text: String): String? {
-    INVITE_COLON_GROUP.find(text)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-    INVITE_QUOTED_GROUP.find(text)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-    return null
-}
-
-internal fun Messages.requestMultipleObjectsImpl(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
-    require(localIds.size in 1..255)
-    val w = agentData(agentId, sessionId).u8(localIds.size)
-    localIds.forEach { w.u8(0).u32(it) }
-    return Outgoing(Msg.RequestMultipleObjects, w.toByteArray(), true)
-}
-
-internal fun Messages.objectAddImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    groupId: UUID,
-    pcode: Int,
-    material: Int,
-    addFlags: Long,
-    pathCurve: Int,
-    profileCurve: Int,
-    pathBegin: Int,
-    pathEnd: Int,
-    pathScaleX: Int,
-    pathScaleY: Int,
-    pathShearX: Int,
-    pathShearY: Int,
-    pathTwist: Int,
-    pathTwistBegin: Int,
-    pathRadiusOffset: Int,
-    pathTaperX: Int,
-    pathTaperY: Int,
-    pathRevolutions: Int,
-    pathSkew: Int,
-    profileBegin: Int,
-    profileEnd: Int,
-    profileHollow: Int,
-    bypassRaycast: Boolean,
-    rayStartX: Float,
-    rayStartY: Float,
-    rayStartZ: Float,
-    rayEndX: Float,
-    rayEndY: Float,
-    rayEndZ: Float,
-    rayTargetId: UUID,
-    rayEndIsIntersection: Boolean,
-    scaleX: Float,
-    scaleY: Float,
-    scaleZ: Float,
-    rotX: Float,
-    rotY: Float,
-    rotZ: Float,
-    state: Int,
-): Outgoing {
-    val w = agentData(agentId, sessionId).uuid(groupId)
-        .u8(pcode).u8(material).u32(addFlags)
-        .u8(pathCurve).u8(profileCurve)
-        .u16(pathBegin).u16(pathEnd)
-        .u8(pathScaleX).u8(pathScaleY)
-        .u8(pathShearX).u8(pathShearY)
-        .u8(pathTwist).u8(pathTwistBegin).u8(pathRadiusOffset)
-        .u8(pathTaperX).u8(pathTaperY)
-        .u8(pathRevolutions).u8(pathSkew)
-        .u16(profileBegin).u16(profileEnd).u16(profileHollow)
-        .u8(if (bypassRaycast) 1 else 0)
-        .vec3(rayStartX, rayStartY, rayStartZ).vec3(rayEndX, rayEndY, rayEndZ)
-        .uuid(rayTargetId).u8(if (rayEndIsIntersection) 1 else 0)
-        .vec3(scaleX, scaleY, scaleZ).quat(rotX, rotY, rotZ)
-        .u8(state)
-    return Outgoing(Msg.ObjectAdd, w.toByteArray(), true)
-}
-
-internal fun Messages.objectExtraParamsImpl(agentId: UUID, sessionId: UUID, localId: Long, paramType: Int, paramInUse: Boolean, paramData: ByteArray): Outgoing {
-    require(!app.linkpoint.core.scene.LocalMeshRegistry.containsSyntheticUuidInExtraParam(paramType, paramData)) {
-        "Refusing to transmit synthetic local mesh UUID in ObjectExtraParams"
-    }
-    val w = agentData(agentId, sessionId)
-        .u8(1).u32(localId).u16(paramType).bool(paramInUse).u32(paramData.size.toLong()).bin1(paramData)
-    return Outgoing(Msg.ObjectExtraParams, w.toByteArray(), true)
-}
-
-internal fun Messages.objectDeleteImpl(agentId: UUID, sessionId: UUID, localIds: List<Long>, force: Boolean): Outgoing {
-    require(localIds.size in 1..255)
-    val w = agentData(agentId, sessionId).bool(force).u8(localIds.size)
-    localIds.forEach { w.u32(it) }
-    return Outgoing(Msg.ObjectDelete, w.toByteArray(), true)
-}
-
-internal fun Messages.objectSelectImpl(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
-    require(localIds.size in 1..255)
-    val w = agentData(agentId, sessionId).u8(localIds.size)
-    localIds.forEach { w.u32(it) }
-    return Outgoing(Msg.ObjectSelect, w.toByteArray(), true)
-}
-
-internal fun Messages.objectDeselectImpl(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
-    require(localIds.size in 1..255)
-    val w = agentData(agentId, sessionId).u8(localIds.size)
-    localIds.forEach { w.u32(it) }
-    return Outgoing(Msg.ObjectDeselect, w.toByteArray(), true)
-}
-
-internal fun Messages.requestObjectPropertiesFamilyImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    objectId: UUID,
-    requestFlags: Long,
-): Outgoing = Outgoing(
-    Msg.RequestObjectPropertiesFamily,
-    agentData(agentId, sessionId).u32(requestFlags).uuid(objectId).toByteArray(),
-    true,
-)
-
-internal fun Messages.agentRequestSitImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    targetId: UUID,
-    offsetX: Float,
-    offsetY: Float,
-    offsetZ: Float,
-): Outgoing = Outgoing(
-    Msg.AgentRequestSit,
-    agentData(agentId, sessionId).uuid(targetId).vec3(offsetX, offsetY, offsetZ).toByteArray(),
-    true,
-)
-
-internal fun Messages.moneyTransferRequestImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    destId: UUID,
-    amount: Int,
-    transactionType: Int, // TRANS_PAY_OBJECT (5001 for gift)
-    description: String,
-    flags: Int,
-): Outgoing = Outgoing(
-    Msg.MoneyTransferRequest,
-    agentData(agentId, sessionId)
-        .uuid(agentId)
-        .uuid(destId)
-        .u8(flags)
-        .s32(amount)
-        .u8(0)
-        .u8(0)
-        .s32(transactionType)
-        .str1(PaymentValidator.sanitizeDescription(description))
-        .toByteArray(),
-    true,
-)
-
-internal fun Messages.deRezObjectImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    localIds: List<Long>,
-    destination: Int,
-    destFolderId: UUID,
-    groupId: UUID,
-    transactionId: UUID,
-): Outgoing {
-    require(localIds.size in 1..255)
-    val w = agentData(agentId, sessionId)
-        .uuid(groupId)
-        .u8(destination)
-        .uuid(destFolderId)
-        .uuid(transactionId) // TransactionID
-        .u8(1) // PacketCount
-        .u8(0) // PacketNumber
-        .u8(localIds.size)
-    localIds.forEach { w.u32(it) }
-    return Outgoing(Msg.DeRezObject, w.toByteArray(), true)
-}
-
-internal fun Messages.multipleObjectUpdateImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    localId: Long,
-    position: Vec3?,
-    rotationXyz: Vec3?,
-    scale: Vec3?,
-): Outgoing {
-    var type = 0
-    val data = WireWriter()
-    if (position != null) {
-        type = type or 0x01
-        data.vec3(position.x, position.y, position.z)
-    }
-    if (rotationXyz != null) {
-        type = type or 0x02
-        data.quat(rotationXyz.x, rotationXyz.y, rotationXyz.z)
-    }
-    if (scale != null) {
-        type = type or 0x04
-        data.vec3(scale.x, scale.y, scale.z)
-    }
-    val w = agentData(agentId, sessionId)
-        .u8(1)
-        .u32(localId)
-        .u8(type)
-        .bin1(data.toByteArray())
-    return Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
-}
-
-internal fun Messages.multipleObjectUpdateBatchImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    updates: List<ObjectTransformUpdate>,
-    maxBodyBytes: Int,
-): List<Outgoing> {
-    val encodedEntries = ArrayList<Pair<Long, Pair<Int, ByteArray>>>(updates.size)
-    for (update in updates) {
-        var type = 0
-        val data = WireWriter()
-        if (update.position != null) {
-            type = type or 0x01
-            data.vec3(update.position.x, update.position.y, update.position.z)
-        }
-        if (update.rotationXyz != null) {
-            type = type or 0x02
-            data.quat(update.rotationXyz.x, update.rotationXyz.y, update.rotationXyz.z)
-        }
-        if (update.scale != null) {
-            type = type or 0x04
-            data.vec3(update.scale.x, update.scale.y, update.scale.z)
-        }
-        if (type == 0) continue
-        encodedEntries += update.localId to (type to data.toByteArray())
-    }
-    if (encodedEntries.isEmpty()) return emptyList()
-
-    val fixedHeaderBytes = 32 + 1 // AgentData (32) + ObjectData count u8 (1)
-    val packets = mutableListOf<Outgoing>()
-    val currentChunk = mutableListOf<Pair<Long, Pair<Int, ByteArray>>>()
-    var currentBytes = fixedHeaderBytes
-
-    fun flushChunk() {
-        if (currentChunk.isEmpty()) return
-        val w = agentData(agentId, sessionId).u8(currentChunk.size)
-        for ((localId, typeAndPayload) in currentChunk) {
-            w.u32(localId)
-                .u8(typeAndPayload.first)
-                .bin1(typeAndPayload.second)
-        }
-        packets += Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
-        currentChunk.clear()
-        currentBytes = fixedHeaderBytes
-    }
-
-    for (entry in encodedEntries) {
-        // ObjectLocalID (4) + Type (1) + Data length u8 (1) + payload bytes
-        val entryBytes = 6 + entry.second.second.size
-        if (currentChunk.isNotEmpty() && (currentChunk.size >= 255 || currentBytes + entryBytes > maxBodyBytes)) {
-            flushChunk()
-        }
-        currentChunk += entry
-        currentBytes += entryBytes
-    }
-    flushChunk()
-    return packets
-}
-
-internal fun Messages.rezSingleAttachmentFromInvImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    itemId: UUID,
-    ownerId: UUID,
-    attachmentPt: Int,
-    append: Boolean,
-    itemFlags: Int,
-    groupMask: Long,
-    everyoneMask: Long,
-    nextOwnerMask: Long,
-    name: String,
-    description: String,
-): Outgoing {
-    val wireAttachmentPt = (attachmentPt and 0xFF) or (if (append) 0x80 else 0)
-    return Outgoing(
-        Msg.RezSingleAttachmentFromInv,
-        agentData(agentId, sessionId)
-            .uuid(itemId)
-            .uuid(ownerId)
-            .u8(wireAttachmentPt)
-            .u32(itemFlags.toLong() and 0xFFFFFFFFL) // ItemFlags
-            .u32(groupMask and 0xFFFFFFFFL) // GroupMask
-            .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
-            .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
-            .str1(truncateUtf8Bytes(name, 254))
-            .str1(truncateUtf8Bytes(description, 254))
+interface MessagesObjectBuilders {
+    /**
+     * Touch an object face (message_template.msg: ObjectGrab, Low 117). This is
+     * how HUD buttons are pressed: the simulator fires the object's touch event
+     * with the [SurfaceInfo] the picker computed — [position] in the coordinate
+     * frame the object's scripts expect (for HUDs, [HudLayout.touchPosition]),
+     * [uv] the texture coordinates after the face's TE transform, [st] the raw
+     * surface coordinates, and [normal]/[binormal] the surface frame vectors.
+     * A tap is a grab followed by [objectDeGrab], the pair Lumiya's
+     * TouchObjectFace sends.
+     */
+    fun objectGrab(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
+    ) = Outgoing(
+        Msg.ObjectGrab,
+        Messages.agentData(agentId, sessionId)
+            .u32(localId).vec3(0f, 0f, 0f) // ObjectLocalID, GrabOffset (zero for a touch)
+            .surfaceInfo(faceIndex, position, uv, st, normal, binormal)
             .toByteArray(),
         true,
     )
-}
 
-internal fun Messages.rezMultipleAttachmentsFromInvImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    items: List<AttachmentRezItem>,
-    compoundMsgId: UUID,
-    totalObjects: Int,
-    firstDetachAll: Boolean,
-): Outgoing {
-    require(items.size in 1..255) { "RezMultipleAttachmentsFromInv requires 1..255 items" }
-    require(totalObjects in 1..255) { "TotalObjects must be in 1..255" }
-    val w = agentData(agentId, sessionId)
-        .uuid(compoundMsgId)
-        .u8(totalObjects)
-        .bool(firstDetachAll)
-        .u8(items.size)
-    for (item in items) {
-        w.uuid(item.itemId)
-            .uuid(item.ownerId)
-            .u8(item.attachmentPt and 0xFF)
-            .u32(item.itemFlags)
-            .u32(item.groupMask)
-            .u32(item.everyoneMask)
-            .u32(item.nextOwnerMask)
-            .str1(truncateUtf8Bytes(item.name, 254))
-            .str1(truncateUtf8Bytes(item.description, 254))
+    /**
+     * Stream updated surface coordinates while holding/dragging a touched object face
+     * (message_template.msg: ObjectGrabUpdate, Low 118). Used by LSL HUD sliders and
+     * color pickers between [objectGrab] and [objectDeGrab].
+     */
+    fun objectGrabUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        objectId: UUID,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        timeSinceLastMs: Long = 0L,
+        grabOffsetInitial: Vec3 = Vec3.ZERO,
+        grabPosition: Vec3 = position,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
+    ) = Outgoing(
+        Msg.ObjectGrabUpdate,
+        Messages.agentData(agentId, sessionId)
+            .uuid(objectId)
+            .vec3(grabOffsetInitial.x, grabOffsetInitial.y, grabOffsetInitial.z)
+            .vec3(grabPosition.x, grabPosition.y, grabPosition.z)
+            .u32(timeSinceLastMs.coerceAtLeast(0L))
+            .surfaceInfo(faceIndex, position, uv, st, normal, binormal)
+            .toByteArray(),
+        true,
+    )
+
+    /** Release a touched object face (message_template.msg: ObjectDeGrab, Low 119). Same SurfaceInfo as the grab. */
+    fun objectDeGrab(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
+    ) = Outgoing(
+        Msg.ObjectDeGrab,
+        Messages.agentData(agentId, sessionId)
+            .u32(localId)
+            .surfaceInfo(faceIndex, position, uv, st, normal, binormal)
+            .toByteArray(),
+        true,
+    )
+
+    /** Ask for objects the simulator announced by id only (cache miss type 0 = full update). */
+    fun requestMultipleObjects(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = Messages.agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u8(0).u32(it) }
+        return Outgoing(Msg.RequestMultipleObjects, w.toByteArray(), true)
     }
-    return Outgoing(Msg.RezMultipleAttachmentsFromInv, w.toByteArray(), true)
-}
 
-internal fun Messages.rezMultipleAttachmentsFromInvChunkedImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    items: List<AttachmentRezItem>,
-    firstDetachAll: Boolean,
-    maxBodyBytes: Int,
-): List<Outgoing> {
-    if (items.isEmpty()) return emptyList()
-    val fixedHeaderBytes = 32 + 18 + 1 // AgentData (32) + HeaderData (18) + ObjectData count (1)
-    val out = mutableListOf<Outgoing>()
-    var isFirstPacketOverall = true
-    for (batch in items.chunked(255)) {
-        val compoundId = UUID.randomUUID()
-        val totalObjects = batch.size
-        val currentChunk = mutableListOf<AttachmentRezItem>()
+    /**
+     * Create a new prim in the world (message_template.msg: ObjectAdd, Medium 1, Zerocoded).
+     * The defaults describe the build floater's default box: a wood prim, straight path /
+     * square profile, full path and profile (begin 0, end 100 in 0.01 quanta), scale 1.0
+     * (100), one revolution (67 in 0.015 quanta). [bypassRaycast] places the prim at
+     * [rayEnd] without a raycast; with it false the simulator raycasts from [rayStart]
+     * to [rayEnd] and creates the prim where the ray lands. The simulator assigns the
+     * local id and announces the new object with a full ObjectUpdate.
+     */
+    fun objectAdd(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID = UUID(0, 0),
+        pcode: Int = 9,
+        material: Int = PhysicalMaterial.WOOD,
+        addFlags: Long = 0,
+        pathCurve: Int = 16,
+        profileCurve: Int = 0,
+        pathBegin: Int = 0,
+        pathEnd: Int = 100,
+        pathScaleX: Int = 100,
+        pathScaleY: Int = 100,
+        pathShearX: Int = 0,
+        pathShearY: Int = 0,
+        pathTwist: Int = 0,
+        pathTwistBegin: Int = 0,
+        pathRadiusOffset: Int = 0,
+        pathTaperX: Int = 0,
+        pathTaperY: Int = 0,
+        pathRevolutions: Int = 67,
+        pathSkew: Int = 0,
+        profileBegin: Int = 0,
+        profileEnd: Int = 100,
+        profileHollow: Int = 0,
+        bypassRaycast: Boolean = true,
+        rayStartX: Float = 0f,
+        rayStartY: Float = 0f,
+        rayStartZ: Float = 0f,
+        rayEndX: Float = 0f,
+        rayEndY: Float = 0f,
+        rayEndZ: Float = 0f,
+        rayTargetId: UUID = UUID(0, 0),
+        rayEndIsIntersection: Boolean = false,
+        scaleX: Float = 0.5f,
+        scaleY: Float = 0.5f,
+        scaleZ: Float = 0.5f,
+        rotX: Float = 0f,
+        rotY: Float = 0f,
+        rotZ: Float = 0f,
+        state: Int = 0,
+    ): Outgoing {
+        val w = Messages.agentData(agentId, sessionId).uuid(groupId)
+            .u8(pcode).u8(material).u32(addFlags)
+            .u8(pathCurve).u8(profileCurve)
+            .u16(pathBegin).u16(pathEnd)
+            .u8(pathScaleX).u8(pathScaleY)
+            .u8(pathShearX).u8(pathShearY)
+            .u8(pathTwist).u8(pathTwistBegin).u8(pathRadiusOffset)
+            .u8(pathTaperX).u8(pathTaperY)
+            .u8(pathRevolutions).u8(pathSkew)
+            .u16(profileBegin).u16(profileEnd).u16(profileHollow)
+            .u8(if (bypassRaycast) 1 else 0)
+            .vec3(rayStartX, rayStartY, rayStartZ).vec3(rayEndX, rayEndY, rayEndZ)
+            .uuid(rayTargetId).u8(if (rayEndIsIntersection) 1 else 0)
+            .vec3(scaleX, scaleY, scaleZ).quat(rotX, rotY, rotZ)
+            .u8(state)
+        return Outgoing(Msg.ObjectAdd, w.toByteArray(), true)
+    }
+
+    /**
+     * Set (or clear) one ExtraParams entry on an object (message_template.msg:
+     * ObjectExtraParams, Low 99, Zerocoded) — the viewer-to-simulator half of the
+     * ExtraParams block the simulator echoes in ObjectUpdate. [paramType] is the
+     * LLNetworkData extra-parameter type (0x80 PARAMS_RENDER_MATERIAL carries an
+     * LLRenderMaterialParams payload: U32 face count + one UUID per face);
+     * [paramData] is the raw ParamData bytes (Variable 1, at most 255 bytes).
+     * [paramInUse] false clears the parameter.
+     */
+    fun objectExtraParams(agentId: UUID, sessionId: UUID, localId: Long, paramType: Int, paramInUse: Boolean, paramData: ByteArray): Outgoing {
+        require(!app.linkpoint.core.scene.LocalMeshRegistry.containsSyntheticUuidInExtraParam(paramType, paramData)) {
+            "Refusing to transmit synthetic local mesh UUID in ObjectExtraParams"
+        }
+        val w = Messages.agentData(agentId, sessionId)
+            .u8(1).u32(localId).u16(paramType).bool(paramInUse).u32(paramData.size.toLong()).bin1(paramData)
+        return Outgoing(Msg.ObjectExtraParams, w.toByteArray(), true)
+    }
+
+    /** Delete objects by local id (message_template.msg: ObjectDelete, Low 89, Zerocoded). */
+    fun objectDelete(agentId: UUID, sessionId: UUID, localIds: List<Long>, force: Boolean = false): Outgoing {
+        require(localIds.size in 1..255)
+        val w = Messages.agentData(agentId, sessionId).bool(force).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDelete, w.toByteArray(), true)
+    }
+
+    /** Select objects by local id so the simulator sends full [Msg.ObjectProperties] (Low 110, Zerocoded). */
+    fun objectSelect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = Messages.agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectSelect, w.toByteArray(), true)
+    }
+
+    /** Deselect objects after querying their properties (Low 111, Zerocoded). */
+    fun objectDeselect(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = Messages.agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDeselect, w.toByteArray(), true)
+    }
+
+    /** Lightweight object hover/inspect properties request (`RequestObjectPropertiesFamily`, Medium 5). */
+    fun requestObjectPropertiesFamily(
+        agentId: UUID,
+        sessionId: UUID,
+        objectId: UUID,
+        requestFlags: Long = 0L,
+    ): Outgoing = Outgoing(
+        Msg.RequestObjectPropertiesFamily,
+        Messages.agentData(agentId, sessionId).u32(requestFlags).uuid(objectId).toByteArray(),
+        true,
+    )
+
+    /** Query an object's scripted L$ pay buttons and default price (RequestPayPrice, Low 161). */
+    fun requestPayPrice(objectId: UUID): Outgoing = Outgoing(Msg.RequestPayPrice, WireWriter().uuid(objectId).toByteArray(), true)
+
+    /**
+     * Take / return / derez objects into inventory (DeRezObject, Low 291).
+     * [destination]: [DEST_TAKE_TO_INVENTORY] (4) = Take to Inventory,
+     * [DEST_TAKE_COPY] (1) = Take Copy, [DEST_TRASH] (6) = Move to Trash,
+     * [DEST_RETURN_TO_OWNER] (9) = Return to Owner.
+     */
+    fun deRezObject(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        destination: Int = Messages.DEST_TAKE_TO_INVENTORY,
+        destFolderId: UUID = Messages.NULL_UUID,
+        groupId: UUID = Messages.NULL_UUID,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing {
+        require(localIds.size in 1..255)
+        val w = Messages.agentData(agentId, sessionId)
+            .uuid(groupId)
+            .u8(destination)
+            .uuid(destFolderId)
+            .uuid(transactionId) // TransactionID
+            .u8(1) // PacketCount
+            .u8(0) // PacketNumber
+            .u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.DeRezObject, w.toByteArray(), true)
+    }
+
+    /**
+     * Update an object's position, rotation, and/or scale (MultipleObjectUpdate, Medium 2).
+     * Type bitmask: 0x01 = Position, 0x02 = Rotation (packed XYZ quat), 0x04 = Scale.
+     */
+    fun multipleObjectUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        position: Vec3? = null,
+        rotationXyz: Vec3? = null,
+        scale: Vec3? = null,
+    ): Outgoing {
+        var type = 0
+        val data = WireWriter()
+        if (position != null) {
+            type = type or 0x01
+            data.vec3(position.x, position.y, position.z)
+        }
+        if (rotationXyz != null) {
+            type = type or 0x02
+            data.quat(rotationXyz.x, rotationXyz.y, rotationXyz.z)
+        }
+        if (scale != null) {
+            type = type or 0x04
+            data.vec3(scale.x, scale.y, scale.z)
+        }
+        val w = Messages.agentData(agentId, sessionId)
+            .u8(1)
+            .u32(localId)
+            .u8(type)
+            .bin1(data.toByteArray())
+        return Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
+    }
+
+    /**
+     * Encode multiple object transform updates into one or more MTU-safe `MultipleObjectUpdate`
+     * (Medium 2) packets, chunking `ObjectData` blocks under [maxBodyBytes] (default 1100 bytes)
+     * and the 255-block `u8` count ceiling.
+     */
+    fun multipleObjectUpdateBatch(
+        agentId: UUID,
+        sessionId: UUID,
+        updates: List<Messages.ObjectTransformUpdate>,
+        maxBodyBytes: Int = Messages.MAX_MULTI_UPDATE_BODY_BYTES,
+    ): List<Outgoing> {
+        val encodedEntries = ArrayList<Pair<Long, Pair<Int, ByteArray>>>(updates.size)
+        for (update in updates) {
+            var type = 0
+            val data = WireWriter()
+            if (update.position != null) {
+                type = type or 0x01
+                data.vec3(update.position.x, update.position.y, update.position.z)
+            }
+            if (update.rotationXyz != null) {
+                type = type or 0x02
+                data.quat(update.rotationXyz.x, update.rotationXyz.y, update.rotationXyz.z)
+            }
+            if (update.scale != null) {
+                type = type or 0x04
+                data.vec3(update.scale.x, update.scale.y, update.scale.z)
+            }
+            if (type == 0) continue
+            encodedEntries += update.localId to (type to data.toByteArray())
+        }
+        if (encodedEntries.isEmpty()) return emptyList()
+
+        val fixedHeaderBytes = 32 + 1 // AgentData (32) + ObjectData count u8 (1)
+        val packets = mutableListOf<Outgoing>()
+        val currentChunk = mutableListOf<Pair<Long, Pair<Int, ByteArray>>>()
         var currentBytes = fixedHeaderBytes
-        for (item in batch) {
-            val nameBytes = truncateUtf8Bytes(item.name, 254).toByteArray(Charsets.UTF_8).size
-            val descBytes = truncateUtf8Bytes(item.description, 254).toByteArray(Charsets.UTF_8).size
-            // ItemID(16) + OwnerID(16) + AttachmentPt(1) + 4*U32(16) + str1(1+name+1) + str1(1+desc+1)
-            val itemBytes = 49 + (nameBytes + 2) + (descBytes + 2)
-            if (currentChunk.isNotEmpty() && currentBytes + itemBytes > maxBodyBytes) {
+
+        fun flushChunk() {
+            if (currentChunk.isEmpty()) return
+            val w = Messages.agentData(agentId, sessionId).u8(currentChunk.size)
+            for ((localId, typeAndPayload) in currentChunk) {
+                w.u32(localId)
+                    .u8(typeAndPayload.first)
+                    .bin1(typeAndPayload.second)
+            }
+            packets += Outgoing(Msg.MultipleObjectUpdate, w.toByteArray(), true)
+            currentChunk.clear()
+            currentBytes = fixedHeaderBytes
+        }
+
+        for (entry in encodedEntries) {
+            // ObjectLocalID (4) + Type (1) + Data length u8 (1) + payload bytes
+            val entryBytes = 6 + entry.second.second.size
+            if (currentChunk.isNotEmpty() && (currentChunk.size >= 255 || currentBytes + entryBytes > maxBodyBytes)) {
+                flushChunk()
+            }
+            currentChunk += entry
+            currentBytes += entryBytes
+        }
+        flushChunk()
+        return packets
+    }
+
+    /**
+     * Attach a single inventory object to an attachment point (`RezSingleAttachmentFromInv`, Low 395).
+     * When [append] is true (or [ATTACHMENT_ADD_FLAG] is already set in [attachmentPt]), bit `0x80`
+     * is set on `AttachmentPt` so the simulator appends without replacing existing attachments on that point.
+     */
+    fun rezSingleAttachmentFromInv(
+        agentId: UUID,
+        sessionId: UUID,
+        itemId: UUID,
+        ownerId: UUID = agentId,
+        attachmentPt: Int = 0,
+        append: Boolean = false,
+        itemFlags: Int = 0,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0L,
+        name: String = "",
+        description: String = "",
+    ): Outgoing {
+        val wireAttachmentPt = (attachmentPt and 0xFF) or (if (append) 0x80 else 0)
+        return Outgoing(
+            Msg.RezSingleAttachmentFromInv,
+            Messages.agentData(agentId, sessionId)
+                .uuid(itemId)
+                .uuid(ownerId)
+                .u8(wireAttachmentPt)
+                .u32(itemFlags.toLong() and 0xFFFFFFFFL) // ItemFlags
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
+                .toByteArray(),
+            true,
+        )
+    }
+
+    /**
+     * Attach multiple inventory objects in a single packet (`RezMultipleAttachmentsFromInv`, Low 396).
+     * Layout follows `message_template.msg`: `AgentData`, `HeaderData` (`CompoundMsgID`, `TotalObjects`,
+     * `FirstDetachAll`), and variable `ObjectData` blocks.
+     */
+    fun rezMultipleAttachmentsFromInv(
+        agentId: UUID,
+        sessionId: UUID,
+        items: List<Messages.AttachmentRezItem>,
+        compoundMsgId: UUID = UUID.randomUUID(),
+        totalObjects: Int = items.size,
+        firstDetachAll: Boolean = false,
+    ): Outgoing {
+        require(items.size in 1..255) { "RezMultipleAttachmentsFromInv requires 1..255 items" }
+        require(totalObjects in 1..255) { "TotalObjects must be in 1..255" }
+        val w = Messages.agentData(agentId, sessionId)
+            .uuid(compoundMsgId)
+            .u8(totalObjects)
+            .bool(firstDetachAll)
+            .u8(items.size)
+        for (item in items) {
+            w.uuid(item.itemId)
+                .uuid(item.ownerId)
+                .u8(item.attachmentPt and 0xFF)
+                .u32(item.itemFlags)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .str1(truncateUtf8Bytes(item.name, 254))
+                .str1(truncateUtf8Bytes(item.description, 254))
+        }
+        return Outgoing(Msg.RezMultipleAttachmentsFromInv, w.toByteArray(), true)
+    }
+
+    /**
+     * Chunk [items] into one or more MTU-safe `RezMultipleAttachmentsFromInv` (Low 396) packets.
+     * Within each compound batch (up to 255 items), all packets share the same `CompoundMsgID`
+     * and `TotalObjects`, and only the very first packet carries [firstDetachAll].
+     */
+    fun rezMultipleAttachmentsFromInvChunked(
+        agentId: UUID,
+        sessionId: UUID,
+        items: List<Messages.AttachmentRezItem>,
+        firstDetachAll: Boolean = false,
+        maxBodyBytes: Int = Messages.MAX_MULTI_ATTACH_BODY_BYTES,
+    ): List<Outgoing> {
+        if (items.isEmpty()) return emptyList()
+        val fixedHeaderBytes = 32 + 18 + 1 // AgentData (32) + HeaderData (18) + ObjectData count (1)
+        val out = mutableListOf<Outgoing>()
+        var isFirstPacketOverall = true
+        for (batch in items.chunked(255)) {
+            val compoundId = UUID.randomUUID()
+            val totalObjects = batch.size
+            val currentChunk = mutableListOf<Messages.AttachmentRezItem>()
+            var currentBytes = fixedHeaderBytes
+            for (item in batch) {
+                val nameBytes = truncateUtf8Bytes(item.name, 254).toByteArray(Charsets.UTF_8).size
+                val descBytes = truncateUtf8Bytes(item.description, 254).toByteArray(Charsets.UTF_8).size
+                // ItemID(16) + OwnerID(16) + AttachmentPt(1) + 4*U32(16) + str1(1+name+1) + str1(1+desc+1)
+                val itemBytes = 49 + (nameBytes + 2) + (descBytes + 2)
+                if (currentChunk.isNotEmpty() && currentBytes + itemBytes > maxBodyBytes) {
+                    out += rezMultipleAttachmentsFromInv(
+                        agentId = agentId,
+                        sessionId = sessionId,
+                        items = currentChunk.toList(),
+                        compoundMsgId = compoundId,
+                        totalObjects = totalObjects,
+                        firstDetachAll = isFirstPacketOverall && firstDetachAll,
+                    )
+                    isFirstPacketOverall = false
+                    currentChunk.clear()
+                    currentBytes = fixedHeaderBytes
+                }
+                currentChunk += item
+                currentBytes += itemBytes
+            }
+            if (currentChunk.isNotEmpty()) {
                 out += rezMultipleAttachmentsFromInv(
                     agentId = agentId,
                     sessionId = sessionId,
@@ -725,479 +468,567 @@ internal fun Messages.rezMultipleAttachmentsFromInvChunkedImpl(
                     firstDetachAll = isFirstPacketOverall && firstDetachAll,
                 )
                 isFirstPacketOverall = false
-                currentChunk.clear()
-                currentBytes = fixedHeaderBytes
             }
-            currentChunk += item
-            currentBytes += itemBytes
         }
-        if (currentChunk.isNotEmpty()) {
-            out += rezMultipleAttachmentsFromInv(
-                agentId = agentId,
-                sessionId = sessionId,
-                items = currentChunk.toList(),
-                compoundMsgId = compoundId,
-                totalObjects = totalObjects,
-                firstDetachAll = isFirstPacketOverall && firstDetachAll,
-            )
-            isFirstPacketOverall = false
+        return out
+    }
+
+    /**
+     * Attach one or more rezzed world objects to [attachmentPt] (`ObjectAttach`, Low 112).
+     * Set bit [ATTACHMENT_ADD_FLAG] (`0x80`) on [attachmentPt] to stack without replacing.
+     */
+    fun objectAttach(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
+        rotationX: Float = 0f,
+        rotationY: Float = 0f,
+        rotationZ: Float = 0f,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectAttach requires 1..255 localIds" }
+        val w = Messages.agentData(agentId, sessionId)
+            .u8(attachmentPt and 0xFF)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId).quat(rotationX, rotationY, rotationZ)
         }
+        return Outgoing(Msg.ObjectAttach, w.toByteArray(), true)
     }
-    return out
-}
 
-internal fun Messages.objectAttachImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    localIds: List<Long>,
-    attachmentPt: Int,
-    rotationX: Float,
-    rotationY: Float,
-    rotationZ: Float,
-): Outgoing {
-    require(localIds.size in 1..255) { "ObjectAttach requires 1..255 localIds" }
-    val w = agentData(agentId, sessionId)
-        .u8(attachmentPt and 0xFF)
-        .u8(localIds.size)
-    for (localId in localIds) {
-        w.u32(localId).quat(rotationX, rotationY, rotationZ)
+    /** Detach one or more worn scene objects by local ID (`ObjectDetach`, Low 113). */
+    fun objectDetach(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectDetach requires 1..255 localIds" }
+        val w = Messages.agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+        }
+        return Outgoing(Msg.ObjectDetach, w.toByteArray(), true)
     }
-    return Outgoing(Msg.ObjectAttach, w.toByteArray(), true)
-}
 
-internal fun Messages.objectDetachImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    localIds: List<Long>,
-): Outgoing {
-    require(localIds.size in 1..255) { "ObjectDetach requires 1..255 localIds" }
-    val w = agentData(agentId, sessionId).u8(localIds.size)
-    for (localId in localIds) {
-        w.u32(localId)
+    /** Drop one or more worn scene objects onto land by local ID (`ObjectDrop`, Low 114). */
+    fun objectDrop(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectDrop requires 1..255 localIds" }
+        val w = Messages.agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+        }
+        return Outgoing(Msg.ObjectDrop, w.toByteArray(), true)
     }
-    return Outgoing(Msg.ObjectDetach, w.toByteArray(), true)
-}
 
-internal fun Messages.objectDropImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    localIds: List<Long>,
-): Outgoing {
-    require(localIds.size in 1..255) { "ObjectDrop requires 1..255 localIds" }
-    val w = agentData(agentId, sessionId).u8(localIds.size)
-    for (localId in localIds) {
-        w.u32(localId)
-    }
-    return Outgoing(Msg.ObjectDrop, w.toByteArray(), true)
-}
-
-internal fun Messages.detachAttachmentIntoInvImpl(agentId: UUID, itemId: UUID): Outgoing = Outgoing(
-    Msg.DetachAttachmentIntoInv,
-    WireWriter().uuid(agentId).uuid(itemId).toByteArray(),
-    true,
-)
-
-internal fun Messages.rezObjectImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    itemId: UUID,
-    folderId: UUID,
-    assetId: UUID,
-    invType: Int,
-    assetType: Int,
-    rayStart: Vec3,
-    rayEnd: Vec3,
-    name: String,
-    description: String,
-    agentGroupId: UUID,
-    itemGroupId: UUID,
-    creatorId: UUID,
-    ownerId: UUID,
-    lastOwnerId: UUID,
-    baseMask: Long,
-    ownerMask: Long,
-    groupMask: Long,
-    everyoneMask: Long,
-    nextOwnerMask: Long,
-    groupOwned: Boolean,
-    flags: Int,
-    saleType: Int,
-    salePrice: Int,
-    creationDate: Int,
-    crc32: Long,
-    bypassRaycast: Boolean,
-    rezSelected: Boolean,
-    removeItem: Boolean,
-    rayTargetId: UUID,
-    rayEndIsIntersection: Boolean,
-    transactionId: UUID,
-): Outgoing {
-    val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
-    val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
-    val effectiveCrc = InventoryItem.computeCrc32(
-        itemId = itemId,
-        parentId = folderId,
-        creatorId = effectiveCreatorId,
-        ownerId = effectiveOwnerId,
-        lastOwnerId = lastOwnerId,
-        groupId = itemGroupId,
-        baseMask = baseMask,
-        ownerMask = ownerMask,
-        everyoneMask = everyoneMask,
-        groupMask = groupMask,
-        nextOwnerMask = nextOwnerMask,
-        assetId = assetId,
-        assetType = assetType,
-        invType = invType,
-        flags = flags,
-        salePrice = salePrice,
-        saleType = saleType,
-        creationDate = creationDate,
+    /** Detach an attachment back into inventory (DetachAttachmentIntoInv, Low 397). */
+    fun detachAttachmentIntoInv(agentId: UUID, itemId: UUID): Outgoing = Outgoing(
+        Msg.DetachAttachmentIntoInv,
+        WireWriter().uuid(agentId).uuid(itemId).toByteArray(),
+        true,
     )
-    return Outgoing(
-        Msg.RezObject,
-        agentData(agentId, sessionId)
-            .uuid(agentGroupId)
-            // RezData
-            .uuid(NULL_UUID) // FromTaskID
-            .u8(if (bypassRaycast) 1 else 0) // BypassRaycast
+
+    /** Rez an inventory object into the world at [rayEnd] (RezObject, Low 293). */
+    fun rezObject(
+        agentId: UUID,
+        sessionId: UUID,
+        itemId: UUID,
+        folderId: UUID,
+        assetId: UUID = Messages.NULL_UUID,
+        invType: Int = 6,
+        assetType: Int = 6,
+        rayStart: Vec3,
+        rayEnd: Vec3,
+        name: String,
+        description: String = "",
+        agentGroupId: UUID = Messages.NULL_UUID,
+        itemGroupId: UUID = Messages.NULL_UUID,
+        creatorId: UUID = agentId,
+        ownerId: UUID = agentId,
+        lastOwnerId: UUID = Messages.NULL_UUID,
+        baseMask: Long = 0x7FFFFFFFL,
+        ownerMask: Long = 0x7FFFFFFFL,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0x7FFFFFFFL,
+        groupOwned: Boolean = false,
+        flags: Int = 0,
+        saleType: Int = 0,
+        salePrice: Int = 0,
+        creationDate: Int = 0,
+        crc32: Long = 0L,
+        bypassRaycast: Boolean = true,
+        rezSelected: Boolean = false,
+        removeItem: Boolean = false,
+        rayTargetId: UUID = Messages.NULL_UUID,
+        rayEndIsIntersection: Boolean = false,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing {
+        val effectiveCreatorId = if (creatorId == Messages.NULL_UUID) agentId else creatorId
+        val effectiveOwnerId = if (ownerId == Messages.NULL_UUID) agentId else ownerId
+        val effectiveCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = effectiveCreatorId,
+            ownerId = effectiveOwnerId,
+            lastOwnerId = lastOwnerId,
+            groupId = itemGroupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = assetId,
+            assetType = assetType,
+            invType = invType,
+            flags = flags,
+            salePrice = salePrice,
+            saleType = saleType,
+            creationDate = creationDate,
+        )
+        return Outgoing(
+            Msg.RezObject,
+            Messages.agentData(agentId, sessionId)
+                .uuid(agentGroupId)
+                // RezData
+                .uuid(Messages.NULL_UUID) // FromTaskID
+                .u8(if (bypassRaycast) 1 else 0) // BypassRaycast
+                .vec3(rayStart.x, rayStart.y, rayStart.z)
+                .vec3(rayEnd.x, rayEnd.y, rayEnd.z)
+                .uuid(rayTargetId) // RayTargetID
+                .u8(if (rayEndIsIntersection) 1 else 0) // RayEndIsIntersection
+                .u8(if (rezSelected) 1 else 0) // RezSelected
+                .u8(if (removeItem) 1 else 0) // RemoveItem
+                .u32(flags.toLong() and 0xFFFFFFFFL) // ItemFlags
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                // InventoryData
+                .uuid(itemId)
+                .uuid(folderId)
+                .uuid(effectiveCreatorId) // CreatorID
+                .uuid(effectiveOwnerId) // OwnerID
+                .uuid(itemGroupId) // GroupID
+                .u32(baseMask and 0xFFFFFFFFL) // BaseMask
+                .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                .bool(groupOwned) // GroupOwned
+                .uuid(transactionId) // TransactionID
+                .u8(assetType and 0xFF) // Type
+                .u8(invType and 0xFF) // InvType
+                .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
+                .u8(saleType and 0xFF) // SaleType
+                .s32(salePrice) // SalePrice
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
+                .s32(creationDate) // CreationDate
+                .u32(effectiveCrc) // CRC
+                .toByteArray(),
+            true,
+        )
+    }
+
+    /**
+     * Restore an inventory object to its last recorded in-world position and rotation
+     * (RezRestoreToWorld, Low 425, NotTrusted, Unencoded, UDPDeprecated in message_template.msg).
+     *
+     * Encodes `AgentData` (`AgentID`, `SessionID`) and the 21-field `InventoryData` block
+     * without `AgentData.GroupID` or a `RezData` block, with `zeroCoded = false`.
+     */
+    fun rezRestoreToWorld(
+        agentId: UUID,
+        sessionId: UUID,
+        itemId: UUID,
+        folderId: UUID,
+        assetId: UUID = Messages.NULL_UUID,
+        invType: Int = 6,
+        assetType: Int = 6,
+        name: String,
+        description: String = "",
+        itemGroupId: UUID = Messages.NULL_UUID,
+        creatorId: UUID = agentId,
+        ownerId: UUID = agentId,
+        lastOwnerId: UUID = Messages.NULL_UUID,
+        baseMask: Long = 0x7FFFFFFFL,
+        ownerMask: Long = 0x7FFFFFFFL,
+        groupMask: Long = 0L,
+        everyoneMask: Long = 0L,
+        nextOwnerMask: Long = 0x7FFFFFFFL,
+        groupOwned: Boolean = false,
+        flags: Int = 0,
+        saleType: Int = 0,
+        salePrice: Int = 0,
+        creationDate: Int = 0,
+        transactionId: UUID = UUID.randomUUID(),
+    ): Outgoing {
+        val effectiveCreatorId = if (creatorId == Messages.NULL_UUID) agentId else creatorId
+        val effectiveOwnerId = if (ownerId == Messages.NULL_UUID) agentId else ownerId
+        val effectiveCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = folderId,
+            creatorId = effectiveCreatorId,
+            ownerId = effectiveOwnerId,
+            lastOwnerId = lastOwnerId,
+            groupId = itemGroupId,
+            baseMask = baseMask,
+            ownerMask = ownerMask,
+            everyoneMask = everyoneMask,
+            groupMask = groupMask,
+            nextOwnerMask = nextOwnerMask,
+            assetId = assetId,
+            assetType = assetType,
+            invType = invType,
+            flags = flags,
+            salePrice = salePrice,
+            saleType = saleType,
+            creationDate = creationDate,
+        )
+        return Outgoing(
+            id = Msg.RezRestoreToWorld,
+            body = Messages.agentData(agentId, sessionId)
+                // InventoryData (21 fields)
+                .uuid(itemId)
+                .uuid(folderId)
+                .uuid(effectiveCreatorId) // CreatorID
+                .uuid(effectiveOwnerId) // OwnerID
+                .uuid(itemGroupId) // GroupID
+                .u32(baseMask and 0xFFFFFFFFL) // BaseMask
+                .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
+                .u32(groupMask and 0xFFFFFFFFL) // GroupMask
+                .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
+                .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
+                .bool(groupOwned) // GroupOwned
+                .uuid(transactionId) // TransactionID
+                .u8(assetType and 0xFF) // Type
+                .u8(invType and 0xFF) // InvType
+                .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
+                .u8(saleType and 0xFF) // SaleType
+                .s32(salePrice) // SalePrice
+                .str1(truncateUtf8Bytes(name, 254))
+                .str1(truncateUtf8Bytes(description, 254))
+                .s32(creationDate) // CreationDate
+                .u32(effectiveCrc) // CRC
+                .toByteArray(),
+            reliable = true,
+            zeroCoded = false,
+        )
+    }
+
+    fun objectBuy(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        saleType: Int,
+        salePrice: Int,
+        categoryId: UUID = Messages.NULL_UUID,
+        groupId: UUID = Messages.NULL_UUID,
+    ): Outgoing = Outgoing(
+        Msg.ObjectBuy,
+        Messages.agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(categoryId)
+            .u8(1)
+            .u32(localId)
+            .u8(saleType and 0xFF)
+            .s32(salePrice)
+            .toByteArray(),
+        true,
+    )
+
+    fun objectName(agentId: UUID, sessionId: UUID, localId: Long, name: String): Outgoing = Outgoing(
+        Msg.ObjectName,
+        Messages.agentData(agentId, sessionId).u8(1).u32(localId).str1(name.take(63)).toByteArray(),
+        true,
+    )
+
+    fun objectDescription(agentId: UUID, sessionId: UUID, localId: Long, description: String): Outgoing = Outgoing(
+        Msg.ObjectDescription,
+        Messages.agentData(agentId, sessionId).u8(1).u32(localId).str1(description.take(127)).toByteArray(),
+        true,
+    )
+
+    fun objectShape(agentId: UUID, sessionId: UUID, localId: Long, params: PrimParams): Outgoing {
+        val pathBegin = (params.pathBegin / 0.00002f).toInt().coerceIn(0, 50000)
+        val pathEnd = (50000 - (params.pathEnd / 0.00002f).toInt()).coerceIn(0, 50000)
+        val pathScaleX = (200 - (params.pathScaleX * 100f).toInt()).coerceIn(0, 200)
+        val pathScaleY = (200 - (params.pathScaleY * 100f).toInt()).coerceIn(0, 200)
+        val pathShearX = (params.shearX * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathShearY = (params.shearY * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathTwist = (params.twist * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathTwistBegin = (params.twistBegin * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathRadiusOffset = (params.radiusOffset * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathTaperX = (params.taperX * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathTaperY = (params.taperY * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val pathRevolutions = (((params.revolutions - 1f) / 0.015f).toInt()).coerceIn(0, 255)
+        val pathSkew = (params.skew * 100f).toInt().coerceIn(-128, 127) and 0xFF
+        val profileBegin = (params.profileBegin / 0.00002f).toInt().coerceIn(0, 50000)
+        val profileEnd = (50000 - (params.profileEnd / 0.00002f).toInt()).coerceIn(0, 50000)
+        val profileHollow = (params.profileHollow / 0.00002f).toInt().coerceIn(0, 50000)
+
+        return Outgoing(
+            Msg.ObjectShape,
+            Messages.agentData(agentId, sessionId)
+                .u8(1)
+                .u32(localId)
+                .u8(params.pathCurve)
+                .u8(params.profileCurve)
+                .u16(pathBegin)
+                .u16(pathEnd)
+                .u8(pathScaleX)
+                .u8(pathScaleY)
+                .u8(pathShearX)
+                .u8(pathShearY)
+                .u8(pathTwist)
+                .u8(pathTwistBegin)
+                .u8(pathRadiusOffset)
+                .u8(pathTaperX)
+                .u8(pathTaperY)
+                .u8(pathRevolutions)
+                .u8(pathSkew)
+                .u16(profileBegin)
+                .u16(profileEnd)
+                .u16(profileHollow)
+                .toByteArray(),
+            true,
+        )
+    }
+
+    fun objectFlagUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        usePhysics: Boolean,
+        isTemporary: Boolean,
+        isPhantom: Boolean,
+        castShadows: Boolean,
+        extraPhysics: app.linkpoint.core.scene.ObjectPhysicsData? = null,
+    ): Outgoing {
+        val w = Messages.agentData(agentId, sessionId)
+            .u32(localId)
+            .bool(usePhysics)
+            .bool(isTemporary)
+            .bool(isPhantom)
+            .bool(castShadows)
+        if (extraPhysics == null) {
+            w.u8(0) // ExtraPhysics block count
+        } else {
+            val clamped = extraPhysics.clamped()
+            w.u8(1)
+                .u8(clamped.physicsShapeType)
+                .f32(clamped.density)
+                .f32(clamped.friction)
+                .f32(clamped.restitution)
+                .f32(clamped.gravityMultiplier)
+        }
+        return Outgoing(Msg.ObjectFlagUpdate, w.toByteArray(), true)
+    }
+
+    /**
+     * Update object click action (`ObjectClickAction`, Low 95, NotTrusted, Unencoded).
+     * `AgentData { AgentID, SessionID }`, `ObjectData Variable { ObjectLocalID U32, ClickAction U8 }`.
+     */
+    fun objectClickAction(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        clickAction: Int,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectClickAction requires between 1 and 255 localIds" }
+        val w = Messages.agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId).u8(clickAction and 0xFF)
+        }
+        return Outgoing(Msg.ObjectClickAction, w.toByteArray(), reliable = true, zeroCoded = false)
+    }
+
+    /**
+     * Update object physical material (`ObjectMaterial`, Low 97, NotTrusted, Zerocoded).
+     * `AgentData { AgentID, SessionID }`, `ObjectData Variable { ObjectLocalID U32, Material U8 }`.
+     */
+    fun objectMaterial(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        material: Int,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectMaterial requires between 1 and 255 localIds" }
+        val normalized = material and PhysicalMaterial.MASK
+        val w = Messages.agentData(agentId, sessionId).u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId).u8(normalized)
+        }
+        return Outgoing(Msg.ObjectMaterial, w.toByteArray(), reliable = true, zeroCoded = true)
+    }
+
+    /**
+     * Transfer object ownership or deed to a group (`ObjectOwner`, Low 100, NotTrusted, Zerocoded).
+     * `AgentData { AgentID, SessionID }`, `HeaderData { Override BOOL, OwnerID LLUUID, GroupID LLUUID }`,
+     * `ObjectData Variable { ObjectLocalID U32 }`.
+     * When deeding to a group, [ownerId] is [NULL_UUID] and [groupId] is the target group UUID.
+     */
+    fun objectOwner(
+        agentId: UUID,
+        sessionId: UUID,
+        ownerId: UUID,
+        groupId: UUID,
+        localIds: List<Long>,
+        override: Boolean = false,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectOwner requires between 1 and 255 localIds" }
+        val w = Messages.agentData(agentId, sessionId)
+            .bool(override)
+            .uuid(ownerId)
+            .uuid(groupId)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+        }
+        return Outgoing(Msg.ObjectOwner, w.toByteArray(), reliable = true, zeroCoded = true)
+    }
+
+    /**
+     * Assign or clear an object's group (`ObjectGroup`, Low 101, NotTrusted, Zerocoded).
+     * `AgentData { AgentID, SessionID, GroupID }`, `ObjectData Variable { ObjectLocalID U32 }`.
+     */
+    fun objectGroup(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        localIds: List<Long>,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectGroup requires between 1 and 255 localIds" }
+        val w = Messages.agentData(agentId, sessionId)
+            .uuid(groupId)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+        }
+        return Outgoing(Msg.ObjectGroup, w.toByteArray(), reliable = true, zeroCoded = true)
+    }
+
+    fun objectImage(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        textureEntry: ByteArray,
+        mediaUrl: String = "",
+    ): Outgoing = Outgoing(
+        Msg.ObjectImage,
+        Messages.agentData(agentId, sessionId)
+            .u8(1)
+            .u32(localId)
+            .str1(mediaUrl.take(254))
+            .bin2(textureEntry)
+            .toByteArray(),
+        true,
+    )
+
+    fun objectDuplicate(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        offset: Vec3,
+        dupFlags: Long = 0L,
+        groupId: UUID = Messages.NULL_UUID,
+    ): Outgoing {
+        require(localIds.size in 1..255)
+        val w = Messages.agentData(agentId, sessionId)
+            .uuid(groupId)
+            .vec3(offset.x, offset.y, offset.z)
+            .u32(dupFlags)
+            .u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDuplicate, w.toByteArray(), true)
+    }
+
+    /**
+     * Duplicate one or more objects onto a raycast target (`ObjectDuplicateOnRay`, Low 91).
+     */
+    fun objectDuplicateOnRay(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        rayStart: Vec3,
+        rayEnd: Vec3,
+        groupId: UUID = Messages.NULL_UUID,
+        bypassRaycast: Boolean = false,
+        rayEndIsIntersection: Boolean = false,
+        copyCenters: Boolean = false,
+        copyRotates: Boolean = false,
+        rayTargetId: UUID = Messages.NULL_UUID,
+        dupFlags: Long = 0L,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectDuplicateOnRay requires between 1 and 255 localIds" }
+        val w = Messages.agentData(agentId, sessionId)
+            .uuid(groupId)
             .vec3(rayStart.x, rayStart.y, rayStart.z)
             .vec3(rayEnd.x, rayEnd.y, rayEnd.z)
-            .uuid(rayTargetId) // RayTargetID
-            .u8(if (rayEndIsIntersection) 1 else 0) // RayEndIsIntersection
-            .u8(if (rezSelected) 1 else 0) // RezSelected
-            .u8(if (removeItem) 1 else 0) // RemoveItem
-            .u32(flags.toLong() and 0xFFFFFFFFL) // ItemFlags
-            .u32(groupMask and 0xFFFFFFFFL) // GroupMask
-            .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
-            .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
-            // InventoryData
-            .uuid(itemId)
-            .uuid(folderId)
-            .uuid(effectiveCreatorId) // CreatorID
-            .uuid(effectiveOwnerId) // OwnerID
-            .uuid(itemGroupId) // GroupID
-            .u32(baseMask and 0xFFFFFFFFL) // BaseMask
-            .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
-            .u32(groupMask and 0xFFFFFFFFL) // GroupMask
-            .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
-            .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
-            .bool(groupOwned) // GroupOwned
-            .uuid(transactionId) // TransactionID
-            .u8(assetType and 0xFF) // Type
-            .u8(invType and 0xFF) // InvType
-            .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
-            .u8(saleType and 0xFF) // SaleType
-            .s32(salePrice) // SalePrice
-            .str1(truncateUtf8Bytes(name, 254))
-            .str1(truncateUtf8Bytes(description, 254))
-            .s32(creationDate) // CreationDate
-            .u32(effectiveCrc) // CRC
+            .bool(bypassRaycast)
+            .bool(rayEndIsIntersection)
+            .bool(copyCenters)
+            .bool(copyRotates)
+            .uuid(rayTargetId)
+            .u32(dupFlags)
+            .u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDuplicateOnRay, w.toByteArray(), reliable = true, zeroCoded = true)
+    }
+
+    /** Link two or more prims into one linkset (`ObjectLink`, Low 115). The first ID in [localIds] becomes the root prim. */
+    fun objectLink(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 2..255) { "ObjectLink requires between 2 and 255 localIds" }
+        val w = Messages.agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectLink, w.toByteArray(), true)
+    }
+
+    fun objectDelink(agentId: UUID, sessionId: UUID, localIds: List<Long>): Outgoing {
+        require(localIds.size in 1..255)
+        val w = Messages.agentData(agentId, sessionId).u8(localIds.size)
+        localIds.forEach { w.u32(it) }
+        return Outgoing(Msg.ObjectDelink, w.toByteArray(), true)
+    }
+
+    /**
+     * Update object permissions (`ObjectPermissions`, Low 105).
+     * [field]: 0x01 Base, 0x02 Owner, 0x04 Group, 0x08 Everyone, 0x10 NextOwner.
+     * [set]: true to grant bits in [mask], false to revoke bits in [mask].
+     */
+    fun objectPermissions(
+        agentId: UUID,
+        sessionId: UUID,
+        localIds: List<Long>,
+        field: Int,
+        set: Boolean,
+        mask: Long,
+        override: Boolean = false,
+    ): Outgoing {
+        require(localIds.size in 1..255) { "ObjectPermissions requires between 1 and 255 localIds" }
+        val w = Messages.agentData(agentId, sessionId)
+            .bool(override)
+            .u8(localIds.size)
+        for (localId in localIds) {
+            w.u32(localId)
+                .u8(field and 0xFF)
+                .u8(if (set) 1 else 0)
+                .u32(mask and 0xFFFFFFFFL)
+        }
+        return Outgoing(Msg.ObjectPermissions, w.toByteArray(), true)
+    }
+
+    fun objectSaleInfo(agentId: UUID, sessionId: UUID, localId: Long, saleType: Int, salePrice: Int): Outgoing = Outgoing(
+        Msg.ObjectSaleInfo,
+        Messages.agentData(agentId, sessionId)
+            .u8(1)
+            .u32(localId)
+            .u8(saleType and 0xFF)
+            .s32(salePrice)
             .toByteArray(),
         true,
     )
 }
-
-internal fun Messages.rezRestoreToWorldImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    itemId: UUID,
-    folderId: UUID,
-    assetId: UUID,
-    invType: Int,
-    assetType: Int,
-    name: String,
-    description: String,
-    itemGroupId: UUID,
-    creatorId: UUID,
-    ownerId: UUID,
-    lastOwnerId: UUID,
-    baseMask: Long,
-    ownerMask: Long,
-    groupMask: Long,
-    everyoneMask: Long,
-    nextOwnerMask: Long,
-    groupOwned: Boolean,
-    flags: Int,
-    saleType: Int,
-    salePrice: Int,
-    creationDate: Int,
-    transactionId: UUID,
-): Outgoing {
-    val effectiveCreatorId = if (creatorId == NULL_UUID) agentId else creatorId
-    val effectiveOwnerId = if (ownerId == NULL_UUID) agentId else ownerId
-    val effectiveCrc = InventoryItem.computeCrc32(
-        itemId = itemId,
-        parentId = folderId,
-        creatorId = effectiveCreatorId,
-        ownerId = effectiveOwnerId,
-        lastOwnerId = lastOwnerId,
-        groupId = itemGroupId,
-        baseMask = baseMask,
-        ownerMask = ownerMask,
-        everyoneMask = everyoneMask,
-        groupMask = groupMask,
-        nextOwnerMask = nextOwnerMask,
-        assetId = assetId,
-        assetType = assetType,
-        invType = invType,
-        flags = flags,
-        salePrice = salePrice,
-        saleType = saleType,
-        creationDate = creationDate,
-    )
-    return Outgoing(
-        id = Msg.RezRestoreToWorld,
-        body = agentData(agentId, sessionId)
-            // InventoryData (21 fields)
-            .uuid(itemId)
-            .uuid(folderId)
-            .uuid(effectiveCreatorId) // CreatorID
-            .uuid(effectiveOwnerId) // OwnerID
-            .uuid(itemGroupId) // GroupID
-            .u32(baseMask and 0xFFFFFFFFL) // BaseMask
-            .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
-            .u32(groupMask and 0xFFFFFFFFL) // GroupMask
-            .u32(everyoneMask and 0xFFFFFFFFL) // EveryoneMask
-            .u32(nextOwnerMask and 0xFFFFFFFFL) // NextOwnerMask
-            .bool(groupOwned) // GroupOwned
-            .uuid(transactionId) // TransactionID
-            .u8(assetType and 0xFF) // Type
-            .u8(invType and 0xFF) // InvType
-            .u32(flags.toLong() and 0xFFFFFFFFL) // Flags
-            .u8(saleType and 0xFF) // SaleType
-            .s32(salePrice) // SalePrice
-            .str1(truncateUtf8Bytes(name, 254))
-            .str1(truncateUtf8Bytes(description, 254))
-            .s32(creationDate) // CreationDate
-            .u32(effectiveCrc) // CRC
-            .toByteArray(),
-        reliable = true,
-        zeroCoded = false,
-    )
-}
-
-internal fun Messages.scriptAnswerYesImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    taskId: UUID,
-    itemId: UUID,
-    questions: Int,
-): Outgoing = Outgoing(
-    Msg.ScriptAnswerYes,
-    agentData(agentId, sessionId).uuid(taskId).uuid(itemId).s32(questions).toByteArray(),
-    true,
-)
-
-internal fun Messages.forceScriptControlReleaseImpl(
-    agentId: UUID,
-    sessionId: UUID,
-): Outgoing = Outgoing(
-    Msg.ForceScriptControlRelease,
-    agentData(agentId, sessionId).toByteArray(),
-    true,
-)
-
-internal fun Messages.revokePermissionsImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    objectId: UUID,
-    objectPermissions: Int,
-): Outgoing = Outgoing(
-    Msg.RevokePermissions,
-    agentData(agentId, sessionId)
-        .uuid(objectId)
-        .u32(objectPermissions.toLong() and 0xFFFFFFFFL)
-        .toByteArray(),
-    true,
-)
-
-internal fun Messages.muteListRequestImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    muteCrc: Long,
-): Outgoing = Outgoing(
-    Msg.MuteListRequest,
-    agentData(agentId, sessionId).u32(muteCrc).toByteArray(),
-    true,
-)
-
-internal fun Messages.updateMuteListEntryImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    muteId: UUID,
-    muteName: String,
-    muteType: Int,
-    muteFlags: Long,
-): Outgoing = Outgoing(
-    Msg.UpdateMuteListEntry,
-    agentData(agentId, sessionId).uuid(muteId).str1(truncateUtf8Bytes(muteName, 254)).s32(muteType).u32(muteFlags).toByteArray(),
-    true,
-)
-
-internal fun Messages.removeMuteListEntryImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    muteId: UUID,
-    muteName: String,
-): Outgoing = Outgoing(
-    Msg.RemoveMuteListEntry,
-    agentData(agentId, sessionId).uuid(muteId).str1(truncateUtf8Bytes(muteName, 254)).toByteArray(),
-    true,
-)
-
-internal fun Messages.muteListUpdateImpl(agentId: UUID, filename: String): Outgoing = Outgoing(
-    Msg.MuteListUpdate,
-    WireWriter().uuid(agentId).str1(truncateUtf8Bytes(filename, 254)).toByteArray(),
-    true,
-)
-
-internal fun Messages.useCachedMuteListImpl(agentId: UUID): Outgoing = Outgoing(
-    Msg.UseCachedMuteList,
-    WireWriter().uuid(agentId).toByteArray(),
-    true,
-)
-
-internal fun Messages.requestXferImpl(
-    xferId: Long,
-    filename: String,
-    filePath: Int,
-    deleteOnCompletion: Boolean,
-    useBigPackets: Boolean,
-    vFileId: UUID,
-    vFileType: Int,
-): Outgoing = Outgoing(
-    Msg.RequestXfer,
-    WireWriter()
-        .u64(xferId)
-        .str1(truncateUtf8Bytes(filename, 254))
-        .u8(filePath)
-        .bool(deleteOnCompletion)
-        .bool(useBigPackets)
-        .uuid(vFileId)
-        .s16(vFileType)
-        .toByteArray(),
-    true,
-)
-
-internal fun Messages.confirmXferPacketImpl(xferId: Long, packet: Long): Outgoing = Outgoing(
-    Msg.ConfirmXferPacket,
-    WireWriter().u64(xferId).u32(packet and 0x0FFFFFFFL).toByteArray(),
-    false,
-)
-
-internal fun Messages.abortXferImpl(xferId: Long, result: Int): Outgoing = Outgoing(
-    Msg.AbortXfer,
-    WireWriter().u64(xferId).s32(result).toByteArray(),
-    true,
-)
-
-internal fun Messages.sendXferPacketImpl(
-    xferId: Long,
-    packetNum: Int,
-    payload: ByteArray,
-    isLast: Boolean,
-    totalSizePrefix: Int?,
-): Outgoing {
-    val wirePacket = (packetNum.toLong() and 0x0FFFFFFFL) or (if (isLast) XFER_EOF_FLAG else 0L)
-    val data = if (totalSizePrefix != null) {
-        WireWriter().s32(totalSizePrefix).bytes(payload).toByteArray()
-    } else {
-        payload
-    }
-    return Outgoing(
-        Msg.SendXferPacket,
-        WireWriter().u64(xferId).u32(wirePacket).bin2(data).toByteArray(),
-        false,
-    )
-}
-
-internal fun Messages.terminateFriendshipImpl(agentId: UUID, sessionId: UUID, exFriendId: UUID): Outgoing = Outgoing(
-    Msg.TerminateFriendship,
-    agentData(agentId, sessionId).uuid(exFriendId).toByteArray(),
-    true,
-)
-
-internal fun Messages.grantUserRightsImpl(agentId: UUID, sessionId: UUID, friendId: UUID, rightsMask: Int): Outgoing = Outgoing(
-    Msg.GrantUserRights,
-    agentData(agentId, sessionId).u8(1).uuid(friendId).s32(rightsMask).toByteArray(),
-    true,
-)
-
-internal fun Messages.findAgentImpl(hunterId: UUID, preyId: UUID): Outgoing = Outgoing(
-    Msg.FindAgent,
-    WireWriter()
-        .uuid(hunterId)
-        .uuid(preyId)
-        .u32(0L) // SpaceIP (IPADDR, filled in by simulator)
-        .u8(1) // LocationBlock count
-        .f64(0.0) // GlobalX
-        .f64(0.0) // GlobalY
-        .toByteArray(),
-    reliable = true,
-    zeroCoded = false,
-)
-
-internal fun Messages.setStartLocationRequestImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    simName: String,
-    position: Vec3,
-    lookAt: Vec3,
-    locationId: Long,
-): Outgoing = Outgoing(
-    Msg.SetStartLocationRequest,
-    agentData(agentId, sessionId)
-        .str1(truncateUtf8Bytes(simName, 254))
-        .u32(locationId)
-        .vec3(position.x, position.y, position.z)
-        .vec3(lookAt.x, lookAt.y, lookAt.z)
-        .toByteArray(),
-    true,
-)
-
-internal fun Messages.createInventoryItemImpl(
-    agentId: UUID,
-    sessionId: UUID,
-    folderId: UUID,
-    transactionId: UUID,
-    callbackId: Long,
-    nextOwnerMask: Long,
-    assetType: Int,
-    invType: Int,
-    wearableType: Int,
-    name: String,
-    description: String,
-): Outgoing = Outgoing(
-    Msg.CreateInventoryItem,
-    agentData(agentId, sessionId)
-        .u32(callbackId)
-        .uuid(folderId)
-        .uuid(transactionId)
-        .u32(nextOwnerMask)
-        .u8(assetType and 0xFF)
-        .u8(invType and 0xFF)
-        .u8(wearableType and 0xFF)
-        .str1(truncateUtf8Bytes(name, 254))
-        .str1(truncateUtf8Bytes(description, 254))
-        .toByteArray(),
-    true,
-)
-
-internal fun Messages.assetUploadRequestImpl(
-    transactionId: UUID,
-    assetType: Int,
-    assetData: ByteArray,
-    tempfile: Boolean,
-    storeLocal: Boolean,
-): Outgoing = Outgoing(
-    Msg.AssetUploadRequest,
-    WireWriter()
-        .uuid(transactionId)
-        .u8(assetType and 0xFF)
-        .bool(tempfile)
-        .bool(storeLocal)
-        .bin2(assetData)
-        .toByteArray(),
-    true,
-)

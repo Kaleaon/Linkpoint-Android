@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
+import app.linkpoint.core.mcp.McpAuditActor
+import app.linkpoint.core.mcp.McpRoutineTriggerSource
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NotificationCategory
@@ -667,10 +669,15 @@ internal fun ViewerHost.handleLauncherShortcutImpl(action: LauncherShortcutActio
         is LauncherShortcutAction.EquipOutfit -> {
             bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Equip Outfit (${action.outfitName})")
             if (session.state.value == ConnectionState.CONNECTED) {
-                val _ = shortcutOutfitEquipCoordinator.launchEquip(
-                    folderId = action.folderId,
-                    awaitWearablesSync = false,
-                )
+                if (isRlvaInventoryLocked()) {
+                    shortcutOutfitEquipCoordinator.cancelPending()
+                    postRlvaInventoryLockedNotice()
+                } else {
+                    val _ = shortcutOutfitEquipCoordinator.launchEquip(
+                        folderId = action.folderId,
+                        awaitWearablesSync = false,
+                    )
+                }
                 requestAppNavigation(tab = "WORLD")
             } else {
                 shortcutOutfitEquipCoordinator.cancelPending()
@@ -874,10 +881,15 @@ internal fun ViewerHost.flushPendingInboundActionsOnConnect() {
 
         is PendingShortcutAction.EquipOutfit -> {
             requestAppNavigation(tab = "WORLD")
-            val _ = shortcutOutfitEquipCoordinator.launchEquip(
-                folderId = shortcut.folderId,
-                awaitWearablesSync = true,
-            )
+            if (isRlvaInventoryLocked()) {
+                shortcutOutfitEquipCoordinator.cancelPending()
+                postRlvaInventoryLockedNotice()
+            } else {
+                val _ = shortcutOutfitEquipCoordinator.launchEquip(
+                    folderId = shortcut.folderId,
+                    awaitWearablesSync = true,
+                )
+            }
         }
 
         is PendingShortcutAction.OpenFriendIm -> {
@@ -904,6 +916,17 @@ internal fun ViewerHost.flushPendingInboundActionsOnConnect() {
             handleGetThingShortcut(shortcut.query, queueIfUnresolvedOffline = false)
         }
     }
+}
+
+private fun ViewerHost.isRlvaInventoryLocked(): Boolean = rlvaEnabled.value && !session.rlva.canOpenInventory()
+
+private fun ViewerHost.postRlvaInventoryLockedNotice() {
+    session.postErrorNotice(
+        message = localizedHostString(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE),
+        ),
+        expectedUserError = true,
+    )
 }
 
 internal fun <T, S> ViewerHost.launchUriInspectorLoadImpl(
@@ -1086,13 +1109,22 @@ internal fun ViewerHost.confirmPendingRoutineTriggerImpl() {
         languageTag = appLanguageTag.value,
         forceTarget = false,
     )
+    val localizedTriggerSource = LocalizedQuickRoutines.localizedTriggerSource(
+        context = localizedContext,
+        source = pending.triggerSource,
+    )
+    val routineActor = when (pending.triggerSource) {
+        TriggerSource.Nfc -> McpAuditActor.RoutineTrigger(McpRoutineTriggerSource.NFC)
+        TriggerSource.Uri -> McpAuditActor.RoutineTrigger(McpRoutineTriggerSource.URI)
+        TriggerSource.VoiceAssistant -> McpAuditActor.RoutineTrigger(McpRoutineTriggerSource.VOICE_ASSISTANT)
+        is TriggerSource.Qr -> McpAuditActor.RoutineTrigger(McpRoutineTriggerSource.URI)
+        is TriggerSource.Custom -> McpAuditActor.fromClientName(localizedTriggerSource)
+    }
     val _ = runRoutineFromTrigger(
         routineId = pending.routineId,
-        triggerSource = LocalizedQuickRoutines.localizedTriggerSource(
-            context = localizedContext,
-            source = pending.triggerSource,
-        ),
+        triggerSource = localizedTriggerSource,
         userInitiated = true,
+        actor = routineActor,
     )
 }
 
