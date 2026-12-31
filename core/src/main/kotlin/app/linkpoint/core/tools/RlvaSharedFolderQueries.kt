@@ -1,6 +1,5 @@
 package app.linkpoint.core.tools
 
-import app.linkpoint.core.WornAttachmentTracker
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -172,100 +171,4 @@ internal fun rlvaFolderPathPrefixes(folderPath: String): List<String> {
         out += acc
     }
     return out
-}
-
-internal fun rlvaCanAttachSharedFolder(
-    store: RlvaRestrictionStore,
-    folderPath: String,
-    origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
-): Boolean {
-    val enforceManualSharedLocks = origin == RlvaMutationOrigin.USER
-    if (
-        (enforceManualSharedLocks && store.hasRestriction("sharedwear", "")) ||
-        store.hasRestriction("attach", "") ||
-        store.hasRestriction("attachover", "") ||
-        store.hasRestriction("attachall", "") ||
-        store.hasRestriction("attachallover", "")
-    ) {
-        return false
-    }
-    val prefixes = rlvaFolderPathPrefixes(folderPath)
-    if (prefixes.isNotEmpty()) {
-        val exact = prefixes.last()
-        if (store.hasRestrictionExact("attach", exact) || store.hasRestrictionExact("attachover", exact)) {
-            return false
-        }
-        for (prefix in prefixes) {
-            if (
-                store.hasRestrictionExact("attachall", prefix) ||
-                store.hasRestrictionExact("attachallover", prefix) ||
-                (enforceManualSharedLocks && store.hasRestrictionExact("sharedwear", prefix))
-            ) {
-                return false
-            }
-        }
-    }
-    return true
-}
-
-internal fun rlvaCanDetachSharedFolderExcluding(
-    store: RlvaRestrictionStore,
-    folderPath: String,
-    excludedObjectIds: Set<UUID>,
-    origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
-): Boolean {
-    val enforceManualSharedLocks = origin == RlvaMutationOrigin.USER
-    if (
-        (enforceManualSharedLocks && store.hasRestrictionKeyExcluding("sharedunwear", excludedObjectIds)) ||
-        store.hasRestrictionKeyExcluding("detachall", excludedObjectIds)
-    ) {
-        return false
-    }
-    val prefixes = rlvaFolderPathPrefixes(folderPath)
-    if (prefixes.isNotEmpty()) {
-        val exact = prefixes.last()
-        if (store.hasRestrictionKeyExcluding("detach:$exact", excludedObjectIds)) {
-            return false
-        }
-        for (prefix in prefixes) {
-            if (
-                store.hasRestrictionKeyExcluding("detachall:$prefix", excludedObjectIds) ||
-                (enforceManualSharedLocks && store.hasRestrictionKeyExcluding("sharedunwear:$prefix", excludedObjectIds))
-            ) {
-                return false
-            }
-        }
-    }
-    return true
-}
-
-internal fun rlvaHasAnySharedFolderLock(store: RlvaRestrictionStore): Boolean {
-    if (store.isRestrictionsEmpty()) return false
-    if (
-        !rlvaCanAttachSharedFolder(store, "", RlvaMutationOrigin.USER) ||
-        !rlvaCanDetachSharedFolderExcluding(store, "", emptySet(), RlvaMutationOrigin.USER)
-    ) {
-        return true
-    }
-    var found = false
-    store.forEachRestrictionKey { key ->
-        if (found) return@forEachRestrictionKey
-        val sepIdx = key.indexOf(':')
-        if (sepIdx <= 0) return@forEachRestrictionKey
-        val beh = key.substring(0, sepIdx)
-        val opt = key.substring(sepIdx + 1)
-        if (opt.isEmpty()) return@forEachRestrictionKey
-        when (beh) {
-            "attachover", "attachall", "attachallover", "detachall", "sharedwear", "sharedunwear" -> {
-                found = true
-            }
-
-            "attach", "detach" -> {
-                if (!WornAttachmentTracker.isKnownPointName(opt)) {
-                    found = true
-                }
-            }
-        }
-    }
-    return found
 }

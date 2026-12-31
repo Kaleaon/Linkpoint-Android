@@ -733,11 +733,12 @@ internal fun RuleAndRailShell(
                     topDividerStyle = ThemedDividerStyle.DOUBLE_EDITORIAL,
                     modifier = Modifier.testTag("shell_rule_rail_bar"),
                 ) {
-                    ThemedHorizontalDivider(
+                    ArtDecoRuleHeaderDivider(
                         modifier = Modifier.testTag("shell_rule_rail_bottom_divider"),
-                        thickness = chromeRuleWidth,
-                        color = railAccentColor,
-                        style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                        metallic = LocalLinkpoint.current.metallic,
+                        fallbackAccent = railAccentColor,
+                        showSteppedTicks = true,
+                        surfaceBackground = cs.surfaceContainerLow,
                     )
                     val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
                     val activeCompactTabContentColor = ColorContrast.bestOnColor(
@@ -764,7 +765,7 @@ internal fun RuleAndRailShell(
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
-                            top = LocalLinkpointDensity.current.microSpacing,
+                            top = LocalLinkpointDensity.current.microSpacing.coerceAtLeast(4.dp),
                             end = barHorizontalPadding,
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,

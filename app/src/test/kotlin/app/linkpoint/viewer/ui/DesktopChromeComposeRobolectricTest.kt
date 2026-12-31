@@ -649,6 +649,13 @@ class DesktopChromeComposeRobolectricTest {
         )
         assertEquals(android.view.KeyEvent.KEYCODE_F, allItems["Search"]?.keycode)
         assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Search"]?.modifiers)
+        assertEquals(android.view.KeyEvent.KEYCODE_K, allItems["Command Palette"]?.keycode)
+        assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Command Palette"]?.modifiers)
+        assertEquals(android.view.KeyEvent.KEYCODE_K, allItems["Cycle Side Pane"]?.keycode)
+        assertEquals(
+            android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_SHIFT_ON,
+            allItems["Cycle Side Pane"]?.modifiers,
+        )
         assertEquals(android.view.KeyEvent.KEYCODE_TAB, allItems["Cycle Windows & Panes"]?.keycode)
         assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Cycle Windows & Panes"]?.modifiers)
         assertEquals(android.view.KeyEvent.KEYCODE_TAB, allItems["Cycle Windows & Panes (Reverse)"]?.keycode)
@@ -674,6 +681,8 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Schnappschuss aufnehmen"]?.keycode)
         assertEquals(android.view.KeyEvent.KEYCODE_B, allItems["Build-Tools umschalten"]?.keycode)
         assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Sitzen / Stehen"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_K, allItems["Befehlspalette"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_K, allItems["Seitenleiste wechseln"]?.keycode)
     }
 
     @Test
@@ -4802,25 +4811,37 @@ class DesktopChromeComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertExists()
 
             // Navigate to non-world destination with switchable PersistentRadarMapPane (FRIENDS).
-            // Pause autoAdvance because the embedded radar/map side pane runs continuous animations.
-            composeRule.mainClock.autoAdvance = false
+            host.setDesktopFloatersEnabled(false)
+            composeRule.waitForIdle()
             val _ = host.requestAppNavigation(tab = "PEOPLE")
-            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.waitForIdle()
+            // Pause autoAdvance before expanding the embedded radar/map side pane, which runs continuous animations.
+            composeRule.mainClock.autoAdvance = false
+            val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+            repeat(5) {
+                composeRule.mainClock.advanceTimeBy(16L)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
             val headerTitle = composeRule.onNodeWithTag("persistent_pane_header_title")
             val bothChip = composeRule.onNodeWithTag("persistent_pane_mode_chip")
             val radarChip = composeRule.onNodeWithTag("persistent_pane_mode_radar")
             val mapChip = composeRule.onNodeWithTag("persistent_pane_mode_map")
+            val _ = bothChip.performClick()
+            repeat(3) {
+                composeRule.mainClock.advanceTimeBy(16L)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
             val _ = headerTitle.assertTextEquals("RADAR · MAP")
             val _ = bothChip.assertTextEquals("Radar · Map")
             val _ = bothChip.assertIsSelected()
             val _ = radarChip.assertIsNotSelected()
             val _ = mapChip.assertIsNotSelected()
 
-            val _ = flyDockBtn.performSemanticsAction(SemanticsActions.RequestFocus)
+            val _ = bothChip.performSemanticsAction(SemanticsActions.RequestFocus)
             composeRule.mainClock.advanceTimeBy(50L)
 
             // Ctrl+Tab cycles BOTH -> RADAR
-            val _ = flyDockBtn.performKeyInput {
+            val _ = bothChip.performKeyInput {
                 withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) }
             }
             composeRule.mainClock.advanceTimeBy(50L)
@@ -4831,7 +4852,7 @@ class DesktopChromeComposeRobolectricTest {
             val _ = bothChip.assertTextEquals("Radar · Map")
 
             // Ctrl+Shift+Tab cycles RADAR -> BOTH
-            val _ = flyDockBtn.performKeyInput {
+            val _ = bothChip.performKeyInput {
                 withKeyDown(Key.CtrlLeft) {
                     withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) }
                 }
@@ -4842,15 +4863,40 @@ class DesktopChromeComposeRobolectricTest {
             val _ = radarChip.assertIsNotSelected()
             val _ = mapChip.assertIsNotSelected()
 
-            // Ctrl+K remains functional and cycles BOTH -> RADAR
-            val _ = flyDockBtn.performKeyInput {
-                withKeyDown(Key.CtrlLeft) { pressKey(Key.K) }
+            // Ctrl+Shift+K cycles BOTH -> RADAR
+            val _ = bothChip.performKeyInput {
+                withKeyDown(Key.CtrlLeft) {
+                    withKeyDown(Key.ShiftLeft) { pressKey(Key.K) }
+                }
             }
             composeRule.mainClock.advanceTimeBy(50L)
             val _ = headerTitle.assertTextEquals("RADAR")
             val _ = radarChip.assertIsSelected()
             val _ = bothChip.assertIsNotSelected()
             val _ = mapChip.assertIsNotSelected()
+
+            // Ctrl+Alt+K does not cycle the side pane or open Command Palette
+            host.pendingWorldToolNavigation.value = null
+            val _ = bothChip.performKeyInput {
+                withKeyDown(Key.CtrlLeft) {
+                    withKeyDown(Key.AltLeft) { pressKey(Key.K) }
+                }
+            }
+            composeRule.mainClock.advanceTimeBy(50L)
+            val _ = headerTitle.assertTextEquals("RADAR")
+            val _ = radarChip.assertIsSelected()
+            assertNull(host.pendingWorldToolNavigation.value)
+
+            // Ctrl+K opens Command Palette instead of cycling the persistent side pane
+            val _ = bothChip.performKeyInput {
+                withKeyDown(Key.CtrlLeft) { pressKey(Key.K) }
+            }
+            repeat(5) {
+                composeRule.mainClock.advanceTimeBy(16L)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
+            assertEquals("COMMAND_PALETTE", host.pendingWorldToolNavigation.value?.second)
+            val _ = composeRule.onNodeWithTag("stub_world_viewport").assertExists()
         } finally {
             composeRule.mainClock.autoAdvance = true
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
