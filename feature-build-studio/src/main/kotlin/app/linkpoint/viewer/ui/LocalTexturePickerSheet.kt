@@ -335,7 +335,7 @@ fun LocalTexturePickerSheet(
                             .testTag("local_texture_pick_photo_btn"),
                     ) {
                         Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(viewerStringResource("world_build_studio_local_texture_pick_photo", "Pick Photo"))
                     }
                     ThemedButton(
@@ -357,7 +357,7 @@ fun LocalTexturePickerSheet(
                             .testTag("local_texture_capture_camera_btn"),
                     ) {
                         Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(viewerStringResource("world_build_studio_local_texture_capture_camera", "Capture Camera"))
                     }
                     ThemedButton(
@@ -375,7 +375,7 @@ fun LocalTexturePickerSheet(
                             .testTag("local_texture_sketchpad_btn"),
                     ) {
                         Icon(LinkpointIcons.Action.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(viewerStringResource("world_build_studio_local_texture_sketchpad", "Sketch"))
                     }
                 }

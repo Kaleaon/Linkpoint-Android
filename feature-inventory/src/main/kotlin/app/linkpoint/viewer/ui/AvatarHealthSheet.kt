@@ -975,7 +975,7 @@ private fun AvatarHealthActionRow(
     }
 }
 
-fun resolveComplexityAttachmentName(
+internal fun resolveComplexityAttachmentName(
     entry: AttachmentComplexity,
     host: ViewerHost,
     inv: InventoryState,
@@ -1156,7 +1156,7 @@ fun AvatarHealthCrowdDietCard(
                     .testTag("avatar_health_crowd_diet_summary"),
             )
 
-            if (isTryOnActive && !crowdDietState.active) {
+            if (isTryOnActive) {
                 Text(
                     text = stringResource(ViewerHostR.string.crowd_diet_notice_try_on_active),
                     style = MaterialTheme.typography.labelMedium,
@@ -1185,7 +1185,7 @@ fun AvatarHealthCrowdDietCard(
                 ThemedButton(
                     onClick = onRestoreOutfit,
                     variant = ThemedButtonVariant.PRIMARY,
-                    enabled = canMutateOutfit && !crowdDietState.isBusy,
+                    enabled = canMutateOutfit && !isTryOnActive && !crowdDietState.isBusy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
@@ -1224,7 +1224,6 @@ private fun AvatarHealthCharacterTestCard(
     onRequestCharacterTest: (CharacterTestGender) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
 
@@ -1233,7 +1232,9 @@ private fun AvatarHealthCharacterTestCard(
             .fillMaxWidth()
             .testTag("avatar_health_character_test_card"),
     ) {
-        val cardCs = MaterialTheme.colorScheme
+        // Re-read inside the frosted host lambda so foreground colors
+        // track the frosted surface's color scheme.
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1244,12 +1245,12 @@ private fun AvatarHealthCharacterTestCard(
                 text = stringResource(InventoryR.string.world_avatar_health_character_test_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = cardCs.onSurface,
+                color = cs.onSurface,
             )
             Text(
                 text = stringResource(InventoryR.string.world_avatar_health_character_test_description),
                 style = MaterialTheme.typography.bodySmall,
-                color = cardCs.onSurfaceVariant,
+                color = cs.onSurfaceVariant,
             )
             ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -1272,7 +1273,7 @@ private fun AvatarHealthCharacterTestCard(
                         Icon(
                             imageVector = LinkpointIcons.Avatar.Profile,
                             contentDescription = null,
-                            tint = cardCs.primary,
+                            tint = cs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -1298,7 +1299,7 @@ private fun AvatarHealthCharacterTestCard(
                         Icon(
                             imageVector = LinkpointIcons.Avatar.Profile,
                             contentDescription = null,
-                            tint = cardCs.primary,
+                            tint = cs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -1319,7 +1320,7 @@ private fun AvatarHealthCharacterTestCard(
                 Text(
                     text = blockedHint,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cardCs.error,
+                    color = cs.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
@@ -1388,10 +1389,13 @@ private fun AvatarHealthCharacterTestConfirmDialog(
             }
         },
     ) {
+        // Re-read inside the frosted host lambda so foreground colors
+        // track the frosted surface's color scheme.
+        val cs = MaterialTheme.colorScheme
         Text(
             text = stringResource(bodyRes),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = cs.onSurfaceVariant,
         )
         ThemedHorizontalDivider()
         ThemedSwitchRow(

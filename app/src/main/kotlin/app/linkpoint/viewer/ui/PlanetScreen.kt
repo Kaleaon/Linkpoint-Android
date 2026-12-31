@@ -616,6 +616,7 @@ fun PlanetScreen(
         ),
         right = SoftKeyAction(
             label = planetSoftKeyBackLabel,
+            allowDuringTextInput = true,
             onInvoke = { requestLeaveConfirm() },
         ),
         enabled = shouldEnablePlanetSoftKeys(

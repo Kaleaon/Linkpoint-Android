@@ -114,7 +114,6 @@ CORE_RE = re.compile(
     r"|test-vectors/"
     r"|tools/ci/app_test_shard_timings\.json$"
     r"|tools/ci/canonical_workloads\.json$"
-    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r")"
 )
@@ -128,7 +127,6 @@ MOCKGRID_RE = re.compile(
     r"|core/src/mcpSchema/"
     r"|core/src/testFixtures/"
     r"|core/build\.gradle"
-    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r")"
 )
@@ -164,7 +162,6 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/app_test_shard_timings\.json$"
     r"|tools/ci/canonical_workloads\.json$"
-    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|compose_stability\.conf$"
     r")"
@@ -178,7 +175,6 @@ WEAR_RE = re.compile(
     r"|core/src/main/"
     r"|core/src/testFixtures/"
     r"|core/build\.gradle"
-    r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|\.github/actions/setup-android-sdk/"
     r"|compose_stability\.conf$"

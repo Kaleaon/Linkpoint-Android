@@ -46,6 +46,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -132,11 +133,10 @@ internal fun OfflineCompanionHubScreen(
                 },
             )
     }
-    LaunchedEffect(selectedAccount?.canonicalScope) {
-        selectedAccount?.canonicalScope?.let { scope ->
-            if (selectedScope != scope) {
-                selectedScope = scope
-            }
+    val selectedAccountScope = selectedAccount?.canonicalScope
+    LaunchedEffect(selectedAccountScope) {
+        if (selectedAccountScope != null && selectedScope != selectedAccountScope) {
+            selectedScope = selectedAccountScope
         }
     }
 
@@ -170,7 +170,7 @@ internal fun OfflineCompanionHubScreen(
             val useCompactUnifiedHubScroll =
                 (LocalWindowLayoutClass.current.isCompactHeight || maxHeight < COMPACT_HEIGHT_MIN_DP.dp) &&
                     selectedTab != OfflineHubTab.BUILD_STUDIO
-            val hubHeader: @Composable () -> Unit = {
+            val hubHeader = rememberMovableHeaderSlot(transitionKey = useCompactUnifiedHubScroll) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -339,17 +339,7 @@ internal fun OfflineCompanionHubScreen(
                 }
             }
 
-            if (useCompactUnifiedHubScroll && accountOptions.isNotEmpty() && selectedAccount != null) {
-                when (selectedTab) {
-                    OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(hubHeader)
-                    OfflineHubTab.LANDMARKS -> movableLandmarksTab(hubHeader)
-                    OfflineHubTab.OUTFITS -> movableOutfitsTab(hubHeader)
-                    OfflineHubTab.INVENTORY -> movableInventoryTab(hubHeader)
-                    OfflineHubTab.JOURNAL -> movableJournalTab(hubHeader)
-                    OfflineHubTab.OUTBOX -> movableOutboxTab(hubHeader)
-                    OfflineHubTab.BUILD_STUDIO -> Unit
-                }
-            } else if (useCompactUnifiedHubScroll && (accountOptions.isEmpty() || selectedAccount == null)) {
+            if (useCompactUnifiedHubScroll && (accountOptions.isEmpty() || selectedAccount == null)) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -378,7 +368,9 @@ internal fun OfflineCompanionHubScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    hubHeader()
+                    if (!useCompactUnifiedHubScroll) {
+                        hubHeader()
+                    }
 
                     Box(
                         modifier = Modifier
@@ -410,13 +402,14 @@ internal fun OfflineCompanionHubScreen(
                                 )
                             }
                         } else {
+                            val foldedHeader = if (useCompactUnifiedHubScroll) hubHeader else null
                             when (selectedTab) {
-                                OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(null)
-                                OfflineHubTab.LANDMARKS -> movableLandmarksTab(null)
-                                OfflineHubTab.OUTFITS -> movableOutfitsTab(null)
-                                OfflineHubTab.INVENTORY -> movableInventoryTab(null)
-                                OfflineHubTab.JOURNAL -> movableJournalTab(null)
-                                OfflineHubTab.OUTBOX -> movableOutboxTab(null)
+                                OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(foldedHeader)
+                                OfflineHubTab.LANDMARKS -> movableLandmarksTab(foldedHeader)
+                                OfflineHubTab.OUTFITS -> movableOutfitsTab(foldedHeader)
+                                OfflineHubTab.INVENTORY -> movableInventoryTab(foldedHeader)
+                                OfflineHubTab.JOURNAL -> movableJournalTab(foldedHeader)
+                                OfflineHubTab.OUTBOX -> movableOutboxTab(foldedHeader)
                                 OfflineHubTab.BUILD_STUDIO -> Unit
                             }
                         }

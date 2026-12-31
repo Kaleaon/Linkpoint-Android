@@ -49,6 +49,7 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -233,7 +234,8 @@ fun TeleportModalSheet(
     if (shouldShow && teleportState != null) {
         lastTeleport = teleportState
     }
-    var disconnectedFeedback by remember(lastTeleport?.attemptId, isConnected) { mutableStateOf<String?>(null) }
+    val lastTeleportAttemptId = lastTeleport?.attemptId
+    var disconnectedFeedback by remember(lastTeleportAttemptId, isConnected) { mutableStateOf<String?>(null) }
 
     val reducedMotion = rememberReducedMotionEnabled()
     val themeMotion = LocalLinkpointMotion.current
@@ -610,6 +612,7 @@ fun TeleportModalSheetContent(
                                 error = errColor,
                                 outlineVariant = contentCs.outlineVariant,
                                 brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                                highContrast = LocalHighContrastEnabled.current || look.highContrast,
                             )
                             Row(
                                 modifier = Modifier

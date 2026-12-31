@@ -30,16 +30,17 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @StringRes
@@ -102,52 +103,56 @@ fun PoseStandControlCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    val toggleInteractionSource = remember { MutableInteractionSource() }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        shape = look.chipShape,
-                        containerColor = if (poseStand.active) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else contentCs.surfaceContainer,
-                        contentColor = if (poseStand.active) contentCs.primary else contentCs.onSurface,
-                        borderColor = if (poseStand.active) contentCs.primary else null,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .linkpointFocusRingIndicator(toggleInteractionSource, shape = look.chipShape)
-                            .themedInteractiveState(
-                                interactionSource = toggleInteractionSource,
-                                shape = look.chipShape,
+                    val performUiAudio = rememberUiAudioPerformer()
+                    val statusDot: (@Composable () -> Unit)? = if (poseStand.active) {
+                        {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                                    .background(contentCs.primary)
+                                    .testTag("${tagPrefix}_pose_stand_status_dot"),
                             )
-                            .audioToggleable(
-                                value = poseStand.active,
-                                interactionSource = toggleInteractionSource,
-                                indication = LocalIndication.current,
-                                role = Role.Switch,
-                                onValueChange = { host.togglePoseStand() },
-                            )
-                            .testTag("${tagPrefix}_pose_stand_toggle"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            if (poseStand.active) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                        .background(contentCs.primary)
-                                        .testTag("${tagPrefix}_pose_stand_status_dot"),
-                                )
+                        }
+                    } else {
+                        null
+                    }
+                    val toggleModifier = if (look.chipsEnabled) {
+                        Modifier
+                            .semantics {
+                                toggleableState = ToggleableState(poseStand.active)
                             }
+                            .testTag("${tagPrefix}_pose_stand_toggle")
+                    } else {
+                        Modifier.testTag("${tagPrefix}_pose_stand_toggle")
+                    }
+                    ThemedChip(
+                        onClick = {
+                            if (look.chipsEnabled) {
+                                LinkpointUiAudio.performToggle(performUiAudio, !poseStand.active)
+                            }
+                            host.togglePoseStand()
+                        },
+                        checked = if (look.chipsEnabled) null else poseStand.active,
+                        active = poseStand.active,
+                        role = Role.Switch,
+                        playInteractionSound = !look.chipsEnabled,
+                        leadingIcon = statusDot,
+                        label = {
                             Text(
                                 text = stringResource(
-                                    if (poseStand.active) UiComponentsR.string.world_pose_stand_on else UiComponentsR.string.world_pose_stand_off,
+                                    if (poseStand.active) {
+                                        UiComponentsR.string.world_pose_stand_on
+                                    } else {
+                                        UiComponentsR.string.world_pose_stand_off
+                                    },
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                        }
-                    }
+                        },
+                        modifier = toggleModifier,
+                    )
 
                     if (poseStand.aoPausedByStand) {
                         Text(
@@ -210,40 +215,19 @@ fun PoseStandControlCard(
             ) {
                 items(PoseStandStance.entries, key = { it.id }) { stance ->
                     val isSelected = poseStand.selectedStance == stance
-                    val chipInteractionSource = remember(stance.id) { MutableInteractionSource() }
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        shape = look.chipShape,
-                        containerColor = if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else contentCs.surfaceContainer,
-                        contentColor = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
-                        borderColor = if (isSelected) contentCs.primary else null,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .linkpointFocusRingIndicator(chipInteractionSource, shape = look.chipShape)
-                            .themedInteractiveState(
-                                interactionSource = chipInteractionSource,
-                                shape = look.chipShape,
-                            )
-                            .audioSelectable(
-                                selected = isSelected,
-                                interactionSource = chipInteractionSource,
-                                indication = LocalIndication.current,
-                                role = Role.RadioButton,
-                                onClick = { host.selectPoseStandStance(stance) },
-                            )
-                            .testTag("${tagPrefix}_pose_stand_stance_${stance.id}"),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                        ) {
+                    ThemedChip(
+                        onClick = { host.selectPoseStandStance(stance) },
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        label = {
                             Text(
                                 text = stringResource(stance.labelRes()),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             )
-                        }
-                    }
+                        },
+                        modifier = Modifier.testTag("${tagPrefix}_pose_stand_stance_${stance.id}"),
+                    )
                 }
             }
 

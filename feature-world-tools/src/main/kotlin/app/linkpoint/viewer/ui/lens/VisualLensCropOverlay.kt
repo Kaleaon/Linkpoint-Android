@@ -182,6 +182,7 @@ fun VisualLensCropOverlay(
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
             sound = if (playCancelInteractionSound) UiInteractionSound.DRAWER_CLOSE else null,
+            allowDuringTextInput = true,
             onInvoke = { currentOnCancel() },
         ),
     )

@@ -327,7 +327,7 @@ fun CrashDetectedDialog(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Share, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(viewerStringResource("shell_bug_report_share", "Share"))
         }
         ThemedFlowActionRow(
@@ -438,7 +438,7 @@ fun PostCrashLoginBanner(
                     .testTag("login_banner_send_bug_report_button"),
             ) {
                 Icon(LinkpointIcons.System.BugReport, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(viewerStringResource("shell_bug_report_send_bug_report", "Send bug report"))
             }
             ThemedButton(
@@ -456,7 +456,7 @@ fun PostCrashLoginBanner(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Download, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(viewerStringResource("shell_bug_report_save", "Save"))
             }
             ThemedButton(
@@ -784,7 +784,7 @@ fun MobileFilamatStatusPanel(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Refresh, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(viewerStringResource("shell_bug_report_clear_mobile_filamat_shader_cache", "Clear Mobile .filamat Shader Cache"))
         }
     }
@@ -949,7 +949,7 @@ fun BugReportCard(
                                         minCapFloor = 120.dp,
                                         fallbackMaxHeight = 200.dp,
                                     )
-                                    .padding(6.dp)
+                                    .padding(LocalLinkpointDensity.current.compactSpacing)
                                     .clip(LocalLinkpointLook.current.tileShape),
                             )
                         } else {
@@ -957,7 +957,7 @@ fun BugReportCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 120.dp)
-                                    .padding(6.dp)
+                                    .padding(LocalLinkpointDensity.current.compactSpacing)
                                     .clip(LocalLinkpointLook.current.tileShape),
                                 contentAlignment = Alignment.Center,
                             ) {

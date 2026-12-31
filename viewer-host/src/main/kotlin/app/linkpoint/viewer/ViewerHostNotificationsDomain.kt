@@ -508,6 +508,14 @@ internal class ViewerHostNotificationsDomainImpl(
                 )
             }
         },
+        canOpenInventory = { with(host) { !rlvaEnabled.value || session.rlva.canOpenInventory() } },
+        formatInventoryLockedNotice = {
+            with(host) {
+                LocalizedContextProvider.wrap(app).getString(
+                    ViewerHostR.string.world_rlva_inventory_locked_message,
+                )
+            }
+        },
     )
 
     /** Unified rolling-window GriefGuard anomaly detector writing session-only temporary quarantines. */

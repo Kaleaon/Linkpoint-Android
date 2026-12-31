@@ -5,8 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import app.linkpoint.core.REZ_PLATFORM_DEFAULT_WIDTH_METERS
 import app.linkpoint.core.REZ_PLATFORM_MAX_WIDTH_METERS
@@ -15,11 +13,11 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.chat.DiceRoller
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.rezPlatform
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -376,7 +374,7 @@ private fun parseFirestormCommand(
         if (argText.isEmpty()) {
             SlashCommandAction.RezPlatform(widthMeters = null)
         } else {
-            val width = argText.toFloatOrNull()?.takeIf {
+            val width = LocaleFormatters.parseDecimalFloat(argText)?.takeIf {
                 it.isFinite() && it in REZ_PLATFORM_MIN_WIDTH_METERS..REZ_PLATFORM_MAX_WIDTH_METERS
             }
             width?.let { SlashCommandAction.RezPlatform(widthMeters = it) }
@@ -390,8 +388,8 @@ private fun parseFirestormCommand(
  * Parses Lumiya & Second Life viewer slash commands (`/tp`, `/home`, `/gth`, `/sethome`,
  * `/landmark`, `/follow`, `/stop`, `/lookat`, `/shout`, `/whisper`, `/say`, `/me`, and `/<channel>`)
  * as well as standard Firestorm chat bar commands (`gth`, `gtp`, `flr`, `tp2cam`, `tp2`, `tph`,
- * `mapto`, `dd`, `cao`, `clrchat`, `calc`, with or without a leading `/` when [commandLineEnabled]
- * is `true`) into a [SlashCommandAction].
+ * `mapto`, `dd`, `cao`, `clrchat`, `calc`, `rezplat`, with or without a leading `/` when
+ * [commandLineEnabled] is `true`) into a [SlashCommandAction].
  */
 fun parseViewerSlashCommand(
     raw: String,
@@ -625,6 +623,9 @@ fun validateSlashCommandError(
                 if (err != null) context?.getString(UiComponentsR.string.world_chat_error_invalid_expression, err) ?: "Invalid expression: $err" else context?.getString(UiComponentsR.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
             }
         }
+
+        cmdToken == "rezplat" ->
+            context?.getString(UiComponentsR.string.world_chat_error_usage_rezplat, prefix) ?: "Usage: ${prefix}rezplat [0.01-64]"
 
         cmdToken == "tp" || cmdToken == "teleport" ->
             context?.getString(UiComponentsR.string.world_chat_error_usage_tp) ?: "Usage: /tp x y [z] or /tp Region/x/y/z"
@@ -1180,11 +1181,10 @@ fun dispatchChatOrSlashCommandResult(
                     .coerceIn(REZ_PLATFORM_MIN_WIDTH_METERS, REZ_PLATFORM_MAX_WIDTH_METERS)
                 val target = session.rezPlatform(clampedWidth)
                 if (target != null) {
-                    val widthLabel = if (clampedWidth == clampedWidth.toInt().toFloat()) {
-                        clampedWidth.toInt().toString()
-                    } else {
-                        String.format(Locale.ROOT, "%.2f", clampedWidth).trimEnd('0').trimEnd('.')
-                    }
+                    val widthLabel = LocaleFormatters.formatTrimmedDecimal(
+                        value = clampedWidth.toDouble(),
+                        maxDecimals = 2,
+                    )
                     SlashCommandDispatchResult.Status(
                         context?.getString(UiComponentsR.string.world_chat_status_rez_platform, widthLabel)
                             ?: "Rezzed ${widthLabel}m platform beneath avatar",

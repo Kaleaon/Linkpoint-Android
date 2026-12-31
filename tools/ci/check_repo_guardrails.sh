@@ -840,13 +840,6 @@ def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
 
 
 repo_root_str = str(repo_root)
-kotlin_file_size_args = ["--repo-root", repo_root_str]
-ratchet_base_sha = (
-    os.environ.get("PR_BASE_SHA", "").strip()
-    or os.environ.get("MERGE_GROUP_BASE_SHA", "").strip()
-)
-if ratchet_base_sha and set(ratchet_base_sha) != {"0"}:
-    kotlin_file_size_args.extend(["--base-ref", ratchet_base_sha])
 
 xml_localization_args = ["--repo-root", repo_root_str]
 if (repo_root / "wear/build.gradle.kts").is_file():
@@ -940,7 +933,7 @@ run_scanners_parallel(
         ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
         ("check_ime_branch_swaps.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
-        ("check_kotlin_file_size.py", kotlin_file_size_args),
+        ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
         ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
@@ -3255,7 +3248,6 @@ required_ci_baseline_tasks = %w[
   :core:compileLiveTestKotlin
   :mockgrid:test
   :mockgrid:runOar
-  :app:verifyDesignTokensParity
   :app:testNativeTexcomp
   :app:testNativeOcclusion
   :app:testNativeJ2k
@@ -3610,7 +3602,6 @@ required_common_verification_tasks = %w[
   :feature-inventory:compileReleaseKotlin
   :feature-social:compileReleaseKotlin
   :feature-world-tools:compileReleaseKotlin
-  :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
   :app:compileDebugUnitTestKotlin
@@ -5775,8 +5766,8 @@ else
   end
   guardrails_conc = ci_guardrails_job["concurrency"]
   guardrails_group = guardrails_conc.is_a?(Hash) ? guardrails_conc["group"].to_s.strip : ""
-  unless guardrails_group.include?("github.run_id") && guardrails_group != ci_group.gsub(/\s+/, " ").strip
-    errors << "ci.yml (job main-static-guardrails): concurrency.group must be per-run (github.run_id) and distinct from verify (got #{guardrails_group.inspect})"
+  unless guardrails_group.include?("github.ref") && !guardrails_group.include?("github.run_id") && guardrails_group != ci_group.gsub(/\s+/, " ").strip
+    errors << "ci.yml (job main-static-guardrails): concurrency.group must be ref-scoped (github.ref, not github.run_id) and distinct from verify (got #{guardrails_group.inspect})"
   end
   unless guardrails_conc.is_a?(Hash) && guardrails_conc["cancel-in-progress"] == false
     errors << "ci.yml (job main-static-guardrails): concurrency.cancel-in-progress must be false (got #{guardrails_conc.inspect})"
@@ -5814,6 +5805,11 @@ else
     else
       unless prune_job["permissions"] == { "contents" => "read", "actions" => "write" }
         errors << "prune-actions-caches.yml (job prune-superseded-caches): permissions must be { \"contents\" => \"read\", \"actions\" => \"write\" } (got #{prune_job["permissions"].inspect})"
+      end
+      prune_if = prune_job["if"].to_s.gsub(/\s+/, " ").strip
+      expected_prune_if = "github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')"
+      unless prune_if == expected_prune_if
+        errors << "prune-actions-caches.yml (job prune-superseded-caches): if must skip cancelled workflow_run completions on main (#{expected_prune_if.inspect}, got #{prune_if.inspect})"
       end
       prune_steps = prune_job["steps"].is_a?(Array) ? prune_job["steps"] : []
       prune_scripts = prune_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")

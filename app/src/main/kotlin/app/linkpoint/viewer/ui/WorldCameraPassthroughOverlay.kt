@@ -156,6 +156,7 @@ internal fun WorldCameraPassthroughOverlay(
         ),
         right = SoftKeyAction(
             label = backSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = onExitPassthrough,
         ),
     )

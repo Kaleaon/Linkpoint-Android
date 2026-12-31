@@ -18,9 +18,9 @@
     <string name="avatar_render_settings_updated_yesterday">تم التحديث أمس</string>
     <string name="custom_grid_accounts_intact_note">تبقى الحسابات المحفوظة وذاكرة التخزين المؤقت سليمة.</string>
     <string name="custom_grid_cache_namespace_notice">تبقى الحسابات المحفوظة مرتبطة. يؤدي تغيير مضيف أو منفذ نقطة النهاية إلى استخدام مساحة تخزين مؤقت جديدة.</string>
-    <string name="custom_grid_edit_subtitle">حدّث تفاصيل الاتصال أو أعد تحميل /get_grid_info دون فقدان الحسابات المحفوظة.</string>
+    <string name="custom_grid_edit_subtitle">حدّث تفاصيل الاتصال أو أعد تحميل &#x2066;/get_grid_info&#x2069; دون فقدان الحسابات المحفوظة.</string>
     <string name="custom_grid_edit_title">تعديل الشبكة المخصصة</string>
-    <string name="custom_grid_refresh_failed_error">تعذّر الوصول إلى /get_grid_info لهذه الشبكة.</string>
+    <string name="custom_grid_refresh_failed_error">تعذّر الوصول إلى &#x2066;/get_grid_info&#x2069; لهذه الشبكة.</string>
     <string name="custom_grid_refresh_success">تم تحديث معلومات الشبكة.</string>
     <string name="custom_grid_save_changes">حفظ التغييرات</string>
     <string name="debug_settings_applied_status">تم تحديث %1$s</string>
@@ -175,8 +175,8 @@
     <string name="settings_cache_switch_root_target_external">التخزين الخارجي الخاص بالتطبيق</string>
     <string name="settings_cache_switch_root_target_internal">ذاكرة التخزين المؤقت الداخلية للتطبيق</string>
     <string name="settings_chat_ai_title">ذكاء الدردشة على الجهاز</string>
-    <string name="settings_chat_allow_mu_pose_summary_off">إرسال النص الذي يبدأ بـ : كما كُتب دون تحويله إلى تعبيرات /me</string>
-    <string name="settings_chat_allow_mu_pose_summary_on">تحويل تعبيرات : و :\' في البداية إلى /me في القناة 0 والرسائل الخاصة ودردشة المجموعات</string>
+    <string name="settings_chat_allow_mu_pose_summary_off">إرسال النص الذي يبدأ بـ : كما كُتب دون تحويله إلى تعبيرات &#x2066;/me&#x2069;</string>
+    <string name="settings_chat_allow_mu_pose_summary_on">تحويل تعبيرات : و :\' في البداية إلى &#x2066;/me&#x2069; في القناة 0 والرسائل الخاصة ودردشة المجموعات</string>
     <string name="settings_chat_auto_close_ooc_summary_off">إرسال ملاحظات (( و [[ خارج الشخصية دون إضافة رموز إغلاق</string>
     <string name="settings_chat_auto_close_ooc_summary_on">إضافة )) أو ]] تلقائيًا إلى ملاحظات خارج الشخصية غير المغلقة</string>
     <string name="settings_chat_auto_replace_summary_off">متوقف — يتم إرسال اختصارات الدردشة والتصحيحات الإملائية كما كُتبت</string>
@@ -595,7 +595,7 @@
     <string name="shell_login_biometric_unavailable">الفتح بالقياسات الحيوية غير متاح. أدخل كلمة المرور يدوياً.</string>
     <string name="shell_login_crt_off">CRT:إيقاف</string>
     <string name="shell_login_crt_on">CRT:تشغيل</string>
-    <string name="shell_login_enter_an_opensim_login_uri">أدخل عنوان URI لتسجيل الدخول إلى OpenSim. يتحقق Linkpoint من /get_grid_info تلقائياً ويعود إلى عنوان URI لتسجيل الدخول إذا لم يكن متاحاً.</string>
+    <string name="shell_login_enter_an_opensim_login_uri">أدخل عنوان URI لتسجيل الدخول إلى OpenSim. يتحقق Linkpoint من &#x2066;/get_grid_info&#x2069; تلقائياً ويعود إلى عنوان URI لتسجيل الدخول إذا لم يكن متاحاً.</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>
     <string name="shell_login_local_sim_running_lan">المحاكي المحلي: قيد التشغيل (Wi-Fi/LAN)</string>

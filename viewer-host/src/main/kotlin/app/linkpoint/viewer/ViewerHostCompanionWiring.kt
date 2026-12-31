@@ -12,12 +12,14 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.host.R as ViewerHostR
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun createViewerHostBackgroundKeepaliveScheduler(runtime: ViewerHostRuntime, domain: ViewerHostGraphicsCameraDomainImpl): BackgroundKeepaliveScheduler = with(runtime) {
     with(domain) {
@@ -69,6 +71,17 @@ internal fun createViewerHostBackgroundKeepaliveScheduler(runtime: ViewerHostRun
                             companionSessionManager.onBackgroundHeartbeatAndFlush(
                                 timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
                             )
+                        }
+                        val _ = launch {
+                            try {
+                                val _ = withTimeoutOrNull(BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS) {
+                                    backgroundNotifications.flushPendingGroupDigestsAndAwaitIpc()
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // Isolate digest flush errors so primary and companion heartbeats are unaffected.
+                            }
                         }
                     }
                 }
@@ -167,10 +180,10 @@ internal fun createViewerHostQuickReplyWiring(runtime: ViewerHostRuntime, domain
                 with(runtime.host) {
                     val localized = LocalizedContextProvider.wrap(app)
                     QuickReplyToastFallbacks(
-                        resident = localized.getString(ViewerHostR.string.notif_fallback_resident),
-                        group = localized.getString(ViewerHostR.string.notif_fallback_group),
-                        conference = localized.getString(ViewerHostR.string.notif_fallback_conference),
-                        member = localized.getString(ViewerHostR.string.notif_fallback_member),
+                        resident = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT)),
+                        group = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_GROUP)),
+                        conference = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE)),
+                        member = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_MEMBER)),
                     )
                 }
             },

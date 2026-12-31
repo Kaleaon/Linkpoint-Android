@@ -53,8 +53,8 @@ import app.linkpoint.viewer.uistate.R as UiStateR
 internal fun ChatDetailInspector(
     host: ViewerHost,
     selectionState: NonWorldSplitSelectionState,
-    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
     modifier: Modifier = Modifier,
+    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val context = LocalContext.current

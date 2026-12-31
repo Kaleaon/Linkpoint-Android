@@ -1,5 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="automation_banner_fallback_parcel">قطعة الأرض</string>
+    <string name="automation_banner_fallback_region">المنطقة</string>
+    <string name="automation_banner_trigger_app_background">تم تشغيل %1$s عند انتقال التطبيق إلى الخلفية</string>
+    <string name="automation_banner_trigger_battery_saver">تم تشغيل %1$s عند تفعيل موفّر البطارية</string>
+    <string name="automation_banner_trigger_bt_connected">تم تشغيل %1$s عند توصيل صوت بلوتوث</string>
+    <string name="automation_banner_trigger_bt_connected_device">تم تشغيل %1$s عند توصيل صوت بلوتوث (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">تم تشغيل %1$s عند فصل صوت بلوتوث</string>
+    <string name="automation_banner_trigger_car_connected">تم تشغيل %1$s عند توصيل Android Auto</string>
+    <string name="automation_banner_trigger_car_disconnected">تم تشغيل %1$s عند فصل Android Auto</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="zero">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتار</item>
+        <item quantity="one">تم تشغيل %1$s عندما بلغ الحشد القريب أفاتارًا واحدًا (%2$d)</item>
+        <item quantity="two">تم تشغيل %1$s عندما بلغ الحشد القريب أفاتارين (%2$d)</item>
+        <item quantity="few">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتارات</item>
+        <item quantity="many">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتارًا</item>
+        <item quantity="other">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتار</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="zero">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتار</item>
+        <item quantity="one">تم تشغيل %1$s عندما انخفض الحشد القريب إلى أفاتار واحد (%2$d)</item>
+        <item quantity="two">تم تشغيل %1$s عندما انخفض الحشد القريب إلى أفاتارين (%2$d)</item>
+        <item quantity="few">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتارات</item>
+        <item quantity="many">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتارًا</item>
+        <item quantity="other">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتار</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">تم تشغيل %1$s عند وصول صديق مطابق بالقرب منك</string>
+    <string name="automation_banner_trigger_friend_online">تم تشغيل %1$s عند اتصال صديق مطابق</string>
+    <string name="automation_banner_trigger_network_cellular">تم تشغيل %1$s عند التبديل إلى بيانات الهاتف</string>
+    <string name="automation_banner_trigger_network_wifi">تم تشغيل %1$s عند الاتصال بشبكة Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">تم تشغيل %1$s عند دخول %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">تم تشغيل %1$s بسبب موفّر البطارية</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">تم تشغيل %1$s بسبب الحدّ الحراري</string>
+    <string name="automation_banner_trigger_region_enter">تم تشغيل %1$s عند الوصول إلى %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">تم تشغيل %1$s عند دخول منطقة %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">تم تشغيل %1$s في الفترة المجدولة %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">تم تشغيل %1$s بسبب الحدّ الحراري</string>
+    <string name="automation_maturity_offline">غير متصل</string>
+    <string name="automation_maturity_unknown">غير معروف</string>
+    <string name="automation_maturity_water">مياه</string>
     <string name="block_keypad_bounds_max_error">لا يمكن أن تتجاوز القيمة %1$s</string>
     <string name="block_keypad_bounds_min_error">يجب أن تكون القيمة %1$s على الأقل</string>
     <string name="block_keypad_bounds_range_error">أدخل قيمة بين %1$s و%2$s</string>
@@ -10,6 +49,7 @@
     <string name="enum_build_studio_tab_contents">المحتويات</string>
     <string name="enum_build_studio_tab_object">كائن</string>
     <string name="enum_build_studio_tab_permissions">الأذونات</string>
+    <string name="enum_camera_mode_flycam">كاميرا حرة</string>
     <string name="enum_composition_guide_crosshair">تقاطع</string>
     <string name="enum_composition_guide_golden">النسبة الذهبية</string>
     <string name="enum_composition_guide_off">إيقاف</string>
@@ -176,7 +216,7 @@
     <string name="sketchpad_reload_error">تعذّر تحديث معاينة النسيج المباشرة. خطوطك محفوظة بأمان — حاول مرة أخرى.</string>
     <string name="sketchpad_reload_retry_action">إعادة المحاولة</string>
     <string name="sketchpad_reset_view_cd">إعادة تعيين التكبير والتحريك</string>
-    <string name="sketchpad_resolution_status">اللوحة: %1$d×%2$d بكسل (حد الفئة %3$d بكسل) · تحديث مباشر &#x2066;L$0&#x2069;</string>
+    <string name="sketchpad_resolution_status">اللوحة: &#x2066;%1$d×%2$d&#x2069; بكسل (حد الفئة %3$d بكسل) · تحديث مباشر &#x2066;L$0&#x2069;</string>
     <string name="sketchpad_status_finger_fallback">اللمس للرسم · إصبعان للتحريك والتكبير · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_status_stylus_active">القلم نشط (رفض راحة اليد، الإصبع للتحريك والتكبير) · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_title">لوحة رسم خامات UV</string>
@@ -198,7 +238,7 @@
     <string name="sound_ui_pack_theme_summary_neutral">استخدام الملف الصوتي المحايد في جميع حزم التخطيط.</string>
     <string name="sound_ui_pack_theme_title">سمات صوتية لحزمة التخطيط</string>
     <string name="teleport_keypad_backspace_cd">حذف للخلف</string>
-    <string name="teleport_keypad_bounds_error">يجب أن يكون الإحداثي بين %1$d–%2$d</string>
+    <string name="teleport_keypad_bounds_error">يجب أن يكون الإحداثي بين &#x2066;%1$d–%2$d&#x2069;</string>
     <string name="teleport_keypad_clear_cd">مسح الإحداثي</string>
     <string name="teleport_keypad_confirm">تطبيق</string>
     <string name="teleport_keypad_presets_label">قيم سريعة</string>
@@ -215,6 +255,7 @@
     <string name="teleport_screen_set_home_here">تعيين المنزل هنا</string>
     <string name="teleport_screen_unpin_landmark_cd">إزالة %1$s من المفضلة</string>
     <string name="texture_console_open_btn">فتح وحدة تحكم الأنسجة</string>
+    <string name="try_on_notice_crowd_diet_active">استعد زيك من وضع تخفيف الزحام قبل بدء تجربة القياس.</string>
     <string name="unpack_banner_done_title">تم تفريغ %1$s</string>
     <string name="unpack_banner_error_title">تعذر تفريغ %1$s</string>
     <string name="unpack_banner_unconfirmed_title">النسخ غير مؤكد — بقي الصندوق في العالم</string>
@@ -222,7 +263,9 @@
     <string name="unpack_banner_working_title">جارٍ تفريغ %1$s</string>
     <string name="unpack_move_confirm_body" tools:ignore="PluralsCandidate">عناصر غير قابلة للنسخ: %1$d. ستتم إزالتها من الكائن ونقلها إلى مخزونك.</string>
     <string name="unpack_move_confirm_cta">نقل العناصر</string>
+    <string name="venue_profile_banner_applied">تم تطبيق ملف المكان لـ %1$s</string>
     <string name="venue_profile_banner_keep">إبقاء</string>
+    <string name="venue_profile_banner_reverted">تمت استعادة الإعدادات بعد مغادرة %1$s</string>
     <string name="world_a11y_distance_meters">%1$s متر</string>
     <string name="world_a11y_object_fallback">كائن #%1$d</string>
     <string name="world_a11y_resident_fallback">مقيم #%1$d</string>
@@ -267,8 +310,8 @@
     <string name="world_action_section_moderation">الإشراف</string>
     <string name="world_action_section_more_actions">مزيد من الإجراءات</string>
     <string name="world_action_sheet_blocked_by_rlva">محظور بواسطة RLVa</string>
-    <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
-    <string name="world_action_sheet_hit_face_uv_st">الوجه %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
+    <string name="world_action_sheet_geometry_dimensions">%1$s · &#x2066;%2$s × %3$s × %4$s&#x2069; m</string>
+    <string name="world_action_sheet_hit_face_uv_st">الوجه %1$d · UV &#x2066;(%2$s, %3$s)&#x2069; · ST &#x2066;(%4$s, %5$s)&#x2069;</string>
     <string name="world_action_sheet_object_subtitle">المالك: %1$s · %2$s م</string>
     <string name="world_action_sheet_object_subtitle_for_sale">المالك: %1$s · %2$s م · للبيع &#x2066;L$%3$d&#x2069; (%4$s)</string>
     <string name="world_action_sheet_resident_distance">مقيم · %1$s م</string>
@@ -629,15 +672,15 @@
     <string name="world_build_array_preflight_blocked">محظور</string>
     <string name="world_build_array_preflight_ready">جاهز</string>
     <plurals name="world_build_array_preflight_summary">
-        <item quantity="zero">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="one">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="two">%1$d / %2$d مجسمان · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="few">%1$d / %2$d مجسمات · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="many">%1$d / %2$d مجسماً · أقصى امتداد %3$s م · %4$s</item>
-        <item quantity="other">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; مجسم · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="one">&#x2066;%1$d / %2$d&#x2069; مجسم · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="two">&#x2066;%1$d / %2$d&#x2069; مجسمان · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="few">&#x2066;%1$d / %2$d&#x2069; مجسمات · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="many">&#x2066;%1$d / %2$d&#x2069; مجسماً · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="other">&#x2066;%1$d / %2$d&#x2069; مجسم · أقصى امتداد %3$s م · %4$s</item>
     </plurals>
     <string name="world_build_array_preflight_unlinked">غير مرتبط</string>
-    <string name="world_build_array_progress_creating">جارٍ الإنشاء %1$d / %2$d…</string>
+    <string name="world_build_array_progress_creating">جارٍ الإنشاء &#x2066;%1$d / %2$d&#x2069;…</string>
     <string name="world_build_array_progress_linking">جارٍ ربط المجسمات…</string>
     <string name="world_build_array_source_preset">من قالب جاهز</string>
     <string name="world_build_array_source_section">المصدر</string>
@@ -848,6 +891,14 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">رفع الأنسجة المحلية المشار إليها</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">ترقية الأنسجة المحلية إلى أصول الشبكة قبل الإنشاء؛ وإلا تُزال معرفات UUID المحلية الاصطناعية.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="zero">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
+        <item quantity="one">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائن واحد (%1$d).</item>
+        <item quantity="two">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائنين (%1$d).</item>
+        <item quantity="few">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنات.</item>
+        <item quantity="many">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنًا.</item>
+        <item quantity="other">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="zero">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
         <item quantity="one">تم تخطي مجموعة مرتبطة واحدة (%1$d) لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
@@ -1088,6 +1139,10 @@
     <string name="world_build_studio_flag_physical">فيزيائي</string>
     <string name="world_build_studio_flag_shadows">الظلال</string>
     <string name="world_build_studio_flag_temporary">مؤقت</string>
+    <string name="world_build_studio_flip_h">قلب أفقي</string>
+    <string name="world_build_studio_flip_h_cd">قلب النسيج أفقيًا</string>
+    <string name="world_build_studio_flip_v">قلب رأسي</string>
+    <string name="world_build_studio_flip_v_cd">قلب النسيج رأسيًا</string>
     <string name="world_build_studio_fullbright">سطوع كامل</string>
     <string name="world_build_studio_glossiness">اللمعان</string>
     <string name="world_build_studio_glow">توهّج</string>
@@ -1156,7 +1211,7 @@
     <string name="world_build_studio_measure_pin_a_hint">تم تثبيت النقطة A — انقر على النقطة B</string>
     <string name="world_build_studio_measure_reset">إعادة تعيين</string>
     <string name="world_build_studio_measure_swap">تبديل</string>
-    <string name="world_build_studio_media_active_title">وسائط نشطة · %1$d × %2$d بكسل</string>
+    <string name="world_build_studio_media_active_title">وسائط نشطة · &#x2066;%1$d × %2$d&#x2069; بكسل</string>
     <string name="world_build_studio_media_active_title_auto">وسائط نشطة · حجم تلقائي</string>
     <string name="world_build_studio_media_align_uv">محاذاة UV</string>
     <string name="world_build_studio_media_apply">تطبيق</string>
@@ -1541,12 +1596,12 @@
     </plurals>
     <string name="world_build_studio_swatch_clear_confirm_title">مسح العينات غير المثبّتة؟</string>
     <plurals name="world_build_studio_swatch_count_format">
-        <item quantity="zero">%1$d / %2$d عينة</item>
-        <item quantity="one">عينة واحدة (%1$d / %2$d)</item>
-        <item quantity="two">عينتان (%1$d / %2$d)</item>
-        <item quantity="few">%1$d / %2$d عينات</item>
-        <item quantity="many">%1$d / %2$d عينة</item>
-        <item quantity="other">%1$d / %2$d عينة</item>
+        <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; عينة</item>
+        <item quantity="one">عينة واحدة (&#x2066;%1$d / %2$d&#x2069;)</item>
+        <item quantity="two">عينتان (&#x2066;%1$d / %2$d&#x2069;)</item>
+        <item quantity="few">&#x2066;%1$d / %2$d&#x2069; عينات</item>
+        <item quantity="many">&#x2066;%1$d / %2$d&#x2069; عينة</item>
+        <item quantity="other">&#x2066;%1$d / %2$d&#x2069; عينة</item>
     </plurals>
     <string name="world_build_studio_swatch_delete_cd">حذف العينة</string>
     <string name="world_build_studio_swatch_empty_hint">اضغط على اختيار وجه أو حفظ لتخزين ما يصل إلى 12 مادة قابلة لإعادة الاستخدام</string>
@@ -1596,7 +1651,7 @@
     <string name="world_build_studio_uv_readout_offset">الإزاحة</string>
     <string name="world_build_studio_uv_readout_offset_value">%1$s, %2$s</string>
     <string name="world_build_studio_uv_readout_repeat">التكرار</string>
-    <string name="world_build_studio_uv_readout_repeat_value">%1$s × %2$s</string>
+    <string name="world_build_studio_uv_readout_repeat_value">&#x2066;%1$s × %2$s&#x2069;</string>
     <string name="world_build_studio_uv_readout_rot">التدوير</string>
     <string name="world_build_studio_uv_readout_rot_value">%1$s°</string>
     <string name="world_build_studio_uv_reset">إعادة تعيين UV</string>
@@ -1607,8 +1662,10 @@
     <string name="world_build_studio_viewport_loupe_surface_desc">لوحة التقاط الألوان من المشهد ثلاثي الأبعاد</string>
     <string name="world_build_studio_viewport_loupe_title">قطارة ألوان المشهد</string>
     <string name="world_build_undo_kind_applied">تم التراجع عن تعديل %1$s</string>
+    <string name="world_cam_reset_pill_flycam">الكاميرا الحرة · إعادة تعيين</string>
     <string name="world_cam_sheet_close_cd">مراقبة الكاميرات</string>
     <string name="world_cam_sheet_title">آلة تصوير</string>
+    <string name="world_cam_state_flycam">الكاميرا الحرة نشطة</string>
     <string name="world_clear_overlays_cd">مسح جميع منارات الفئات النشطة وتمييز الشفافية</string>
     <string name="world_clear_overlays_chip">مسح الطبقات</string>
     <string name="world_compass_guidance_chip_cd_locked">البوصلة مقفلة على الهدف. انقر لإيقاف اللمس المكاني مؤقتًا</string>
@@ -2186,6 +2243,19 @@
     <string name="world_parcel_flag_restrict_pushobject">تقييد الدفع</string>
     <string name="world_parcel_flag_use_access_list">تقييد الوصول إلى قائمة المسموح لهم</string>
     <string name="world_parcel_flag_use_ban_list">فرض قائمة الحظر</string>
+    <string name="world_parcel_highlight_banner_clear">مسح</string>
+    <string name="world_parcel_highlight_banner_clear_cd">مسح تمييز كائنات القطعة ثلاثي الأبعاد</string>
+    <string name="world_parcel_highlight_banner_default">تمييز %1$d من كائنات القطعة</string>
+    <string name="world_parcel_highlight_banner_label_objects">تمييز %1$s · %2$d كائنات</string>
+    <string name="world_parcel_highlight_banner_label_only">تمييز %1$s</string>
+    <plurals name="world_parcel_highlight_banner_label_prims">
+        <item quantity="zero">تمييز %1$s · %2$d عنصر</item>
+        <item quantity="one">تمييز %1$s · عنصر واحد (%2$d)</item>
+        <item quantity="two">تمييز %1$s · عنصران (%2$d)</item>
+        <item quantity="few">تمييز %1$s · %2$d عناصر</item>
+        <item quantity="many">تمييز %1$s · %2$d عنصرًا</item>
+        <item quantity="other">تمييز %1$s · %2$d عنصر</item>
+    </plurals>
     <string name="world_parcel_section_allowed_banned">المقيمون المسموح لهم والمحظورون</string>
     <string name="world_parcel_section_rights_flags">حقوق القطعة وخياراتها</string>
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>
@@ -2228,6 +2298,10 @@
     <string name="world_phototools_delete_preset">حذف الإعداد المسبق</string>
     <string name="world_phototools_dof_bokeh_title">عمق المجال (بوكيه)</string>
     <string name="world_phototools_exposure_label">التعريض</string>
+    <string name="world_phototools_flycam_auto_level_summary">تسوية ميل الكاميرا بسلاسة أثناء الطيران</string>
+    <string name="world_phototools_flycam_auto_level_title">تسوية الأفق تلقائيًا</string>
+    <string name="world_phototools_flycam_feathering">نعومة الكاميرا الحرة</string>
+    <string name="world_phototools_flycam_speed">سرعة الكاميرا الحرة</string>
     <string name="world_phototools_fog_density">الكثافة الضبابية</string>
     <string name="world_phototools_force_sky_aurora_preview">فرض معاينة الشفق السماوي</string>
     <string name="world_phototools_fov">ميدان الفيو (فيوف)</string>
@@ -2362,7 +2436,7 @@
     <string name="world_poser_reset_joint_undo">تمت إعادة تعيين مفصل %1$s</string>
     <string name="world_poser_reset_target_undo">تم مسح وضعية وإزاحة الصورة الرمزية المستهدفة</string>
     <string name="world_poser_timeline_delete_keyframe_undo">تم حذف الإطار الرئيسي</string>
-    <string name="world_prim_local_scale_summary">المعرّف %1$d · (%2$d، %3$d، %4$d) · المقياس %5$s×%6$s×%7$s</string>
+    <string name="world_prim_local_scale_summary">المعرّف %1$d · &#x2066;(%2$d، %3$d، %4$d)&#x2069; · المقياس &#x2066;%5$s×%6$s×%7$s&#x2069;</string>
     <string name="world_quick_buy_not_for_sale">%1$s ليس للبيع</string>
     <string name="world_quick_buy_sale_details_failed">تعذر تحميل تفاصيل بيع %1$s</string>
     <string name="world_quick_prefs_always_run">الجري دائمًا</string>
@@ -2383,6 +2457,9 @@
     <string name="world_quick_prefs_camera_motion_section">حركة الكاميرا</string>
     <string name="world_quick_prefs_disable_camera_constraints_summary">تكبير حتى 496 م وتجاوز حواجز المحاكي. تظل أقفال RLVa سارية.</string>
     <string name="world_quick_prefs_double_tap_land_summary">انقر نقراً مزدوجاً على التضاريس أو الأسطح المفتوحة في العرض ثلاثي الأبعاد للمشي أو الانتقال المحلي</string>
+    <string name="world_quick_prefs_flycam_enabled_title">وضع الكاميرا الحرة</string>
+    <string name="world_quick_prefs_flycam_feathering_title">نعومة الكاميرا الحرة</string>
+    <string name="world_quick_prefs_flycam_speed_title">سرعة الكاميرا الحرة</string>
     <string name="world_quick_prefs_graphics_advanced_section">الجودة والتعقيد والطاقة</string>
     <string name="world_quick_prefs_graphics_perf">الرسومات والأداء</string>
     <string name="world_quick_prefs_gyro_look_summary">أمل الهاتف للنظر حولك في الوضع المحمول باليد</string>
@@ -2437,7 +2514,6 @@
     <string name="world_screen_parcel_media_playing">جارٍ تشغيل وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_stopped">تم إيقاف وسائط قطعة الأرض</string>
     <string name="world_screen_parcel_media_unable_open">تعذر فتح وسائط قطعة الأرض</string>
-    <string name="world_script_debug_title">تصحيح النص البرمجي</string>
     <string name="world_shared_media_action_details">التفاصيل</string>
     <string name="world_shared_media_action_focus">التركيز</string>
     <string name="world_shared_media_action_open_external">مفتوح خارجي</string>
@@ -2478,7 +2554,7 @@
     <string name="world_snapshot_360_stitching">جارٍ دمج بانوراما 360°…</string>
     <string name="world_soft_key_hud">الواجهة</string>
     <string name="world_soft_key_move">تحرك</string>
-    <string name="world_sound_3d_ambient_summary">تلاشي حسب المسافة وتوزيع ستيريو متوازن؛ يشغّل المحرك الهجين المؤثرات القصيرة وحلقات البيئة (10–30 ث).</string>
+    <string name="world_sound_3d_ambient_summary">تلاشي حسب المسافة وتوزيع ستيريو متوازن؛ يشغّل المحرك الهجين المؤثرات القصيرة وحلقات البيئة (&#x2066;10–30&#x2069; ث).</string>
     <string name="world_sound_3d_volume_label">مستوى صوت الأجسام 3D والبيئة</string>
     <string name="world_sound_cast_video_button">بث الفيديو</string>
     <string name="world_sound_close_player">اغلق اللاعب</string>

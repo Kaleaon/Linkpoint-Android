@@ -1,8 +1,8 @@
-package app.linkpoint.viewer.update
+package app.linkpoint.viewer.ui.update
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -15,17 +15,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.asString
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.update.UpdateController
+import app.linkpoint.viewer.update.UpdateUiState
 import app.linkpoint.viewer.host.R as ViewerHostR
 
 /**
@@ -45,6 +47,7 @@ internal fun UpdateGate(
     runAutoCheck: Boolean = true,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
+    val densityTokens = LocalLinkpointLook.current.densityTokens
 
     if (runAutoCheck) {
         LaunchedEffect(Unit) { controller.checkAuto() }
@@ -55,7 +58,7 @@ internal fun UpdateGate(
             onDismissRequest = { controller.dismiss() },
             title = { Text(stringResource(R.string.shell_update_available_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing)) {
                     Text(
                         stringResource(R.string.shell_update_ready_to_install, s.release.tag),
                         style = MaterialTheme.typography.bodyMedium,
@@ -79,7 +82,10 @@ internal fun UpdateGate(
                 ) { Text(stringResource(R.string.shell_update_now)) }
             },
             dismissButton = {
-                Row {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
                     ThemedButton(
                         onClick = { controller.skip(s.release) },
                         variant = ThemedButtonVariant.TEXT,
@@ -106,7 +112,7 @@ internal fun UpdateGate(
             ),
             title = { Text(stringResource(R.string.shell_update_downloading_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
                     if (s.total > 0) {
                         ThemedLinearProgressIndicator(
                             progress = { s.fraction },
@@ -142,7 +148,7 @@ internal fun UpdateGate(
             onDismissRequest = { controller.dismiss() },
             title = { Text(stringResource(ViewerHostR.string.shell_update_ready_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing)) {
                     Text(
                         stringResource(R.string.shell_update_ready_to_install, s.release.tag),
                         style = MaterialTheme.typography.bodyMedium,
@@ -166,7 +172,10 @@ internal fun UpdateGate(
                 ) { Text(stringResource(R.string.shell_update_install)) }
             },
             dismissButton = {
-                Row {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
                     ThemedButton(
                         onClick = { controller.skip(s.release) },
                         variant = ThemedButtonVariant.TEXT,
@@ -199,7 +208,10 @@ internal fun UpdateGate(
                 ) { Text(stringResource(R.string.shell_update_open_settings)) }
             },
             dismissButton = {
-                Row {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                ) {
                     ThemedButton(
                         onClick = { controller.retryInstall() },
                         variant = ThemedButtonVariant.TEXT,
@@ -284,13 +296,15 @@ internal fun LoginUpdateStatusRow(controller: UpdateController) {
     val deferredTag = remember(state) { controller.deferredInstallTag() }
     val kind = loginUpdateRowKind(state, deferredTag)
     if (kind == LoginUpdateRowKind.NONE) return
-    Row(
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp)
+            .padding(top = densityTokens.listSpacing)
             .testTag("login_update_row"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = when (val s = state) {
@@ -312,7 +326,6 @@ internal fun LoginUpdateStatusRow(controller: UpdateController) {
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
         )
         when (kind) {
             LoginUpdateRowKind.READY -> ThemedButton(
@@ -353,9 +366,10 @@ internal fun LoginUpdateStatusRow(controller: UpdateController) {
 fun UpdateSettingsRow(host: ViewerHost) {
     val controller = host.updates
     val state by controller.state.collectAsStateWithLifecycle()
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
     ) {
         ThemedButton(
             onClick = { controller.checkManual() },

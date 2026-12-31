@@ -598,6 +598,17 @@ class CrowdDietController(
                 failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
             )
         }
+        if (gateway.isTryOnSessionActive()) {
+            _state.value = current.copy(
+                lastNotice = UiText.StringResource(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.CROWD_DIET_NOTICE_TRY_ON_ACTIVE),
+                ),
+                lastNoticeIsError = true,
+            )
+            return@withLock TryOnRevertResult(
+                failureMessage = ViewerHostStringKey.CROWD_DIET_NOTICE_TRY_ON_ACTIVE.fallbackText,
+            )
+        }
         _state.value = current.copy(isBusy = true, lastNotice = null, lastNoticeIsError = false)
         var completed = false
         try {

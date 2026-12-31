@@ -16,6 +16,15 @@
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui"
   ],
+  "non_ui_root_composable_allowlist": [
+    "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+    "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+    "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/Theme.kt",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/ThemeCatalogLocalization.kt"
+  ],
   "inline_exemption_markers": {
     "hardcoded_color": "guardrail-allow-hardcoded-color",
     "container_alpha": "guardrail-allow-container-alpha",
@@ -67,6 +76,9 @@
     "DesktopTaskbar.kt",
     "components/DesktopChromeControls.kt",
     "components/ParcelAudioBar.kt",
+    "components/SkinCheckboxControl.kt",
+    "components/SkinSliderControl.kt",
+    "components/ThemedSelectionControls.kt",
     "components/ThemedToolChrome.kt"
   ],
   "raw_black_white_exempt_files": [

@@ -318,6 +318,8 @@ fun BuildStudioObjectTabHost(
     host: ViewerHost,
     rlvaAllowsEdit: Boolean,
     onBufferedMetadataDirtyChange: (Boolean) -> Unit,
+    selectedReferenceLocalId: Long? = null,
+    onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.OBJECT)
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
@@ -341,6 +343,8 @@ fun BuildStudioObjectTabHost(
         host = host,
         rlvaAllowsEdit = rlvaAllowsEdit,
         onBufferedMetadataDirtyChange = onBufferedMetadataDirtyChange,
+        selectedReferenceLocalId = selectedReferenceLocalId,
+        onSelectReferenceLocalId = onSelectReferenceLocalId,
     )
 }
 

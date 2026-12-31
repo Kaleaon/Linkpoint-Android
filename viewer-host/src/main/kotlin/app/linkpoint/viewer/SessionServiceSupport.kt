@@ -648,6 +648,7 @@ class DozeExitRecoveryCoordinator(
     private val onEvictHttpConnections: () -> Unit = {},
     private val onVoiceHandover: () -> Unit = {},
     private val onParcelAudioReconnect: suspend () -> Unit = {},
+    private val onFlushPendingDigests: suspend () -> Unit = {},
 ) {
     private val probeLock = Any()
     private var activeProbeJob: kotlinx.coroutines.Job? = null
@@ -668,6 +669,13 @@ class DozeExitRecoveryCoordinator(
                         if (isOnlineProvider()) {
                             onVoiceHandover()
                             onParcelAudioReconnect()
+                        }
+                        try {
+                            onFlushPendingDigests()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Isolate digest flush errors so Doze-exit recovery remains resilient.
                         }
                     }
                 }

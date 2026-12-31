@@ -135,13 +135,13 @@
     <string name="commerce_refresh_linden_balance_cd">تحديث رصيد &#x2066;L$&#x2069;</string>
     <string name="commerce_session_payment_notices_section">التحويلات الأخيرة (%1$d)</string>
     <string name="commerce_spend_today_summary">إنفاق اليوم: &#x2066;L$ %1$d&#x2069;</string>
-    <string name="commerce_spend_today_with_cap">إنفاق اليوم: &#x2066;L$ %1$d&#x2069; / &#x2066;L$ %2$d&#x2069;</string>
-    <string name="commerce_upload_animation_priority_range">أولوية الحركة (0–6)</string>
+    <string name="commerce_spend_today_with_cap">إنفاق اليوم: &#x2066;L$ %1$d / L$ %2$d&#x2069;</string>
+    <string name="commerce_upload_animation_priority_range">أولوية الحركة (&#x2066;0–6&#x2069;)</string>
     <string name="commerce_upload_audio_bit_depth_value">%1$d بت</string>
     <string name="commerce_upload_audio_channels_mono">أحادي (1)</string>
     <string name="commerce_upload_audio_channels_stereo">ستيريو (2)</string>
     <string name="commerce_upload_balance_pill">الرصيد: %1$s</string>
-    <string name="commerce_upload_base_color_rgba">اللون الأساسي RGBA(%1$s, %2$s, %3$s, %4$s)</string>
+    <string name="commerce_upload_base_color_rgba">اللون الأساسي RGBA&#x2066;(%1$s, %2$s, %3$s, %4$s)&#x2069;</string>
     <plurals name="commerce_upload_chars_count">
         <item quantity="zero">%1$d حرف</item>
         <item quantity="one">حرف واحد (%1$d)</item>
@@ -258,7 +258,7 @@
     <string name="commerce_upload_notice_collada_converted_simple">تم تحويل Collada (.dae) إلى LLMesh متعدد LOD.</string>
     <string name="commerce_upload_notice_conversion_options_updated">تم تحديث خيارات التحويل — اضغط تحويل .dae ← glTF 2.0 قبل طلب التسعيرة.</string>
     <string name="commerce_upload_notice_encoded_bvh">تم ترميز BVH ← SL .anim v1.0 (%1$s، الأولوية %2$d).</string>
-    <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (%1$d×%2$d، %3$s).</string>
+    <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (&#x2066;%1$d×%2$d&#x2069;، %3$s).</string>
     <string name="commerce_upload_notice_ogg_ready">صوت Ogg Vorbis جاهز (%1$s).</string>
     <string name="commerce_upload_notice_quoted">قدّر الخادم %1$s لـ \"%2$s\".</string>
     <string name="commerce_upload_notice_saved_glb">تم حفظ ملف glTF 2.0 الثنائي المحوّل (%1$s).</string>
@@ -350,7 +350,7 @@
     <string name="transactions_clear_history_title">مسح سجل &#x2066;L$&#x2069;؟</string>
     <string name="transactions_copy_summary_button">نسخ الملخص</string>
     <string name="transactions_daily_budget_over">تم بلوغ الحد اليومي (&#x2066;+L$ %1$d&#x2069; إضافي)</string>
-    <string name="transactions_daily_budget_progress">&#x2066;L$ %1$d&#x2069; / &#x2066;L$ %2$d&#x2069; اليوم</string>
+    <string name="transactions_daily_budget_progress">&#x2066;L$ %1$d / L$ %2$d&#x2069; اليوم</string>
     <string name="transactions_daily_budget_title">الميزانية اليومية &#x2066;L$&#x2069;</string>
     <string name="transactions_direction_failed_cd">تحويل فاشل</string>
     <string name="transactions_direction_incoming_cd">رصيد وارد</string>
@@ -437,7 +437,7 @@
     <string name="upload_bulk_dest_label">الوجهة</string>
     <string name="upload_bulk_detail_animation">.anim</string>
     <string name="upload_bulk_detail_animation_duration">.anim %1$s</string>
-    <string name="upload_bulk_detail_image_j2c">%1$d×%2$d J2C</string>
+    <string name="upload_bulk_detail_image_j2c">&#x2066;%1$d×%2$d&#x2069; J2C</string>
     <string name="upload_bulk_detail_material_gltf_pbr">glTF PBR</string>
     <string name="upload_bulk_detail_sound_ogg">Ogg</string>
     <string name="upload_bulk_detail_sound_ogg_duration">Ogg %1$s</string>
@@ -484,7 +484,7 @@
         <item quantity="many">تسعير ورفع %1$d عنصرًا</item>
         <item quantity="other">تسعير ورفع %1$d عنصر</item>
     </plurals>
-    <string name="upload_bulk_quoting_progress">جارٍ تسعير %1$d / %2$d…</string>
+    <string name="upload_bulk_quoting_progress">جارٍ تسعير &#x2066;%1$d / %2$d&#x2069;…</string>
     <string name="upload_bulk_remove_cd">إزالة %1$s</string>
     <plurals name="upload_bulk_retry_failed">
         <item quantity="zero">إعادة محاولة %1$d عناصر فاشلة</item>
@@ -503,13 +503,13 @@
     <string name="upload_bulk_status_uploading">جارٍ الرفع…</string>
     <string name="upload_bulk_total_fee_label">إجمالي رسوم الرفع</string>
     <string name="upload_bulk_unsupported_format">تنسيق ملف غير مدعوم</string>
-    <string name="upload_bulk_uploading_progress">جارٍ الرفع %1$d / %2$d: %3$s…</string>
+    <string name="upload_bulk_uploading_progress">جارٍ الرفع &#x2066;%1$d / %2$d&#x2069;: %3$s…</string>
     <string name="upload_bulk_user_skipped">تم التخطي بواسطة المستخدم</string>
     <string name="upload_camera_capturing">جارٍ الالتقاط…</string>
     <string name="upload_camera_frame_hint">حاذِ السطح داخل الإطار المربع 1:1</string>
     <string name="upload_camera_retake">إعادة الالتقاط</string>
     <string name="upload_camera_snap">التقاط</string>
-    <string name="upload_camera_tile_preview">معاينة بلاط 2×2</string>
+    <string name="upload_camera_tile_preview">معاينة بلاط &#x2066;2×2&#x2069;</string>
     <string name="upload_capture_camera">التقاط بالكاميرا</string>
     <string name="upload_choose_file">اختر ملف %1$s…</string>
     <string name="upload_folder_current">الملاك الحالي</string>

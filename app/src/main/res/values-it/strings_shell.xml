@@ -115,6 +115,8 @@
     <string name="inventory_moved_to_suitcase_notice">%1$s spostato nella Mia Valigia</string>
     <string name="inventory_suitcase_badge">Valigia</string>
     <string name="inventory_suitcase_badge_cd">Cartella Valigia Hypergrid</string>
+    <string name="mcp_bridge_error_background_start">Impossibile avviare il bridge MCP in background; apri Linkpoint e riprova.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Impossibile avviare il servizio in primo piano del bridge MCP.</string>
     <string name="more_area_search_label">Ricerca area</string>
     <string name="more_area_search_subtitle">Trova oggetti nella regione</string>
     <string name="more_asset_blacklist_label">Lista nera risorse</string>

@@ -578,6 +578,16 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
         }
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun awaitPendingLookbookWriteJobsForTesting() {
+        val snapshot = synchronized(lookbookWriteJobsLock) {
+            pendingLookbookWriteJobsByAccount.values.flatten()
+        }
+        for (job in snapshot) {
+            job.join()
+        }
+    }
+
     internal fun cancelPendingLookbookWritesForAccount(accountScope: String) {
         with(host) {
             val normalizedScope = accountScope.trim()

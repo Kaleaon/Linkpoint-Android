@@ -537,8 +537,9 @@ fun rememberTranscriptSearchMatchesForMessages(
         searchState.syncMatches(matches)
     }
     val activeMatch = matches.getOrNull(searchState.activeMatchIndex)
-    LaunchedEffect(searchState.isOpen, searchState.navigationRevision, activeMatch?.messageIndex, leadingLayoutItems) {
-        val targetIndex = activeMatch?.messageIndex ?: return@LaunchedEffect
+    val activeMatchMessageIndex = activeMatch?.messageIndex
+    LaunchedEffect(searchState.isOpen, searchState.navigationRevision, activeMatchMessageIndex, leadingLayoutItems) {
+        val targetIndex = activeMatchMessageIndex ?: return@LaunchedEffect
         if (searchState.isOpen && targetIndex in messages.indices) {
             val layoutIndex = targetIndex + leadingLayoutItems
             if (reducedMotion) {

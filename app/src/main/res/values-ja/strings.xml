@@ -42,6 +42,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d分</string>
     <string name="bedtime_wind_down_title">おやすみリラックス</string>
     <string name="bedtime_wind_down_when_ends_label">タイマー終了時の動作</string>
+    <string name="camera_mode_flycam">フライカム</string>
     <string name="camera_snap_reset_default">デフォルトリセット</string>
     <string name="chat_clipboard_label_group_message">グループメッセージ</string>
     <string name="chat_composer_hint_say">近くで話す（/tp、/home…も可）</string>
@@ -188,6 +189,10 @@
         <item quantity="other">スヌーズ中 %1$d分</item>
     </plurals>
     <string name="group_mute_status_until_relog">再ログインまで</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">現在のアウトフィット内のアイテムはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_library_item">ライブラリアイテムはグループ通知に添付できません。先にインベントリへコピーしてください。</string>
+    <string name="group_notice_attachment_blocked_link_item">インベントリリンクはグループ通知に添付できません。</string>
+    <string name="group_notice_attachment_blocked_trash_item">グループ通知に添付する前にこのアイテムをごみ箱から移動してください。</string>
     <string name="group_pref_receive_notices">グループ通知を受け取る</string>
     <string name="group_pref_receive_notices_desc">このグループから着信通知や添付ファイルを提供</string>
     <string name="group_pref_show_in_profile">プロフィールを表示</string>
@@ -202,6 +207,10 @@
     <string name="group_role_title_section">アクティブ・ロール・タイトル</string>
     <string name="group_roles_load_failed">グループロールを読み込めませんでした。</string>
     <string name="group_roles_load_timeout">グループロールの読み込みがタイムアウトしました。</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">添付されたインベントリアイテムは利用できなくなりました。</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">添付ファイルのIDが無効です。</string>
+    <string name="group_scheduled_notice_error_invalid_group">グループIDが無効です。</string>
+    <string name="group_scheduled_notice_error_send_failed">グループ通知を送信できませんでした。</string>
     <string name="group_search_members_generic">会員検索</string>
     <plurals name="group_search_members_hint">
         <item quantity="other">%1$dメンバーを検索する…</item>
@@ -482,6 +491,11 @@
     <string name="more_notices_label">通知</string>
     <string name="more_notices_subtitle">オファー、リンク、グループ通知、システムアラート</string>
     <string name="more_profile_subtitle">自己紹介、ピック、グループ、住人詳細</string>
+    <string name="notecard_attach_blocked_library_item">ライブラリアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_link_item">インベントリリンクはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_copy">コピー不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_no_transfer">譲渡不可のアイテムはノートカードに埋め込めません。</string>
+    <string name="notecard_attach_blocked_trash_item">ごみ箱内のアイテムはノートカードに埋め込めません。</string>
     <string name="notecard_attach_picker_attach">添付</string>
     <string name="notif_channel_radar_alerts_desc">バックグラウンド中にレーダーが検出したアバターの出入り通知</string>
     <string name="offline_grid_accounts_empty">ローカル住人アカウントはまだ作成されていません。</string>
@@ -502,6 +516,11 @@
     <string name="offline_hub_tab_inventory">インベントリ</string>
     <string name="outfits_color_filter_empty">この色見本に一致する保存済みアウトフィットはありません。</string>
     <string name="outfits_color_manual_swatch_fallback">色見本を手動で選択</string>
+    <string name="outfits_tag_editor_facet_label">タグカテゴリ</string>
+    <string name="outfits_tag_filter_group_cd">タグでアウトフィットを絞り込む</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="other">他 %1$d 件のタグ</item>
+    </plurals>
     <string name="pay_price_load_failed">この領域は、このオブジェクトの支払いオプションを報告しなかった。</string>
     <string name="payment_notices_empty">L$の支払い通知は、このセッションではまだありません。</string>
     <string name="phototools_action_2d_photo">2Dフォト</string>

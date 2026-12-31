@@ -3800,7 +3800,7 @@
     <string name="world_chat_error_usage_mapto">Verwendung: %1$smapto &lt;Region&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Nachricht nach /%1$s eingeben</string>
     <string name="world_chat_error_usage_message_command">Verwendung: /%1$s &lt;Nachricht&gt;</string>
-    <string name="world_chat_error_usage_rezplat">Verwendung: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Verwendung: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Verwendung: /roll [private] &lt;NdS[+/-M]&gt; (z. B. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Verwendung: /tp x y [z] oder /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Verwendung: %1$stp2 &lt;Name des Bewohners&gt;</string>

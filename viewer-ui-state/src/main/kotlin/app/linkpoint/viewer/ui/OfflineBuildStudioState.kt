@@ -383,6 +383,25 @@ class OfflineBuildStudioState(
         return taskAssetTextMap.toMap()
     }
 
+    /**
+     * Returns `true` if any [TaskInventoryItem] in [taskInventoryMap] other than the item
+     * identified by ([excludingLocalId], [excludingItemId]) references [assetId].
+     */
+    internal fun isTaskAssetShared(
+        assetId: UUID,
+        excludingLocalId: Long,
+        excludingItemId: UUID,
+    ): Boolean {
+        for ((localId, items) in taskInventoryMap) {
+            for (item in items) {
+                if (item.assetId == assetId && (localId != excludingLocalId || item.itemId != excludingItemId)) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     fun linkOrderFor(localId: Long): Int {
         val _ = revision
         return linkOrderMap[localId] ?: 0
@@ -468,6 +487,14 @@ class OfflineBuildStudioState(
             primNameMap[localId] = cleaned
         } else {
             val _ = primNameMap.remove(localId)
+        }
+    }
+
+    internal fun setEditableMeshInternal(localId: Long, mesh: EditableStudioMesh?) {
+        if (mesh != null) {
+            editableMeshMap[localId] = mesh
+        } else {
+            val _ = editableMeshMap.remove(localId)
         }
     }
 
@@ -881,6 +908,13 @@ class OfflineBuildStudioState(
         if (gridSettings.snapEnabled != enabled) {
             gridSettings = gridSettings.copy(snapEnabled = enabled)
             markSceneMutated()
+        }
+    }
+
+    fun selectReferenceLocalId(localId: Long?) {
+        val resolved = localId?.takeIf { scene.get(it) != null }
+        if (referenceLocalId != resolved) {
+            referenceLocalId = resolved
         }
     }
 

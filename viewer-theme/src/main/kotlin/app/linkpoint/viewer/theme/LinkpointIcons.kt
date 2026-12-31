@@ -182,6 +182,8 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
@@ -279,6 +281,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Sync
@@ -434,6 +437,12 @@ object LinkpointIcons {
             get() = Icons.Filled.SortByAlpha
         val Straighten: ImageVector
             get() = Icons.Filled.Straighten
+        val DoubleArrowLeft: ImageVector
+            get() = Icons.Filled.KeyboardDoubleArrowLeft
+        val DoubleArrowRight: ImageVector
+            get() = Icons.Filled.KeyboardDoubleArrowRight
+        val SwapHorizontal: ImageVector
+            get() = Icons.Filled.SwapHoriz
         val SwapVertical: ImageVector
             get() = Icons.Filled.SwapVert
         val TouchInteract: ImageVector

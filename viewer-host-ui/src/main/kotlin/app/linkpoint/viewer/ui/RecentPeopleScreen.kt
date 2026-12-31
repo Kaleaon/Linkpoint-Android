@@ -842,7 +842,6 @@ private fun RecentPersonDetailPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .compactChromeAdaptiveVerticalScroll(),
-            verticalSpacing = 10.dp,
         ) {
             var pendingTeleportPrompt by remember(person.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
             pendingTeleportPrompt?.let { prompt ->

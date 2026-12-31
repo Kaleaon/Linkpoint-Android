@@ -110,6 +110,8 @@
     <string name="inventory_moved_to_suitcase_notice">Moved %1$s to My Suitcase</string>
     <string name="inventory_suitcase_badge">Suitcase</string>
     <string name="inventory_suitcase_badge_cd">Hypergrid Suitcase folder</string>
+    <string name="mcp_bridge_error_background_start">Unable to start MCP bridge from the background; open Linkpoint and retry.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Unable to start MCP bridge foreground service.</string>
     <string name="more_area_search_label">Area search</string>
     <string name="more_area_search_subtitle">Find objects across the region</string>
     <string name="more_asset_blacklist_label">Asset blacklist</string>

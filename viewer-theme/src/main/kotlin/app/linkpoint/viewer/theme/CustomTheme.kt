@@ -4,9 +4,25 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.util.Locale
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.theme.R as ViewerThemeR
+
+/**
+ * Rendered-aware contrast audit result distinguishing true rendered contrast failures
+ * from user-edited raw color pairs that runtime clamping adjusts.
+ */
+data class ThemeContrastAuditResult(
+    val renderedWarnings: List<ThemeContrastWarning> = emptyList(),
+    val adjustedUserEditWarnings: List<ThemeContrastWarning> = emptyList(),
+) {
+    val allWarnings: List<ThemeContrastWarning>
+        get() = renderedWarnings + adjustedUserEditWarnings
+
+    val isEmpty: Boolean
+        get() = renderedWarnings.isEmpty() && adjustedUserEditWarnings.isEmpty()
+}
 
 /**
  * Compose/Palette extension layer over [CustomThemeJsonCodec].
@@ -22,64 +38,64 @@ object CustomThemeCodec {
     val EDITABLE_THEME_TOKENS: List<EditableThemeToken> get() = CustomThemeJsonCodec.EDITABLE_THEME_TOKENS
 
     val CUSTOM_THEME_CONTRAST_PAIRS: List<ThemeContrastPair> = listOf(
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ink_bg, "ink", "bg"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ink_surf, "ink", "surf"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ink_surf2, "ink", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_BG), "ink", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURF), "ink", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURF2), "ink", "surf2"),
         ThemeContrastPair(
-            ViewerThemeR.string.theme_studio_contrast_ink_surface_container_low,
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER_LOW),
             "ink",
             "surfaceContainerLow",
         ),
         ThemeContrastPair(
-            ViewerThemeR.string.theme_studio_contrast_ink_surface_container,
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER),
             "ink",
             "surfaceContainer",
         ),
         ThemeContrastPair(
-            ViewerThemeR.string.theme_studio_contrast_ink_surface_container_high,
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER_HIGH),
             "ink",
             "surfaceContainerHigh",
         ),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ink_pric, "ink", "priC"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ink2_bg, "ink2", "bg"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ink2_surf, "ink2", "surf"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ink2_surf2, "ink2", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_PRIC), "onpriC", "priC"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_BG), "ink2", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF), "ink2", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF2), "ink2", "surf2"),
         ThemeContrastPair(
-            ViewerThemeR.string.theme_studio_contrast_ink2_surface_container_low,
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER_LOW),
             "ink2",
             "surfaceContainerLow",
         ),
         ThemeContrastPair(
-            ViewerThemeR.string.theme_studio_contrast_ink2_surface_container,
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER),
             "ink2",
             "surfaceContainer",
         ),
         ThemeContrastPair(
-            ViewerThemeR.string.theme_studio_contrast_ink2_surface_container_high,
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER_HIGH),
             "ink2",
             "surfaceContainerHigh",
         ),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_muted_bg, "muted", "bg"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_muted_surf, "muted", "surf"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_muted_surf2, "muted", "surf2"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_pri_bg, "pri", "bg"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_pri_surf, "pri", "surf"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_sec_bg, "sec", "bg"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_sec_surf, "sec", "surf"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_sec2_bg, "sec2", "bg"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_sec2_surf, "sec2", "surf"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ok_bg, "ok", "bg"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ok_surf, "ok", "surf"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_ok_surf2, "ok", "surf2"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_warn_bg, "warn", "bg"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_warn_surf, "warn", "surf"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_warn_surf2, "warn", "surf2"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_err_bg, "err", "bg"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_err_surf, "err", "surf"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_err_surf2, "err", "surf2"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_onok_ok, "onok", "ok"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_onwarn_warn, "onwarn", "warn"),
-        ThemeContrastPair(ViewerThemeR.string.theme_studio_contrast_onerr_err, "onerr", "err"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_BG), "muted", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_SURF), "muted", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_SURF2), "muted", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_PRI_BG), "pri", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_PRI_SURF), "pri", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC_BG), "sec", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC_SURF), "sec", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC2_BG), "sec2", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC2_SURF), "sec2", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_BG), "ok", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_SURF), "ok", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_SURF2), "ok", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_BG), "warn", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_SURF), "warn", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_SURF2), "warn", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_BG), "err", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_SURF), "err", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_SURF2), "err", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONOK_OK), "onok", "ok"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONWARN_WARN), "onwarn", "warn"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONERR_ERR), "onerr", "err"),
     )
 
     fun normalizeHexColor(hex: String): String = CustomThemeJsonCodec.normalizeHexColor(hex)
@@ -472,6 +488,137 @@ object CustomThemeCodec {
             }
         }
         return warnings
+    }
+
+    /**
+     * Audits the rendered colors produced by [buildLinkpointColorScheme] and
+     * [buildLinkpointExtraColors] against [ColorContrast.textFloor] across all 34
+     * [CUSTOM_THEME_CONTRAST_PAIRS], while separately checking raw contrast for pairs
+     * touching user-edited tokens whose normalized hex differs from [fallbackColors].
+     *
+     * This eliminates false warnings on unmodified canonical palettes whose rendered
+     * surfaces and foregrounds are clamped at runtime, while preserving immediate live
+     * feedback when a user edits a token to a low-contrast color.
+     */
+    fun auditRenderedThemeContrast(
+        draftColors: Map<String, String>?,
+        basePalette: PaletteDef,
+        fallbackColors: Map<String, String> = fallbackColorsForPalette(basePalette),
+        layout: LayoutPack = LayoutPacks.DEFAULT,
+        highContrast: Boolean = false,
+    ): ThemeContrastAuditResult {
+        if (draftColors == null) return ThemeContrastAuditResult()
+        val minRatio = ColorContrast.textFloor(highContrast)
+
+        val editedKeys = LinkedHashSet<String>()
+        for ((key, rawHex) in draftColors) {
+            if (!isValidHexColor(rawHex)) continue
+            val normalizedDraft = normalizeHexColor(rawHex)
+            val fallbackHex = fallbackColors[key]?.takeIf(::isValidHexColor)?.let(::normalizeHexColor)
+            if (fallbackHex == null || normalizedDraft != fallbackHex) {
+                editedKeys += key
+            }
+        }
+
+        val effectivePalette = if (editedKeys.isEmpty()) {
+            basePalette
+        } else {
+            mergeWithPalette(
+                base = basePalette,
+                customTheme = CustomTheme(
+                    version = SCHEMA_VERSION,
+                    active = true,
+                    name = basePalette.name,
+                    colors = draftColors,
+                ),
+            )
+        }
+
+        val scheme = buildLinkpointColorScheme(
+            palette = effectivePalette,
+            layout = layout,
+            highContrast = highContrast,
+        )
+        val extra = buildLinkpointExtraColors(
+            palette = effectivePalette,
+            layout = layout,
+            scheme = scheme,
+            highContrast = highContrast,
+        )
+        val renderedTokens = mapOf(
+            "ink" to scheme.onSurface,
+            "onpriC" to scheme.onPrimaryContainer,
+            "ink2" to scheme.onSurfaceVariant,
+            "muted" to extra.mutedOnSurface,
+            "pri" to scheme.primary,
+            "sec" to scheme.secondary,
+            "sec2" to scheme.tertiary,
+            "ok" to extra.ok,
+            "warn" to extra.warn,
+            "err" to scheme.error,
+            "onok" to extra.onOk,
+            "onwarn" to extra.onWarn,
+            "onerr" to scheme.onError,
+            "bg" to scheme.background,
+            "surf" to scheme.surface,
+            "surf2" to scheme.surfaceContainerHigh,
+            "surfaceContainerLow" to scheme.surfaceContainerLow,
+            "surfaceContainer" to scheme.surfaceContainer,
+            "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+            "priC" to scheme.primaryContainer,
+        )
+
+        val renderedWarnings = mutableListOf<ThemeContrastWarning>()
+        val renderedPairKeys = HashSet<Pair<String, String>>()
+        for (pair in CUSTOM_THEME_CONTRAST_PAIRS) {
+            val fg = renderedTokens[pair.foregroundKey] ?: continue
+            val bg = renderedTokens[pair.backgroundKey] ?: continue
+            val ratio = ColorContrast.contrastRatio(fg, bg)
+            if (ratio < minRatio) {
+                renderedWarnings += ThemeContrastWarning(
+                    labelRes = pair.labelRes,
+                    foregroundKey = pair.foregroundKey,
+                    backgroundKey = pair.backgroundKey,
+                    ratio = ratio,
+                )
+                renderedPairKeys += (pair.foregroundKey to pair.backgroundKey)
+            }
+        }
+
+        if (editedKeys.isEmpty()) {
+            return ThemeContrastAuditResult(
+                renderedWarnings = renderedWarnings,
+                adjustedUserEditWarnings = emptyList(),
+            )
+        }
+
+        val touchedKeys = LinkedHashSet<String>(editedKeys)
+        if ("bg" in editedKeys || "surf" in editedKeys || "surf2" in editedKeys) {
+            touchedKeys += "surfaceContainerLow"
+            touchedKeys += "surfaceContainer"
+            touchedKeys += "surfaceContainerHigh"
+        }
+        if ("pri" in editedKeys || "surf" in editedKeys) {
+            touchedKeys += "priC"
+            touchedKeys += "onpriC"
+        }
+
+        val rawWarnings = auditCustomThemeContrast(
+            colors = draftColors,
+            fallbackColors = fallbackColors,
+            minRatio = minRatio,
+            useVoidBackground = layout.useVoidBackground,
+            fallbackLight = basePalette.light,
+        )
+        val adjustedUserEditWarnings = rawWarnings.filter { warning ->
+            (warning.foregroundKey in touchedKeys || warning.backgroundKey in touchedKeys) &&
+                (warning.foregroundKey to warning.backgroundKey) !in renderedPairKeys
+        }
+
+        return ThemeContrastAuditResult(
+            renderedWarnings = renderedWarnings,
+            adjustedUserEditWarnings = adjustedUserEditWarnings,
+        )
     }
 
     /**

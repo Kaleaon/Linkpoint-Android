@@ -474,9 +474,10 @@ fun EstateTopObjectsContent(
 
             else -> {
                 val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                val cardStackSpacing = LocalLinkpointLook.current.cardStackSpacing
                 if (unifiedScroll) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("estate_top_objects_list"),
@@ -497,7 +498,7 @@ fun EstateTopObjectsContent(
                     }
                 } else {
                     LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)

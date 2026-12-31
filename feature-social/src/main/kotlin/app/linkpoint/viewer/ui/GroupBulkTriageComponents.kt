@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,7 +41,9 @@ import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.data.ScheduledGroupNotice
+import app.linkpoint.viewer.data.ScheduledNoticeFailureCode
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -71,10 +74,11 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.social.R as SocialR
+import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Formats a scheduled epoch-millis timestamp for concise display in strips and cards. */
-fun formatScheduledNoticeTime(
+internal fun formatScheduledNoticeTime(
     scheduledAtMs: Long,
     locale: Locale = Locale.getDefault(),
     zoneId: ZoneId = ZoneId.systemDefault(),
@@ -668,6 +672,21 @@ fun BulkAssignRolesDialog(
     }
 }
 
+/** Maps each persisted [ScheduledNoticeFailureCode] exhaustively to a localized string resource. */
+@StringRes
+fun ScheduledNoticeFailureCode.messageResId(): Int = when (this) {
+    ScheduledNoticeFailureCode.INVALID_GROUP_ID -> ViewerResourceBridge.stringResByName("group_scheduled_notice_error_invalid_group", "Invalid group ID.")
+    ScheduledNoticeFailureCode.RLVA_RESTRICTED -> ViewerHostR.string.inventory_share_blocked_rlva
+    ScheduledNoticeFailureCode.INVALID_ATTACHMENT_ID -> ViewerResourceBridge.stringResByName("group_scheduled_notice_error_invalid_attachment", "Invalid attachment ID.")
+    ScheduledNoticeFailureCode.ATTACHMENT_NOT_FOUND -> ViewerResourceBridge.stringResByName("group_scheduled_notice_error_attachment_unavailable", "Attached inventory item is no longer available.")
+    ScheduledNoticeFailureCode.ATTACHMENT_LIBRARY_ITEM -> ViewerResourceBridge.stringResByName("group_notice_attachment_blocked_library_item", "Library items cannot be attached to group notices. Copy the item to your inventory first.")
+    ScheduledNoticeFailureCode.ATTACHMENT_CURRENT_OUTFIT_ITEM -> ViewerResourceBridge.stringResByName("group_notice_attachment_blocked_current_outfit_item", "Items in Current Outfit cannot be attached to group notices.")
+    ScheduledNoticeFailureCode.ATTACHMENT_TRASH_ITEM -> ViewerResourceBridge.stringResByName("group_notice_attachment_blocked_trash_item", "Move this item out of Trash before attaching it to a group notice.")
+    ScheduledNoticeFailureCode.ATTACHMENT_LINK_ITEM -> ViewerResourceBridge.stringResByName("group_notice_attachment_blocked_link_item", "Inventory links cannot be attached to group notices.")
+    ScheduledNoticeFailureCode.ATTACHMENT_MISSING_COPY_OR_TRANSFER -> UiComponentsR.string.inventory_share_group_notice_copy_transfer_required
+    ScheduledNoticeFailureCode.SEND_FAILED -> ViewerResourceBridge.stringResByName("group_scheduled_notice_error_send_failed", "Could not send group notice.")
+}
+
 /**
  * Displays scheduled and due-offline notices for the current group inside the Notices tab,
  * with one-tap "Send now" (when connected) and "Cancel" actions.
@@ -717,8 +736,11 @@ fun ScheduledNoticesQueueCard(
 
                     ScheduledNoticeStatus.SENT -> stringResource(SocialR.string.group_scheduled_notice_status_sent)
 
-                    ScheduledNoticeStatus.FAILED -> notice.lastError?.let {
-                        stringResource(SocialR.string.group_scheduled_notice_status_failed_detail, it)
+                    ScheduledNoticeStatus.FAILED -> notice.lastErrorCode?.let { failureCode ->
+                        stringResource(
+                            SocialR.string.group_scheduled_notice_status_failed_detail,
+                            stringResource(failureCode.messageResId()),
+                        )
                     } ?: stringResource(SocialR.string.group_scheduled_notice_status_failed)
 
                     ScheduledNoticeStatus.CANCELLED -> ""
@@ -800,7 +822,7 @@ fun ScheduledNoticesQueueCard(
 
 /** Multi-select toggle and bulk unban action row for the Group Bans tab. */
 @Composable
-fun GroupBansBulkSelectionRow(
+internal fun GroupBansBulkSelectionRow(
     entries: List<GroupBanEntry>,
     selectionMode: Boolean,
     selectedBanIds: Set<UUID>,

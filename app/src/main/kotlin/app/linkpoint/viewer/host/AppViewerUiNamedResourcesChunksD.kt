@@ -4,6 +4,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
 import app.linkpoint.feature.inventory.R as InventoryR
 import app.linkpoint.feature.settings.R as SettingsR
+import app.linkpoint.feature.social.R as SocialR
 import app.linkpoint.feature.worldtools.R as WorldToolsR
 import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -238,6 +239,50 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_refresh_contents_cd" -> R.string.world_build_refresh_contents_cd
     "world_build_remove_item_cd" -> R.string.world_build_remove_item_cd
     "world_build_rez_studio_plan_advisory_li_label" -> R.string.world_build_rez_studio_plan_advisory_li_label
+    "automation_banner_fallback_parcel" -> R.string.automation_banner_fallback_parcel
+    "automation_banner_fallback_region" -> R.string.automation_banner_fallback_region
+    "automation_banner_trigger_app_background" -> R.string.automation_banner_trigger_app_background
+    "automation_banner_trigger_battery_saver" -> R.string.automation_banner_trigger_battery_saver
+    "automation_banner_trigger_bt_connected" -> R.string.automation_banner_trigger_bt_connected
+    "automation_banner_trigger_bt_connected_device" -> R.string.automation_banner_trigger_bt_connected_device
+    "automation_banner_trigger_bt_disconnected" -> R.string.automation_banner_trigger_bt_disconnected
+    "automation_banner_trigger_car_connected" -> R.string.automation_banner_trigger_car_connected
+    "automation_banner_trigger_car_disconnected" -> R.string.automation_banner_trigger_car_disconnected
+    "automation_banner_trigger_friend_nearby" -> R.string.automation_banner_trigger_friend_nearby
+    "automation_banner_trigger_friend_online" -> R.string.automation_banner_trigger_friend_online
+    "automation_banner_trigger_network_cellular" -> R.string.automation_banner_trigger_network_cellular
+    "automation_banner_trigger_network_wifi" -> R.string.automation_banner_trigger_network_wifi
+    "automation_banner_trigger_parcel_enter" -> R.string.automation_banner_trigger_parcel_enter
+    "automation_banner_trigger_power_battery_saver" -> R.string.automation_banner_trigger_power_battery_saver
+    "automation_banner_trigger_power_thermal_throttle" -> R.string.automation_banner_trigger_power_thermal_throttle
+    "automation_banner_trigger_region_enter" -> R.string.automation_banner_trigger_region_enter
+    "automation_banner_trigger_region_maturity_enter" -> R.string.automation_banner_trigger_region_maturity_enter
+    "automation_banner_trigger_schedule_window_start" -> R.string.automation_banner_trigger_schedule_window_start
+    "automation_banner_trigger_thermal_throttle" -> R.string.automation_banner_trigger_thermal_throttle
+    "automation_maturity_offline" -> R.string.automation_maturity_offline
+    "automation_maturity_unknown" -> R.string.automation_maturity_unknown
+    "automation_maturity_water" -> R.string.automation_maturity_water
+    "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
+    "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item
+    "notecard_attach_blocked_no_copy" -> R.string.notecard_attach_blocked_no_copy
+    "notecard_attach_blocked_no_transfer" -> R.string.notecard_attach_blocked_no_transfer
+    "notecard_attach_blocked_trash_item" -> R.string.notecard_attach_blocked_trash_item
+    "venue_profile_banner_applied" -> R.string.venue_profile_banner_applied
+    "venue_profile_banner_keep" -> R.string.venue_profile_banner_keep
+    "venue_profile_banner_reverted" -> R.string.venue_profile_banner_reverted
+    "camera_mode_flycam" -> R.string.camera_mode_flycam
+    "settings_land_experiences_add_failed" -> R.string.settings_land_experiences_add_failed
+    "settings_land_experiences_remove_confirm_body" -> R.string.settings_land_experiences_remove_confirm_body
+    "settings_land_experiences_remove_confirm_title" -> R.string.settings_land_experiences_remove_confirm_title
+    "settings_land_experiences_remove_failed" -> R.string.settings_land_experiences_remove_failed
+    "settings_land_experiences_search_failed" -> R.string.settings_land_experiences_search_failed
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
+    "world_quick_prefs_flycam_enabled_title" -> R.string.world_quick_prefs_flycam_enabled_title
+    "world_quick_prefs_flycam_feathering_title" -> R.string.world_quick_prefs_flycam_feathering_title
+    "world_quick_prefs_flycam_speed_title" -> R.string.world_quick_prefs_flycam_speed_title
     else -> 0
 }
 
@@ -1491,5 +1536,33 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "shell_stargate_sector_contacts" -> R.string.shell_stargate_sector_contacts
     "shell_stargate_sector_gate_room" -> R.string.shell_stargate_sector_gate_room
     "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
+    "group_notice_attachment_blocked_current_outfit_item" -> R.string.group_notice_attachment_blocked_current_outfit_item
+    "group_notice_attachment_blocked_library_item" -> R.string.group_notice_attachment_blocked_library_item
+    "group_notice_attachment_blocked_link_item" -> R.string.group_notice_attachment_blocked_link_item
+    "group_notice_attachment_blocked_trash_item" -> R.string.group_notice_attachment_blocked_trash_item
+    "group_scheduled_notice_error_attachment_unavailable" -> R.string.group_scheduled_notice_error_attachment_unavailable
+    "group_scheduled_notice_error_invalid_attachment" -> R.string.group_scheduled_notice_error_invalid_attachment
+    "group_scheduled_notice_error_invalid_group" -> R.string.group_scheduled_notice_error_invalid_group
+    "group_scheduled_notice_error_send_failed" -> R.string.group_scheduled_notice_error_send_failed
+    "outfits_tag_editor_facet_label" -> R.string.outfits_tag_editor_facet_label
+    "outfits_tag_filter_group_cd" -> R.string.outfits_tag_filter_group_cd
+    "pocket_mode_resume_action" -> SocialR.string.pocket_mode_resume_action
+    "privacy_shield_topbar_recording_locked_snackbar" -> R.string.privacy_shield_topbar_recording_locked_snackbar
+    "settings_parcel_admin_hide_owner_cd" -> R.string.settings_parcel_admin_hide_owner_cd
+    "settings_parcel_admin_highlight_selected" -> R.string.settings_parcel_admin_highlight_selected
+    "settings_parcel_admin_show_group" -> R.string.settings_parcel_admin_show_group
+    "settings_parcel_admin_show_others" -> R.string.settings_parcel_admin_show_others
+    "settings_parcel_admin_show_owner" -> R.string.settings_parcel_admin_show_owner
+    "settings_parcel_admin_show_owner_cd" -> R.string.settings_parcel_admin_show_owner_cd
+    "shell_root_account_menu" -> R.string.shell_root_account_menu
+    "try_on_notice_crowd_diet_active" -> R.string.try_on_notice_crowd_diet_active
+    "world_cam_reset_pill_flycam" -> R.string.world_cam_reset_pill_flycam
+    "world_cam_state_flycam" -> R.string.world_cam_state_flycam
+    "world_parcel_highlight_banner_clear" -> R.string.world_parcel_highlight_banner_clear
+    "world_parcel_highlight_banner_clear_cd" -> R.string.world_parcel_highlight_banner_clear_cd
+    "world_parcel_highlight_banner_default" -> R.string.world_parcel_highlight_banner_default
+    "world_parcel_highlight_banner_label_objects" -> R.string.world_parcel_highlight_banner_label_objects
+    "world_parcel_highlight_banner_label_only" -> R.string.world_parcel_highlight_banner_label_only
+    "world_perf_overlay_asset_http_errors" -> R.string.world_perf_overlay_asset_http_errors
     else -> 0
 }

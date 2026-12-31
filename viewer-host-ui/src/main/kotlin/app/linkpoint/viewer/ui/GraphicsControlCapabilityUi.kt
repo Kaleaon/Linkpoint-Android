@@ -307,7 +307,7 @@ fun rememberAvatarQualityUiState(
             userAvatarLodFactor = avatarLodFactor,
             worldPbrMaterialsEnabled = worldPbrMaterialsEnabled,
             userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-            worldDrawDistanceMeters = effectiveWorldDrawDistance,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
             userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
             rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
             userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,

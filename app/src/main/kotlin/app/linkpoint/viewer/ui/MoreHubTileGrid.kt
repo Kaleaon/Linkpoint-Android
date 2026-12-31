@@ -86,8 +86,8 @@ internal fun MoreHubTileGrid(
     tileSurfaceColor: Color,
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
-    suppressFirstRowTopRule: Boolean = false,
     modifier: Modifier = Modifier,
+    suppressFirstRowTopRule: Boolean = false,
 ) {
     val densityTokens = look.densityTokens
     Column(
@@ -132,8 +132,8 @@ internal fun MoreHubTile(
     tileSurfaceColor: Color,
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
-    drawTopRule: Boolean = true,
     modifier: Modifier = Modifier,
+    drawTopRule: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -301,6 +301,7 @@ internal fun MoreHubTile(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
+            val badgeColors = contentCs.opaqueContainerColors(ContainerTone.PRIMARY)
             Box(
                 modifier = Modifier
                     .size(MORE_HUB_TILE_ICON_BOX_SIZE)
@@ -310,24 +311,13 @@ internal fun MoreHubTile(
                             shapes = MaterialTheme.shapes,
                         ),
                     )
-                    .background(
-                        if (navChrome == NavChrome.PIP_BOY) {
-                            contentCs.primary.copy(alpha = 0.16f)
-                        } else {
-                            contentCs.opaqueContainerColors(ContainerTone.PRIMARY).container
-                        },
-                    ),
+                    .background(badgeColors.container),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = tile.icon,
                     contentDescription = null,
-                    tint =
-                    if (navChrome == NavChrome.PIP_BOY) {
-                        contentCs.primary
-                    } else {
-                        contentCs.opaqueContainerColors(ContainerTone.PRIMARY).content
-                    },
+                    tint = badgeColors.content,
                     modifier = Modifier.size(20.dp),
                 )
             }

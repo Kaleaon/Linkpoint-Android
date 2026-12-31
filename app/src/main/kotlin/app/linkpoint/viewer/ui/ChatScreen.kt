@@ -347,9 +347,10 @@ fun ChatScreen(host: ViewerHost) {
         else -> chatNavState.activeGroup != null || isGroupThreadOpen || groupTarget != null
     }
     val splitSelection = LocalNonWorldSplitSelection.current
+    val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive
     LaunchedEffect(
         splitSelection,
-        splitSelection?.isSplitDetailPaneActive,
+        isSplitDetailPaneActive,
         activeSubView,
         chatNavState.activeImPeer,
         chatNavState.activeConferenceId,
@@ -357,7 +358,7 @@ fun ChatScreen(host: ViewerHost) {
         activeImThreadName,
         activeGroupThreadName,
     ) {
-        if (splitSelection?.isSplitDetailPaneActive != true) return@LaunchedEffect
+        if (isSplitDetailPaneActive != true) return@LaunchedEffect
         val threadSelection = when (activeSubView) {
             "im" -> {
                 val peer = chatNavState.activeImPeer

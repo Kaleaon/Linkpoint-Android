@@ -142,6 +142,7 @@ fun InventoryDestinationFolderPickerDialog(
                         .then(if (isUnifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
                 ) { dest ->
                     val isCurrentParent = currentParentId != null && dest.id == currentParentId
+                    val rowEnabled = enabled && !(isCurrentParent && disableCurrentParent)
                     SafeListItem(
                         headlineContent = {
                             Text(
@@ -167,16 +168,13 @@ fun InventoryDestinationFolderPickerDialog(
                         leadingContent = {
                             Icon(LinkpointIcons.Inventory.Folder, contentDescription = stringResource(ViewerHostR.string.notecard_asset_type_folder))
                         },
-                        modifier = if (isCurrentParent && disableCurrentParent) {
-                            Modifier.fillMaxWidth()
-                        } else {
-                            Modifier.fillMaxWidth()
-                                .themedEnabledState(enabled)
-                        },
-                        enabled = enabled,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .themedEnabledState(rowEnabled),
+                        enabled = rowEnabled,
                         role = Role.Button,
                         onClick = {
-                            if (!enabled) return@SafeListItem
+                            if (!rowEnabled) return@SafeListItem
                             onSelectFolder(dest)
                         },
                     )

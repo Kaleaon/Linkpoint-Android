@@ -119,6 +119,8 @@
     <string name="inventory_moved_to_suitcase_notice">%1$s перемещён в Мой чемодан</string>
     <string name="inventory_suitcase_badge">Чемодан</string>
     <string name="inventory_suitcase_badge_cd">Папка Чемодан Hypergrid</string>
+    <string name="mcp_bridge_error_background_start">Не удалось запустить мост MCP в фоновом режиме; откройте Linkpoint и повторите попытку.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Не удалось запустить службу переднего плана моста MCP.</string>
     <string name="more_area_search_label">Поиск в области</string>
     <string name="more_area_search_subtitle">Поиск объектов в регионе</string>
     <string name="more_asset_blacklist_label">Чёрный список ресурсов</string>

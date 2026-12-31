@@ -168,6 +168,7 @@
     <string name="enum_world_action_strafe_left">Paso lateral izq.</string>
     <string name="enum_world_action_strafe_right">Paso lateral der.</string>
     <string name="enum_world_action_toggle_fly">Alternar vuelo</string>
+    <string name="enum_world_action_toggle_flycam">Alternar cámara libre</string>
     <string name="enum_world_action_toggle_master_mute">Silenciar / activar todo el audio</string>
     <string name="enum_world_action_toggle_mouselook">Alternar vista de ratón</string>
     <string name="enum_world_action_toggle_run">Alternar correr siempre</string>
@@ -661,6 +662,7 @@
     <string name="settings_connection_max_bandwidth_title">Ancho de banda máximo</string>
     <string name="settings_connection_open_cache_manager">Abrir gestor avanzado de caché</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
+    <string name="settings_controller_action_short_toggle_flycam">Cámara libre</string>
     <string name="settings_controller_left_stick">Palanca izquierda</string>
     <string name="settings_controller_map_button_action">Asignar %1$s</string>
     <string name="settings_controller_mapping_category_unbound">%1$s · Sin asignar</string>
@@ -1020,8 +1022,13 @@
     <string name="settings_keyword_alerts_subtitle">Resalta menciones y omite canales silenciados</string>
     <string name="settings_keyword_alerts_watch_channels_label">Canales supervisados</string>
     <string name="settings_keyword_alerts_whole_words_title">Coincidir solo palabras completas</string>
+    <string name="settings_land_experiences_add_failed">No se pudo añadir esta experiencia. Inténtalo de nuevo.</string>
     <string name="settings_land_experiences_parcel_helper_allowed">Experiencias permitidas para ejecutar scripts en esta parcela.</string>
     <string name="settings_land_experiences_parcel_helper_blocked">Experiencias bloqueadas para ejecutar scripts en esta parcela.</string>
+    <string name="settings_land_experiences_remove_confirm_body">¿Eliminar \"%1$s\" de esta lista? Los scripts de esta experiencia dejarán de usar esta entrada.</string>
+    <string name="settings_land_experiences_remove_confirm_title">¿Eliminar experiencia?</string>
+    <string name="settings_land_experiences_remove_failed">No se pudo eliminar esta experiencia. Inténtalo de nuevo.</string>
+    <string name="settings_land_experiences_search_failed">No se pudieron buscar experiencias. Inténtalo de nuevo.</string>
     <string name="settings_language_change_action">Cambiar idioma</string>
     <string name="settings_language_clear_search_cd">Borrar búsqueda de idioma</string>
     <string name="settings_language_close_cd">Cerrar selector de idioma</string>
@@ -1118,6 +1125,43 @@
         <item quantity="other">%1$d / %2$d herramientas sincronizadas</item>
     </plurals>
     <string name="settings_mcp_appfunctions_title">Agentes de IA en el dispositivo (AppFunctions)</string>
+    <string name="settings_mcp_audit_action_kill_switch">Interruptor de emergencia</string>
+    <string name="settings_mcp_audit_action_kill_switch_reset">Rearmar MCP</string>
+    <string name="settings_mcp_audit_action_permission_profile">Perfil de permisos</string>
+    <string name="settings_mcp_audit_action_resource_read">Leer %1$s</string>
+    <string name="settings_mcp_audit_action_routine_blocked">Rutina bloqueada</string>
+    <string name="settings_mcp_audit_action_routine_cancelled">Rutina cancelada</string>
+    <string name="settings_mcp_audit_action_routine_trigger">Disparador de rutina</string>
+    <string name="settings_mcp_audit_action_routine_undo">Deshacer rutina</string>
+    <string name="settings_mcp_audit_action_rule_blocked">Regla bloqueada</string>
+    <string name="settings_mcp_audit_action_rule_loop_guard">Protección de bucle</string>
+    <string name="settings_mcp_audit_actor_app_functions">Funciones de app</string>
+    <string name="settings_mcp_audit_actor_app_functions_package">Funciones de app (%1$s)</string>
+    <string name="settings_mcp_audit_actor_auto_rule">Regla automática</string>
+    <string name="settings_mcp_audit_actor_command_palette">Paleta de comandos</string>
+    <string name="settings_mcp_audit_actor_external_intent">Intent externo</string>
+    <string name="settings_mcp_audit_actor_external_intent_source">Intent externo (%1$s)</string>
+    <string name="settings_mcp_audit_actor_launcher_shortcut">Acceso directo del iniciador</string>
+    <string name="settings_mcp_audit_actor_nfc">Etiqueta NFC</string>
+    <string name="settings_mcp_audit_actor_quick_routine">Rutina rápida</string>
+    <string name="settings_mcp_audit_actor_uri">Enlace URI</string>
+    <string name="settings_mcp_audit_actor_voice_assistant">Asistente de voz</string>
+    <string name="settings_mcp_audit_no_arguments">(sin argumentos)</string>
+    <string name="settings_mcp_audit_summary_app_function_blocked_kill_switch">Bloqueado por el interruptor de emergencia</string>
+    <string name="settings_mcp_audit_summary_app_function_disallowed_tool">Se bloqueó el paso no permitido \'%1$s\' en la rutina \'%2$s\'</string>
+    <string name="settings_mcp_audit_summary_external_intent_disabled">Se bloqueó el intent externo de rutina porque la opción está desactivada</string>
+    <string name="settings_mcp_audit_summary_external_intent_invalid_token">Se rechazó el intent externo de rutina por falta de token o token no válido</string>
+    <string name="settings_mcp_audit_summary_kill_switch_engaged">Acciones de agentes y movimiento del avatar detenidos</string>
+    <string name="settings_mcp_audit_summary_kill_switch_reset">Interruptor de emergencia restablecido</string>
+    <string name="settings_mcp_audit_summary_permission_profile_applied">Perfil de permisos aplicado: %1$s</string>
+    <string name="settings_mcp_audit_summary_routine_blocked">%1$s bloqueada por el interruptor de emergencia</string>
+    <string name="settings_mcp_audit_summary_routine_cancelled">%1$s cancelada en el paso %2$d/%3$d</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_blocked">Se bloqueó la rutina \'%1$s\' mientras el interruptor de emergencia está activo</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_disallowed_tool">Se bloqueó la herramienta no permitida \'%1$s\' en la rutina \'%2$s\'</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_not_found">Se ignoró la rutina desconocida \'%1$s\'</string>
+    <string name="settings_mcp_audit_summary_routine_undo">Se restauró la instantánea de ajustes del visor anterior a la rutina rápida</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_disallowed_tool">Se bloqueó la regla automática \'%1$s\': la herramienta \'%2$s\' no está permitida.</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_teleport_loop">Se bloqueó la regla automática \'%1$s\': teleport_to_slurl no se permite en disparadores %2$s.</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="one">Elimina permanentemente %1$d grabado MCP entrada de auditoría de la llamada herramienta.</item>
         <item quantity="many">Elimina permanentemente todas las entradas de auditoría registradas %1$d MCP.</item>
@@ -1126,6 +1170,20 @@
     <string name="settings_mcp_confirm_clear_audit_title">Registro de auditoría MCP claro?</string>
     <string name="settings_mcp_confirm_rotate_token_message">Inmediatamente invalida el token Bearer actual. Los clientes conectados MCP necesitarán el nuevo token para volver a conectar.</string>
     <string name="settings_mcp_confirm_rotate_token_title">¿Rotar MCP Bearer Token?</string>
+    <string name="settings_mcp_connection_block_http_header">Conexión MCP de Linkpoint - pega todo este bloque en cualquier agente</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Cómo conectar: envía POST JSON-RPC 2.0 al punto de conexión con el encabezado Authorization anterior. Envía primero una solicitud MCP initialize (protocolo 2025-03-26) y luego tools/list.</string>
+    <string name="settings_mcp_connection_block_http_rules_line">Reglas: esto solo funciona mientras MCP esté habilitado en Linkpoint. Pueden aplicarse permisos de herramientas y solicitudes de aprobación en este dispositivo; el interruptor de emergencia detiene todo. Trata el token como una contraseña: no lo compartas ni lo registres.</string>
+    <string name="settings_mcp_connection_block_http_token_lifecycle_line">El token Bearer se renueva cada vez que se activa MCP; desactivar MCP revoca este bloque.</string>
+    <string name="settings_mcp_connection_block_problem_local_only_endpoint">este punto de conexión solo es accesible en este dispositivo o en el Wi-Fi doméstico, no por internet - selecciona el ámbito Relé WSS por Internet (el dispositivo sale hacia el relé sin PC) o un túnel https público</string>
+    <string name="settings_mcp_connection_block_problem_missing_bearer_token">todavía no hay un token Bearer cargado - vuelve a abrir el Centro de control MCP</string>
+    <string name="settings_mcp_connection_block_problem_placeholder_endpoint">el punto de conexión de abajo sigue siendo un marcador - en Linkpoint elige un ámbito de acceso y define una URL real primero</string>
+    <string name="settings_mcp_connection_block_problem_relay_scope_not_selected">selecciona el ámbito Relé WSS por Internet en Linkpoint para que este dispositivo se conecte a esta dirección de relé</string>
+    <string name="settings_mcp_connection_block_problem_server_not_started">el servidor MCP aún no está iniciado - inícialo en el Centro de control MCP</string>
+    <string name="settings_mcp_connection_block_relay_footer_line">Envía initialize primero y luego tools/list. Los permisos por herramienta y las solicitudes de aprobación en este dispositivo siguen vigentes; el interruptor de emergencia detiene todo. Trata el token como una contraseña: no lo compartas ni lo registres.</string>
+    <string name="settings_mcp_connection_block_relay_header">Conexión MCP — Linkpoint</string>
+    <string name="settings_mcp_connection_block_relay_protocol_line">Protocolo: MCP JSON-RPC 2.0 sobre WebSocket. Conéctate con ?role=client y Authorization: Bearer &lt;Token&gt;. Solo es válido mientras los controles MCP estén activados en Linkpoint en este dispositivo; desactivarlos lo revoca.</string>
+    <string name="settings_mcp_connection_block_status_not_ready_prefix">"Estado: AÚN NO ESTÁ LISTO - "</string>
+    <string name="settings_mcp_connection_block_status_ready_line">Estado: LISTO</string>
     <string name="settings_mcp_control_center_applied_preset">Ajuste aplicado: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">Aplicar URL pública</string>
     <string name="settings_mcp_control_center_apply_relay_url">Aplicar URL de retransmisión</string>
@@ -1198,6 +1256,13 @@
     <string name="settings_mcp_hud_chip_kill_count">Detener MCP (%1$d)</string>
     <string name="settings_mcp_hud_chip_kill_description">Interruptor de emergencia MCP</string>
     <string name="settings_mcp_hud_kill_switch">Interruptor de matar</string>
+    <string name="settings_mcp_kill_switch_source_approval_card">Tarjeta de aprobación</string>
+    <string name="settings_mcp_kill_switch_source_control_center">Centro de control</string>
+    <string name="settings_mcp_kill_switch_source_global_app_overlay">Superposición global de la app</string>
+    <string name="settings_mcp_kill_switch_source_notification">Notificación</string>
+    <string name="settings_mcp_kill_switch_source_user">Usuario</string>
+    <string name="settings_mcp_kill_switch_source_world_hud">HUD del mundo</string>
+    <string name="settings_mcp_kill_switch_source_world_tools">Herramientas del mundo</string>
     <string name="settings_mouselook_self_visibility_title">Visibilidad propia en vista subjetiva</string>
     <string name="settings_music_beat_haptics_intensity_label">Intensidad de háptica de ritmo</string>
     <string name="settings_music_beat_haptics_intensity_summary">Ajusta la fuerza de los pulsos rítmicos de graves en el teléfono o mando Bluetooth</string>
@@ -1244,6 +1309,7 @@
     <string name="settings_nav_layout_status_swap_source">Seleccionado para intercambiar · elige otro destino</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">Pivote superior y riel ancho</string>
     <string name="settings_nav_layout_status_top_pivot_only">Solo pivote superior</string>
+    <string name="settings_nav_layout_status_visible">Mostrado</string>
     <string name="settings_nav_layout_status_wide_rail">Riel ancho</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar intercambio de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Intercambiar %1$s con %2$s</string>
@@ -1325,6 +1391,7 @@
     <string name="settings_parcel_admin_brush_radius">Radio del pincel</string>
     <string name="settings_parcel_admin_brush_size">Tamaño del cepillo: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Pequeño</string>
+    <string name="settings_parcel_admin_clear_highlight">Borrar resaltado</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Devuelve todos los objetos propiedad del grupo o asignados al grupo en esta parcela a los inventarios de sus propietarios. Esta acción no se puede deshacer.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">¿Objetos del grupo de retorno?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Devuelve todos los objetos de esta parcela propiedad de otros residentes de vuelta a los inventarios de sus propietarios. Esto no puede ser deshecho.</string>
@@ -1341,6 +1408,11 @@
     <string name="settings_parcel_admin_discard_and_load_new">Descartar y cargar parcela nueva</string>
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Introduce un UUID de residente válido (p. ej. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Busca y selecciona primero un residente.</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Quitar resaltado 3D de %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Grupo</string>
+    <string name="settings_parcel_admin_highlight_others_label">Otros</string>
+    <string name="settings_parcel_admin_highlight_selected">Resaltar seleccionados (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">%1$d propietarios</string>
     <string name="settings_parcel_admin_keep_editing">Seguir editando</string>
     <string name="settings_parcel_admin_keep_local_edits">Mantener cambios locales</string>
     <string name="settings_parcel_admin_land_and_parcel">Terreno y parcela</string>
@@ -1408,6 +1480,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Los avatares en otras parcelas pueden ver y chatear con los avatares en esta parcela</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Esta región no admite la privacidad de avatares en parcelas.</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Mostrar grupo</string>
+    <string name="settings_parcel_admin_show_others">Mostrar otros</string>
+    <string name="settings_parcel_admin_show_owner">Mostrar</string>
+    <string name="settings_parcel_admin_show_owner_cd">Resaltar objetos de %1$s en 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene los sonidos de gestos y objetos dentro de los límites de la parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir el sonido a esta parcela</string>
     <string name="settings_parcel_admin_subtitle">Región: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -1713,6 +1789,7 @@
     <string name="theme_studio_error_non_object_root">Los datos JSON del tema deben ser un objeto JSON; se recibió %1$s.</string>
     <string name="theme_studio_error_non_string_token">El token de color \"%1$s\" debe ser una cadena; se recibió %2$s.</string>
     <string name="theme_studio_error_unsupported_version">Versión de tema no compatible: %1$s. Solo se admite la versión %2$d.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint ajusta los colores renderizados para proteger el contraste.</string>
     <string name="theme_studio_low_contrast_title">Bajo contraste</string>
     <string name="theme_studio_name_label">Nombre del tema</string>
     <string name="theme_studio_reset_confirm_message">Esto borra tu tema personalizado y restaura la paleta %1$s. Puedes deshacerlo justo después.</string>

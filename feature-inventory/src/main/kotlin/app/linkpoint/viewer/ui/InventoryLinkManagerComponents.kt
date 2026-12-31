@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -712,7 +710,7 @@ fun BrokenLinkRow(
                             .testTag("link_manager_replace_source_${entry.linkItem.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.SwapHoriz,
+                            imageVector = LinkpointIcons.Action.SwapHorizontal,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

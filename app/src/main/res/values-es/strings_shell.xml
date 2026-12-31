@@ -115,6 +115,8 @@
     <string name="inventory_moved_to_suitcase_notice">%1$s movido a Mi Maleta</string>
     <string name="inventory_suitcase_badge">Maleta</string>
     <string name="inventory_suitcase_badge_cd">Carpeta Maleta Hypergrid</string>
+    <string name="mcp_bridge_error_background_start">No se puede iniciar el puente MCP en segundo plano; abre Linkpoint e inténtalo de nuevo.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">No se pudo iniciar el servicio en primer plano del puente MCP.</string>
     <string name="more_area_search_label">Búsqueda de zonas</string>
     <string name="more_area_search_subtitle">Encontrar objetos en toda la región</string>
     <string name="more_asset_blacklist_label">Lista negra de activos</string>

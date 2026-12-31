@@ -5,7 +5,7 @@ plugins {
     id("linkpoint.android-library-robolectric")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    alias(libs.plugins.kotlin.compose)
+    // linkpoint.android-compose-library applies org.jetbrains.kotlin.plugin.compose.
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -25,11 +25,11 @@ android {
 }
 
 dependencies {
-    api(project(":viewer-contracts"))
-    api(project(":viewer-theme"))
-    api(project(":viewer-ui-state"))
-    api(project(":viewer-ui-components"))
-    api(project(":viewer-host-ui"))
+    implementation(project(":viewer-contracts"))
+    implementation(project(":viewer-theme"))
+    implementation(project(":viewer-ui-state"))
+    implementation(project(":viewer-ui-components"))
+    implementation(project(":viewer-host-ui"))
     implementation(project(":core"))
     implementation(project(":world"))
     implementation(project(":viewer-data"))
@@ -40,14 +40,12 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation(libs.compose.icons.extended)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.webkit)
-    implementation(libs.androidx.window)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)

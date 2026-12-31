@@ -8,6 +8,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.data.InventoryItemTagEntry
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.util.UUID
 import app.linkpoint.viewer.host.R as ViewerHostR
 
@@ -32,6 +34,18 @@ enum class InventoryShareBlockedReason(
     WORN_NO_COPY_ITEM(ViewerHostR.string.inventory_share_blocked_worn_no_copy_item),
     ITEM_CANNOT_BE_SHARED(ViewerHostR.string.inventory_share_blocked_item_generic),
     RLVA_RESTRICTED(ViewerHostR.string.inventory_share_blocked_rlva),
+}
+
+/** Typed, `@StringRes`-backed reasons why an inventory item cannot be attached to a group notice. */
+enum class GroupNoticeAttachmentBlockedReason(
+    @param:StringRes val messageResId: Int,
+) {
+    RLVA_RESTRICTED(ViewerHostBridge.stringRes(ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_RLVA)),
+    LIBRARY_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LIBRARY_ITEM)),
+    CURRENT_OUTFIT_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_CURRENT_OUTFIT_ITEM)),
+    TRASH_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_TRASH_ITEM)),
+    LINK_ITEM(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_LINK_ITEM)),
+    MISSING_COPY_OR_TRANSFER(ViewerHostBridge.stringRes(ViewerHostStringKey.GROUP_NOTICE_ATTACHMENT_BLOCKED_COPY_TRANSFER_REQUIRED)),
 }
 
 /** Typed user-facing outfit action feedback that can be tested on JVM or resolved via Android [Context]. */

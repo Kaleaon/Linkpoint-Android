@@ -103,7 +103,11 @@ fun BuildStudioCreateTab(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedChip(
-                label = viewerStringResource("world_build_rez_platform_chip", "Rez Platform (%1\$sm)", platformWidthLabel),
+                label = viewerStringResource(
+                    "world_build_rez_platform_chip",
+                    "Rez Platform (%1\$sm)",
+                    platformWidthLabel,
+                ),
                 icon = LinkpointIcons.Layout.Layers,
                 active = true,
                 enabled = canRez,

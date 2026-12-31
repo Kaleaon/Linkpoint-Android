@@ -221,10 +221,19 @@ private fun WorldScreenState.WorldSideToolbarDockRails(
     }
     val edgePadding = LocalLinkpointDensity.current.screenPadding + base.extraHudPadH
     val topClearance = hudTopClearance + base.extraHudPadTop
-    val leadingTopClearance = maxOf(
-        topClearance,
-        base.topLeadingChromeClearanceDp + base.extraHudPadTop + HUD_SLOT_VERTICAL_GUTTER,
-    )
+    val leadingTopClearance = if (base.topLeadingChromeClearanceDp > 0.dp) {
+        val leadingStackHeightDp = maxOf(
+            with(density) { topEssentialsHeightPx.toDp() },
+            base.topLeadingChromeClearanceDp,
+        )
+        maxOf(
+            topClearance,
+            base.topLeadingChromeClearanceDp + base.extraHudPadTop + HUD_SLOT_VERTICAL_GUTTER,
+            computeHudTopClearance(measuredTopHudHeight = leadingStackHeightDp) + base.extraHudPadTop,
+        )
+    } else {
+        topClearance
+    }
     val bottomClearance = computeWorldSideToolbarDockRailBottomClearanceDp(
         hudBottomClearanceDp = base.hudBottomClearance,
         extraHudPadBottomDp = base.extraHudPadBottom,

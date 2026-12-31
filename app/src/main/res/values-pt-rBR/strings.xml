@@ -44,6 +44,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d min</string>
     <string name="bedtime_wind_down_title">Descanso noturno</string>
     <string name="bedtime_wind_down_when_ends_label">Quando o temporizador terminar</string>
+    <string name="camera_mode_flycam">Câmera livre</string>
     <string name="camera_snap_reset_default">Reiniciar padrão</string>
     <string name="chat_clipboard_label_group_message">Mensagem de grupo</string>
     <string name="chat_composer_hint_say">Falar por perto (ou /tp, /home…)</string>
@@ -196,6 +197,10 @@
         <item quantity="other">Adiado %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Até reconectar</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Itens do Traje Atual não podem ser anexados a avisos de grupo.</string>
+    <string name="group_notice_attachment_blocked_library_item">Itens da Biblioteca não podem ser anexados a avisos de grupo. Copie o item para seu inventário primeiro.</string>
+    <string name="group_notice_attachment_blocked_link_item">Links de inventário não podem ser anexados a avisos de grupo.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Mova este item para fora da Lixeira antes de anexá-lo a um aviso de grupo.</string>
     <string name="group_pref_receive_notices">Receba avisos de grupo.</string>
     <string name="group_pref_receive_notices_desc">Entregue avisos e anexos deste grupo.</string>
     <string name="group_pref_show_in_profile">Mostrar no perfil</string>
@@ -210,6 +215,10 @@
     <string name="group_role_title_section">Título de Papel Ativo</string>
     <string name="group_roles_load_failed">Não foi possível carregar os cargos do grupo.</string>
     <string name="group_roles_load_timeout">Tempo esgotado ao carregar os cargos do grupo.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">O item de inventário anexado não está mais disponível.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">ID de anexo inválido.</string>
+    <string name="group_scheduled_notice_error_invalid_group">ID de grupo inválido.</string>
+    <string name="group_scheduled_notice_error_send_failed">Não foi possível enviar o aviso de grupo.</string>
     <string name="group_search_members_generic">Buscar membros…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Procure pelo membro do %1$d…</item>
@@ -522,6 +531,11 @@
     <string name="more_notices_label">Avisos</string>
     <string name="more_notices_subtitle">Ofertas, links, avisos de grupo e alertas do sistema</string>
     <string name="more_profile_subtitle">Biografia, destaques, grupos e detalhes do residente</string>
+    <string name="notecard_attach_blocked_library_item">Itens da Biblioteca não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_link_item">Links de inventário não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_no_copy">Itens sem cópia não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_no_transfer">Itens intransferíveis não podem ser incorporados em notecards.</string>
+    <string name="notecard_attach_blocked_trash_item">Itens na Lixeira não podem ser incorporados em notecards.</string>
     <string name="notecard_attach_picker_attach">Anexar</string>
     <string name="notif_channel_radar_alerts_desc">Chegadas e saídas de avatares detectadas pelo radar com o Linkpoint em segundo plano</string>
     <string name="offline_grid_accounts_empty">Nenhuma conta de residente local criada ainda.</string>
@@ -542,6 +556,13 @@
     <string name="offline_hub_tab_inventory">Inventário</string>
     <string name="outfits_color_filter_empty">Nenhum visual salvo corresponde a esta amostra de cor.</string>
     <string name="outfits_color_manual_swatch_fallback">Escolher amostra manualmente</string>
+    <string name="outfits_tag_editor_facet_label">Categoria de etiqueta</string>
+    <string name="outfits_tag_filter_group_cd">Filtrar visuais por etiqueta</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">Mais %1$d etiqueta</item>
+        <item quantity="many">Mais %1$d etiquetas</item>
+        <item quantity="other">Mais %1$d etiquetas</item>
+    </plurals>
     <string name="pay_price_load_failed">A região não relatou opções de pagamento para este objeto.</string>
     <string name="payment_notices_empty">Nenhum aviso de pagamento da L$ nesta sessão ainda.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>

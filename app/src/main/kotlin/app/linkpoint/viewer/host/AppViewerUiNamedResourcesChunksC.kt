@@ -322,6 +322,7 @@ internal fun resolveStringResChunk15(name: String): Int = when (name) {
     "settings_nav_layout_status_swap_source" -> R.string.settings_nav_layout_status_swap_source
     "settings_nav_layout_status_top_pivot_and_rail" -> R.string.settings_nav_layout_status_top_pivot_and_rail
     "settings_nav_layout_status_top_pivot_only" -> R.string.settings_nav_layout_status_top_pivot_only
+    "settings_nav_layout_status_visible" -> R.string.settings_nav_layout_status_visible
     "settings_nav_layout_status_wide_rail" -> R.string.settings_nav_layout_status_wide_rail
     "settings_nav_layout_swap_cancel_cd" -> R.string.settings_nav_layout_swap_cancel_cd
     "settings_nav_layout_swap_complete_cd" -> R.string.settings_nav_layout_swap_complete_cd
@@ -1447,6 +1448,7 @@ internal fun resolveStringResChunk20(name: String): Int = when (name) {
     "theme_studio_error_unable_open_selected" -> SettingsR.string.theme_studio_error_unable_open_selected
     "theme_studio_error_unable_read_file" -> SettingsR.string.theme_studio_error_unable_read_file
     "theme_studio_error_unsupported_version" -> R.string.theme_studio_error_unsupported_version
+    "theme_studio_low_contrast_adjusted_note" -> R.string.theme_studio_low_contrast_adjusted_note
     "theme_studio_low_contrast_title" -> R.string.theme_studio_low_contrast_title
     "theme_studio_name_label" -> R.string.theme_studio_name_label
     "theme_studio_name_placeholder" -> ViewerHostR.string.theme_studio_name_placeholder

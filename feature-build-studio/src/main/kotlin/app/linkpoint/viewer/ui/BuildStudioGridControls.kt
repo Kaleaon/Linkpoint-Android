@@ -191,7 +191,7 @@ fun BuildStudioGridFrameBar(
                         text = viewerStringResource("world_build_studio_grid_options", "Grid Options"),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
             }

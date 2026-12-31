@@ -107,6 +107,8 @@
     <string name="inventory_moved_to_suitcase_notice">%1$s を My Suitcase に移動しました</string>
     <string name="inventory_suitcase_badge">スーツケース</string>
     <string name="inventory_suitcase_badge_cd">Hypergrid スーツケースフォルダ</string>
+    <string name="mcp_bridge_error_background_start">バックグラウンドからMCPブリッジを開始できません。Linkpointを開いて再試行してください。</string>
+    <string name="mcp_bridge_error_foreground_service_failed">MCPブリッジのフォアグラウンドサービスを開始できませんでした。</string>
     <string name="more_area_search_label">エリア検索</string>
     <string name="more_area_search_subtitle">地域を横断するオブジェクトを見つける</string>
     <string name="more_asset_blacklist_label">アセットブラックリスト</string>

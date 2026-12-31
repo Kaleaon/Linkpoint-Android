@@ -415,8 +415,9 @@ internal fun ProfileScreen(
     }
 
     val loadedProfile = (profileState as? AsyncLoadState.Loaded)?.data
-    LaunchedEffect(loadedProfile?.partnerId) {
-        val pid = loadedProfile?.partnerId?.takeUnless { it == Messages.NULL_UUID } ?: return@LaunchedEffect
+    val loadedPartnerId = loadedProfile?.partnerId
+    LaunchedEffect(loadedPartnerId) {
+        val pid = loadedPartnerId?.takeUnless { it == Messages.NULL_UUID } ?: return@LaunchedEffect
         host.session.requestAgentName(pid)
     }
 
@@ -499,7 +500,8 @@ internal fun ProfileScreen(
 
             if (!isOwnProfile && (recentEncounter != null || sharedGroupCount > 0)) {
                 item(key = "profile_social_context") {
-                    val nowMs = remember(recentEncounter?.lastSeenAtMs) { System.currentTimeMillis() }
+                    val recentEncounterLastSeenAtMs = recentEncounter?.lastSeenAtMs
+                    val nowMs = remember(recentEncounterLastSeenAtMs) { System.currentTimeMillis() }
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()

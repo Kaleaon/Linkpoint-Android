@@ -1056,6 +1056,7 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
 internal fun resolveStringResChunk12(name: String): Int = when (name) {
     "settings_controller_action_short_strafe_right" -> SettingsR.string.settings_controller_action_short_strafe_right
     "settings_controller_action_short_toggle_fly" -> SettingsR.string.settings_controller_action_short_toggle_fly
+    "settings_controller_action_short_toggle_flycam" -> R.string.settings_controller_action_short_toggle_flycam
     "settings_controller_action_short_toggle_master_mute" -> SettingsR.string.settings_controller_action_short_toggle_master_mute
     "settings_controller_action_short_toggle_mouselook" -> SettingsR.string.settings_controller_action_short_toggle_mouselook
     "settings_controller_action_short_toggle_run" -> SettingsR.string.settings_controller_action_short_toggle_run

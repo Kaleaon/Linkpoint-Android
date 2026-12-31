@@ -111,10 +111,10 @@ data class RoutineOutfitOption(
 )
 
 /** Fraction of the resolved sheet max width the routine/rule studio forms use. */
-fun routinesStudioFormWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
+internal fun routinesStudioFormWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
 
 /** Cap the wide form before filling the remaining bounded width. Phones stay full-width. */
-fun Modifier.routinesStudioFormWidth(maxWidth: Dp, twoColumn: Boolean): Modifier = if (twoColumn && maxWidth != Dp.Unspecified) {
+internal fun Modifier.routinesStudioFormWidth(maxWidth: Dp, twoColumn: Boolean): Modifier = if (twoColumn && maxWidth != Dp.Unspecified) {
     widthIn(max = maxWidth * routinesStudioFormWidthFraction(twoColumn)).fillMaxWidth()
 } else {
     fillMaxWidth()
@@ -152,7 +152,7 @@ data class RoutineLandmarkOption(
     val destination: String,
 )
 
-fun buildRoutineLandmarkOptions(
+internal fun buildRoutineLandmarkOptions(
     favoriteLandmarks: List<InventoryItem>,
     allLandmarks: List<InventoryItem>,
     resolvedLandmarks: Map<UUID, ResolvedLandmark>,
@@ -714,15 +714,17 @@ fun RoutinesAndRulesContent(
                     },
                 )
             } else if (bannerState != null) {
+                val bannerMessage = localizedAutomationBannerMessage(bannerState.event)
+                val bannerActionLabel = localizedAutomationBannerActionLabel(bannerState)
                 ThemedInlineStatusBanner(
-                    message = bannerState.message,
+                    message = bannerMessage,
                     tone = StatusBadgeTone.PRIMARY,
                     icon = null,
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    liveRegionAnnouncement = bannerState.message,
+                    liveRegionAnnouncement = bannerMessage,
                     modifier = Modifier.testTag("routines_studio_undo_banner"),
                     trailingAction = {
-                        if (bannerState.canUndo) {
+                        if (bannerState.canUndo && bannerActionLabel != null) {
                             ThemedButton(
                                 onClick = onUndoBanner,
                                 variant = ThemedButtonVariant.TEXT,
@@ -732,7 +734,7 @@ fun RoutinesAndRulesContent(
                                     .testTag("routines_studio_undo_button"),
                             ) {
                                 Text(
-                                    text = stringResource(UiComponentsR.string.automation_undo_button),
+                                    text = bannerActionLabel,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
@@ -877,8 +879,8 @@ private data class AutomationRuleEditorDefaults(
     val conditionMatchMode: AutomationConditionMatchMode,
 )
 
-val CROWD_HIGH_PRESETS = listOf(10, 20, 35)
-val CROWD_LOW_PRESETS = listOf(3, 5, 10)
+internal val CROWD_HIGH_PRESETS = listOf(10, 20, 35)
+internal val CROWD_LOW_PRESETS = listOf(3, 5, 10)
 private val GUARD_COMPOSER_TYPES = listOf(
     AutomationConditionType.LOCAL_SCHEDULE,
     AutomationConditionType.REGION_MATURITY,
@@ -1524,7 +1526,7 @@ private fun AutomationRuleEditorSheet(
 }
 
 @Composable
-fun MaturityTierPicker(
+internal fun MaturityTierPicker(
     matchValue: String,
     onMatchValueChange: (String) -> Unit,
     tagPrefix: String,
@@ -1560,15 +1562,10 @@ fun MaturityTierPicker(
 }
 
 @Composable
-fun maturityTierLabel(tier: RegionRatingKind): String = when (tier) {
-    RegionRatingKind.GENERAL -> stringResource(UiComponentsR.string.automation_maturity_general)
-    RegionRatingKind.MODERATE -> stringResource(UiComponentsR.string.automation_maturity_moderate)
-    RegionRatingKind.ADULT -> stringResource(UiComponentsR.string.automation_maturity_adult)
-    else -> tier.label
-}
+internal fun maturityTierLabel(tier: RegionRatingKind): String = LocalizedAutomationBanner.localizedRegionMaturity(LocalContext.current, tier)
 
 @Composable
-fun dayOfWeekShortLabel(isoDay: Int): String = when (isoDay) {
+internal fun dayOfWeekShortLabel(isoDay: Int): String = when (isoDay) {
     1 -> stringResource(UiComponentsR.string.automation_day_mon)
     2 -> stringResource(UiComponentsR.string.automation_day_tue)
     3 -> stringResource(UiComponentsR.string.automation_day_wed)
@@ -1579,7 +1576,7 @@ fun dayOfWeekShortLabel(isoDay: Int): String = when (isoDay) {
 }
 
 @Composable
-fun formatScheduleSummary(raw: String): String {
+internal fun formatScheduleSummary(raw: String): String {
     val window = AutomationScheduleWindow.parse(raw) ?: return raw
     val range = "${AutomationScheduleWindow.formatMinute(window.startMinuteOfDay)}–${AutomationScheduleWindow.formatMinute(window.endMinuteOfDay)}"
     if (window.daysOfWeek.isEmpty()) return range
@@ -1588,7 +1585,7 @@ fun formatScheduleSummary(raw: String): String {
 }
 
 @Composable
-fun formatFriendTargetSummary(
+internal fun formatFriendTargetSummary(
     matchValue: String,
     availableContactSets: List<ContactSet>,
 ): String {

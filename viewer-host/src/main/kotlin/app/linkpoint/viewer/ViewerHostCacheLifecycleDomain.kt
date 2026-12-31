@@ -278,6 +278,7 @@ internal class ViewerHostCacheLifecycleDomainImpl(
             batterySaverEnabled.value = on
             displayPowerMonitor.updateAppBatterySaver(on)
             hapticsController.onBatterySaverChanged(on)
+            session.setBatterySaverEnabled(on)
         }
     }
 

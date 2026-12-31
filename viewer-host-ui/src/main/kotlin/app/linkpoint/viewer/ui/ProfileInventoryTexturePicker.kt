@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -39,12 +40,14 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingPlaceholder
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -223,6 +226,7 @@ fun InventoryTexturePickerDialog(
         )
         return
     }
+    val textureViewLocked = rememberRlvaTextureViewLocked(host)
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
@@ -397,6 +401,18 @@ fun InventoryTexturePickerDialog(
             testTag = "profile_texture_picker_error_banner",
         )
 
+        if (textureViewLocked) {
+            ThemedInlineStatusBanner(
+                message = stringResource(UiComponentsR.string.world_rlva_texture_view_locked_message),
+                tone = StatusBadgeTone.WARNING,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_texture_picker_rlva_texture_locked_banner"),
+            )
+        }
+
         when {
             (currentLoadingFolder || !currentHasLoadedTextures) && currentFilteredTextures.isEmpty() -> {
                 Box(
@@ -475,6 +491,8 @@ fun InventoryTexturePickerDialog(
                                     contentDescription = entry.displayName,
                                     isAvatarPortrait = false,
                                     previewSize = 44.dp,
+                                    imageTestTag = "profile_texture_picker_thumbnail_image_${entry.item.id}",
+                                    placeholderTestTag = "profile_texture_picker_thumbnail_placeholder_${entry.item.id}",
                                     modifier = Modifier.size(44.dp),
                                 )
                                 Column(
@@ -519,8 +537,9 @@ fun EditDisplayNameDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var input by remember(currentAvatarName?.displayName) {
-        mutableStateOf(currentAvatarName?.displayName.orEmpty())
+    val currentDisplayName = currentAvatarName?.displayName
+    var input by remember(currentDisplayName) {
+        mutableStateOf(currentDisplayName.orEmpty())
     }
     var submitting by remember { mutableStateOf(false) }
     var serverError by remember { mutableStateOf<String?>(null) }
@@ -540,8 +559,9 @@ fun EditDisplayNameDialog(
         }
     }
 
-    val nextUpdateLabel = remember(currentAvatarName?.nextUpdateMs) {
-        val ts = currentAvatarName?.nextUpdateMs ?: return@remember null
+    val currentNextUpdateMs = currentAvatarName?.nextUpdateMs
+    val nextUpdateLabel = remember(currentNextUpdateMs) {
+        val ts = currentNextUpdateMs ?: return@remember null
         if (ts > System.currentTimeMillis()) {
             Instant.ofEpochMilli(ts)
                 .atZone(ZoneId.systemDefault())

@@ -107,6 +107,8 @@
     <string name="inventory_moved_to_suitcase_notice">%1$s 항목을 내 여행가방으로 이동했습니다</string>
     <string name="inventory_suitcase_badge">여행가방</string>
     <string name="inventory_suitcase_badge_cd">Hypergrid 여행가방 폴더</string>
+    <string name="mcp_bridge_error_background_start">백그라운드에서 MCP 브리지를 시작할 수 없습니다. Linkpoint를 열고 다시 시도하세요.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">MCP 브리지 포그라운드 서비스를 시작할 수 없습니다.</string>
     <string name="more_area_search_label">지역 검색</string>
     <string name="more_area_search_subtitle">지역 주변의 개체 찾기</string>
     <string name="more_asset_blacklist_label">자산 블랙리스트</string>

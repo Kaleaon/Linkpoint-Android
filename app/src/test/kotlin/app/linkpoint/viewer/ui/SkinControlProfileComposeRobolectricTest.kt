@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.GLASS_SPECULAR_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.HAIRLINE_RULE_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.MAC_AQUA_CIRCULAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.MAC_AQUA_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.MacAquaSliderOrbColors
@@ -110,6 +111,7 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -320,6 +322,73 @@ class SkinControlProfileComposeRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag(headerTag).assertExists()
         }
+    }
+
+    @Test
+    fun metroLoginHeaderAndStateBlockApplyLowercaseLightPivotTypographyWithTalkBackSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLayout(LayoutPacks.METRO.key)
+
+        composeRule.setContent {
+            LinkpointApp(app.host)
+        }
+        composeRule.waitForIdle()
+
+        val expectedRawSignIn = app.getString(R.string.shell_login_tab_sign_in)
+        val expectedLowerSignIn = expectedRawSignIn.lowercase()
+        val metroHeaderNode = composeRule.onNodeWithTag("login_header_metro", useUnmergedTree = true)
+            .assertExists()
+            .fetchSemanticsNode()
+        val titleNode = metroHeaderNode.children.firstOrNull { child ->
+            child.config.getOrNull(SemanticsProperties.Text)?.any { it.text == expectedLowerSignIn } == true
+        }
+        assertNotNull(
+            "login_header_metro must render lowercase heading '$expectedLowerSignIn'",
+            titleNode,
+        )
+        assertEquals(
+            "login_header_metro must preserve original mixed-case label in TalkBack contentDescription",
+            listOf(expectedRawSignIn),
+            titleNode!!.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val layoutResults = mutableListOf<TextLayoutResult>()
+        val getTextLayoutResult = titleNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertNotNull("login_header_metro text node must expose GetTextLayoutResult", getTextLayoutResult)
+        assertTrue(getTextLayoutResult!!.invoke(layoutResults))
+        val renderedStyle = layoutResults.single().layoutInput.style
+        assertEquals("login_header_metro must use FontWeight.Light", FontWeight.Light, renderedStyle.fontWeight)
+        assertEquals("login_header_metro must use -0.25.sp letterSpacing", (-0.25).sp, renderedStyle.letterSpacing)
+    }
+
+    @Test
+    fun metroStateBlockAppliesLowercaseLightTypographyAndPreservesTalkBackSemantics() {
+        val palette = Palettes.ALL.first()
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.METRO) {
+                LinkpointStateBlock(
+                    kind = StateBlockKind.OFFLINE,
+                    title = "Region Offline",
+                    message = "Unable to connect right now.",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleNode = composeRule.onNodeWithText("region offline", useUnmergedTree = true)
+            .assertExists()
+            .fetchSemanticsNode()
+        assertEquals(
+            "Metro LinkpointStateBlock must preserve mixed-case title in TalkBack contentDescription",
+            listOf("Region Offline"),
+            titleNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val layoutResults = mutableListOf<TextLayoutResult>()
+        val getTextLayoutResult = titleNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertNotNull("LinkpointStateBlock title node must expose GetTextLayoutResult", getTextLayoutResult)
+        assertTrue(getTextLayoutResult!!.invoke(layoutResults))
+        val renderedStyle = layoutResults.single().layoutInput.style
+        assertEquals("Metro LinkpointStateBlock title must use FontWeight.Light", FontWeight.Light, renderedStyle.fontWeight)
+        assertEquals("Metro LinkpointStateBlock title must use -0.25.sp letterSpacing", (-0.25).sp, renderedStyle.letterSpacing)
     }
 
     @Test

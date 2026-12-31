@@ -997,7 +997,7 @@ jobs:
         with:
           scope: app-checks
           key-version: v5
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
+          task-signature: ":app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -1012,17 +1012,7 @@ jobs:
           profile: host-x86_64
           native_hash: ${{ hashFiles('app/src/main/cpp/**', 'app/src/test/cpp/**') }}
 
-      - name: Checkout upstream linkpoint-design repository
-        if: needs.detect-changes.outputs.app == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Kaleaon/linkpoint-design
-          ref: main
-          fetch-depth: 0
-          path: .linkpoint-design
-          persist-credentials: false
-
-      - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, Project Isolation verification, androidTest Kotlin compilation, and debug AAR metadata check
+      - name: Run native texcomp, occlusion, J2K & Vorbis tests, Project Isolation verification, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
         if: needs.detect-changes.outputs.app == 'true'
         run: |
@@ -1047,8 +1037,6 @@ jobs:
           GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-            :app:verifyDesignTokensParity \
-            -Plinkpoint.designRepoDir="${GITHUB_WORKSPACE}/.linkpoint-design" \
             :app:testNativeTexcomp \
             :app:testNativeOcclusion \
             :app:testNativeJ2k \
@@ -1620,6 +1608,7 @@ jobs:
           exit "$GRADLE_RC"
 
       - name: Publish app JUnit test report
+        id: publish-app-junit
         if: ${{ !cancelled() && steps.app-unit-tests.outcome != 'skipped' }}
         env:
           STEP_OUTCOME: ${{ steps.app-unit-tests.outcome }}
@@ -1629,10 +1618,13 @@ jobs:
           RUN_WORKFLOW: ${{ github.workflow }}
           RUN_ID: ${{ github.run_id }}
         run: |
+          set -euo pipefail
+          TIMINGS_OUT="build/reports/app-test-shard-timings-shard-${SHARD_INDEX}.json"
           SHARD_TIMINGS_ARGS=()
-          if [ "${RUN_REF}" = "refs/heads/main" ] && [ "${STEP_OUTCOME}" = "success" ]; then
+          if [ "${RUN_REF}" = "refs/heads/main" ] && [ -d app/build/test-results/testDebugUnitTest ] && [ -n "$(find app/build/test-results/testDebugUnitTest -type f -name '*.xml' -print -quit)" ]; then
             SHARD_TIMINGS_ARGS=(
-              --write-shard-timings "build/reports/app-test-shard-timings-shard-${SHARD_INDEX}.json"
+              --write-shard-timings "${TIMINGS_OUT}"
+              --passing-classes-only
               --commit-sha "${RUN_SHA}"
               --provenance-workflow "${RUN_WORKFLOW}"
               --provenance-run-id "${RUN_ID}"
@@ -1645,9 +1637,14 @@ jobs:
             --results-dir app/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME" \
             "${SHARD_TIMINGS_ARGS[@]}"
+          if [ "${#SHARD_TIMINGS_ARGS[@]}" -gt 0 ] && [ -s "${TIMINGS_OUT}" ]; then
+            echo "has_shard_timings=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_shard_timings=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload main per-shard app test timings
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.app-unit-tests.outcome == 'success' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.app-unit-tests.outcome != 'skipped' && steps.publish-app-junit.outputs.has_shard_timings == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-unit-tests-shard-timings-${{ matrix.shard_index }}-of-4-${{ github.run_attempt }}

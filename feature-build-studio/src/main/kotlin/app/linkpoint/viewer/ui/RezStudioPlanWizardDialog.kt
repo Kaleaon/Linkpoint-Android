@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
@@ -881,7 +882,7 @@ fun RezStudioPlanWizardDialog(
                                 )
                             }
                         }
-                        val warningSuffix = if (result.hasMaterialOrMediaWarnings) {
+                        val warningSuffix = if (result.hasMaterialOrMediaWarnings || result.hasFlagFinalizationWarnings) {
                             buildString {
                                 if (result.failedMaterialPrimCount > 0) {
                                     append(' ')
@@ -900,6 +901,16 @@ fun RezStudioPlanWizardDialog(
                                             BuildStudioR.plurals.world_build_rez_studio_plan_warning_failed_media,
                                             result.failedMediaPrimCount,
                                             result.failedMediaPrimCount,
+                                        ),
+                                    )
+                                }
+                                if (result.skippedFlagFinalizationCount > 0) {
+                                    append(' ')
+                                    append(
+                                        resources.getQuantityString(
+                                            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_skipped_flag_finalizations", "Physics/temporary flags were skipped on %1\$d prim.", "Physics/temporary flags were skipped on %1\$d prims."),
+                                            result.skippedFlagFinalizationCount,
+                                            result.skippedFlagFinalizationCount,
                                         ),
                                     )
                                 }

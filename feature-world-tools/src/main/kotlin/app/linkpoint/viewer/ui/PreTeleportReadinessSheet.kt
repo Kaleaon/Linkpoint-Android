@@ -408,6 +408,7 @@ fun SafeArrivalHudBanner(
     onRestoreNormalVisuals: () -> Unit,
     modifier: Modifier = Modifier,
     crowdDietState: CrowdDietSessionState = CrowdDietSessionState(),
+    isTryOnActive: Boolean = false,
     onRestoreCrowdDietOutfit: () -> Unit = {},
 ) {
     if (!safeArrivalState.active) return
@@ -491,7 +492,7 @@ fun SafeArrivalHudBanner(
                 if (crowdDietActive) {
                     ThemedButton(
                         onClick = onRestoreCrowdDietOutfit,
-                        enabled = !crowdDietState.isBusy,
+                        enabled = !crowdDietState.isBusy && !isTryOnActive,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -531,6 +532,7 @@ fun CrowdDietHudBanner(
     crowdDietState: CrowdDietSessionState,
     onRestoreOutfit: () -> Unit,
     modifier: Modifier = Modifier,
+    isTryOnActive: Boolean = false,
 ) {
     if (!crowdDietState.active) return
     val cs = MaterialTheme.colorScheme
@@ -598,7 +600,7 @@ fun CrowdDietHudBanner(
             }
             ThemedButton(
                 onClick = onRestoreOutfit,
-                enabled = !crowdDietState.isBusy,
+                enabled = !crowdDietState.isBusy && !isTryOnActive,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

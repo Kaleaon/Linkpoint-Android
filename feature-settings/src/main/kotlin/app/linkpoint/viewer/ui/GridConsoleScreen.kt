@@ -415,7 +415,9 @@ fun GridConsoleScreen(
 
                 else -> viewerStringResource("dest_grid_console_resume", "RESUME")
             }
-            val monoFontFamily = LocalLinkpointLook.current.monoFontFamily
+            val look = LocalLinkpointLook.current
+            val monoFontFamily = look.monoFontFamily
+            val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
 
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             LazyColumn(
@@ -429,11 +431,13 @@ fun GridConsoleScreen(
                 } else {
                     PaddingValues()
                 },
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
                 item(key = "grid_console_severity_chips") {
                     ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing),
                         horizontalSpacing = 6.dp,
                         verticalSpacing = 6.dp,
                     ) {
@@ -510,6 +514,7 @@ fun GridConsoleScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing)
                             .worldTextInputFocus(host.worldInput)
                             .testTag("grid_console_filter_input"),
                     )
@@ -517,7 +522,9 @@ fun GridConsoleScreen(
 
                 item(key = "grid_console_actions") {
                     ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = controlExtraSpacing),
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 6.dp,
                     ) {
@@ -542,7 +549,7 @@ fun GridConsoleScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(pauseButtonLabel)
                         }
                         ThemedButton(
@@ -562,7 +569,7 @@ fun GridConsoleScreen(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(viewerStringResource("dest_grid_console_copy", "COPY"))
                         }
                         ThemedButton(
@@ -595,7 +602,7 @@ fun GridConsoleScreen(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(viewerStringResource("dest_grid_console_download", "DOWNLOAD"))
                         }
                         val clearEnabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty()
@@ -618,7 +625,7 @@ fun GridConsoleScreen(
                             ),
                         ) {
                             Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(viewerStringResource("dest_grid_console_clear", "CLEAR"))
                         }
                     }
@@ -631,6 +638,7 @@ fun GridConsoleScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.primary,
                             modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
                                 .linkpointPoliteStatus()
                                 .testTag("grid_console_action_notice"),
                         )
@@ -733,7 +741,7 @@ fun GridConsoleScreen(
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = rowDensity.listSpacing, vertical = 6.dp),
+                                    .padding(horizontal = rowDensity.listSpacing, vertical = rowDensity.compactSpacing),
                             ) {
                                 val useStackedLayout = shouldUseStackedDestinationCard(
                                     containerWidth = maxWidth,

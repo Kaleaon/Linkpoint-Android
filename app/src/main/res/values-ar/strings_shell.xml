@@ -127,6 +127,8 @@
     <string name="inventory_moved_to_suitcase_notice">تم نقل %1$s إلى حقيبتي</string>
     <string name="inventory_suitcase_badge">الحقيبة</string>
     <string name="inventory_suitcase_badge_cd">مجلد حقيبة Hypergrid</string>
+    <string name="mcp_bridge_error_background_start">تعذر تشغيل جسر MCP من الخلفية؛ افتح Linkpoint وأعد المحاولة.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">تعذر تشغيل خدمة الواجهة الأمامية لجسر MCP.</string>
     <string name="more_area_search_label">البحث في المنطقة</string>
     <string name="more_area_search_subtitle">العثور على أشياء في جميع أنحاء المنطقة</string>
     <string name="more_asset_blacklist_label">القائمة السوداء على الأصول</string>
@@ -187,7 +189,7 @@
     <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
     <string name="offline_build_advisory_li_note">تقدير إرشادي — قيمة GetObjectCost من المحاكي هي المرجع المعتمد عند الاتصال.</string>
     <string name="offline_build_advisory_li_summary">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
-    <string name="offline_build_advisory_li_summary_with_budget">تأثير الأرض التقديري (إرشادي): ~%1$d / %2$d LI</string>
+    <string name="offline_build_advisory_li_summary_with_budget">تأثير الأرض التقديري (إرشادي): ~&#x2066;%1$d / %2$d&#x2069; LI</string>
     <string name="offline_build_budget_apply">تطبيق</string>
     <string name="offline_build_budget_button">ميزانية القطعة</string>
     <string name="offline_build_budget_button_active">الميزانية: %1$d LI</string>
@@ -432,7 +434,7 @@
     <string name="parcel_ownership_group_owned">مملوك للمجموعة</string>
     <string name="parcel_ownership_group_set">تم تعيين المجموعة</string>
     <string name="parcel_ownership_owner_label">مالك القطعة</string>
-    <string name="parcel_ownership_sale_for_sale_price">للبيع · ⁦L$ %1$d⁩</string>
+    <string name="parcel_ownership_sale_for_sale_price">للبيع · &#x2066;L$ %1$d&#x2069;</string>
     <string name="parcel_ownership_sale_label">حالة البيع</string>
     <string name="parcel_ownership_sale_not_for_sale">ليس للبيع</string>
     <string name="parcel_ownership_snapshot_label">الوصول للقطات</string>

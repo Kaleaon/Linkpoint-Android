@@ -22,6 +22,11 @@ object NotecardEditorLogic {
             embeddedItems = mode.embeddedItems,
         ) || attachmentsChanged
 
+        is NotecardEditMode.EditTask -> body != NotecardParser.encodeBodyForEditing(
+            bodyText = mode.initialText,
+            embeddedItems = mode.embeddedItems,
+        )
+
         is NotecardEditMode.Create -> body.isNotEmpty() || title.trim() != defaultTitle || attachmentsChanged
     }
 
@@ -33,6 +38,7 @@ object NotecardEditorLogic {
     ): String {
         val markerSource = when {
             mode is NotecardEditMode.Edit && !attachmentsChanged -> mode.initialText
+            mode is NotecardEditMode.EditTask -> mode.initialText
             attachments.isEmpty() -> ""
             else -> attachments.joinToString(separator = "") { NotecardParser.markerForIndex(it.extCharIndex) }
         }

@@ -15,10 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -362,7 +358,7 @@ fun BoxScope.WorldMovementPadOverlay(
                                 .testTag("world_joystick_horizontal_mode_toggle"),
                         ) {
                             Icon(
-                                imageVector = if (isStrafe) Icons.Filled.SwapHoriz else LinkpointIcons.Action.Restart,
+                                imageVector = if (isStrafe) LinkpointIcons.Action.SwapHorizontal else LinkpointIcons.Action.Restart,
                                 contentDescription = stringResource(
                                     when {
                                         isMouselookStrafeLocked -> WorldToolsR.string.world_joystick_mode_strafe
@@ -527,7 +523,7 @@ fun BoxScope.WorldMovementPadOverlay(
                                 ) {
                                     DirectionalPadButton(
                                         icon = if (isDpadStrafeMode) {
-                                            Icons.Filled.KeyboardDoubleArrowLeft
+                                            LinkpointIcons.Action.DoubleArrowLeft
                                         } else {
                                             LinkpointIcons.Nav.ChevronLeft
                                         },
@@ -569,7 +565,7 @@ fun BoxScope.WorldMovementPadOverlay(
                                     )
                                     DirectionalPadButton(
                                         icon = if (isDpadStrafeMode) {
-                                            Icons.Filled.KeyboardDoubleArrowRight
+                                            LinkpointIcons.Action.DoubleArrowRight
                                         } else {
                                             LinkpointIcons.Nav.ChevronRight
                                         },
@@ -739,6 +735,7 @@ fun AlwaysRunToggleButton(
                     look = look,
                     surfaceBackground = cs.surfaceContainerHigh,
                 ),
+                applySurfaceTreatment = false,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(16.dp)

@@ -34,7 +34,7 @@
     <string name="bedtime_wind_down_chip_inactive_cd">فتح مؤقت الاسترخاء قبل النوم</string>
     <string name="bedtime_wind_down_custom_apply">بدء</string>
     <string name="bedtime_wind_down_custom_label">مخصص</string>
-    <string name="bedtime_wind_down_custom_minutes_hint">الدقائق (1–480)</string>
+    <string name="bedtime_wind_down_custom_minutes_hint">الدقائق (&#x2066;1–480&#x2069;)</string>
     <string name="bedtime_wind_down_fade_duration_label">مدة التلاشي</string>
     <string name="bedtime_wind_down_fade_seconds_value">%1$d ث</string>
     <string name="bedtime_wind_down_fading_in_minutes">متبقي · يتلاشى خلال %1$d د</string>
@@ -47,11 +47,12 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d د</string>
     <string name="bedtime_wind_down_title">الاسترخاء قبل النوم</string>
     <string name="bedtime_wind_down_when_ends_label">عند انتهاء المؤقت</string>
+    <string name="camera_mode_flycam">كاميرا حرة</string>
     <string name="camera_snap_reset_default">التخلف عن السداد</string>
     <string name="chat_clipboard_label_group_message">رسالة مجموعة</string>
-    <string name="chat_composer_hint_say">قل لمن حولك (أو /tp، /home…)</string>
-    <string name="chat_composer_hint_shout">اصرخ للمنطقة (أو /tp، /home…)</string>
-    <string name="chat_composer_hint_whisper">اهمس لمن حولك (أو /tp، /home…)</string>
+    <string name="chat_composer_hint_say">قل لمن حولك (أو &#x2066;/tp&#x2069;، &#x2066;/home&#x2069;…)</string>
+    <string name="chat_composer_hint_shout">اصرخ للمنطقة (أو &#x2066;/tp&#x2069;، &#x2066;/home&#x2069;…)</string>
+    <string name="chat_composer_hint_whisper">اهمس لمن حولك (أو &#x2066;/tp&#x2069;، &#x2066;/home&#x2069;…)</string>
     <string name="chat_composer_send_cd">إرسال</string>
     <string name="chat_im_switcher_more_cd">المزيد من المحادثات (%1$d)</string>
     <string name="chat_keyword_alert_badge">تنبيه كلمة مفتاحية</string>
@@ -208,6 +209,10 @@
         <item quantity="other">مؤجّل %1$d دقيقة</item>
     </plurals>
     <string name="group_mute_status_until_relog">حتى إعادة الدخول</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">لا يمكن إرفاق العناصر الموجودة في الزي الحالي بإشعارات المجموعة.</string>
+    <string name="group_notice_attachment_blocked_library_item">لا يمكن إرفاق عناصر المكتبة بإشعارات المجموعة. انسخ العنصر إلى مخزونك أولاً.</string>
+    <string name="group_notice_attachment_blocked_link_item">لا يمكن إرفاق روابط المخزون بإشعارات المجموعة.</string>
+    <string name="group_notice_attachment_blocked_trash_item">انقل هذا العنصر خارج سلة المهملات قبل إرفاقه بإشعار المجموعة.</string>
     <string name="group_pref_receive_notices">الإشعارات الجماعية المتلقاة</string>
     <string name="group_pref_receive_notices_desc">تقديم إشعارات وملحقات واردة من هذه المجموعة</string>
     <string name="group_pref_show_in_profile">عرض في الصورة العامة</string>
@@ -222,6 +227,10 @@
     <string name="group_role_title_section">عنوان الدور النشط</string>
     <string name="group_roles_load_failed">تعذر تحميل أدوار المجموعة.</string>
     <string name="group_roles_load_timeout">انتهت مهلة تحميل أدوار المجموعة.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">عنصر المخزون المرفق لم يعد متاحًا.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">معرّف المرفق غير صالح.</string>
+    <string name="group_scheduled_notice_error_invalid_group">معرّف المجموعة غير صالح.</string>
+    <string name="group_scheduled_notice_error_send_failed">تعذّر إرسال إشعار المجموعة.</string>
     <string name="group_search_members_generic">فتش الأعضاء…</string>
     <plurals name="group_search_members_hint">
         <item quantity="zero">البحث في %1$d عضو…</item>
@@ -582,6 +591,11 @@
     <string name="more_notices_label">الإشعارات</string>
     <string name="more_notices_subtitle">العروض والروابط وإشعارات المجموعات وتنبيهات النظام</string>
     <string name="more_profile_subtitle">السيرة الذاتية والمفضلات والمجموعات وتفاصيل المقيم</string>
+    <string name="notecard_attach_blocked_library_item">لا يمكن تضمين عناصر المكتبة في البطاقات.</string>
+    <string name="notecard_attach_blocked_link_item">لا يمكن تضمين روابط المخزون في البطاقات.</string>
+    <string name="notecard_attach_blocked_no_copy">لا يمكن تضمين العناصر غير القابلة للنسخ في البطاقات.</string>
+    <string name="notecard_attach_blocked_no_transfer">لا يمكن تضمين العناصر غير القابلة للنقل في البطاقات.</string>
+    <string name="notecard_attach_blocked_trash_item">لا يمكن تضمين العناصر الموجودة في سلة المهملات في البطاقات.</string>
     <string name="notecard_attach_picker_attach">إرفاق</string>
     <string name="notif_channel_radar_alerts_desc">وصول ومغادرة الصور الرمزية المكتشفة بالرادار أثناء عمل Linkpoint في الخلفية</string>
     <string name="offline_grid_accounts_empty">لم يتم إنشاء أي حسابات مقيمين محليين بعد.</string>
@@ -592,7 +606,7 @@
     <string name="offline_grid_cache_gauge_cd">استخدام سعة التخزين المؤقت دون اتصال</string>
     <string name="offline_grid_cache_gauge_percent">%1$d%%</string>
     <string name="offline_grid_cache_gauge_state">مستخدم %1$s من %2$s (%3$d%%)</string>
-    <string name="offline_grid_cache_gauge_summary">المستخدم %1$s / %2$s</string>
+    <string name="offline_grid_cache_gauge_summary">المستخدم &#x2066;%1$s / %2$s&#x2069;</string>
     <string name="offline_grid_create_account_btn">إنشاء حساب محلي</string>
     <string name="offline_grid_first_name">الاسم الأول</string>
     <string name="offline_grid_last_name">اسم العائلة</string>
@@ -602,6 +616,16 @@
     <string name="offline_hub_tab_inventory">المخزون</string>
     <string name="outfits_color_filter_empty">لا توجد أزياء محفوظة تطابق عينة اللون هذه.</string>
     <string name="outfits_color_manual_swatch_fallback">اختيار العينة يدويًا</string>
+    <string name="outfits_tag_editor_facet_label">فئة الوسم</string>
+    <string name="outfits_tag_filter_group_cd">تصفية الأزياء حسب الوسم</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="zero">%1$d وسم إضافي</item>
+        <item quantity="one">وسم إضافي واحد (%1$d)</item>
+        <item quantity="two">وسمان إضافيان (%1$d)</item>
+        <item quantity="few">%1$d وسوم إضافية</item>
+        <item quantity="many">%1$d وسمًا إضافيًا</item>
+        <item quantity="other">%1$d وسم إضافي</item>
+    </plurals>
     <string name="pay_price_load_failed">ولم تبلغ المنطقة عن خيارات الأجور لهذا الغرض.</string>
     <string name="payment_notices_empty">ولم تصدر أي إشعارات بمدفوعات &#x2066;L$&#x2069; في هذه الدورة بعد.</string>
     <string name="phototools_action_2d_photo">2D فوتو</string>
@@ -622,7 +646,7 @@
     <string name="phototools_camera_rail_direction_ccw">عكس عقارب الساعة</string>
     <string name="phototools_camera_rail_direction_cw">مع عقارب الساعة</string>
     <string name="phototools_camera_rail_duration">مدة المسار</string>
-    <string name="phototools_camera_rail_hint">اختر 2–8 إعدادات محفوظة لبناء حركة كاميرا سلسة</string>
+    <string name="phototools_camera_rail_hint">اختر &#x2066;2–8&#x2069; إعدادات محفوظة لبناء حركة كاميرا سلسة</string>
     <string name="phototools_camera_rail_preset_arc_180">قوس 180°</string>
     <string name="phototools_camera_rail_preset_dolly_push_in">تقريب دوللي</string>
     <string name="phototools_camera_rail_preset_orbit_360">دوران 360°</string>
@@ -633,7 +657,7 @@
     <string name="phototools_camera_rail_record">تسجيل المسار</string>
     <string name="phototools_camera_rail_save">حفظ المسار</string>
     <string name="phototools_camera_rail_section">مسار الكاميرا</string>
-    <string name="phototools_camera_rail_selected_count">تم اختيار %1$d / 8 إطارات مفتاحية</string>
+    <string name="phototools_camera_rail_selected_count">تم اختيار &#x2066;%1$d / 8&#x2069; إطارات مفتاحية</string>
     <string name="phototools_camera_rail_stop">إيقاف المسار</string>
     <string name="phototools_dof_summary">حساسات الوقت الحقيقي غير واضحة للصور</string>
     <string name="phototools_frame_mask_label">قناع الإطار</string>
@@ -661,7 +685,7 @@
     <string name="phototools_show_ui_summary">تضمين تراكبات العارض ورصيد &#x2066;L$&#x2069; في اللقطات ثنائية الأبعاد</string>
     <string name="phototools_status_capturing_2d">ألتقطت رصاصة 2D…</string>
     <string name="phototools_status_saved_2d">قُدِّمت %1$s إلى الصور/Linkpoint</string>
-    <string name="phototools_status_saved_2d_clamped">تم حفظ %1$s (%2$d×%3$d، مقيدة بحدود الجهاز)</string>
+    <string name="phototools_status_saved_2d_clamped">تم حفظ %1$s (&#x2066;%2$d×%3$d&#x2069;، مقيدة بحدود الجهاز)</string>
     <string name="phototools_status_snapshot_failed">فشل طلق ناري</string>
     <string name="phototools_status_upload_failed">تم تفريغها: %1$s</string>
     <string name="phototools_turnaround_action_cancel">إلغاء اللوحة</string>
@@ -782,12 +806,12 @@
     <string name="script_dialog_macro_save">حفظ</string>
     <string name="script_dialog_record_macro">تسجيل ماكرو</string>
     <plurals name="script_dialog_recording_banner">
-        <item quantity="zero">تسجيل الماكرو: %1$d / %2$d خطوة</item>
-        <item quantity="one">تسجيل الماكرو: خطوة واحدة (%1$d / %2$d)</item>
-        <item quantity="two">تسجيل الماكرو: خطوتان (%1$d / %2$d)</item>
-        <item quantity="few">تسجيل الماكرو: %1$d / %2$d خطوات</item>
-        <item quantity="many">تسجيل الماكرو: %1$d / %2$d خطوة</item>
-        <item quantity="other">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+        <item quantity="zero">تسجيل الماكرو: &#x2066;%1$d / %2$d&#x2069; خطوة</item>
+        <item quantity="one">تسجيل الماكرو: خطوة واحدة (&#x2066;%1$d / %2$d&#x2069;)</item>
+        <item quantity="two">تسجيل الماكرو: خطوتان (&#x2066;%1$d / %2$d&#x2069;)</item>
+        <item quantity="few">تسجيل الماكرو: &#x2066;%1$d / %2$d&#x2069; خطوات</item>
+        <item quantity="many">تسجيل الماكرو: &#x2066;%1$d / %2$d&#x2069; خطوة</item>
+        <item quantity="other">تسجيل الماكرو: &#x2066;%1$d / %2$d&#x2069; خطوة</item>
     </plurals>
     <string name="script_dialog_recording_empty_hint">اضغط على الأزرار في هذا الكائن لالتقاط الخطوات.</string>
     <string name="script_dialog_recording_stop_save">إيقاف وحفظ (%1$d)</string>
@@ -875,7 +899,7 @@
     <string name="snapshot_preview_dest_profile_feed">موجز الملف الشخصي</string>
     <string name="snapshot_preview_dest_profile_feed_name">موجز ملف Second Life الشخصي</string>
     <string name="snapshot_preview_destination">الوجهة: %1$s</string>
-    <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (عالم SL)  ·  %3$d × %4$d · %5$s</string>
+    <string name="snapshot_preview_dimensions_summary">&#x2066;%1$d × %2$d&#x2069; · JPEG2000 (عالم SL)  ·  &#x2066;%3$d × %4$d&#x2069; · %5$s</string>
     <string name="snapshot_preview_encoding_quote">جارٍ ترميز JPEG2000 وطلب تسعيرة الرسوم…</string>
     <string name="snapshot_preview_fee_free">الرسوم: مجانية</string>
     <string name="snapshot_preview_fee_paid">تم الدفع: &#x2066;L$%1$d&#x2069;</string>
@@ -915,7 +939,7 @@
     <string name="snapshot_preview_flickr_token_expired">انتهت صلاحية تفويض Flickr. يُرجى إعادة ربط حسابك.</string>
     <string name="snapshot_preview_flickr_verifier_hint">لم يتم الرجوع تلقائيًا؟ أدخل رمز تحقق Flickr المكوّن من 9 أرقام.</string>
     <string name="snapshot_preview_flickr_verifier_label">رمز التحقق</string>
-    <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
+    <string name="snapshot_preview_flickr_verifier_placeholder">&#x2066;123–456–789&#x2069;</string>
     <string name="snapshot_preview_flickr_verifier_required">أدخل رمز التحقق من Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">إكمال تسجيل الدخول</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
@@ -969,8 +993,8 @@
     <string name="snapshot_preview_show_ui_summary">تضمين تراكبات العارض ورصيد &#x2066;L$&#x2069;</string>
     <string name="snapshot_preview_sticker_webp_failed">تعذر تصدير ملصق WebP الشفاف</string>
     <string name="snapshot_preview_sticker_webp_format">ملصق WebP</string>
-    <string name="snapshot_preview_sticker_webp_label">ملصق WebP (512×512)</string>
-    <string name="snapshot_preview_sticker_webp_summary">تصدير ملصق WebP شفاف بدقة 512×512 لتطبيقات الدردشة</string>
+    <string name="snapshot_preview_sticker_webp_label">ملصق WebP (&#x2066;512×512&#x2069;)</string>
+    <string name="snapshot_preview_sticker_webp_summary">تصدير ملصق WebP شفاف بدقة &#x2066;512×512&#x2069; لتطبيقات الدردشة</string>
     <string name="snapshot_preview_title">معاينة اللقطة</string>
     <string name="snapshot_preview_unavailable_disconnected">وقّع إلى منطقة لتحميل الطلقات.</string>
     <string name="snapshot_preview_unavailable_region">ولا يمكن الحصول على معلومات عن الأصول المحظورة في هذه المنطقة.</string>

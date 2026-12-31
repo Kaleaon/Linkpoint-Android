@@ -672,9 +672,16 @@ fun PhototoolsDrawer(
                         onSelectTurnaroundPreset = onSelectTurnaroundPreset,
                         turnaroundRlvaBlocked = turnaroundRlvaBlocked,
                         turnaroundThermalFallback = turnaroundThermalFallback,
+                        envLockedByRlva = envLockedByRlva,
                         selectedStudioBackdrop = cinematicLook.studioBackdrop,
-                        onSelectStudioBackdrop = onSelectStudioBackdrop ?: { backdrop ->
-                            host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+                        onSelectStudioBackdrop = { backdrop ->
+                            if (!envLockedByRlva) {
+                                if (onSelectStudioBackdrop != null) {
+                                    onSelectStudioBackdrop(backdrop)
+                                } else {
+                                    host.auroraWeather.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop))
+                                }
+                            }
                         },
                         expandedAccordions = expandedAccordions,
                         onToggleAccordion = onToggleAccordion,
@@ -700,6 +707,7 @@ fun PhototoolsDrawer(
                         controlCap = controlCap,
                         backendCapability = backendCapability,
                         offscreenPostEnabled = offscreenPostEnabled,
+                        envLockedByRlva = envLockedByRlva,
                         liveSplitAvailability = liveSplitAvailability,
                         lookPresetName = lookPresetName,
                         onLookPresetNameChange = { lookPresetName = it },
@@ -867,6 +875,7 @@ internal fun captureCameraBookmark(
     focusTarget = cameraRig.focusTarget?.fallbackPosition,
     freeOffset = cameraRig.freeOffset,
     rollDegrees = cameraRig.rollDegrees,
+    flycamEyePosition = if (cameraRig.mode == CameraMode.FLYCAM) cameraRig.flycamEyePosition else null,
 )
 
 internal fun formatSignedPercent(value: Float): String {

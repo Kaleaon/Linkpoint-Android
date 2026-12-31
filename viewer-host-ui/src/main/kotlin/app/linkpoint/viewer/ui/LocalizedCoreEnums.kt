@@ -49,6 +49,7 @@ import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.shortLabelRes
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.host.R as ViewerHostR
@@ -223,6 +224,7 @@ fun CameraMode.labelRes(): Int = when (this) {
     CameraMode.MOUSELOOK -> UiComponentsR.string.enum_camera_mode_mouselook
     CameraMode.FOCUS -> UiComponentsR.string.enum_camera_mode_focus
     CameraMode.FREE_PAN -> UiComponentsR.string.enum_camera_mode_free_pan
+    CameraMode.FLYCAM -> ViewerResourceBridge.stringResByName("enum_camera_mode_flycam", "Flycam")
 }
 
 @StringRes

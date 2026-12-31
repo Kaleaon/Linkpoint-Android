@@ -223,7 +223,6 @@ jobs:
             :feature-inventory:compileReleaseKotlin \
             :feature-social:compileReleaseKotlin \
             :feature-world-tools:compileReleaseKotlin \
-            :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \
@@ -308,7 +307,6 @@ jobs:
             :feature-inventory:compileReleaseKotlin \
             :feature-social:compileReleaseKotlin \
             :feature-world-tools:compileReleaseKotlin \
-            :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \

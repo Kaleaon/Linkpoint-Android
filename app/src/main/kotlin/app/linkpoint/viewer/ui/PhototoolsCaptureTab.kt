@@ -107,6 +107,7 @@ internal fun PhototoolsCaptureTabContent(
     onSelectTurnaroundPreset: (TurnaroundPreset) -> Unit = {},
     turnaroundRlvaBlocked: Boolean = false,
     turnaroundThermalFallback: Boolean = false,
+    envLockedByRlva: Boolean = false,
     selectedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
     onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
     expandedAccordions: Set<String> = emptySet(),
@@ -230,6 +231,7 @@ internal fun PhototoolsCaptureTabContent(
         onSelectTurnaroundPreset = onSelectTurnaroundPreset,
         turnaroundRlvaBlocked = turnaroundRlvaBlocked,
         turnaroundThermalFallback = turnaroundThermalFallback,
+        envLockedByRlva = envLockedByRlva,
         selectedStudioBackdrop = selectedStudioBackdrop,
         onSelectStudioBackdrop = onSelectStudioBackdrop,
         expandedAccordions = expandedAccordions,
@@ -275,6 +277,7 @@ internal fun PhototoolsCaptureModeSection(
     onSelectTurnaroundPreset: (TurnaroundPreset) -> Unit = {},
     turnaroundRlvaBlocked: Boolean = false,
     turnaroundThermalFallback: Boolean = false,
+    envLockedByRlva: Boolean = false,
     selectedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD,
     onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
     expandedAccordions: Set<String> = emptySet(),
@@ -456,6 +459,7 @@ internal fun PhototoolsCaptureModeSection(
                 onSelectPreset = onSelectTurnaroundPreset,
                 rlvaBlocked = turnaroundRlvaBlocked,
                 thermalFallbackActive = turnaroundThermalFallback,
+                envLockedByRlva = envLockedByRlva,
                 selectedBackdrop = selectedStudioBackdrop,
                 onSelectBackdrop = onSelectStudioBackdrop,
                 allowedSnapshotFormats = allowedSnapshotFormats,
@@ -473,6 +477,7 @@ private fun PhototoolsTurnaroundSection(
     onSelectPreset: (TurnaroundPreset) -> Unit,
     rlvaBlocked: Boolean,
     thermalFallbackActive: Boolean,
+    envLockedByRlva: Boolean = false,
     selectedBackdrop: StudioBackdropMode,
     onSelectBackdrop: (StudioBackdropMode) -> Unit,
     allowedSnapshotFormats: List<SnapshotFormat>,
@@ -544,8 +549,12 @@ private fun PhototoolsTurnaroundSection(
         for (backdrop in quickBackdrops) {
             ThemedChip(
                 selected = selectedBackdrop == backdrop,
-                enabled = !capturing,
-                onClick = { onSelectBackdrop(backdrop) },
+                enabled = !capturing && !envLockedByRlva,
+                onClick = {
+                    if (!envLockedByRlva) {
+                        onSelectBackdrop(backdrop)
+                    }
+                },
                 label = { Text(backdrop.label) },
                 modifier = chipModifier.testTag("phototools_turnaround_backdrop_${backdrop.name.lowercase()}"),
             )

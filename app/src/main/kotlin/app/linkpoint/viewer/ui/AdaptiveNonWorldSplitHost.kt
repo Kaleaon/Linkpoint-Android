@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPack
@@ -743,7 +744,7 @@ internal fun NonWorldSplitHost(
     }
 
     val verticalBorderColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: Color.Unspecified
-    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: cs.outlineVariant
+    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: Color.Unspecified
     val hingeSpacerModifier = when {
         stargateColors != null -> Modifier.stargateTacticalFrame(
             borderColor = stargateColors.border,
@@ -952,6 +953,15 @@ internal fun NonWorldDetailSidePane(
         snackbarHostState = snackbarHostState,
         scope = coordinatorScope,
     )
+    val attachConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = { status ->
+            actionCoordinator.showOutcome(
+                message = status.text,
+                isError = status.isError,
+            )
+        },
+    )
     val region by host.session.region.collectAsStateWithLifecycle()
     val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
@@ -963,6 +973,8 @@ internal fun NonWorldDetailSidePane(
 
     LaunchedEffect(destination) {
         actionCoordinator.onDestinationChanged()
+        attachConflictCoordinator.dismissPendingAttachConflict()
+        attachConflictCoordinator.dismissAttachPicker()
     }
     LaunchedEffect(activeSelectionKey) {
         actionCoordinator.onSelectionChanged(activeSelectionKey)
@@ -1152,6 +1164,7 @@ internal fun NonWorldDetailSidePane(
                                             host = host,
                                             selectionState = selectionState,
                                             actionCoordinator = actionCoordinator,
+                                            attachConflictCoordinator = attachConflictCoordinator,
                                             modifier = Modifier.fillMaxSize(),
                                         )
 
@@ -1175,6 +1188,7 @@ internal fun NonWorldDetailSidePane(
                                             host = host,
                                             selectionState = selectionState,
                                             actionCoordinator = actionCoordinator,
+                                            attachConflictCoordinator = attachConflictCoordinator,
                                             modifier = Modifier.fillMaxSize(),
                                         )
 
@@ -1213,8 +1227,50 @@ internal fun NonWorldDetailSidePane(
                 }
             }
             DetailInspectorConfirmationDialogHost(coordinator = actionCoordinator)
+            NonWorldDetailAttachmentConflictHost(
+                host = host,
+                coordinator = attachConflictCoordinator,
+                onStatus = { status ->
+                    actionCoordinator.showOutcome(
+                        message = status.text,
+                        isError = status.isError,
+                    )
+                },
+            )
         }
     }
+}
+
+@Composable
+private fun NonWorldDetailAttachmentConflictHost(
+    host: ViewerHost,
+    coordinator: AttachmentConflictCoordinator,
+    onStatus: (OutfitStatusMessage) -> Unit,
+) {
+    if (coordinator.attachPickerItem == null && coordinator.pendingAttachConflict == null) return
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    LaunchedEffect(inventoryLocked, coordinator) {
+        if (inventoryLocked) {
+            coordinator.dismissPendingAttachConflict()
+            coordinator.dismissAttachPicker()
+        }
+    }
+    if (inventoryLocked) return
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
+    val isOutfitMutationBusy = InventoryActionLogic.isOutfitMutationBusy(
+        isSessionOutfitMutationBusy = isSessionOutfitMutationBusy,
+        activeOutfitOperationFolderId = activeOutfitOperationFolderId,
+    )
+    AttachmentConflictCoordinatorHost(
+        host = host,
+        coordinator = coordinator,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        onStatus = onStatus,
+    )
 }
 
 /**

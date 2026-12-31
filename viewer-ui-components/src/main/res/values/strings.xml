@@ -3817,7 +3817,7 @@
     <string name="world_chat_error_usage_mapto">Usage: %1$smapto &lt;region&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Enter a message after /%1$s</string>
     <string name="world_chat_error_usage_message_command">Usage: /%1$s &lt;message&gt;</string>
-    <string name="world_chat_error_usage_rezplat">Usage: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Usage: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Usage: /roll [private] &lt;NdS[+/-M]&gt; (e.g. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Usage: /tp x y [z] or /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Usage: %1$stp2 &lt;resident name&gt;</string>

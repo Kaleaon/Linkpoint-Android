@@ -232,6 +232,7 @@ internal fun DesktopFloatersHost(
     activeModalTitle: String? = null,
     onDismissModal: (() -> Unit)? = null,
     modalContent: (@Composable () -> Unit)? = null,
+    modalApplyReadingMeasure: Boolean = true,
     desktopCameraHudOverlay: (@Composable BoxScope.() -> Unit)? = null,
     desktopDockedToolOverlay: (@Composable BoxScope.() -> Unit)? = null,
     hasHoistedDockedTool: Boolean = false,
@@ -692,6 +693,7 @@ internal fun DesktopFloatersHost(
             DesktopModalOverlayDialog(
                 title = activeModalTitle,
                 onDismissRequest = onDismissModal,
+                applyReadingMeasure = modalApplyReadingMeasure,
                 content = modalContent,
             )
         }
@@ -706,6 +708,7 @@ internal fun DesktopModalOverlayDialog(
     title: String,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    applyReadingMeasure: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     ThemedDialog(
@@ -714,7 +717,7 @@ internal fun DesktopModalOverlayDialog(
         closeContentDescription = stringResource(R.string.desktop_floater_modal_close_cd),
         scrollableBody = false,
         maxWidth = 720.dp,
-        applyReadingMeasure = false,
+        applyReadingMeasure = applyReadingMeasure,
         modifier = modifier.testTag("desktop_modal_overlay_dialog"),
     ) {
         Box(

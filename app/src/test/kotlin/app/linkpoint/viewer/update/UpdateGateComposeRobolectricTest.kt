@@ -24,6 +24,9 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.SKEUOMORPH_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.update.LoginUpdateRowKind
+import app.linkpoint.viewer.ui.update.UpdateGate
+import app.linkpoint.viewer.ui.update.loginUpdateRowKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

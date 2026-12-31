@@ -115,6 +115,8 @@
     <string name="inventory_moved_to_suitcase_notice">%1$s déplacé dans Ma Valise</string>
     <string name="inventory_suitcase_badge">Valise</string>
     <string name="inventory_suitcase_badge_cd">Dossier Valise Hypergrid</string>
+    <string name="mcp_bridge_error_background_start">Impossible de démarrer le pont MCP en arrière-plan ; ouvrez Linkpoint et réessayez.</string>
+    <string name="mcp_bridge_error_foreground_service_failed">Impossible de démarrer le service au premier plan du pont MCP.</string>
     <string name="more_area_search_label">Recherche dans la zone</string>
     <string name="more_area_search_subtitle">Trouver des objets dans toute la région</string>
     <string name="more_asset_blacklist_label">Liste noire des actifs</string>

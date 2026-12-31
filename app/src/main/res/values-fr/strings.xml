@@ -44,6 +44,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d min</string>
     <string name="bedtime_wind_down_title">Détente nocturne</string>
     <string name="bedtime_wind_down_when_ends_label">À la fin du minuteur</string>
+    <string name="camera_mode_flycam">Caméra libre</string>
     <string name="camera_snap_reset_default">Réinitialiser par défaut</string>
     <string name="chat_clipboard_label_group_message">Message de groupe</string>
     <string name="chat_composer_hint_say">Parler à proximité (ou /tp, /home…)</string>
@@ -196,6 +197,10 @@
         <item quantity="other">Suspendu %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Jusqu\'à la reconnexion</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Les objets de la tenue actuelle ne peuvent pas être joints aux annonces de groupe.</string>
+    <string name="group_notice_attachment_blocked_library_item">Les objets de la Bibliothèque ne peuvent pas être joints aux annonces de groupe. Copiez d\'abord l\'objet dans votre inventaire.</string>
+    <string name="group_notice_attachment_blocked_link_item">Les liens d\'inventaire ne peuvent pas être joints aux annonces de groupe.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Sortez cet objet de la Corbeille avant de le joindre à une annonce de groupe.</string>
     <string name="group_pref_receive_notices">Recevoir les avis de groupe</string>
     <string name="group_pref_receive_notices_desc">Fournir les avis et pièces jointes reçus de ce groupe</string>
     <string name="group_pref_show_in_profile">Afficher dans le profil</string>
@@ -210,6 +215,10 @@
     <string name="group_role_title_section">Titre du rôle actif</string>
     <string name="group_roles_load_failed">Impossible de charger les rôles du groupe.</string>
     <string name="group_roles_load_timeout">Délai dépassé lors du chargement des rôles du groupe.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">L\'objet d\'inventaire joint n\'est plus disponible.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Identifiant de pièce jointe invalide.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Identifiant de groupe invalide.</string>
+    <string name="group_scheduled_notice_error_send_failed">Impossible d\'envoyer l\'annonce de groupe.</string>
     <string name="group_search_members_generic">Membres de recherche…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Rechercher un membre %1$d…</item>
@@ -522,6 +531,11 @@
     <string name="more_notices_label">Avis</string>
     <string name="more_notices_subtitle">Offres, liens, avis de groupe et alertes système</string>
     <string name="more_profile_subtitle">Bio, coups de cœur, groupes et détails du résident</string>
+    <string name="notecard_attach_blocked_library_item">Les objets de la Bibliothèque ne peuvent pas être intégrés dans des notes.</string>
+    <string name="notecard_attach_blocked_link_item">Les liens d\'inventaire ne peuvent pas être intégrés dans des notes.</string>
+    <string name="notecard_attach_blocked_no_copy">Les objets non copiables ne peuvent pas être intégrés dans des notes.</string>
+    <string name="notecard_attach_blocked_no_transfer">Les objets non transférables ne peuvent pas être intégrés dans des notes.</string>
+    <string name="notecard_attach_blocked_trash_item">Les objets dans la Corbeille ne peuvent pas être intégrés dans des notes.</string>
     <string name="notecard_attach_picker_attach">Joindre</string>
     <string name="notif_channel_radar_alerts_desc">Arrivées et départs d\'avatars détectés par le radar lorsque Linkpoint est en arrière-plan</string>
     <string name="offline_grid_accounts_empty">Aucun compte de résident local créé pour le moment.</string>
@@ -542,6 +556,13 @@
     <string name="offline_hub_tab_inventory">Inventaire</string>
     <string name="outfits_color_filter_empty">Aucune tenue enregistrée ne correspond à cet échantillon de couleur.</string>
     <string name="outfits_color_manual_swatch_fallback">Choisir un échantillon manuellement</string>
+    <string name="outfits_tag_editor_facet_label">Catégorie d\'étiquette</string>
+    <string name="outfits_tag_filter_group_cd">Filtrer les tenues par étiquette</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d étiquette supplémentaire</item>
+        <item quantity="many">%1$d étiquettes supplémentaires</item>
+        <item quantity="other">%1$d étiquettes supplémentaires</item>
+    </plurals>
     <string name="pay_price_load_failed">La région n\'a pas déclaré d\'options de paye pour cet objet.</string>
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>
     <string name="phototools_action_2d_photo">Photo 2D</string>

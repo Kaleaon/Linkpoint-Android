@@ -231,6 +231,8 @@ fun SystemDialogSheetHost(
         if (scriptDialogMacroReplay is ScriptDialogMacroReplayState.Running) {
             val horizontalPad = LocalLinkpointDensity.current.screenPadding
             val verticalPad = LocalLinkpointDensity.current.menuItemVerticalPadding
+            val shellOverlayBottomDp = LocalShellOverlayInsets.current.calculateBottomPadding()
+            val leadingPaneBottomDockOnly = LocalShellLeadingPaneBottomDock.current
             HingeSafeOverlayFrame(
                 modifier = modifier,
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
@@ -238,6 +240,13 @@ fun SystemDialogSheetHost(
                 paneContentAlignment = Alignment.BottomCenter,
                 paneTestTag = "system_dialog_macro_replay_hinge_pane",
             ) { overlayMetrics ->
+                val effectiveShellOverlayBottomDp = resolveSystemDialogShellOverlayBottomDp(
+                    shellOverlayBottomDp = shellOverlayBottomDp,
+                    leadingPaneBottomDockOnly = leadingPaneBottomDockOnly,
+                    isConstrained = overlayMetrics.isConstrained,
+                    postureKind = overlayMetrics.postureKind,
+                    isRelocatedAboveHinge = overlayMetrics.isRelocatedAboveHinge,
+                )
                 val effectiveMaxWidth = if (overlayMetrics.isConstrained) {
                     minOf(
                         560.dp,
@@ -249,6 +258,8 @@ fun SystemDialogSheetHost(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .safeBottomBarOrImePadding()
+                        .padding(bottom = effectiveShellOverlayBottomDp)
                         .padding(horizontal = horizontalPad, vertical = verticalPad),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
@@ -423,6 +434,23 @@ fun SystemDialogSheetHost(
     }
 }
 
+internal fun resolveSystemDialogShellOverlayBottomDp(
+    shellOverlayBottomDp: Dp,
+    leadingPaneBottomDockOnly: Boolean,
+    isConstrained: Boolean,
+    postureKind: DevicePostureKind,
+    isRelocatedAboveHinge: Boolean,
+): Dp {
+    if (shellOverlayBottomDp <= 0.dp) return 0.dp
+    if (isConstrained && postureKind == DevicePostureKind.BOOK && leadingPaneBottomDockOnly) {
+        return 0.dp
+    }
+    if (isConstrained && postureKind == DevicePostureKind.TABLETOP && isRelocatedAboveHinge) {
+        return 0.dp
+    }
+    return shellOverlayBottomDp
+}
+
 @Composable
 internal fun SystemDialogSheetContainer(
     categoryLabel: String,
@@ -444,17 +472,10 @@ internal fun SystemDialogSheetContainer(
     val bottomSafeInsetDp = with(density) {
         safeChromeInsets.union(WindowInsets.ime).getBottom(density).toDp()
     }
+    val shellOverlayBottomDp = LocalShellOverlayInsets.current.calculateBottomPadding()
+    val leadingPaneBottomDockOnly = LocalShellLeadingPaneBottomDock.current
     val dragHandleHeightDp = 48.dp
     val outerAvailableHeight = (windowHeightDp - topSafeInsetDp).coerceAtLeast(0.dp)
-    val availableViewportHeight = (windowHeightDp - topSafeInsetDp - bottomSafeInsetDp).coerceAtLeast(0.dp)
-    val availableBodyHeight = (availableViewportHeight - dragHandleHeightDp).coerceAtLeast(0.dp)
-    val maxSheetHeight = if (windowHeightDp > 0.dp) {
-        (availableViewportHeight * 0.65f)
-            .coerceAtLeast(240.dp)
-            .coerceAtMost(availableBodyHeight)
-    } else {
-        480.dp
-    }
     val accent = accentColorOverride ?: cs.primary
     val currentOnClose by rememberUpdatedState(onClose)
     val transitionAudio = rememberModalTransitionAudioController(
@@ -491,6 +512,7 @@ internal fun SystemDialogSheetContainer(
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
             sound = null,
+            allowDuringTextInput = true,
             onInvoke = {
                 transitionAudio.emitCloseOnce()
                 currentOnClose()
@@ -505,6 +527,23 @@ internal fun SystemDialogSheetContainer(
             fillWindowWhenUnconstrained = false,
             paneTestTag = "hinge_safe_system_dialog_pane",
         ) { safePane ->
+            val effectiveShellOverlayBottomDp = resolveSystemDialogShellOverlayBottomDp(
+                shellOverlayBottomDp = shellOverlayBottomDp,
+                leadingPaneBottomDockOnly = leadingPaneBottomDockOnly,
+                isConstrained = safePane.isConstrained,
+                postureKind = safePane.postureKind,
+                isRelocatedAboveHinge = safePane.isRelocatedAboveHinge,
+            )
+            val effectiveBottomClearanceDp = maxOf(bottomSafeInsetDp, effectiveShellOverlayBottomDp)
+            val availableViewportHeight = (windowHeightDp - topSafeInsetDp - effectiveBottomClearanceDp).coerceAtLeast(0.dp)
+            val availableBodyHeight = (availableViewportHeight - dragHandleHeightDp).coerceAtLeast(0.dp)
+            val maxSheetHeight = if (windowHeightDp > 0.dp) {
+                (availableViewportHeight * 0.65f)
+                    .coerceAtLeast(240.dp)
+                    .coerceAtMost(availableBodyHeight)
+            } else {
+                480.dp
+            }
             val sheetMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
                 560.dp.coerceAtMost(safePane.paneWidthDp)
             } else {
@@ -520,7 +559,11 @@ internal fun SystemDialogSheetContainer(
                 safePane.postureKind == DevicePostureKind.TABLETOP &&
                 safePane.paneHeightDp > 0.dp
             ) {
-                val effectiveBottomInsetDp = if (safePane.isRelocatedAboveHinge) 0.dp else bottomSafeInsetDp
+                val effectiveBottomInsetDp = if (safePane.isRelocatedAboveHinge) {
+                    0.dp
+                } else {
+                    effectiveBottomClearanceDp
+                }
                 val tabletopBodyCap = (safePane.paneHeightDp - effectiveBottomInsetDp - dragHandleHeightDp)
                     .coerceAtLeast(0.dp)
                 maxSheetHeight.coerceAtMost(tabletopBodyCap)
@@ -544,7 +587,10 @@ internal fun SystemDialogSheetContainer(
                 paneTitleText = categoryLabel,
                 showDragHandle = false,
                 applyNavigationBarsPadding = true,
-                applyImePadding = true,
+                applyImePadding = false,
+                insetsModifier = Modifier
+                    .safeBottomBarOrImePadding()
+                    .padding(bottom = effectiveShellOverlayBottomDp),
                 dragHandle = { handleStyle, defaultHandleColor ->
                     Box(
                         modifier = Modifier

@@ -42,6 +42,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d 分钟</string>
     <string name="bedtime_wind_down_title">睡前放松</string>
     <string name="bedtime_wind_down_when_ends_label">定时结束时</string>
+    <string name="camera_mode_flycam">飞行相机</string>
     <string name="camera_snap_reset_default">重置默认值</string>
     <string name="chat_clipboard_label_group_message">群组消息</string>
     <string name="chat_composer_hint_say">在附近说话（或 /tp、/home…）</string>
@@ -188,6 +189,10 @@
         <item quantity="other">已暂停 %1$d 分钟</item>
     </plurals>
     <string name="group_mute_status_until_relog">至重新登录</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">无法将当前装扮中的物品附加到群组公告。</string>
+    <string name="group_notice_attachment_blocked_library_item">无法将资料库物品附加到群组公告。请先将物品复制到你的物品栏。</string>
+    <string name="group_notice_attachment_blocked_link_item">无法将物品栏链接附加到群组公告。</string>
+    <string name="group_notice_attachment_blocked_trash_item">附加到群组公告前请先将此物品移出回收站。</string>
     <string name="group_pref_receive_notices">接收组通知</string>
     <string name="group_pref_receive_notices_desc">发送本组收到的通知和附件</string>
     <string name="group_pref_show_in_profile">在配置文件中显示</string>
@@ -202,6 +207,10 @@
     <string name="group_role_title_section">活动角色标题</string>
     <string name="group_roles_load_failed">无法加载群组角色。</string>
     <string name="group_roles_load_timeout">加载群组角色超时。</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">附加的物品栏物品已不可用。</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">附件 ID 无效。</string>
+    <string name="group_scheduled_notice_error_invalid_group">群组 ID 无效。</string>
+    <string name="group_scheduled_notice_error_send_failed">无法发送群组公告。</string>
     <string name="group_search_members_generic">搜索成员…</string>
     <plurals name="group_search_members_hint">
         <item quantity="other">搜索 %1$d 成员…</item>
@@ -482,6 +491,11 @@
     <string name="more_notices_label">通知</string>
     <string name="more_notices_subtitle">邀请、链接、群组通知和系统提醒</string>
     <string name="more_profile_subtitle">简介、精选地点、群组与居民详情</string>
+    <string name="notecard_attach_blocked_library_item">无法将资料库物品嵌入记事卡。</string>
+    <string name="notecard_attach_blocked_link_item">无法将物品栏链接嵌入记事卡。</string>
+    <string name="notecard_attach_blocked_no_copy">无法将不可复制的物品嵌入记事卡。</string>
+    <string name="notecard_attach_blocked_no_transfer">无法将不可转让的物品嵌入记事卡。</string>
+    <string name="notecard_attach_blocked_trash_item">无法将回收站中的物品嵌入记事卡。</string>
     <string name="notecard_attach_picker_attach">附加</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint 在后台运行时雷达检测到的虚拟人物进出提醒</string>
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>
@@ -502,6 +516,11 @@
     <string name="offline_hub_tab_inventory">库存</string>
     <string name="outfits_color_filter_empty">没有已保存的服装与此色样匹配。</string>
     <string name="outfits_color_manual_swatch_fallback">手动选择色样</string>
+    <string name="outfits_tag_editor_facet_label">标签类别</string>
+    <string name="outfits_tag_filter_group_cd">按标签筛选装扮</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="other">另有 %1$d 个标签</item>
+    </plurals>
     <string name="pay_price_load_failed">该区域没有报告该对象的支付选项。</string>
     <string name="payment_notices_empty">目前尚没有L$的付款通知。</string>
     <string name="phototools_action_2d_photo">二维相片</string>

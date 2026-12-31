@@ -59,6 +59,7 @@ data class WornAttachmentSummary(
     val isHud: Boolean,
     val bomChannelsBound: List<String>,
     val localId: Long? = null,
+    val isTemporary: Boolean = false,
 )
 
 data class InventoryWardrobeCandidate(
@@ -332,6 +333,7 @@ object BomLayerManagerLogic {
                     isHud = AttachmentPoints.isHud(pt),
                     bomChannelsBound = boundChannelLabels,
                     localId = obj.localId,
+                    isTemporary = obj.isTemporaryOnRez,
                 )
                 val _ = sceneSummaries.add(summary)
                 if (attachId != null) {
@@ -418,6 +420,7 @@ object BomLayerManagerLogic {
                     isHud = isHud,
                     bomChannelsBound = matchedScene?.bomChannelsBound ?: emptyList(),
                     localId = matchedScene?.localId,
+                    isTemporary = matchedScene?.isTemporary == true,
                 ),
             )
         }
@@ -475,6 +478,7 @@ object BomLayerManagerLogic {
                         isHud = isHud,
                         bomChannelsBound = matchedScene?.bomChannelsBound ?: emptyList(),
                         localId = matchedScene?.localId,
+                        isTemporary = matchedScene?.isTemporary == true,
                     ),
                 )
             } else {
@@ -503,6 +507,7 @@ object BomLayerManagerLogic {
                         isHud = isHud,
                         bomChannelsBound = matchedScene?.bomChannelsBound ?: emptyList(),
                         localId = matchedScene?.localId,
+                        isTemporary = matchedScene?.isTemporary == true,
                     ),
                 )
             }

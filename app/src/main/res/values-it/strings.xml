@@ -44,6 +44,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$d min</string>
     <string name="bedtime_wind_down_title">Relax serale</string>
     <string name="bedtime_wind_down_when_ends_label">Al termine del timer</string>
+    <string name="camera_mode_flycam">Fotocamera libera</string>
     <string name="camera_snap_reset_default">Ripristina predefinito</string>
     <string name="chat_clipboard_label_group_message">Messaggio di gruppo</string>
     <string name="chat_composer_hint_say">Parla vicino (o /tp, /home…)</string>
@@ -196,6 +197,10 @@
         <item quantity="other">Sospesa %1$d min</item>
     </plurals>
     <string name="group_mute_status_until_relog">Fino al riaccesso</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Gli elementi dell\'outfit attuale non possono essere allegati agli avvisi di gruppo.</string>
+    <string name="group_notice_attachment_blocked_library_item">Gli elementi della Libreria non possono essere allegati agli avvisi di gruppo. Copia prima l\'elemento nel tuo inventario.</string>
+    <string name="group_notice_attachment_blocked_link_item">I collegamenti di inventario non possono essere allegati agli avvisi di gruppo.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Sposta questo elemento fuori dal Cestino prima di allegarlo a un avviso di gruppo.</string>
     <string name="group_pref_receive_notices">Ricevi avvisi del gruppo</string>
     <string name="group_pref_receive_notices_desc">Recapita avvisi e allegati in arrivo da questo gruppo</string>
     <string name="group_pref_show_in_profile">Mostra nel profilo</string>
@@ -210,6 +215,10 @@
     <string name="group_role_title_section">Titolo ruolo attivo</string>
     <string name="group_roles_load_failed">Impossibile caricare i ruoli del gruppo.</string>
     <string name="group_roles_load_timeout">Tempo scaduto durante il caricamento dei ruoli del gruppo.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">L\'elemento dell\'inventario allegato non è più disponibile.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">ID allegato non valido.</string>
+    <string name="group_scheduled_notice_error_invalid_group">ID gruppo non valido.</string>
+    <string name="group_scheduled_notice_error_send_failed">Impossibile inviare l\'avviso di gruppo.</string>
     <string name="group_search_members_generic">Cerca membri…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Cerca %1$d membro…</item>
@@ -522,6 +531,11 @@
     <string name="more_notices_label">Avvisi</string>
     <string name="more_notices_subtitle">Offerte, link, avvisi di gruppo e notifiche di sistema</string>
     <string name="more_profile_subtitle">Bio, scelte, gruppi e dettagli residente</string>
+    <string name="notecard_attach_blocked_library_item">Gli elementi della Libreria non possono essere incorporati nelle notecard.</string>
+    <string name="notecard_attach_blocked_link_item">I collegamenti di inventario non possono essere incorporati nelle notecard.</string>
+    <string name="notecard_attach_blocked_no_copy">Gli elementi non copiabili non possono essere incorporati nelle notecard.</string>
+    <string name="notecard_attach_blocked_no_transfer">Gli elementi non trasferibili non possono essere incorporati nelle notecard.</string>
+    <string name="notecard_attach_blocked_trash_item">Gli elementi nel Cestino non possono essere incorporati nelle notecard.</string>
     <string name="notecard_attach_picker_attach">Allega</string>
     <string name="notif_channel_radar_alerts_desc">Arrivi e partenze di avatar rilevati dal radar mentre Linkpoint è in background</string>
     <string name="offline_grid_accounts_empty">Nessun account residente locale creato.</string>
@@ -542,6 +556,13 @@
     <string name="offline_hub_tab_inventory">Inventario</string>
     <string name="outfits_color_filter_empty">Nessuna tenuta salvata corrisponde a questo campione di colore.</string>
     <string name="outfits_color_manual_swatch_fallback">Scegli campione manualmente</string>
+    <string name="outfits_tag_editor_facet_label">Categoria tag</string>
+    <string name="outfits_tag_filter_group_cd">Filtra outfit per tag</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d altro tag</item>
+        <item quantity="many">%1$d altri tag</item>
+        <item quantity="other">%1$d altri tag</item>
+    </plurals>
     <string name="pay_price_load_failed">La regione non ha fornito opzioni di pagamento per questo oggetto.</string>
     <string name="payment_notices_empty">Nessun avviso di pagamento L$ in questa sessione.</string>
     <string name="phototools_action_2d_photo">Foto 2D</string>

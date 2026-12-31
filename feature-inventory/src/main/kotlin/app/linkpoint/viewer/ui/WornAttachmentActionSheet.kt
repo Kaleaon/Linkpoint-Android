@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -152,7 +150,7 @@ fun WornAttachmentActionSheet(
                     },
                     leadingContent = {
                         Icon(
-                            imageVector = Icons.Filled.SwapHoriz,
+                            imageVector = LinkpointIcons.Action.SwapHorizontal,
                             contentDescription = null,
                             tint = if (!canMutate) LocalContentColor.current else contentCs.onSurfaceVariant,
                         )

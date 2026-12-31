@@ -1287,6 +1287,7 @@ internal fun resolveStringResChunk6(name: String): Int = when (name) {
     "enum_cache_bucket_sounds_description" -> UiComponentsR.string.enum_cache_bucket_sounds_description
     "enum_cache_bucket_streaming_description" -> UiComponentsR.string.enum_cache_bucket_streaming_description
     "enum_cache_bucket_textures_description" -> UiComponentsR.string.enum_cache_bucket_textures_description
+    "enum_camera_mode_flycam" -> R.string.enum_camera_mode_flycam
     "enum_camera_mode_focus" -> UiComponentsR.string.enum_camera_mode_focus
     "enum_camera_mode_free_pan" -> UiComponentsR.string.enum_camera_mode_free_pan
     "enum_camera_mode_mouselook" -> UiComponentsR.string.enum_camera_mode_mouselook

@@ -3929,7 +3929,7 @@
     <string name="world_chat_error_usage_mapto">Uso: %1$smapto &lt;región&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Escribe un mensaje después de /%1$s</string>
     <string name="world_chat_error_usage_message_command">Uso: /%1$s &lt;mensaje&gt;</string>
-    <string name="world_chat_error_usage_rezplat">Uso: %1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">Uso: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Uso: /roll [private] &lt;NdS[+/-M]&gt; (ej. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Uso: /tp x y [z] o /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Uso: %1$stp2 &lt;nombre del residente&gt;</string>

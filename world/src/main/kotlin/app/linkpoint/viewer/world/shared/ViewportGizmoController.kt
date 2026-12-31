@@ -66,6 +66,7 @@ data class ViewportGizmoConfig(
     val subObjectPivotWorld: Vec3? = null,
     val showLightRadius: Boolean = false,
     val showHiddenSelection: Boolean = false,
+    val referenceObjectLocalId: Long? = null,
 ) {
     companion object {
         const val DEFAULT_GRID_SNAP_METERS: Float = 0.25f
@@ -1184,6 +1185,17 @@ class ViewportGizmoController(
 
             ViewportGizmoKind.BUILD_STUDIO -> {
                 val targets = resolveBuildTargetObjectsLocked()
+                val referenceRot = if (cfg.coordFrame == GizmoCoordFrame.REFERENCE) {
+                    cfg.referenceObjectLocalId?.let { refId ->
+                        scene.get(refId)?.let { refObj ->
+                            scene.interpolatedWorldTransform(refObj, cam.nowNanos)?.second
+                                ?: scene.worldTransform(refObj)?.second
+                                ?: refObj.rotation
+                        }
+                    }
+                } else {
+                    null
+                }
                 val overlayPrims = if (cfg.showLightRadius || cfg.showHiddenSelection) {
                     resolveBuildOverlayPrimsLocked(targets, cfg)
                 } else {
@@ -1230,6 +1242,7 @@ class ViewportGizmoController(
                             hoveredHandle = hoveredHandle,
                             activeHandle = activeHandle,
                             deltaLabel = activeDeltaLabel,
+                            referenceRotation = referenceRot,
                         )
                     }
                 } else if (cfg.mode == GizmoMode.MEASURE) {
@@ -1272,6 +1285,7 @@ class ViewportGizmoController(
                         hoveredHandle = hoveredHandle,
                         activeHandle = activeHandle,
                         deltaLabel = activeDeltaLabel,
+                        referenceRotation = referenceRot,
                     )
                 } else if (targets.isEmpty()) {
                     ProjectedGizmoState.INACTIVE
@@ -1311,6 +1325,7 @@ class ViewportGizmoController(
                         hoveredHandle = hoveredHandle,
                         activeHandle = activeHandle,
                         deltaLabel = activeDeltaLabel,
+                        referenceRotation = referenceRot,
                     )
                 }
                 if (lightSpheres.isEmpty() && hiddenOutlines.isEmpty()) {

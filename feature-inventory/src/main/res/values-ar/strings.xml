@@ -34,7 +34,7 @@
     <string name="commerce_inv_texture_save_requires_full_perms">مطلوب أذونات كاملة (نسخ · تعديل · نقل) للحفظ.</string>
     <string name="commerce_inventory_shopping_too_retry">إعادة المحاولة</string>
     <string name="commerce_linden_payment_modal_refresh">التجديد</string>
-    <string name="commerce_texture_dimensions_format">%1$d × %2$d بكسل · %3$s</string>
+    <string name="commerce_texture_dimensions_format">&#x2066;%1$d × %2$d&#x2069; بكسل · %3$s</string>
     <string name="commerce_texture_rgb_opaque">RGB معتم</string>
     <string name="commerce_texture_rgba_alpha">RGBA (شفافية)</string>
     <string name="commerce_texture_uuid_clip_label">UUID الملمس</string>
@@ -105,12 +105,12 @@
     <string name="commerce_wishlist_wearing_demo">جارٍ الارتداء…</string>
     <string name="crowd_diet_active_badge">نشط</string>
     <plurals name="crowd_diet_active_summary">
-        <item quantity="zero">الهدف: %1$s / %2$s ARC · لا توجد عناصر مُزالة جاهزة للاستعادة (%3$d)</item>
-        <item quantity="one">الهدف: %1$s / %2$s ARC · عنصر واحد مُزال جاهز للاستعادة (%3$d)</item>
-        <item quantity="two">الهدف: %1$s / %2$s ARC · عنصران مُزالان جاهزان للاستعادة (%3$d)</item>
-        <item quantity="few">الهدف: %1$s / %2$s ARC · %3$d عناصر مُزالة جاهزة للاستعادة</item>
-        <item quantity="many">الهدف: %1$s / %2$s ARC · %3$d عنصراً مُزالاً جاهزاً للاستعادة</item>
-        <item quantity="other">الهدف: %1$s / %2$s ARC · %3$d عنصر مُزال جاهز للاستعادة</item>
+        <item quantity="zero">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · لا توجد عناصر مُزالة جاهزة للاستعادة (%3$d)</item>
+        <item quantity="one">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · عنصر واحد مُزال جاهز للاستعادة (%3$d)</item>
+        <item quantity="two">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · عنصران مُزالان جاهزان للاستعادة (%3$d)</item>
+        <item quantity="few">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · %3$d عناصر مُزالة جاهزة للاستعادة</item>
+        <item quantity="many">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · %3$d عنصراً مُزالاً جاهزاً للاستعادة</item>
+        <item quantity="other">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · %3$d عنصر مُزال جاهز للاستعادة</item>
     </plurals>
     <plurals name="crowd_diet_active_summary_no_arc">
         <item quantity="zero">لا توجد عناصر مُزالة جاهزة للاستعادة (%1$d)</item>
@@ -125,14 +125,14 @@
     <string name="crowd_diet_preset_arc">أقل من 80 ألف ARC</string>
     <string name="crowd_diet_preset_scripts">تقليص السكربتات الثقيلة</string>
     <plurals name="crowd_diet_preview_arc_summary">
-        <item quantity="zero">لن تُزال عناصر (%1$d) · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="one">سيُزال عنصر واحد (%1$d) · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="two">سيُزال عنصران (%1$d) · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="few">ستُزال %1$d عناصر · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="many">سيُزال %1$d عنصراً · الهدف: %2$s / %3$s ARC</item>
-        <item quantity="other">سيُزال %1$d عنصر · الهدف: %2$s / %3$s ARC</item>
+        <item quantity="zero">لن تُزال عناصر (%1$d) · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="one">سيُزال عنصر واحد (%1$d) · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="two">سيُزال عنصران (%1$d) · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="few">ستُزال %1$d عناصر · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="many">سيُزال %1$d عنصراً · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
+        <item quantity="other">سيُزال %1$d عنصر · الهدف: &#x2066;%2$s / %3$s&#x2069; ARC</item>
     </plurals>
-    <string name="crowd_diet_preview_on_target">الهدف: %1$s / %2$s ARC · ضمن الحد بالفعل</string>
+    <string name="crowd_diet_preview_on_target">الهدف: &#x2066;%1$s / %2$s&#x2069; ARC · ضمن الحد بالفعل</string>
     <plurals name="crowd_diet_preview_scripts_summary">
         <item quantity="zero">لن تُزال عناصر بسكربتات (%1$d) · التوفير التقديري %2$s كيلوبايت</item>
         <item quantity="one">سيُزال عنصر واحد بسكربت (%1$d) · التوفير التقديري %2$s كيلوبايت</item>
@@ -563,8 +563,8 @@
     </plurals>
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_build_dialog_edit_title">تعديل البناء المؤجل</string>
-    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (⁦L$⁩)</string>
-    <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: ⁦L$%1$d⁩</string>
+    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (&#x2066;L$&#x2069;)</string>
+    <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: &#x2066;L$%1$d&#x2069;</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
     <string name="offline_outbox_discard_confirm_body">سيتم حذف هذا العنصر من صندوق الصادر دون اتصال نهائياً.</string>
@@ -578,7 +578,7 @@
     <string name="offline_outbox_im_dialog_recipient">المستلم: %1$s</string>
     <string name="offline_outbox_im_dialog_title">إضافة رد فوري للقائمة</string>
     <string name="offline_outbox_item_build_any_region">المنطقة الحالية</string>
-    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: ⁦L$%2$d⁩</string>
+    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: &#x2066;L$%2$d&#x2069;</string>
     <string name="offline_outbox_item_build_subtitle_no_fee_cap">المنطقة: %1$s · الرفع المجاني فقط</string>
     <string name="offline_outbox_item_build_title">بناء · %1$s</string>
     <string name="offline_outbox_item_im_title">رسالة فورية إلى %1$s</string>
@@ -586,7 +586,7 @@
     <string name="offline_outbox_item_outfit_add">ارتداء الزي (إضافة)</string>
     <string name="offline_outbox_item_outfit_replace">ارتداء الزي (استبدال)</string>
     <string name="offline_outbox_notecard_body_label">المحتوى</string>
-    <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d بايت UTF-8</string>
+    <string name="offline_outbox_notecard_bytes_counter">&#x2066;%1$d / %2$d&#x2069; بايت UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">الوصف (اختياري)</string>
     <string name="offline_outbox_notecard_dialog_edit_title">تعديل مسودة الملاحظة</string>
     <string name="offline_outbox_notecard_dialog_title">مسودة ملاحظة دون اتصال</string>
@@ -608,7 +608,7 @@
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
     <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء. عدّل العنصر أو سوِّ التعارض يدويًا.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">تتجاوز رسوم الرفع الحد المعتمد. عدّل العنصر للموافقة.</string>
-    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (⁦L$%1$d⁩) الحد المعتمد. عدّل العنصر للموافقة.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (&#x2066;L$%1$d&#x2069;) الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
     <string name="offline_outbox_sync_error_build_interrupted">توقفت مزامنة البناء. أعد المحاولة للاستئناف دون تكرار الكائنات.</string>
     <string name="offline_outbox_sync_error_build_linkset_warnings">تم إنشاء البناء مع تحذيرات في مجموعات الربط. تعذر ربط أو فصل بعض العناصر بشكل سليم. راجعها داخل العالم أو أعد المحاولة.</string>
@@ -841,18 +841,18 @@
     <string name="shell_bug_report_hide_metadata">إخفاء</string>
     <string name="shell_bug_report_inverted_repeat_faces">أوجه تكرار TextureEntry المعكوسة: %1$s</string>
     <plurals name="shell_bug_report_lod_face_s_v_t">
-        <item quantity="zero">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
-        <item quantity="one">%1$s · مستوى التفاصيل %2$s · وجه واحد (%3$d) · %4$sv / %5$st</item>
-        <item quantity="two">%1$s · مستوى التفاصيل %2$s · وجهان (%3$d) · %4$sv / %5$st</item>
-        <item quantity="few">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
-        <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · %4$sv / %5$st</item>
-        <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · %4$sv / %5$st</item>
+        <item quantity="zero">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="one">%1$s · مستوى التفاصيل %2$s · وجه واحد (%3$d) · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="two">%1$s · مستوى التفاصيل %2$s · وجهان (%3$d) · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="few">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · &#x2066;%4$sv / %5$st&#x2069;</item>
+        <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · &#x2066;%4$sv / %5$st&#x2069;</item>
     </plurals>
     <string name="shell_bug_report_mesh_anomaly_counts">• المتجهات العمودية / الاتجاه المعكوس: %1$d
 • إحداثيات UV المعكوسة: %2$d
 • التحجيم السالب / محدّد Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">معرّف الأصل: %1$s
-المقياس: (%2$s، %3$s، %4$s)%5$s</string>
+المقياس: &#x2066;(%2$s، %3$s، %4$s)&#x2069;%5$s</string>
     <string name="shell_bug_report_mesh_bind_shape_det">محدِّد شكل الربط: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="zero">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
@@ -1018,15 +1018,15 @@
     <string name="try_on_action_try_on_folder_desc">ارتداء في وضع التجربة مع مقارنة مباشرة وتراجع بنقرة واحدة</string>
     <string name="try_on_action_unpack_and_try_on">فك الحزمة وتجربتها</string>
     <string name="try_on_action_unpack_and_try_on_desc">فك الصندوق وارتداؤه في وضع تجربة قابل للتراجع</string>
-    <string name="try_on_arc_delta_negative">⁦-%1$s⁩ ARC</string>
-    <string name="try_on_arc_delta_positive">⁦+%1$s⁩ ARC</string>
+    <string name="try_on_arc_delta_negative">&#x2066;-%1$s&#x2069; ARC</string>
+    <string name="try_on_arc_delta_positive">&#x2066;+%1$s&#x2069; ARC</string>
     <string name="try_on_arc_delta_unknown">— ARC</string>
     <string name="try_on_bar_expand_cd">فتح لوحة مقارنة التجربة لـ %1$s</string>
     <string name="try_on_bar_subtitle">%1$s · %2$s</string>
     <string name="try_on_bar_title">تجربة: %1$s</string>
     <string name="try_on_complexity_baseline_to_current">الأساس %1$s ← الحالي %2$s ARC</string>
-    <string name="try_on_complexity_percent_negative">(⁦-%1$d%%⁩)</string>
-    <string name="try_on_complexity_percent_positive">(⁦+%1$d%%⁩)</string>
+    <string name="try_on_complexity_percent_negative">(&#x2066;-%1$d%%&#x2069;)</string>
+    <string name="try_on_complexity_percent_positive">(&#x2066;+%1$d%%&#x2069;)</string>
     <string name="try_on_complexity_section_title">تأثير التعقيد</string>
     <string name="try_on_diff_attachment_added">تمت إضافة %1$s</string>
     <string name="try_on_diff_attachment_removed">تمت إزالة %1$s</string>
@@ -1144,7 +1144,7 @@
     <string name="world_avatar_health_scripts_loading">جارٍ تحميل ذاكرة سكربتات الملحقات…</string>
     <string name="world_avatar_health_scripts_refresh">تحديث</string>
     <string name="world_avatar_health_scripts_summary">الإجمالي: %1$s كيلوبايت · الروابط: %2$s</string>
-    <string name="world_avatar_health_scripts_summary_with_limit">الإجمالي: %1$s / %2$s كيلوبايت · الروابط: %3$s</string>
+    <string name="world_avatar_health_scripts_summary_with_limit">الإجمالي: &#x2066;%1$s / %2$s&#x2069; كيلوبايت · الروابط: %3$s</string>
     <string name="world_avatar_health_scripts_title">ذاكرة السكربتات المرتداة</string>
     <string name="world_avatar_health_scripts_unavailable">ذاكرة سكربتات الملحقات غير متوفرة على هذه الشبكة أو أثناء قطع الاتصال.</string>
     <string name="world_avatar_health_skeleton_reset_status">تم مسح إزاحات الوضعيات واستعادة هيكل الصورة الرمزية</string>

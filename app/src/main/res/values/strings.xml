@@ -44,6 +44,7 @@
     <string name="bedtime_wind_down_preset_minutes">%1$dm</string>
     <string name="bedtime_wind_down_title">Bedtime Wind-Down</string>
     <string name="bedtime_wind_down_when_ends_label">When timer ends</string>
+    <string name="camera_mode_flycam">Flycam</string>
     <string name="camera_snap_reset_default">Reset Default</string>
     <string name="chat_clipboard_label_group_message">Group message</string>
     <string name="chat_composer_hint_say">Say nearby (or /tp, /home…)</string>
@@ -193,6 +194,10 @@
         <item quantity="other">Snoozed %1$dm</item>
     </plurals>
     <string name="group_mute_status_until_relog">Until relog</string>
+    <string name="group_notice_attachment_blocked_current_outfit_item">Items in Current Outfit cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_library_item">Library items cannot be attached to group notices. Copy the item to your inventory first.</string>
+    <string name="group_notice_attachment_blocked_link_item">Inventory links cannot be attached to group notices.</string>
+    <string name="group_notice_attachment_blocked_trash_item">Move this item out of Trash before attaching it to a group notice.</string>
     <string name="group_pref_receive_notices">Receive group notices</string>
     <string name="group_pref_receive_notices_desc">Deliver incoming notices and attachments from this group</string>
     <string name="group_pref_show_in_profile">Show in profile</string>
@@ -207,6 +212,10 @@
     <string name="group_role_title_section">Active Role Title</string>
     <string name="group_roles_load_failed">Could not load group roles.</string>
     <string name="group_roles_load_timeout">Timed out loading group roles.</string>
+    <string name="group_scheduled_notice_error_attachment_unavailable">Attached inventory item is no longer available.</string>
+    <string name="group_scheduled_notice_error_invalid_attachment">Invalid attachment ID.</string>
+    <string name="group_scheduled_notice_error_invalid_group">Invalid group ID.</string>
+    <string name="group_scheduled_notice_error_send_failed">Could not send group notice.</string>
     <string name="group_search_members_generic">Search members…</string>
     <plurals name="group_search_members_hint">
         <item quantity="one">Search %1$d member…</item>
@@ -503,6 +512,11 @@
     <string name="more_notices_label">Notices</string>
     <string name="more_notices_subtitle">Offers, links, group notices, and system alerts</string>
     <string name="more_profile_subtitle">Bio, picks, groups, and resident details</string>
+    <string name="notecard_attach_blocked_library_item">Library items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_link_item">Inventory links cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_copy">No-copy items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_no_transfer">No-transfer items cannot be embedded in notecards.</string>
+    <string name="notecard_attach_blocked_trash_item">Items in Trash cannot be embedded in notecards.</string>
     <string name="notecard_attach_picker_attach">Attach</string>
     <string name="notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar while Linkpoint is in the background</string>
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
@@ -523,6 +537,12 @@
     <string name="offline_hub_tab_inventory">Inventory</string>
     <string name="outfits_color_filter_empty">No saved outfits match this color swatch.</string>
     <string name="outfits_color_manual_swatch_fallback">Pick swatch manually</string>
+    <string name="outfits_tag_editor_facet_label">Tag category</string>
+    <string name="outfits_tag_filter_group_cd">Filter outfits by tag</string>
+    <plurals name="outfits_tags_overflow_cd">
+        <item quantity="one">%1$d more tag</item>
+        <item quantity="other">%1$d more tags</item>
+    </plurals>
     <string name="pay_price_load_failed">The region did not report pay options for this object.</string>
     <string name="payment_notices_empty">No L$ payment notices in this session yet.</string>
     <string name="phototools_action_2d_photo">2D Photo</string>

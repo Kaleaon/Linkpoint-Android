@@ -172,6 +172,7 @@
     <string name="enum_world_action_strafe_left">Шаг влево</string>
     <string name="enum_world_action_strafe_right">Шаг вправо</string>
     <string name="enum_world_action_toggle_fly">Перекл. полёт</string>
+    <string name="enum_world_action_toggle_flycam">Переключить флайкам</string>
     <string name="enum_world_action_toggle_master_mute">Выкл. / вкл. весь звук</string>
     <string name="enum_world_action_toggle_mouselook">Перекл. вид от 1-го лица</string>
     <string name="enum_world_action_toggle_run">Перекл. постоянный бег</string>
@@ -685,6 +686,7 @@
     <string name="settings_connection_max_bandwidth_title">Максимальная пропускная способность</string>
     <string name="settings_connection_open_cache_manager">Открыть расширенный менеджер кэша</string>
     <string name="settings_connection_panel_subtitle">%1$s · %2$s</string>
+    <string name="settings_controller_action_short_toggle_flycam">Флайкам</string>
     <string name="settings_controller_left_stick">Левый стик</string>
     <string name="settings_controller_map_button_action">Назначить %1$s</string>
     <string name="settings_controller_mapping_category_unbound">%1$s · Не назначено</string>
@@ -1048,8 +1050,13 @@
     <string name="settings_keyword_alerts_subtitle">Подсветка упоминаний и обход отключённых каналов</string>
     <string name="settings_keyword_alerts_watch_channels_label">Отслеживаемые каналы</string>
     <string name="settings_keyword_alerts_whole_words_title">Только целые слова</string>
+    <string name="settings_land_experiences_add_failed">Не удалось добавить это событие. Повторите попытку.</string>
     <string name="settings_land_experiences_parcel_helper_allowed">Впечатления, которым разрешено запускать скрипты на этом участке.</string>
     <string name="settings_land_experiences_parcel_helper_blocked">Впечатления, которым запрещено запускать скрипты на этом участке.</string>
+    <string name="settings_land_experiences_remove_confirm_body">Удалить «%1$s» из этого списка? Скрипты этого события больше не будут использовать эту запись.</string>
+    <string name="settings_land_experiences_remove_confirm_title">Удалить событие?</string>
+    <string name="settings_land_experiences_remove_failed">Не удалось удалить это событие. Повторите попытку.</string>
+    <string name="settings_land_experiences_search_failed">Не удалось выполнить поиск событий. Повторите попытку.</string>
     <string name="settings_language_change_action">Сменить язык</string>
     <string name="settings_language_clear_search_cd">Очистить поиск языка</string>
     <string name="settings_language_close_cd">Закрыть выбор языка</string>
@@ -1151,6 +1158,43 @@
         <item quantity="other">%1$d / %2$d инстр. синхронизировано</item>
     </plurals>
     <string name="settings_mcp_appfunctions_title">Локальные ИИ-агенты (AppFunctions)</string>
+    <string name="settings_mcp_audit_action_kill_switch">Аварийный стоп</string>
+    <string name="settings_mcp_audit_action_kill_switch_reset">Снова включить MCP</string>
+    <string name="settings_mcp_audit_action_permission_profile">Профиль разрешений</string>
+    <string name="settings_mcp_audit_action_resource_read">Чтение %1$s</string>
+    <string name="settings_mcp_audit_action_routine_blocked">Сценарий заблокирован</string>
+    <string name="settings_mcp_audit_action_routine_cancelled">Сценарий отменён</string>
+    <string name="settings_mcp_audit_action_routine_trigger">Триггер сценария</string>
+    <string name="settings_mcp_audit_action_routine_undo">Отмена сценария</string>
+    <string name="settings_mcp_audit_action_rule_blocked">Правило заблокировано</string>
+    <string name="settings_mcp_audit_action_rule_loop_guard">Защита от цикла</string>
+    <string name="settings_mcp_audit_actor_app_functions">Функции приложения (AppFunctions)</string>
+    <string name="settings_mcp_audit_actor_app_functions_package">Функции приложения (%1$s)</string>
+    <string name="settings_mcp_audit_actor_auto_rule">Автоправило</string>
+    <string name="settings_mcp_audit_actor_command_palette">Палитра команд</string>
+    <string name="settings_mcp_audit_actor_external_intent">Внешний интент</string>
+    <string name="settings_mcp_audit_actor_external_intent_source">Внешний интент (%1$s)</string>
+    <string name="settings_mcp_audit_actor_launcher_shortcut">Ярлык лаунчера</string>
+    <string name="settings_mcp_audit_actor_nfc">Метка NFC</string>
+    <string name="settings_mcp_audit_actor_quick_routine">Быстрый сценарий</string>
+    <string name="settings_mcp_audit_actor_uri">Ссылка URI</string>
+    <string name="settings_mcp_audit_actor_voice_assistant">Голосовой помощник</string>
+    <string name="settings_mcp_audit_no_arguments">(без аргументов)</string>
+    <string name="settings_mcp_audit_summary_app_function_blocked_kill_switch">Заблокировано аварийным стопом</string>
+    <string name="settings_mcp_audit_summary_app_function_disallowed_tool">Запрещённый шаг «%1$s» заблокирован в сценарии «%2$s»</string>
+    <string name="settings_mcp_audit_summary_external_intent_disabled">Внешний интент сценария заблокирован, пока переключатель отключён</string>
+    <string name="settings_mcp_audit_summary_external_intent_invalid_token">Внешний интент сценария отклонён из-за отсутствующего или неверного токена</string>
+    <string name="settings_mcp_audit_summary_kill_switch_engaged">Действия агентов и движение аватара остановлены</string>
+    <string name="settings_mcp_audit_summary_kill_switch_reset">Аварийный стоп сброшен</string>
+    <string name="settings_mcp_audit_summary_permission_profile_applied">Применён профиль разрешений: %1$s</string>
+    <string name="settings_mcp_audit_summary_routine_blocked">Сценарий %1$s заблокирован аварийным стопом</string>
+    <string name="settings_mcp_audit_summary_routine_cancelled">Сценарий %1$s отменён на шаге %2$d/%3$d</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_blocked">Сценарий «%1$s» заблокирован при активном аварийном стопе</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_disallowed_tool">Запрещённый инструмент «%1$s» заблокирован в сценарии «%2$s»</string>
+    <string name="settings_mcp_audit_summary_routine_trigger_not_found">Неизвестный сценарий «%1$s» проигнорирован</string>
+    <string name="settings_mcp_audit_summary_routine_undo">Восстановлен снимок настроек вьювера до запуска быстрого сценария</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_disallowed_tool">Автоправило «%1$s» заблокировано: инструмент «%2$s» не разрешён.</string>
+    <string name="settings_mcp_audit_summary_rule_blocked_teleport_loop">Автоправило «%1$s» заблокировано: teleport_to_slurl запрещён для триггеров %2$s.</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="one">Безвозвратно удаляет %1$d запись аудита вызовов MCP.</item>
         <item quantity="few">Безвозвратно удаляет %1$d записи аудита вызовов MCP.</item>
@@ -1160,6 +1204,20 @@
     <string name="settings_mcp_confirm_clear_audit_title">Очистить журнал аудита MCP?</string>
     <string name="settings_mcp_confirm_rotate_token_message">Немедленно аннулирует текущий Bearer-токен. Подключённым MCP-клиентам потребуется новый токен для переподключения.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Обновить Bearer-токен MCP?</string>
+    <string name="settings_mcp_connection_block_http_header">Подключение Linkpoint MCP - вставьте весь этот блок в любого агента</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line" tools:ignore="TypographyDashes">Как подключиться: отправьте POST JSON-RPC 2.0 на конечную точку с заголовком Authorization выше. Сначала отправьте запрос MCP initialize (протокол 2025-03-26), затем tools/list.</string>
+    <string name="settings_mcp_connection_block_http_rules_line">Правила: это работает только пока MCP включён в Linkpoint. Могут действовать разрешения инструментов и запросы подтверждения на этом устройстве; аварийный стоп останавливает всё. Обращайтесь с токеном как с паролем: не передавайте и не записывайте его в логи.</string>
+    <string name="settings_mcp_connection_block_http_token_lifecycle_line">Токен Bearer обновляется при каждом включении MCP; выключение MCP аннулирует этот блок.</string>
+    <string name="settings_mcp_connection_block_problem_local_only_endpoint">эта конечная точка доступна только на этом устройстве или в домашней сети Wi-Fi, но не через интернет - выберите Интернет-ретранслятор WSS (устройство подключается само, ПК не нужен) или публичный https-туннель</string>
+    <string name="settings_mcp_connection_block_problem_missing_bearer_token">токен Bearer ещё не загружен - повторно откройте Центр управления MCP</string>
+    <string name="settings_mcp_connection_block_problem_placeholder_endpoint">конечная точка ниже всё ещё заглушка - сначала выберите область доступа и укажите реальный URL в Linkpoint</string>
+    <string name="settings_mcp_connection_block_problem_relay_scope_not_selected">выберите область Интернет-ретранслятор WSS в Linkpoint, чтобы это устройство подключилось к данному адресу ретранслятора</string>
+    <string name="settings_mcp_connection_block_problem_server_not_started">сервер MCP ещё не запущен - запустите его в Центре управления MCP</string>
+    <string name="settings_mcp_connection_block_relay_footer_line">Сначала отправьте initialize, затем tools/list. Разрешения по инструментам и запросы подтверждения на этом устройстве продолжают действовать; аварийный стоп останавливает всё. Обращайтесь с токеном как с паролем: не передавайте и не записывайте его в логи.</string>
+    <string name="settings_mcp_connection_block_relay_header">Подключение MCP — Linkpoint</string>
+    <string name="settings_mcp_connection_block_relay_protocol_line">Протокол: MCP JSON-RPC 2.0 поверх WebSocket. Подключайтесь с ?role=client и Authorization: Bearer &lt;Token&gt;. Действительно только пока управление MCP включено в Linkpoint на этом устройстве; выключение отзывает токен.</string>
+    <string name="settings_mcp_connection_block_status_not_ready_prefix">"Статус: ЕЩЁ НЕ ГОТОВО - "</string>
+    <string name="settings_mcp_connection_block_status_ready_line">Статус: ГОТОВО</string>
     <string name="settings_mcp_control_center_applied_preset">Применён пресет: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">Применить публичный URL</string>
     <string name="settings_mcp_control_center_apply_relay_url">Применить URL ретранслятора</string>
@@ -1236,6 +1294,13 @@
     <string name="settings_mcp_hud_chip_kill_count">Остановить MCP (%1$d)</string>
     <string name="settings_mcp_hud_chip_kill_description">Аварийный выключатель MCP</string>
     <string name="settings_mcp_hud_kill_switch">Аварийный стоп</string>
+    <string name="settings_mcp_kill_switch_source_approval_card">Карточка подтверждения</string>
+    <string name="settings_mcp_kill_switch_source_control_center">Центр управления</string>
+    <string name="settings_mcp_kill_switch_source_global_app_overlay">Глобальный оверлей</string>
+    <string name="settings_mcp_kill_switch_source_notification">Уведомление</string>
+    <string name="settings_mcp_kill_switch_source_user">Пользователь</string>
+    <string name="settings_mcp_kill_switch_source_world_hud">HUD мира</string>
+    <string name="settings_mcp_kill_switch_source_world_tools">Инструменты мира</string>
     <string name="settings_mouselook_self_visibility_title">Видимость аватара от первого лица</string>
     <string name="settings_music_beat_haptics_intensity_label">Интенсивность вибрации в ритм</string>
     <string name="settings_music_beat_haptics_intensity_summary">Регулирует силу ритмичных басовых импульсов на телефоне или Bluetooth-геймпаде</string>
@@ -1284,6 +1349,7 @@
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">Верхняя и широкая боковая панели</string>
     <string name="settings_nav_layout_status_top_pivot_only">Только верхняя панель разделов</string>
+    <string name="settings_nav_layout_status_visible">Видимо</string>
     <string name="settings_nav_layout_status_wide_rail">Широкая боковая панель</string>
     <string name="settings_nav_layout_swap_cancel_cd">Отменить обмен для %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Поменять %1$s местами с %2$s</string>
@@ -1367,6 +1433,7 @@
     <string name="settings_parcel_admin_brush_radius">Радиус кисти</string>
     <string name="settings_parcel_admin_brush_size">Размер кисти: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Малая</string>
+    <string name="settings_parcel_admin_clear_highlight">Снять подсветку</string>
     <string name="settings_parcel_admin_confirm_return_group_message">Возвращает все объекты, принадлежащие или привязанные к группе на этом участке, в инвентари владельцев. Это действие нельзя отменить.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Вернуть объекты группы?</string>
     <string name="settings_parcel_admin_confirm_return_others_message">Возвращает все объекты других жителей на этом участке в их инвентари. Это действие нельзя отменить.</string>
@@ -1383,6 +1450,11 @@
     <string name="settings_parcel_admin_discard_and_load_new">Сбросить и загрузить новый участок</string>
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Введите корректный UUID резидента (напр., 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Сначала найдите и выберите резидента.</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Снять 3D-подсветку для %1$s</string>
+    <string name="settings_parcel_admin_highlight_group_label">Группа</string>
+    <string name="settings_parcel_admin_highlight_others_label">Прочие</string>
+    <string name="settings_parcel_admin_highlight_selected">Подсветить выбранных (%1$d)</string>
+    <string name="settings_parcel_admin_highlight_selected_label">Владельцев: %1$d</string>
     <string name="settings_parcel_admin_keep_editing">Продолжить редактирование</string>
     <string name="settings_parcel_admin_keep_local_edits">Сохранить локальные правки</string>
     <string name="settings_parcel_admin_land_and_parcel">Земля и участок</string>
@@ -1450,6 +1522,10 @@
     <string name="settings_parcel_admin_see_avatars_title">Аватары на других участках могут видеть и общаться с аватарами на этом участке</string>
     <string name="settings_parcel_admin_see_avatars_unsupported">Этот регион не поддерживает приватность аватаров на участке.</string>
     <string name="settings_parcel_admin_selected_resident">Выбран: %1$s</string>
+    <string name="settings_parcel_admin_show_group">Показать группу</string>
+    <string name="settings_parcel_admin_show_others">Показать прочих</string>
+    <string name="settings_parcel_admin_show_owner">Показать</string>
+    <string name="settings_parcel_admin_show_owner_cd">Подсветить объекты %1$s в 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Ограничивает звуки жестов и объектов границами участка</string>
     <string name="settings_parcel_admin_sound_local_title">Ограничить звук этим участком</string>
     <string name="settings_parcel_admin_subtitle">Регион: %1$s · %2$d м² · Примы %3$s/%4$s</string>
@@ -1758,6 +1834,7 @@
     <string name="theme_studio_error_non_object_root">JSON темы должен быть объектом, но получено: %1$s.</string>
     <string name="theme_studio_error_non_string_token">Цветовой токен «%1$s» должен быть строкой, но получено: %2$s.</string>
     <string name="theme_studio_error_unsupported_version">Неподдерживаемая версия темы: %1$s. Поддерживается только версия %2$d.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint корректирует отображаемые цвета для сохранения контраста.</string>
     <string name="theme_studio_low_contrast_title">Низкий контраст</string>
     <string name="theme_studio_name_label">Название темы</string>
     <string name="theme_studio_reset_confirm_message">Это удалит пользовательскую тему и восстановит палитру %1$s. Действие можно сразу отменить.</string>

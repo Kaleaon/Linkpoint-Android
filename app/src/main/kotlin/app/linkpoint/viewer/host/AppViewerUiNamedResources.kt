@@ -80,6 +80,8 @@ internal object AppViewerUiNamedResources {
 
     @PluralsRes
     fun resolvePluralRes(name: String): Int = when (name) {
+        "automation_banner_trigger_crowd_count_high" -> R.plurals.automation_banner_trigger_crowd_count_high
+        "automation_banner_trigger_crowd_count_low" -> R.plurals.automation_banner_trigger_crowd_count_low
         "avatar_render_settings_clear_all_message" -> R.plurals.avatar_render_settings_clear_all_message
         "avatar_render_settings_footer_count" -> R.plurals.avatar_render_settings_footer_count
         "avatar_render_settings_updated_days_ago" -> SettingsR.plurals.avatar_render_settings_updated_days_ago
@@ -117,6 +119,7 @@ internal object AppViewerUiNamedResources {
         "offline_build_history_undo_applied" -> BuildStudioR.plurals.offline_build_history_undo_applied
         "offline_build_studio_prim_count" -> R.plurals.offline_build_studio_prim_count
         "offline_outbox_queue_full" -> R.plurals.offline_outbox_queue_full
+        "outfits_tags_overflow_cd" -> R.plurals.outfits_tags_overflow_cd
         "quick_reply_new_messages" -> R.plurals.quick_reply_new_messages
         "settings_advanced_subtitle_rlva_active" -> R.plurals.settings_advanced_subtitle_rlva_active
         "settings_auto_replace_entry_count" -> R.plurals.settings_auto_replace_entry_count
@@ -233,6 +236,7 @@ internal object AppViewerUiNamedResources {
         "world_build_rez_studio_plan_update_in_place_count" -> R.plurals.world_build_rez_studio_plan_update_in_place_count
         "world_build_rez_studio_plan_warning_failed_materials" -> BuildStudioR.plurals.world_build_rez_studio_plan_warning_failed_materials
         "world_build_rez_studio_plan_warning_failed_media" -> BuildStudioR.plurals.world_build_rez_studio_plan_warning_failed_media
+        "world_build_rez_studio_plan_warning_skipped_flag_finalizations" -> R.plurals.world_build_rez_studio_plan_warning_skipped_flag_finalizations
         "world_build_rez_studio_plan_warning_skipped_linksets" -> R.plurals.world_build_rez_studio_plan_warning_skipped_linksets
         "world_build_rez_studio_plan_warning_unconfirmed_delinks" -> R.plurals.world_build_rez_studio_plan_warning_unconfirmed_delinks
         "world_build_rez_studio_plan_warning_unconfirmed_linksets" -> R.plurals.world_build_rez_studio_plan_warning_unconfirmed_linksets
@@ -256,6 +260,7 @@ internal object AppViewerUiNamedResources {
         "world_build_studio_scripts_reset_all_status" -> R.plurals.world_build_studio_scripts_reset_all_status
         "world_build_studio_scripts_run_all_status" -> R.plurals.world_build_studio_scripts_run_all_status
         "world_build_studio_scripts_stop_all_confirm_message" -> R.plurals.world_build_studio_scripts_stop_all_confirm_message
+        "world_parcel_highlight_banner_label_prims" -> R.plurals.world_parcel_highlight_banner_label_prims
         "world_build_studio_scripts_stop_all_status" -> R.plurals.world_build_studio_scripts_stop_all_status
         "world_build_studio_selection_summary" -> R.plurals.world_build_studio_selection_summary
         "world_build_studio_swatch_clear_confirm_message" -> R.plurals.world_build_studio_swatch_clear_confirm_message
