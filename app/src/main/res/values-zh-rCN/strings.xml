@@ -13053,7 +13053,6 @@
     <string name="split_detail_inventory_trash_confirm_body">要将“%1$s”移到回收站吗？</string>
     <string name="split_detail_inventory_trash_failed">无法将“%1$s”移到回收站</string>
     <string name="split_detail_inventory_trashed_notice">已将“%1$s”移到回收站</string>
-    <string name="split_detail_inventory_wear_failed">无法穿戴“%1$s”</string>
     <string name="split_detail_label_area">面积</string>
     <string name="split_detail_label_balance">余额</string>
     <string name="split_detail_label_blocked_objects">物体</string>
@@ -14806,6 +14805,7 @@
     <string name="world_build_refresh_contents_cd">刷新内容</string>
     <string name="world_build_remove_item_cd">移除物品</string>
     <string name="world_build_rez_platform_chip">生成平台 (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">参考净土地影响增量：~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">估算土地影响（参考）：~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考权重 — 下载：%1$s · 物理：%2$s · 服务器：%3$s</string>

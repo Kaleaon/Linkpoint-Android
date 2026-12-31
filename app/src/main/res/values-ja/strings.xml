@@ -13053,7 +13053,6 @@
     <string name="split_detail_inventory_trash_confirm_body">「%1$s」をゴミ箱に移動しますか？</string>
     <string name="split_detail_inventory_trash_failed">「%1$s」をゴミ箱に移動できませんでした</string>
     <string name="split_detail_inventory_trashed_notice">「%1$s」をゴミ箱に移動しました</string>
-    <string name="split_detail_inventory_wear_failed">「%1$s」を装着できませんでした</string>
     <string name="split_detail_label_area">面積</string>
     <string name="split_detail_label_balance">残高</string>
     <string name="split_detail_label_blocked_objects">オブジェクト</string>
@@ -14806,6 +14805,7 @@
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
     <string name="world_build_rez_platform_chip">プラットフォームをRez (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">参考ランドインパクト純増分: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">推定ランドインパクト (参考): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値のみです。接続時はシミュレーターの GetObjectCost が正式値です。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考ウェイト — ダウンロード: %1$s · 物理: %2$s · サーバー: %3$s</string>

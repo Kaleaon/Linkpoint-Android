@@ -13518,7 +13518,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_inventory_trash_confirm_body">Move \"%1$s\" to Trash?</string>
     <string name="split_detail_inventory_trash_failed">Could not move \"%1$s\" to Trash</string>
     <string name="split_detail_inventory_trashed_notice">Moved \"%1$s\" to Trash</string>
-    <string name="split_detail_inventory_wear_failed">Could not wear \"%1$s\"</string>
     <string name="split_detail_label_area">Area</string>
     <string name="split_detail_label_balance">Balance</string>
     <string name="split_detail_label_blocked_objects">Objects</string>
@@ -15368,6 +15367,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
     <string name="world_build_remove_item_cd">Remove item</string>
     <string name="world_build_rez_platform_chip">Rez Platform (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Net advisory Land Impact delta: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>

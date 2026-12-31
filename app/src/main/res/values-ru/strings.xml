@@ -14277,7 +14277,6 @@
     <string name="split_detail_inventory_trash_confirm_body">Переместить «%1$s» в корзину?</string>
     <string name="split_detail_inventory_trash_failed">Не удалось переместить «%1$s» в корзину</string>
     <string name="split_detail_inventory_trashed_notice">«%1$s» перемещено в корзину</string>
-    <string name="split_detail_inventory_wear_failed">Не удалось надеть «%1$s»</string>
     <string name="split_detail_label_area">Площадь</string>
     <string name="split_detail_label_balance">Баланс</string>
     <string name="split_detail_label_blocked_objects">Объекты</string>
@@ -16297,6 +16296,7 @@
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
     <string name="world_build_rez_platform_chip">Создать платформу (%1$s м)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Справочная чистая дельта Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>

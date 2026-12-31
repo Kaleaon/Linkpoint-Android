@@ -13869,7 +13869,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_inventory_trash_confirm_body">Mover \"%1$s\" para a lixeira?</string>
     <string name="split_detail_inventory_trash_failed">Não foi possível mover \"%1$s\" para a lixeira</string>
     <string name="split_detail_inventory_trashed_notice">\"%1$s\" movido para a lixeira</string>
-    <string name="split_detail_inventory_wear_failed">Não foi possível vestir \"%1$s\"</string>
     <string name="split_detail_label_area">Área</string>
     <string name="split_detail_label_balance">Saldo</string>
     <string name="split_detail_label_blocked_objects">Objetos</string>
@@ -15800,6 +15799,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_refresh_contents_cd">Atualizar conteúdos</string>
     <string name="world_build_remove_item_cd">Remover item</string>
     <string name="world_build_rez_platform_chip">Materializar plataforma (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Delta líquido orientativo de Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Land Impact est. (orientativo): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Apenas estimativa orientativa; o GetObjectCost do simulador é oficial quando conectado.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Pesos orientativos — Download: %1$s · Física: %2$s · Servidor: %3$s</string>
