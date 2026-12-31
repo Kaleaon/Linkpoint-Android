@@ -58,6 +58,42 @@ internal fun CameraRig.resolveMonoImpl(avatarPos: Vec3, avatarEyeHeight: Float =
             orbitPoseAround(anchor)
         }
 
+        CameraMode.FLYCAM -> {
+            if (!flycam.seeded) {
+                val seedFrom = pendingFlycamSeedMode
+                pendingFlycamSeedMode = null
+                val seedPose = when (seedFrom) {
+                    CameraMode.MOUSELOOK -> {
+                        val eye = head + stereo.headOffset
+                        val cp = cos(pitch)
+                        val lookDir = Vec3(cos(yaw) * cp, sin(yaw) * cp, sin(pitch))
+                        CameraPose(eye = eye, center = eye + lookDir, fovYDegrees = fovDegrees)
+                    }
+
+                    else -> {
+                        val orbitPitch = (-pitch).coerceIn(-0.45f, 1.42f)
+                        val horiz = distance * cos(orbitPitch)
+                        val eye = Vec3(
+                            head.x - cos(yaw) * horiz,
+                            head.y - sin(yaw) * horiz,
+                            head.z + distance * sin(orbitPitch),
+                        )
+                        CameraPose(eye = eye, center = head, fovYDegrees = fovDegrees)
+                    }
+                }
+                val (seededYaw, seededPitch) = flycam.seedFromPose(seedPose, fallbackYaw = yaw)
+                yaw = seededYaw
+                pitch = seededPitch
+            }
+            val cp = cos(pitch)
+            val lookDir = Vec3(cos(yaw) * cp, sin(yaw) * cp, sin(pitch))
+            CameraPose(
+                eye = flycam.eyePosition,
+                center = flycam.eyePosition + lookDir,
+                fovYDegrees = fovDegrees,
+            )
+        }
+
         CameraMode.ORBIT -> {
             if (!scriptedCameraSuspended) {
                 val followPose = followCam.resolvePose(
@@ -104,7 +140,9 @@ internal fun CameraRig.resolveMonoImpl(avatarPos: Vec3, avatarEyeHeight: Float =
     }
     val resolvedDistance = (constrained.eye - head).length()
     _resolvedEyeDistanceFlow.value = if (resolvedDistance.isFinite()) resolvedDistance else 0f
-    return constrained.withRoll(rollDegrees)
+    val rolled = constrained.withRoll(rollDegrees)
+    lastResolvedPose = rolled
+    return rolled
 }
 
 /**

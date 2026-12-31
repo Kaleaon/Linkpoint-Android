@@ -214,7 +214,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         syncDynamicResolution()
 
         gpuTextures.beginFrame(currentBudget)
-        drainPendingTrim()
+        drainPendingTrim(nowNanos = now)
         drainPendingBudget()
         drainPendingGpuCacheFlush()
         applyReadyReflections()
@@ -289,6 +289,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val regionHandleForFrame = session.region.value?.handle ?: 0L
         if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
             terrain.onRegionChanged()
+            neighborTrimCooldown.clear()
             forceSync = true
         }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
@@ -453,6 +454,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = waterPowerPolicy.thermalThrottling,
                 conserveMode = waterPowerPolicy.conserveMode,
+                gpuOverloaded = waterPowerPolicy.gpuOverloaded,
             )
         } else {
             UnderwaterCausticsConfig.DISABLED

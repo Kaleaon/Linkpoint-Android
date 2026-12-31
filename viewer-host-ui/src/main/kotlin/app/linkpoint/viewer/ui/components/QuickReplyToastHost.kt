@@ -1,11 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,10 +32,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -65,12 +57,7 @@ import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.ChatDraftRecompositionHooks
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.math.abs
 private val QUICK_REPLY_COMPACT_STACK_THRESHOLD = 360.dp
-private val SWIPE_DISMISS_THRESHOLD_DP = 96.dp
-private const val SWIPE_DISMISS_VELOCITY_PX_PER_SEC = 800f
-private const val SWIPE_VELOCITY_MIN_OFFSET_PX = 24f
 
 /** A quick reply can only be sent when sending is available and the resident typed something real. */
 fun canSendQuickReply(
@@ -277,10 +264,7 @@ private fun QuickReplyToastCard(
     val channelBadge = quickReplyChannelBadgeLabel(item.kind)
     val channelTint = quickReplyChannelTint(item.kind)
 
-    val density = LocalDensity.current
-    val dismissThresholdPx = with(density) { SWIPE_DISMISS_THRESHOLD_DP.toPx() }
-    val dragOffset = remember(item.coalesceKey) { Animatable(0f) }
-    val coroutineScope = rememberCoroutineScope()
+    val swipeState = rememberToastSwipeDismissState(key = item.coalesceKey)
     var replyExpanded by remember(item.coalesceKey) {
         mutableStateOf(item.draft.isNotBlank() || item.sendError != null)
     }
@@ -313,11 +297,7 @@ private fun QuickReplyToastCard(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                translationX = dragOffset.value
-                val progress = (abs(dragOffset.value) / (dismissThresholdPx * 2f)).coerceIn(0f, 0.7f)
-                alpha = 1f - progress
-            }
+            .toastSwipeDismissVisuals(swipeState)
             .testTag("quick_reply_toast_${item.conversationKey}"),
     ) {
         Column(
@@ -334,28 +314,9 @@ private fun QuickReplyToastCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .draggable(
-                        orientation = Orientation.Horizontal,
-                        state = rememberDraggableState { delta ->
-                            coroutineScope.launch {
-                                dragOffset.snapTo(dragOffset.value + delta)
-                            }
-                        },
-                        onDragStopped = { velocity ->
-                            val offset = dragOffset.value
-                            val shouldDismiss = abs(offset) >= dismissThresholdPx ||
-                                (
-                                    abs(velocity) >= SWIPE_DISMISS_VELOCITY_PX_PER_SEC &&
-                                        abs(offset) >= SWIPE_VELOCITY_MIN_OFFSET_PX
-                                    )
-                            if (shouldDismiss) {
-                                onDismiss()
-                            } else {
-                                coroutineScope.launch {
-                                    dragOffset.animateTo(0f, spring())
-                                }
-                            }
-                        },
+                    .toastSwipeDismissGesture(
+                        state = swipeState,
+                        onDismiss = onDismiss,
                     )
                     .testTag("quick_reply_swipe_area_${item.conversationKey}"),
                 verticalAlignment = Alignment.Top,

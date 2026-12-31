@@ -82,6 +82,7 @@ class CommuteBriefingController(
     private val isHideLocationActive: () -> Boolean = { false },
     private val stringsProvider: () -> CommuteBriefingStrings = { CommuteBriefingStrings() },
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val sessionEpochProvider: () -> Long = { 0L },
 ) {
     private val lock = Any()
     private val entries = ArrayList<CommuteBriefingEntry>()
@@ -90,6 +91,7 @@ class CommuteBriefingController(
     private var isActive: Boolean = false
     private var isPlaying: Boolean = false
     private var generation: Long = 0L
+    private var queueSessionEpoch: Long = Long.MIN_VALUE
 
     private val _state = MutableStateFlow(CommuteBriefingState())
     val state: StateFlow<CommuteBriefingState> = _state.asStateFlow()
@@ -114,7 +116,8 @@ class CommuteBriefingController(
         val toSpeak: CommuteBriefingEntry
         val capturedGeneration: Long
         synchronized(lock) {
-            if (isActive && isPaused && currentIndex in entries.indices) {
+            val currentEpoch = sessionEpochProvider()
+            if (isActive && isPaused && currentIndex in entries.indices && queueSessionEpoch == currentEpoch) {
                 isPaused = false
                 isPlaying = true
                 generation += 1L
@@ -130,6 +133,7 @@ class CommuteBriefingController(
                 )
                 entries.clear()
                 entries.addAll(built)
+                queueSessionEpoch = currentEpoch
                 currentIndex = 0
                 if (entries.isEmpty()) {
                     isActive = false
@@ -218,6 +222,16 @@ class CommuteBriefingController(
         val nextEntry: CommuteBriefingEntry?
         synchronized(lock) {
             if (generation != expectedGeneration || !isActive || isPaused) return
+            if (sessionEpochProvider() != queueSessionEpoch) {
+                isActive = false
+                isPlaying = false
+                isPaused = false
+                entries.clear()
+                currentIndex = 0
+                generation += 1L
+                publishStateLocked(activeSubtitle = null)
+                return
+            }
             currentIndex += 1
             if (currentIndex in entries.indices) {
                 nextEntry = entries[currentIndex]
@@ -240,6 +254,16 @@ class CommuteBriefingController(
     private fun onEntryInterrupted(expectedGeneration: Long) {
         synchronized(lock) {
             if (generation != expectedGeneration || !isActive || isPaused) return
+            if (sessionEpochProvider() != queueSessionEpoch) {
+                isActive = false
+                isPlaying = false
+                isPaused = false
+                entries.clear()
+                currentIndex = 0
+                generation += 1L
+                publishStateLocked(activeSubtitle = null)
+                return
+            }
             isPaused = true
             isPlaying = false
             publishStateLocked(activeSubtitle = stringsProvider().pausedSubtitle)

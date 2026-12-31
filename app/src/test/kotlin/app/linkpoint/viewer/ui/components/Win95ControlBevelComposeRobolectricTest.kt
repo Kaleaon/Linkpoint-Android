@@ -2050,6 +2050,7 @@ class Win95ControlBevelComposeRobolectricTest {
         var capturedNormalLabelColor by mutableStateOf<Color?>(null)
         var capturedErrorLabelColor by mutableStateOf<Color?>(null)
         var capturedDisabledLabelColor by mutableStateOf<Color?>(null)
+        var capturedDisabledErrorLabelColor by mutableStateOf<Color?>(null)
 
         composeRule.setContent {
             val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "win95_classic"
@@ -2096,8 +2097,54 @@ class Win95ControlBevelComposeRobolectricTest {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("retro_disabled_field"),
                     )
+                    ThemedTextField(
+                        value = "Invalid locked preset",
+                        onValueChange = {},
+                        enabled = false,
+                        isError = true,
+                        label = {
+                            capturedDisabledErrorLabelColor = LocalContentColor.current
+                            Text("Locked Error", modifier = Modifier.testTag("retro_disabled_error_label"))
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("retro_disabled_error_field"),
+                    )
                 }
             }
+        }
+
+        fun assertRetroWellBevelWithoutOuterBorder(
+            packKey: String,
+            stateLabel: String,
+            fieldTag: String,
+            expectedDoubleBevel: Boolean,
+        ) {
+            val wellNode = composeRule.onNode(
+                hasTestTag(RETRO_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag(fieldTag)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            val wellBevels = wellNode.layoutInfo.getModifierInfo()
+                .mapNotNull { it.modifier as? Bevel3DFrameElement }
+            assertEquals(
+                "$packKey $stateLabel inner well must apply exactly one Bevel3DFrameElement",
+                1,
+                wellBevels.size,
+            )
+            assertTrue("$packKey $stateLabel inner well bevel must be sunken", wellBevels.single().sunken)
+            assertEquals(
+                "$packKey $stateLabel inner well doubleBevel",
+                expectedDoubleBevel,
+                wellBevels.single().doubleBevel,
+            )
+            val outerBorders = countBorderModifiersOnChain(
+                startLayoutInfo = wellNode.layoutInfo,
+                stopAt = wellNode.layoutInfo,
+            )
+            assertEquals(
+                "$packKey $stateLabel inner well must not wrap sunkenWellBevel with flat Modifier.border",
+                0,
+                outerBorders,
+            )
         }
 
         for (packKey in listOf("winamp", "win95")) {
@@ -2106,6 +2153,12 @@ class Win95ControlBevelComposeRobolectricTest {
 
             val expectedColors = requireNotNull(capturedColors)
             val expectedDoubleBevel = packKey == "win95"
+            val expectedBevelInset = if (packKey == "win95") 3.dp else 1.25.dp
+            assertEquals(
+                "$packKey retro text field bevel inset must clear the resolved bevel rings",
+                expectedBevelInset,
+                resolveRetroTextFieldBevelInset(LookResolver.retroControlBevelFor(LayoutPacks.byKey(packKey))),
+            )
 
             // Verify String overload: external label above well, helper below well, bevel only on inner well
             val strFieldNode = composeRule.onNodeWithTag("retro_str_field").fetchSemanticsNode()
@@ -2117,11 +2170,12 @@ class Win95ControlBevelComposeRobolectricTest {
                 hasTestTag(RETRO_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag("retro_str_field")),
                 useUnmergedTree = true,
             )
-            val strWellBevels = strWellInteraction.fetchSemanticsNode().layoutInfo.getModifierInfo()
-                .mapNotNull { it.modifier as? Bevel3DFrameElement }
-            assertEquals("$packKey inner String well must apply exactly one Bevel3DFrameElement", 1, strWellBevels.size)
-            assertTrue("$packKey inner String well bevel must be sunken", strWellBevels.single().sunken)
-            assertEquals("$packKey inner String well doubleBevel", expectedDoubleBevel, strWellBevels.single().doubleBevel)
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "idle",
+                fieldTag = "retro_str_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
 
             val strLabelBounds = composeRule.onNodeWithTag("retro_str_label", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val strWellBounds = strWellInteraction.getUnclippedBoundsInRoot()
@@ -2135,10 +2189,28 @@ class Win95ControlBevelComposeRobolectricTest {
                 strHelperBounds.top >= strWellBounds.bottom,
             )
 
-            // Verify TextFieldValue overload with errorMessage: label above well, error below well
+            // Verify TextFieldValue overload with errorMessage: label above well, error below well, no outer border
             val tfvWellInteraction = composeRule.onNode(
                 hasTestTag(RETRO_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag("retro_tfv_field")),
                 useUnmergedTree = true,
+            )
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "error",
+                fieldTag = "retro_tfv_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "disabled",
+                fieldTag = "retro_disabled_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "disabled error",
+                fieldTag = "retro_disabled_error_field",
+                expectedDoubleBevel = expectedDoubleBevel,
             )
             val tfvLabelBounds = composeRule.onNodeWithTag("retro_tfv_label", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val tfvWellBounds = tfvWellInteraction.getUnclippedBoundsInRoot()
@@ -2160,6 +2232,11 @@ class Win95ControlBevelComposeRobolectricTest {
             assertEquals("$packKey unfocused label color", expectedColors.unfocusedLabelColor, capturedNormalLabelColor)
             assertEquals("$packKey error label color", expectedColors.errorLabelColor, capturedErrorLabelColor)
             assertEquals("$packKey disabled label color", expectedColors.disabledLabelColor, capturedDisabledLabelColor)
+            assertEquals(
+                "$packKey disabled error label color",
+                expectedColors.disabledLabelColor,
+                capturedDisabledErrorLabelColor,
+            )
 
             // Verify TalkBack semantics: merged label text + SemanticsProperties.Error + disabled state
             val strMergedTexts = strFieldNode.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
@@ -2179,15 +2256,30 @@ class Win95ControlBevelComposeRobolectricTest {
                 tfvFieldNode.config.getOrNull(SemanticsProperties.Error),
             )
             val _ = composeRule.onNodeWithTag("retro_disabled_field").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("retro_disabled_error_field").assertIsNotEnabled()
 
-            // Verify focus updates external label color to focusedLabelColor
+            // Verify focus updates external label color to focusedLabelColor without adding an outer flat border
             composeRule.onNodeWithTag("retro_str_field").requestFocus()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("retro_str_field").assertIsFocused()
             assertEquals("$packKey focused label color", expectedColors.focusedLabelColor, capturedNormalLabelColor)
-            // Clear focus back to error field so next pack iteration starts unfocused on retro_str_field
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "focused",
+                fieldTag = "retro_str_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
+            // Focus error field to verify focused+error keeps sunken bevel without outer border and clears focus from retro_str_field
             composeRule.onNodeWithTag("retro_tfv_field").requestFocus()
             composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("retro_tfv_field").assertIsFocused()
+            assertEquals("$packKey focused error label color", expectedColors.errorLabelColor, capturedErrorLabelColor)
+            assertRetroWellBevelWithoutOuterBorder(
+                packKey = packKey,
+                stateLabel = "focused error",
+                fieldTag = "retro_tfv_field",
+                expectedDoubleBevel = expectedDoubleBevel,
+            )
         }
 
         // Verify text input works on retro-bevel field
