@@ -2,10 +2,14 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipboardManager
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -19,6 +23,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.FlickrConsumerCredentials
 import app.linkpoint.core.net.FlickrOAuthToken
@@ -33,7 +38,11 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.FlickrAccountStore
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotFramingMode
+import app.linkpoint.viewer.world.SnapshotMetadata
+import app.linkpoint.viewer.world.SnapshotOutfitCredit
 import app.linkpoint.viewer.world.SnapshotResolution
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -600,6 +609,132 @@ class SnapshotFlickrComposeTest {
             val _ = composeRule.onNodeWithText("Flickr authorization expired", substring = true)
                 .assertIsDisplayed()
             assertNull(bridge.lastVerifier)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun flickrStyleCardInsertsWithoutOverwritingManualNotesAndUploadsCreatorTags() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        val bridge = FakeFlickrBridge()
+        FlickrAccountStore.saveAccount(
+            app.host.prefs,
+            FlickrOAuthToken(
+                accessToken = "acc-token-2",
+                accessTokenSecret = "acc-secret-2",
+                username = "AriaLens",
+                userNsid = "12345678@N00",
+            ),
+        )
+        val metadata = SnapshotMetadata(
+            regionName = "Ahern",
+            x = 128,
+            y = 128,
+            z = 25,
+            includeLocation = true,
+            includeOutfitCredits = false,
+            outfitCredits = listOf(
+                SnapshotOutfitCredit(
+                    itemName = "Starlight Hair",
+                    slot = "Skull",
+                    creatorName = "Luna Studio",
+                    included = true,
+                ),
+                SnapshotOutfitCredit(
+                    itemName = "Silk Jacket",
+                    slot = "Jacket",
+                    creatorName = "Vespera",
+                    included = true,
+                ),
+                SnapshotOutfitCredit(
+                    itemName = "Private AO HUD",
+                    slot = "HUD · Center",
+                    creatorName = "HudMaker",
+                    isHud = true,
+                    included = false,
+                ),
+            ),
+        )
+
+        try {
+            var includeOutfitCredits by mutableStateOf(false)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalSnapshotFlickrBridge provides bridge) {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                        ) {
+                            SnapshotPreviewFlickrSection(
+                                host = app.host,
+                                rawBitmap = bitmap,
+                                effectiveResolution = SnapshotResolution.NATIVE,
+                                effectiveCustomSize = CustomSnapshotSize(),
+                                framingMode = SnapshotFramingMode.CROP,
+                                showPostcardBadge = false,
+                                is360Panorama = false,
+                                deviceTier = DeviceTier.STANDARD,
+                                snapshotMetadata = metadata.copy(includeOutfitCredits = includeOutfitCredits),
+                                includeLocation = true,
+                                onIncludeLocationChange = {},
+                                posting = false,
+                                onPostingChange = {},
+                                onActiveJobChange = {},
+                                enabled = true,
+                                inlineStatus = null,
+                                inlineStatusIsError = false,
+                                onInlineStatus = { _, _ -> },
+                                onStatusMessage = {},
+                                includeOutfitCredits = includeOutfitCredits,
+                                onIncludeOutfitCreditsChange = { includeOutfitCredits = it },
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Type manual description and tags first
+            composeRule.onNodeWithTag("snapshot_preview_flickr_description")
+                .performScrollTo()
+                .performTextReplacement("Golden hour by the pier")
+            composeRule.onNodeWithTag("snapshot_preview_flickr_tags")
+                .performScrollTo()
+                .performTextReplacement("secondlife fashion")
+
+            // Insert style card without overwriting manual notes
+            val _ = composeRule.onNodeWithTag("snapshot_preview_flickr_insert_style_card")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
+            // Toggle include outfit credits and include creator tags, then upload
+            val _ = composeRule.onNodeWithTag("snapshot_preview_flickr_include_outfit_credits")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_flickr_include_creator_tags")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("snapshot_preview_post_flickr")
+                .performScrollTo()
+                .performClick()
+
+            composeRule.waitUntil(timeoutMillis = 5_000) { bridge.lastUploadRequest != null }
+            val req = bridge.lastUploadRequest!!
+            assertTrue(req.description.startsWith("Golden hour by the pier"))
+            assertTrue(req.description.contains("Outfit Credits:"))
+            assertTrue(req.description.contains("Skull: Starlight Hair by Luna Studio"))
+            assertTrue(req.description.contains("Jacket: Silk Jacket by Vespera"))
+            assertFalse(req.description.contains("Private AO HUD"))
+            // Idempotent: style card appears only once even though inserted and toggled on
+            assertEquals(1, req.description.split("Outfit Credits:").size - 1)
+            assertTrue(req.tags.contains("secondlife fashion"))
+            assertTrue(req.tags.contains("\"Luna Studio\""))
+            assertTrue(req.tags.contains("Vespera"))
+            assertFalse(req.tags.contains("HudMaker"))
         } finally {
             bitmap.recycle()
         }

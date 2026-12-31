@@ -90,7 +90,8 @@
       "AUDIO_MUTE",
       "VOICE",
       "QUICK_PREFS",
-      "TOOLS_MENU"
+      "TOOLS_MENU",
+      "SLT_CLOCK"
     ],
     "defaultTransientOverlaysCollapsed": true,
     "transientOverlayDefaults": {
@@ -99,6 +100,19 @@
       "showHoverPopover": false,
       "hudMenuOpen": false,
       "chatMiniFeedExpanded": false
+    },
+    "poserDrawer": {
+      "alwaysVisibleSections": [
+        "quick_presets",
+        "body_group_joint"
+      ],
+      "defaultCollapsedSections": [
+        "publish_capture",
+        "timeline",
+        "spatial_alignment",
+        "group_presets"
+      ],
+      "showActiveOverrideBadges": true
     }
   }
 }

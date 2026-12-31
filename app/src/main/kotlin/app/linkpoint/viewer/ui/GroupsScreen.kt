@@ -57,6 +57,14 @@ fun GroupsScreen(
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    HydrateMissingGroupProfilesEffect(
+        groups = groups,
+        profiles = profiles,
+        isConnected = isConnected,
+        sessionKey = host.session,
+    ) { groupId ->
+        host.session.requestGroupProfile(groupId)
+    }
     val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
     val noticesMap by host.session.groupNoticeSummaries.collectAsStateWithLifecycle()
     val knownGroupNames by host.session.knownGroupNames.collectAsStateWithLifecycle()

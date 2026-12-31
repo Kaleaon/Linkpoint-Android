@@ -62,17 +62,12 @@ internal fun OfflineBuildStudioState.convertToEditableMeshImpl(
 
             else -> EditableStudioMesh.fromPrim(prim.params, detail = detail)
         }
-    } catch (e: IllegalArgumentException) {
+    } catch (_: IllegalArgumentException) {
         return ConvertEditableMeshResult.UnsupportedGeometry(
-            reason = e.message.orEmpty(),
-            reasonRes = if (e.message.isNullOrBlank()) {
-                ViewerResourceBridge.stringResByName(
-                    "offline_build_sub_object_unsupported_geometry",
-                    "Unsupported mesh geometry",
-                )
-            } else {
-                null
-            },
+            reasonRes = ViewerResourceBridge.stringResByName(
+                "offline_build_sub_object_unsupported_geometry",
+                "Unsupported mesh geometry",
+            ),
         )
     }
     editableMeshMap[localId] = editable

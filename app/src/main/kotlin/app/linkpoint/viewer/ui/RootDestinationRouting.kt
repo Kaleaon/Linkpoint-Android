@@ -297,6 +297,9 @@ internal fun ShellBodyWithOverlayInsets(
 ) {
     val imeVisible = rememberImeVisible()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val parcelVideoState by host.parcelVideo.state.collectAsStateWithLifecycle()
+    val popOutVideoUrl by host.parcelVideo.popOutVideoUrl.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val overlayInsets = LocalShellOverlayInsets.current
     val topLeadingClearance = LocalShellTopLeadingClearance.current
     val layoutDirection = LocalLayoutDirection.current
@@ -305,7 +308,16 @@ internal fun ShellBodyWithOverlayInsets(
         imeVisible = imeVisible,
         availableHeightDp = shellHeight,
         audioState = parcelAudioState,
+        parcelVideoState = parcelVideoState,
     )
+    popOutVideoUrl?.let { url ->
+        ParcelVideoPlayerDialog(
+            host = host,
+            url = url,
+            volume = audioSettings.effectiveMediaVolume,
+            onDismiss = { host.parcelVideo.dismissPopOut() },
+        )
+    }
     if (isWorld) {
         var parcelAudioOverlayBottomPx by remember { mutableIntStateOf(0) }
         var parcelAudioOverlayWidthPx by remember { mutableIntStateOf(0) }
@@ -909,6 +921,7 @@ internal fun TopOverlayStack(
             draftStore = host.chatDrafts,
             sendUnavailableReason = quickReplySendUnavailableReason,
             applyTopInsetPadding = false,
+            applyHorizontalPadding = false,
         )
         if (showScreenshotBanner) {
             PrivacyShieldScreenshotBanner(

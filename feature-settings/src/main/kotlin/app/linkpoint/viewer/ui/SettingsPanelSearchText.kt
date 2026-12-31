@@ -138,6 +138,16 @@ fun settingsPanelSearchText(
             stringResource(FeatureSettingsR.string.settings_local_region_status_hosting_device),
             viewerStringResource("settings_local_region_status_failed", "Could not start · %1\$s", ""),
         ).joinToString(" "),
+        SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY to listOf(
+            stringResource(FeatureSettingsR.string.settings_account_privacy_subtitle_disconnected),
+            stringResource(FeatureSettingsR.string.settings_account_privacy_subtitle_loading),
+            stringResource(FeatureSettingsR.string.settings_account_privacy_subtitle_friends_only),
+            stringResource(FeatureSettingsR.string.settings_account_privacy_subtitle_everyone),
+            stringResource(FeatureSettingsR.string.settings_account_privacy_subtitle_im_email_on),
+            stringResource(FeatureSettingsR.string.settings_account_privacy_subtitle_im_email_off),
+            stringResource(FeatureSettingsR.string.settings_account_privacy_online_visibility_title),
+            stringResource(FeatureSettingsR.string.settings_account_privacy_im_via_email_title),
+        ).joinToString(" "),
         SETTINGS_SECURITY_PANEL_KEY to listOf(
             stringResource(FeatureSettingsR.string.settings_security_subtitle_unavailable),
             stringResource(FeatureSettingsR.string.settings_security_subtitle_payments_all),
