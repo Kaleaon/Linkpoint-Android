@@ -128,9 +128,42 @@ class WaterPrimEffectsGatingTest {
         val conserve = WaterPrimEffectsPolicy.isEnabled(
             deviceTier = DeviceTier.HIGH_END,
             conserveMode = true,
+            effectsBudgetTier = EffectsQualityTier.ULTRA,
         )
         state.applyPolicy(effectsEnabled = conserve) { c, v -> updates += c to v }
         assertEquals(listOf(0f to false, 7.5f to true, 0f to false), updates)
+
+        // Conserve clears, then EffectsQualityTier.LOW disables without thrashing on repeated calls.
+        val recoveredAfterConserve = WaterPrimEffectsPolicy.isEnabled(
+            deviceTier = DeviceTier.HIGH_END,
+            effectsBudgetTier = EffectsQualityTier.ULTRA,
+        )
+        state.applyPolicy(effectsEnabled = recoveredAfterConserve) { c, v -> updates += c to v }
+        val lowEffectsBudget = WaterPrimEffectsPolicy.isEnabled(
+            deviceTier = DeviceTier.HIGH_END,
+            effectsBudgetTier = EffectsQualityTier.LOW,
+        )
+        state.applyPolicy(effectsEnabled = lowEffectsBudget) { c, v -> updates += c to v }
+        state.applyPolicy(effectsEnabled = lowEffectsBudget) { c, v -> updates += c to v }
+        assertEquals(listOf(0f to false, 7.5f to true, 0f to false, 7.5f to true, 0f to false), updates)
+
+        // Budget recovers, then GPU overload disables and recovers cleanly.
+        val recoveredAfterLowBudget = WaterPrimEffectsPolicy.isEnabled(
+            deviceTier = DeviceTier.HIGH_END,
+            effectsBudgetTier = EffectsQualityTier.HIGH,
+        )
+        state.applyPolicy(effectsEnabled = recoveredAfterLowBudget) { c, v -> updates += c to v }
+        val gpuOverloaded = WaterPrimEffectsPolicy.isEnabled(
+            deviceTier = DeviceTier.HIGH_END,
+            effectsBudgetTier = EffectsQualityTier.HIGH,
+            gpuOverloaded = true,
+        )
+        state.applyPolicy(effectsEnabled = gpuOverloaded) { c, v -> updates += c to v }
+        assertEquals(0f, state.appliedCaustics, 0f)
+        assertFalse(state.appliedVolumetricLighting)
+        state.applyPolicy(effectsEnabled = recoveredAfterLowBudget) { c, v -> updates += c to v }
+        assertEquals(7.5f, state.appliedCaustics, 1e-6f)
+        assertTrue(state.appliedVolumetricLighting)
     }
 
     @Test
@@ -153,11 +186,29 @@ class WaterPrimEffectsGatingTest {
         // Every guardrail disables uVolumetric (uUnderwaterParams.z) and uCaustics (uWaterPassFlags.w)
         // while keeping underwater fog, isUnderwater, and Snell's window intact.
         val disabledPolicies = listOf(
-            WaterPrimEffectsPolicy.isEnabled(DeviceTier.CONSTRAINED),
+            WaterPrimEffectsPolicy.isEnabled(DeviceTier.CONSTRAINED, effectsBudgetTier = EffectsQualityTier.ULTRA),
             WaterPrimEffectsPolicy.isEnabled(DeviceTier.STANDARD, effectsBudgetTier = EffectsQualityTier.LOW),
-            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, batterySaverEnabled = true),
-            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, thermalThrottling = true),
-            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, conserveMode = true),
+            WaterPrimEffectsPolicy.isEnabled(DeviceTier.HIGH_END, effectsBudgetTier = EffectsQualityTier.LOW),
+            WaterPrimEffectsPolicy.isEnabled(
+                DeviceTier.HIGH_END,
+                effectsBudgetTier = EffectsQualityTier.ULTRA,
+                batterySaverEnabled = true,
+            ),
+            WaterPrimEffectsPolicy.isEnabled(
+                DeviceTier.HIGH_END,
+                effectsBudgetTier = EffectsQualityTier.ULTRA,
+                thermalThrottling = true,
+            ),
+            WaterPrimEffectsPolicy.isEnabled(
+                DeviceTier.HIGH_END,
+                effectsBudgetTier = EffectsQualityTier.ULTRA,
+                conserveMode = true,
+            ),
+            WaterPrimEffectsPolicy.isEnabled(
+                DeviceTier.HIGH_END,
+                effectsBudgetTier = EffectsQualityTier.ULTRA,
+                gpuOverloaded = true,
+            ),
         )
         for (policyEnabled in disabledPolicies) {
             assertFalse(policyEnabled)
@@ -175,8 +226,12 @@ class WaterPrimEffectsGatingTest {
             assertEquals(uwEnabled.meniscusFactor, uwDisabled.meniscusFactor, 1e-6f)
         }
 
-        // Clearing throttling recovers authored values without re-syncing the water prim.
-        val recovered = WaterPrimEffectsPolicy.isEnabled(DeviceTier.STANDARD)
+        // Clearing throttling and GPU overload recovers authored values without re-syncing the water prim.
+        val recovered = WaterPrimEffectsPolicy.isEnabled(
+            deviceTier = DeviceTier.STANDARD,
+            effectsBudgetTier = EffectsQualityTier.MEDIUM,
+            gpuOverloaded = false,
+        )
         val uwRecovered = GlesWaterUniformPolicy.resolvePrimUnderwater(
             prim = prim,
             cameraZ = 31.5f,

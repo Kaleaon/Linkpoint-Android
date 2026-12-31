@@ -412,6 +412,7 @@
     <string name="enum_build_studio_tab_permissions">环数</string>
     <string name="enum_build_studio_tab_shape">形状</string>
     <string name="enum_build_studio_tab_texture">纹理</string>
+    <string name="enum_camera_mode_flycam">飞行相机</string>
     <string name="enum_camera_mode_focus">自由轨道</string>
     <string name="enum_camera_mode_free_pan">相机平移</string>
     <string name="enum_camera_mode_mouselook">鼠标外观</string>
@@ -1162,6 +1163,7 @@
         <item quantity="other">显示前 %1$d 项纹理（共 %2$d 项）</item>
     </plurals>
     <string name="texture_console_vram_summary">显存 %1$s / %2$s MB (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">开始试穿前，请先从人群减负恢复你的装扮。</string>
     <string name="unpack_banner_done_title">已解包 %1$s</string>
     <string name="unpack_banner_error_title">无法解包 %1$s</string>
     <string name="unpack_banner_unconfirmed_title">复制未确认 — 盒子保留在世界中</string>
@@ -2156,6 +2158,9 @@
         <item quantity="other">%1$d 个图元的媒体更新失败。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">请再次运行同步以重试未完成的更新。</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="other">已跳过 %1$d 个图元的物理/临时标志。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">因有图元仍链接到其他根图元，已跳过 %1$d 个链接集。</item>
     </plurals>
@@ -3034,6 +3039,7 @@
     <string name="world_cam_pitch_down_cd">把相机放下来</string>
     <string name="world_cam_pitch_up_cd">把相机打开</string>
     <string name="world_cam_reset_pill_cd">%1$s，将镜头恢复至化身背后</string>
+    <string name="world_cam_reset_pill_flycam">飞行相机 · 重置</string>
     <string name="world_cam_reset_pill_following">跟随 %1$s · 重置</string>
     <string name="world_cam_reset_pill_orbit">自由环绕 · 重置</string>
     <string name="world_cam_reset_pill_pan">镜头平移 · 重置</string>
@@ -3043,6 +3049,7 @@
     <string name="world_cam_section_presets">角度预设</string>
     <string name="world_cam_sheet_close_cd">关闭相机控制</string>
     <string name="world_cam_sheet_title">相机高频( H)</string>
+    <string name="world_cam_state_flycam">飞行相机已启用</string>
     <string name="world_cam_state_following">正在跟随 %1$s</string>
     <string name="world_cam_state_orbit">自由环绕已启用</string>
     <string name="world_cam_state_pan">镜头平移已启用</string>
@@ -4690,6 +4697,10 @@
     <string name="world_phototools_dof_track_subject_cd">追踪对焦主体</string>
     <string name="world_phototools_dof_unlock_focus">解锁</string>
     <string name="world_phototools_exposure_label">曝光</string>
+    <string name="world_phototools_flycam_auto_level_summary">飞行时平滑回正相机横滚角</string>
+    <string name="world_phototools_flycam_auto_level_title">自动水平校准</string>
+    <string name="world_phototools_flycam_feathering">飞行相机阻尼</string>
+    <string name="world_phototools_flycam_speed">飞行相机速度</string>
     <string name="world_phototools_focus_distance_label">对焦距离</string>
     <string name="world_phototools_fog_density">雾密度</string>
     <string name="world_phototools_force_sky_aurora_preview">强制天平奥罗拉预览</string>
@@ -5097,6 +5108,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">禁用相机限制</string>
     <string name="world_quick_prefs_double_tap_land_section">双击地面</string>
     <string name="world_quick_prefs_double_tap_land_summary">双击 3D 视口中的空旷地形或表面以步行或本地传送</string>
+    <string name="world_quick_prefs_flycam_enabled_title">飞行相机模式</string>
+    <string name="world_quick_prefs_flycam_feathering_title">飞行相机阻尼</string>
+    <string name="world_quick_prefs_flycam_speed_title">飞行相机速度</string>
     <string name="world_quick_prefs_graphics_advanced_section">画质、复杂度与功耗</string>
     <string name="world_quick_prefs_graphics_perf">图形与性能</string>
     <string name="world_quick_prefs_gyro_look_summary">在手持模式下倾斜手机环顾四周</string>
