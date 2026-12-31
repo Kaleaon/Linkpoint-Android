@@ -2954,7 +2954,7 @@
     <string name="relative_age_minutes_ago">il y a %1$s min</string>
     <string name="relative_age_months_ago">il y a %1$s mois</string>
     <string name="render_engine_status_gpu">GPU détecté: %1$s · Active: %2$s</string>
-    <string name="render_fallback_dismiss_cd">Avis de rejet</string>
+    <string name="render_fallback_dismiss_cd">Fermer l\'avis de rendu de secours</string>
     <string name="render_fallback_settings_action">Paramètres graphiques</string>
     <string name="render_fallback_title">Passé à OpenGL ES</string>
     <string name="script_dialog_delete_macro_cd">Supprimer la macro %1$s</string>

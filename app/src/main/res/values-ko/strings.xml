@@ -1720,7 +1720,7 @@
         <item quantity="other">%1$s %2$d개 항목 다시 실행됨(%3$d개 없음).</item>
     </plurals>
     <string name="inventory_redo_target_missing">다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
-    <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
+    <string name="inventory_search_placeholder">모든 인벤토리 검색…</string>
     <string name="inventory_secondary_pane_label">다른 창</string>
     <string name="inventory_section_library">라이브러리</string>
     <string name="inventory_section_marketplace">Marketplace 등록 항목</string>
@@ -1765,7 +1765,7 @@
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
     <string name="inventory_share_friend_status_offline">오프라인</string>
     <string name="inventory_share_friend_status_online">온라인</string>
-    <string name="inventory_share_nocopy_body">\"%1$s\"는 복사가 없습니다. %2$s에 게 서둘러 재고에서 제거 됩니다.</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\" 항목은 복사할 수 없습니다. %2$s에게 전달하면 인벤토리에서 영구적으로 제거됩니다.</string>
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
     <string name="inventory_share_nocopy_title">복사 불가 항목을 전달할까요?</string>
     <string name="inventory_share_picker_close_cd">공유 선택기 닫기</string>
