@@ -3091,7 +3091,7 @@
     <string name="world_chat_error_usage_mapto">用法：%1$smapto &lt;区域&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">在 /%1$s 后输入消息</string>
     <string name="world_chat_error_usage_message_command">用法：/%1$s &lt;消息&gt;</string>
-    <string name="world_chat_error_usage_rezplat">用法：%1$srezplat [0.01-64]</string>
+    <string name="world_chat_error_usage_rezplat" tools:ignore="TypographyDashes">用法：%1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">用法：/roll [private] &lt;NdS[+/-M]&gt;（例如 /roll 1d20+4）</string>
     <string name="world_chat_error_usage_tp">用法：/tp x y [z] 或 /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">用法：%1$stp2 &lt;居民名称&gt;</string>
@@ -5298,7 +5298,6 @@
     <string name="world_script_debug_tag_object">[物体]</string>
     <string name="world_script_debug_tag_owner_say">[所有者]</string>
     <string name="world_script_debug_tag_runtime_error">[运行时错误]</string>
-    <string name="world_script_debug_title">脚本调试</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d 字节</item>
     </plurals>
