@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -32,6 +33,7 @@ internal const val HUD_SAFE_RECT_HALO_ALPHA: Float = 0.94f
 internal data class SafeRectGuideGeometry(
     val cornerStyle: HudOverlayCornerStyle,
     val cornerSizeDp: Dp,
+    val chamferMode: ChamferMode = ChamferMode.NONE,
 )
 
 /** Resolved dual-layer foreground and halo colors for [World3dHudSafeRectGuide]. */
@@ -74,6 +76,7 @@ internal fun resolveSafeRectGuideGeometry(layout: LayoutPack): SafeRectGuideGeom
     layout.look.card == CardStyle.CHAMFER -> SafeRectGuideGeometry(
         cornerStyle = HudOverlayCornerStyle.CHAMFER,
         cornerSizeDp = layout.cornerMedium.coerceAtLeast(8.dp),
+        chamferMode = layout.chamferMode,
     )
 
     layout.collapsesToZeroCornerRadius -> SafeRectGuideGeometry(
@@ -139,11 +142,13 @@ internal fun World3dHudSafeRectGuide(
                     width = rectW,
                     height = rectH,
                     cutPx = cutPx,
+                    chamferMode = guideGeometry.chamferMode,
+                    layoutDirection = layoutDirection,
                 )
                 drawPath(path = framePath, color = colors.guideFrameHalo, style = dashedHaloStroke)
                 drawPath(path = framePath, color = colors.guideFrame, style = dashedStroke)
                 val armEnd = maxOf(tickLen, cutPx + 6.dp.toPx()).coerceAtMost(minOf(rectW, rectH) * 0.5f)
-                drawSafeRectChamferTicks(
+                drawChamferedCornerTicks(
                     color = colors.cornerTickHalo,
                     strokeWidth = tickHaloStroke,
                     left = left,
@@ -152,8 +157,10 @@ internal fun World3dHudSafeRectGuide(
                     bottom = bottom,
                     cutPx = cutPx,
                     armEnd = armEnd,
+                    chamferMode = guideGeometry.chamferMode,
+                    layoutDirection = layoutDirection,
                 )
-                drawSafeRectChamferTicks(
+                drawChamferedCornerTicks(
                     color = colors.cornerTick,
                     strokeWidth = tickStroke,
                     left = left,
@@ -162,6 +169,8 @@ internal fun World3dHudSafeRectGuide(
                     bottom = bottom,
                     cutPx = cutPx,
                     armEnd = armEnd,
+                    chamferMode = guideGeometry.chamferMode,
+                    layoutDirection = layoutDirection,
                 )
             }
 
@@ -240,34 +249,6 @@ internal fun World3dHudSafeRectGuide(
             }
         }
     }
-}
-
-private fun DrawScope.drawSafeRectChamferTicks(
-    color: Color,
-    strokeWidth: Float,
-    left: Float,
-    top: Float,
-    right: Float,
-    bottom: Float,
-    cutPx: Float,
-    armEnd: Float,
-) {
-    // Top-left chamfer bevel + aligned ticks
-    drawLine(color, Offset(left, top + cutPx), Offset(left + cutPx, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left, top + cutPx), Offset(left, top + armEnd), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cutPx, top), Offset(left + armEnd, top), strokeWidth, cap = StrokeCap.Square)
-    // Top-right chamfer bevel + aligned ticks
-    drawLine(color, Offset(right - cutPx, top), Offset(right, top + cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - armEnd, top), Offset(right - cutPx, top), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, top + cutPx), Offset(right, top + armEnd), strokeWidth, cap = StrokeCap.Square)
-    // Bottom-left chamfer bevel + aligned ticks
-    drawLine(color, Offset(left, bottom - cutPx), Offset(left + cutPx, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left, bottom - armEnd), Offset(left, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(left + cutPx, bottom), Offset(left + armEnd, bottom), strokeWidth, cap = StrokeCap.Square)
-    // Bottom-right chamfer bevel + aligned ticks
-    drawLine(color, Offset(right - cutPx, bottom), Offset(right, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right - armEnd, bottom), Offset(right - cutPx, bottom), strokeWidth, cap = StrokeCap.Square)
-    drawLine(color, Offset(right, bottom - armEnd), Offset(right, bottom - cutPx), strokeWidth, cap = StrokeCap.Square)
 }
 
 private fun DrawScope.drawSafeRectStandardTicks(
