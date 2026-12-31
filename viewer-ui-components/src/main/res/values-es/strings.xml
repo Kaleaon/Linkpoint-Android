@@ -863,6 +863,7 @@
         <item quantity="other">Vestir \'%1$s\' reemplazará %2$d artículos en %3$s</item>
     </plurals>
     <string name="conflict_resolver_slot_title">Conflicto de espacio: %1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">Reemplazar un adjunto temporal lo destruye permanentemente porque no existe copia en el inventario.</string>
     <string name="core_disconnect_capabilities_expired">La sesión de la región expiró — el punto de capacidades devolvió HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">No se puede acceder a las capacidades de la región</string>
     <string name="core_disconnect_capabilities_unreachable_detail">No se puede acceder a las capacidades de la región (%1$s)</string>
@@ -2022,6 +2023,7 @@
     <string name="outfits_slot_region_legs_feet">Piernas y pies</string>
     <string name="outfits_slot_region_other">Sin asignar</string>
     <string name="outfits_slot_stacked_badge">%1$dx apilados</string>
+    <string name="outfits_slot_temporary_badge">Temporal</string>
     <string name="outfits_tag_editor_add_cd">Añadir etiqueta</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="one">%1$d / %2$d etiqueta</item>

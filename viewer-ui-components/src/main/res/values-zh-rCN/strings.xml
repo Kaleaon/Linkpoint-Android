@@ -843,6 +843,7 @@
         <item quantity="other">穿戴“%1$s”将替换 %3$s 上的 %2$d 项</item>
     </plurals>
     <string name="conflict_resolver_slot_title">槽位冲突：%1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">替换临时附着物会永久销毁它，因为物品栏中不存在副本。</string>
     <string name="core_disconnect_capabilities_expired">区域会话已过期 — 功能端点返回了 HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">无法访问区域功能</string>
     <string name="core_disconnect_capabilities_unreachable_detail">无法访问区域功能 (%1$s)</string>
@@ -1904,6 +1905,7 @@
     <string name="outfits_slot_region_legs_feet">腿部与脚部</string>
     <string name="outfits_slot_region_other">未分配</string>
     <string name="outfits_slot_stacked_badge">叠加 %1$dx</string>
+    <string name="outfits_slot_temporary_badge">临时</string>
     <string name="outfits_tag_editor_add_cd">添加标签</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="other">%1$d / %2$d 个标签</item>

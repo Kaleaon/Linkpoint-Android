@@ -170,13 +170,13 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     }
     val occupancy = attachmentOccupancySnapshot()
     val alreadyWorn = occupancy.slots.any { slot ->
-        slot.items.any { it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId }
+        slot.items.any { !it.isTemporary && (it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId) }
     } || occupancy.unknownPointItems.any {
-        it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId
+        !it.isTemporary && (it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId)
     }
     val displacedCount = if (!add && effectiveReplacePt > 0) {
         occupancy.slotsByPointId[effectiveReplacePt]?.items.orEmpty().count {
-            it.itemId != targetId && it.itemId != item.id && it.itemId != sourceItemId
+            it.isTemporary || (it.itemId != targetId && it.itemId != item.id && it.itemId != sourceItemId)
         }
     } else {
         0
@@ -1047,19 +1047,55 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
         )
     }
 
-    val placedCanonicalIds = LinkedHashSet<UUID>()
+    fun syntheticTemporaryKey(localId: Long): UUID = UUID.nameUUIDFromBytes("temp-attachment:$localId".toByteArray(Charsets.UTF_8))
+
+    fun resolveTemporaryEntry(
+        obj: SimObject,
+        existingKeys: Set<UUID>,
+    ): OccupiedAttachmentEntry {
+        val rawAttachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }
+        val canonicalAttachId = rawAttachId?.let(::canonicalId)?.takeUnless { it == Messages.NULL_UUID }
+        val fullId = obj.fullId?.takeUnless { it == Messages.NULL_UUID }
+        val preferredKey = canonicalAttachId ?: fullId ?: syntheticTemporaryKey(obj.localId)
+        val entryKey = when {
+            preferredKey !in existingKeys -> preferredKey
+            fullId != null && fullId !in existingKeys -> fullId
+            else -> syntheticTemporaryKey(obj.localId)
+        }
+        val invName = canonicalAttachId?.let { cid ->
+            inv.findItem(cid)?.name?.takeIf { it.isNotBlank() }
+                ?: cofNameByTargetId[cid]?.takeIf { it.isNotBlank() }
+        }
+        val propName = fullId
+            ?.let { objectPropertiesBacking[it]?.name ?: _objectProperties.value[it]?.name }
+            ?.takeIf { it.isNotBlank() }
+        val name = invName ?: propName ?: "Temporary Attachment"
+        return OccupiedAttachmentEntry(
+            itemId = entryKey,
+            name = name,
+            localId = obj.localId,
+            isTemporary = true,
+        )
+    }
+
+    val placedEntryKeys = LinkedHashSet<UUID>()
     val slots = ArrayList<AttachmentSlotOccupancy>(AttachmentPoint.ALL.size)
     for (pt in AttachmentPoint.ALL) {
         val rawIds = attachmentStateReconciler.itemIdsAtPoint(pt.id, scene, selfId)
-        val entriesByCanonicalId = LinkedHashMap<UUID, OccupiedAttachmentEntry>()
+        val entriesByKey = LinkedHashMap<UUID, OccupiedAttachmentEntry>()
         for (rawId in rawIds) {
             if (rawId == Messages.NULL_UUID) continue
             val cid = canonicalId(rawId)
             if (cid == Messages.NULL_UUID || cid in temporaryCanonicalIds) continue
-            if (cid !in entriesByCanonicalId) {
-                entriesByCanonicalId[cid] = resolveEntry(cid)
-                val _ = placedCanonicalIds.add(cid)
+            if (cid !in entriesByKey) {
+                entriesByKey[cid] = resolveEntry(cid)
+                val _ = placedEntryKeys.add(cid)
             }
+        }
+        for (tempObj in attachmentStateReconciler.temporaryObjectsAtPoint(pt.id, scene, selfId)) {
+            val entry = resolveTemporaryEntry(tempObj, placedEntryKeys)
+            entriesByKey[entry.itemId] = entry
+            val _ = placedEntryKeys.add(entry.itemId)
         }
         val _ = slots.add(
             AttachmentSlotOccupancy(
@@ -1067,7 +1103,7 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
                 pointName = AttachmentPoints.nameOf(pt.id),
                 isHud = pt.isHud,
                 region = AttachmentBodyRegion.forPointId(pt.id),
-                items = entriesByCanonicalId.values.toList(),
+                items = entriesByKey.values.toList(),
             ),
         )
     }
@@ -1076,15 +1112,15 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
     for (rawId in attachmentStateReconciler.snapshotAttachedItemIds()) {
         if (rawId == Messages.NULL_UUID) continue
         val cid = canonicalId(rawId)
-        if (cid == Messages.NULL_UUID || cid in placedCanonicalIds || cid in temporaryCanonicalIds) continue
+        if (cid == Messages.NULL_UUID || cid in placedEntryKeys || cid in temporaryCanonicalIds) continue
         if (cid !in unknownByCanonicalId) {
             unknownByCanonicalId[cid] = resolveEntry(cid)
-            val _ = placedCanonicalIds.add(cid)
+            val _ = placedEntryKeys.add(cid)
         }
     }
 
     return AttachmentOccupancySnapshot(
-        totalWorn = placedCanonicalIds.size,
+        totalWorn = placedEntryKeys.size,
         maxAttachments = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
         slots = slots,
         unknownPointItems = unknownByCanonicalId.values.toList(),
@@ -1101,9 +1137,9 @@ fun ViewerSession.previewAttachConflict(
     val resolvedTargetId = inv.linkTargetId(item)
     val snapshot = attachmentOccupancySnapshot()
     val alreadyWorn = snapshot.slots.any { slot ->
-        slot.items.any { it.itemId == resolvedTargetId || it.itemId == item.id }
+        slot.items.any { !it.isTemporary && (it.itemId == resolvedTargetId || it.itemId == item.id) }
     } || snapshot.unknownPointItems.any {
-        it.itemId == resolvedTargetId || it.itemId == item.id
+        !it.isTemporary && (it.itemId == resolvedTargetId || it.itemId == item.id)
     }
     val basePt = attachmentPt and 0x7F
     val effectivePointId = if (basePt > 0) {
@@ -1114,7 +1150,7 @@ fun ViewerSession.previewAttachConflict(
     val targetPointName = effectivePointId.takeIf { it > 0 }?.let(AttachmentPoints::nameOf)
     val displacedItems = if (!add && effectivePointId > 0) {
         snapshot.slotsByPointId[effectivePointId]?.items.orEmpty().filterNot {
-            it.itemId == resolvedTargetId || it.itemId == item.id
+            !it.isTemporary && (it.itemId == resolvedTargetId || it.itemId == item.id)
         }
     } else {
         emptyList()

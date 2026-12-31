@@ -893,6 +893,7 @@
         <item quantity="other">سيؤدي ارتداء \'%1$s\' إلى استبدال %2$d عنصر على %3$s</item>
     </plurals>
     <string name="conflict_resolver_slot_title">تعارض الموضع: %1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">استبدال المرفق المؤقت يدمره نهائيًا لعدم وجود نسخة في المخزون.</string>
     <string name="core_disconnect_capabilities_expired">انتهت صلاحية جلسة المنطقة — أعادت نقطة نهاية القدرات رمز HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">تعذر الوصول إلى قدرات المنطقة</string>
     <string name="core_disconnect_capabilities_unreachable_detail">تعذر الوصول إلى قدرات المنطقة (%1$s)</string>
@@ -2199,6 +2200,7 @@
     <string name="outfits_slot_region_legs_feet">الساقان والقدمان</string>
     <string name="outfits_slot_region_other">غير معيّن</string>
     <string name="outfits_slot_stacked_badge">مكدّس %1$dx</string>
+    <string name="outfits_slot_temporary_badge">مؤقت</string>
     <string name="outfits_tag_editor_add_cd">إضافة وسم</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="zero">&#x2066;%1$d / %2$d&#x2069; وسم</item>

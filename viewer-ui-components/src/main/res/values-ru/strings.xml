@@ -873,6 +873,7 @@
         <item quantity="other">Надевание «%1$s» заменит %2$d предмета на «%3$s»</item>
     </plurals>
     <string name="conflict_resolver_slot_title">Конфликт слота: %1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">Замена временного прикрепления навсегда уничтожит его, так как копии в инвентаре не существует.</string>
     <string name="core_disconnect_capabilities_expired">Сеанс региона истёк — точка возможностей вернула HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">Возможности региона недоступны</string>
     <string name="core_disconnect_capabilities_unreachable_detail">Возможности региона недоступны (%1$s)</string>
@@ -2081,6 +2082,7 @@
     <string name="outfits_slot_region_legs_feet">Ноги и ступни</string>
     <string name="outfits_slot_region_other">Не назначено</string>
     <string name="outfits_slot_stacked_badge">Наслоено: %1$dx</string>
+    <string name="outfits_slot_temporary_badge">Временный</string>
     <string name="outfits_tag_editor_add_cd">Добавить тег</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="one">%1$d / %2$d тег</item>

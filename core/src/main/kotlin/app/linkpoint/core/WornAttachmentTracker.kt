@@ -4,6 +4,7 @@ import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -96,8 +97,8 @@ internal class WornAttachmentTracker {
     ): AttachmentSlotKind = classifyPointId(resolvePointId(itemId, scene, selfId))
 
     /**
-     * Return all attachment inventory item IDs currently worn on [pointId] (`1..55`)
-     * for our own avatar, combining live [scene] attachment roots with [fallbackPointIds].
+     * Return all persistent attachment inventory item IDs currently worn on [pointId] (`1..55`)
+     * for our own avatar, combining live non-temporary [scene] attachment roots with [fallbackPointIds].
      */
     fun itemIdsAtPoint(
         pointId: Int,
@@ -110,12 +111,12 @@ internal class WornAttachmentTracker {
         val myLocalId = selfAvatarLocalId(scene, selfId)
         if (myLocalId != null) {
             for (obj in scene.wornHudCandidates(myLocalId)) {
-                if (obj.parentId == myLocalId && obj.attachmentPoint == normalizedPt) {
+                if (obj.parentId == myLocalId && obj.attachmentPoint == normalizedPt && !obj.isTemporaryOnRez) {
                     obj.attachItemId?.let { out += it }
                 }
             }
             for (obj in scene.bodyAttachmentsOf(myLocalId)) {
-                if (obj.parentId == myLocalId && obj.attachmentPoint == normalizedPt) {
+                if (obj.parentId == myLocalId && obj.attachmentPoint == normalizedPt && !obj.isTemporaryOnRez) {
                     obj.attachItemId?.let { out += it }
                 }
             }
@@ -123,8 +124,38 @@ internal class WornAttachmentTracker {
         for ((itemId, fallbackPt) in fallbackPointIds) {
             if (fallbackPt != normalizedPt) continue
             val liveObj = myLocalId?.let { scene.findByAttachItemId(itemId, ownerLocalId = it) }
-            if (liveObj != null && liveObj.attachmentPoint > 0 && liveObj.attachmentPoint != normalizedPt) continue
+            if (liveObj != null && (liveObj.isTemporaryOnRez || (liveObj.attachmentPoint > 0 && liveObj.attachmentPoint != normalizedPt))) {
+                continue
+            }
             out += itemId
+        }
+        return out
+    }
+
+    /**
+     * Return all live temporary attachment root [SimObject]s currently worn on [pointId] (`1..55`)
+     * for our own avatar without polluting persistent [itemIdsAtPoint] or Current Outfit Folder
+     * removal sets.
+     */
+    fun temporaryObjectsAtPoint(
+        pointId: Int,
+        scene: SceneStore,
+        selfId: UUID?,
+    ): List<SimObject> {
+        val normalizedPt = pointId and ATTACHMENT_POINT_MASK
+        if (normalizedPt <= 0) return emptyList()
+        val myLocalId = selfAvatarLocalId(scene, selfId) ?: return emptyList()
+        val out = ArrayList<SimObject>()
+        val seenLocalIds = HashSet<Long>()
+        for (obj in scene.wornHudCandidates(myLocalId)) {
+            if (obj.parentId == myLocalId && obj.attachmentPoint == normalizedPt && obj.isTemporaryOnRez && seenLocalIds.add(obj.localId)) {
+                out += obj
+            }
+        }
+        for (obj in scene.bodyAttachmentsOf(myLocalId)) {
+            if (obj.parentId == myLocalId && obj.attachmentPoint == normalizedPt && obj.isTemporaryOnRez && seenLocalIds.add(obj.localId)) {
+                out += obj
+            }
         }
         return out
     }

@@ -1681,4 +1681,100 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
             emptyNode.config.getOrNull(SemanticsProperties.LiveRegion),
         )
     }
+
+    @Test
+    fun conflictResolverSheetDisplaysTemporaryBadgeAndPermanentDestructionWarning() {
+        val tempId = UUID.fromString("40000000-0000-4000-8000-000000000091")
+        val permanentId = UUID.fromString("40000000-0000-4000-8000-000000000092")
+        val displaced = listOf(
+            OccupiedAttachmentEntry(itemId = tempId, name = "Cafe Coffee Cup", localId = 701L, isTemporary = true),
+            OccupiedAttachmentEntry(itemId = permanentId, name = "Gold Watch", localId = 702L, isTemporary = false),
+        )
+        val snapshot = buildSnapshot(mapOf(RIGHT_HAND_ID to displaced))
+        val preview = AttachConflictPreview(
+            item = sampleItem(),
+            resolvedTargetId = sampleItem().id,
+            targetPointId = RIGHT_HAND_ID,
+            targetPointName = "Right Hand",
+            add = false,
+            currentWornCount = 2,
+            projectedWornCount = 1,
+            alreadyWorn = false,
+            displacedItems = displaced,
+            exceedsAttachmentCap = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentConflictResolverSheet(
+                    preview = preview,
+                    currentSnapshot = snapshot,
+                    canMutate = true,
+                    onDismiss = {},
+                    onAddStack = {},
+                    onPickFreeSlot = {},
+                    onConfirmReplace = {},
+                    onDetachWornItem = { _, _ -> },
+                    onRetryAttach = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("conflict_displaced_items_box").assertIsDisplayed()
+        composeRule.onNodeWithText("Cafe Coffee Cup").assertIsDisplayed()
+        composeRule.onNodeWithTag("conflict_displaced_temp_badge_$tempId").assertIsDisplayed()
+        composeRule.onNodeWithTag("conflict_displaced_temp_badge_$permanentId").assertDoesNotExist()
+        composeRule.onNodeWithTag("conflict_temp_destroy_warning")
+            .assertIsDisplayed()
+            .assertTextContains("permanently destroys", substring = true, ignoreCase = true)
+    }
+
+    @Test
+    fun slotItemActionRowShowsTemporaryBadgeDisablesMoveAndEnablesDetach() {
+        val tempId = UUID.fromString("40000000-0000-4000-8000-000000000093")
+        val permanentId = UUID.fromString("40000000-0000-4000-8000-000000000094")
+        val tempEntry = OccupiedAttachmentEntry(
+            itemId = tempId,
+            name = "Temp Prop",
+            localId = 801L,
+            isTemporary = true,
+        )
+        val permanentEntry = OccupiedAttachmentEntry(
+            itemId = permanentId,
+            name = "Gold Watch",
+            localId = 802L,
+            isTemporary = false,
+        )
+        val snapshot = buildSnapshot(mapOf(RIGHT_HAND_ID to listOf(tempEntry, permanentEntry)))
+
+        var detachedEntry: OccupiedAttachmentEntry? = null
+        var movedEntry: OccupiedAttachmentEntry? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    AttachmentSlotsOccupancySection(
+                        snapshot = snapshot,
+                        canMutate = true,
+                        onMoveItemToFreeSlot = { movedEntry = it },
+                        onDetachItem = { entry, _ -> detachedEntry = entry },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("slot_item_temp_badge_$tempId").assertIsDisplayed()
+        composeRule.onNodeWithTag("slot_item_temp_badge_$permanentId").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("slot_item_move_$tempId").assertIsNotEnabled()
+        composeRule.onNodeWithTag("slot_item_move_$permanentId")
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(permanentEntry, movedEntry)
+
+        composeRule.onNodeWithTag("slot_item_detach_$tempId")
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(tempEntry, detachedEntry)
+    }
 }

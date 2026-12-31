@@ -853,6 +853,7 @@
         <item quantity="other">Wearing \'%1$s\' will replace %2$d items on %3$s</item>
     </plurals>
     <string name="conflict_resolver_slot_title">Slot Conflict: %1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">Replacing a temporary attachment permanently destroys it because no inventory copy exists.</string>
     <string name="core_disconnect_capabilities_expired">Region session expired — capabilities endpoint returned HTTP 404/410</string>
     <string name="core_disconnect_capabilities_unreachable">Region capabilities are unreachable</string>
     <string name="core_disconnect_capabilities_unreachable_detail">Region capabilities are unreachable (%1$s)</string>
@@ -1968,6 +1969,7 @@
     <string name="outfits_slot_region_legs_feet">Legs &amp; Feet</string>
     <string name="outfits_slot_region_other">Unassigned</string>
     <string name="outfits_slot_stacked_badge">%1$dx Stacked</string>
+    <string name="outfits_slot_temporary_badge">Temporary</string>
     <string name="outfits_tag_editor_add_cd">Add tag</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="one">%1$d / %2$d tag</item>

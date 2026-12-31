@@ -843,6 +843,7 @@
         <item quantity="other">「%1$s」を装着すると %3$s の %2$d 件のアイテムが置き換わります</item>
     </plurals>
     <string name="conflict_resolver_slot_title">スロット競合: %1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">一時的な装着物を置き換えると、インベントリにコピーが存在しないため完全に削除されます。</string>
     <string name="core_disconnect_capabilities_expired">リージョンセッションが期限切れです（機能エンドポイントが HTTP 404/410 を返しました）</string>
     <string name="core_disconnect_capabilities_unreachable">リージョン機能に接続できません</string>
     <string name="core_disconnect_capabilities_unreachable_detail">リージョン機能に接続できません (%1$s)</string>
@@ -1904,6 +1905,7 @@
     <string name="outfits_slot_region_legs_feet">脚・足</string>
     <string name="outfits_slot_region_other">未割り当て</string>
     <string name="outfits_slot_stacked_badge">%1$dx 重ね着</string>
+    <string name="outfits_slot_temporary_badge">一時的</string>
     <string name="outfits_tag_editor_add_cd">タグを追加</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="other">%1$d / %2$d 件のタグ</item>
