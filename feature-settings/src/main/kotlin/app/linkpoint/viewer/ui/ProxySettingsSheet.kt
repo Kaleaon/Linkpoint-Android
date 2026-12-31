@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -23,9 +24,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -51,6 +57,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 
@@ -103,6 +110,12 @@ fun ProxySettingsSheet(
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val coroutineScope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val socks5PortFocusRequester = remember { FocusRequester() }
+    val socks5UsernameFocusRequester = remember { FocusRequester() }
+    val socks5PasswordFocusRequester = remember { FocusRequester() }
+    val httpPortFocusRequester = remember { FocusRequester() }
 
     var socks5Enabled by rememberSaveable(savedConfig) { mutableStateOf(savedConfig.socks5Enabled) }
     var socks5Host by rememberSaveable(savedConfig) { mutableStateOf(savedConfig.socks5Host) }
@@ -278,10 +291,18 @@ fun ProxySettingsSheet(
                                 label = { Text(viewerStringResource("settings_proxy_host_label", "Host")) },
                                 placeholder = { Text(viewerStringResource("settings_proxy_socks5_host_placeholder", "proxy.campus.edu")) },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Next,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { val _ = socks5PortFocusRequester.requestFocusSafely() },
+                                ),
                                 modifier = Modifier
                                     .weight(0.7f)
                                     .testTag("proxy_socks5_host_input"),
                             )
+                            val hasSocks5AuthFields = socks5AuthKey == Socks5AuthMode.USERNAME_PASSWORD.storageKey
                             ThemedTextField(
                                 value = socks5PortText,
                                 onValueChange = { value ->
@@ -290,9 +311,20 @@ fun ProxySettingsSheet(
                                 label = { Text(viewerStringResource("settings_proxy_port_label", "Port")) },
                                 placeholder = { Text(viewerStringResource("settings_proxy_socks5_port_placeholder", "1080")) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = if (hasSocks5AuthFields) ImeAction.Next else ImeAction.Done,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { val _ = socks5UsernameFocusRequester.requestFocusSafely() },
+                                    onDone = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                    },
+                                ),
                                 modifier = Modifier
                                     .weight(0.3f)
+                                    .focusRequester(socks5PortFocusRequester)
                                     .testTag("proxy_socks5_port_input"),
                             )
                         }
@@ -333,8 +365,16 @@ fun ProxySettingsSheet(
                                 onValueChange = { socks5Username = it },
                                 label = { Text(viewerStringResource("settings_proxy_username_label", "Username")) },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Next,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { val _ = socks5PasswordFocusRequester.requestFocusSafely() },
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .focusRequester(socks5UsernameFocusRequester)
                                     .testTag("proxy_socks5_username_input"),
                             )
                             ThemedTextField(
@@ -343,6 +383,17 @@ fun ProxySettingsSheet(
                                 label = { Text(viewerStringResource("settings_proxy_password_label", "Password")) },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                    },
+                                ),
                                 trailingIcon = {
                                     Icon(
                                         imageVector = LinkpointIcons.System.Locked,
@@ -352,6 +403,7 @@ fun ProxySettingsSheet(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .focusRequester(socks5PasswordFocusRequester)
                                     .testTag("proxy_socks5_password_input"),
                             )
                             Row(
@@ -417,6 +469,13 @@ fun ProxySettingsSheet(
                                 label = { Text(viewerStringResource("settings_proxy_host_label", "Host")) },
                                 placeholder = { Text(viewerStringResource("settings_proxy_http_host_placeholder", "proxy.example.com")) },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Next,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { val _ = httpPortFocusRequester.requestFocusSafely() },
+                                ),
                                 modifier = Modifier
                                     .weight(0.7f)
                                     .testTag("proxy_http_host_input"),
@@ -429,9 +488,19 @@ fun ProxySettingsSheet(
                                 label = { Text(viewerStringResource("settings_proxy_port_label", "Port")) },
                                 placeholder = { Text(viewerStringResource("settings_proxy_http_port_placeholder", "8080")) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                    },
+                                ),
                                 modifier = Modifier
                                     .weight(0.3f)
+                                    .focusRequester(httpPortFocusRequester)
                                     .testTag("proxy_http_port_input"),
                             )
                         }
