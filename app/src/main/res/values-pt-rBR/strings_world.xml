@@ -1262,7 +1262,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
     <string name="venue_profile_delete_cd">Excluir perfil do local</string>
-    <string name="venue_profile_device_caps_note">Os limites ativos de dados, bateria ou temperatura do dispositivo continuam aplicados como tetos.</string>
+    <string name="venue_profile_device_caps_note">Os limites ativos de nível de hardware, dados, bateria ou temperatura do dispositivo continuam aplicados como tetos.</string>
     <string name="venue_profile_graphics_custom">Personalizado</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m desenho</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -5631,7 +5631,9 @@
     <string name="world_script_debug_command_placeholder">Comando no canal %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copiado para a área de transferência</string>
-    <string name="world_script_debug_copy_line_cd">Copiar linha de erro</string>
+    <string name="world_script_debug_copy_entry_cd">Copiar %1$s de %2$s às %3$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">Copiar %1$s às %2$s</string>
+    <string name="world_script_debug_copy_outbound_cd">Copiar comando enviado no canal %1$d às %2$s</string>
     <string name="world_script_debug_empty_body">Erros de execução LSL e avisos de DEBUG_CHANNEL aparecem aqui em vez do chat local.</string>
     <string name="world_script_debug_empty_filtered_body">Nenhuma mensagem corresponde ao filtro selecionado.</string>
     <string name="world_script_debug_empty_title">Nenhum erro de script</string>
@@ -5666,6 +5668,8 @@
     <string name="world_script_debug_tag_error">[Erro]</string>
     <string name="world_script_debug_tag_object">[Objeto]</string>
     <string name="world_script_debug_tag_owner_say">[Proprietário]</string>
+    <string name="world_script_debug_tag_runtime_error">[Erro de execução]</string>
+    <string name="world_script_debug_title">Depuração de script</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte (limite)</item>
         <item quantity="many">%1$d / %2$d bytes (limite)</item>

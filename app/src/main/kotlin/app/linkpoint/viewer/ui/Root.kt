@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
@@ -302,7 +303,7 @@ fun LinkpointApp(
                                 pending = mcpPending.first(),
                                 queueCount = mcpPending.size,
                                 onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
-                                onKillSwitch = { host.triggerMcpKillSwitch("Global App Overlay") },
+                                onKillSwitch = { host.triggerMcpKillSwitch(McpKillSwitchSource.GLOBAL_APP_OVERLAY) },
                                 onExtend = { id -> host.extendMcpApproval(id) },
                                 modifier = Modifier.widthIn(max = 460.dp),
                             )
@@ -484,7 +485,15 @@ internal fun Main(
     val initialDesktopTaskbarActive = !keypadActive &&
         windowClass.useWideRail &&
         initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
-    var destination by rememberSaveable { mutableStateOf(resolveInitialDestination(initialSplitMode)) }
+    val navLayout = rememberRootNavigationLayoutProjection(host)
+    var destination by rememberSaveable {
+        mutableStateOf(
+            resolveInitialDestination(
+                initialSplitMode = initialSplitMode,
+                navLayout = navLayout,
+            ),
+        )
+    }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
@@ -973,7 +982,6 @@ internal fun Main(
         )
     }
 
-    val navLayout = rememberRootNavigationLayoutProjection(host)
     val destinationBadges = rememberShellDestinationBadges(session = session)
     val currentNavLayoutState = rememberUpdatedState(navLayout)
     val currentDestinationBadgesState = rememberUpdatedState(destinationBadges)
@@ -1085,7 +1093,9 @@ internal fun Main(
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.
-                worldViewport(true, true, { zenMode = false }) { destination = NavDestination.CHAT }
+                worldViewport(true, true, { zenMode = false }) {
+                    destination = resolveWorldViewportExitDestination(navLayout = navLayout)
+                }
             } else if (zenMode && destination == NavDestination.WORLD) {
                 RootMainZenShellHost(
                     host = host,

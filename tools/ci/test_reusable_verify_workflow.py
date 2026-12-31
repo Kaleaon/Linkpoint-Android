@@ -1414,6 +1414,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             f"{job_label}: expected {expected_gradle_steps} ./gradlew step(s)",
         )
         primary_gradle_run = str(steps[gradle_indices[0]].get("run") or "")
+        effective_gradle_run = primary_gradle_run
+        if "tools/ci/run_gmd_slices.py" in primary_gradle_run:
+            effective_gradle_run = (
+                primary_gradle_run
+                + "\n"
+                + (REPO_ROOT / "tools" / "ci" / "run_gmd_slices.py").read_text(encoding="utf-8")
+            )
         if required_gradle_step_id is not None:
             self.assertEqual(
                 steps[gradle_indices[0]].get("id"),
@@ -1432,12 +1439,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 0,
                 f"{job_label}: GMD refresh job must not save Gradle configuration cache",
             )
-            self.assertNotIn("snapshot_config_cache()", primary_gradle_run)
-            self.assertNotIn("save_config_cache=", primary_gradle_run)
-            self.assertIn("--no-configuration-cache", primary_gradle_run)
-            self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", primary_gradle_run)
-            self.assertIn("--dependency-verification=strict", primary_gradle_run)
-            self.assertIn("--build-cache", primary_gradle_run)
+            self.assertNotIn("snapshot_config_cache()", effective_gradle_run)
+            self.assertNotIn("save_config_cache=", effective_gradle_run)
+            self.assertIn("--no-configuration-cache", effective_gradle_run)
+            self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", effective_gradle_run)
+            self.assertIn("--dependency-verification=strict", effective_gradle_run)
+            self.assertIn("--build-cache", effective_gradle_run)
             for gradle_idx in gradle_indices:
                 self.assertLess(build_restore_idx, gradle_idx)
             return
@@ -1655,9 +1662,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
     def test_opensim_workload_calibration_requires_strict_single_attempt_samples(self) -> None:
         jobs = _load_workflow(OPENSIM_WORKLOAD_BASELINE_REFRESH_YML)["jobs"]
-        steps = jobs["refresh-opensim-baseline"]["steps"]
-        capture = next(step["run"] for step in steps if step.get("name") == "Run multi-sample OpenSim workload profiles")
-        aggregate = next(step["run"] for step in steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
+        capture_steps = jobs["capture-opensim-profile"]["steps"]
+        refresh_steps = jobs["refresh-opensim-baseline"]["steps"]
+        capture = next(step["run"] for step in capture_steps if step.get("name") == "Run multi-sample OpenSim workload profile")
+        aggregate = next(step["run"] for step in refresh_steps if step.get("name") == "Aggregate multi-sample OpenSim workload baseline candidate")
         self.assertIn("set -euo pipefail", capture)
         self.assertIn("--strict-budgets", capture)
         self.assertEqual(capture.count("python3 tools/opensim/live.py"), 1)
@@ -3109,7 +3117,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("firestore_rules"),
-            "${{ steps.changes.outputs.firestore_rules }}",
+            "${{ steps.changes.outputs.firestore_rules || 'false' }}",
         )
 
         self.assertIn("firestore-rules-tests", self._jobs)
@@ -3242,7 +3250,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
             preflight_outputs.get("benchmarks"),
-            "${{ steps.changes.outputs.benchmarks }}",
+            "${{ steps.changes.outputs.benchmarks || 'false' }}",
         )
 
         benchmarks_job = self._jobs["benchmarks"]
@@ -4737,7 +4745,11 @@ fi
                 gradle_runs = [
                     str(s.get("run") or "")
                     for s in steps
-                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                    if isinstance(s, dict)
+                    and (
+                        "./gradlew" in str(s.get("run") or "")
+                        or "tools/ci/run_gmd_slices.py" in str(s.get("run") or "")
+                    )
                 ]
                 self.assertTrue(len(gradle_runs) >= 1)
                 self.assertTrue(all("-Plinkpoint.ccachePath=" not in r for r in gradle_runs))
@@ -4821,18 +4833,26 @@ fi
         gradle_run = next(
             str(s.get("run") or "")
             for s in steps
-            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+            if isinstance(s, dict) and s.get("id") == "pss-soak-tests"
         )
-        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
+        self.assertIn("tools/ci/run_gmd_slices.py", gradle_run)
+        self.assertIn("--suite pss-soak", gradle_run)
+        self.assertIn(":app:pixel6Api34AtdSetup", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("MultiTeleportPssSoakInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
-        self.assertIn("tee build/reports/pss-soak-gradle.log", gradle_run)
-        self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
-        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
-        self.assertIn("--dependency-verification=strict", gradle_run)
-        self.assertIn("--no-configuration-cache", gradle_run)
-        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
+        runner_text = (REPO_ROOT / "tools" / "ci" / "run_gmd_slices.py").read_text(encoding="utf-8")
+        for expected_flag in (
+            "tools/ci/gradle-cache-retention.init.gradle.kts",
+            "-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect",
+            "-Plinkpoint.enableSpotless=false",
+            "--dependency-verification=strict",
+            "--build-cache",
+            "--no-configuration-cache",
+            "--no-daemon",
+            "-Dorg.gradle.unsafe.isolated-projects=false",
+        ):
+            self.assertIn(expected_flag, runner_text)
 
         report_run = next(
             str(s.get("run") or "")
@@ -4956,18 +4976,26 @@ fi
         gradle_run = next(
             str(s.get("run") or "")
             for s in steps
-            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+            if isinstance(s, dict) and s.get("id") == "thermal-stability-tests"
         )
-        self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", gradle_run)
+        self.assertIn("tools/ci/run_gmd_slices.py", gradle_run)
+        self.assertIn("--suite thermal-stability", gradle_run)
+        self.assertIn(":app:pixel6Api34AtdSetup", gradle_run)
         self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", gradle_run)
         self.assertIn("app.linkpoint.viewer.ThermalStabilityInstrumentationTest", gradle_run)
         self.assertIn("-Pandroid.testInstrumentationRunnerArguments.linkpoint.baselineCaptureMode=true", gradle_run)
-        self.assertIn("tee build/reports/thermal-stability-gradle.log", gradle_run)
-        self.assertIn("-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect", gradle_run)
-        self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
-        self.assertIn("--dependency-verification=strict", gradle_run)
-        self.assertIn("--no-configuration-cache", gradle_run)
-        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", gradle_run)
+        runner_text = (REPO_ROOT / "tools" / "ci" / "run_gmd_slices.py").read_text(encoding="utf-8")
+        for expected_flag in (
+            "tools/ci/gradle-cache-retention.init.gradle.kts",
+            "-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect",
+            "-Plinkpoint.enableSpotless=false",
+            "--dependency-verification=strict",
+            "--build-cache",
+            "--no-configuration-cache",
+            "--no-daemon",
+            "-Dorg.gradle.unsafe.isolated-projects=false",
+        ):
+            self.assertIn(expected_flag, runner_text)
 
         report_run = next(
             str(s.get("run") or "")
@@ -5430,14 +5458,22 @@ fi
 
         opensim_dispatch_refresh_inputs = opensim_refresh_triggers["workflow_dispatch"]["inputs"]
         self.assertEqual(opensim_dispatch_refresh_inputs["opensim_samples"]["default"], "5")
-        self.assertEqual(list(opensim_refresh_wf["jobs"].keys()), ["refresh-opensim-baseline"])
+        self.assertEqual(
+            list(opensim_refresh_wf["jobs"].keys()),
+            ["resolve-workload-profiles", "capture-opensim-profile", "refresh-opensim-baseline"],
+        )
+
+        opensim_capture_steps = opensim_refresh_wf["jobs"]["capture-opensim-profile"]["steps"]
+        opensim_capture_runs = "\n".join(
+            str(s.get("run") or "") for s in opensim_capture_steps if isinstance(s, dict)
+        )
+        self.assertIn("python3 tools/opensim/live.py", opensim_capture_runs)
+        self.assertIn("--strict-budgets", opensim_capture_runs)
 
         opensim_refresh_steps = opensim_refresh_wf["jobs"]["refresh-opensim-baseline"]["steps"]
         opensim_refresh_runs = "\n".join(
             str(s.get("run") or "") for s in opensim_refresh_steps if isinstance(s, dict)
         )
-        self.assertIn("python3 tools/opensim/live.py", opensim_refresh_runs)
-        self.assertIn("--strict-budgets", opensim_refresh_runs)
         self.assertIn("--write-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn("--validate-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn(
@@ -6258,18 +6294,20 @@ fi
             steps = next(iter(wf["jobs"].values()))["steps"]
             test_step = next(s for s in steps if isinstance(s, dict) and s.get("id") == step_id)
             run_script = str(test_step.get("run") or "")
+            self.assertIn("tools/ci/run_gmd_slices.py", run_script)
             self.assertIn(":app:pixel6Api34AtdSetup", run_script)
-            self.assertIn("wipe_and_reinstall_gmd", run_script)
+            self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", run_script)
             self.assertIn(filament_method, run_script)
             self.assertIn(gles_method, run_script)
             self.assertIn(filament_crossing_method, run_script)
             self.assertIn(gles_crossing_method, run_script)
-            self.assertIn(slice_dir, run_script)
-            self.assertIn("preserve_slice_outputs", run_script)
-            if workflow_path == PSS_SOAK_BASELINE_REFRESH_YML:
-                self.assertIn("tools/ci/capture_gmd_logcat_diagnostics.py", run_script)
-                self.assertIn("--buffers crash,events", run_script)
-                self.assertIn("/diagnostics", run_script)
+
+            junit_step = next(
+                s
+                for s in steps
+                if isinstance(s, dict) and "tools/ci/report_junit.py" in str(s.get("run") or "")
+            )
+            self.assertIn(f"--slices-dir {slice_dir}", str(junit_step.get("run") or ""))
 
             stub_gradlew = (
                 "#!/usr/bin/env bash\n"
@@ -6375,6 +6413,8 @@ fi
                 with self.subTest(workflow=workflow_path.name, scenario=scenario_name):
                     with tempfile.TemporaryDirectory() as tmp:
                         tmp_path = Path(tmp)
+                        (tmp_path / "tools").mkdir(parents=True, exist_ok=True)
+                        (tmp_path / "tools" / "ci").symlink_to(REPO_ROOT / "tools" / "ci")
                         gradlew_path = tmp_path / "gradlew"
                         gradlew_path.write_text(stub_gradlew, encoding="utf-8")
                         gradlew_path.chmod(0o755)
@@ -6412,6 +6452,19 @@ fi
                             expected_slice_rc = slice_rcs[rc_env_key]
                             self.assertIn(f"STUB_SLICE={slice_name} RC={expected_slice_rc}", log_text)
                             self.assertIn(f"Finished slice: {slice_name} (rc={expected_slice_rc})", log_text)
+                            slice_root = tmp_path / slice_dir / slice_name
+                            self.assertTrue(
+                                (slice_root / "diagnostics").is_dir(),
+                                msg=f"Missing diagnostics directory for slice {slice_name}",
+                            )
+                            self.assertTrue(
+                                (slice_root / "gradle.log").is_file(),
+                                msg=f"Missing per-slice gradle.log for slice {slice_name}",
+                            )
+                            self.assertIn(
+                                f"STUB_SLICE={slice_name} RC={expected_slice_rc}",
+                                (slice_root / "gradle.log").read_text(encoding="utf-8"),
+                            )
                             self.assertTrue(
                                 (
                                     tmp_path
@@ -6439,6 +6492,46 @@ fi
                                 ).is_file(),
                                 msg=f"Missing rehydrated additional output for slice {slice_name}",
                             )
+
+    def test_detect_changes_outputs_declare_fail_closed_fallbacks(self) -> None:
+        outputs = self._jobs["detect-changes"].get("outputs")
+        self.assertIsInstance(outputs, dict)
+        assert isinstance(outputs, dict)
+        self.assertIn("duplicate_pr", outputs)
+        self.assertIn("sensitive_categories", outputs)
+        self.assertGreater(len(outputs), 2)
+
+        for key, raw_value in outputs.items():
+            value = str(raw_value).strip()
+            with self.subTest(output=key):
+                self.assertTrue(
+                    value.startswith("${{") and value.endswith("}}"),
+                    f"detect-changes output {key!r} must be a GitHub Actions expression: {value!r}",
+                )
+                inner = value[3:-2].strip()
+                if key == "duplicate_pr":
+                    self.assertTrue(
+                        inner.endswith("|| 'false'"),
+                        f"detect-changes output 'duplicate_pr' must default to 'false': {value!r}",
+                    )
+                    self.assertEqual(
+                        value,
+                        "${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}",
+                    )
+                elif key == "sensitive_categories":
+                    self.assertTrue(
+                        inner.endswith("|| ''"),
+                        f"detect-changes output 'sensitive_categories' must default to '': {value!r}",
+                    )
+                    self.assertEqual(
+                        value,
+                        "${{ steps.changes.outputs.sensitive_categories || '' }}",
+                    )
+                else:
+                    self.assertEqual(
+                        value,
+                        f"${{{{ steps.changes.outputs.{key} || 'false' }}}}",
+                    )
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCopyBatchRequest
 import app.linkpoint.core.model.InventoryFolder
@@ -4375,15 +4376,27 @@ class InventoryMutationsSessionTest {
                                     cofServerItems.toList()
                                 } else {
                                     outfitItemIds.mapIndexed { idx, id ->
-                                        mapOf(
-                                            "item_id" to id,
-                                            "parent_id" to outfitFolderId,
-                                            "name" to "Outfit Piece $idx",
-                                            "type" to 24,
-                                            "inv_type" to 6,
-                                            "flags" to 0,
-                                            "asset_id" to outfitTargetIds[idx],
-                                        )
+                                        if (idx < AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
+                                            mapOf(
+                                                "item_id" to id,
+                                                "parent_id" to outfitFolderId,
+                                                "name" to "Outfit Piece $idx",
+                                                "type" to 24,
+                                                "inv_type" to 6,
+                                                "flags" to 0,
+                                                "asset_id" to outfitTargetIds[idx],
+                                            )
+                                        } else {
+                                            mapOf(
+                                                "item_id" to id,
+                                                "parent_id" to outfitFolderId,
+                                                "name" to "Outfit Gesture $idx",
+                                                "type" to 21,
+                                                "inv_type" to 20,
+                                                "flags" to 0,
+                                                "asset_id" to outfitTargetIds[idx],
+                                            )
+                                        }
                                     }
                                 }
                                 val resp = mapOf(

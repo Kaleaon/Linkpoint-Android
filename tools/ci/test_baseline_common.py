@@ -383,6 +383,94 @@ class BaselineCommonTest(unittest.TestCase):
                 required_tiers=required,
             )
 
+    def test_validate_baseline_workload_contract_pending_calibration_and_required_tiers(self) -> None:
+        canonical = baseline_common.load_canonical_workload_contract()
+        required = ("teleport-churn", "region-crossing")
+
+        # 1. Valid pendingCalibration can satisfy a newly required tier missing from historical tierFingerprints.
+        pending_doc = {
+            "workloadContract": {
+                "manifest": canonical["manifest"],
+                "schemaVersion": canonical["schemaVersion"],
+                "manifestSha256": "0" * 64,
+                "tierFingerprints": {
+                    "teleport-churn": "1" * 64,
+                },
+                "pendingCalibration": {
+                    "reason": "Pending recalibration to add region-crossing.",
+                    "targetManifestSha256": canonical["manifestSha256"],
+                    "targetTierFingerprints": {
+                        "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                        "region-crossing": canonical["tierFingerprints"]["region-crossing"],
+                    },
+                },
+            }
+        }
+        validated = baseline_common.validate_baseline_workload_contract(
+            pending_doc,
+            "pending.json",
+            required_tiers=required,
+        )
+        self.assertIs(validated, pending_doc["workloadContract"])
+
+        # 2. Disallowing pendingCalibration rejects the same document.
+        with self.assertRaisesRegex(ValueError, "must not contain 'pendingCalibration'"):
+            baseline_common.validate_baseline_workload_contract(
+                pending_doc,
+                "pending.json",
+                required_tiers=required,
+                allow_pending_calibration=False,
+            )
+
+        # 3. Without pendingCalibration, omitting a required tier from tierFingerprints fails strictly.
+        no_pending = json.loads(json.dumps(pending_doc))
+        del no_pending["workloadContract"]["pendingCalibration"]
+        with self.assertRaisesRegex(ValueError, "missing required tier 'region-crossing'"):
+            baseline_common.validate_baseline_workload_contract(
+                no_pending,
+                "no_pending.json",
+                required_tiers=required,
+            )
+
+        # 4. pendingCalibration.targetTierFingerprints omitting a required tier fails.
+        missing_target_tier = json.loads(json.dumps(pending_doc))
+        del missing_target_tier["workloadContract"]["pendingCalibration"]["targetTierFingerprints"]["region-crossing"]
+        with self.assertRaisesRegex(ValueError, "targetTierFingerprints\\['region-crossing'\\]"):
+            baseline_common.validate_baseline_workload_contract(
+                missing_target_tier,
+                "missing_target_tier.json",
+                required_tiers=required,
+            )
+
+        # 5. Empty tierFingerprints is rejected even with pendingCalibration.
+        empty_tier_fps = json.loads(json.dumps(pending_doc))
+        empty_tier_fps["workloadContract"]["tierFingerprints"] = {}
+        with self.assertRaisesRegex(ValueError, "must be a non-empty subset"):
+            baseline_common.validate_baseline_workload_contract(
+                empty_tier_fps,
+                "empty_tier_fps.json",
+                required_tiers=required,
+            )
+
+        # 6. Exact match for all required tiers passes without pendingCalibration, and rejects stale pendingCalibration.
+        current_doc = {
+            "workloadContract": baseline_common.build_baseline_workload_contract(required),
+        }
+        baseline_common.validate_baseline_workload_contract(
+            current_doc,
+            "current.json",
+            required_tiers=required,
+            allow_pending_calibration=False,
+        )
+        current_with_pending = json.loads(json.dumps(current_doc))
+        current_with_pending["workloadContract"]["pendingCalibration"] = pending_doc["workloadContract"]["pendingCalibration"]
+        with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
+            baseline_common.validate_baseline_workload_contract(
+                current_with_pending,
+                "current_with_pending.json",
+                required_tiers=required,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

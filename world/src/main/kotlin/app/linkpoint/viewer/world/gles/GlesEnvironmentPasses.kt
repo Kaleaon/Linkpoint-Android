@@ -309,6 +309,11 @@ class GlesEnvironmentPasses(
             defaultNormalArrayTex != 0 ||
             defaultMrArrayTex != 0 ||
             defaultEmissiveArrayTex != 0
+    internal val hasAllocatedWaterRippleField: Boolean
+        get() {
+            val ripples: GlesWaterRippleField? = waterRippleField
+            return ripples != null && ripples.allocatedBytes > 0L
+        }
     val shadowTargetBytes: Long
         get() = computeGlesShadowTargetBytes(
             hasShadowDepthTexture = shadowDepthTex != 0,
@@ -344,9 +349,9 @@ class GlesEnvironmentPasses(
     /**
      * Resident GPU texture byte estimate for environment-owned textures: ES 3.0 4-layer terrain
      * PBR arrays (`terrainPbrUploader`), the 64x64 `GL_LUMINANCE` `waterTerrainHeightTex` (4 KiB),
-     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), and neighbor `GL_LUMINANCE` `compTex` maps
-     * (1 Bpp). Zero-allocation when no neighbors are present and null-safe against
-     * `Unsafe.allocateInstance` fixtures.
+     * the root `GL_LUMINANCE` `terrainCompTex` (1 Bpp), neighbor `GL_LUMINANCE` `compTex` maps
+     * (1 Bpp), and the active `waterRippleField` RGBA texture. Zero-allocation when no neighbors
+     * are present and null-safe against `Unsafe.allocateInstance` fixtures.
      */
     val estimatedGpuTextureBytes: Long
         get() {
@@ -368,6 +373,8 @@ class GlesEnvironmentPasses(
                     }
                 }
             }
+            val ripple: GlesWaterRippleField? = waterRippleField
+            total += ripple?.allocatedBytes ?: 0L
             return total
         }
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
@@ -455,6 +462,9 @@ class GlesEnvironmentPasses(
         if (hasCurrentGlContext && tierChanged) {
             releaseParticleBuffers()
             releaseWeatherBuffers()
+        }
+        if (hasCurrentGlContext && tier == DeviceTier.CONSTRAINED) {
+            releaseWaterRippleField()
         }
         val effectiveMaxDimension = minOf(textures.maxTextureSize, maxTextureDimension.coerceAtLeast(1))
         terrainArrayMaxDimensionCap = effectiveMaxDimension
@@ -580,6 +590,12 @@ class GlesEnvironmentPasses(
     fun resetTerrainForRegionChange() = resetTerrainForRegionChangeImpl()
 
     fun releaseTerrainPbrArrays() = releaseTerrainPbrArraysImpl()
+
+    /** Deletes the resident GL water ripple texture and releases its CPU/native staging buffers. */
+    fun releaseWaterRippleField() {
+        val ripples: GlesWaterRippleField? = waterRippleField
+        ripples?.destroy()
+    }
 
     fun updateEnvironment(
         sample: EnvSample,

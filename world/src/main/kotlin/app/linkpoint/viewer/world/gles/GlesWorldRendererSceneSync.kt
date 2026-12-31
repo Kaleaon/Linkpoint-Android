@@ -881,6 +881,8 @@ internal fun GlesWorldRenderer.syncAnisotropy(tex: GlesTextureCache) {
     val _ = legacyBumpCache.setAnisotropy(targetAnisotropy)
     val _ = splitSpecularGpuCache.setAnisotropy(targetAnisotropy)
     val _ = splitTransmissionThicknessGpuCache.setAnisotropy(targetAnisotropy)
+    val _ = splitClearcoatGpuCache.setAnisotropy(targetAnisotropy)
+    val _ = splitSheenGpuCache.setAnisotropy(targetAnisotropy)
     val _ = envPasses?.setAnisotropy(targetAnisotropy)
 }
 

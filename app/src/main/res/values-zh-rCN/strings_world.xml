@@ -1208,7 +1208,7 @@
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">无限制</string>
     <string name="venue_profile_delete_cd">删除场地配置</string>
-    <string name="venue_profile_device_caps_note">设备当前的数据、电量或温控限制仍将作为上限强制生效。</string>
+    <string name="venue_profile_device_caps_note">设备当前的硬件等级、数据、电量或温控限制仍将作为上限强制生效。</string>
     <string name="venue_profile_graphics_custom">自定义</string>
     <string name="venue_profile_graphics_value">%1$s · 绘制 %2$d 米</string>
     <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
@@ -5205,7 +5205,9 @@
     <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">已复制到剪贴板</string>
-    <string name="world_script_debug_copy_line_cd">复制错误行</string>
+    <string name="world_script_debug_copy_entry_cd">复制 %3$s 来自 %2$s 的 %1$s</string>
+    <string name="world_script_debug_copy_entry_unnamed_cd">复制 %2$s 的 %1$s</string>
+    <string name="world_script_debug_copy_outbound_cd">复制 %2$s 频道 %1$d 上的发送命令</string>
     <string name="world_script_debug_empty_body">LSL 运行时错误和 DEBUG_CHANNEL 警告将显示在此处，而不是本地聊天中。</string>
     <string name="world_script_debug_empty_filtered_body">没有符合当前筛选条件的消息。</string>
     <string name="world_script_debug_empty_title">无脚本错误</string>
@@ -5238,6 +5240,8 @@
     <string name="world_script_debug_tag_error">[错误]</string>
     <string name="world_script_debug_tag_object">[物体]</string>
     <string name="world_script_debug_tag_owner_say">[所有者]</string>
+    <string name="world_script_debug_tag_runtime_error">[运行时错误]</string>
+    <string name="world_script_debug_title">脚本调试</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d 字节</item>
     </plurals>
