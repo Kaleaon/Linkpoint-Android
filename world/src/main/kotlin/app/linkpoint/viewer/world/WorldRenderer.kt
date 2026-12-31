@@ -317,6 +317,8 @@ class WorldRenderer(
     internal var cachedDrawnTriangleCount: Int = 0
     internal val frameDrawLoad = FilamentDrawLoadAccumulator()
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
+
+    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
     internal val performanceHintController = RenderPerformanceHintController.create(context)
     internal val bgPrepWorker = createBgPrepWorker()
     internal val geometryWorker = createGeometryWorker()

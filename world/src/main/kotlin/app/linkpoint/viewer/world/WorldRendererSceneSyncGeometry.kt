@@ -43,7 +43,7 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
             eepWater = sample.water,
             eye = eye,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
-            lodFactor = lodFactor,
+            lodFactor = effectiveLodFactor(),
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
             batterySaver = effectiveBatterySaver,
