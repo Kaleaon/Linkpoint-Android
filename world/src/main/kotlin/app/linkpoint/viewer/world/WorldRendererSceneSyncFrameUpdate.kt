@@ -138,6 +138,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val avatarFootPos = ArCoreCoordinateBridge.resolveAvatarFootPosition(avatarPos)
         syncArCorePassthroughFrame(dt = dt, avatarFootPos = avatarFootPos)
         val effectiveDrawDist = effectiveDrawDistanceMeters()
+        val frustumFarDist = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+            effectiveWorldDrawDistanceMeters = effectiveDrawDist,
+            effectiveAvatarDrawDistanceMeters = resolveAvatarQualityPolicy().effectiveAvatarDrawDistanceMeters,
+            marginMeters = 32f,
+        )
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
         val stereoPreviewActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
@@ -146,7 +151,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             CubemapCaptureCoordinator.buildCubemapFrustumCuller(
                 cubemapPose = activeCubemapPose,
                 near = CAMERA_NEAR,
-                far = effectiveDrawDist + 32f,
+                far = frustumFarDist,
             )
         } else if (stereoPreviewActive) {
             occlusionViewProjValid = false
@@ -163,7 +168,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 rightEye = rightEye.copy(fovYDegrees = cullFovDegrees),
                 stereoAspect = stereoAspect,
                 near = CAMERA_NEAR,
-                far = effectiveDrawDist + 32f,
+                far = frustumFarDist,
             )
         } else {
             val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
@@ -171,14 +176,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 pose = pose,
                 aspect = safeAspect,
                 near = CAMERA_NEAR,
-                far = effectiveDrawDist + 32f,
+                far = frustumFarDist,
                 outMatrix = occlusionViewProj,
             )
             FrustumCuller.fromCamera(
                 pose = pose.copy(fovYDegrees = cullFovDegrees),
                 aspect = safeAspect,
                 near = CAMERA_NEAR,
-                far = effectiveDrawDist + 32f,
+                far = frustumFarDist,
             )
         }
         ReflectionProbeEvaluator.selectActiveProbesInto(
@@ -401,7 +406,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 terrainShadowRadiusMeters = terrainShadowRadiusMeters,
                 terrainPbrEnabled = terrainPbrEnabled,
             )
-        } else if (neighborTerrains.isNotEmpty()) {
+        } else if (terrainCoordinator.hasNeighbors) {
             destroyAllNeighborTerrains()
         }
         val enclosingProbe = enclosingLocalProbeObj
@@ -467,15 +472,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                     causticsTintScratch[2] > 1e-4f
             val effectiveStrength = if (hasCausticLight) causticsConfig.strength else 0f
             val causticsTime = if (frozen) envTimeSeconds.coerceAtLeast(0f) else UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL
-            terrain.updateUnderwaterCaustics(
-                strength = if (renderDebugFilter.showTerrain) effectiveStrength else 0f,
-                timeSeconds = causticsTime,
-                colorR = causticsTintScratch[0],
-                colorG = causticsTintScratch[1],
-                colorB = causticsTintScratch[2],
-                frozen = frozen,
-            )
-            updateNeighborTerrainsUnderwaterCaustics(
+            terrainCoordinator.updateUnderwaterCaustics(
                 strength = if (renderDebugFilter.showTerrain) effectiveStrength else 0f,
                 timeSeconds = causticsTime,
                 colorR = causticsTintScratch[0],
@@ -492,8 +489,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 frozen = frozen,
             )
         } else {
-            terrain.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
-            updateNeighborTerrainsUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
+            terrainCoordinator.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
             materials.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
         }
         if (!frozen) {
@@ -627,6 +623,10 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         }
         val labelsStartNs = System.nanoTime()
         val labelAvatarQuality = resolveAvatarQualityPolicy()
+        val labelFarPlane = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+            effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+            effectiveAvatarDrawDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+        )
         val labelVisibilityFilter = AvatarVisibilityFilter(
             renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
             friendAvatarIds = friendAvatarIds,
@@ -641,7 +641,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 pose = pose,
                 fovDegrees = fovDegrees,
                 nearPlane = CAMERA_NEAR,
-                farPlane = effectiveDrawDistanceMeters(),
+                farPlane = labelFarPlane,
                 selfLocalId = ownLocalId,
                 viewportWidth = viewportWidth,
                 viewportHeight = viewportHeight,
@@ -1102,6 +1102,8 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
             retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume,
+            avatarOverrides = avatarRenderer.avatarOverrides,
+            avatarOverridesVersion = avatarRenderer.avatarOverridesVersion,
         )
     }
 }

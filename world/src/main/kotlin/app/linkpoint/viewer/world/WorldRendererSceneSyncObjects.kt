@@ -114,11 +114,15 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val avatarQuality = resolveAvatarQualityPolicy(budget)
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
+            val skinDrawDist = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+                effectiveWorldDrawDistanceMeters = drawDist,
+                effectiveAvatarDrawDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            )
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
                 deviceTier = deviceTier,
                 budgetTier = budget.tier,
                 batterySaverEnabled = effectiveBatterySaver,
-                drawDistanceMeters = drawDist,
+                drawDistanceMeters = skinDrawDist,
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
             )
@@ -187,6 +191,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val exemptIds = selectedLocalIds
         val meshDecodeVer = meshes.decodeCompletionVersion
         val jellyStateVer = avatarRenderer.jellyDollStateVersion
+        val avatarOverridesVer = avatarRenderer.avatarOverridesVersion
         val retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume
         val occlusionEnabled = occlusionViewProjValid && SoftwareOcclusionPolicy.isEnabled(
             deviceTier = deviceTier,
@@ -222,6 +227,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarRenderer.alwaysShowFriends,
                     retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+                    avatarOverridesVersion = avatarOverridesVer,
                     occlusionEnabled = occlusionEnabled,
                 )
             }
@@ -261,6 +267,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+            avatarOverrides = avatarRenderer.avatarOverrides,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates

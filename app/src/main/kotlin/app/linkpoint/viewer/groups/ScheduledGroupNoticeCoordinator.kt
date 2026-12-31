@@ -120,6 +120,9 @@ object ScheduledGroupNoticeCoordinator {
     private var cachedFallbackStore: GroupNoticeComposerStore? = null
 
     @Volatile
+    private var cachedFallbackRootDir: File? = null
+
+    @Volatile
     private var registeredHost: ViewerHost? = null
 
     @Volatile
@@ -144,14 +147,24 @@ object ScheduledGroupNoticeCoordinator {
         testStoreOverride?.let { return it }
         registeredHost?.groupNoticeComposerStore?.let { return it }
         ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return it }
-        cachedFallbackStore?.let { return it }
+        val expectedRootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME)
+        val existingFallback = cachedFallbackStore
+        if (existingFallback != null && cachedFallbackRootDir == expectedRootDir) {
+            return existingFallback
+        }
         return synchronized(storeLock) {
             testStoreOverride?.let { return@synchronized it }
             registeredHost?.groupNoticeComposerStore?.let { return@synchronized it }
             ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return@synchronized it }
-            cachedFallbackStore ?: GroupNoticeComposerStore(
-                rootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
-            ).also { cachedFallbackStore = it }
+            val lockedFallback = cachedFallbackStore
+            if (lockedFallback != null && cachedFallbackRootDir == expectedRootDir) {
+                lockedFallback
+            } else {
+                GroupNoticeComposerStore(rootDir = expectedRootDir).also {
+                    cachedFallbackStore = it
+                    cachedFallbackRootDir = expectedRootDir
+                }
+            }
         }
     }
 
@@ -159,6 +172,7 @@ object ScheduledGroupNoticeCoordinator {
         synchronized(storeLock) {
             testStoreOverride = storeOverride
             cachedFallbackStore = null
+            cachedFallbackRootDir = null
         }
         synchronized(hostLock) {
             registeredHost = null

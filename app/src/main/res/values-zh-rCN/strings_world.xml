@@ -1668,6 +1668,20 @@
     <plurals name="world_avatar_health_captured_controls">
         <item quantity="other">已接管控制</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">重置前保存到“我的装扮”</string>
+    <string name="world_avatar_health_character_test_backup_title">先备份当前装扮</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">运行角色测试前请先恢复人群瘦身。</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">运行角色测试前请先完成或撤销试穿。</string>
+    <string name="world_avatar_health_character_test_cancel_button">取消</string>
+    <string name="world_avatar_health_character_test_confirm_button">重置化身</string>
+    <string name="world_avatar_health_character_test_description">将当前装扮替换为资源库中的干净初始化身以修复云雾状态。</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">这会将您当前的装扮文件夹和佩戴的附件替换为资源库中干净的女性初始化身。</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">这会将您当前的装扮文件夹和佩戴的附件替换为资源库中干净的男性初始化身。</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">重置为默认女性化身？</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">重置为默认男性化身？</string>
+    <string name="world_avatar_health_character_test_female_button">测试女性</string>
+    <string name="world_avatar_health_character_test_male_button">测试男性</string>
+    <string name="world_avatar_health_character_test_title">角色测试（默认化身）</string>
     <string name="world_avatar_health_close_cd">关闭化身状态</string>
     <string name="world_avatar_health_complexity_detach">卸下</string>
     <string name="world_avatar_health_complexity_empty">未检测到已穿戴的身体附件。</string>
@@ -1922,6 +1936,7 @@
     <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_refresh_contents_cd">刷新内容</string>
     <string name="world_build_remove_item_cd">移除物品</string>
+    <string name="world_build_rez_platform_chip">生成平台 (%1$sm)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">估算土地影响（参考）：~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考权重 — 下载：%1$s · 物理：%2$s · 服务器：%3$s</string>
@@ -2873,6 +2888,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">物体 UUID 不可用</string>
     <string name="world_build_studio_status_removed_item">已移除 %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">已创建 %1$s</string>
+    <string name="world_build_studio_status_rezzed_platform">已在化身脚下生成 %1$sm 平台</string>
     <string name="world_build_studio_status_rezzed_preset">已在前方 2 米处生成 %1$s</string>
     <string name="world_build_studio_status_rezzed_random_grass">已创建随机草丛</string>
     <string name="world_build_studio_status_rezzed_random_tree">已创建随机树木</string>
@@ -3006,6 +3022,7 @@
     <string name="world_chat_error_invalid_slash_command">无效的斜杠命令：%1$s</string>
     <string name="world_chat_error_no_nearby_resident">附近没有匹配“%1$s”的居民</string>
     <string name="world_chat_error_region_lookup_failed">区域查询失败</string>
+    <string name="world_chat_error_rez_platform_failed">无法生成平台</string>
     <string name="world_chat_error_teleport_altitude_not_started">无法开始高度传送</string>
     <string name="world_chat_error_teleport_camera_not_started">无法开始相机传送</string>
     <string name="world_chat_error_teleport_ground_not_started">无法开始地面传送</string>
@@ -3027,6 +3044,7 @@
     <string name="world_chat_error_usage_mapto">用法：%1$smapto &lt;区域&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">在 /%1$s 后输入消息</string>
     <string name="world_chat_error_usage_message_command">用法：/%1$s &lt;消息&gt;</string>
+    <string name="world_chat_error_usage_rezplat">用法：%1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">用法：/roll [private] &lt;NdS[+/-M]&gt;（例如 /roll 1d20+4）</string>
     <string name="world_chat_error_usage_tp">用法：/tp x y [z] 或 /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">用法：%1$stp2 &lt;居民名称&gt;</string>
@@ -3048,6 +3066,7 @@
     <string name="world_chat_status_landmark_created">已创建地标</string>
     <string name="world_chat_status_landmark_created_named">已创建地标“%1$s”</string>
     <string name="world_chat_status_looking_at">正在看向 %1$s</string>
+    <string name="world_chat_status_rez_platform">已在化身脚下生成 %1$sm 平台</string>
     <string name="world_chat_status_teleport_altitude">正在传送到高度 %1$d 米</string>
     <string name="world_chat_status_teleport_camera">正在传送到相机 (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">正在传送到 %1$d, %2$d, %3$d</string>
@@ -3564,11 +3583,13 @@
     <string name="world_inline_cam_orbit">环绕</string>
     <string name="world_inline_cam_orbit_cd">将镜头切换为环绕模式</string>
     <string name="world_inline_gfx_battery_cd">电池模式：%1$s。点按切换。</string>
+    <string name="world_inline_gfx_battery_disabled_cd">电池模式：%1$s。由 %2$s 管理。</string>
     <string name="world_inline_gfx_battery_full">标准</string>
     <string name="world_inline_gfx_battery_full_simple">全功率</string>
     <string name="world_inline_gfx_battery_label">电池</string>
     <string name="world_inline_gfx_battery_saver">省电</string>
     <string name="world_inline_gfx_battery_saver_simple">省电模式</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s：%2$s。当前不可用。</string>
     <string name="world_inline_gfx_draw_cd">绘制距离：%1$s。点按切换。</string>
     <string name="world_inline_gfx_draw_cd_simple">可视距离：%1$s。点按切换。</string>
     <string name="world_inline_gfx_draw_label">视距</string>
@@ -3577,12 +3598,14 @@
     <string name="world_inline_gfx_fps_cd_simple">帧率：%1$s。点按切换。</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">帧率</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s 受 %2$s 限制。</string>
     <string name="world_inline_gfx_quality_cd">画面质量：%1$s。点按切换。</string>
     <string name="world_inline_gfx_quality_label">画质</string>
     <string name="world_inline_gfx_quality_label_simple">画质</string>
     <string name="world_inline_gfx_shadows_all">全部</string>
     <string name="world_inline_gfx_shadows_all_simple">全部</string>
     <string name="world_inline_gfx_shadows_cd">阴影：%1$s。点按切换。</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">阴影：%1$s。由于 %2$s 不可用。</string>
     <string name="world_inline_gfx_shadows_label">阴影</string>
     <string name="world_inline_gfx_shadows_off">关</string>
     <string name="world_inline_gfx_shadows_off_simple">已关闭</string>

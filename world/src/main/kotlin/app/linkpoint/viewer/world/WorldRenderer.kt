@@ -691,7 +691,7 @@ class WorldRenderer(
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
     internal val terrain = createTerrainRenderer()
-    internal val neighborTerrains = HashMap<Long, TerrainRenderer>()
+    internal val terrainCoordinator = MultiRegionTerrainCoordinator(root = terrain)
 
     internal fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
         textureFetcherRef.maxDimension
@@ -745,8 +745,10 @@ class WorldRenderer(
                 labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
                 dynamicResDirty = true
                 forceSync = true
-                terrain.setVisible(value.showTerrain)
-                setNeighborTerrainsVisible(value.showTerrain && value.isolatedLocalId == null)
+                terrainCoordinator.setVisibility(
+                    showRoot = value.showTerrain,
+                    showNeighbors = value.showTerrain && value.isolatedLocalId == null,
+                )
                 environmentRenderer.setLayerVisibility(
                     showSky = value.showSky,
                     showWater = value.showWater,
@@ -1236,7 +1238,7 @@ class WorldRenderer(
         userAvatarLodFactor = avatarLodFactor,
         worldPbrMaterialsEnabled = pbrMaterialsEnabled,
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
         rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,

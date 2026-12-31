@@ -490,12 +490,12 @@ class AdaptivePhoneRows2xOverflowComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_outfits"))
         val outfitsAt1x = composeRule.onNodeWithTag("more_item_outfits").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val teleportAt1x = composeRule.onNodeWithTag("more_item_teleport").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val placesAt1x = composeRule.onNodeWithTag("more_item_places").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertWithinViewport("more_item_outfits", outfitsAt1x, 1.0f)
-        assertWithinViewport("more_item_teleport", teleportAt1x, 1.0f)
+        assertWithinViewport("more_item_places", placesAt1x, 1.0f)
         assertTrue(
-            "Expected 2-column side-by-side placement at 1.0x (outfits=$outfitsAt1x, teleport=$teleportAt1x)",
-            teleportAt1x.left >= outfitsAt1x.right - 1.dp,
+            "Expected 2-column side-by-side placement at 1.0x (outfits=$outfitsAt1x, places=$placesAt1x)",
+            placesAt1x.left >= outfitsAt1x.right - 1.dp,
         )
 
         // At 1.5x and 2.0x on 360dp, tiles collapse to a single full-width column.
@@ -508,18 +508,18 @@ class AdaptivePhoneRows2xOverflowComposeRobolectricTest {
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
-            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_teleport"))
-            val teleportBounds = composeRule.onNodeWithTag("more_item_teleport")
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_places"))
+            val placesBounds = composeRule.onNodeWithTag("more_item_places")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
 
             assertWithinViewport("more_item_outfits", outfitsBounds, scale)
-            assertWithinViewport("more_item_teleport", teleportBounds, scale)
+            assertWithinViewport("more_item_places", placesBounds, scale)
             assertTrue(
                 "Expected single-column vertical stacking at fontScale=$scale " +
-                    "(teleport.top=${teleportBounds.top}, outfits.bottom=${outfitsBounds.bottom})",
-                teleportBounds.top >= outfitsBounds.bottom - 1.dp,
+                    "(places.top=${placesBounds.top}, outfits.bottom=${outfitsBounds.bottom})",
+                placesBounds.top >= outfitsBounds.bottom - 1.dp,
             )
         }
     }
