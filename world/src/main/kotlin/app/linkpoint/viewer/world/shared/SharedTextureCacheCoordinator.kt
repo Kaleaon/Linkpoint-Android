@@ -1512,6 +1512,21 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
     }
 
+    /** Returns `true` when any color-space variant of media texture [id] is currently resident. */
+    fun hasResidentMedia(id: UUID): Boolean = id != FaceAppearance.NULL_ID && hasAnyMediaResident(id)
+
+    /**
+     * Evict only the dynamic media texture entry for [id] (preserving any cached static asset
+     * texture for [id] so subsequent [get] calls fall back cleanly to the static prim texture).
+     *
+     * @return `true` when at least one resident media texture variant was evicted.
+     */
+    fun evictMedia(id: UUID): Boolean {
+        if (id == FaceAppearance.NULL_ID || !hasAnyMediaResident(id)) return false
+        evictMedia(id, removeFromLru = true)
+        return true
+    }
+
     private fun evictMedia(id: UUID, removeFromLru: Boolean) {
         if (removeFromLru) {
             lru.remove(LruEntryKey.Media(id))

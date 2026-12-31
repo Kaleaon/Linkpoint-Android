@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.net.URI
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Resident-controlled override for parcel audio-only media playback so the user can always
@@ -287,6 +288,12 @@ class ParcelAudioPlayer(
 
     @Volatile private var currentParcelKey: String? = null
 
+    private val totalNetworkBytesTransferred = AtomicLong(0L)
+
+    /** Cumulative passive network bytes observed across parcel music and parcel audio media streams. */
+    val networkBytesTransferred: Long
+        get() = totalNetworkBytesTransferred.get()
+
     internal val music = StreamPlayer(
         context = context,
         scope = scope,
@@ -312,6 +319,7 @@ class ParcelAudioPlayer(
                 val _ = filter.requestPrompt(candidateUrl, MediaFilterSource.PARCEL_MUSIC, currentParcelKey)
             }
         },
+        onNetworkBytesTransferred = { bytes -> totalNetworkBytesTransferred.addAndGet(bytes) },
     ) { s, m, meta ->
         val wasPlaying = _state.value.music == StreamStatus.PLAYING
         _state.value = _state.value.copy(music = s, musicMessage = m, musicMeta = meta)
@@ -341,6 +349,7 @@ class ParcelAudioPlayer(
                 val _ = filter.requestPrompt(candidateUrl, MediaFilterSource.PARCEL_MEDIA, currentParcelKey)
             }
         },
+        onNetworkBytesTransferred = { bytes -> totalNetworkBytesTransferred.addAndGet(bytes) },
     ) { s, m, meta ->
         _state.value = _state.value.copy(mediaStatus = s, mediaMessage = m, mediaMeta = meta)
         recordTrackFromStream(meta = meta, fallbackStreamUrl = _state.value.media?.url)

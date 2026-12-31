@@ -441,7 +441,7 @@ class CockpitDragAndDropTest {
     }
 
     @Test
-    fun executeConfirmedShareCatchesDisconnectIllegalStateException() {
+    fun executeConfirmedShareCatchesDisconnectIllegalStateExceptionWithoutLeakingRawMessage() {
         val outcome = CockpitDropRouter.executeConfirmedShare(
             successMessage = "Share Gift Box with Alice",
             shareFailedMessage = "Could not share item.",
@@ -449,25 +449,31 @@ class CockpitDragAndDropTest {
             throw IllegalStateException("Not connected to a simulator.")
         }
 
-        assertEquals("Not connected to a simulator.", outcome.message)
+        assertEquals("Could not share item.", outcome.message)
         assertTrue(outcome.isError)
     }
 
     @Test
-    fun executeConfirmedShareCatchesIneligibleItemIllegalArgumentException() {
+    fun executeConfirmedShareUsesInjectedFormatErrorCallback() {
+        var captured: Throwable? = null
         val outcome = CockpitDropRouter.executeConfirmedShare(
             successMessage = "Share Gift Box with Alice",
             shareFailedMessage = "Could not share item.",
+            formatError = { err ->
+                captured = err
+                "Localized share error"
+            },
         ) {
             throw IllegalArgumentException("This item is not transferable.")
         }
 
-        assertEquals("This item is not transferable.", outcome.message)
+        assertTrue(captured is IllegalArgumentException)
+        assertEquals("Localized share error", outcome.message)
         assertTrue(outcome.isError)
     }
 
     @Test
-    fun executeConfirmedShareFallsBackToShareFailedMessageWhenExceptionMessageIsNullOrBlank() {
+    fun executeConfirmedShareFallsBackToShareFailedMessageWhenFormatterReturnsBlank() {
         val nullMsgOutcome = CockpitDropRouter.executeConfirmedShare(
             successMessage = "Share Gift Box with Alice",
             shareFailedMessage = "Could not share item.",
@@ -480,8 +486,9 @@ class CockpitDragAndDropTest {
         val blankMsgOutcome = CockpitDropRouter.executeConfirmedShare(
             successMessage = "Share Gift Box with Alice",
             shareFailedMessage = "Could not share item.",
+            formatError = { "   " },
         ) {
-            throw IllegalArgumentException("   ")
+            throw IllegalArgumentException("Raw english failure")
         }
         assertEquals("Could not share item.", blankMsgOutcome.message)
         assertTrue(blankMsgOutcome.isError)

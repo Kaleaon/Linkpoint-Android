@@ -211,40 +211,45 @@ fun OutfitDominantPaletteRow(
     }
     val dotsDescription = stringResource(UiComponentsR.string.outfits_color_dominant_dots_cd)
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier.semantics { contentDescription = dotsDescription },
-            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (argb in dominantColors.take(maxDots)) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(swatchShape)
-                        .background(Color(OutfitColorPalette.toOpaqueArgb(argb)))
-                        .themedBorder(
-                            width = 0.5.dp,
-                            color = cs.outlineVariant,
-                            shape = swatchShape,
-                            allowOnTonal = true,
-                        ),
+    AdaptiveCompactEntityHeader(
+        modifier = modifier,
+        title = {
+            Row(
+                modifier = Modifier.semantics { contentDescription = dotsDescription },
+                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (argb in dominantColors.take(maxDots)) {
+                    Box(
+                        modifier =
+                        Modifier
+                            .size(10.dp)
+                            .clip(swatchShape)
+                            .background(Color(OutfitColorPalette.toOpaqueArgb(argb)))
+                            .themedBorder(
+                                width = 0.5.dp,
+                                color = cs.outlineVariant,
+                                shape = swatchShape,
+                                allowOnTonal = true,
+                            ),
+                    )
+                }
+            }
+        },
+        trailing =
+        if (matchPercent != null) {
+            {
+                Text(
+                    text = stringResource(UiComponentsR.string.outfits_color_match_percent, matchPercent),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.secondary,
                 )
             }
-        }
-        if (matchPercent != null) {
-            Text(
-                text = stringResource(UiComponentsR.string.outfits_color_match_percent, matchPercent),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.secondary,
-            )
-        }
-    }
+        } else {
+            null
+        },
+    )
 }
 
 /**

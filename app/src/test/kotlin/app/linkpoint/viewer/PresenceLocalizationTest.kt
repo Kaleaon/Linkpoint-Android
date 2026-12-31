@@ -71,11 +71,11 @@ class PresenceLocalizationTest {
 
         // Saving untouched localized default does not lock it into SharedPreferences
         prefs.awayMessage = prefs.awayMessage
-        assertTrue(!prefs.hasPersistedKey("presence_away_message"))
+        assertTrue(prefs.sp.all.keys.none { it.startsWith(Prefs.KEY_PRESENCE_AWAY_MESSAGE_V1_PREFIX) })
 
         // Saving a custom override persists and survives locale changes
         prefs.awayMessage = "Bin kurz im Meeting"
-        assertTrue(prefs.hasPersistedKey("presence_away_message"))
+        assertTrue(prefs.sp.all.keys.any { it.startsWith(Prefs.KEY_PRESENCE_AWAY_MESSAGE_V1_PREFIX) })
         assertEquals("Bin kurz im Meeting", prefs.awayMessage)
 
         val jaContext = localizedContext(app, "ja")

@@ -5,11 +5,16 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.net.AgentState
 import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.Received
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AvatarAnimations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +26,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -438,5 +444,353 @@ class LocalTypingIndicatorsTest {
             mapOf(peerId to "Aria Vance"),
             threadedSession.localTypingPeers.value,
         )
+    }
+
+    private fun decodeChatFromViewerPackets(sim: FakeSim): List<Triple<String, Int, Int>> = sim.packets
+        .filter { it.first == Msg.ChatFromViewer }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            val _ = r.uuid() // AgentID
+            val _ = r.uuid() // SessionID
+            val text = r.str2()
+            val chatType = r.u8()
+            val channel = r.s32()
+            Triple(text, chatType, channel)
+        }
+
+    private fun decodeAgentAnimationPackets(sim: FakeSim): List<List<Pair<UUID, Boolean>>> = sim.packets
+        .filter { it.first == Msg.AgentAnimation }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            val _ = r.uuid() // AgentID
+            val _ = r.uuid() // SessionID
+            val count = r.u8()
+            List(count) {
+                val animId = r.uuid()
+                val start = r.u8() != 0
+                animId to start
+            }
+        }
+
+    private fun decodeAgentUpdateState(body: ByteArray): Int {
+        val r = WireReader(body)
+        val _ = r.uuid() // AgentID
+        val _ = r.uuid() // SessionID
+        val _ = r.vec3() // BodyRotation
+        val _ = r.vec3() // HeadRotation
+        return r.u8() // State
+    }
+
+    private suspend fun flushPackets(session: ViewerSession, sim: FakeSim) {
+        val before = sim.packets.count { it.first == Msg.AgentPause }
+        session.circuit!!.send(Messages.agentPause(sim.agent, UUID.randomUUID(), before + 1))
+        val _ = sim.awaitState(what = "circuit flush sentinel #${before + 1}") {
+            sim.packets.count { it.first == Msg.AgentPause }.takeIf { it > before }
+        }
+    }
+
+    private fun loginFor(sim: FakeSim): LoginResult = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 99,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "",
+        firstName = "Test",
+        lastName = "Resident",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = null,
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
+    @Test
+    fun rlvaSendChatGagMidTypingStopsAnimationClearsAgentStateAndSkipsStopTypingPacket() = runBlocking {
+        FakeSim("RlvaGag", 1000, 1001).use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val sc = CoroutineScope(SupervisorJob() + dispatcher)
+            val session = createTestViewerSession(http = noHttp, scope = sc)
+            try {
+                session.connect(loginFor(sim))
+                val _ = session.region.awaitStateValue(what = "RlvaGag region") { it?.takeIf { r -> r.name == "RlvaGag" } }
+                session.setRlvaEnabled(true)
+
+                // Start local chat typing: emits START_TYPING, AgentAnimation(true), and AgentState.TYPING.
+                sim.agentUpdates.clear()
+                session.setLocalChatTyping(true)
+                val _ = sim.awaitState(what = "initial typing start packets") {
+                    if (
+                        decodeChatFromViewerPackets(sim).size == 1 &&
+                        decodeAgentAnimationPackets(sim).size == 1 &&
+                        sim.agentUpdates.map(::decodeAgentUpdateState).any { (it and AgentState.TYPING) != 0 }
+                    ) {
+                        true
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(listOf(Triple("", ChatType.START_TYPING, 0)), decodeChatFromViewerPackets(sim))
+                assertEquals(listOf(listOf(AvatarAnimations.TYPE_ANIM_ID to true)), decodeAgentAnimationPackets(sim))
+                assertEquals(AvatarAnimations.TYPE_ANIM_ID, session.activeTypingAnimationId)
+                assertTrue(AvatarAnimations.TYPE_ANIM_ID in session.localAnimationTracker.snapshot())
+
+                // Receive @sendchat=n via ChatType.OWNER while typing.
+                sim.agentUpdates.clear()
+                sim.inject(
+                    Outgoing(
+                        Msg.ChatFromSimulator,
+                        chatFromSimulatorPacket(
+                            fromName = "RLV Collar",
+                            sourceId = UUID.randomUUID(),
+                            ownerId = sim.agent,
+                            sourceType = 2,
+                            chatType = ChatType.OWNER,
+                            message = "@sendchat=n",
+                        ).body,
+                        reliable = true,
+                    ),
+                )
+
+                val _ = session.rlvaRestrictions.awaitState(what = "RLVa @sendchat=n active") {
+                    !session.rlva.canSendChat(0)
+                }
+                val _ = sim.awaitState(what = "typing animation stop and AgentState.TYPING cleared") {
+                    if (
+                        decodeAgentAnimationPackets(sim).size == 2 &&
+                        sim.agentUpdates.map(::decodeAgentUpdateState).any { (it and AgentState.TYPING) == 0 }
+                    ) {
+                        true
+                    } else {
+                        null
+                    }
+                }
+                flushPackets(session, sim)
+
+                assertNull("activeTypingAnimationId must be cleared on @sendchat=n", session.activeTypingAnimationId)
+                assertEquals(
+                    listOf(AvatarAnimations.TYPE_ANIM_ID to false),
+                    decodeAgentAnimationPackets(sim)[1],
+                )
+                assertEquals(
+                    "No ChatType.STOP_TYPING packet may be sent while @sendchat=n is active",
+                    listOf(Triple("", ChatType.START_TYPING, 0)),
+                    decodeChatFromViewerPackets(sim),
+                )
+                session.localAnimationTracker.reconcileSimulatorAnimations(emptySet())
+                assertFalse(
+                    "localAnimationTracker must have recorded stop for the typing animation",
+                    AvatarAnimations.TYPE_ANIM_ID in session.localAnimationTracker.snapshot(),
+                )
+            } finally {
+                session.logout()
+                sc.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun setLocalChatTypingUnderRlvaSendChatGagStopsActiveAnimationWithoutSendingChatPackets() = runBlocking {
+        FakeSim("RlvaTypingCalls", 1000, 1001).use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val sc = CoroutineScope(SupervisorJob() + dispatcher)
+            val session = createTestViewerSession(http = noHttp, scope = sc)
+            try {
+                session.connect(loginFor(sim))
+                val _ = session.region.awaitStateValue(what = "RlvaTypingCalls region") {
+                    it?.takeIf { r -> r.name == "RlvaTypingCalls" }
+                }
+                session.setRlvaEnabled(true)
+                val collarId = UUID.randomUUID()
+
+                // 1. Start typing, apply @sendchat=n directly to RlvaEngine (leaving typing state active),
+                //    then call setLocalChatTyping(true) -> must stop animation and emit no chat packets.
+                session.setLocalChatTyping(true)
+                val _ = sim.awaitState(what = "first typing start") {
+                    if (decodeChatFromViewerPackets(sim).size == 1 && decodeAgentAnimationPackets(sim).size == 1) {
+                        true
+                    } else {
+                        null
+                    }
+                }
+                val _ = session.rlva.processCommand(
+                    objectId = collarId,
+                    objectName = "RLV Collar",
+                    rawMessage = "@sendchat=n",
+                    ownerId = sim.agent,
+                    timestampMs = 1L,
+                    ownerAuthorized = true,
+                )
+                assertFalse(session.rlva.canSendChat(0))
+
+                sim.agentUpdates.clear()
+                session.setLocalChatTyping(true)
+                val _ = sim.awaitState(what = "animation stop on setLocalChatTyping(true) under gag") {
+                    if (
+                        decodeAgentAnimationPackets(sim).size == 2 &&
+                        sim.agentUpdates.map(::decodeAgentUpdateState).any { (it and AgentState.TYPING) == 0 }
+                    ) {
+                        true
+                    } else {
+                        null
+                    }
+                }
+                assertNull(session.activeTypingAnimationId)
+                assertEquals(listOf(AvatarAnimations.TYPE_ANIM_ID to false), decodeAgentAnimationPackets(sim)[1])
+                session.localAnimationTracker.reconcileSimulatorAnimations(emptySet())
+                assertFalse(AvatarAnimations.TYPE_ANIM_ID in session.localAnimationTracker.snapshot())
+
+                // Repeated setLocalChatTyping(true)/(false) calls under @sendchat=n must be no-ops.
+                session.setLocalChatTyping(true)
+                session.setLocalChatTyping(false)
+                session.setLocalChatTyping(true)
+                flushPackets(session, sim)
+                assertNull(session.activeTypingAnimationId)
+                assertEquals(2, decodeAgentAnimationPackets(sim).size)
+                assertEquals(listOf(Triple("", ChatType.START_TYPING, 0)), decodeChatFromViewerPackets(sim))
+
+                // 2. Lift gag, start typing again, re-apply @sendchat=n directly, then call setLocalChatTyping(false)
+                //    -> must stop active animation, clear activeTypingAnimationId, and emit no STOP_TYPING.
+                val _ = session.rlva.processCommand(
+                    objectId = collarId,
+                    objectName = "RLV Collar",
+                    rawMessage = "@sendchat=y",
+                    ownerId = sim.agent,
+                    timestampMs = 2L,
+                    ownerAuthorized = true,
+                )
+                session.setLocalChatTyping(true)
+                val _ = sim.awaitState(what = "second typing start") {
+                    if (decodeChatFromViewerPackets(sim).size == 2 && decodeAgentAnimationPackets(sim).size == 3) {
+                        true
+                    } else {
+                        null
+                    }
+                }
+                val _ = session.rlva.processCommand(
+                    objectId = collarId,
+                    objectName = "RLV Collar",
+                    rawMessage = "@sendchat=n",
+                    ownerId = sim.agent,
+                    timestampMs = 3L,
+                    ownerAuthorized = true,
+                )
+
+                session.setLocalChatTyping(false)
+                val _ = sim.awaitState(what = "animation stop on setLocalChatTyping(false) under gag") {
+                    decodeAgentAnimationPackets(sim).takeIf { it.size == 4 }
+                }
+                flushPackets(session, sim)
+                assertNull(session.activeTypingAnimationId)
+                assertEquals(listOf(AvatarAnimations.TYPE_ANIM_ID to false), decodeAgentAnimationPackets(sim)[3])
+                assertEquals(
+                    listOf(
+                        Triple("", ChatType.START_TYPING, 0),
+                        Triple("", ChatType.START_TYPING, 0),
+                    ),
+                    decodeChatFromViewerPackets(sim),
+                )
+                session.localAnimationTracker.reconcileSimulatorAnimations(emptySet())
+                assertFalse(AvatarAnimations.TYPE_ANIM_ID in session.localAnimationTracker.snapshot())
+            } finally {
+                session.logout()
+                sc.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun updateTypingSettingsPreservesStopBehaviorUnderAllowedAndRlvaRestrictedChat() = runBlocking {
+        FakeSim("TypingSettingsRlva", 1000, 1001).use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val sc = CoroutineScope(SupervisorJob() + dispatcher)
+            val session = createTestViewerSession(http = noHttp, scope = sc)
+            try {
+                session.connect(loginFor(sim))
+                val _ = session.region.awaitStateValue(what = "TypingSettingsRlva region") {
+                    it?.takeIf { r -> r.name == "TypingSettingsRlva" }
+                }
+                session.setRlvaEnabled(true)
+                val collarId = UUID.randomUUID()
+
+                // Restricted chat: disabling playTypingAnimation stops animation; disabling indicators clears AgentState without STOP_TYPING.
+                session.setLocalChatTyping(true)
+                val _ = sim.awaitState(what = "restricted-path typing start") {
+                    if (decodeChatFromViewerPackets(sim).size == 1 && decodeAgentAnimationPackets(sim).size == 1) {
+                        true
+                    } else {
+                        null
+                    }
+                }
+                val _ = session.rlva.processCommand(
+                    objectId = collarId,
+                    objectName = "RLV Collar",
+                    rawMessage = "@sendchat=n",
+                    ownerId = sim.agent,
+                    timestampMs = 1L,
+                    ownerAuthorized = true,
+                )
+
+                session.updateTypingSettings(playTypingAnimation = false)
+                val _ = sim.awaitState(what = "animation stop under @sendchat=n via settings") {
+                    decodeAgentAnimationPackets(sim).takeIf { it.size == 2 }
+                }
+                assertNull(session.activeTypingAnimationId)
+                assertEquals(listOf(AvatarAnimations.TYPE_ANIM_ID to false), decodeAgentAnimationPackets(sim)[1])
+
+                sim.agentUpdates.clear()
+                session.updateTypingSettings(sendLocalTypingIndicators = false)
+                val _ = sim.awaitState(what = "AgentState.TYPING cleared under @sendchat=n via settings") {
+                    sim.agentUpdates.map(::decodeAgentUpdateState).any { (it and AgentState.TYPING) == 0 }.takeIf { it }
+                }
+                flushPackets(session, sim)
+                assertEquals(
+                    "Disabling sendLocalTypingIndicators under @sendchat=n must not emit STOP_TYPING",
+                    listOf(Triple("", ChatType.START_TYPING, 0)),
+                    decodeChatFromViewerPackets(sim),
+                )
+
+                // Allowed chat: re-enable settings & chat, then verify disabling each option emits its stop packet.
+                val _ = session.rlva.processCommand(
+                    objectId = collarId,
+                    objectName = "RLV Collar",
+                    rawMessage = "@sendchat=y",
+                    ownerId = sim.agent,
+                    timestampMs = 2L,
+                    ownerAuthorized = true,
+                )
+                session.updateTypingSettings(playTypingAnimation = true, sendLocalTypingIndicators = true)
+                session.setLocalChatTyping(true)
+                val _ = sim.awaitState(what = "allowed-path typing start") {
+                    if (decodeChatFromViewerPackets(sim).size == 2 && decodeAgentAnimationPackets(sim).size == 3) {
+                        true
+                    } else {
+                        null
+                    }
+                }
+
+                session.updateTypingSettings(playTypingAnimation = false)
+                val _ = sim.awaitState(what = "allowed-path animation stop") {
+                    decodeAgentAnimationPackets(sim).takeIf { it.size == 4 }
+                }
+                assertEquals(listOf(AvatarAnimations.TYPE_ANIM_ID to false), decodeAgentAnimationPackets(sim)[3])
+                assertEquals(2, decodeChatFromViewerPackets(sim).size)
+
+                session.updateTypingSettings(sendLocalTypingIndicators = false)
+                val _ = sim.awaitState(what = "allowed-path STOP_TYPING") {
+                    decodeChatFromViewerPackets(sim).takeIf { it.size == 3 }
+                }
+                assertEquals(Triple("", ChatType.STOP_TYPING, 0), decodeChatFromViewerPackets(sim)[2])
+            } finally {
+                session.logout()
+                sc.cancel()
+                dispatcher.close()
+            }
+        }
     }
 }

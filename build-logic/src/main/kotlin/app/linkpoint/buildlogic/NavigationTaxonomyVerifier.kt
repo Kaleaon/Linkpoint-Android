@@ -178,16 +178,20 @@ object NavigationTaxonomyVerifier {
             errors += "'moreCategories' must be a non-empty JSON array"
         } else {
             for (entry in moreCategories) {
-                val category =
-                    when (entry) {
-                        is String -> entry
-                        is Map<*, *> -> entry["id"] as? String
-                        else -> null
-                    }
+                val categoryMap = entry as? Map<*, *>
+                if (categoryMap == null) {
+                    errors += "moreCategories entry must be a JSON object with 'id' and 'defaultExpanded' (found '$entry')"
+                    continue
+                }
+                val category = categoryMap["id"] as? String
+                val defaultExpanded = categoryMap["defaultExpanded"]
                 if (category.isNullOrBlank()) {
-                    errors += "moreCategories contains blank or invalid entry '$entry'"
+                    errors += "moreCategories entry missing non-blank 'id'"
                 } else if (!seenCategories.add(category)) {
                     errors += "duplicate moreCategories entry '$category'"
+                }
+                if (defaultExpanded !is Boolean) {
+                    errors += "moreCategories '$category' must declare boolean 'defaultExpanded'"
                 }
             }
         }
@@ -202,10 +206,16 @@ object NavigationTaxonomyVerifier {
                 val label = entry["label"] as? String
                 val category = entry["category"] as? String
                 val platforms = entry["platforms"] as? List<*>
+                val requiresDeveloperMode = entry["requiresDeveloperMode"]
                 if (id.isNullOrBlank()) {
                     errors += "moreHubDestinations entry missing non-blank 'id'"
-                } else if (!seenDestinationIds.add(id)) {
-                    errors += "duplicate moreHubDestinations entry '$id'"
+                } else {
+                    if (!seenDestinationIds.add(id)) {
+                        errors += "duplicate moreHubDestinations entry '$id'"
+                    }
+                    if (id in seenWideRail) {
+                        errors += "moreHubDestinations entry '$id' must not overlap with wideRailIds"
+                    }
                 }
                 if (label.isNullOrBlank()) {
                     errors += "moreHubDestinations '$id' missing non-blank 'label'"
@@ -223,6 +233,9 @@ object NavigationTaxonomyVerifier {
                         }
                     }
                 }
+                if (requiresDeveloperMode !is Boolean) {
+                    errors += "moreHubDestinations '$id' must declare boolean 'requiresDeveloperMode'"
+                }
             }
         }
 
@@ -230,9 +243,9 @@ object NavigationTaxonomyVerifier {
         if (compactPivotSections == null || compactPivotSections.isEmpty()) {
             errors += "'compactPivotSections' must be a non-empty JSON array"
         } else {
+            val validPivotScreens = seenWideRail + seenDestinationIds
             val seenPivotIds = linkedSetOf<String>()
             val seenPivotScreens = linkedSetOf<String>()
-            val knownScreens = seenWideRail + seenDestinationIds
             for (entry in compactPivotSections) {
                 val id = entry["id"] as? String
                 val screen = entry["screen"] as? String
@@ -247,8 +260,9 @@ object NavigationTaxonomyVerifier {
                     if (!seenPivotScreens.add(screen)) {
                         errors += "duplicate compactPivotSections screen '$screen'"
                     }
-                    if (knownScreens.isNotEmpty() && screen !in knownScreens) {
-                        errors += "compactPivotSections '$id' references screen '$screen' not in wideRailIds or moreHubDestinations"
+                    if (validPivotScreens.isNotEmpty() && screen !in validPivotScreens) {
+                        errors +=
+                            "compactPivotSections '$id' references screen '$screen' not in wideRailIds or moreHubDestinations"
                     }
                 }
             }

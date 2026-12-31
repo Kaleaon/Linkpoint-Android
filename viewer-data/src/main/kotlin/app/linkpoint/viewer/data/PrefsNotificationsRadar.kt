@@ -435,63 +435,218 @@ var Prefs.notifyChatBubbles: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_CHAT_BUBBLES, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_CHAT_BUBBLES, v) }
 
+/** Master toggle for custom chat keyword highlighting, chimes, and background bypass alerts, scoped to [accountScope]. */
+fun Prefs.keywordAlertsEnabledForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_ENABLED_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_ENABLED,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setKeywordAlertsEnabledForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_ENABLED_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_ENABLED,
+    accountScope = accountScope,
+    value = value,
+)
+
 /** Master toggle for custom chat keyword highlighting, chimes, and background bypass alerts. */
 var Prefs.keywordAlertsEnabled: Boolean
-    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_ENABLED, false)
-    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_ENABLED, v) }
+    get() = keywordAlertsEnabledForAccount(defaultAccountScope())
+    set(v) = setKeywordAlertsEnabledForAccount(defaultAccountScope(), v)
+
+/** Comma- or newline-separated custom chat alert keywords, scoped to [accountScope]. */
+fun Prefs.keywordAlertsListForAccount(accountScope: String): String = readAccountScopedString(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_LIST_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_LIST,
+    accountScope = accountScope,
+    defaultValue = "",
+).orEmpty()
+
+fun Prefs.setKeywordAlertsListForAccount(accountScope: String, value: String) = writeAccountScopedString(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_LIST_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_LIST,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Comma- or newline-separated custom chat alert keywords. */
 var Prefs.keywordAlertsList: String
-    get() = sp.getString(Prefs.KEY_KEYWORD_ALERTS_LIST, "").orEmpty()
-    set(v) = editPrefs { putString(Prefs.KEY_KEYWORD_ALERTS_LIST, v) }
+    get() = keywordAlertsListForAccount(defaultAccountScope())
+    set(v) = setKeywordAlertsListForAccount(defaultAccountScope(), v)
+
+/** Comma- or newline-separated negative spam keywords that suppress group alerts, scoped to [accountScope]. */
+fun Prefs.keywordAlertsNegativeListForAccount(accountScope: String): String = readAccountScopedString(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST,
+    accountScope = accountScope,
+    defaultValue = "",
+).orEmpty()
+
+fun Prefs.setKeywordAlertsNegativeListForAccount(accountScope: String, value: String) = writeAccountScopedString(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Comma- or newline-separated global negative spam keywords that suppress group alerts. */
 var Prefs.keywordAlertsNegativeList: String
-    get() = sp.getString(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST, "").orEmpty()
-    set(v) = editPrefs { putString(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST, v) }
+    get() = keywordAlertsNegativeListForAccount(defaultAccountScope())
+    set(v) = setKeywordAlertsNegativeListForAccount(defaultAccountScope(), v)
+
+/** Automatically match the signed-in resident's avatar name in watched chat channels, scoped to [accountScope]. */
+fun Prefs.keywordAlertsIncludeAvatarNameForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME,
+    accountScope = accountScope,
+    defaultValue = true,
+)
+
+fun Prefs.setKeywordAlertsIncludeAvatarNameForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Automatically match the signed-in resident's avatar name in watched chat channels. */
 var Prefs.keywordAlertsIncludeAvatarName: Boolean
-    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, true)
-    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, v) }
+    get() = keywordAlertsIncludeAvatarNameForAccount(defaultAccountScope())
+    set(v) = setKeywordAlertsIncludeAvatarNameForAccount(defaultAccountScope(), v)
+
+/** Restrict keyword matching to whole-word boundaries (punctuation-safe), scoped to [accountScope]. */
+fun Prefs.keywordAlertsWholeWordsForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS,
+    accountScope = accountScope,
+    defaultValue = true,
+)
+
+fun Prefs.setKeywordAlertsWholeWordsForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Restrict keyword matching to whole-word boundaries (punctuation-safe). */
 var Prefs.keywordAlertsWholeWords: Boolean
-    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS, true)
-    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS, v) }
+    get() = keywordAlertsWholeWordsForAccount(defaultAccountScope())
+    set(v) = setKeywordAlertsWholeWordsForAccount(defaultAccountScope(), v)
+
+/** Match keywords in Local Chat, scoped to [accountScope]. */
+fun Prefs.keywordAlertsWatchLocalForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL,
+    accountScope = accountScope,
+    defaultValue = true,
+)
+
+fun Prefs.setKeywordAlertsWatchLocalForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Match keywords in Local Chat (including background bypass when notifyLocalChat is off). */
 var Prefs.keywordAlertsWatchLocal: Boolean
-    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL, true)
-    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL, v) }
+    get() = keywordAlertsWatchLocalForAccount(defaultAccountScope())
+    set(v) = setKeywordAlertsWatchLocalForAccount(defaultAccountScope(), v)
+
+/** Match keywords in Private IMs, Object IMs, and Conference chats, scoped to [accountScope]. */
+fun Prefs.keywordAlertsWatchPrivateImForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM,
+    accountScope = accountScope,
+    defaultValue = true,
+)
+
+fun Prefs.setKeywordAlertsWatchPrivateImForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Match keywords in Private IMs, Object IMs, and Conference chats. */
 var Prefs.keywordAlertsWatchPrivateIm: Boolean
-    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, true)
-    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, v) }
+    get() = keywordAlertsWatchPrivateImForAccount(defaultAccountScope())
+    set(v) = setKeywordAlertsWatchPrivateImForAccount(defaultAccountScope(), v)
+
+/** Match keywords in Group Chat messages, scoped to [accountScope]. */
+fun Prefs.keywordAlertsWatchGroupForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP,
+    accountScope = accountScope,
+    defaultValue = true,
+)
+
+fun Prefs.setKeywordAlertsWatchGroupForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Match keywords in Group Chat messages. */
 var Prefs.keywordAlertsWatchGroup: Boolean
-    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP, true)
-    set(v) = editPrefs { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP, v) }
+    get() = keywordAlertsWatchGroupForAccount(defaultAccountScope())
+    set(v) = setKeywordAlertsWatchGroupForAccount(defaultAccountScope(), v)
+
+/** Themed highlight accent token used for matched chat bubbles and inline keyword spans, scoped to [accountScope]. */
+fun Prefs.keywordAlertsHighlightStyleForAccount(accountScope: String): KeywordHighlightStyle = KeywordHighlightStyle.fromKey(
+    readAccountScopedString(
+        prefix = Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE_V1_PREFIX,
+        legacyKey = Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE,
+        accountScope = accountScope,
+        defaultValue = null,
+    ),
+)
+
+fun Prefs.setKeywordAlertsHighlightStyleForAccount(accountScope: String, value: KeywordHighlightStyle) = writeAccountScopedString(
+    prefix = Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE_V1_PREFIX,
+    legacyKey = Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE,
+    accountScope = accountScope,
+    value = value.key,
+)
 
 /** Themed highlight accent token used for matched chat bubbles and inline keyword spans. */
 var Prefs.keywordAlertsHighlightStyle: KeywordHighlightStyle
-    get() = KeywordHighlightStyle.fromKey(sp.getString(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, null))
-    set(v) = editPrefs { putString(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, v.key) }
+    get() = keywordAlertsHighlightStyleForAccount(defaultAccountScope())
+    set(v) = setKeywordAlertsHighlightStyleForAccount(defaultAccountScope(), v)
 
-/** Loads the complete [KeywordAlertConfig] snapshot from preferences. */
-fun Prefs.loadKeywordAlertConfig(): KeywordAlertConfig = KeywordAlertConfig(
-    enabled = keywordAlertsEnabled,
-    rawKeywords = keywordAlertsList,
-    includeAvatarName = keywordAlertsIncludeAvatarName,
-    wholeWordsOnly = keywordAlertsWholeWords,
-    watchLocalChat = keywordAlertsWatchLocal,
-    watchPrivateIm = keywordAlertsWatchPrivateIm,
-    watchGroupChat = keywordAlertsWatchGroup,
-    highlightStyle = keywordAlertsHighlightStyle,
-    rawNegativeKeywords = keywordAlertsNegativeList,
+/** Loads the complete [KeywordAlertConfig] snapshot from preferences for [accountScope]. */
+fun Prefs.loadKeywordAlertConfig(
+    accountScope: String = defaultAccountScope(),
+): KeywordAlertConfig = KeywordAlertConfig(
+    enabled = keywordAlertsEnabledForAccount(accountScope),
+    rawKeywords = keywordAlertsListForAccount(accountScope),
+    includeAvatarName = keywordAlertsIncludeAvatarNameForAccount(accountScope),
+    wholeWordsOnly = keywordAlertsWholeWordsForAccount(accountScope),
+    watchLocalChat = keywordAlertsWatchLocalForAccount(accountScope),
+    watchPrivateIm = keywordAlertsWatchPrivateImForAccount(accountScope),
+    watchGroupChat = keywordAlertsWatchGroupForAccount(accountScope),
+    highlightStyle = keywordAlertsHighlightStyleForAccount(accountScope),
+    rawNegativeKeywords = keywordAlertsNegativeListForAccount(accountScope),
 )
+
+/** Resets all keyword alert settings for [accountScope] back to defaults. */
+fun Prefs.resetKeywordAlertSettingsForAccount(accountScope: String) {
+    val safeScope = ChatLogStore.sanitizeKey(accountScope)
+    editPrefs {
+        remove("${Prefs.KEY_KEYWORD_ALERTS_ENABLED_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_KEYWORD_ALERTS_LIST_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE_V1_PREFIX}$safeScope")
+    }
+}
 
 private fun Prefs.migrateLegacyNotificationPrefsIfNeeded() {
     migrateLegacyNotificationPrefs(

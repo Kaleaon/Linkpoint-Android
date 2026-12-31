@@ -162,9 +162,85 @@ class AttachmentUiControlsTest {
 
         assertTrue(worldSrc.contains("world_action_attach"))
         assertTrue(worldSrc.contains("world_action_detach"))
-        assertTrue(worldSrc.contains("session.attachWorldObject(worldActionRoot.localId"))
-        assertTrue(worldSrc.contains("session.detachSceneObject("))
+        assertTrue(worldSrc.contains("session.attachWorldObjectResult(worldActionRoot.localId"))
+        assertTrue(worldSrc.contains("session.detachWornObjectResult("))
+        val detachChipIdx = worldSrc.indexOf("session.detachWornObjectResult(")
+        val detachChipPrefix = worldSrc.substring(maxOf(0, detachChipIdx - 512), detachChipIdx)
+        assertTrue(
+            "world_action_detach chip must gate on isConnected && !isOutfitMutationBusy",
+            detachChipPrefix.contains("enabled = isConnected && !isOutfitMutationBusy"),
+        )
+        val attachChipIdx = worldSrc.indexOf("session.attachWorldObjectResult(worldActionRoot.localId")
+        val attachChipPrefix = worldSrc.substring(maxOf(0, attachChipIdx - 512), attachChipIdx)
+        assertTrue(
+            "world_action_attach chip must gate on isConnected && !isOutfitMutationBusy",
+            attachChipPrefix.contains("enabled = isConnected && !isOutfitMutationBusy"),
+        )
+        val attachChipSuffix = worldSrc.substring(attachChipIdx, minOf(worldSrc.length, attachChipIdx + 512))
+        assertTrue(
+            "world_action_attach chip must format results via InventoryActionLogic.formatOutfitActionResult",
+            attachChipSuffix.contains("InventoryActionLogic.formatOutfitActionResult("),
+        )
+        assertFalse(worldSrc.contains("world_action_attach_blocked_rlva"))
+        assertFalse(worldSrc.contains("world_action_status_detach_blocked_rlva"))
         assertTrue(worldSrc.contains("canPerformWorldObjectInventoryActions(obj, attachRoot)"))
         assertTrue(worldSrc.contains("if (showWorldInventoryActions)"))
+    }
+
+    @Test
+    fun worldActionSheetAttachAndDetachUseTypedOutfitActionResultAndBusyGating() {
+        val sectionSrc = KotlinPackageSourceLookup.readAppSource(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionObjectBuildInventorySection.kt",
+        )
+
+        assertTrue(sectionSrc.contains("testTag(\"world_action_detach\")"))
+        assertTrue(sectionSrc.contains("testTag(\"world_action_attach\")"))
+
+        val detachIdx = sectionSrc.indexOf("session.detachWornObjectResult(")
+        assertTrue("Expected session.detachWornObjectResult in WorldActionObjectBuildInventorySection.kt", detachIdx >= 0)
+        val detachPrefix = sectionSrc.substring(maxOf(0, detachIdx - 512), detachIdx)
+        assertTrue(
+            "world_action_detach chip must gate on isConnected && !isOutfitMutationBusy",
+            detachPrefix.contains("enabled = isConnected && !isOutfitMutationBusy"),
+        )
+        assertTrue(
+            "world_action_detach chip must guard call with runConnectedSessionAction",
+            detachPrefix.contains("runConnectedSessionAction("),
+        )
+        val detachSuffix = sectionSrc.substring(detachIdx, minOf(sectionSrc.length, detachIdx + 512))
+        assertTrue(
+            "world_action_detach must dismiss on success",
+            detachSuffix.contains("onDismiss()"),
+        )
+        assertTrue(
+            "world_action_detach must format failure via InventoryActionLogic.formatOutfitActionResult",
+            detachSuffix.contains("InventoryActionLogic.formatOutfitActionResult("),
+        )
+
+        val attachIdx = sectionSrc.indexOf("session.attachWorldObjectResult(worldActionRoot.localId")
+        assertTrue("Expected session.attachWorldObjectResult in WorldActionObjectBuildInventorySection.kt", attachIdx >= 0)
+        val attachPrefix = sectionSrc.substring(maxOf(0, attachIdx - 512), attachIdx)
+        assertTrue(
+            "world_action_attach chip must gate on isConnected && !isOutfitMutationBusy",
+            attachPrefix.contains("enabled = isConnected && !isOutfitMutationBusy"),
+        )
+        assertTrue(
+            "world_action_attach chip must guard call with runConnectedSessionAction",
+            attachPrefix.contains("runConnectedSessionAction("),
+        )
+        val attachSuffix = sectionSrc.substring(attachIdx, minOf(sectionSrc.length, attachIdx + 512))
+        assertTrue(
+            "world_action_attach must format result via InventoryActionLogic.formatOutfitActionResult",
+            attachSuffix.contains("InventoryActionLogic.formatOutfitActionResult("),
+        )
+        assertTrue(
+            "world_action_attach must keep world_action_attached_object success string",
+            attachSuffix.contains("R.string.world_action_attached_object"),
+        )
+
+        assertFalse(sectionSrc.contains("session.detachSceneObject("))
+        assertFalse(sectionSrc.contains("session.attachWorldObject("))
+        assertFalse(sectionSrc.contains("world_action_attach_blocked_rlva"))
+        assertFalse(sectionSrc.contains("world_action_status_detach_blocked_rlva"))
     }
 }

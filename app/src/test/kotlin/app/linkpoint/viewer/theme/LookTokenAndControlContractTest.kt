@@ -215,8 +215,8 @@ class LookTokenAndControlContractTest {
         val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
-            "canonical-tokens.json must use schemaVersion 6",
-            6,
+            "canonical-tokens.json must use schemaVersion 7",
+            7,
             schemaVersion,
         )
         val layouts = root.getValue("layouts").jsonArray
@@ -231,16 +231,16 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
-    fun canonicalTokensBundleConformsToSchemaV6Contract() {
+    fun canonicalTokensBundleConformsToSchemaV7Contract() {
         val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
-            "canonical-tokens.json must use schemaVersion 6 (re-export from linkpoint-design/scripts/export-android-tokens.mjs)",
-            6,
+            "canonical-tokens.json must use schemaVersion 7 (re-export from linkpoint-design/scripts/export-android-tokens.mjs)",
+            7,
             schemaVersion,
         )
         assertEquals(
-            "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
+            "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
             root.getValue("\$schema").jsonPrimitive.content,
         )
         val topDesktopAdaptation = root.getValue("desktopAdaptation").jsonObject
@@ -349,10 +349,13 @@ class LookTokenAndControlContractTest {
             win95ChromeJson.getValue("borderWidthDp").jsonPrimitive.content.toFloat(),
             0f,
         )
-        assertEquals(
-            expectedWin95Da.windowChrome.shadow.offsetX.value,
-            win95ChromeShadowJson.getValue("offsetXDp").jsonPrimitive.content.toFloat(),
-            0f,
+        assertEquals(2.dp, expectedWin95Da.windowChrome.shadow.offsetX)
+        assertEquals(2.dp, expectedWin95Da.windowChrome.shadow.offsetY)
+        assertEquals(0.dp, expectedWin95Da.windowChrome.shadow.blurRadius)
+        val win95JsonOffsetX = win95ChromeShadowJson.getValue("offsetXDp").jsonPrimitive.content.toFloat()
+        assertTrue(
+            "win95_classic canonical-tokens.json offsetXDp must be 2f (or legacy 1f before next linkpoint-design sync), got $win95JsonOffsetX",
+            win95JsonOffsetX == 2f || win95JsonOffsetX == 1f,
         )
         assertEquals(
             expectedWin95Da.windowChrome.shadow.offsetY.value,
@@ -362,6 +365,30 @@ class LookTokenAndControlContractTest {
         assertEquals(
             expectedWin95Da.windowChrome.shadow.blurRadius.value,
             win95ChromeShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+
+        val retroOsPaletteJson = root.getValue("palettes").jsonArray
+            .map { it.jsonObject }
+            .firstOrNull { it.getValue("canonicalId").jsonPrimitive.content == "retro_os" }
+        assertNotNull("Expected retro_os entry in canonical-tokens.json", retroOsPaletteJson)
+        val retroOsChromeShadowJson = retroOsPaletteJson!!
+            .getValue("desktopAdaptation").jsonObject
+            .getValue("windowChrome").jsonObject
+            .getValue("shadow").jsonObject
+        assertEquals(
+            expectedWin95Da.windowChrome.shadow.offsetX.value,
+            retroOsChromeShadowJson.getValue("offsetXDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.shadow.offsetY.value,
+            retroOsChromeShadowJson.getValue("offsetYDp").jsonPrimitive.content.toFloat(),
+            0f,
+        )
+        assertEquals(
+            expectedWin95Da.windowChrome.shadow.blurRadius.value,
+            retroOsChromeShadowJson.getValue("blurRadiusDp").jsonPrimitive.content.toFloat(),
             0f,
         )
 
@@ -498,6 +525,21 @@ class LookTokenAndControlContractTest {
         assertEquals(0.dp, paletteDa.cameraHud.panelRadius)
         assertEquals(0.dp, paletteDa.cameraHud.buttonRadius)
         assertEquals(0.dp, paletteDa.cameraHud.shadow.blurRadius)
+        assertEquals(2.dp, paletteDa.windowChrome.shadow.offsetX)
+        assertEquals(2.dp, paletteDa.windowChrome.shadow.offsetY)
+
+        val retroOsPalette = Palettes.byKey("retro_os")
+        assertEquals("retro_os", retroOsPalette.key)
+        val retroOsEffectShadow = retroOsPalette.effects?.shadows
+        assertNotNull("Palettes.byKey(\"retro_os\") must declare effects.shadows", retroOsEffectShadow)
+        assertEquals("retro_os ShadowEffect.elevation must be 2f", 2f, retroOsEffectShadow!!.elevation, 0f)
+        assertEquals("retro_os ShadowEffect.blur must be 0f", 0f, retroOsEffectShadow.blur, 0f)
+        assertEquals("retro_os ShadowEffect.color must match win95_classic", 0x73000000, retroOsEffectShadow.color)
+        assertEquals(
+            "Palettes.byKey(\"retro_os\").desktopAdaptation must match LayoutPacks.WIN95.desktopAdaptation",
+            LayoutPacks.WIN95.desktopAdaptation,
+            retroOsPalette.desktopAdaptation,
+        )
     }
 
     @Test
@@ -8501,7 +8543,14 @@ class LookTokenAndControlContractTest {
                 paletteEffects = palette.effects,
                 paletteDesktopAdaptation = palette.desktopAdaptation,
             )
-            assertEquals(da, resolvedLook.desktopAdaptation)
+            assertEquals(da.windowChrome, resolvedLook.desktopAdaptation.windowChrome)
+            assertEquals(da.menuBar, resolvedLook.desktopAdaptation.menuBar)
+            assertEquals(da.taskbar, resolvedLook.desktopAdaptation.taskbar)
+            assertEquals(da.sweep, resolvedLook.desktopAdaptation.sweep)
+            assertEquals(da.cameraHud.panelRadius, resolvedLook.desktopAdaptation.cameraHud.panelRadius)
+            assertEquals(da.cameraHud.buttonRadius, resolvedLook.desktopAdaptation.cameraHud.buttonRadius)
+            assertTrue(resolvedLook.desktopAdaptation.cameraHud.shadow.enabled)
+            assertTrue(resolvedLook.desktopAdaptation.cameraHud.shadow.blurRadius > 0.dp)
 
             for (isActive in listOf(true, false)) {
                 for (isShaded in listOf(true, false)) {

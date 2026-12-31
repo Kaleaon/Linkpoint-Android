@@ -88,6 +88,7 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.createViewportTouchController
+import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
@@ -463,6 +464,23 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile override var renderAttachedLights: Boolean = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxLocalLights: Int = app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO
+        set(value) {
+            val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxLocalLights(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
     internal fun resolveAvatarQualityPolicy(
         budget: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
     ): app.linkpoint.viewer.world.shared.AvatarQualityResolution = app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
@@ -813,6 +831,9 @@ class GlesWorldRenderer(
     internal val categoryBeaconCollector = CategoryBeaconCollector()
     internal var lastStructuralVersion = -1L
     internal var lastJellyDollStateVersion = -1L
+    internal var lastSyncedMeshDecodeVersion = -1L
+    internal var lastSyncedMaterialCompletionVersion = -1L
+    internal var lastSyncedLegacyMaterialCompletionVersion = -1L
     internal var lastSyncedMouselook: Boolean = false
     internal var rlvaMaxAvatarDistanceMeters: Float? = null
     internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
@@ -838,8 +859,6 @@ class GlesWorldRenderer(
     internal val adaptiveExposure = AdaptiveExposure()
     internal var adaptiveExposureEv: Float = 0f
     internal var lastSyncedBounceLightLevel: Int = -1
-    internal var lastSyncedAdaptiveExposureEnabled: Boolean = false
-    internal var lastSyncedPhototoolsExposureOverride: Boolean = false
     internal var lastWeatherShelterCheckNs = 0L
     internal var cachedWeatherSheltered = false
     internal val baseSunLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
@@ -909,6 +928,8 @@ class GlesWorldRenderer(
         userDrawDistanceMeters = drawDistanceMeters,
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
+
+    override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
 
     internal fun resolveAvatarSkinDistances(
         maxAvatarDistanceMeters: Float? = null,
@@ -1309,6 +1330,7 @@ class GlesWorldRenderer(
         worldTouchGrab.cancelActiveGrab()
         started = false
         lastFrameNanos = 0L
+        clearRetainedDrawCacheAndScratch()
         gpuTimerRing.releaseQueries(
             contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
         )
@@ -1686,7 +1708,12 @@ class GlesWorldRenderer(
                 if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
                     forceSync = true
                 }
-                retainedDrawCache.invalidate()
+                if (tier == DeviceTier.CONSTRAINED) {
+                    retainedDrawCache.clear()
+                    pendingTextureIndex.clear()
+                } else {
+                    retainedDrawCache.invalidate()
+                }
             },
             applyGlCleanup = { tier ->
                 val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()

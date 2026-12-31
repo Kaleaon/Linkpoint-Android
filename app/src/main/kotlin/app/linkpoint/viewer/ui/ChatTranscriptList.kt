@@ -39,6 +39,7 @@ import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
+import java.time.Clock
 import java.util.UUID
 
 @Composable
@@ -121,9 +123,11 @@ internal fun TranscriptList(
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
     showChatTimestamps: Boolean = true,
     showChatTimestampSeconds: Boolean = false,
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
     chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     friendIds: Set<UUID> = emptySet(),
     onQuickReplyMirrored: ((MirroredReplyTarget) -> Unit)? = null,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
     val context = LocalContext.current
@@ -212,12 +216,14 @@ internal fun TranscriptList(
     val renderMessageItem: @Composable (Int, TranscriptMessage) -> Unit = { idx, msg ->
         val locale = LocalConfiguration.current.locales.get(0)
             ?: LocaleFormatters.defaultLocale()
-        val time = remember(msg.timestampMs, showChatTimestamps, showChatTimestampSeconds, locale) {
+        val time = remember(msg.timestampMs, showChatTimestamps, showChatTimestampSeconds, clockDisplayMode, locale, clock) {
             formatChatTimestamp(
                 timestampMs = msg.timestampMs,
                 showTimestamps = showChatTimestamps,
                 showSeconds = showChatTimestampSeconds,
+                zoneId = clock.zone,
                 locale = locale,
+                clockDisplayMode = clockDisplayMode,
             )
         }
         val senderId = msg.senderId
@@ -231,6 +237,17 @@ internal fun TranscriptList(
         val isMuted = senderId != null && senderId in mutedIds
         val landmarks = remember(msg.bodyText, readOnly) {
             if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
+        }
+        val sltConversions = remember(msg.bodyText, readOnly, clock) {
+            if (readOnly) {
+                emptyList()
+            } else {
+                extractSltTimeConversions(
+                    text = msg.bodyText,
+                    clock = clock,
+                    localZone = clock.zone,
+                )
+            }
         }
         val translationState = if (readOnly) null else translationStates[msg.id]
         val translatedEntry = translationState as? MessageTranslationState.Translated
@@ -516,6 +533,14 @@ internal fun TranscriptList(
                     )
                 }
             }
+            if (sltConversions.isNotEmpty()) {
+                InlineSltTimeConversionChips(
+                    conversions = sltConversions,
+                    eventSummary = msg.actionSenderName,
+                    eventDescription = msg.bodyText,
+                    testTagPrefix = "chat_slt_chip_${msg.id}",
+                )
+            }
         }
 
         if (isCommandPromptChrome) {
@@ -735,6 +760,7 @@ internal fun TranscriptList(
                                 chatFontSize = chatFontSize,
                                 showChatTimestamps = showChatTimestamps,
                                 showChatTimestampSeconds = showChatTimestampSeconds,
+                                clockDisplayMode = clockDisplayMode,
                             )
                         }
                     }
@@ -781,6 +807,7 @@ internal fun TranscriptList(
                         chatFontSize = chatFontSize,
                         showChatTimestamps = showChatTimestamps,
                         showChatTimestampSeconds = showChatTimestampSeconds,
+                        clockDisplayMode = clockDisplayMode,
                     )
                 }
                 items(lures, key = { "lure_${it.id}" }) { item ->

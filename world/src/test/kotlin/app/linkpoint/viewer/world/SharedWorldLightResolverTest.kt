@@ -472,4 +472,108 @@ class SharedWorldLightResolverTest {
         val rev1 = SharedWorldLightResolver.computeDynamicLightRevision(store, coordinator, nowNs)
         assertEquals("HUD-only avatar animation must not change dynamicLightRevision", rev0, rev1)
     }
+
+    @Test
+    fun renderAttachedLightsFalseSkipsBodyAttachedLightsWhileKeepingWorldLightsAndHudExclusion() {
+        var nowNs = 1_000_000_000L
+        val store = SceneStore(clockNanos = { nowNs })
+        val avFullId = UUID(7, 70)
+        val avatar = SimObject(
+            localId = 70L,
+            fullId = avFullId,
+            pcode = PCode.AVATAR,
+            scale = Vec3(0.45f, 0.6f, AvatarRig.REST_HEIGHT),
+            position = Vec3(128f, 128f, 22f),
+        )
+        val bodyLight = SimObject(
+            localId = 71L,
+            fullId = UUID(7, 71),
+            parentId = 70L,
+            attachmentPoint = 2, // Head / face light
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0.2f, 0f),
+            light = sampleLight,
+        )
+        val hudLight = SimObject(
+            localId = 72L,
+            fullId = UUID(7, 72),
+            parentId = 70L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 0f),
+            light = sampleLight,
+        )
+        val worldLight = SimObject(
+            localId = 73L,
+            fullId = UUID(7, 73),
+            pcode = PCode.PRIM,
+            position = Vec3(132f, 128f, 24f),
+            light = sampleLight,
+        )
+        store.putForTest(avatar)
+        store.putForTest(bodyLight)
+        store.putForTest(hudLight)
+        store.putForTest(worldLight)
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.updatePoses(scene = store, dt = 0.016f, nowNanos = nowNs, ownAvatarId = avFullId)
+        val ownerCache = SharedAvatarPoseCoordinator.OwnerTransformCache()
+        val scratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
+
+        val resolvedWhenEnabled = mutableSetOf<Long>()
+        SharedWorldLightResolver.forEachResolvedWorldLight(
+            scene = store,
+            poseCoordinator = coordinator,
+            ownerTransformCache = ownerCache,
+            attachmentScratch = scratch,
+            nowNanos = nowNs,
+            renderAttachedLights = true,
+        ) { obj, _, _, _ ->
+            resolvedWhenEnabled += obj.localId
+        }
+        assertEquals(setOf(71L, 73L), resolvedWhenEnabled)
+
+        val resolvedWhenDisabled = mutableSetOf<Long>()
+        SharedWorldLightResolver.forEachResolvedWorldLight(
+            scene = store,
+            poseCoordinator = coordinator,
+            ownerTransformCache = ownerCache,
+            attachmentScratch = scratch,
+            nowNanos = nowNs,
+            renderAttachedLights = false,
+        ) { obj, _, _, _ ->
+            resolvedWhenDisabled += obj.localId
+        }
+        assertEquals(setOf(73L), resolvedWhenDisabled)
+
+        // Dynamic light revision changes when toggling renderAttachedLights,
+        // and ignores animating body-attached lights while disabled.
+        val revEnabled = SharedWorldLightResolver.computeDynamicLightRevision(
+            scene = store,
+            poseCoordinator = coordinator,
+            nowNanos = nowNs,
+            renderAttachedLights = true,
+        )
+        val revDisabled0 = SharedWorldLightResolver.computeDynamicLightRevision(
+            scene = store,
+            poseCoordinator = coordinator,
+            nowNanos = nowNs,
+            renderAttachedLights = false,
+        )
+        assertNotEquals("toggling renderAttachedLights must change dynamicLightRevision", revEnabled, revDisabled0)
+
+        nowNs += 100_000_000L
+        coordinator.updatePoses(scene = store, dt = 0.1f, nowNanos = nowNs, ownAvatarId = avFullId)
+        val revDisabled1 = SharedWorldLightResolver.computeDynamicLightRevision(
+            scene = store,
+            poseCoordinator = coordinator,
+            nowNanos = nowNs,
+            renderAttachedLights = false,
+        )
+        assertEquals(
+            "animating avatar wearing face light must not perturb revision when renderAttachedLights is false",
+            revDisabled0,
+            revDisabled1,
+        )
+    }
 }

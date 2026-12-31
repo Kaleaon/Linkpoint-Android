@@ -1,7 +1,7 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "d51a9027bce16e7e0d274a165305fe76c5df89b3",
+  "sourceCommit": "35617e794f0e59e721aa9e4d888f4266fefcd711",
   "contentHash": "sha256:c851f894de43acea06b1f55afc5c7973cc056f36a2cf35655e66e45ddbd9ab31",
   "sourceContentHash": "sha256:c851f894de43acea06b1f55afc5c7973cc056f36a2cf35655e66e45ddbd9ab31",
   "metadata": {
