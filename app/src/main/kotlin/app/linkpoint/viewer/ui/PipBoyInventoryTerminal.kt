@@ -1,16 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,13 +14,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -33,19 +23,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCrawlProgress
@@ -64,25 +46,18 @@ import app.linkpoint.viewer.data.InventorySmartCollection
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
-import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.PreserveScrollTopOnFold
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
-import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioSelectable
-import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
-import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -120,7 +95,26 @@ internal fun PipBoyInventoryThumbTabs(
         highContrast = look.highContrast,
     )
     val ruleWidth = look.panelBorder?.width ?: 1.dp
-    val scrollState = rememberScrollState()
+    val tabOptions = entries.map { entry ->
+        val label = when (entry.id) {
+            "all" -> stringResource(R.string.inventory_tab_all)
+            "recent" -> stringResource(R.string.inventory_tab_recent)
+            "worn" -> stringResource(R.string.inventory_tab_worn)
+            "inbox" -> stringResource(R.string.inventory_tab_inbox)
+            "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
+            "library" -> stringResource(R.string.inventory_tab_library)
+            else -> entry.label
+        }.uppercase(Locale.getDefault())
+        val badgeCount = if (entry.id == "inbox") inboxCount else 0
+        ThemedSegmentedOption(
+            value = entry.id,
+            label = label,
+            badgeCount = badgeCount,
+            badgeContentDescription = if (badgeCount > 0) "$label $badgeCount" else null,
+            badgeTag = if (entry.id == "inbox") "inventory_tab_inbox_badge" else null,
+            testTag = "inventory_tab_${entry.id}",
+        )
+    }
 
     Column(
         modifier = modifier
@@ -131,112 +125,20 @@ internal fun PipBoyInventoryThumbTabs(
         if (!dockedAtTop) {
             ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
         }
-        Row(
+        ThemedSegmentedSelector(
+            options = tabOptions,
+            selectedValue = activeSubId,
+            onSelect = onSelect,
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(scrollState)
-                .selectableGroup()
-                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            entries.forEach { entry ->
-                val selected = entry.id == activeSubId
-                val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                var isPlaced by remember { mutableStateOf(false) }
-                LaunchedEffect(selected, isPlaced) {
-                    if (selected && isPlaced) {
-                        try {
-                            bringIntoViewRequester.bringIntoView()
-                        } catch (_: IllegalStateException) {
-                            // Outer scroll parent not yet placed in compact-height viewports.
-                        }
-                    }
-                }
-                val label = when (entry.id) {
-                    "all" -> stringResource(R.string.inventory_tab_all)
-                    "recent" -> stringResource(R.string.inventory_tab_recent)
-                    "worn" -> stringResource(R.string.inventory_tab_worn)
-                    "inbox" -> stringResource(R.string.inventory_tab_inbox)
-                    "marketplace" -> stringResource(R.string.inventory_tab_marketplace)
-                    "library" -> stringResource(R.string.inventory_tab_library)
-                    else -> entry.label
-                }.uppercase(Locale.getDefault())
-                val badgeCount = if (entry.id == "inbox") inboxCount else 0
-                val tabInteractionSource = remember { MutableInteractionSource() }
-
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.navIndicatorShape,
-                    containerColor = if (selected) cs.primary else Color.Transparent,
-                    contentColor = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                    border = look.borderStroke(
-                        color = if (selected) cs.primary else contrastTokens.inactiveBorder,
-                        width = ruleWidth,
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 56.dp, minHeight = PIP_BOY_MIN_TOUCH_TARGET)
-                        .onGloballyPositioned { coords ->
-                            if (coords.size.width > 0 && coords.size.height > 0) {
-                                isPlaced = true
-                            }
-                        }
-                        .bringIntoViewRequester(bringIntoViewRequester)
-                        .linkpointBringIntoViewOnFocus()
-                        .themedInteractiveState(
-                            interactionSource = tabInteractionSource,
-                            shape = look.navIndicatorShape,
-                        )
-                        .audioSelectable(
-                            selected = selected,
-                            interactionSource = tabInteractionSource,
-                            indication = LocalIndication.current,
-                            role = Role.Tab,
-                            sound = UiInteractionSound.TAB_SWITCH,
-                            hapticEffect = HapticEffect.SELECTION_TICK,
-                            onClick = { onSelect(entry.id) },
-                        )
-                        .testTag("inventory_tab_${entry.id}"),
-                ) {
-                    val contentCs = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (selected) {
-                                PipBoyTerminalPromptPrefix(
-                                    glyph = "> ",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp,
-                                    color = contentCs.onPrimary,
-                                    testTagValue = "inventory_tab_${entry.id}_pipboy_prompt",
-                                )
-                            }
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = 0.8.sp,
-                                color = if (selected) contentCs.onPrimary else contentCs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                softWrap = false,
-                            )
-                        }
-                        if (badgeCount > 0) {
-                            LinkpointBadge(
-                                count = badgeCount,
-                                contentDescription = "$label $badgeCount",
-                                tag = "inventory_tab_inbox_badge",
-                            )
-                        }
-                    }
-                }
-            }
-        }
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
+            scrollable = true,
+            compact = true,
+            minTouchTargetHeight = PIP_BOY_MIN_TOUCH_TARGET,
+        )
         if (dockedAtTop) {
             ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
         }

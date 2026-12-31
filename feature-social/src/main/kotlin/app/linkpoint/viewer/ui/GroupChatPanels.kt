@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
@@ -32,7 +33,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
-import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -40,11 +40,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.formatBadgeCount
@@ -105,41 +106,45 @@ fun GroupThreadSwitcherStrip(
             totalCount = displayedGroups.size,
             activeIndex = activeGroupIndex,
         )
-        ThemedFlowActionRow(
+        val groupOptions = partitionedGroups.inline.map { groupIndex ->
+            val g = displayedGroups[groupIndex]
+            val unreadCount = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
+            val unreadCd = if (unreadCount > 0) {
+                pluralStringResource(ViewerResourceBridge.pluralResByName("notif_unread_messages_count", "%1\$d unread message", "%1\$d unread messages"), unreadCount, unreadCount)
+            } else {
+                null
+            }
+            ThemedSegmentedOption<UUID?>(
+                value = g.id,
+                label = g.name.ifBlank { "—" },
+                icon = if (g.id in activeSessions) LinkpointIcons.Avatar.NearbyGroup else null,
+                badgeCount = unreadCount,
+                badgeContentDescription = unreadCd,
+                badgeTag = if (unreadCount > 0) groupIdTestTag("group_thread_chip_unread", g.id) else null,
+                testTag = groupIdTestTag("group_thread_chip", g.id),
+            )
+        }
+        Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
                 .testTag("group_thread_switcher_strip"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
         ) {
-            for (groupIndex in partitionedGroups.inline) {
-                val g = displayedGroups[groupIndex]
-                val unreadCount = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
-                val unreadCd = if (unreadCount > 0) {
-                    pluralStringResource(ViewerResourceBridge.pluralResByName("notif_unread_messages_count", "%1\$d unread message", "%1\$d unread messages"), unreadCount, unreadCount)
-                } else {
-                    null
-                }
-                ThemedChip(
-                    label = g.name.ifBlank { "—" },
-                    icon = if (g.id in activeSessions) LinkpointIcons.Avatar.NearbyGroup else null,
-                    selected = g.id == openGroupId,
-                    role = Role.Tab,
-                    onClick = { onSelectGroup(g) },
-                    trailingContent = if (unreadCount > 0) {
-                        {
-                            LinkpointBadge(
-                                count = unreadCount,
-                                contentDescription = unreadCd,
-                                tag = groupIdTestTag("group_thread_chip_unread", g.id),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTagForGroupId("group_thread_chip", g.id),
-                )
-            }
+            ThemedSegmentedSelector(
+                options = groupOptions,
+                selectedValue = openGroupId,
+                onSelect = { selectedId ->
+                    if (selectedId != null) {
+                        displayedGroups.firstOrNull { it.id == selectedId }?.let(onSelectGroup)
+                    }
+                },
+                scrollable = false,
+                wrapContentRows = true,
+                compact = true,
+                modifier = Modifier.weight(1f),
+            )
             if (partitionedGroups.overflow.isNotEmpty()) {
                 val overflowActions = partitionedGroups.overflow.map { groupIndex ->
                     val g = displayedGroups[groupIndex]

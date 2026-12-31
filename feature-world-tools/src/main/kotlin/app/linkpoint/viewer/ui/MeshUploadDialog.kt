@@ -48,6 +48,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -82,21 +84,20 @@ fun UploadCategorySelectorSection(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_upload_step_select_category))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-    ) {
-        for (assetKind in UploadAssetKind.entries) {
-            ThemedChip(
+    ThemedSegmentedSelector(
+        options = UploadAssetKind.entries.map { assetKind ->
+            ThemedSegmentedOption(
+                value = assetKind,
                 label = assetKind.shortLabelLocalized(),
                 icon = iconForKind(assetKind),
-                selected = selectedKind == assetKind,
-                role = Role.Tab,
-                onClick = { onSelectKind(assetKind) },
-                modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
+                testTag = "upload_kind_${assetKind.name.lowercase()}",
             )
-        }
-    }
+        },
+        selectedValue = selectedKind,
+        onSelect = onSelectKind,
+        scrollable = true,
+        compact = true,
+    )
 
     Text(
         text = "${selectedKind.titleLocalized()} · ${selectedKind.extensionsLabel}",

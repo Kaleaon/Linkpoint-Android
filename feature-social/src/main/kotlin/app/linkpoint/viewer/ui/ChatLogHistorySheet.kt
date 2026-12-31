@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +76,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -482,24 +482,31 @@ fun ChatLogHistorySheet(
                                     channels = channels,
                                     selectedChannel = selectedChannel,
                                 )
-                                ThemedFlowActionRow(
-                                    modifier = Modifier.selectableGroup(),
-                                    horizontalSpacing = 6.dp,
+                                val channelOptions = partitionedChannels.inline.map { channelIndex ->
+                                    val (key, label) = channels[channelIndex]
+                                    val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
+                                    ThemedSegmentedOption(
+                                        value = key,
+                                        label = chipLabel,
+                                        testTag = "chat_logs_filter_$key",
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    for (channelIndex in partitionedChannels.inline) {
-                                        val (key, label) = channels[channelIndex]
-                                        val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
-                                        ThemedChip(
-                                            label = chipLabel,
-                                            selected = selectedChannel == key,
-                                            role = Role.Tab,
-                                            onClick = {
-                                                selectedChannel = key
-                                                displayLimit = initialDisplayLimit
-                                            },
-                                            modifier = Modifier.testTag("chat_logs_filter_$key"),
-                                        )
-                                    }
+                                    ThemedSegmentedSelector(
+                                        options = channelOptions,
+                                        selectedValue = selectedChannel,
+                                        onSelect = { key ->
+                                            selectedChannel = key
+                                            displayLimit = initialDisplayLimit
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        scrollable = true,
+                                        compact = true,
+                                    )
                                     if (partitionedChannels.overflow.isNotEmpty()) {
                                         val overflowActions = partitionedChannels.overflow.map { channelIndex ->
                                             val (key, label) = channels[channelIndex]
