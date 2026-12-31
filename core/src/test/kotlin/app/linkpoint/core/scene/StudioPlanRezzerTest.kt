@@ -80,6 +80,8 @@ class StudioPlanRezzerTest {
         override val activeGroupId = MutableStateFlow(initialActiveGroupId)
         override val groups = MutableStateFlow(initialGroups)
         override val localTextures = LocalTextureRegistry()
+        override val localMeshes = LocalMeshRegistry(maxEntries = 8, maxTotalBytes = 1024L * 1024L)
+        override val taskInventories = MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>(emptyMap())
         override val capabilities = MutableStateFlow(
             mapOf(
                 StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS to "https://cap.invalid/ModifyMaterialParams",
@@ -10977,6 +10979,290 @@ class StudioPlanRezzerTest {
         assertTrue(
             "Expected child temporary flag finalized for confirmed linkset",
             session.sentFlagCalls.any { (id, flags) -> id == 1003L && flags.isTemporary },
+        )
+    }
+
+    @Test
+    fun evaluatePreflightAndRezOrReconcilePassLocalMeshRegistryForAccurateEstimates() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val decoded = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false))
+        val entry = session.localMeshes.register(
+            displayName = "DetailedColumn",
+            sourceFileName = "column.dae",
+            sourceBytes = ByteArray(128),
+            decodedLods = decoded,
+            lodTriangleCounts = mapOf(
+                MeshLodTier.HIGH to 12_000,
+                MeshLodTier.MEDIUM to 6_000,
+                MeshLodTier.LOW to 2_000,
+                MeshLodTier.LOWEST to 500,
+            ),
+        ).first
+
+        val meshPrim = testLocalPrim(localId = 1L, name = "Column", parentId = 0L).copy(
+            sx = 4f,
+            sy = 4f,
+            sz = 4f,
+            sculpt = SculptInfo(assetId = entry.id, type = LocalMeshRegistry.SCULPT_TYPE_MESH),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-local-mesh-preflight", projectName = "Mesh Preflight"),
+            prims = listOf(meshPrim),
+        )
+
+        val expectedWithRegistry = OfflineLandImpactEstimator.estimatePrimforgeProject(
+            project = project,
+            localMeshRegistry = session.localMeshes,
+        )
+        val fallbackWithoutRegistry = OfflineLandImpactEstimator.estimatePrimforgeProject(
+            project = project,
+            localMeshRegistry = null,
+        )
+        assertFalse("Expected real LOD metrics to clear uncertain mesh flag", expectedWithRegistry.hasUncertainMeshEstimate)
+        assertTrue("Expected fallback estimate to be uncertain", fallbackWithoutRegistry.hasUncertainMeshEstimate)
+        assertNotEquals(
+            "Mesh registry estimate should differ from coarse fallback",
+            fallbackWithoutRegistry.landImpact,
+            expectedWithRegistry.landImpact,
+        )
+
+        // Default constructor uses session.localMeshes.
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val preflight = coordinator.evaluatePreflight(project = project)
+        assertEquals(expectedWithRegistry.landImpact, preflight.advisoryLandImpact.landImpact)
+        assertFalse(preflight.advisoryLandImpact.hasUncertainMeshEstimate)
+
+        // rezOrReconcileProject anchor-unavailable path passes localMeshRegistry.
+        session.agentPosition.value = null
+        val noAnchorOutcome = coordinator.rezOrReconcileTrustedProject(project = project)
+        assertTrue("Expected Blocked when anchor unavailable", noAnchorOutcome is StudioPlanRezOutcome.Blocked)
+        val noAnchorPreflight = (noAnchorOutcome as StudioPlanRezOutcome.Blocked).preflight
+        assertEquals(expectedWithRegistry.landImpact, noAnchorPreflight.advisoryLandImpact.landImpact)
+        assertFalse(noAnchorPreflight.advisoryLandImpact.hasUncertainMeshEstimate)
+
+        // rezOrReconcileProject main preflight path passes localMeshRegistry.
+        session.agentPosition.value = Vec3(128f, 128f, 25f)
+        session.rlvaAllowsRez = false
+        val blockedOutcome = coordinator.rezOrReconcileTrustedProject(project = project)
+        assertTrue("Expected Blocked when RLVa disallows rez", blockedOutcome is StudioPlanRezOutcome.Blocked)
+        val blockedPreflight = (blockedOutcome as StudioPlanRezOutcome.Blocked).preflight
+        assertEquals(expectedWithRegistry.landImpact, blockedPreflight.advisoryLandImpact.landImpact)
+        assertFalse(blockedPreflight.advisoryLandImpact.hasUncertainMeshEstimate)
+    }
+
+    @Test
+    fun estimateExistingLiveLandImpactUsesLiveOverridesMeshGeometryCachedScriptsAndDeleteRemote() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "tester@grid",
+        )
+
+        // 1. Live PBR override on a twisted torus switches live accounting to mesh accounting.
+        val torusParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0,
+            profileHollow = 0.5f,
+            twist = 0.9f,
+        )
+        val torusPrim = testLocalPrim(localId = 1L, name = "Torus", parentId = 0L).copy(
+            params = torusParams,
+            sx = 2f,
+            sy = 2f,
+            sz = 2f,
+        )
+        val removedPrim = testLocalPrim(localId = 2L, name = "RemovedPost", parentId = 0L).copy(
+            x = 2f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-live-inputs", projectName = "Live Inputs"),
+            prims = listOf(torusPrim, removedPrim),
+        )
+        val rezOutcome = coordinator.rezOrReconcileTrustedProject(initialProject)
+        assertTrue(rezOutcome is StudioPlanRezOutcome.Completed)
+
+        val manifest = coordinator.loadTrustedManifest(initialProject)!!
+        val provenance = StudioBuildManifestProvenance.VerifiedToken(manifest.provenanceToken)
+        val liveTorusLocalId = manifest.prims[1L]!!.lastGridLocalId!!
+        val liveTorusFullId = manifest.prims[1L]!!.gridFullUuidOrNull()!!
+        session.scene.updateObjectLocal(liveTorusLocalId) { obj -> obj.copy(params = torusParams) }
+
+        // Apply a live PBR override on the torus in SceneStore (not in project prim's materialIds).
+        val updatedTorusProject = initialProject.copy(
+            prims = listOf(
+                torusPrim.copy(materialIds = listOf(UUID(1L, 1L))),
+                removedPrim,
+            ),
+        )
+        val preflightBeforeOverride = coordinator.evaluatePreflight(
+            project = updatedTorusProject,
+            manifest = manifest,
+            provenance = provenance,
+        )
+        session.scene.applyOverride(
+            OverridePayload(
+                localId = liveTorusLocalId.toInt(),
+                faces = listOf(0 to MaterialOverride(roughnessFactor = 0.4f)),
+            ),
+        )
+        val preflightWithLiveOverride = coordinator.evaluatePreflight(
+            project = updatedTorusProject,
+            manifest = manifest,
+            provenance = provenance,
+        )
+        assertTrue(
+            "Expected live PBR override to raise existing live LI and reduce delta LI " +
+                "(before=${preflightBeforeOverride.deltaAdvisoryLandImpact}, after=${preflightWithLiveOverride.deltaAdvisoryLandImpact})",
+            preflightWithLiveOverride.deltaAdvisoryLandImpact < preflightBeforeOverride.deltaAdvisoryLandImpact,
+        )
+        assertEquals(0, preflightWithLiveOverride.deltaAdvisoryLandImpact)
+
+        // 2. Cached live scripts in session.taskInventories are counted, while uncached new project scripts are not.
+        val scriptsInProject = List(8) { idx ->
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = liveTorusFullId,
+                assetId = UUID.randomUUID(),
+                name = "Script $idx",
+                description = "",
+                assetType = 10,
+                invType = 10,
+            )
+        }
+        val scriptedBoxProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-live-scripts", projectName = "Live Scripts"),
+            prims = listOf(
+                testLocalPrim(localId = 10L, name = "ScriptedBox", parentId = 0L)
+                    .copy(materialIds = listOf(UUID(2L, 2L))),
+            ),
+        )
+        assertTrue(coordinator.rezOrReconcileTrustedProject(scriptedBoxProject) is StudioPlanRezOutcome.Completed)
+        val scriptManifest = coordinator.loadTrustedManifest(scriptedBoxProject)!!
+        val scriptProvenance = StudioBuildManifestProvenance.VerifiedToken(scriptManifest.provenanceToken)
+        val liveScriptBoxFullId = scriptManifest.prims[10L]!!.gridFullUuidOrNull()!!
+        val projectWithNewScripts = scriptedBoxProject.copy(
+            prims = listOf(
+                scriptedBoxProject.prims.single().copy(taskInventory = scriptsInProject),
+            ),
+        )
+        // Uncached live task inventory => 0 live scripts, so new project scripts produce positive delta LI.
+        val preflightUncachedScripts = coordinator.evaluatePreflight(
+            project = projectWithNewScripts,
+            manifest = scriptManifest,
+            provenance = scriptProvenance,
+        )
+        assertTrue(
+            "Expected positive delta LI when project adds scripts not cached in live taskInventories",
+            preflightUncachedScripts.deltaAdvisoryLandImpact > 0,
+        )
+        // Once live taskInventories caches the same scripts, delta LI drops to 0.
+        session.taskInventories.value = mapOf(liveScriptBoxFullId to scriptsInProject)
+        val preflightCachedScripts = coordinator.evaluatePreflight(
+            project = projectWithNewScripts,
+            manifest = scriptManifest,
+            provenance = scriptProvenance,
+        )
+        assertEquals(0, preflightCachedScripts.deltaAdvisoryLandImpact)
+
+        // 3. Live mesh geometry in localMeshRegistry is used when estimating existing live mesh objects.
+        val meshEntry = session.localMeshes.register(
+            displayName = "LiveStatue",
+            sourceFileName = "statue.dae",
+            sourceBytes = ByteArray(128),
+            decodedLods = mapOf("high_lod" to LlMesh.Decoded("high_lod", emptyList(), false)),
+            lodTriangleCounts = mapOf(
+                MeshLodTier.HIGH to 12_000,
+                MeshLodTier.MEDIUM to 6_000,
+                MeshLodTier.LOW to 2_000,
+                MeshLodTier.LOWEST to 500,
+            ),
+        ).first
+        val liveMeshLocalId = 7777L
+        val liveMeshFullId = UUID.randomUUID()
+        session.scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = liveMeshLocalId,
+                        fullId = liveMeshFullId,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(4f, 4f, 4f),
+                    ),
+                ),
+            ),
+        )
+        session.scene.updateObjectLocal(liveMeshLocalId) { obj ->
+            obj.copy(sculpt = SculptInfo(assetId = meshEntry.id, type = LocalMeshRegistry.SCULPT_TYPE_MESH))
+        }
+        val meshProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-live-mesh", projectName = "Live Mesh"),
+            prims = listOf(
+                testLocalPrim(localId = 1L, name = "Statue", parentId = 0L).copy(
+                    sx = 4f,
+                    sy = 4f,
+                    sz = 4f,
+                    sculpt = SculptInfo(assetId = meshEntry.id, type = LocalMeshRegistry.SCULPT_TYPE_MESH),
+                ),
+            ),
+        )
+        val meshManifest = StudioBuildSyncManifest(
+            accountScope = "tester@grid",
+            projectId = meshProject.manifest.projectId,
+            projectName = meshProject.manifest.projectName,
+            regionId = canonicalRegionIdentity(session.region.value),
+            anchorPosition = listOf(128f, 128f, 25f),
+            provenanceToken = "tok-live-mesh",
+            prims = mapOf(
+                1L to StudioBuildSyncPrimRecord(
+                    localPrimId = 1L,
+                    gridFullId = liveMeshFullId.toString(),
+                    lastGridLocalId = liveMeshLocalId,
+                    lastSyncedPropertyHash = "hash-live-mesh",
+                ),
+            ),
+        )
+        val liveMeshPreflight = coordinator.evaluatePreflight(
+            project = meshProject,
+            manifest = meshManifest,
+            provenance = StudioBuildManifestProvenance.VerifiedToken("tok-live-mesh"),
+        )
+        assertEquals(
+            "Live mesh with matching registry geometry should produce 0 delta LI",
+            0,
+            liveMeshPreflight.deltaAdvisoryLandImpact,
+        )
+
+        // 4. DELETE_REMOTE includes live removedItems in existing live LI; UNTRACK_ONLY excludes them.
+        val replacedProject = PrimforgeProject(
+            manifest = initialProject.manifest,
+            prims = listOf(
+                torusPrim.copy(materialIds = listOf(UUID(1L, 1L))),
+                testLocalPrim(localId = 3L, name = "NewPostA", parentId = 0L).copy(x = 3f),
+                testLocalPrim(localId = 4L, name = "NewPostB", parentId = 0L).copy(x = 4f),
+            ),
+        )
+        val untrackPreflight = coordinator.evaluatePreflight(
+            project = replacedProject,
+            manifest = manifest,
+            provenance = provenance,
+            deletionPolicy = StudioBuildDeletionPolicy.UNTRACK_ONLY,
+        )
+        val deleteRemotePreflight = coordinator.evaluatePreflight(
+            project = replacedProject,
+            manifest = manifest,
+            provenance = provenance,
+            deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE,
+        )
+        assertEquals(
+            "DELETE_REMOTE should credit the 1 live removed prim against delta LI",
+            untrackPreflight.deltaAdvisoryLandImpact - 1,
+            deleteRemotePreflight.deltaAdvisoryLandImpact,
         )
     }
 
