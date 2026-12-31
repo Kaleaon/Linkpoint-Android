@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import java.time.Clock
 import java.util.UUID
@@ -724,6 +725,18 @@ internal fun TranscriptList(
             }
         }
     }
+    val movableHeaderSlot = rememberMovableSlot {
+        headerContent?.invoke()
+    }
+    val movableEmptyStateSlot = rememberMovableSlot {
+        LinkpointStateBlock(
+            message = emptyMessage,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    val movableFooterSlot = rememberMovableSlot {
+        footerContent?.invoke()
+    }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val availableHeight = maxHeight
         val useNonLazyCompactColumn = isUnifiedCompactScroll || !constraints.hasBoundedHeight
@@ -740,12 +753,11 @@ internal fun TranscriptList(
                         .padding(LocalLinkpointDensity.current.cardContentPadding),
                     verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 ) {
-                    headerContent?.invoke()
+                    if (headerContent != null) {
+                        movableHeaderSlot()
+                    }
                     if (isEmptyTranscript) {
-                        LinkpointStateBlock(
-                            message = emptyMessage,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        movableEmptyStateSlot()
                     }
                     messages.forEachIndexed { idx, msg ->
                         key("${msg.mirroredReplyTarget?.keyTag ?: "local"}_${msg.id}") {
@@ -775,7 +787,9 @@ internal fun TranscriptList(
                             )
                         }
                     }
-                    footerContent?.invoke()
+                    if (footerContent != null) {
+                        movableFooterSlot()
+                    }
                 }
             }
         } else {
@@ -785,13 +799,10 @@ internal fun TranscriptList(
                 state = listState,
                 contentPadding = LocalLinkpointDensity.current.cardContentPadding,
             ) {
-                if (headerContent != null) item(key = "transcript_header") { headerContent() }
+                if (headerContent != null) item(key = "transcript_header") { movableHeaderSlot() }
                 if (isEmptyTranscript) {
                     item(key = "transcript_empty_state") {
-                        LinkpointStateBlock(
-                            message = emptyMessage,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        movableEmptyStateSlot()
                     }
                 }
                 itemsIndexed(
@@ -819,7 +830,7 @@ internal fun TranscriptList(
                         onDecline = { onDeclineLure?.invoke(item.lure) },
                     )
                 }
-                if (footerContent != null) item(key = "transcript_footer") { footerContent() }
+                if (footerContent != null) item(key = "transcript_footer") { movableFooterSlot() }
             }
             TranscriptJumpToBottomOverlay(
                 visible = !isEmptyTranscript && autoScroll.showJumpPill,

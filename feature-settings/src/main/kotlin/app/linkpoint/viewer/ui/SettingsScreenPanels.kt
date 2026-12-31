@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -82,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -977,33 +979,37 @@ internal fun SettingsAdvancedRlvaPanel(
                         Text(viewerStringResource("settings_rlva_trusted_owner_add", "Add"))
                     }
                 }
+                val rlvaInputFocusController = remember { MovableFocusController(Unit) }
+                val rlvaTrustedOwnerInputSlot = rememberMovableSlot(rlvaInputFocusController) { inputModifier ->
+                    ThemedTextField(
+                        value = state.rlvaTrustedOwnerInput,
+                        onValueChange = {
+                            state.rlvaTrustedOwnerInput = it
+                            state.rlvaTrustedOwnerInvalid = false
+                        },
+                        label = { Text(stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_uuid_label)) },
+                        singleLine = true,
+                        isError = state.rlvaTrustedOwnerInvalid,
+                        errorMessage =
+                        if (state.rlvaTrustedOwnerInvalid) {
+                            stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_invalid)
+                        } else {
+                            null
+                        },
+                        modifier =
+                        inputModifier
+                            .testTag("settings_rlva_trusted_owner_input"),
+                    )
+                }
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val stackInputAndButton = rlvaFontScale >= 1.5f || maxWidth < COMPACT_ACTION_ROW_STACK_MIN_WIDTH
+                    rlvaInputFocusController.onTransitionKey(stackInputAndButton)
                     if (stackInputAndButton) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(rlvaSpacing),
                         ) {
-                            ThemedTextField(
-                                value = state.rlvaTrustedOwnerInput,
-                                onValueChange = {
-                                    state.rlvaTrustedOwnerInput = it
-                                    state.rlvaTrustedOwnerInvalid = false
-                                },
-                                label = { Text(stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_uuid_label)) },
-                                singleLine = true,
-                                isError = state.rlvaTrustedOwnerInvalid,
-                                errorMessage =
-                                if (state.rlvaTrustedOwnerInvalid) {
-                                    stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_invalid)
-                                } else {
-                                    null
-                                },
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_rlva_trusted_owner_input"),
-                            )
+                            rlvaTrustedOwnerInputSlot(Modifier.fillMaxWidth())
                             rlvaAddButton()
                         }
                     } else {
@@ -1012,26 +1018,7 @@ internal fun SettingsAdvancedRlvaPanel(
                             horizontalArrangement = Arrangement.spacedBy(rlvaSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ThemedTextField(
-                                value = state.rlvaTrustedOwnerInput,
-                                onValueChange = {
-                                    state.rlvaTrustedOwnerInput = it
-                                    state.rlvaTrustedOwnerInvalid = false
-                                },
-                                label = { Text(stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_uuid_label)) },
-                                singleLine = true,
-                                isError = state.rlvaTrustedOwnerInvalid,
-                                errorMessage =
-                                if (state.rlvaTrustedOwnerInvalid) {
-                                    stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_invalid)
-                                } else {
-                                    null
-                                },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .testTag("settings_rlva_trusted_owner_input"),
-                            )
+                            rlvaTrustedOwnerInputSlot(Modifier.weight(1f))
                             rlvaAddButton()
                         }
                     }

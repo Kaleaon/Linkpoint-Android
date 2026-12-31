@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -59,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import java.util.UUID
 
 internal enum class PostDisconnectChatTab {
@@ -66,6 +68,12 @@ internal enum class PostDisconnectChatTab {
     IM,
     GROUPS,
 }
+
+private data class PostDisconnectTranscriptSlotConfig(
+    val headerContent: (@Composable () -> Unit)?,
+    val footerContent: (@Composable () -> Unit)?,
+    val modifier: Modifier,
+)
 
 private val POST_DISCONNECT_CHAT_TABS = listOf(
     SubViewEntry(id = "local", labelRes = R.string.login_disconnect_chat_tab_local),
@@ -507,89 +515,78 @@ internal fun PostDisconnectChatSheet(
             }
 
             val retainedFriendIds = rememberFriendIds(host)
-            if (isUnifiedChromeScroll) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
-                ) {
-                    headerChrome()
-                    TranscriptList(
-                        messages = displayedMessages,
-                        emptyMessage = emptyMessage,
-                        clipboardLabel = clipboardLabel,
-                        rowTestTagPrefix = rowPrefix,
-                        readOnly = true,
-                        onCopiedMessage = {
-                            copiedConfirmation = true
-                            copiedAnnouncement = copiedText
-                        },
-                        selfId = selfId,
-                        chatFontSize = chatDisplayPrefs.chatFontSize,
-                        showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
-                        showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
-                        clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
-                        chatTextColors = chatDisplayPrefs.chatTextColors,
-                        friendIds = retainedFriendIds,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    footerChrome()
-                }
-            } else if (useUnifiedCompactList) {
+            val transcriptListState = rememberLazyListState()
+            val movableHeaderChrome = rememberMovableSlot { headerChrome() }
+            val movableFooterChrome = rememberMovableSlot { footerChrome() }
+            val movableTranscriptList = rememberMovableSlot<PostDisconnectTranscriptSlotConfig> { config ->
                 TranscriptList(
                     messages = displayedMessages,
                     emptyMessage = emptyMessage,
                     clipboardLabel = clipboardLabel,
                     rowTestTagPrefix = rowPrefix,
                     readOnly = true,
+                    listState = transcriptListState,
                     onCopiedMessage = {
                         copiedConfirmation = true
                         copiedAnnouncement = copiedText
                     },
                     selfId = selfId,
-                    headerContent = headerChrome,
-                    footerContent = footerChrome,
+                    headerContent = config.headerContent,
+                    footerContent = config.footerContent,
                     chatFontSize = chatDisplayPrefs.chatFontSize,
                     showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
                     showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
                     clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
                     chatTextColors = chatDisplayPrefs.chatTextColors,
                     friendIds = retainedFriendIds,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = config.modifier,
+                )
+            }
+            if (isUnifiedChromeScroll) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    movableHeaderChrome()
+                    movableTranscriptList(
+                        PostDisconnectTranscriptSlotConfig(
+                            headerContent = null,
+                            footerContent = null,
+                            modifier = Modifier.fillMaxWidth(),
+                        ),
+                    )
+                    movableFooterChrome()
+                }
+            } else if (useUnifiedCompactList) {
+                movableTranscriptList(
+                    PostDisconnectTranscriptSlotConfig(
+                        headerContent = movableHeaderChrome,
+                        footerContent = movableFooterChrome,
+                        modifier = Modifier.fillMaxSize(),
+                    ),
                 )
             } else {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    headerChrome()
+                    movableHeaderChrome()
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
                     ) {
-                        TranscriptList(
-                            messages = displayedMessages,
-                            emptyMessage = emptyMessage,
-                            clipboardLabel = clipboardLabel,
-                            rowTestTagPrefix = rowPrefix,
-                            readOnly = true,
-                            onCopiedMessage = {
-                                copiedConfirmation = true
-                                copiedAnnouncement = copiedText
-                            },
-                            selfId = selfId,
-                            chatFontSize = chatDisplayPrefs.chatFontSize,
-                            showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
-                            showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
-                            clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
-                            chatTextColors = chatDisplayPrefs.chatTextColors,
-                            friendIds = retainedFriendIds,
-                            modifier = Modifier.fillMaxSize(),
+                        movableTranscriptList(
+                            PostDisconnectTranscriptSlotConfig(
+                                headerContent = null,
+                                footerContent = null,
+                                modifier = Modifier.fillMaxSize(),
+                            ),
                         )
                     }
 
-                    footerChrome()
+                    movableFooterChrome()
                 }
             }
         }

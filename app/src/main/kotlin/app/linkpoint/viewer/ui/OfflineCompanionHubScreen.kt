@@ -344,45 +344,43 @@ internal fun OfflineCompanionHubScreen(
                     }
                 }
 
-                if (useCompactUnifiedHubScroll && (accountOptions.isEmpty() || selectedAccount == null)) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
+                val isCompactNoAccountScroll = useCompactUnifiedHubScroll && (accountOptions.isEmpty() || selectedAccount == null)
+                val noAccountScrollState = rememberScrollState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (isCompactNoAccountScroll) Modifier.verticalScroll(noAccountScrollState) else Modifier),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    if (!useCompactUnifiedHubScroll || isCompactNoAccountScroll) {
                         hubHeader()
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                )
-                                .testTag("offline_hub_no_accounts"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.offline_hub_no_account_selected),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
                     }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        if (!useCompactUnifiedHubScroll) {
-                            hubHeader()
-                        }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                        ) {
-                            if (selectedTab == OfflineHubTab.BUILD_STUDIO) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (isCompactNoAccountScroll) Modifier else Modifier.weight(1f)),
+                    ) {
+                        when {
+                            isCompactNoAccountScroll -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        )
+                                        .testTag("offline_hub_no_accounts"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.offline_hub_no_account_selected),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            selectedTab == OfflineHubTab.BUILD_STUDIO -> {
                                 val buildStudioGridKey = selectedAccount?.gridCacheKey
                                     ?: host.prefs.canonicalGridCacheKey(currentGridKey, customGrids)
                                 OfflineBuildStudioScreen(
@@ -393,7 +391,9 @@ internal fun OfflineCompanionHubScreen(
                                     accountScope = selectedAccount?.canonicalScope,
                                     onRequestExit = onRequestExit,
                                 )
-                            } else if (accountOptions.isEmpty() || selectedAccount == null) {
+                            }
+
+                            accountOptions.isEmpty() || selectedAccount == null -> {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -406,7 +406,9 @@ internal fun OfflineCompanionHubScreen(
                                         color = cs.onSurfaceVariant,
                                     )
                                 }
-                            } else {
+                            }
+
+                            else -> {
                                 val foldedHeader = if (useCompactUnifiedHubScroll) hubHeader else null
                                 when (selectedTab) {
                                     OfflineHubTab.CHAT_LOGS -> movableChatLogsTab(foldedHeader)

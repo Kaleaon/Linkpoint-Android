@@ -5,16 +5,21 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -340,5 +346,62 @@ class TrustedOwnersPickerAndUndoComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("Undo must restore Lovense trusted owner", ownerId in host.lovenseConfig.value.trustedOwners)
         assertTrue("Undo must persist Lovense trusted owner", ownerId in host.prefs.loadLovenseConfig().trustedOwners)
+    }
+
+    @Test
+    fun rlvaTrustedOwnerInputRetainsFocusAndTextAcrossRowAndColumnSwap() {
+        val host = createHost("rlva_focus_retention_prefs")
+        host.setRlvaEnabled(true)
+        host.setRlvaOwnerVerificationMode(RlvaOwnerVerificationMode.TRUSTED_OWNERS)
+        var panelWidthDp by mutableStateOf(560.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
+                val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+                val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+                val state = rememberSettingsScreenState(lovenseConfig)
+                val buttonShape = SettingsThemeStyle.buttonShape(LocalLinkpointLayout.current)
+                Box(modifier = Modifier.width(panelWidthDp)) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        SettingsAdvancedRlvaPanel(
+                            host = host,
+                            state = state,
+                            rlvaEnabled = rlvaEnabled,
+                            rlvaRestrictions = rlvaRestrictions,
+                            advancedSubtitle = "Active",
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            buttonShape = buttonShape,
+                            collapsible = false,
+                            expanded = true,
+                            onToggleExpanded = {},
+                            collapseToggleTestTag = "test_rlva_header",
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_rlva_trusted_owner_input")
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("settings_rlva_trusted_owner_input")
+            .performTextInput("11111111-1111")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_rlva_trusted_owner_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("settings_rlva_trusted_owner_input").assertTextContains("11111111-1111")
+
+        // Wide Row -> compact stacked Column
+        composeRule.runOnUiThread { panelWidthDp = 280.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_rlva_trusted_owner_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("settings_rlva_trusted_owner_input").assertTextContains("11111111-1111")
+
+        // Compact stacked Column -> wide Row
+        composeRule.runOnUiThread { panelWidthDp = 560.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_rlva_trusted_owner_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("settings_rlva_trusted_owner_input").assertTextContains("11111111-1111")
     }
 }

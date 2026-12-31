@@ -905,6 +905,14 @@ internal fun CommandPaletteSheetContent(
         movableContentOf { latestRoutinesGroupContent() }
     }
 
+    val listState = rememberLazyListState()
+    val bestMatchEntryId = bestMatch?.entry?.id
+    LaunchedEffect(query, selectedCategory, bestMatchEntryId) {
+        if (!unifiedScroll && matches.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
+
     if (unifiedScroll) {
         Column(
             modifier = modifier
@@ -913,40 +921,46 @@ internal fun CommandPaletteSheetContent(
                 .testTag("command_palette_content"),
         ) {
             movableHeaderContent(this)
-            if (matches.isEmpty()) {
-                movableEmptyResultsContent()
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = density.sectionSpacing)
-                        .testTag("command_palette_results_list"),
-                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                ) {
-                    if (bestMatch != null) {
-                        key("best_match_${bestMatch.entry.id}") {
-                            movableBestMatchSectionContent(bestMatch)
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (matches.isNotEmpty()) {
+                            Modifier
+                                .padding(bottom = density.sectionSpacing)
+                                .testTag("command_palette_results_list")
+                        } else {
+                            Modifier
+                        },
+                    ),
+                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            ) {
+                if (matches.isEmpty()) {
+                    movableEmptyResultsContent()
+                }
+                if (bestMatch != null) {
+                    key("best_match_${bestMatch.entry.id}") {
+                        movableBestMatchSectionContent(bestMatch)
                     }
-                    if (recentMatches.isNotEmpty()) {
-                        movableRecentSectionContent()
-                    }
-                    if (routineMatches.isNotEmpty()) {
-                        SectionHeading(
-                            text = stringResource(R.string.world_command_palette_section_quick_routines),
-                            color = cs.onSurfaceVariant,
-                        )
-                        movableRoutinesGroupContent()
-                    }
-                    if (actionMatches.isNotEmpty()) {
-                        SectionHeading(
-                            text = stringResource(R.string.world_command_palette_section_more_actions),
-                            color = cs.onSurfaceVariant,
-                        )
-                        for (match in actionMatches) {
-                            key("action_${match.entry.id}") {
-                                actionCardContent(match)
-                            }
+                }
+                if (recentMatches.isNotEmpty()) {
+                    movableRecentSectionContent()
+                }
+                if (routineMatches.isNotEmpty()) {
+                    SectionHeading(
+                        text = stringResource(R.string.world_command_palette_section_quick_routines),
+                        color = cs.onSurfaceVariant,
+                    )
+                    movableRoutinesGroupContent()
+                }
+                if (actionMatches.isNotEmpty()) {
+                    SectionHeading(
+                        text = stringResource(R.string.world_command_palette_section_more_actions),
+                        color = cs.onSurfaceVariant,
+                    )
+                    for (match in actionMatches) {
+                        key("action_${match.entry.id}") {
+                            actionCardContent(match)
                         }
                     }
                 }
@@ -960,54 +974,60 @@ internal fun CommandPaletteSheetContent(
             header = { movableHeaderContent(this) },
             body = { listModifier ->
                 // Scrollable Command Results
-                if (matches.isEmpty()) {
-                    movableEmptyResultsContent()
-                } else {
-                    val listState = rememberLazyListState()
-                    val bestMatchEntryId = bestMatch?.entry?.id
-                    LaunchedEffect(query, selectedCategory, bestMatchEntryId) {
-                        listState.scrollToItem(0)
+                LazyColumn(
+                    state = listState,
+                    modifier = listModifier.then(
+                        if (matches.isNotEmpty()) {
+                            Modifier.testTag("command_palette_results_list")
+                        } else {
+                            Modifier
+                        },
+                    ),
+                    contentPadding = if (matches.isNotEmpty()) {
+                        PaddingValues(bottom = density.sectionSpacing)
+                    } else {
+                        PaddingValues(0.dp)
+                    },
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                ) {
+                    if (matches.isEmpty()) {
+                        item(key = "empty_results") {
+                            movableEmptyResultsContent()
+                        }
                     }
-                    LazyColumn(
-                        state = listState,
-                        modifier = listModifier.testTag("command_palette_results_list"),
-                        contentPadding = PaddingValues(bottom = density.sectionSpacing),
-                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                    ) {
-                        if (bestMatch != null) {
-                            item(key = "best_match_${bestMatch.entry.id}") {
-                                movableBestMatchSectionContent(bestMatch)
-                            }
+                    if (bestMatch != null) {
+                        item(key = "best_match_${bestMatch.entry.id}") {
+                            movableBestMatchSectionContent(bestMatch)
                         }
-                        if (recentMatches.isNotEmpty()) {
-                            item(key = "recent_section") {
-                                movableRecentSectionContent()
-                            }
+                    }
+                    if (recentMatches.isNotEmpty()) {
+                        item(key = "recent_section") {
+                            movableRecentSectionContent()
                         }
-                        if (routineMatches.isNotEmpty()) {
-                            item(key = "routines_heading") {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_quick_routines),
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                            item(key = "routines_group") {
-                                movableRoutinesGroupContent()
-                            }
+                    }
+                    if (routineMatches.isNotEmpty()) {
+                        item(key = "routines_heading") {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_quick_routines),
+                                color = cs.onSurfaceVariant,
+                            )
                         }
-                        if (actionMatches.isNotEmpty()) {
-                            item(key = "actions_heading") {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_more_actions),
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                            items(
-                                items = actionMatches,
-                                key = { "action_${it.entry.id}" },
-                            ) { match ->
-                                actionCardContent(match)
-                            }
+                        item(key = "routines_group") {
+                            movableRoutinesGroupContent()
+                        }
+                    }
+                    if (actionMatches.isNotEmpty()) {
+                        item(key = "actions_heading") {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_more_actions),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        items(
+                            items = actionMatches,
+                            key = { "action_${it.entry.id}" },
+                        ) { match ->
+                            actionCardContent(match)
                         }
                     }
                 }

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +41,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
@@ -47,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,6 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1089,60 +1095,70 @@ private fun AddBlockDialog(
                 )
             }
         }
-        if (selectedMode == AddBlockMode.SOUND) {
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
+        val isSoundMode = selectedMode == AddBlockMode.SOUND
+        val blockUuidInputSlot = rememberMovableSlot(transitionKey = isSoundMode) { inputModifier ->
             ThemedTextField(
                 value = uuidInput,
                 onValueChange = {
                     uuidInput = it
                     uuidError = null
-                },
-                label = { Text(stringResource(R.string.shell_more_block_sound_uuid_label)) },
-                isError = uuidError != null,
-                supportingText = uuidError?.let { err -> { Text(err) } },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointFieldError(uuidError)
-                    .testTag("block_uuid_input"),
-            )
-            ThemedTextField(
-                value = query,
-                onValueChange = {
-                    query = it
-                    nameError = null
-                },
-                label = { Text(stringResource(R.string.shell_more_block_sound_name_optional)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("block_name_input"),
-            )
-        } else {
-            ThemedSearchTextField(
-                value = query,
-                onValueChange = {
-                    query = it
-                    nameError = null
-                    val trimmed = it.trim()
-                    if (selectedResident != null && !selectedResident!!.name.contains(trimmed, ignoreCase = true)) {
+                    if (selectedMode != AddBlockMode.SOUND && it.isNotBlank()) {
                         selectedResident = null
-                    }
-                    if (selectedObject != null && !selectedObject!!.name.contains(trimmed, ignoreCase = true)) {
                         selectedObject = null
                     }
                 },
                 label = {
                     Text(
                         stringResource(
-                            when (selectedMode) {
-                                AddBlockMode.RESIDENT -> R.string.shell_more_block_search_residents
-                                AddBlockMode.OBJECT -> R.string.shell_more_block_search_objects
-                                else -> R.string.shell_more_block_exact_name
+                            if (selectedMode == AddBlockMode.SOUND) {
+                                R.string.shell_more_block_sound_uuid_label
+                            } else {
+                                R.string.shell_more_block_uuid_optional
                             },
                         ),
                     )
                 },
-                leadingIcon = if (selectedMode != AddBlockMode.BY_NAME) {
+                isError = uuidError != null,
+                supportingText = uuidError?.let { err -> { Text(err) } },
+                singleLine = true,
+                modifier = inputModifier
+                    .fillMaxWidth()
+                    .linkpointFieldError(uuidError)
+                    .testTag("block_uuid_input"),
+            )
+        }
+        val blockNameInputSlot = rememberMovableSlot(transitionKey = isSoundMode) { inputModifier ->
+            val nameErrorForMode = if (selectedMode == AddBlockMode.SOUND) null else nameError
+            ThemedTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    nameError = null
+                    if (selectedMode != AddBlockMode.SOUND) {
+                        val trimmed = it.trim()
+                        if (selectedResident != null && !selectedResident!!.name.contains(trimmed, ignoreCase = true)) {
+                            selectedResident = null
+                        }
+                        if (selectedObject != null && !selectedObject!!.name.contains(trimmed, ignoreCase = true)) {
+                            selectedObject = null
+                        }
+                    }
+                },
+                label = {
+                    Text(
+                        stringResource(
+                            when (selectedMode) {
+                                AddBlockMode.SOUND -> R.string.shell_more_block_sound_name_optional
+                                AddBlockMode.RESIDENT -> R.string.shell_more_block_search_residents
+                                AddBlockMode.OBJECT -> R.string.shell_more_block_search_objects
+                                AddBlockMode.BY_NAME -> R.string.shell_more_block_exact_name
+                            },
+                        ),
+                    )
+                },
+                leadingIcon = if (selectedMode != AddBlockMode.BY_NAME && selectedMode != AddBlockMode.SOUND) {
                     {
                         Icon(
                             imageVector = LinkpointIcons.Action.Search,
@@ -1152,15 +1168,35 @@ private fun AddBlockDialog(
                 } else {
                     null
                 },
-                isError = nameError != null,
-                supportingText = nameError?.let { err -> { Text(err) } },
+                isError = nameErrorForMode != null,
+                supportingText = nameErrorForMode?.let { err -> { Text(err) } },
+                keyboardOptions = if (selectedMode == AddBlockMode.SOUND) {
+                    KeyboardOptions.Default
+                } else {
+                    KeyboardOptions(imeAction = ImeAction.Search)
+                },
+                keyboardActions = if (selectedMode == AddBlockMode.SOUND) {
+                    KeyboardActions.Default
+                } else {
+                    KeyboardActions(
+                        onSearch = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        },
+                    )
+                },
                 singleLine = true,
-                modifier =
-                Modifier
+                modifier = inputModifier
                     .fillMaxWidth()
-                    .linkpointFieldError(nameError)
+                    .linkpointFieldError(nameErrorForMode)
                     .testTag("block_name_input"),
             )
+        }
+        if (selectedMode == AddBlockMode.SOUND) {
+            blockUuidInputSlot(Modifier)
+            blockNameInputSlot(Modifier)
+        } else {
+            blockNameInputSlot(Modifier)
             if (selectedMode == AddBlockMode.RESIDENT) {
                 if (residentSuggestions.isEmpty()) {
                     ThemedInlineStatusBanner(
@@ -1298,26 +1334,7 @@ private fun AddBlockDialog(
                     onToggleFlag = { flag -> flags = toggleMutePropertyFlag(flags, flag) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                ThemedTextField(
-                    value = uuidInput,
-                    onValueChange = {
-                        uuidInput = it
-                        uuidError = null
-                        if (it.isNotBlank()) {
-                            selectedResident = null
-                            selectedObject = null
-                        }
-                    },
-                    label = { Text(stringResource(R.string.shell_more_block_uuid_optional)) },
-                    isError = uuidError != null,
-                    supportingText = uuidError?.let { err -> { Text(err) } },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .linkpointFieldError(uuidError)
-                        .testTag("block_uuid_input"),
-                )
+                blockUuidInputSlot(Modifier)
             }
         }
     }
