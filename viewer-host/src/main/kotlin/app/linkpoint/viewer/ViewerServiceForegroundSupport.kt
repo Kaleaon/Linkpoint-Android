@@ -836,7 +836,7 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
             stopColdOrRunningService(startId, ensureForegroundIfCold = !ViewerService.isRunning)
             return Service.START_NOT_STICKY
         }
-        mediaOnlyMode = true
+        val wasMediaOnly = mediaOnlyMode
         lastVoiceActive = false
         lastVoiceConnecting = false
         lastVoiceCallLabel = null
@@ -847,7 +847,12 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
         )
         val promoted = applyMediaOnlyForegroundNotification(mediaNotification)
         if (promoted || ViewerService.isRunning) {
-            cancelSessionNotification()
+            if (promoted) {
+                mediaOnlyMode = true
+                cancelSessionNotification()
+            } else {
+                mediaOnlyMode = wasMediaOnly
+            }
             ViewerService.isRunning = true
             ViewerService.clearStopPending()
             ViewerService.activeInstance = this
@@ -855,13 +860,13 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
             syncWifiLock()
             publishCurrentPresenceSnapshot(forceImmediate = true)
         } else {
+            mediaOnlyMode = false
             stopColdOrRunningService(startId, ensureForegroundIfCold = false)
         }
         return Service.START_NOT_STICKY
     }
 
     val wasMediaOnly = mediaOnlyMode
-    mediaOnlyMode = false
     val notification = buildNotification(
         context = this,
         statusText = statusText,
@@ -885,8 +890,11 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
         baseFgsType = baseType,
     )
     if (promoted || ViewerService.isRunning) {
-        if (wasMediaOnly && effectiveMediaActive) {
-            ViewerService.clearMediaNotificationSyncCache()
+        if (promoted) {
+            mediaOnlyMode = false
+        }
+        if (promoted && wasMediaOnly && effectiveMediaActive) {
+            repostMediaNotificationAfterSessionPromotion()
         }
         ViewerService.isRunning = true
         ViewerService.clearStopPending()
@@ -895,6 +903,7 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
         syncWifiLock()
         publishCurrentPresenceSnapshot(forceImmediate = true)
     } else {
+        mediaOnlyMode = false
         stopColdOrRunningService(startId, ensureForegroundIfCold = false)
     }
     return Service.START_NOT_STICKY
