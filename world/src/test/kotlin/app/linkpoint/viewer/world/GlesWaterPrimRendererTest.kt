@@ -1198,4 +1198,134 @@ class GlesWaterPrimRendererTest {
         assertEquals(1, counters.cache.cachedCount)
         assertEquals(setOf(401L), afterRemove.hiddenLocalIds)
     }
+
+    @Test
+    fun syncCacheReconcilesOnScaledLodChangeWithoutRebuildingUnchangedLodTiers() {
+        val fullBudget = AdaptiveFrameGovernor.previewBudgetSnapshot(AdaptiveFrameGovernor.BudgetTier.FULL)
+        val balancedBudget = AdaptiveFrameGovernor.previewBudgetSnapshot(AdaptiveFrameGovernor.BudgetTier.BALANCED)
+        val conserveBudget = AdaptiveFrameGovernor.previewBudgetSnapshot(AdaptiveFrameGovernor.BudgetTier.CONSERVE)
+
+        val scene = SceneStore()
+        val meshWaterId = UUID.randomUUID()
+        val boxWaterId = UUID.randomUUID()
+        // Mesh water prim with scale (4, 4, 2) -> radius = 3.0m, placed 36m from camera:
+        // FULL (1.0f) -> medium_lod, BALANCED (0.84f) -> medium_lod, CONSERVE (0.68f) -> low_lod.
+        scene.putForTest(
+            SimObject(
+                localId = 501L,
+                fullId = meshWaterId,
+                position = Vec3(136f, 100f, 20f),
+                scale = Vec3(4f, 4f, 2f),
+                sculpt = SculptInfo(UUID.randomUUID(), 5),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 502L,
+                fullId = boxWaterId,
+                position = Vec3(120f, 100f, 20f),
+                scale = Vec3(6f, 6f, 2f),
+            ),
+        )
+        val meshFaces = PrimVolume.build(PrimParams()).faces
+        val waterPrims = mapOf(
+            meshWaterId to WaterPrim.parseDescription(""),
+            boxWaterId to WaterPrim.parseDescription(""),
+        )
+        val counters = CountingSyncCacheHarness(includeDisplacers = true, computeUnderwater = false)
+        var resolveCalls = 0
+        val resolveAssetFaces: (SimObject, Float) -> List<MeshFace> = { _, _ ->
+            resolveCalls++
+            meshFaces
+        }
+        val eye = Vec3(100f, 100f, 20f)
+        val rawLodFactor = 1.0f
+
+        // 1. Initial reconcile at FULL (1.0x -> medium_lod).
+        val initial = counters.cache.reconcile(
+            nowMs = 1_000L,
+            waterPrims = waterPrims,
+            scene = scene,
+            structuralVersion = scene.structuralVersion,
+            meshDecodeVersion = 1L,
+            sculptDecodeVersion = 1L,
+            eepWater = Env.DEFAULT_WATER,
+            eye = eye,
+            drawDistanceMeters = 128f,
+            lodFactor = effectiveWorldLodFactor(rawLodFactor, fullBudget.lodScaleMultiplier),
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaver = false,
+            resolveAssetFaces = resolveAssetFaces,
+        )
+        assertTrue(initial is SharedWaterPrimSyncCache.ReconcileResult.Updated)
+        assertEquals(1, resolveCalls)
+        assertEquals(1, counters.triangulateCalls)
+        assertEquals(1, counters.parametricBuilds)
+
+        // 2. Unchanged drawDistanceMeters and unchanged lodFactor within throttle window -> Throttled.
+        val throttled = counters.cache.reconcile(
+            nowMs = 1_050L,
+            waterPrims = waterPrims,
+            scene = scene,
+            structuralVersion = scene.structuralVersion,
+            meshDecodeVersion = 1L,
+            sculptDecodeVersion = 1L,
+            eepWater = Env.DEFAULT_WATER,
+            eye = eye,
+            drawDistanceMeters = 128f,
+            lodFactor = effectiveWorldLodFactor(rawLodFactor, fullBudget.lodScaleMultiplier),
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaver = false,
+            resolveAssetFaces = resolveAssetFaces,
+        )
+        assertSame(SharedWaterPrimSyncCache.ReconcileResult.Throttled, throttled)
+
+        // 3. Scaled lodFactor changes to BALANCED (0.84x) while drawDistanceMeters stays 128f:
+        //    bypasses throttle immediately, but resolvedAssetLod stays medium_lod -> zero rebuild churn.
+        val balanced = counters.cache.reconcile(
+            nowMs = 1_060L,
+            waterPrims = waterPrims,
+            scene = scene,
+            structuralVersion = scene.structuralVersion,
+            meshDecodeVersion = 1L,
+            sculptDecodeVersion = 1L,
+            eepWater = Env.DEFAULT_WATER,
+            eye = eye,
+            drawDistanceMeters = 128f,
+            lodFactor = effectiveWorldLodFactor(rawLodFactor, balancedBudget.lodScaleMultiplier),
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaver = false,
+            resolveAssetFaces = resolveAssetFaces,
+        )
+        assertTrue(balanced is SharedWaterPrimSyncCache.ReconcileResult.Updated)
+        assertEquals("Unchanged resolvedAssetLod must reuse cached mesh entry", 1, resolveCalls)
+        assertEquals(1, counters.triangulateCalls)
+        assertEquals(1, counters.parametricBuilds)
+
+        // 4. Scaled lodFactor changes to CONSERVE (0.68x -> low_lod) while drawDistanceMeters stays 128f:
+        //    bypasses throttle immediately and rebuilds only the mesh water prim, not the parametric box.
+        val conserve = counters.cache.reconcile(
+            nowMs = 1_070L,
+            waterPrims = waterPrims,
+            scene = scene,
+            structuralVersion = scene.structuralVersion,
+            meshDecodeVersion = 1L,
+            sculptDecodeVersion = 1L,
+            eepWater = Env.DEFAULT_WATER,
+            eye = eye,
+            drawDistanceMeters = 128f,
+            lodFactor = effectiveWorldLodFactor(rawLodFactor, conserveBudget.lodScaleMultiplier),
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaver = false,
+            resolveAssetFaces = resolveAssetFaces,
+        )
+        assertTrue(conserve is SharedWaterPrimSyncCache.ReconcileResult.Updated)
+        assertEquals("Crossed LOD boundary must rebuild mesh water prim", 2, resolveCalls)
+        assertEquals(2, counters.triangulateCalls)
+        assertEquals("Parametric water prim must not rebuild on LOD change", 1, counters.parametricBuilds)
+    }
 }

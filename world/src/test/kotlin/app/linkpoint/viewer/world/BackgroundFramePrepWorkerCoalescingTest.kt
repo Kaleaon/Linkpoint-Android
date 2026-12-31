@@ -16,13 +16,17 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.CrowdBudgetResolution
+import app.linkpoint.viewer.world.shared.CubemapCullingParams
 import app.linkpoint.viewer.world.shared.KotlinSoftwareOcclusionRasterizer
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
+import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
@@ -1015,6 +1019,372 @@ class BackgroundFramePrepWorkerCoalescingTest {
                     filter = mouselookFilter,
                     selfLocalId = selfLocalId,
                     occlusionEnabled = false,
+                ),
+            )
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `peekIfFresh returns cached result without clearing latest and scheduleIfStale skips rescheduling`() {
+        val scene = buildSceneWithSelfMesh()
+        val worker = BackgroundFramePrepWorker("test-peek-if-fresh")
+        val camPos = Vec3(128f, 120f, 25f)
+        val forwardNorth = Vec3(0f, 1f, 0f)
+        val cullingParams = CubemapCullingParams(
+            pose = CameraPose(camPos, Vec3(camPos.x, camPos.y + 20f, camPos.z), fovYDegrees = 60f),
+            camPos = camPos,
+            camForward = forwardNorth,
+            viewportHeightPx = 1080,
+            fovYDegrees = 60f,
+            bypassBackgroundPrepCache = false,
+        )
+        val crowdBudget = CrowdBudgetResolution(
+            maxNonImpostorAvatars = 24,
+            maxActiveWorldAnimesh = 8,
+            exemptMaxAvatarComplexity = 100_000,
+            maxMorphedRemoteAvatars = 16,
+            avatarMorphMaxDistanceMeters = 64f,
+            cullWorldAnimeshByScreenSize = false,
+            minWorldGeometryShare = 0f,
+        )
+        try {
+            val ver = scene.structuralVersion
+            val scheduleCount = AtomicInteger(0)
+            worker.scheduleIfStale(
+                cullingParams = cullingParams,
+                scene = scene,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(camPos),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isAvatarJellyDolled = {
+                    scheduleCount.incrementAndGet()
+                    false
+                },
+                blacklistVersion = 2L,
+                meshDecodeVersion = 3L,
+                jellyDollStateVersion = 4L,
+                crowdBudget = crowdBudget,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+            assertEquals("Initial scheduleIfStale must execute once", 1, scheduleCount.get())
+
+            val firstPeek = worker.peekIfFresh(
+                sceneVersion = ver,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                isMouselook = true,
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                blacklistVersion = 2L,
+                camForward = forwardNorth,
+                viewportHeightPx = 1080,
+                fovYDegrees = 60f,
+                meshDecodeVersion = 3L,
+                jellyDollStateVersion = 4L,
+            )
+            assertNotNull("First peekIfFresh must hit", firstPeek)
+            assertEquals("No pending occlusion queries expected", 0, firstPeek!!.pendingOcclusionCount)
+
+            val secondPeek = worker.peekIfFresh(
+                sceneVersion = ver,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                isMouselook = true,
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                blacklistVersion = 2L,
+                camForward = forwardNorth,
+                viewportHeightPx = 1080,
+                fovYDegrees = 60f,
+                meshDecodeVersion = 3L,
+                jellyDollStateVersion = 4L,
+            )
+            assertSame("Repeated peekIfFresh must return the same cached snapshot", firstPeek, secondPeek)
+
+            assertTrue(
+                "hasFreshOrInFlight must remain true after peekIfFresh when pendingOcclusionCount == 0",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 2L,
+                    camForward = forwardNorth,
+                    viewportHeightPx = 1080,
+                    fovYDegrees = 60f,
+                    meshDecodeVersion = 3L,
+                    jellyDollStateVersion = 4L,
+                ),
+            )
+
+            // Calling scheduleIfStale with unchanged inputs must not allocate jellySnapshot or reschedule.
+            worker.scheduleIfStale(
+                cullingParams = cullingParams,
+                scene = scene,
+                drawDistanceMeters = 128f,
+                culler = cullerLookingNorth(camPos),
+                filter = mouselookFilter,
+                selfLocalId = selfLocalId,
+                isMouselook = true,
+                waterHiddenLocalIds = emptySet(),
+                isAvatarJellyDolled = {
+                    scheduleCount.incrementAndGet()
+                    false
+                },
+                blacklistVersion = 2L,
+                meshDecodeVersion = 3L,
+                jellyDollStateVersion = 4L,
+                crowdBudget = crowdBudget,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+            assertEquals("scheduleIfStale must skip scheduling when inputs are unchanged after peekIfFresh", 1, scheduleCount.get())
+
+            // invalidate() must still clear latest so peekIfFresh misses.
+            worker.invalidate()
+            assertNull(
+                "peekIfFresh must return null after invalidate()",
+                worker.peekIfFresh(
+                    sceneVersion = ver,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = true,
+                    filter = mouselookFilter,
+                    selfLocalId = selfLocalId,
+                    blacklistVersion = 2L,
+                    camForward = forwardNorth,
+                    viewportHeightPx = 1080,
+                    fovYDegrees = 60f,
+                    meshDecodeVersion = 3L,
+                    jellyDollStateVersion = 4L,
+                ),
+            )
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `peekIfFresh misses and triggers rescheduling on pose, version, or pending occlusion changes`() {
+        val scene = SceneStore()
+        val camPos = Vec3(128f, 100f, 25f)
+        val pose = CameraPose(camPos, Vec3(128f, 128f, 25f), fovYDegrees = 60f)
+        val forwardNorth = (pose.center - pose.eye).normalized()
+        val culler = FrustumCuller.fromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f)
+        val vp = FloatArray(16)
+        assertTrue(OcclusionViewProj.buildFromCamera(pose, aspect = 16f / 9f, near = 0.1f, far = 256f, outMatrix = vp))
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = UUID(2L, 200L),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 112f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(16f, 0.5f, 10f),
+                params = PrimParams(),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = UUID(2L, 201L),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 125f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1.5f, 1.5f, 1.5f),
+                params = PrimParams(),
+            ),
+        )
+        val filter = RenderDebugFilter()
+        val worker = BackgroundFramePrepWorker("test-peek-miss-and-occlusion")
+        val occlusionConfig = OcclusionCullingConfig(
+            enabled = true,
+            viewProj = vp,
+            backend = KotlinSoftwareOcclusionRasterizer,
+            hysteresisFrames = 2,
+        )
+        val crowdBudget = CrowdBudgetResolution(
+            maxNonImpostorAvatars = 24,
+            maxActiveWorldAnimesh = 8,
+            exemptMaxAvatarComplexity = 100_000,
+            maxMorphedRemoteAvatars = 16,
+            avatarMorphMaxDistanceMeters = 64f,
+            cullWorldAnimeshByScreenSize = false,
+            minWorldGeometryShare = 0f,
+        )
+        val cullingParams = CubemapCullingParams(
+            pose = pose,
+            camPos = camPos,
+            camForward = forwardNorth,
+            viewportHeightPx = 1080,
+            fovYDegrees = 60f,
+            bypassBackgroundPrepCache = false,
+        )
+        try {
+            val ver = scene.structuralVersion
+            worker.schedule(
+                scene = scene,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                culler = culler,
+                filter = filter,
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                blacklistVersion = 1L,
+                camForward = forwardNorth,
+                viewportHeightPx = 1080,
+                fovYDegrees = 60f,
+                meshDecodeVersion = 1L,
+                occlusionConfig = occlusionConfig,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+
+            // Pass 1 has pendingOcclusionCount == 1: peekIfFresh hits, but hasFreshOrInFlight must stay false
+            // so progressive software occlusion refinement schedules pass 2.
+            val pass1 = worker.peekIfFresh(
+                sceneVersion = ver,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                isMouselook = false,
+                filter = filter,
+                selfLocalId = null,
+                blacklistVersion = 1L,
+                camForward = forwardNorth,
+                viewportHeightPx = 1080,
+                fovYDegrees = 60f,
+                meshDecodeVersion = 1L,
+                occlusionEnabled = true,
+            )
+            assertNotNull("Pass 1 peekIfFresh must hit", pass1)
+            assertEquals("Pass 1 must report pending occlusion", 1, pass1!!.pendingOcclusionCount)
+            assertFalse(
+                "hasFreshOrInFlight must return false when pendingOcclusionCount > 0",
+                worker.hasFreshOrInFlight(
+                    sceneVersion = ver,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 1L,
+                    camForward = forwardNorth,
+                    viewportHeightPx = 1080,
+                    fovYDegrees = 60f,
+                    meshDecodeVersion = 1L,
+                    occlusionEnabled = true,
+                ),
+            )
+
+            // scheduleIfStale must reschedule because pendingOcclusionCount > 0, converging occlusion on pass 2.
+            worker.scheduleIfStale(
+                cullingParams = cullingParams,
+                scene = scene,
+                drawDistanceMeters = 128f,
+                culler = culler,
+                filter = filter,
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isAvatarJellyDolled = { false },
+                blacklistVersion = 1L,
+                meshDecodeVersion = 1L,
+                crowdBudget = crowdBudget,
+                occlusionConfig = occlusionConfig,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+            val pass2 = worker.peekIfFresh(
+                sceneVersion = ver,
+                camPos = camPos,
+                drawDistanceMeters = 128f,
+                isMouselook = false,
+                filter = filter,
+                selfLocalId = null,
+                blacklistVersion = 1L,
+                camForward = forwardNorth,
+                viewportHeightPx = 1080,
+                fovYDegrees = 60f,
+                meshDecodeVersion = 1L,
+                occlusionEnabled = true,
+            )
+            assertNotNull("Pass 2 peekIfFresh must hit", pass2)
+            assertEquals("Pass 2 must converge occlusion", 1, pass2!!.occludedCount)
+            assertEquals("Pass 2 must have zero pending occlusion", 0, pass2.pendingOcclusionCount)
+
+            // Verify peekIfFresh misses when camera pose, sceneVersion, meshDecodeVersion, or blacklistVersion changes.
+            assertNull(
+                "Camera pose drift > 1.5m must miss peekIfFresh",
+                worker.peekIfFresh(
+                    sceneVersion = ver,
+                    camPos = Vec3(camPos.x + 2.5f, camPos.y, camPos.z),
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 1L,
+                    camForward = forwardNorth,
+                    viewportHeightPx = 1080,
+                    fovYDegrees = 60f,
+                    meshDecodeVersion = 1L,
+                    occlusionEnabled = true,
+                ),
+            )
+            assertNull(
+                "Changed sceneVersion must miss peekIfFresh",
+                worker.peekIfFresh(
+                    sceneVersion = ver + 1L,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 1L,
+                    camForward = forwardNorth,
+                    viewportHeightPx = 1080,
+                    fovYDegrees = 60f,
+                    meshDecodeVersion = 1L,
+                    occlusionEnabled = true,
+                ),
+            )
+            assertNull(
+                "Changed meshDecodeVersion must miss peekIfFresh",
+                worker.peekIfFresh(
+                    sceneVersion = ver,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 1L,
+                    camForward = forwardNorth,
+                    viewportHeightPx = 1080,
+                    fovYDegrees = 60f,
+                    meshDecodeVersion = 2L,
+                    occlusionEnabled = true,
+                ),
+            )
+            assertNull(
+                "Changed blacklistVersion must miss peekIfFresh",
+                worker.peekIfFresh(
+                    sceneVersion = ver,
+                    camPos = camPos,
+                    drawDistanceMeters = 128f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    blacklistVersion = 2L,
+                    camForward = forwardNorth,
+                    viewportHeightPx = 1080,
+                    fovYDegrees = 60f,
+                    meshDecodeVersion = 1L,
+                    occlusionEnabled = true,
                 ),
             )
         } finally {

@@ -63,6 +63,8 @@ class BackgroundFramePrepWorker(
         val retainMouselookSelfForReflections: Boolean = false,
         val avatarOverridesVersion: Long = 0L,
         val occlusionEnabled: Boolean = false,
+        val sunShadowVolume: SunShadowCullingVolume? = null,
+        val projectorShadowFrustums: List<FrustumCuller> = emptyList(),
     ) {
         fun matches(
             sceneVersion: Long,
@@ -95,6 +97,8 @@ class BackgroundFramePrepWorker(
             retainMouselookSelfForReflections: Boolean = false,
             avatarOverridesVersion: Long = 0L,
             occlusionEnabled: Boolean = false,
+            sunShadowVolume: SunShadowCullingVolume? = null,
+            projectorShadowFrustums: List<FrustumCuller> = emptyList(),
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -124,6 +128,8 @@ class BackgroundFramePrepWorker(
             cachedRetainMouselookSelfForReflections = this.retainMouselookSelfForReflections,
             cachedAvatarOverridesVersion = this.avatarOverridesVersion,
             cachedOcclusionEnabled = this.occlusionEnabled,
+            cachedSunShadowVolume = this.sunShadowVolume,
+            cachedProjectorShadowFrustums = this.projectorShadowFrustums,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -154,6 +160,8 @@ class BackgroundFramePrepWorker(
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             avatarOverridesVersion = avatarOverridesVersion,
             occlusionEnabled = occlusionEnabled,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowFrustums = projectorShadowFrustums,
         )
     }
 
@@ -186,6 +194,8 @@ class BackgroundFramePrepWorker(
         val retainMouselookSelfForReflections: Boolean = false,
         val avatarOverridesVersion: Long = 0L,
         val occlusionEnabled: Boolean = false,
+        val sunShadowVolume: SunShadowCullingVolume? = null,
+        val projectorShadowFrustums: List<FrustumCuller> = emptyList(),
     ) {
         fun matches(
             sceneVersion: Long,
@@ -216,6 +226,8 @@ class BackgroundFramePrepWorker(
             retainMouselookSelfForReflections: Boolean = false,
             avatarOverridesVersion: Long = 0L,
             occlusionEnabled: Boolean = false,
+            sunShadowVolume: SunShadowCullingVolume? = null,
+            projectorShadowFrustums: List<FrustumCuller> = emptyList(),
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
             cachedCamPos = this.camPos,
@@ -245,6 +257,8 @@ class BackgroundFramePrepWorker(
             cachedRetainMouselookSelfForReflections = this.retainMouselookSelfForReflections,
             cachedAvatarOverridesVersion = this.avatarOverridesVersion,
             cachedOcclusionEnabled = this.occlusionEnabled,
+            cachedSunShadowVolume = this.sunShadowVolume,
+            cachedProjectorShadowFrustums = this.projectorShadowFrustums,
             sceneVersion = sceneVersion,
             camPos = camPos,
             drawDistanceMeters = drawDistanceMeters,
@@ -275,6 +289,8 @@ class BackgroundFramePrepWorker(
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             avatarOverridesVersion = avatarOverridesVersion,
             occlusionEnabled = occlusionEnabled,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowFrustums = projectorShadowFrustums,
         )
     }
 
@@ -376,6 +392,8 @@ class BackgroundFramePrepWorker(
         retainMouselookSelfForReflections: Boolean = false,
         avatarOverridesVersion: Long = 0L,
         occlusionEnabled: Boolean = false,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowFrustums: List<FrustumCuller> = emptyList(),
     ): Boolean {
         if (closed) return false
         val targetKey: CullingKey? =
@@ -412,6 +430,8 @@ class BackgroundFramePrepWorker(
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                 avatarOverridesVersion = avatarOverridesVersion,
                 occlusionEnabled = occlusionEnabled,
+                sunShadowVolume = sunShadowVolume,
+                projectorShadowFrustums = projectorShadowFrustums,
             )
         }
         val snap = latest ?: return false
@@ -445,6 +465,8 @@ class BackgroundFramePrepWorker(
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             avatarOverridesVersion = avatarOverridesVersion,
             occlusionEnabled = occlusionEnabled,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowFrustums = projectorShadowFrustums,
         )
     }
 
@@ -488,6 +510,8 @@ class BackgroundFramePrepWorker(
         retainMouselookSelfForReflections: Boolean = false,
         avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
         avatarOverridesVersion: Long = 0L,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowFrustums: List<FrustumCuller> = emptyList(),
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
         if (hasFreshOrInFlight(
@@ -519,6 +543,8 @@ class BackgroundFramePrepWorker(
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                 avatarOverridesVersion = avatarOverridesVersion,
                 occlusionEnabled = occlusionConfig?.enabled == true,
+                sunShadowVolume = sunShadowVolume,
+                projectorShadowFrustums = projectorShadowFrustums,
             )
         ) {
             return
@@ -567,6 +593,8 @@ class BackgroundFramePrepWorker(
             retainMouselookSelfForReflections = retainMouselookSelfForReflections,
             avatarOverrides = avatarOverrides,
             avatarOverridesVersion = avatarOverridesVersion,
+            sunShadowVolume = sunShadowVolume,
+            projectorShadowFrustums = projectorShadowFrustums,
         )
     }
 
@@ -615,6 +643,8 @@ class BackgroundFramePrepWorker(
         retainMouselookSelfForReflections: Boolean = false,
         avatarOverrides: Map<UUID, AvatarRenderOverride> = emptyMap(),
         avatarOverridesVersion: Long = 0L,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowFrustums: List<FrustumCuller> = emptyList(),
     ) {
         if (closed) return
         val versionAtSchedule = scene.structuralVersion
@@ -625,6 +655,7 @@ class BackgroundFramePrepWorker(
         val overridesCopy = if (avatarOverrides.isEmpty()) emptyMap() else HashMap(avatarOverrides)
         val exemptCopy = if (exemptLocalIds.isEmpty()) emptySet() else HashSet(exemptLocalIds)
         val priorVisibleCopy = if (priorVisibleLocalIds.isEmpty()) emptySet() else HashSet(priorVisibleLocalIds)
+        val projectorFrustumsCopy = if (projectorShadowFrustums.isEmpty()) emptyList() else ArrayList(projectorShadowFrustums)
         val occlusionConfigCopy = occlusionConfig?.let { cfg ->
             cfg.copy(viewProj = cfg.viewProj?.copyOf())
         }
@@ -662,6 +693,8 @@ class BackgroundFramePrepWorker(
                     retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                     avatarOverridesVersion = avatarOverridesVersion,
                     occlusionEnabled = occlusionConfigCopy?.enabled == true,
+                    sunShadowVolume = sunShadowVolume,
+                    projectorShadowFrustums = projectorFrustumsCopy,
                 ),
                 scene = scene,
                 culler = culler,
@@ -751,6 +784,8 @@ class BackgroundFramePrepWorker(
                     alwaysShowFriends = key.alwaysShowFriends,
                     retainMouselookSelfForReflections = key.retainMouselookSelfForReflections,
                     avatarOverrides = request.avatarOverrides,
+                    sunShadowVolume = key.sunShadowVolume,
+                    projectorShadowFrustums = key.projectorShadowFrustums,
                 )
             val prepared =
                 PreparedScene(
@@ -783,6 +818,8 @@ class BackgroundFramePrepWorker(
                     retainMouselookSelfForReflections = key.retainMouselookSelfForReflections,
                     avatarOverridesVersion = key.avatarOverridesVersion,
                     occlusionEnabled = key.occlusionEnabled,
+                    sunShadowVolume = key.sunShadowVolume,
+                    projectorShadowFrustums = key.projectorShadowFrustums,
                 )
             synchronized(cullLock) {
                 if (!closed && generation == cullGeneration) {
@@ -807,6 +844,78 @@ class BackgroundFramePrepWorker(
                 submitCullTask(nextTask.first, nextTask.second)
             }
         }
+    }
+
+    /** Return the latest prepared result if it matches current scene & camera cell without clearing it. */
+    fun peekIfFresh(
+        sceneVersion: Long,
+        camPos: Vec3,
+        drawDistanceMeters: Float,
+        isMouselook: Boolean,
+        filter: RenderDebugFilter,
+        selfLocalId: Long?,
+        blacklistVersion: Long = 0L,
+        camForward: Vec3 = DEFAULT_CAM_FORWARD,
+        minScreenSizePx: Float = 0f,
+        viewportHeightPx: Int = 0,
+        fovYDegrees: Float = SharedSceneCuller.DEFAULT_FOV_Y_DEGREES,
+        exemptLocalIds: Set<Long> = emptySet(),
+        meshDecodeVersion: Long = 0L,
+        jellyDollStateVersion: Long = 0L,
+        cullWorldAnimeshByScreenSize: Boolean = false,
+        maxDrawnObjects: Int = 0,
+        minWorldGeometryShare: Float = 0f,
+        reflectionEnabled: Boolean = false,
+        waterHeight: Float = Float.NaN,
+        localProbeLocalId: Long? = null,
+        planarMirrorLocalId: Long? = null,
+        friendIdsVersion: Long = 0L,
+        maxAvatarDistanceMeters: Float? = null,
+        maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        alwaysShowFriends: Boolean = false,
+        retainMouselookSelfForReflections: Boolean = false,
+        avatarOverridesVersion: Long = 0L,
+        occlusionEnabled: Boolean = false,
+        sunShadowVolume: SunShadowCullingVolume? = null,
+        projectorShadowFrustums: List<FrustumCuller> = emptyList(),
+    ): SceneCullingResult? {
+        val snap = latest ?: return null
+        if (!snap.matches(
+                sceneVersion = sceneVersion,
+                camPos = camPos,
+                drawDistanceMeters = drawDistanceMeters,
+                isMouselook = isMouselook,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                blacklistVersion = blacklistVersion,
+                camForward = camForward,
+                minScreenSizePx = minScreenSizePx,
+                viewportHeightPx = viewportHeightPx,
+                fovYDegrees = fovYDegrees,
+                exemptLocalIds = exemptLocalIds,
+                meshDecodeVersion = meshDecodeVersion,
+                jellyDollStateVersion = jellyDollStateVersion,
+                cullWorldAnimeshByScreenSize = cullWorldAnimeshByScreenSize,
+                maxDrawnObjects = maxDrawnObjects,
+                minWorldGeometryShare = minWorldGeometryShare,
+                reflectionEnabled = reflectionEnabled,
+                waterHeight = waterHeight,
+                localProbeLocalId = localProbeLocalId,
+                planarMirrorLocalId = planarMirrorLocalId,
+                friendIdsVersion = friendIdsVersion,
+                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+                maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                alwaysShowFriends = alwaysShowFriends,
+                retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+                avatarOverridesVersion = avatarOverridesVersion,
+                occlusionEnabled = occlusionEnabled,
+                sunShadowVolume = sunShadowVolume,
+                projectorShadowFrustums = projectorShadowFrustums,
+            )
+        ) {
+            return null
+        }
+        return snap.culling
     }
 
     /** Consume and clear the latest prepared result if it matches current scene & camera cell. */
@@ -840,8 +949,8 @@ class BackgroundFramePrepWorker(
         avatarOverridesVersion: Long = 0L,
         occlusionEnabled: Boolean = false,
     ): SceneCullingResult? {
-        val snap = latest ?: return null
-        if (!snap.matches(
+        val culling =
+            peekIfFresh(
                 sceneVersion = sceneVersion,
                 camPos = camPos,
                 drawDistanceMeters = drawDistanceMeters,
@@ -870,12 +979,9 @@ class BackgroundFramePrepWorker(
                 retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                 avatarOverridesVersion = avatarOverridesVersion,
                 occlusionEnabled = occlusionEnabled,
-            )
-        ) {
-            return null
-        }
+            ) ?: return null
         latest = null
-        return snap.culling
+        return culling
     }
 
     /**
@@ -1095,6 +1201,12 @@ class BackgroundFramePrepWorker(
         /** Maximum tolerated water-height change (in meters) before reflection culling cache invalidation. */
         const val WATER_HEIGHT_TOLERANCE_METERS: Float = 0.05f
 
+        /** Maximum tolerated sun-shadow culling radius change (in meters) before cache invalidation. */
+        const val SUN_SHADOW_RADIUS_TOLERANCE_METERS: Float = 0.5f
+
+        /** Maximum tolerated sun-shadow tiny-object cutoff change (in meters) before cache invalidation. */
+        const val SUN_SHADOW_TINY_RADIUS_TOLERANCE_METERS: Float = 0.05f
+
         val DEFAULT_CAM_FORWARD: Vec3 = Vec3(0f, 1f, 0f)
 
         private fun matchesCullingKey(
@@ -1126,6 +1238,8 @@ class BackgroundFramePrepWorker(
             cachedRetainMouselookSelfForReflections: Boolean = false,
             cachedAvatarOverridesVersion: Long = 0L,
             cachedOcclusionEnabled: Boolean = false,
+            cachedSunShadowVolume: SunShadowCullingVolume? = null,
+            cachedProjectorShadowFrustums: List<FrustumCuller> = emptyList(),
             sceneVersion: Long,
             camPos: Vec3,
             drawDistanceMeters: Float,
@@ -1156,6 +1270,8 @@ class BackgroundFramePrepWorker(
             retainMouselookSelfForReflections: Boolean = false,
             avatarOverridesVersion: Long = 0L,
             occlusionEnabled: Boolean = false,
+            sunShadowVolume: SunShadowCullingVolume? = null,
+            projectorShadowFrustums: List<FrustumCuller> = emptyList(),
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
             if (cachedBlacklistVersion != blacklistVersion) return false
@@ -1166,6 +1282,23 @@ class BackgroundFramePrepWorker(
             if (cachedRetainMouselookSelfForReflections != retainMouselookSelfForReflections) return false
             if (cachedAvatarOverridesVersion != avatarOverridesVersion) return false
             if (cachedOcclusionEnabled != occlusionEnabled) return false
+            if ((cachedSunShadowVolume != null) != (sunShadowVolume != null)) return false
+            if (cachedSunShadowVolume != null && sunShadowVolume != null) {
+                if (!(abs(cachedSunShadowVolume.radiusMeters - sunShadowVolume.radiusMeters) <= SUN_SHADOW_RADIUS_TOLERANCE_METERS)) {
+                    return false
+                }
+                if (!(abs(cachedSunShadowVolume.tinyObjectRadiusMeters - sunShadowVolume.tinyObjectRadiusMeters) <= SUN_SHADOW_TINY_RADIUS_TOLERANCE_METERS)) {
+                    return false
+                }
+                val sdx = cachedSunShadowVolume.center.x - sunShadowVolume.center.x
+                val sdy = cachedSunShadowVolume.center.y - sunShadowVolume.center.y
+                val sdz = cachedSunShadowVolume.center.z - sunShadowVolume.center.z
+                if (sdx * sdx + sdy * sdy + sdz * sdz > toleranceMetersSq) return false
+            }
+            if (cachedProjectorShadowFrustums.size != projectorShadowFrustums.size) return false
+            for (i in cachedProjectorShadowFrustums.indices) {
+                if (!cachedProjectorShadowFrustums[i].approximatelyEquals(projectorShadowFrustums[i])) return false
+            }
             if (cachedMeshDecodeVersion != meshDecodeVersion) return false
             if (cachedJellyDollStateVersion != jellyDollStateVersion) return false
             if (cachedCullWorldAnimeshByScreenSize != cullWorldAnimeshByScreenSize) return false

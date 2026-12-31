@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import app.linkpoint.core.tools.PairingPayloadCodec
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
@@ -146,7 +147,7 @@ class AndroidNsdHandoffDiscoverer(
                         }
 
                         override fun onServiceUpdated(updatedInfo: NsdServiceInfo) {
-                            val address = pickBestAddress(updatedInfo.hostAddresses)
+                            val address = selectPrivateLanAddress(updatedInfo.hostAddresses)
                             val port = updatedInfo.port
                             if (address != null && port > 0) {
                                 finish(ResolvedLocalHandoffEndpoint(address, port))
@@ -198,7 +199,7 @@ class AndroidNsdHandoffDiscoverer(
 
                         override fun onServiceResolved(resolvedInfo: NsdServiceInfo) {
                             @Suppress("DEPRECATION")
-                            val host = resolvedInfo.host
+                            val host = resolvedInfo.host?.let { selectPrivateLanAddress(listOf(it)) }
                             val port = resolvedInfo.port
                             if (host != null && port > 0) {
                                 finish(ResolvedLocalHandoffEndpoint(host, port))
@@ -267,10 +268,12 @@ class AndroidNsdHandoffDiscoverer(
         }
     }
 
-    private fun pickBestAddress(addresses: List<InetAddress>): InetAddress? {
-        val nonLoopback = addresses.filterNot { it.isLoopbackAddress }
-        return nonLoopback.firstOrNull { it is Inet4Address }
-            ?: nonLoopback.firstOrNull()
-            ?: addresses.firstOrNull()
+    companion object {
+        internal fun selectPrivateLanAddress(addresses: List<InetAddress>): InetAddress? = addresses
+            .filterIsInstance<Inet4Address>()
+            .firstOrNull { addr ->
+                val host = addr.hostAddress?.trim().orEmpty()
+                PairingPayloadCodec.isPrivateLanHost(host)
+            }
     }
 }

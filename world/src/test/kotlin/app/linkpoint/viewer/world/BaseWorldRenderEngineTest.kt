@@ -106,6 +106,7 @@ class BaseWorldRenderEngineTest {
         var lastAppliedAlwaysShowFriends: Boolean = false
         var lastAppliedFriendIds: Set<UUID> = emptySet()
         var computedMaxArc: Int = 80_000
+        var lodScaleMultiplier: Float = 1f
         var lastBackendGriefGuard: GriefGuardCoordinator? = null
         var lastBackendForceJellyDoll: Boolean = false
         val complexityReports = HashMap<UUID, AvatarComplexityReport>()
@@ -189,6 +190,11 @@ class BaseWorldRenderEngineTest {
         override fun destroy() {
             destroyed = true
             viewportPicker.shutdown()
+        }
+
+        override fun effectiveLodFactor(): Float {
+            recordHookCall()
+            return effectiveWorldLodFactor(lodFactor, lodScaleMultiplier)
         }
 
         override fun resolveEffectiveStereoPreviewActive(): Boolean {

@@ -80,6 +80,9 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         timestampMs = clock(),
                         ownerAuthorized = ownerAuthorized,
                     )
+                    if (!rlva.canSendChat(0)) {
+                        stopOutgoingLocalTyping()
+                    }
                     var needsAgentUpdate = false
                     if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
                         clearFlightState(clearPending = true)
