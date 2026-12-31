@@ -17,7 +17,9 @@ name: Ruleset Sync
 #     * `phase2` (default): Apply the full declarative rulesets including
 #       `required_status_checks` and `merge_queue` once `Verify Gate` is green,
 #       plus `delete_branch_on_merge` and the `production-release` environment
-#       `main`-only deployment branch policy.
+#       `main`-only deployment branch policy. (`merge_queue` is stripped at
+#       apply time while the repository is personal-account owned, since
+#       merge queues require an organization-owned repository.)
 # - Supports independent sync-branch protection via `inputs.sync_branches_only`:
 #     * `true`: Limit dry-run, apply, and post-apply `--verify` to
 #       `.github/rulesets/sync-branches-protection.json` (`import-build`,

@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,6 +85,7 @@ internal fun OfflineGridIarPanel(
     var inspectedIar by remember { mutableStateOf<IarInspectResult?>(null) }
     var selectedFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var iarNotice by remember { mutableStateOf<String?>(null) }
+    var iarNoticeIsError by remember { mutableStateOf(false) }
     var inspectionGeneration by remember { mutableLongStateOf(0L) }
     var inspectionJob by remember { mutableStateOf<Job?>(null) }
 
@@ -131,35 +136,43 @@ internal fun OfflineGridIarPanel(
         val generation = inspectionGeneration
         iarWorking = true
         iarNotice = null
+        iarNoticeIsError = false
         inspectionJob = scope.launch {
-            val result = runInterruptible(Dispatchers.IO) {
-                try {
-                    val fileName = resolveDocumentDisplayName(ctx, uri)
-                    val readLimits = LocalGridRuntime.resolveDeviceTierDefaults(ctx).iarReadLimits
-                    val parsed = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        inspector(input, readLimits)
-                    } ?: error(ctx.getString(R.string.offline_grid_iar_open_failed))
-                    Result.success(fileName to parsed)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Result.failure(e)
+            try {
+                val result = runInterruptible(Dispatchers.IO) {
+                    try {
+                        val fileName = resolveDocumentDisplayName(ctx, uri)
+                        val readLimits = LocalGridRuntime.resolveDeviceTierDefaults(ctx).iarReadLimits
+                        val parsed = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                            inspector(input, readLimits)
+                        } ?: error(ctx.getString(R.string.offline_grid_iar_open_failed))
+                        Result.success(fileName to parsed)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Result.failure(e)
+                    }
+                }
+                if (generation != inspectionGeneration) return@launch
+                result.fold(
+                    onSuccess = { (fileName, parsed) ->
+                        inspectedFileName = fileName
+                        inspectedIar = parsed
+                        selectedFolderIds = parsed.topLevelFolders().mapTo(LinkedHashSet()) { it.id }
+                        iarNotice = null
+                        iarNoticeIsError = false
+                    },
+                    onFailure = { err ->
+                        iarNotice = formatIarImportError(ctx, err)
+                        iarNoticeIsError = true
+                    },
+                )
+            } finally {
+                if (generation == inspectionGeneration) {
+                    inspectionJob = null
+                    iarWorking = false
                 }
             }
-            if (generation != inspectionGeneration) return@launch
-            inspectionJob = null
-            iarWorking = false
-            result.fold(
-                onSuccess = { (fileName, parsed) ->
-                    inspectedFileName = fileName
-                    inspectedIar = parsed
-                    selectedFolderIds = parsed.topLevelFolders().mapTo(LinkedHashSet()) { it.id }
-                    iarNotice = null
-                },
-                onFailure = { err ->
-                    iarNotice = formatIarImportError(ctx, err)
-                },
-            )
         }
     }
 
@@ -169,6 +182,7 @@ internal fun OfflineGridIarPanel(
         selectedFolderIds = selectedFolderIds,
         iarWorking = iarWorking,
         iarNotice = iarNotice,
+        iarNoticeIsError = iarNoticeIsError,
         serverRunning = localStatus is LocalGridStatus.Hosting,
         onToggleFolder = { folderId ->
             selectedFolderIds = if (folderId in selectedFolderIds) {
@@ -177,45 +191,60 @@ internal fun OfflineGridIarPanel(
                 selectedFolderIds + folderId
             }
         },
+        onSelectAllFolders = {
+            inspectedIar?.let { parsed ->
+                selectedFolderIds = parsed.topLevelFolders().mapTo(LinkedHashSet()) { it.id }
+            }
+        },
+        onSelectNoFolders = {
+            selectedFolderIds = emptySet()
+        },
         onInspectIarClick = {
             val _ = inspectIarLauncher.safeLaunch(
                 arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*"),
             ) {
                 iarNotice = ctx.getString(R.string.picker_file_unavailable)
+                iarNoticeIsError = true
             }
         },
         onImportSelectedClick = {
             val parsed = inspectedIar ?: return@OfflineGridIarPanelContent
             iarWorking = true
             iarNotice = null
+            iarNoticeIsError = false
             val chosen = selectedFolderIds.takeIf { it.isNotEmpty() }
             scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    try {
-                        Result.success(importer(parsed, chosen))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Result.failure(e)
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        try {
+                            Result.success(importer(parsed, chosen))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
                     }
+                    result.fold(
+                        onSuccess = { summary ->
+                            inspectedIar = null
+                            selectedFolderIds = emptySet()
+                            inspectedFileName = null
+                            iarNotice = ctx.getString(
+                                R.string.offline_grid_iar_imported,
+                                LocaleFormatters.formatInteger(summary.importedFolderCount),
+                                LocaleFormatters.formatInteger(summary.importedItemCount),
+                                LocaleFormatters.formatInteger(summary.importedAssetCount),
+                            )
+                            iarNoticeIsError = false
+                        },
+                        onFailure = { err ->
+                            iarNotice = formatIarImportError(ctx, err)
+                            iarNoticeIsError = true
+                        },
+                    )
+                } finally {
+                    iarWorking = false
                 }
-                iarWorking = false
-                result.fold(
-                    onSuccess = { summary ->
-                        inspectedIar = null
-                        selectedFolderIds = emptySet()
-                        inspectedFileName = null
-                        iarNotice = ctx.getString(
-                            R.string.offline_grid_iar_imported,
-                            LocaleFormatters.formatInteger(summary.importedFolderCount),
-                            LocaleFormatters.formatInteger(summary.importedItemCount),
-                            LocaleFormatters.formatInteger(summary.importedAssetCount),
-                        )
-                    },
-                    onFailure = { err ->
-                        iarNotice = formatIarImportError(ctx, err)
-                    },
-                )
             }
         },
         modifier = modifier,
@@ -234,6 +263,9 @@ internal fun OfflineGridIarPanelContent(
     onImportSelectedClick: () -> Unit,
     modifier: Modifier = Modifier,
     serverRunning: Boolean = true,
+    iarNoticeIsError: Boolean = false,
+    onSelectAllFolders: () -> Unit = {},
+    onSelectNoFolders: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -304,7 +336,8 @@ internal fun OfflineGridIarPanelContent(
                             color = contentCs.onSurfaceVariant,
                         )
                     }
-                    val topFolders = inspectedIar.topLevelFolders()
+                    val topFolders = remember(inspectedIar) { inspectedIar.topLevelFolders() }
+                    val subtreeCounts = remember(inspectedIar) { inspectedIar.subtreeItemCounts() }
                     if (topFolders.isEmpty() && inspectedIar.items.isEmpty()) {
                         Text(
                             text = stringResource(R.string.offline_grid_iar_empty),
@@ -312,46 +345,95 @@ internal fun OfflineGridIarPanelContent(
                             color = contentCs.onSurfaceVariant,
                         )
                     } else if (topFolders.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.offline_grid_iar_select_folders),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentCs.onSurfaceVariant,
+                        val selectedTopFolderCount = topFolders.count { it.id in selectedFolderIds }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.offline_grid_iar_select_folders),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentCs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.offline_grid_iar_selected_count,
+                                    LocaleFormatters.formatInteger(selectedTopFolderCount),
+                                    LocaleFormatters.formatInteger(topFolders.size),
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentCs.primary,
+                                modifier = Modifier.testTag("offline_grid_iar_selected_count"),
+                            )
+                        }
+                        AdaptiveCardActionBar(
+                            actions = listOf(
+                                AdaptiveCardButtonAction(
+                                    label = stringResource(R.string.offline_grid_iar_select_all_btn),
+                                    onClick = onSelectAllFolders,
+                                    enabled = !iarWorking && selectedTopFolderCount < topFolders.size,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    testTag = "offline_grid_iar_select_all_button",
+                                ),
+                                AdaptiveCardButtonAction(
+                                    label = stringResource(R.string.offline_grid_iar_select_none_btn),
+                                    onClick = onSelectNoFolders,
+                                    enabled = !iarWorking && selectedTopFolderCount > 0,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    testTag = "offline_grid_iar_select_none_button",
+                                ),
+                            ),
+                            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                            horizontalSpacing = density.listSpacing,
+                            verticalSpacing = density.listSpacing,
                         )
-                        for (folder in topFolders.take(8)) {
-                            val checked = folder.id in selectedFolderIds
-                            val itemCount = inspectedIar.itemsInFolder(folder.id).size
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .audioToggleable(
-                                        value = checked,
-                                        enabled = !iarWorking,
-                                        role = Role.Checkbox,
-                                        onValueChange = { onToggleFolder(folder.id) },
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 280.dp)
+                                .verticalScroll(rememberScrollState())
+                                .testTag("offline_grid_iar_folder_list"),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            for (folder in topFolders) {
+                                val checked = folder.id in selectedFolderIds
+                                val itemCount = subtreeCounts[folder.id] ?: 0
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .audioToggleable(
+                                            value = checked,
+                                            enabled = !iarWorking,
+                                            role = Role.Checkbox,
+                                            onValueChange = { onToggleFolder(folder.id) },
+                                        )
+                                        .testTag("offline_grid_iar_folder_${folder.id}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                ) {
+                                    SkinCheckboxIndicator(checked = checked, enabled = !iarWorking)
+                                    Icon(
+                                        imageVector = LinkpointIcons.Inventory.Folder,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
                                     )
-                                    .testTag("offline_grid_iar_folder_${folder.id}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            ) {
-                                SkinCheckboxIndicator(checked = checked, enabled = !iarWorking)
-                                Icon(
-                                    imageVector = LinkpointIcons.Inventory.Folder,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = folder.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = LocaleFormatters.formatInteger(itemCount),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.onSurfaceVariant,
-                                )
+                                    Text(
+                                        text = folder.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = LocaleFormatters.formatInteger(itemCount),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = contentCs.onSurfaceVariant,
+                                        modifier = Modifier.testTag("offline_grid_iar_folder_count_${folder.id}"),
+                                    )
+                                }
                             }
                         }
                     }
@@ -392,8 +474,10 @@ internal fun OfflineGridIarPanelContent(
             Text(
                 text = msg,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier.testTag("offline_grid_iar_notice"),
+                color = if (iarNoticeIsError) cs.error else cs.primary,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("offline_grid_iar_notice"),
             )
         }
     }

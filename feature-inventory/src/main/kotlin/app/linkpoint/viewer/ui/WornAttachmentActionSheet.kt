@@ -21,7 +21,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.ViewerExtendedIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -150,7 +149,7 @@ fun WornAttachmentActionSheet(
                     },
                     leadingContent = {
                         Icon(
-                            imageVector = ViewerExtendedIcons.SwapHoriz,
+                            imageVector = LinkpointIcons.Action.SwapHorizontal,
                             contentDescription = null,
                             tint = if (!canMutate) LocalContentColor.current else contentCs.onSurfaceVariant,
                         )

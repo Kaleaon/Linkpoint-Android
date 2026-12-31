@@ -4,6 +4,7 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
+import app.linkpoint.core.scene.ObjectMediaPlayback.ParcelVideoFrameEvent
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
@@ -52,6 +53,12 @@ internal class ViewerSessionMediaState {
     val mediaFrameQueue = ArrayDeque<MediaFrameEvent>()
     var mediaFrameQueueBytes: Long = 0L
 
+    /** Decoded parcel video frames keyed by ParcelMedia.mediaId waiting for the render thread to upload. */
+    val parcelVideoFrameQueueLock = Any()
+    val parcelVideoFrameQueue = ArrayDeque<ParcelVideoFrameEvent>()
+    var parcelVideoFrameQueueBytes: Long = 0L
+    val pendingParcelVideoEvictions = LinkedHashSet<UUID>()
+
     @Volatile var voiceRegionEntryJob: Job? = null
 
     /**
@@ -89,6 +96,14 @@ internal var ViewerSession.mediaFrameQueueBytes: Long
     set(value) {
         mediaState.mediaFrameQueueBytes = value
     }
+internal val ViewerSession.parcelVideoFrameQueueLock get() = mediaState.parcelVideoFrameQueueLock
+internal val ViewerSession.parcelVideoFrameQueue get() = mediaState.parcelVideoFrameQueue
+internal var ViewerSession.parcelVideoFrameQueueBytes: Long
+    get() = mediaState.parcelVideoFrameQueueBytes
+    set(value) {
+        mediaState.parcelVideoFrameQueueBytes = value
+    }
+internal val ViewerSession.pendingParcelVideoEvictions get() = mediaState.pendingParcelVideoEvictions
 internal var ViewerSession.voiceRegionEntryJob: Job?
     get() = mediaState.voiceRegionEntryJob
     set(value) {

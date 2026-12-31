@@ -11,12 +11,15 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
@@ -559,6 +562,65 @@ class ViewerHostAoLifecycleTest {
         host.aoProfile.value = AoProfile(enabled = false, activeSetId = "main", sets = listOf(set))
         host.setAoEnabled(true)
         val circuitScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val postureAnimBytes = java.io.ByteArrayOutputStream().apply {
+            fun putU16(v: Int) = write(java.nio.ByteBuffer.allocate(2).order(java.nio.ByteOrder.LITTLE_ENDIAN).putShort(v.toShort()).array())
+            fun putS32(v: Int) = write(java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(v).array())
+            fun putF32(v: Float) = write(java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putFloat(v).array())
+            fun putCString(s: String) {
+                write(s.toByteArray(Charsets.UTF_8))
+                write(0)
+            }
+            putU16(0)
+            putU16(1)
+            putS32(4)
+            putF32(1.0f)
+            putCString("")
+            putF32(0.0f)
+            putF32(1.0f)
+            putS32(1)
+            putF32(0.1f)
+            putF32(0.1f)
+            putS32(0)
+            putS32(1)
+            putCString("mPelvis")
+            putS32(4)
+            putS32(1)
+            putF32(0.0f)
+            putF32(0.0f)
+            putF32(0.0f)
+            putF32(0.0f)
+            putS32(0)
+            putS32(0)
+        }.toByteArray()
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val animId = url.substringAfter("animation_id=").substringBefore('&')
+                return if (animId == hudAnimId.toString()) {
+                    HttpResponse(200, postureAnimBytes, emptyMap())
+                } else {
+                    HttpResponse(404, ByteArray(0), emptyMap())
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0), emptyMap())
+        }
+        host.session.animFetcher = AnimFetcher(
+            http = fakeHttp,
+            scope = circuitScope,
+            capability = { "https://sim.example.test/cap/anim" },
+        )
         CapturingUdpSim().use { sim ->
             val (circuit, agentId) = attachConnectedCircuit(host, sim, circuitScope, regionHandle = 0x7777_0000L)
             try {

@@ -765,6 +765,27 @@ internal fun Messages(
                 }
 
                 val visibleOpenName = redactPeerDisplayName(openName, id, me, hideNames, residentFallback)
+                val ledgerEntries by rememberHydratedLindenLedgerEntries(host.lindenLedger)
+                val inv by host.session.inventory.collectAsStateWithLifecycle()
+                val marketplaceState by host.session.marketplaceListings.collectAsStateWithLifecycle()
+                val marketplaceListingRows = remember(inv, marketplaceState.listings) {
+                    MarketplaceListingsLogic.buildMarketplaceListingRows(
+                        state = inv,
+                        slmListings = marketplaceState.listings,
+                    )
+                }
+                val peerNameForLedger = openName.ifBlank { knownNames[id] ?: friendsById[id]?.name.orEmpty() }
+                val matchedPurchases = remember(ledgerEntries, id, peerNameForLedger, marketplaceListingRows) {
+                    MerchantImContextLogic.matchBuyerPurchases(
+                        ledgerEntries = ledgerEntries,
+                        peerId = id,
+                        peerName = peerNameForLedger,
+                        listingRows = marketplaceListingRows,
+                    )
+                }
+                val matchedListingFolderIds = remember(matchedPurchases) {
+                    MerchantImContextLogic.collectMatchedFolderIds(matchedPurchases)
+                }
                 var showEscalateConferenceSheet by rememberSaveable(id) { mutableStateOf(false) }
                 ImThreadHeaderAndBanners(
                     host = host,
@@ -792,6 +813,21 @@ internal fun Messages(
                     onImError = { imError = it },
                     onAddToConference = { showEscalateConferenceSheet = true },
                 )
+                if (id != me && id != Messages.NULL_UUID && matchedPurchases.isNotEmpty()) {
+                    ImMerchantContextBar(
+                        peerId = id,
+                        purchases = matchedPurchases,
+                        isConnected = isConnected,
+                        onRedeliver = { purchase ->
+                            host.openInventorySharePicker(
+                                recipientId = id,
+                                recipientName = openName,
+                                initialFolderId = purchase.redeliveryFolderId,
+                                matchedListingFolderIds = matchedListingFolderIds,
+                            )
+                        },
+                    )
+                }
                 val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
                 val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
                 val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
@@ -888,6 +924,7 @@ internal fun Messages(
                     chatFontSize = imChatDisplay.chatFontSize,
                     showChatTimestamps = imChatDisplay.showChatTimestamps,
                     showChatTimestampSeconds = imChatDisplay.showChatTimestampSeconds,
+                    clockDisplayMode = imChatDisplay.clockDisplayMode,
                     chatTextColors = imChatDisplay.chatTextColors,
                     friendIds = imFriendIds,
                     conversationKey = id,
@@ -990,6 +1027,8 @@ internal fun Messages(
                     queueFullMsg = queueFullMsg,
                     imError = imError,
                     onImErrorChange = { imError = it },
+                    matchedPurchases = matchedPurchases,
+                    matchedListingFolderIds = matchedListingFolderIds,
                 )
                 if (showEscalateConferenceSheet) {
                     ImEscalateConferenceSheetHost(
@@ -1388,10 +1427,22 @@ private fun ImChatComposerSection(
     queueFullMsg: String,
     imError: String?,
     onImErrorChange: (String?) -> Unit,
+    matchedPurchases: List<MerchantBuyerPurchase> = emptyList(),
+    matchedListingFolderIds: List<UUID> = emptyList(),
 ) {
     val text by remember(host, imDraftKey) {
         host.chatDrafts.draftFlow(imDraftKey)
     }.collectAsStateWithLifecycle()
+    DisposableEffect(host.merchantReplyTemplates) {
+        host.merchantReplyTemplates.onPanelOpened()
+        onDispose { host.merchantReplyTemplates.onPanelClosed() }
+    }
+    val replyTemplates by host.merchantReplyTemplates.templates.collectAsStateWithLifecycle()
+    var replyTemplatesStripExpanded by rememberSaveable(id) { mutableStateOf(false) }
+    var showTemplateManagerSheet by rememberSaveable(id) { mutableStateOf(false) }
+    val templateBuyerFallback = stringResource(R.string.notif_fallback_resident)
+    val templateItemFallback = stringResource(R.string.im_merchant_template_item_fallback)
+    val templateAmountFallback = stringResource(R.string.im_merchant_template_amount_fallback)
     var replyTranslateEnabled by rememberSaveable(id) { mutableStateOf(false) }
     var replyLanguageCode by rememberSaveable(id) {
         mutableStateOf(detectedSourceLang ?: if (targetLang == "es") "en" else "es")
@@ -1459,7 +1510,13 @@ private fun ImChatComposerSection(
                     ),
                     icon = LinkpointIcons.Action.Share,
                     enabled = isConnected,
-                    onClick = { host.openInventorySharePicker(id, openName) },
+                    onClick = {
+                        host.openInventorySharePicker(
+                            recipientId = id,
+                            recipientName = openName,
+                            matchedListingFolderIds = matchedListingFolderIds,
+                        )
+                    },
                     testTag = "im_share_inventory_button",
                 ),
             )
@@ -1470,7 +1527,13 @@ private fun ImChatComposerSection(
             {
                 ThemedIconButton(
                     enabled = isConnected,
-                    onClick = { host.openInventorySharePicker(id, openName) },
+                    onClick = {
+                        host.openInventorySharePicker(
+                            recipientId = id,
+                            recipientName = openName,
+                            matchedListingFolderIds = matchedListingFolderIds,
+                        )
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("im_share_inventory_button"),
@@ -1489,6 +1552,31 @@ private fun ImChatComposerSection(
         },
         replyTranslateEnabled = replyTranslateEnabled,
         onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+        replyTemplatesStripExpanded = replyTemplatesStripExpanded,
+        onToggleReplyTemplatesStrip = { replyTemplatesStripExpanded = !replyTemplatesStripExpanded },
+        replyTemplatesStrip = {
+            val latestPurchase = matchedPurchases.firstOrNull()
+            ImMerchantReplyTemplateStrip(
+                templates = replyTemplates,
+                onSelectTemplate = { template ->
+                    val expanded = MerchantImContextLogic.expandReplyTemplate(
+                        templateBody = template.body,
+                        buyerName = visibleOpenName,
+                        latestItem = latestPurchase?.displayDescription,
+                        latestAmountLinden = latestPurchase?.notice?.amount,
+                        buyerFallback = templateBuyerFallback,
+                        itemFallback = templateItemFallback,
+                        amountFallback = templateAmountFallback,
+                    )
+                    host.chatDrafts.setDraft(
+                        imDraftKey,
+                        MerchantImContextLogic.insertTemplateIntoDraft(text, expanded),
+                    )
+                    if (imError != null) onImErrorChange(null)
+                },
+                onManageTemplates = { showTemplateManagerSheet = true },
+            )
+        },
         smartReplyBanner = { ImSmartReplyBanner(host, id, openName, lines, blocked, imDraftKey, disconnectedMsg, onImErrorChange) },
         previewBanner = if (replyTranslateEnabled) {
             {
@@ -1515,6 +1603,25 @@ private fun ImChatComposerSection(
             queueFullMsg = queueFullMsg,
             rlvaImRestrictedMsg = rlvaImRestrictedMsg,
             onError = onImErrorChange,
+        )
+    }
+    if (showTemplateManagerSheet) {
+        MerchantReplyTemplateManagerSheet(
+            templates = replyTemplates,
+            onSaveTemplate = { templateId, label, body ->
+                val _ = host.merchantReplyTemplates.upsertTemplate(
+                    id = templateId,
+                    label = label,
+                    body = body,
+                )
+            },
+            onDeleteTemplate = { templateId ->
+                val _ = host.merchantReplyTemplates.deleteTemplate(templateId)
+            },
+            onMoveTemplate = { templateId, delta ->
+                val _ = host.merchantReplyTemplates.moveTemplate(templateId, delta)
+            },
+            onDismiss = { showTemplateManagerSheet = false },
         )
     }
 }

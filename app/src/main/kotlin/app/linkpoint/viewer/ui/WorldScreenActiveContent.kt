@@ -251,6 +251,7 @@ internal fun WorldScreenActiveContent(
         WorldRendererPickEffects()
         WorldEngineLifecycleEffects()
         HudSharedMediaProducerEffect(hostContainer = hudSharedMediaHost)
+        ParcelVideoPlaybackEffect()
         WorldInputHandlerEffects()
         WorldViewportAndOverlayHost(
             onHudSharedMediaHostChanged = { hudSharedMediaHost = it },

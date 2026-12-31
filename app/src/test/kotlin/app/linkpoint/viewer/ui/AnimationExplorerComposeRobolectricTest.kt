@@ -198,6 +198,112 @@ class AnimationExplorerComposeRobolectricTest {
     }
 
     @Test
+    fun multipleSimultaneousSourcesExposeCandidatesWithoutIndexZippingOrGuessingOwner() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val otherOwnerId = UUID.randomUUID()
+        val hudObjId = UUID.randomUUID()
+        val danceBallId = UUID.randomUUID()
+        val animA = UUID.randomUUID()
+        val animB = UUID.randomUUID()
+
+        scene.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = selfId,
+                parentId = 0L,
+                pcode = PCode.AVATAR,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.45f, 0.6f, 1.8f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 11L,
+                fullId = hudObjId,
+                parentId = 10L,
+                pcode = 9,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.1f, 0.1f, 0.1f),
+            ),
+        )
+
+        // Apply packet with two animations and two distinct animating objects simultaneously.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(animA, animB),
+            animationSources = listOf(hudObjId, danceBallId),
+            animationSequences = listOf(animA to 1, animB to 2),
+            timestampMs = 20_000L,
+        )
+        val entries = scene.recentAvatarAnimations(selfId)
+        assertEquals(2, entries.size)
+        assertTrue(entries.all { it.sourceObjectId == null })
+        assertTrue(entries.all { it.candidateSourceObjectIds == listOf(hudObjId, danceBallId) })
+
+        val props = mapOf(
+            hudObjId to ObjectPropertiesInfo(objectId = hudObjId, name = "Bento Head HUD", ownerId = selfId),
+            danceBallId to ObjectPropertiesInfo(objectId = danceBallId, name = "Club Dance Ball", ownerId = otherOwnerId),
+        )
+        val rows = AnimationExplorerLogic.buildRows(
+            entries = entries,
+            selfId = selfId,
+            scene = scene,
+            objectProperties = props,
+            objectOwners = emptyMap(),
+            avatarNames = emptyMap(),
+            activePreviewAnimId = null,
+            blacklistedIds = emptySet(),
+            priorityLookup = { 4 },
+            unknownSourceLabel = "Unknown source",
+        )
+
+        assertEquals(2, rows.size)
+        for (row in rows) {
+            assertEquals(null, row.sourceObjectId)
+            assertEquals(listOf(hudObjId, danceBallId), row.candidateSourceObjectIds)
+            assertEquals(listOf("Bento Head HUD", "Club Dance Ball"), row.candidateSourceNames)
+            assertEquals("Bento Head HUD, Club Dance Ball", row.sourceName)
+            assertTrue(row.hasKnownSource)
+            assertFalse("Ambiguous multi-source row must not be hidden as self-owned when a foreign candidate is present", row.isOwnedBySelf)
+            assertFalse("Ambiguous multi-source row must not allow single-object revoke or blacklist", row.canRevokeOrBlacklist)
+        }
+
+        // Verify UI renders candidate names and disables Stop & Revoke and Blacklist when expanded.
+        val targetRow = rows.first()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AnimationExplorerPanelContent(
+                    rows = listOf(targetRow),
+                    isConnected = true,
+                    selectedTab = AnimationExplorerTab.ACTIVE,
+                    onSelectTab = {},
+                    hideOwned = false,
+                    onToggleHideOwned = {},
+                    expandedRowKey = targetRow.key,
+                    onToggleExpandRow = {},
+                    statusMessage = null,
+                    nowMs = 25_000L,
+                    collapsed = false,
+                    onToggleCollapsed = {},
+                    embeddedInSheet = true,
+                    onClose = {},
+                    onPreview = {},
+                    onStop = {},
+                    onStopAndRevoke = {},
+                    onBlacklist = {},
+                )
+            }
+        }
+        val _ = composeRule.onNodeWithText("Bento Head HUD, Club Dance Ball").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_stop_${targetRow.animationId}").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_stop_revoke_${targetRow.animationId}").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("animation_explorer_action_blacklist_${targetRow.animationId}").assertIsNotEnabled()
+    }
+
+    @Test
     fun dockedPanelFiltersOwnedRowsEnforces48dpTargetsAndHandlesActionsAndUnknownSource() {
         val danceAnimId = UUID.randomUUID()
         val aoAnimId = UUID.randomUUID()

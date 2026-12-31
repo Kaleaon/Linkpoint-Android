@@ -191,8 +191,8 @@ class VoiceActionCoordinator {
         } catch (e: CancellationException) {
             flow.value = VoiceActionGroupState()
             throw e
-        } catch (e: Exception) {
-            val failure = VoiceFailure.SignalingError(detail = e.message?.takeIf { it.isNotBlank() })
+        } catch (_: Exception) {
+            val failure = VoiceFailure.SignalingError()
             val message = formatFailure(failure)
             flow.value = VoiceActionGroupState(
                 feedback = AsyncActionFeedback.Error(message),
