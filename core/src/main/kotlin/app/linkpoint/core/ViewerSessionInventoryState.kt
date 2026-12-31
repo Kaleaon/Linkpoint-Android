@@ -56,6 +56,14 @@ internal class ViewerSessionInventoryState(
     val _inventoryCrawlProgress = MutableStateFlow(InventoryCrawlProgress())
     var inventoryCrawlJob: Job? = null
     val _inventory = MutableStateFlow(InventoryState())
+    val _receivedItemsCount = MutableStateFlow(0)
+    val _inventoryCreatorNamesRevision = MutableStateFlow(0L)
+    val creatorNamesPublishLock = Any()
+    val trackedInventoryCreatorIds = HashSet<UUID>()
+    val trackedInventoryCreatorNames = HashMap<UUID, String>()
+    var inventoryCreatorIdsOverflowed = false
+    var lastCreatorNamesItemsRef: Map<UUID, List<InventoryItem>>? = null
+    var lastCreatorNamesKnownNamesRef: Map<UUID, String>? = null
 
     @Volatile var inventoryOriginScope: SessionOriginScope? = null
     val _marketplaceListings = MutableStateFlow(MarketplaceListingsState())
@@ -261,6 +269,26 @@ internal var ViewerSession.indexedResolvedLandmarksSnapshot: Map<UUID, ResolvedL
     }
 internal val ViewerSession._outfitsInventorySnapshot get() = inventoryState._outfitsInventorySnapshot
 internal val ViewerSession._placesInventorySnapshot get() = inventoryState._placesInventorySnapshot
+internal val ViewerSession._receivedItemsCount get() = inventoryState._receivedItemsCount
+internal val ViewerSession._inventoryCreatorNamesRevision get() = inventoryState._inventoryCreatorNamesRevision
+internal val ViewerSession.creatorNamesPublishLock get() = inventoryState.creatorNamesPublishLock
+internal val ViewerSession.trackedInventoryCreatorIds get() = inventoryState.trackedInventoryCreatorIds
+internal val ViewerSession.trackedInventoryCreatorNames get() = inventoryState.trackedInventoryCreatorNames
+internal var ViewerSession.inventoryCreatorIdsOverflowed: Boolean
+    get() = inventoryState.inventoryCreatorIdsOverflowed
+    set(value) {
+        inventoryState.inventoryCreatorIdsOverflowed = value
+    }
+internal var ViewerSession.lastCreatorNamesItemsRef: Map<UUID, List<InventoryItem>>?
+    get() = inventoryState.lastCreatorNamesItemsRef
+    set(value) {
+        inventoryState.lastCreatorNamesItemsRef = value
+    }
+internal var ViewerSession.lastCreatorNamesKnownNamesRef: Map<UUID, String>?
+    get() = inventoryState.lastCreatorNamesKnownNamesRef
+    set(value) {
+        inventoryState.lastCreatorNamesKnownNamesRef = value
+    }
 internal val ViewerSession._favoriteWearables get() = inventoryState._favoriteWearables
 internal val ViewerSession._favoriteWearableSubfolders get() = inventoryState._favoriteWearableSubfolders
 internal val ViewerSession._favoriteWearablesSnapshot get() = inventoryState._favoriteWearablesSnapshot

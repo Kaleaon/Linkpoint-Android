@@ -76,6 +76,10 @@ data class MemoryBudgetProfile(
         RenderMemoryBudget.DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_ENTRIES,
     val ormRepackPackCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_BYTES,
     val ormRepackPackCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_ENTRIES,
+    val splitClearcoatPackCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_BYTES,
+    val splitClearcoatPackCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES,
+    val splitSheenPackCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_BYTES,
+    val splitSheenPackCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES,
     // Off-heap direct native staging/scratch pools
     val textureStagingPoolBytes: Long,
     val textureStagingSlabBytes: Int,
@@ -91,6 +95,10 @@ data class MemoryBudgetProfile(
         RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
     val gpuOrmRepackCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_BYTES,
     val gpuOrmRepackCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES,
+    val gpuSplitClearcoatCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES,
+    val gpuSplitClearcoatCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES,
+    val gpuSplitSheenCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES,
+    val gpuSplitSheenCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES,
     val gpuPrimCacheBytes: Long,
     val gpuPrimCacheEntries: Int,
     val gpuFoliageCacheBytes: Long,
@@ -142,6 +150,8 @@ data class MemoryBudgetProfile(
             "splitSpecularPackCacheBytes" to splitSpecularPackCacheBytes,
             "splitTransmissionThicknessPackCacheBytes" to splitTransmissionThicknessPackCacheBytes,
             "ormRepackPackCacheBytes" to ormRepackPackCacheBytes,
+            "splitClearcoatPackCacheBytes" to splitClearcoatPackCacheBytes,
+            "splitSheenPackCacheBytes" to splitSheenPackCacheBytes,
         )
 
     /**
@@ -323,6 +333,10 @@ data class MemoryBudgetProfile(
                     RenderMemoryBudget.DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_ENTRIES,
                     ormRepackPackCacheBytes = RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_BYTES,
                     ormRepackPackCacheEntries = RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_ENTRIES,
+                    splitClearcoatPackCacheBytes = RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_BYTES,
+                    splitClearcoatPackCacheEntries = RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES,
+                    splitSheenPackCacheBytes = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_BYTES,
+                    splitSheenPackCacheEntries = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES,
                     textureStagingPoolBytes = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_POOL_BYTES,
                     textureStagingSlabBytes = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_SLAB_BYTES,
                     geometryScratchPoolBytes = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
@@ -336,6 +350,10 @@ data class MemoryBudgetProfile(
                     RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
                     gpuOrmRepackCacheBytes = RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_BYTES,
                     gpuOrmRepackCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES,
+                    gpuSplitClearcoatCacheBytes = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES,
+                    gpuSplitClearcoatCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES,
+                    gpuSplitSheenCacheBytes = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES,
+                    gpuSplitSheenCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES,
                     gpuPrimCacheBytes = RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES,
                     gpuPrimCacheEntries = RenderMemoryBudget.DEFAULT_MAX_PRIM_ENTRIES,
                     gpuFoliageCacheBytes = RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_BYTES,
@@ -454,6 +472,20 @@ data class MemoryBudgetProfile(
             val ormRepackPackEntries = (RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_ENTRIES * heapRatio)
                 .toInt()
                 .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_ENTRIES)
+            val splitClearcoatPackBytes = heapShare(
+                1L,
+                RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_BYTES,
+            )
+            val splitClearcoatPackEntries = (RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES * heapRatio)
+                .toInt()
+                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES)
+            val splitSheenPackBytes = heapShare(
+                1L,
+                RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_BYTES,
+            )
+            val splitSheenPackEntries = (RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES * heapRatio)
+                .toInt()
+                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES)
             val sharedTexBytes = minOf(
                 maxSharedTex,
                 maxOf(minOf(minSharedFloorBytes, maxSharedTex), (maxSharedTex.toDouble() * vramScale).toLong()),
@@ -508,6 +540,18 @@ data class MemoryBudgetProfile(
             val gpuOrmRepackEntries = (RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES * unifiedScale)
                 .toInt()
                 .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES)
+            val gpuSplitClearcoatBytes = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES)
+            val gpuSplitClearcoatEntries = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES * unifiedScale)
+                .toInt()
+                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES)
+            val gpuSplitSheenBytes = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES)
+            val gpuSplitSheenEntries = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES * unifiedScale)
+                .toInt()
+                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES)
             val gpuPrimBytes = (RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES)
@@ -587,6 +631,10 @@ data class MemoryBudgetProfile(
                 splitTransmissionThicknessPackCacheEntries = splitTransmissionThicknessPackEntries,
                 ormRepackPackCacheBytes = ormRepackPackBytes,
                 ormRepackPackCacheEntries = ormRepackPackEntries,
+                splitClearcoatPackCacheBytes = splitClearcoatPackBytes,
+                splitClearcoatPackCacheEntries = splitClearcoatPackEntries,
+                splitSheenPackCacheBytes = splitSheenPackBytes,
+                splitSheenPackCacheEntries = splitSheenPackEntries,
                 textureStagingPoolBytes = textureStagingBytes,
                 textureStagingSlabBytes = textureStagingSlabBytes,
                 geometryScratchPoolBytes = geometryScratchBytes,
@@ -598,6 +646,10 @@ data class MemoryBudgetProfile(
                 gpuSplitTransmissionThicknessCacheEntries = gpuSplitTransmissionThicknessEntries,
                 gpuOrmRepackCacheBytes = gpuOrmRepackBytes,
                 gpuOrmRepackCacheEntries = gpuOrmRepackEntries,
+                gpuSplitClearcoatCacheBytes = gpuSplitClearcoatBytes,
+                gpuSplitClearcoatCacheEntries = gpuSplitClearcoatEntries,
+                gpuSplitSheenCacheBytes = gpuSplitSheenBytes,
+                gpuSplitSheenCacheEntries = gpuSplitSheenEntries,
                 gpuPrimCacheBytes = gpuPrimBytes,
                 gpuPrimCacheEntries = gpuPrimEntries,
                 gpuFoliageCacheBytes = gpuFoliageBytes,
