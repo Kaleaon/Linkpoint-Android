@@ -80,6 +80,36 @@
     <string name="automation_add_step_button">Ajouter l’étape à la routine</string>
     <string name="automation_add_step_section_title">Ajouter une étape</string>
     <string name="automation_back_cd">Retour</string>
+    <string name="automation_banner_fallback_parcel">parcelle</string>
+    <string name="automation_banner_fallback_region">région</string>
+    <string name="automation_banner_trigger_app_background">%1$s s\'est exécuté au passage de l\'application en arrière-plan</string>
+    <string name="automation_banner_trigger_battery_saver">%1$s s\'est exécuté à l\'activation de l\'économiseur de batterie</string>
+    <string name="automation_banner_trigger_bt_connected">%1$s s\'est exécuté lors de la connexion de l\'audio Bluetooth</string>
+    <string name="automation_banner_trigger_bt_connected_device">%1$s s\'est exécuté lors de la connexion de l\'audio Bluetooth (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">%1$s s\'est exécuté lors de la déconnexion de l\'audio Bluetooth</string>
+    <string name="automation_banner_trigger_car_connected">%1$s s\'est exécuté lors de la connexion à Android Auto</string>
+    <string name="automation_banner_trigger_car_disconnected">%1$s s\'est exécuté lors de la déconnexion d\'Android Auto</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="one">%1$s s\'est exécuté lorsque la foule proche a atteint %2$d avatar</item>
+        <item quantity="many">%1$s s\'est exécuté lorsque la foule proche a atteint %2$d avatars</item>
+        <item quantity="other">%1$s s\'est exécuté lorsque la foule proche a atteint %2$d avatars</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="one">%1$s s\'est exécuté lorsque la foule proche est tombée à %2$d avatar</item>
+        <item quantity="many">%1$s s\'est exécuté lorsque la foule proche est tombée à %2$d avatars</item>
+        <item quantity="other">%1$s s\'est exécuté lorsque la foule proche est tombée à %2$d avatars</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">%1$s s\'est exécuté lorsqu\'un ami correspondant est arrivé à proximité</string>
+    <string name="automation_banner_trigger_friend_online">%1$s s\'est exécuté lorsqu\'un ami correspondant s\'est connecté</string>
+    <string name="automation_banner_trigger_network_cellular">%1$s s\'est exécuté lors du passage aux données mobiles</string>
+    <string name="automation_banner_trigger_network_wifi">%1$s s\'est exécuté lors de la connexion au Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">%1$s s\'est exécuté en entrant dans %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">%1$s s\'est exécuté à cause de l\'économiseur de batterie</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">%1$s s\'est exécuté à cause de la régulation thermique</string>
+    <string name="automation_banner_trigger_region_enter">%1$s s\'est exécuté à l\'arrivée sur %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">%1$s s\'est exécuté en entrant dans une région %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">%1$s s\'est exécuté sur la plage horaire %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">%1$s s\'est exécuté à cause de la régulation thermique</string>
     <string name="automation_builder_edit_title">Modifier la routine</string>
     <string name="automation_builder_new_title">Nouvelle routine</string>
     <string name="automation_builtin_routines_heading">Routines intégrées</string>
@@ -169,7 +199,10 @@
     <string name="automation_maturity_any">Toute maturité</string>
     <string name="automation_maturity_general">Général</string>
     <string name="automation_maturity_moderate">Modéré</string>
+    <string name="automation_maturity_offline">Hors ligne</string>
     <string name="automation_maturity_tiers_label">Niveaux de classification</string>
+    <string name="automation_maturity_unknown">Inconnue</string>
+    <string name="automation_maturity_water">Eau</string>
     <string name="automation_move_down_cd">Descendre</string>
     <string name="automation_move_up_cd">Monter</string>
     <string name="automation_new_button">Nouveau</string>
@@ -399,6 +432,7 @@
     <string name="enum_build_studio_tab_permissions">Permes</string>
     <string name="enum_build_studio_tab_shape">Forme</string>
     <string name="enum_build_studio_tab_texture">Texture</string>
+    <string name="enum_camera_mode_flycam">Caméra libre</string>
     <string name="enum_camera_mode_focus">Orbite libre</string>
     <string name="enum_camera_mode_free_pan">Panoramique caméra</string>
     <string name="enum_camera_mode_mouselook">Souris look</string>
@@ -1165,6 +1199,7 @@
         <item quantity="other">Affichage des %1$d premières textures sur %2$d</item>
     </plurals>
     <string name="texture_console_vram_summary">Mémoire vidéo %1$s / %2$s Mo (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">Restaurez votre tenue de l\'allègement foule avant de lancer un essayage.</string>
     <string name="unpack_banner_done_title">%1$s déballé</string>
     <string name="unpack_banner_error_title">Impossible de déballer %1$s</string>
     <string name="unpack_banner_unconfirmed_title">Copie non confirmée — boîte laissée dans le monde</string>
@@ -1257,7 +1292,9 @@
     <string name="unpack_verifying_progress">Vérification des éléments copiés (%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">Restaure vos paramètres précédents à la sortie</string>
     <string name="venue_profile_auto_revert_title">Rétablir automatiquement en quittant la parcelle</string>
+    <string name="venue_profile_banner_applied">Profil de lieu appliqué pour %1$s</string>
     <string name="venue_profile_banner_keep">Conserver</string>
+    <string name="venue_profile_banner_reverted">Paramètres restaurés après avoir quitté %1$s</string>
     <string name="venue_profile_close_cd">Fermer le profil du lieu</string>
     <string name="venue_profile_complexity_k_arc">%1$d mille ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimité</string>
@@ -2355,6 +2392,11 @@
         <item quantity="other">Les mises à jour des médias ont échoué sur %1$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Relancez la synchronisation pour réessayer les mises à jour incomplètes.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="one">Les indicateurs physiques/temporaires ont été ignorés sur %1$d prim.</item>
+        <item quantity="many">Les indicateurs physiques/temporaires ont été ignorés sur %1$d prims.</item>
+        <item quantity="other">Les indicateurs physiques/temporaires ont été ignorés sur %1$d prims.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d ensemble lié a été ignoré car un prim est encore lié à une autre racine.</item>
         <item quantity="many">%1$d ensembles liés ont été ignorés car un prim est encore lié à une autre racine.</item>
@@ -3289,6 +3331,7 @@
     <string name="world_cam_pitch_down_cd">Caméscope en bas</string>
     <string name="world_cam_pitch_up_cd">En haut de la caméra</string>
     <string name="world_cam_reset_pill_cd">%1$s, replacer la caméra derrière l\'avatar</string>
+    <string name="world_cam_reset_pill_flycam">Caméra libre · Réinitialiser</string>
     <string name="world_cam_reset_pill_following">Suivi de %1$s · Réinitialiser</string>
     <string name="world_cam_reset_pill_orbit">Orbite libre · Réinitialiser</string>
     <string name="world_cam_reset_pill_pan">Panoramique · Réinitialiser</string>
@@ -3298,6 +3341,7 @@
     <string name="world_cam_section_presets">Préréglages d\'angle</string>
     <string name="world_cam_sheet_close_cd">Fermez les commandes de la caméra</string>
     <string name="world_cam_sheet_title">Caméra &amp; Hover</string>
+    <string name="world_cam_state_flycam">Caméra libre active</string>
     <string name="world_cam_state_following">Suivi de %1$s</string>
     <string name="world_cam_state_orbit">Orbite libre active</string>
     <string name="world_cam_state_pan">Panoramique actif</string>
@@ -5063,6 +5107,10 @@
     <string name="world_phototools_dof_track_subject_cd">Suivre le sujet net</string>
     <string name="world_phototools_dof_unlock_focus">Déverrouiller</string>
     <string name="world_phototools_exposure_label">Exposition</string>
+    <string name="world_phototools_flycam_auto_level_summary">Redresse doucement l\'inclinaison de la caméra en vol</string>
+    <string name="world_phototools_flycam_auto_level_title">Mise à niveau automatique</string>
+    <string name="world_phototools_flycam_feathering">Amortissement caméra libre</string>
+    <string name="world_phototools_flycam_speed">Vitesse de la caméra libre</string>
     <string name="world_phototools_focus_distance_label">Distance de mise au point</string>
     <string name="world_phototools_fog_density">Densité du brouillard</string>
     <string name="world_phototools_force_sky_aurora_preview">Aperçu du Sky Aurora de Force</string>
@@ -5492,6 +5540,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Désactiver les contraintes de caméra</string>
     <string name="world_quick_prefs_double_tap_land_section">Double appui sur le terrain</string>
     <string name="world_quick_prefs_double_tap_land_summary">Appuyez deux fois sur le terrain ou les surfaces dans la vue 3D pour marcher ou vous téléporter localement</string>
+    <string name="world_quick_prefs_flycam_enabled_title">Mode caméra libre</string>
+    <string name="world_quick_prefs_flycam_feathering_title">Amortissement caméra libre</string>
+    <string name="world_quick_prefs_flycam_speed_title">Vitesse de la caméra libre</string>
     <string name="world_quick_prefs_graphics_advanced_section">Qualité, complexité et énergie</string>
     <string name="world_quick_prefs_graphics_perf">Graphismes et performances</string>
     <string name="world_quick_prefs_gyro_look_summary">Inclinez le téléphone pour regarder autour en mode portable</string>

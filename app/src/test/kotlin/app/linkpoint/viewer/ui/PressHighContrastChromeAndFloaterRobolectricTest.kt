@@ -5,8 +5,12 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +26,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.core.graphics.createBitmap
@@ -40,8 +45,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveSegmentedSelectorVisualTokens
 import app.linkpoint.viewer.ui.components.resolveSwissControlBorderWidth
@@ -274,6 +281,115 @@ class PressHighContrastChromeAndFloaterRobolectricTest {
             "Shaded Press editorial titlebar must not draw primary editorial bottom rule",
             colorsClose(shadedPixelAtPrimaryBand, shadedChrome.headerAccentRuleColor.toArgb()) &&
                 !colorsClose(shadedTitleBgArgb, shadedChrome.headerAccentRuleColor.toArgb()),
+        )
+    }
+
+    @Test
+    fun pressHighContrastThemedCardUsesFlushAlignmentForDefaultAndNeutralFillsAndBoxedPaddingForSemanticFill() {
+        var capturedLook: ResolvedLook? = null
+        var capturedSurface: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = true,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                capturedLook = LocalLinkpointLook.current
+                capturedSurface = cs.surface
+                Column(modifier = Modifier.fillMaxSize()) {
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("press_hc_default_card"),
+                    ) {
+                        Text(
+                            text = "Default Press card",
+                            modifier = Modifier.testTag("press_hc_default_card_text"),
+                        )
+                    }
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("press_hc_neutral_card"),
+                        containerColor = cs.surfaceContainerLow,
+                    ) {
+                        Text(
+                            text = "Neutral-filled Press card",
+                            modifier = Modifier.testTag("press_hc_neutral_card_text"),
+                        )
+                    }
+                    ThemedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("press_hc_semantic_card"),
+                        containerColor = cs.errorContainer,
+                    ) {
+                        Text(
+                            text = "Semantic alert Press card",
+                            modifier = Modifier.testTag("press_hc_semantic_card_text"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(capturedLook)
+        val hcSurface = requireNotNull(capturedSurface)
+        assertEquals(
+            "HC Press cardSurface must remain opaque colorScheme.surface",
+            hcSurface.copy(alpha = 1f),
+            hcLook.cardSurface,
+        )
+
+        val defaultCardBounds = composeRule.onNodeWithTag("press_hc_default_card").getUnclippedBoundsInRoot()
+        val defaultTextBounds = composeRule.onNodeWithTag("press_hc_default_card_text").getUnclippedBoundsInRoot()
+        assertEquals(
+            "HC Press default ThemedCard must align text flush at 0.dp start inset",
+            0f,
+            (defaultTextBounds.left - defaultCardBounds.left).value,
+            0.5f,
+        )
+        assertEquals(
+            "HC Press default ThemedCard must use 4.dp top inset",
+            4f,
+            (defaultTextBounds.top - defaultCardBounds.top).value,
+            0.5f,
+        )
+
+        val neutralCardBounds = composeRule.onNodeWithTag("press_hc_neutral_card").getUnclippedBoundsInRoot()
+        val neutralTextBounds = composeRule.onNodeWithTag("press_hc_neutral_card_text").getUnclippedBoundsInRoot()
+        assertEquals(
+            "HC Press neutral-filled ThemedCard must normalize to cardSurface and align flush at 0.dp start inset",
+            0f,
+            (neutralTextBounds.left - neutralCardBounds.left).value,
+            0.5f,
+        )
+        assertEquals(
+            "HC Press neutral-filled ThemedCard must use 4.dp top inset",
+            4f,
+            (neutralTextBounds.top - neutralCardBounds.top).value,
+            0.5f,
+        )
+
+        val expectedBoxedStart = hcLook.densityTokens.cardContentPadding.calculateStartPadding(LayoutDirection.Ltr).value
+        val expectedBoxedTop = hcLook.densityTokens.cardContentPadding.calculateTopPadding().value
+        assertTrue("Expected boxed start padding must be > 0.dp", expectedBoxedStart > 0f)
+        val semanticCardBounds = composeRule.onNodeWithTag("press_hc_semantic_card").getUnclippedBoundsInRoot()
+        val semanticTextBounds = composeRule.onNodeWithTag("press_hc_semantic_card_text").getUnclippedBoundsInRoot()
+        assertEquals(
+            "HC Press semantic-filled ThemedCard must preserve boxed start inset",
+            expectedBoxedStart,
+            (semanticTextBounds.left - semanticCardBounds.left).value,
+            0.5f,
+        )
+        assertEquals(
+            "HC Press semantic-filled ThemedCard must preserve boxed top inset",
+            expectedBoxedTop,
+            (semanticTextBounds.top - semanticCardBounds.top).value,
+            0.5f,
         )
     }
 

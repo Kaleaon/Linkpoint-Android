@@ -330,6 +330,129 @@ class LiveRegionsAndPanelFocusTest {
     }
 
     @Test
+    fun imeHideViewportFocusRestorationGuardsDockedSurfacesAndNonTouchMode() {
+        // Touch mode with world active, IME transitioning visible -> hidden, and no overlay/floater/docked surface open restores focus
+        assertTrue(
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+
+        // Each individual guard condition must return false when not satisfied
+        assertFalse(
+            "Must not restore when IME was not previously visible",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = false,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore while IME is still visible",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = true,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when world is inactive",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = false,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore in non-touch (hardware keyboard) mode",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = false,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when world input overlay is suppressed (modal overlay or non-trackpad Theater Mode tab)",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = true,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when a desktop floater holds focus",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = true,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when split-cockpit pane is docked",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = true,
+                dockedPanelOpen = false,
+            ),
+        )
+        assertFalse(
+            "Must not restore when a docked viewport tool panel is open",
+            shouldRestoreViewportFocusAfterImeHide(
+                wasImeVisible = true,
+                imeVisible = false,
+                isActive = true,
+                isTouchMode = true,
+                worldInputOverlaySuppressed = false,
+                desktopFloaterFocused = false,
+                isSplitCockpitDocked = false,
+                dockedPanelOpen = true,
+            ),
+        )
+    }
+
+    @Test
     fun poseCaptureLandmarkDetectionStateThrottlesConsecutiveFrames() {
         assertEquals(
             PoseCaptureLandmarkDetectionState.NONE,
