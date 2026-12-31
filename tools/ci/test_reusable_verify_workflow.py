@@ -1146,7 +1146,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
         )
         guardrails_conc = (ci_wf["jobs"]["main-static-guardrails"]).get("concurrency") or {}
-        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        guardrails_group = str(guardrails_conc.get("group") or "").strip()
+        self.assertEqual(guardrails_group, "ci-main-static-guardrails-${{ github.ref }}")
+        self.assertNotIn("github.run_id", guardrails_group)
+        self.assertNotEqual(guardrails_group, " ".join(str(ci_concurrency.get("group") or "").split()))
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
         self.assertNotIn(
             "prune-superseded-caches",
@@ -1178,6 +1181,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "prune-actions-caches.yml must use non-cancelling concurrency",
         )
         prune_job = prune_wf["jobs"]["prune-superseded-caches"]
+        self.assertEqual(
+            " ".join(str(prune_job.get("if") or "").split()),
+            "github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')",
+        )
         self.assertEqual(
             prune_job.get("permissions"),
             {"contents": "read", "actions": "write"},
@@ -6160,7 +6167,7 @@ fi
 
         # 4. ci.yml verify job cancel-in-progress cancels superseded PR and merge-group
         # runs; main pushes and manual workflow_dispatch finish without cancellation,
-        # while main-static-guardrails runs in its own per-run concurrency group.
+        # while main-static-guardrails runs in its own ref-scoped concurrency group.
         ci_wf = _load_workflow(CI_YML)
         self.assertNotIn("concurrency", ci_wf)
         ci_cancel_expr = str((ci_wf["jobs"]["verify"].get("concurrency") or {}).get("cancel-in-progress") or "")

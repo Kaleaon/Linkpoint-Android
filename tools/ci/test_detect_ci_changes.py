@@ -3756,8 +3756,17 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "github.event_name == 'push' && github.ref == 'refs/heads/main'",
         )
         guardrails_conc = guardrails_job.get("concurrency") or {}
-        self.assertIn("github.run_id", str(guardrails_conc.get("group") or ""))
+        guardrails_group = str(guardrails_conc.get("group") or "").strip()
+        self.assertIn("github.ref", guardrails_group)
+        self.assertNotIn("github.run_id", guardrails_group)
+        self.assertNotEqual(guardrails_group, ci_group.strip())
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
+        prune_workflow = self._load_workflow_yaml(".github/workflows/prune-actions-caches.yml")
+        prune_job = (prune_workflow.get("jobs") or {}).get("prune-superseded-caches") or {}
+        self.assertEqual(
+            " ".join(str(prune_job.get("if") or "").split()),
+            "github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')",
+        )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertNotIn(
             "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
