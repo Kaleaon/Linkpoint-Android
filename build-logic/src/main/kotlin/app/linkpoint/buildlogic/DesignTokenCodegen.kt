@@ -50,12 +50,16 @@ object DesignTokenCodegen {
         listOf(
             "secondaryContainer",
             "onSecondaryContainer",
+            "onTertiary",
             "tertiaryContainer",
             "onTertiaryContainer",
             "errorContainer",
             "onErrorContainer",
             "surfaceVariant",
             "outline",
+            "inverseSurface",
+            "inverseOnSurface",
+            "inversePrimary",
         )
 
     private val navChromeAliases =
