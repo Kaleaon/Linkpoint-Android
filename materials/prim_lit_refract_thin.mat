@@ -18,6 +18,7 @@ material {
     // dispersion write with an ifndef PBR_LIT_REFRACT_THIN guard, defined
     // above, so thin-walled faces keep thin-sphere refraction.
     refractionType : thin,
+    transparentShadow : true,
     doubleSided : false,
     postLightingBlending : transparent,
     specularAntiAliasing : true,

@@ -213,7 +213,9 @@ class QuickPrefsEditModeComposeRobolectricTest {
             .onNodeWithTag("quick_prefs_catalog_filter_${SettingsCategory.GRAPHICS_PHOTOTOOLS.wireKey}")
             .performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_pin_draw_distance_meters").performClick()
+        val _ = composeRule.onNodeWithTag("quick_prefs_catalog_pin_draw_distance_meters")
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         assertEquals(
@@ -906,7 +908,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
                 .performScrollTo()
                 .assertIsNotEnabled()
                 .assertIsOff()
-                .assertTextContains("Filament only", substring = true)
+                .assertTextContains("ES 3.0+", substring = true)
             val _ = composeRule.onNodeWithTag("quick_prefs_pinned_ssr_enabled")
                 .performScrollTo()
                 .assertIsNotEnabled()

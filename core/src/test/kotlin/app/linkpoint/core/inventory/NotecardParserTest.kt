@@ -716,6 +716,14 @@ class NotecardParserTest {
             assetId = UUID.randomUUID(),
             ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
         )
+        assertNull(NotecardParser.embedEligibilityReason(state, eligible))
+        assertEquals(NotecardEmbedBlockedReason.LINK_ITEM, NotecardParser.embedEligibilityReason(state, eligible.copy(assetType = 24)))
+        assertEquals(NotecardEmbedBlockedReason.TRASH_ITEM, NotecardParser.embedEligibilityReason(state, eligible.copy(parentId = trashId)))
+        assertEquals(NotecardEmbedBlockedReason.LIBRARY_ITEM, NotecardParser.embedEligibilityReason(state, eligible.copy(parentId = libraryRootId)))
+        assertEquals(NotecardEmbedBlockedReason.NO_COPY, NotecardParser.embedEligibilityReason(state, eligible.copy(ownerMask = InventoryItem.PERM_TRANSFER)))
+        assertEquals(NotecardEmbedBlockedReason.NO_TRANSFER, NotecardParser.embedEligibilityReason(state, eligible.copy(ownerMask = InventoryItem.PERM_COPY)))
+        assertEquals(NotecardEmbedBlockedReason.MISSING_COPY_AND_TRANSFER, NotecardParser.embedEligibilityReason(state, eligible.copy(ownerMask = 0L)))
+
         assertNull(NotecardParser.embedEligibilityError(state, eligible))
         assertNotNull(NotecardParser.embedEligibilityError(state, eligible.copy(assetType = 24)))
         assertNotNull(NotecardParser.embedEligibilityError(state, eligible.copy(parentId = trashId)))

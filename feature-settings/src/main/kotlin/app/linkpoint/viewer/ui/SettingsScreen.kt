@@ -39,13 +39,13 @@ import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
 const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"
@@ -122,14 +122,13 @@ fun SettingsScreen(
     val graphicsBaseLabel = if (matchingGraphicsPreset != null) {
         stringResource(graphicsPresetLabelResId(matchingGraphicsPreset))
     } else {
-        viewerStringResource(
-            "settings_graphics_subtitle_custom",
-            "Custom (~%1\$s)",
+        stringResource(
+            FeatureSettingsR.string.settings_graphics_subtitle_custom,
             stringResource(graphicsPresetLabelResId(nearestGraphicsPreset)),
         )
     }
     val graphicsLabel = if (batterySaver) {
-        viewerStringResource("settings_graphics_subtitle_eco", "%1\$s · 30 FPS Eco", graphicsBaseLabel)
+        stringResource(FeatureSettingsR.string.settings_graphics_subtitle_eco, graphicsBaseLabel)
     } else {
         graphicsBaseLabel
     }
@@ -153,9 +152,9 @@ fun SettingsScreen(
         descriptor.key to if (descriptor.keywordsRes != 0) stringResource(descriptor.keywordsRes) else ""
     }
     val lovenseSubtitle = when {
-        !lovenseConfig.enabled -> viewerStringResource("settings_lovense_subtitle_disabled", "Disabled (opt-in)")
+        !lovenseConfig.enabled -> stringResource(FeatureSettingsR.string.settings_lovense_subtitle_disabled)
 
-        lovenseStatus.panicStopped -> viewerStringResource("settings_lovense_subtitle_paused", "Paused · Panic stop active")
+        lovenseStatus.panicStopped -> stringResource(FeatureSettingsR.string.settings_lovense_subtitle_paused)
 
         lovenseStatus.toys.isNotEmpty() -> viewerPluralStringResource(
             "settings_lovense_subtitle_toys",
@@ -166,9 +165,8 @@ fun SettingsScreen(
             lovenseConfig.intensityCap,
         )
 
-        else -> viewerStringResource(
-            "settings_lovense_subtitle_enabled",
-            "Enabled · %1\$s · Cap %2\$d/20",
+        else -> stringResource(
+            FeatureSettingsR.string.settings_lovense_subtitle_enabled,
             lovenseConfig.host,
             lovenseConfig.intensityCap,
         )
@@ -213,7 +211,7 @@ fun SettingsScreen(
             .background(rootBackground)
             .testTag("settings_screen_root"),
         maxWidth = 760.dp,
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner settings header and LazyColumn own scroll insets
+        contentPadding = PaddingValues(),
         contentModifier = Modifier.testTag("settings_screen_content"),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

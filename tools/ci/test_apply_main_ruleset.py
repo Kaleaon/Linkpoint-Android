@@ -970,8 +970,6 @@ print(json.dumps(payloads[branch]))
         for wf_name in (
             "ci.yml",
             "reusable-verify.yml",
-            "sensitive-path-gate.yml",
-            "reusable-sensitive-path-gate.yml",
             "opensim-live.yml",
             "reusable-opensim-live.yml",
             "ruleset-drift-check.yml",

@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private enum class BulkScriptAction {
     RESET_ALL,
@@ -171,15 +172,15 @@ fun BuildStudioContentsTab(
     var showRecompileSheet by remember(selectedObject.localId) {
         mutableStateOf(false)
     }
-    val runningLabel = viewerStringResource("world_build_studio_script_status_running", "Running")
-    val stoppedLabel = viewerStringResource("world_build_studio_script_status_stopped", "Stopped")
-    val checkingLabel = viewerStringResource("world_build_studio_script_status_checking", "Checking status…")
-    val unknownLabel = viewerStringResource("world_build_studio_script_status_unknown", "Status unknown")
-    val checkingContentDesc = viewerStringResource("world_build_studio_script_status_checking_cd", "Checking script status")
-    val unknownContentDesc = viewerStringResource("world_build_studio_script_status_unknown_cd", "Script status unknown")
-    val runScriptContentDesc = viewerStringResource("world_build_studio_script_run", "Run script")
-    val stopScriptContentDesc = viewerStringResource("world_build_studio_script_stop", "Stop script")
-    val resetScriptContentDesc = viewerStringResource("world_build_studio_script_reset", "Reset script")
+    val runningLabel = stringResource(BuildStudioR.string.world_build_studio_script_status_running)
+    val stoppedLabel = stringResource(BuildStudioR.string.world_build_studio_script_status_stopped)
+    val checkingLabel = stringResource(BuildStudioR.string.world_build_studio_script_status_checking)
+    val unknownLabel = stringResource(BuildStudioR.string.world_build_studio_script_status_unknown)
+    val checkingContentDesc = stringResource(BuildStudioR.string.world_build_studio_script_status_checking_cd)
+    val unknownContentDesc = stringResource(BuildStudioR.string.world_build_studio_script_status_unknown_cd)
+    val runScriptContentDesc = stringResource(BuildStudioR.string.world_build_studio_script_run)
+    val stopScriptContentDesc = stringResource(BuildStudioR.string.world_build_studio_script_stop)
+    val resetScriptContentDesc = stringResource(BuildStudioR.string.world_build_studio_script_reset)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -187,7 +188,7 @@ fun BuildStudioContentsTab(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedSectionTitle(
-            viewerStringResource("world_build_studio_object_contents_count", "Object Contents (%1\$s)", items?.size?.toString() ?: "…"),
+            stringResource(BuildStudioR.string.world_build_studio_object_contents_count, items?.size?.toString() ?: "…"),
         )
         ThemedIconButton(
             enabled = canMutate && backend.isLiveSession,
@@ -201,7 +202,7 @@ fun BuildStudioContentsTab(
                     minHeight = 48.dp,
                 ).testTag("contents_refresh"),
         ) {
-            Icon(LinkpointIcons.Action.Refresh, contentDescription = viewerStringResource("world_build_refresh_contents_cd", "Refresh contents"))
+            Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(BuildStudioR.string.world_build_refresh_contents_cd))
         }
     }
     if (!canModify) {
@@ -232,7 +233,7 @@ fun BuildStudioContentsTab(
                 } else {
                     try {
                         if (backend.createTaskScript(selectedObject.localId) { onStatus(it, true) }) {
-                            onStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_created_new_script", "Created New Script in prim")), false)
+                            onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_created_new_script), false)
                         }
                     } catch (e: IllegalArgumentException) {
                         onStatus(
@@ -254,7 +255,7 @@ fun BuildStudioContentsTab(
                 contentDescription = null,
                 modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
             )
-            Text(viewerStringResource("world_build_studio_new_script", "New Script"))
+            Text(stringResource(BuildStudioR.string.world_build_studio_new_script))
         }
         ThemedButton(
             enabled = canMutateContents && supportsServerInventory,
@@ -267,7 +268,7 @@ fun BuildStudioContentsTab(
                 contentDescription = null,
                 modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
             )
-            Text(viewerStringResource("world_build_studio_add_item", "Add Item"))
+            Text(stringResource(BuildStudioR.string.world_build_studio_add_item))
         }
     }
     if (!rlvaAllowsViewNote) {
@@ -306,7 +307,7 @@ fun BuildStudioContentsTab(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
-                    text = viewerStringResource("world_build_studio_scripts_section_title", "Scripts (%1\$d)", scriptItems.size),
+                    text = stringResource(BuildStudioR.string.world_build_studio_scripts_section_title, scriptItems.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -332,7 +333,7 @@ fun BuildStudioContentsTab(
                         Icon(
                             LinkpointIcons.Action.Refresh,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
                         Text(viewerStringResource("world_build_studio_scripts_reset_all", "Reset All"))
                     }
@@ -377,9 +378,9 @@ fun BuildStudioContentsTab(
                         Icon(
                             LinkpointIcons.Media.Play,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
-                        Text(viewerStringResource("world_build_studio_scripts_run_all", "Run All"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_scripts_run_all))
                     }
                     ThemedButton(
                         enabled = canControlLiveScripts,
@@ -390,9 +391,9 @@ fun BuildStudioContentsTab(
                         Icon(
                             LinkpointIcons.Media.Stop,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
-                        Text(viewerStringResource("world_build_studio_scripts_stop_all", "Stop All"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_scripts_stop_all))
                     }
                     ThemedButton(
                         enabled = canControlLiveScripts && rlvaAllowsViewScript && host != null,
@@ -413,9 +414,9 @@ fun BuildStudioContentsTab(
                         Icon(
                             LinkpointIcons.Inventory.LslScript,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
-                        Text(viewerStringResource("world_build_studio_scripts_recompile_all", "Recompile"))
+                        Text(stringResource(BuildStudioR.string.world_build_studio_scripts_recompile_all))
                     }
                 }
             }
@@ -493,7 +494,7 @@ fun BuildStudioContentsTab(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("contents_copy_and_wear"),
             ) {
-                Text(viewerStringResource("world_build_studio_copy_and_wear", "Copy & Wear"))
+                Text(stringResource(BuildStudioR.string.world_build_studio_copy_and_wear))
             }
             ThemedButton(
                 enabled = canBulkCopyContents,
@@ -521,7 +522,7 @@ fun BuildStudioContentsTab(
                     .testTag("contents_copy_and_try_on"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Text(viewerStringResource("try_on_action_copy_and_try_on", "Copy & Try On"))
+                Text(stringResource(BuildStudioR.string.try_on_action_copy_and_try_on))
             }
         }
     }
@@ -591,40 +592,40 @@ fun BuildStudioContentsTab(
 
         items.isEmpty() -> {
             Text(
-                viewerStringResource("world_build_studio_object_contains_no_items", "Object contains no items."),
+                stringResource(BuildStudioR.string.world_build_studio_object_contains_no_items),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
         }
 
         else -> {
-            val badgeMLabel = viewerStringResource("world_build_studio_preflight_badge_m", "M")
-            val badgeCLabel = viewerStringResource("world_build_studio_preflight_badge_c", "C")
-            val badgeTLabel = viewerStringResource("world_build_studio_preflight_badge_t", "T")
+            val badgeMLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_badge_m)
+            val badgeCLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_badge_c)
+            val badgeTLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_badge_t)
             val permModifyLabel = viewerStringResource("inventory_properties_perm_modify", "Modify")
             val permCopyLabel = viewerStringResource("inventory_properties_perm_copy", "Copy")
             val permTransferLabel = viewerStringResource("inventory_properties_perm_transfer", "Transfer")
             val permNoneLabel = viewerStringResource("world_object_perm_none", "None")
-            val leakTagLabel = viewerStringResource("world_build_studio_preflight_item_leak_tag", "Copy+Transfer leak")
-            val mismatchTagLabel = viewerStringResource("world_build_studio_preflight_item_mismatch_tag", "Preset mismatch")
-            val readOnlyTagLabel = viewerStringResource("world_build_studio_preflight_item_read_only_tag", "Read-only")
-            val fixItemLabel = viewerStringResource("world_build_studio_preflight_fix_item", "Fix")
+            val leakTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_leak_tag)
+            val mismatchTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_mismatch_tag)
+            val readOnlyTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_read_only_tag)
+            val fixItemLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_fix_item)
             for (item in items) {
                 val localizedTypeLabel = InventoryActionLogic.assetTypeLabel(item.assetType, context)
                 val runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null
                 val itemAudit = auditByItemId[item.itemId]
                 val scriptStartedMsg = if (item.isScript) {
-                    viewerStringResource("world_build_studio_script_started_status", "Started %1\$s", item.name)
+                    stringResource(BuildStudioR.string.world_build_studio_script_started_status, item.name)
                 } else {
                     ""
                 }
                 val scriptStoppedMsg = if (item.isScript) {
-                    viewerStringResource("world_build_studio_script_stopped_status", "Stopped %1\$s", item.name)
+                    stringResource(BuildStudioR.string.world_build_studio_script_stopped_status, item.name)
                 } else {
                     ""
                 }
                 val scriptResetMsg = if (item.isScript) {
-                    viewerStringResource("world_build_studio_script_reset_status", "Reset %1\$s", item.name)
+                    stringResource(BuildStudioR.string.world_build_studio_script_reset_status, item.name)
                 } else {
                     ""
                 }
@@ -634,7 +635,7 @@ fun BuildStudioContentsTab(
                     if (itemAudit?.nextOwnerCopy == true) add(permCopyLabel)
                     if (itemAudit?.nextOwnerTransfer == true) add(permTransferLabel)
                 }.ifEmpty { listOf(permNoneLabel) }.joinToString(", ")
-                val nextOwnerCd = viewerStringResource("world_build_studio_preflight_next_owner_cd", "Next owner permissions: %1\$s", nextOwnerSummary)
+                val nextOwnerCd = stringResource(BuildStudioR.string.world_build_studio_preflight_next_owner_cd, nextOwnerSummary)
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (itemAudit?.hasCopyTransferLeak == true) cs.errorContainer else cs.surfaceContainerLow,
@@ -899,7 +900,7 @@ fun BuildStudioContentsTab(
                                             minHeight = 48.dp,
                                         ).testTag("contents_read_notecard"),
                                     variant = ThemedButtonVariant.OUTLINED,
-                                ) { Text(viewerStringResource("world_build_studio_read", "Read")) }
+                                ) { Text(stringResource(BuildStudioR.string.world_build_studio_read)) }
                             }
                             if (supportsServerInventory && host != null) {
                                 ThemedIconButton(
@@ -922,7 +923,7 @@ fun BuildStudioContentsTab(
                                                     } else {
                                                         err.toUserFacingError(
                                                             context = context,
-                                                            fallbackMessage = resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_copy_to_inventory_failed", "Could not copy %1\$s to Inventory."), item.name),
+                                                            fallbackMessage = resources.getString(BuildStudioR.string.world_build_studio_copy_to_inventory_failed, item.name),
                                                             logTag = "BuildStudioContents",
                                                         )
                                                     },
@@ -970,7 +971,7 @@ fun BuildStudioContentsTab(
                             ) {
                                 Icon(
                                     LinkpointIcons.Action.Trash,
-                                    contentDescription = viewerStringResource("world_build_remove_item_cd", "Remove item"),
+                                    contentDescription = stringResource(BuildStudioR.string.world_build_remove_item_cd),
                                     tint = frostedCs.error,
                                 )
                             }
@@ -1003,9 +1004,9 @@ fun BuildStudioContentsTab(
             boxName,
         )
         ConfirmDestructiveDialog(
-            title = viewerStringResource("world_build_studio_preflight_fix_all_confirm_title", "Fix eligible item permissions?"),
+            title = stringResource(BuildStudioR.string.world_build_studio_preflight_fix_all_confirm_title),
             message = confirmMessage,
-            confirmLabel = viewerStringResource("world_build_studio_preflight_fix_all", "Fix all eligible"),
+            confirmLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_fix_all),
             onConfirm = {
                 pendingPermissionFixes = null
                 if (auditReport == null || auditReport.preset != pendingFixReport.preset || auditReport.fixableItems != fixable) {
@@ -1094,8 +1095,8 @@ private fun BuildStudioBulkScriptConfirmDialog(
     if (bulkAction != null && scriptItems.isNotEmpty() && objId != null) {
         val count = scriptItems.size
         val title = when (bulkAction) {
-            BulkScriptAction.RESET_ALL -> viewerStringResource("world_build_studio_scripts_reset_all_confirm_title", "Reset all scripts?")
-            BulkScriptAction.STOP_ALL -> viewerStringResource("world_build_studio_scripts_stop_all_confirm_title", "Stop all scripts?")
+            BulkScriptAction.RESET_ALL -> stringResource(BuildStudioR.string.world_build_studio_scripts_reset_all_confirm_title)
+            BulkScriptAction.STOP_ALL -> stringResource(BuildStudioR.string.world_build_studio_scripts_stop_all_confirm_title)
         }
         val message = when (bulkAction) {
             BulkScriptAction.RESET_ALL -> viewerPluralStringResource(
@@ -1118,7 +1119,7 @@ private fun BuildStudioBulkScriptConfirmDialog(
         }
         val confirmLabel = when (bulkAction) {
             BulkScriptAction.RESET_ALL -> viewerStringResource("world_build_studio_scripts_reset_all", "Reset All")
-            BulkScriptAction.STOP_ALL -> viewerStringResource("world_build_studio_scripts_stop_all", "Stop All")
+            BulkScriptAction.STOP_ALL -> stringResource(BuildStudioR.string.world_build_studio_scripts_stop_all)
         }
         val statusMsg = when (bulkAction) {
             BulkScriptAction.RESET_ALL -> viewerPluralStringResource(
@@ -1224,7 +1225,7 @@ fun formatBuildStudioBulkUnpackStatus(
             val movedPart = resources.getQuantityString(ViewerResourceBridge.pluralRes(ViewerHostPluralKey.UNPACK_ITEM_COUNT), actualMoved, actualMoved)
             resources.getString(
                 if (alsoWear) {
-                    ViewerResourceBridge.stringResByName("world_build_studio_copying_moving_wearing_items", "Copying %1\$s, moving %2\$s & wearing…")
+                    BuildStudioR.string.world_build_studio_copying_moving_wearing_items
                 } else {
                     ViewerResourceBridge.stringResByName("world_build_studio_copying_and_moving_items", "Copying %1\$s and moving %2\$s to Inventory…")
                 },
@@ -1280,9 +1281,9 @@ private fun BuildStudioPreflightSummaryStrip(
     val density = LocalLinkpointDensity.current
     val lookDensity = LocalLinkpointLook.current.densityTokens
     val statusText = if (report.isClean) {
-        viewerStringResource("world_build_studio_preflight_status_ready", "Ready")
+        stringResource(BuildStudioR.string.world_build_studio_preflight_status_ready)
     } else {
-        viewerStringResource("world_build_studio_preflight_status_attention", "Needs review")
+        stringResource(BuildStudioR.string.world_build_studio_preflight_status_attention)
     }
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
@@ -1324,7 +1325,7 @@ private fun BuildStudioPreflightSummaryStrip(
                     )
                     Column {
                         Text(
-                            text = viewerStringResource("world_build_studio_preflight_title", "Preflight Permission Audit"),
+                            text = stringResource(BuildStudioR.string.world_build_studio_preflight_title),
                             style = MaterialTheme.typography.labelLarge,
                             color = contentCs.onSurface,
                         )
@@ -1350,9 +1351,9 @@ private fun BuildStudioPreflightSummaryStrip(
                         imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
                         contentDescription = stringResource(
                             if (expanded) {
-                                ViewerResourceBridge.stringResByName("world_build_studio_preflight_collapse_cd", "Collapse preflight audit")
+                                BuildStudioR.string.world_build_studio_preflight_collapse_cd
                             } else {
-                                ViewerResourceBridge.stringResByName("world_build_studio_preflight_expand_cd", "Expand preflight audit")
+                                BuildStudioR.string.world_build_studio_preflight_expand_cd
                             },
                         ),
                     )
@@ -1360,7 +1361,7 @@ private fun BuildStudioPreflightSummaryStrip(
             }
             if (expanded) {
                 Text(
-                    text = viewerStringResource("world_build_studio_preflight_preset_label", "Creator policy preset"),
+                    text = stringResource(BuildStudioR.string.world_build_studio_preflight_preset_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -1437,7 +1438,7 @@ private fun BuildStudioPreflightSummaryStrip(
                                     .testTag("contents_preflight_fix_all"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
-                                Text(viewerStringResource("world_build_studio_preflight_fix_all", "Fix all eligible"))
+                                Text(stringResource(BuildStudioR.string.world_build_studio_preflight_fix_all))
                             }
                         }
                         if (onOpenBulkContentPermissions != null) {
@@ -1448,7 +1449,7 @@ private fun BuildStudioPreflightSummaryStrip(
                                     .testTag("contents_preflight_bulk_perms"),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
-                                Text(viewerStringResource("world_build_studio_bulk_content_perms_short", "Bulk Perms"))
+                                Text(stringResource(BuildStudioR.string.world_build_studio_bulk_content_perms_short))
                             }
                         }
                     }
@@ -1521,7 +1522,7 @@ private fun PermissionBitBadge(
             .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
             .clip(LocalLinkpointLook.current.badgeShape)
             .background(bg)
-            .padding(horizontal = 5.dp, vertical = 2.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1547,7 +1548,7 @@ private fun PreflightInlineTag(
         modifier = Modifier
             .clip(LocalLinkpointLook.current.badgeShape)
             .background(containerColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 2.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {
@@ -1563,11 +1564,11 @@ private fun PreflightInlineTag(
 
 @Composable
 private fun presetLabel(preset: BoxPermissionPreset): String = when (preset) {
-    BoxPermissionPreset.COPY_NO_TRANSFER -> viewerStringResource("world_build_studio_preflight_preset_copy_no_trans", "Copy / No-Transfer")
-    BoxPermissionPreset.MOD_COPY_NO_TRANSFER -> viewerStringResource("world_build_studio_preflight_preset_mod_copy_no_trans", "Mod / Copy / No-Transfer")
-    BoxPermissionPreset.NO_COPY_TRANSFER -> viewerStringResource("world_build_studio_preflight_preset_no_copy_trans", "No-Copy / Transfer")
-    BoxPermissionPreset.MOD_NO_COPY_TRANSFER -> viewerStringResource("world_build_studio_preflight_preset_mod_no_copy_trans", "Mod / No-Copy / Transfer")
-    BoxPermissionPreset.FULL_PERM -> viewerStringResource("world_build_studio_preflight_preset_full_perm", "Full Perm")
+    BoxPermissionPreset.COPY_NO_TRANSFER -> stringResource(BuildStudioR.string.world_build_studio_preflight_preset_copy_no_trans)
+    BoxPermissionPreset.MOD_COPY_NO_TRANSFER -> stringResource(BuildStudioR.string.world_build_studio_preflight_preset_mod_copy_no_trans)
+    BoxPermissionPreset.NO_COPY_TRANSFER -> stringResource(BuildStudioR.string.world_build_studio_preflight_preset_no_copy_trans)
+    BoxPermissionPreset.MOD_NO_COPY_TRANSFER -> stringResource(BuildStudioR.string.world_build_studio_preflight_preset_mod_no_copy_trans)
+    BoxPermissionPreset.FULL_PERM -> stringResource(BuildStudioR.string.world_build_studio_preflight_preset_full_perm)
 }
 
 private fun presetTestTag(preset: BoxPermissionPreset): String = when (preset) {
@@ -1580,10 +1581,10 @@ private fun presetTestTag(preset: BoxPermissionPreset): String = when (preset) {
 
 @Composable
 private fun packagingWarningLabel(warning: BoxPackagingWarning): String = when (warning) {
-    BoxPackagingWarning.DEFAULT_OR_BLANK_NAME -> viewerStringResource("world_build_studio_preflight_warning_default_name", "Container prim uses a blank or default \"Object\" name.")
-    BoxPackagingWarning.MISSING_UNPACKER_SCRIPT -> viewerStringResource("world_build_studio_preflight_warning_missing_script", "No unpacker script found in contents.")
-    BoxPackagingWarning.MISSING_LANDMARK -> viewerStringResource("world_build_studio_preflight_warning_missing_landmark", "No landmark found in contents.")
-    BoxPackagingWarning.MISSING_NOTECARD -> viewerStringResource("world_build_studio_preflight_warning_missing_notecard", "No instruction notecard found in contents.")
+    BoxPackagingWarning.DEFAULT_OR_BLANK_NAME -> stringResource(BuildStudioR.string.world_build_studio_preflight_warning_default_name)
+    BoxPackagingWarning.MISSING_UNPACKER_SCRIPT -> stringResource(BuildStudioR.string.world_build_studio_preflight_warning_missing_script)
+    BoxPackagingWarning.MISSING_LANDMARK -> stringResource(BuildStudioR.string.world_build_studio_preflight_warning_missing_landmark)
+    BoxPackagingWarning.MISSING_NOTECARD -> stringResource(BuildStudioR.string.world_build_studio_preflight_warning_missing_notecard)
 }
 
 private fun packagingWarningTestTag(warning: BoxPackagingWarning): String = when (warning) {

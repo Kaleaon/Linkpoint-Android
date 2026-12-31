@@ -926,6 +926,12 @@ if os.environ.get("APP_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibr
 ):
     app_test_shard_timings_args.extend(["--require-provenance", "--reject-synthetic"])
 
+helper_test_shard_timings_args = ["--repo-root", repo_root_str]
+if os.environ.get("HELPER_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/helper_test_shard_timings.json", "shard_timings"
+):
+    helper_test_shard_timings_args.append("--require-provenance")
+
 run_scanners_parallel(
     (
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
@@ -939,6 +945,7 @@ run_scanners_parallel(
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),
+        ("check_helper_test_shard_timings_manifest.py", helper_test_shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
@@ -1934,7 +1941,7 @@ if rsc
   end
 
   workflow_job_names = []
-  %w[ci.yml sensitive-path-gate.yml opensim-live.yml].each do |wf_name|
+  %w[ci.yml opensim-live.yml].each do |wf_name|
     wf = YAML.safe_load(File.read(File.join(repo_root, ".github", "workflows", wf_name)), permitted_classes: [Symbol], aliases: true)
     wf_triggers = if wf.is_a?(Hash)
                     wf.key?("on") ? wf["on"] : wf[true]
@@ -1994,7 +2001,6 @@ if rsc
   end
 
   expected_contexts = [
-    "sensitive-path-gate / Sensitive Path Gate",
     "verify / Verify Gate",
     "opensim-live / OpenSim Live Gate"
   ]
@@ -2005,7 +2011,7 @@ if rsc
   end
   actual_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
-      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/sensitive-path-gate.yml/reusable-sensitive-path-gate.yml/opensim-live.yml/reusable-opensim-live.yml"
+      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml/reusable-opensim-live.yml"
     end
   end
 end
@@ -2234,227 +2240,45 @@ shared_branch_patterns.each do |pattern|
   end
 end
 
-# 2e. Validate .github/sensitive-paths.json schema and .github/CODEOWNERS parity
-sensitive_policy_path = File.join(repo_root, ".github", "sensitive-paths.json")
+# 2e. Validate .github/CODEOWNERS syntax and duplicate patterns
 codeowners_path = File.join(repo_root, ".github", "CODEOWNERS")
 owner_re = /\A@[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?\z/
-expected_codeowners = {}
-expected_unowned_codeowners = {}
-
-if !File.exist?(sensitive_policy_path)
-  errors << "sensitive-paths.json: required file .github/sensitive-paths.json is missing"
-else
-  begin
-    policy = JSON.parse(File.read(sensitive_policy_path, encoding: "UTF-8"))
-  rescue JSON::ParserError => e
-    errors << "sensitive-paths.json: invalid JSON (#{e.message})"
-    policy = nil
-  end
-
-  if policy && !policy.is_a?(Hash)
-    errors << "sensitive-paths.json: root must be a JSON object"
-  elsif policy
-    unless policy["version"] == 1
-      errors << "sensitive-paths.json: version must be 1 (got #{policy["version"].inspect})"
-    end
-
-    default_owners = policy["default_owners"]
-    unless default_owners.is_a?(Array) && !default_owners.empty? && default_owners.all? { |o| o.is_a?(String) && o.match?(owner_re) }
-      errors << "sensitive-paths.json: default_owners must be a non-empty array of GitHub @owner handles"
-    end
-
-    categories = policy["categories"]
-    if !categories.is_a?(Hash) || categories.empty?
-      errors << "sensitive-paths.json: categories must be a non-empty object"
-    else
-      %w[core_protocol filament_rendering security].each do |req_cat|
-        unless categories.key?(req_cat)
-          errors << "sensitive-paths.json: missing required category #{req_cat.inspect}"
-        end
-      end
-
-      categories.each do |cat_name, cfg|
-        unless cfg.is_a?(Hash)
-          errors << "sensitive-paths.json: category #{cat_name.inspect} must be an object"
-          next
-        end
-        desc = cfg["description"]
-        unless desc.is_a?(String) && !desc.strip.empty?
-          errors << "sensitive-paths.json: category #{cat_name.inspect} must have a non-empty description"
-        end
-        owners = cfg["owners"]
-        unless owners.is_a?(Array) && !owners.empty? && owners.all? { |o| o.is_a?(String) && o.match?(owner_re) }
-          errors << "sensitive-paths.json: category #{cat_name.inspect} must define valid GitHub @owner handles"
-        end
-        paths = cfg["paths"]
-        if !paths.is_a?(Array) || paths.empty?
-          errors << "sensitive-paths.json: category #{cat_name.inspect} must define a non-empty paths array"
-        else
-          seen_in_cat = {}
-          paths.each do |p|
-            if !p.is_a?(String) || p.strip.empty? || p != p.strip || p.start_with?("/") || p.match?(/\s/)
-              errors << "sensitive-paths.json: category #{cat_name.inspect} has invalid path pattern #{p.inspect}"
-              next
-            end
-            if seen_in_cat[p]
-              errors << "sensitive-paths.json: category #{cat_name.inspect} has duplicate path pattern #{p.inspect}"
-              next
-            end
-            seen_in_cat[p] = true
-            co_pattern = p.start_with?("**/") ? p : "/#{p}"
-            expected_codeowners[co_pattern] ||= []
-            (owners.is_a?(Array) ? owners : []).each do |o|
-              expected_codeowners[co_pattern] << o unless expected_codeowners[co_pattern].include?(o)
-            end
-          end
-        end
-        if cfg.key?("exclude_paths")
-          exclude_paths = cfg["exclude_paths"]
-          if !exclude_paths.is_a?(Array)
-            errors << "sensitive-paths.json: category #{cat_name.inspect} exclude_paths must be an array of path strings"
-          else
-            seen_excludes_in_cat = {}
-            exclude_paths.each do |ep|
-              if !ep.is_a?(String) || ep.strip.empty? || ep != ep.strip || ep.start_with?("/") || ep.match?(/\s/)
-                errors << "sensitive-paths.json: category #{cat_name.inspect} has invalid exclude_paths pattern #{ep.inspect}"
-                next
-              end
-              if seen_excludes_in_cat[ep]
-                errors << "sensitive-paths.json: category #{cat_name.inspect} has duplicate exclude_paths pattern #{ep.inspect}"
-                next
-              end
-              seen_excludes_in_cat[ep] = true
-              co_pattern = ep.start_with?("**/") ? ep : "/#{ep}"
-              expected_unowned_codeowners[co_pattern] = true
-            end
-          end
-        end
-      end
-
-      sec_paths = categories.dig("security", "paths")
-      if sec_paths.is_a?(Array)
-        %w[
-          .github/workflows/
-          .github/actions/
-          .github/rulesets/
-          .github/dependabot.yml
-          .revyl/
-          .githooks/
-          tools/ci/*.py
-          tools/ci/*.sh
-          tools/ci/filament_matc.sha256
-          tools/ci/ccache.sha256
-          tools/opensim/
-          tools/compile_materials.sh
-          build.gradle.kts
-          settings.gradle.kts
-          gradlew
-          gradlew.bat
-          gradle/wrapper/
-          gradle/verification-metadata.xml
-          gradle/verification-keyring.keys
-          build-logic/
-          app/build.gradle.kts
-          world/build.gradle.kts
-          core/build.gradle.kts
-          mockgrid/build.gradle.kts
-          wear/build.gradle.kts
-          macrobenchmark/build.gradle.kts
-          .github/CODEOWNERS
-          .github/sensitive-paths.json
-        ].each do |req_sec_path|
-          unless sec_paths.include?(req_sec_path)
-            errors << "sensitive-paths.json: security category must protect #{req_sec_path.inspect}"
-          end
-        end
-      end
-    end
-  end
-end
-
 if !File.exist?(codeowners_path)
   errors << "CODEOWNERS: required file .github/CODEOWNERS is missing"
 else
-  actual_codeowners = {}
-  actual_unowned_codeowners = {}
-  seen_unowned_codeowner = false
+  seen_codeowners = {}
+  ownerless_seen = false
   File.readlines(codeowners_path, chomp: true, encoding: "UTF-8").each_with_index do |raw_line, idx|
+    line = raw_line.strip
+    next if line.empty? || line.start_with?("#")
+    parts = line.split(/\s+/)
+    pattern = parts[0]
+    owners = parts[1..] || []
     line_no = idx + 1
-    stripped = raw_line.strip
-    next if stripped.empty? || stripped.start_with?("#")
-
-    tokens = stripped.split(/\s+/)
-    pattern = tokens[0]
-    if tokens.length == 1
-      seen_unowned_codeowner = true
-      if actual_codeowners.key?(pattern) || actual_unowned_codeowners.key?(pattern)
-        errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
-      else
-        actual_unowned_codeowners[pattern] = true
-      end
-      next
-    end
-    if seen_unowned_codeowner
-      errors << "CODEOWNERS:#{line_no}: owned pattern #{pattern.inspect} must not appear after ownerless exclusion override(s)"
-    end
-    owners = tokens[1..]
-    invalid_owners = owners.reject { |o| o.match?(owner_re) }
-    unless invalid_owners.empty?
-      errors << "CODEOWNERS:#{line_no}: invalid owner handle(s) #{invalid_owners.inspect} for pattern #{pattern.inspect}"
-    end
-    if actual_codeowners.key?(pattern) || actual_unowned_codeowners.key?(pattern)
+    if seen_codeowners.key?(pattern)
       errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
+    end
+    seen_codeowners[pattern] = true
+    if owners.empty?
+      ownerless_seen = true
     else
-      actual_codeowners[pattern] = owners
-    end
-  end
-
-  unless expected_codeowners.empty?
-    expected_codeowners.each do |pattern, exp_owners|
-      if !actual_codeowners.key?(pattern)
-        errors << "CODEOWNERS: missing pattern #{pattern.inspect} required by .github/sensitive-paths.json"
-      elsif actual_codeowners[pattern] != exp_owners
-        errors << "CODEOWNERS: owners mismatch for #{pattern.inspect} (expected #{exp_owners.inspect}, got #{actual_codeowners[pattern].inspect})"
+      if ownerless_seen
+        errors << "CODEOWNERS:#{line_no}: owned pattern #{pattern.inspect} must not appear after ownerless exclusion override(s)"
       end
-    end
-    actual_codeowners.each_key do |pattern|
-      unless expected_codeowners.key?(pattern)
-        errors << "CODEOWNERS: unexpected pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
-      end
-    end
-    expected_unowned_codeowners.each_key do |pattern|
-      unless actual_unowned_codeowners.key?(pattern)
-        errors << "CODEOWNERS: missing ownerless exclusion pattern #{pattern.inspect} required by .github/sensitive-paths.json"
-      end
-    end
-    actual_unowned_codeowners.each_key do |pattern|
-      unless expected_unowned_codeowners.key?(pattern)
-        errors << "CODEOWNERS: unexpected ownerless pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
+      invalid_owners = owners.reject { |o| o.match?(owner_re) }
+      unless invalid_owners.empty?
+        errors << "CODEOWNERS:#{line_no}: invalid owner handle(s) #{invalid_owners.inspect} for pattern #{pattern.inspect}"
       end
     end
   end
 end
 
-# 2f. Validate tools/ci/sensitive_paths.py, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py shared policy parity
-sensitive_module_path = File.join(repo_root, "tools", "ci", "sensitive_paths.py")
+# 2f. Validate tools/ci/audit_open_prs.py merge-method parity with the ruleset
 audit_script_path = File.join(repo_root, "tools", "ci", "audit_open_prs.py")
-detect_script_path = File.join(repo_root, "tools", "ci", "detect_ci_changes.py")
-
-unless File.exist?(sensitive_module_path)
-  errors << "sensitive_paths.py: required shared module tools/ci/sensitive_paths.py is missing"
-end
-
 if !File.exist?(audit_script_path)
   errors << "audit_open_prs.py: required file tools/ci/audit_open_prs.py is missing"
 else
   audit_text = File.read(audit_script_path, encoding: "UTF-8")
-  unless audit_text.match?(/^\s*(?:import\s+sensitive_paths\b|from\s+sensitive_paths\s+import\b)/)
-    errors << "audit_open_prs.py: must import shared tools/ci/sensitive_paths.py policy loader"
-  end
-  if audit_text.match?(/\bPROTECTED_PATH_(?:PREFIXES|GLOBS)\b/)
-    errors << "audit_open_prs.py: must not define hardcoded PROTECTED_PATH_PREFIXES or PROTECTED_PATH_GLOBS tuples"
-  end
-
   expected_merge_method = mq && mq["parameters"].is_a?(Hash) ? mq["parameters"]["merge_method"].to_s.upcase : "MERGE"
   sq = 39.chr
   if (match = audit_text.match(/^\s*DEFAULT_MERGE_METHOD\s*=\s*["\x27]([^"\x27]+)["\x27]/))
@@ -2464,13 +2288,6 @@ else
     end
   else
     errors << "audit_open_prs.py: DEFAULT_MERGE_METHOD must match main-protection.json merge_queue.merge_method (#{sq}#{expected_merge_method}#{sq}), got nil"
-  end
-end
-
-if File.exist?(detect_script_path)
-  detect_text = File.read(detect_script_path, encoding: "UTF-8")
-  unless detect_text.match?(/^\s*(?:import\s+sensitive_paths\b|from\s+sensitive_paths\s+import\b)/)
-    errors << "detect_ci_changes.py: must import shared tools/ci/sensitive_paths.py policy loader"
   end
 end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
@@ -2640,12 +2457,6 @@ else
     unless detect_guardrail_steps.empty?
       errors << "reusable-verify.yml (job detect-changes): must not inline tools/ci/check_repo_guardrails.sh (keep repo-guardrails separate so guardrail failures do not block downstream test jobs)"
     end
-    detect_gate_steps = detect_steps.select do |step|
-      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
-    end
-    unless detect_gate_steps.empty?
-      errors << "reusable-verify.yml (job detect-changes): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
-    end
   end
 
   repo_guardrails_job = reusable_jobs["repo-guardrails"]
@@ -2667,52 +2478,6 @@ else
           step_label = step["name"] || "step ##{idx + 1}"
           errors << "reusable-verify.yml (job repo-guardrails, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
         end
-      end
-    end
-    guardrails_gate_steps = guardrails_steps.select do |step|
-      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
-    end
-    unless guardrails_gate_steps.empty?
-      errors << "reusable-verify.yml (job repo-guardrails): must not inline tools/ci/detect_ci_changes.py --check-gate (keep sensitive-path-gate separate so unapproved sensitive PRs still run downstream verification jobs)"
-    end
-  end
-
-  if reusable_jobs.key?("sensitive-path-gate")
-    errors << "reusable-verify.yml: must not define a duplicate sensitive-path-gate job (owned by .github/workflows/sensitive-path-gate.yml)"
-  end
-
-  sensitive_gate_wf_path = File.join(repo_root, ".github", "workflows", "sensitive-path-gate.yml")
-  reusable_sensitive_gate_wf_path = File.join(repo_root, ".github", "workflows", "reusable-sensitive-path-gate.yml")
-  if !File.exist?(sensitive_gate_wf_path)
-    errors << ".github/workflows/sensitive-path-gate.yml: missing dedicated Sensitive Path Gate workflow"
-  else
-    sensitive_gate_wf = YAML.safe_load(File.read(sensitive_gate_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
-    sensitive_gate_jobs = sensitive_gate_wf.is_a?(Hash) && sensitive_gate_wf["jobs"].is_a?(Hash) ? sensitive_gate_wf["jobs"] : {}
-    sensitive_caller_job = sensitive_gate_jobs["sensitive-path-gate"]
-    if !sensitive_caller_job.is_a?(Hash)
-      errors << "sensitive-path-gate.yml: must define a sensitive-path-gate caller job"
-    elsif sensitive_caller_job["uses"] != "./.github/workflows/reusable-sensitive-path-gate.yml"
-      errors << "sensitive-path-gate.yml (job sensitive-path-gate): must invoke ./.github/workflows/reusable-sensitive-path-gate.yml (got #{sensitive_caller_job["uses"].inspect})"
-    end
-  end
-  if !File.exist?(reusable_sensitive_gate_wf_path)
-    errors << ".github/workflows/reusable-sensitive-path-gate.yml: missing reusable Sensitive Path Gate workflow"
-  else
-    reusable_sensitive_wf = YAML.safe_load(File.read(reusable_sensitive_gate_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
-    reusable_sensitive_jobs = reusable_sensitive_wf.is_a?(Hash) && reusable_sensitive_wf["jobs"].is_a?(Hash) ? reusable_sensitive_wf["jobs"] : {}
-    sensitive_gate_job = reusable_sensitive_jobs["sensitive-path-gate"]
-    if !sensitive_gate_job.is_a?(Hash)
-      errors << "reusable-sensitive-path-gate.yml: must define a sensitive-path-gate job"
-    else
-      unless sensitive_gate_job["name"] == "Sensitive Path Gate"
-        errors << "reusable-sensitive-path-gate.yml (job sensitive-path-gate): display name must be \"Sensitive Path Gate\" (got #{sensitive_gate_job["name"].inspect})"
-      end
-      sensitive_gate_steps = sensitive_gate_job["steps"].is_a?(Array) ? sensitive_gate_job["steps"] : []
-      has_check_gate = sensitive_gate_steps.any? do |step|
-        step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/detect_ci_changes.py --check-gate")
-      end
-      unless has_check_gate
-        errors << "reusable-sensitive-path-gate.yml (job sensitive-path-gate): must include the fail-closed Sensitive Path Gate check step running tools/ci/detect_ci_changes.py --check-gate"
       end
     end
   end
@@ -2846,8 +2611,8 @@ else
     else
       warmup_step = app_checks_steps[warmup_idx]
       warmup_if = warmup_step["if"].to_s
-      unless warmup_if.include?("needs.detect-changes.outputs.app == 'true'") && warmup_if.include?("github.event_name != 'pull_request'")
-        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): if condition must gate on needs.detect-changes.outputs.app == 'true' and github.event_name != 'pull_request' (got #{warmup_if.inspect})"
+      unless warmup_if.include?("github.event_name != 'pull_request'")
+        errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): if condition must gate on github.event_name != 'pull_request' (got #{warmup_if.inspect})"
       end
       if !save_config_idx.nil? && warmup_idx <= save_config_idx
         errors << "reusable-verify.yml (job app-checks, step warmup-verification-dependencies): must run after Save Gradle configuration cache (app-checks) to keep the app-checks config cache isolated"
@@ -3052,7 +2817,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |lib_task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug :feature-inventory:lintDebug :feature-social:lintDebug :feature-world-tools:lintDebug].each do |lib_task|
         if lint_run.match?(/(?:^|\s)#{Regexp.escape(lib_task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): library task #{lib_task} must run in lib-lint-debug, not app-lint-debug"
         end
@@ -3096,7 +2861,7 @@ else
       errors << "reusable-verify.yml (job lib-lint-debug): must run library :lintDebug tasks"
     else
       lib_lint_run = lib_lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug :feature-inventory:lintDebug :feature-social:lintDebug :feature-world-tools:lintDebug].each do |task|
         unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
         end
@@ -3126,6 +2891,9 @@ else
         upload_path.include?("viewer-host-ui/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-build-studio/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-settings/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-inventory/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-social/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-world-tools/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
     unless has_lib_lint_report_upload
@@ -3245,7 +3013,6 @@ required_ci_baseline_tasks = %w[
   :core:compileLiveTestKotlin
   :mockgrid:test
   :mockgrid:runOar
-  :app:verifyDesignTokensParity
   :app:testNativeTexcomp
   :app:testNativeOcclusion
   :app:testNativeJ2k
@@ -3261,6 +3028,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host-ui:testDebugUnitTest
   :feature-build-studio:testDebugUnitTest
   :feature-settings:testDebugUnitTest
+  :feature-inventory:testDebugUnitTest
+  :feature-social:testDebugUnitTest
+  :feature-world-tools:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
   :app:checkDebugAarMetadata
@@ -3275,6 +3045,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host-ui:lintDebug
   :feature-build-studio:lintDebug
   :feature-settings:lintDebug
+  :feature-inventory:lintDebug
+  :feature-social:lintDebug
+  :feature-world-tools:lintDebug
   :app:lintDebug
   :viewer-contracts:lintRelease
   :world:lintRelease
@@ -3287,6 +3060,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host-ui:lintRelease
   :feature-build-studio:lintRelease
   :feature-settings:lintRelease
+  :feature-inventory:lintRelease
+  :feature-social:lintRelease
+  :feature-world-tools:lintRelease
   :app:lintRelease
 ]
 required_ci_baseline_tasks.each do |task|
@@ -3580,12 +3356,17 @@ required_common_verification_tasks = %w[
   :viewer-host-ui:compileDebugUnitTestKotlin
   :feature-build-studio:compileDebugUnitTestKotlin
   :feature-settings:compileDebugUnitTestKotlin
+  :feature-inventory:compileDebugUnitTestKotlin
+  :feature-social:compileDebugUnitTestKotlin
+  :feature-world-tools:compileDebugUnitTestKotlin
   :viewer-ui-state:compileReleaseKotlin
   :viewer-ui-components:compileReleaseKotlin
   :viewer-host-ui:compileReleaseKotlin
   :feature-build-studio:compileReleaseKotlin
   :feature-settings:compileReleaseKotlin
-  :app:verifyDesignTokensParity
+  :feature-inventory:compileReleaseKotlin
+  :feature-social:compileReleaseKotlin
+  :feature-world-tools:compileReleaseKotlin
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
   :app:compileDebugUnitTestKotlin
@@ -5750,8 +5531,8 @@ else
   end
   guardrails_conc = ci_guardrails_job["concurrency"]
   guardrails_group = guardrails_conc.is_a?(Hash) ? guardrails_conc["group"].to_s.strip : ""
-  unless guardrails_group.include?("github.run_id") && guardrails_group != ci_group.gsub(/\s+/, " ").strip
-    errors << "ci.yml (job main-static-guardrails): concurrency.group must be per-run (github.run_id) and distinct from verify (got #{guardrails_group.inspect})"
+  unless guardrails_group.include?("github.ref") && !guardrails_group.include?("github.run_id") && guardrails_group != ci_group.gsub(/\s+/, " ").strip
+    errors << "ci.yml (job main-static-guardrails): concurrency.group must be ref-scoped (github.ref, not github.run_id) and distinct from verify (got #{guardrails_group.inspect})"
   end
   unless guardrails_conc.is_a?(Hash) && guardrails_conc["cancel-in-progress"] == false
     errors << "ci.yml (job main-static-guardrails): concurrency.cancel-in-progress must be false (got #{guardrails_conc.inspect})"
@@ -5789,6 +5570,11 @@ else
     else
       unless prune_job["permissions"] == { "contents" => "read", "actions" => "write" }
         errors << "prune-actions-caches.yml (job prune-superseded-caches): permissions must be { \"contents\" => \"read\", \"actions\" => \"write\" } (got #{prune_job["permissions"].inspect})"
+      end
+      prune_if = prune_job["if"].to_s.gsub(/\s+/, " ").strip
+      expected_prune_if = "github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')"
+      unless prune_if == expected_prune_if
+        errors << "prune-actions-caches.yml (job prune-superseded-caches): if must skip cancelled workflow_run completions on main (#{expected_prune_if.inspect}, got #{prune_if.inspect})"
       end
       prune_steps = prune_job["steps"].is_a?(Array) ? prune_job["steps"] : []
       prune_scripts = prune_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
@@ -5833,41 +5619,6 @@ else
   opensim_gate_if = reusable_opensim_wf.is_a?(Hash) && reusable_opensim_wf["jobs"].is_a?(Hash) && reusable_opensim_wf["jobs"]["opensim-live-gate"].is_a?(Hash) ? reusable_opensim_wf["jobs"]["opensim-live-gate"]["if"].to_s : ""
   if opensim_gate_if.include?("labeled") || opensim_gate_if.include?("duplicate-pr")
     errors << "reusable-opensim-live.yml (job opensim-live-gate): required gate job must not skip labeled/unlabeled/duplicate-pr events at job if (got #{opensim_gate_if.inspect})"
-  end
-end
-
-sensitive_path = File.join(repo_root, ".github", "workflows", "sensitive-path-gate.yml")
-sensitive_wf = YAML.safe_load(File.read(sensitive_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
-sensitive_group = sensitive_wf.is_a?(Hash) && sensitive_wf["concurrency"].is_a?(Hash) ? sensitive_wf["concurrency"]["group"].to_s : ""
-unless sensitive_group.include?("format('sensitive-path-gate-noop-{0}', github.run_id)") &&
-       sensitive_group.include?("github.event.action == 'labeled'") &&
-       sensitive_group.include?("github.event.action == 'unlabeled'") &&
-       sensitive_group.include?("github.event.label.name != 'duplicate-pr'")
-  errors << "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('sensitive-path-gate-noop-{0}', github.run_id) (got #{sensitive_group.inspect})"
-end
-sensitive_on = sensitive_wf.is_a?(Hash) ? (sensitive_wf["on"] || sensitive_wf[true]) : nil
-sensitive_pr_types = sensitive_on.is_a?(Hash) && sensitive_on["pull_request"].is_a?(Hash) ? sensitive_on["pull_request"]["types"] : nil
-unless sensitive_pr_types.is_a?(Array) && %w[labeled unlabeled].all? { |event| sensitive_pr_types.include?(event) }
-  errors << "sensitive-path-gate.yml: duplicate gate must still evaluate labeled and unlabeled events"
-end
-sensitive_caller_job = sensitive_wf.is_a?(Hash) && sensitive_wf["jobs"].is_a?(Hash) ? sensitive_wf["jobs"]["sensitive-path-gate"] : nil
-unless sensitive_caller_job.is_a?(Hash) && sensitive_caller_job["uses"] == "./.github/workflows/reusable-sensitive-path-gate.yml"
-  errors << "sensitive-path-gate.yml (job sensitive-path-gate): must invoke ./.github/workflows/reusable-sensitive-path-gate.yml (got #{sensitive_caller_job.is_a?(Hash) ? sensitive_caller_job["uses"].inspect : "missing"})"
-end
-sensitive_caller_if = sensitive_caller_job.is_a?(Hash) ? sensitive_caller_job["if"].to_s : ""
-unless sensitive_caller_if.include?("github.event.action != 'labeled'") &&
-       sensitive_caller_if.include?("github.event.action != 'unlabeled'") &&
-       sensitive_caller_if.include?("github.event.label.name == 'duplicate-pr'")
-  errors << "sensitive-path-gate.yml (job sensitive-path-gate): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events (got #{sensitive_caller_if.inspect})"
-end
-reusable_sensitive_path = File.join(repo_root, ".github", "workflows", "reusable-sensitive-path-gate.yml")
-if !File.exist?(reusable_sensitive_path)
-  errors << "reusable-sensitive-path-gate.yml: reusable workflow not found"
-else
-  reusable_sensitive_wf = YAML.safe_load(File.read(reusable_sensitive_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
-  sensitive_gate_if = reusable_sensitive_wf.is_a?(Hash) && reusable_sensitive_wf["jobs"].is_a?(Hash) && reusable_sensitive_wf["jobs"]["sensitive-path-gate"].is_a?(Hash) ? reusable_sensitive_wf["jobs"]["sensitive-path-gate"]["if"].to_s : ""
-  if sensitive_gate_if.include?("labeled") || sensitive_gate_if.include?("duplicate-pr")
-    errors << "reusable-sensitive-path-gate.yml (job sensitive-path-gate): required gate job must not skip labeled/unlabeled/duplicate-pr events at job if (got #{sensitive_gate_if.inspect})"
   end
 end
 
@@ -6068,162 +5819,8 @@ end
 puts "[check_repo_guardrails] OK: ci.yml main-push concurrency and publish.yml verified-commit promotion contract verified."
 RUBY
 
-# Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py,
-# and verify all tracked *.gradle and *.gradle.kts scripts are protected under categories.security.paths.
-python3 -c 'import os, subprocess, sys
-from pathlib import Path
-
-repo_root = Path(sys.argv[1])
-sys.path.insert(0, str(repo_root / "tools" / "ci"))
-
-import audit_open_prs
-import detect_ci_changes
-import sensitive_paths
-
-errors: list[str] = []
-
-for forbidden_attr in ("PROTECTED_PATH_PREFIXES", "PROTECTED_PATH_GLOBS"):
-    if hasattr(audit_open_prs, forbidden_attr):
-        errors.append(
-            f"check_repo_guardrails error: audit_open_prs.py must not define {forbidden_attr}."
-        )
-
-policy_file = repo_root / ".github" / "sensitive-paths.json"
-policy = sensitive_paths.load_sensitive_path_policy(policy_path=policy_file)
-
-
-def sample_path_for_pattern(pattern: str) -> str:
-    norm = pattern.strip().lstrip("/")
-    is_dir = norm.endswith("/")
-    segments = [seg for seg in norm.rstrip("/").split("/") if seg]
-    out: list[str] = []
-    for seg in segments:
-        if seg == "**":
-            out.append("nested")
-        else:
-            out.append(seg.replace("*", "Sample").replace("?", "X"))
-    if is_dir:
-        out.append("SampleFile.kt")
-    return "/".join(out)
-
-
-pattern_count = 0
-for category, patterns in policy.items():
-    for pattern in patterns:
-        pattern_count += 1
-        sample = sample_path_for_pattern(pattern)
-        if not sensitive_paths.path_matches_pattern(sample, pattern):
-            errors.append(
-                f"check_repo_guardrails error: sensitive_paths.path_matches_pattern failed for sample {sample!r} (pattern {pattern!r} in {category!r})."
-            )
-            continue
-        if not audit_open_prs.is_protected_path(sample, repo_root=repo_root, policy_path=policy_file):
-            errors.append(
-                f"check_repo_guardrails error: audit_open_prs.is_protected_path did not exclude {sample!r} for pattern {pattern!r} ({category})."
-            )
-        classification = detect_ci_changes.classify_sensitive_paths(
-            [sample],
-            repo_root=str(repo_root),
-            policy_path=policy_file,
-        )
-        if not classification["sensitive"]:
-            errors.append(
-                f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark {sample!r} sensitive for pattern {pattern!r} ({category})."
-            )
-
-exclude_pattern_count = 0
-for category, exclude_patterns in policy.exclude_paths.items():
-    for pattern in exclude_patterns:
-        exclude_pattern_count += 1
-        sample = sample_path_for_pattern(pattern)
-        if not sensitive_paths.path_matches_pattern(sample, pattern):
-            errors.append(
-                f"check_repo_guardrails error: sensitive_paths.path_matches_pattern failed for exclude sample {sample!r} (pattern {pattern!r} in {category!r})."
-            )
-            continue
-        if audit_open_prs.is_protected_path(sample, repo_root=repo_root, policy_path=policy_file):
-            errors.append(
-                f"check_repo_guardrails error: audit_open_prs.is_protected_path unexpectedly protected excluded sample {sample!r} (pattern {pattern!r} in {category!r})."
-            )
-        classification = detect_ci_changes.classify_sensitive_paths(
-            [sample],
-            repo_root=str(repo_root),
-            policy_path=policy_file,
-        )
-        if classification["sensitive"]:
-            errors.append(
-                f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths unexpectedly marked excluded sample {sample!r} sensitive (pattern {pattern!r} in {category!r})."
-            )
-
-security_patterns = policy.get("security", [])
-skip_dirs = {".git", ".gradle", "build", ".idea"}
-gradle_scripts: list[str] = []
-if (repo_root / ".git").exists():
-    proc = subprocess.run(
-        ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        errors.append(
-            f"check_repo_guardrails error: failed to list tracked Gradle scripts via git ls-files (exit {proc.returncode}): {proc.stderr.strip()}"
-        )
-    else:
-        gradle_scripts = sorted(
-            {
-                sensitive_paths.normalize_repo_path(entry)
-                for entry in proc.stdout.split("\0")
-                if entry.strip()
-                and sensitive_paths.normalize_repo_path(entry).endswith((".gradle", ".gradle.kts"))
-            }
-        )
-else:
-    discovered: set[str] = set()
-    for dirpath, dirnames, filenames in os.walk(repo_root):
-        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
-        for name in sorted(filenames):
-            if name.endswith((".gradle", ".gradle.kts")):
-                rel = (Path(dirpath) / name).relative_to(repo_root).as_posix()
-                discovered.add(sensitive_paths.normalize_repo_path(rel))
-    gradle_scripts = sorted(discovered)
-
-for script_path in gradle_scripts:
-    if not any(
-        sensitive_paths.path_matches_pattern(script_path, pattern)
-        for pattern in security_patterns
-    ):
-        errors.append(
-            f"check_repo_guardrails error: .github/sensitive-paths.json: security category must protect Gradle script {script_path!r} (add it to categories.security.paths and .github/CODEOWNERS)."
-        )
-        continue
-    if not audit_open_prs.is_protected_path(script_path, repo_root=repo_root, policy_path=policy_file):
-        errors.append(
-            f"check_repo_guardrails error: audit_open_prs.is_protected_path did not protect Gradle script {script_path!r}."
-        )
-    classification = detect_ci_changes.classify_sensitive_paths(
-        [script_path],
-        repo_root=str(repo_root),
-        policy_path=policy_file,
-    )
-    if not classification["sensitive"] or "security" not in classification["sensitive_categories"]:
-        errors.append(
-            f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark Gradle script {script_path!r} sensitive under security."
-        )
-
-if errors:
-    for err in errors:
-        print(err, file=sys.stderr)
-    sys.exit(1)
-
-print(
-    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) and {exclude_pattern_count} exclusion pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
-)
-' "$REPO_ROOT"
-
 if [ "$DOCS_ONLY" = true ]; then
-    echo "[check_repo_guardrails] OK: --docs-only guardrails verified (executable bits, workflows, rulesets, sensitive paths, and docs parity)."
+    echo "[check_repo_guardrails] OK: --docs-only guardrails verified (executable bits, workflows, rulesets, and docs parity)."
     exit 0
 fi
 

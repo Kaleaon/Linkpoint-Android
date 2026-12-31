@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +71,7 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Mobile modal dialog for auditing linkset export permissions and saving a Firestorm-compatible
@@ -198,7 +200,7 @@ fun ObjectBackupExportDialog(
                             }
                         }
                         if (result == null) {
-                            writeError = resources.getString(ViewerResourceBridge.stringResByName("world_oxp_backup_open_output_error", "Could not open destination file for writing."))
+                            writeError = resources.getString(BuildStudioR.string.world_oxp_backup_open_output_error)
                         } else if (result is OxpExportOutcome.Completed) {
                             outcome = result
                             val summary = resources.getString(
@@ -268,8 +270,8 @@ fun ObjectBackupExportDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("world_oxp_backup_title", "Backup Object (.oxp)"),
-        subtitle = viewerStringResource("world_oxp_backup_subtitle", "Export permitted linkset prims, assets, and contents to Firestorm .oxp v2"),
+        title = stringResource(BuildStudioR.string.world_oxp_backup_title),
+        subtitle = stringResource(BuildStudioR.string.world_oxp_backup_subtitle),
         onDismissRequest = {
             if (!isExporting) onDismiss()
         },
@@ -287,7 +289,7 @@ fun ObjectBackupExportDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("oxp_backup_cancel_button"),
                 ) {
-                    Text(viewerStringResource("world_oxp_backup_cancel_button", "Cancel"))
+                    Text(stringResource(BuildStudioR.string.world_oxp_backup_cancel_button))
                 }
             } else {
                 ThemedButton(
@@ -297,7 +299,7 @@ fun ObjectBackupExportDialog(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("oxp_backup_close_button"),
                 ) {
-                    Text(viewerStringResource("world_oxp_backup_close_button", "Close"))
+                    Text(stringResource(BuildStudioR.string.world_oxp_backup_close_button))
                 }
             }
         },
@@ -317,8 +319,8 @@ fun ObjectBackupExportDialog(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = viewerStringResource("world_oxp_backup_export_button", "Export .oxp"),
-                        modifier = Modifier.padding(start = 6.dp),
+                        text = stringResource(BuildStudioR.string.world_oxp_backup_export_button),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
             }
@@ -365,7 +367,7 @@ fun ObjectBackupExportDialog(
                                 variant = CrystalLoaderVariant.Inline,
                             )
                             Text(
-                                text = viewerStringResource("world_oxp_backup_auditing", "Inspecting linkset permissions and contents…"),
+                                text = stringResource(BuildStudioR.string.world_oxp_backup_auditing),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -382,9 +384,8 @@ fun ObjectBackupExportDialog(
                     if (report.inventoryLoadFailures.isNotEmpty()) {
                         val failedPrimNames = report.inventoryLoadFailures.joinToString(", ") { it.primName }
                         ThemedInlineStatusBanner(
-                            message = viewerStringResource(
-                                "world_oxp_backup_inventory_load_warning",
-                                "Could not load task inventory for: %1\$s. Some contents may be missing.",
+                            message = stringResource(
+                                BuildStudioR.string.world_oxp_backup_inventory_load_warning,
                                 failedPrimNames,
                             ),
                             tone = StatusBadgeTone.WARNING,
@@ -393,7 +394,7 @@ fun ObjectBackupExportDialog(
                     }
                     if (!report.canExportAnything) {
                         ThemedInlineStatusBanner(
-                            message = viewerStringResource("world_oxp_backup_blocked_banner", "No prims in this linkset pass grid export permission rules."),
+                            message = stringResource(BuildStudioR.string.world_oxp_backup_blocked_banner),
                             tone = StatusBadgeTone.ERROR,
                             modifier = Modifier.testTag("oxp_backup_blocked_banner"),
                         )
@@ -477,8 +478,8 @@ private fun OxpBackupSummaryCard(
             )
             ThemedHorizontalDivider()
             ThemedSwitchRow(
-                title = viewerStringResource("world_oxp_backup_include_contents_title", "Include object contents"),
-                summary = viewerStringResource("world_oxp_backup_include_contents_summary", "Bundle permitted scripts, notecards, sounds, and animations"),
+                title = stringResource(BuildStudioR.string.world_oxp_backup_include_contents_title),
+                summary = stringResource(BuildStudioR.string.world_oxp_backup_include_contents_summary),
                 checked = includeContents,
                 onCheckedChange = onIncludeContentsChange,
                 modifier = Modifier.testTag("oxp_backup_include_contents_toggle"),
@@ -505,7 +506,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
     }
 
     if (blockedRows.isNotEmpty()) {
-        ThemedSectionTitle(viewerStringResource("world_oxp_backup_restricted_section", "Excluded Restricted Items"))
+        ThemedSectionTitle(stringResource(BuildStudioR.string.world_oxp_backup_restricted_section))
         ThemedCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -552,7 +553,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
             }
         }
     } else if (report.primEntries.isNotEmpty()) {
-        ThemedSectionTitle(viewerStringResource("world_oxp_backup_checklist_section", "Permission Audit"))
+        ThemedSectionTitle(stringResource(BuildStudioR.string.world_oxp_backup_checklist_section))
         ThemedCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -584,7 +585,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = viewerStringResource("world_oxp_backup_item_permitted", "Permitted"),
+                            text = stringResource(BuildStudioR.string.world_oxp_backup_item_permitted),
                             style = MaterialTheme.typography.labelSmall,
                             color = lp.ok,
                         )
@@ -600,22 +601,21 @@ private fun OxpBackupProgressCard(progress: OxpExportProgress) {
     val density = LocalLinkpointLook.current.densityTokens
     val phaseText = when (progress.phase) {
         OxpExportPhase.AUDITING_PROPERTIES ->
-            viewerStringResource("world_oxp_backup_phase_auditing", "Inspecting prims: %1\$s", progress.activeLabel)
+            stringResource(BuildStudioR.string.world_oxp_backup_phase_auditing, progress.activeLabel)
 
         OxpExportPhase.FETCHING_INVENTORY ->
-            viewerStringResource("world_oxp_backup_phase_inventory", "Fetching contents: %1\$s", progress.activeLabel)
+            stringResource(BuildStudioR.string.world_oxp_backup_phase_inventory, progress.activeLabel)
 
         OxpExportPhase.DOWNLOADING_ASSETS ->
-            viewerStringResource(
-                "world_oxp_backup_phase_downloading",
-                "Downloading %1\$d/%2\$d: %3\$s",
+            stringResource(
+                BuildStudioR.string.world_oxp_backup_phase_downloading,
                 progress.downloadedAssetsCount.coerceAtLeast(1),
                 progress.totalAssetsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         OxpExportPhase.WRITING_ARCHIVE ->
-            viewerStringResource("world_oxp_backup_phase_writing", "Compressing .oxp v2 archive…")
+            stringResource(BuildStudioR.string.world_oxp_backup_phase_writing)
     }
 
     ThemedCard(
@@ -681,7 +681,7 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
 
             is OxpExportOutcome.Blocked -> {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("world_oxp_backup_blocked_banner", "No prims in this linkset pass grid export permission rules."),
+                    message = stringResource(BuildStudioR.string.world_oxp_backup_blocked_banner),
                     tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("oxp_backup_outcome_banner"),
                 )
@@ -716,9 +716,8 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
             is OxpExportOutcome.LimitExceeded -> {
                 val maxMb = (outcome.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
                 val message = if (outcome.isEntryLimit) {
-                    viewerStringResource(
-                        "world_oxp_backup_entry_limit_exceeded_summary",
-                        "Export stopped: %1\$s exceeds this device's %2\$d MB per-asset limit.",
+                    stringResource(
+                        BuildStudioR.string.world_oxp_backup_entry_limit_exceeded_summary,
                         outcome.assetLabel.orEmpty().ifBlank { "—" },
                         maxMb,
                     )
@@ -784,22 +783,22 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
 @Composable
 private fun exportDenyReasonLabel(reason: ObjectPermissionsLogic.ExportDenyReason?): String = when (reason) {
     ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA ->
-        viewerStringResource("world_oxp_backup_deny_missing_metadata", "Object permissions not loaded")
+        stringResource(BuildStudioR.string.world_oxp_backup_deny_missing_metadata)
 
     ObjectPermissionsLogic.ExportDenyReason.NOT_OWNER ->
-        viewerStringResource("world_oxp_backup_deny_not_owner", "Not owned by you")
+        stringResource(BuildStudioR.string.world_oxp_backup_deny_not_owner)
 
     ObjectPermissionsLogic.ExportDenyReason.NOT_CREATOR ->
         viewerStringResource("world_oxp_backup_deny_not_creator", "Created by another resident")
 
     ObjectPermissionsLogic.ExportDenyReason.MISSING_FULL_PERMISSIONS ->
-        viewerStringResource("world_oxp_backup_deny_missing_full_perms", "Missing full Modify/Copy/Transfer permissions")
+        stringResource(BuildStudioR.string.world_oxp_backup_deny_missing_full_perms)
 
     ObjectPermissionsLogic.ExportDenyReason.MISSING_EXPORT_PERMISSION ->
-        viewerStringResource("world_oxp_backup_deny_missing_export_perm", "Missing OpenSim Export permission")
+        stringResource(BuildStudioR.string.world_oxp_backup_deny_missing_export_perm)
 
     ObjectPermissionsLogic.ExportDenyReason.UNSUPPORTED_ASSET_TYPE ->
-        viewerStringResource("world_oxp_backup_deny_unsupported_asset", "Unsupported asset type for .oxp export")
+        stringResource(BuildStudioR.string.world_oxp_backup_deny_unsupported_asset)
 
-    null -> viewerStringResource("world_oxp_backup_item_permitted", "Permitted")
+    null -> stringResource(BuildStudioR.string.world_oxp_backup_item_permitted)
 }

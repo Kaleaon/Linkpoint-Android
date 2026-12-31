@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
+import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
@@ -86,8 +87,8 @@ internal fun MoreHubTileGrid(
     tileSurfaceColor: Color,
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
-    suppressFirstRowTopRule: Boolean = false,
     modifier: Modifier = Modifier,
+    suppressFirstRowTopRule: Boolean = false,
 ) {
     val densityTokens = look.densityTokens
     Column(
@@ -132,8 +133,8 @@ internal fun MoreHubTile(
     tileSurfaceColor: Color,
     profileAndTileBorder: BorderStroke?,
     isFrosted: Boolean,
-    drawTopRule: Boolean = true,
     modifier: Modifier = Modifier,
+    drawTopRule: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -221,6 +222,7 @@ internal fun MoreHubTile(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = tileSurfaceColor,
+                    highContrast = look.highContrast,
                 )
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
@@ -255,6 +257,13 @@ internal fun MoreHubTile(
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
                     color = hubChrome.topRuleColor,
+                )
+            }
+
+            profileAndTileBorder == null && hubChrome.bottomRuleWidth > 0.dp -> {
+                Modifier.drawBottomHairlineRule(
+                    width = hubChrome.bottomRuleWidth,
+                    color = hubChrome.bottomRuleColor,
                 )
             }
 

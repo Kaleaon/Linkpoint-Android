@@ -27,6 +27,7 @@ FIXTURE_DIRS = (
     "core/src/liveTest",
     "gradle/wrapper",
     "tools/ci",
+    "tools/opensim",
 )
 
 SNAPSHOT_DIRS = (
@@ -54,6 +55,7 @@ FIXTURE_FILES = (
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
+    "app/src/test/resources/localization/glossary_rules.json",
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
     "core/build.gradle.kts",
@@ -75,7 +77,6 @@ FIXTURE_FILES = (
     "mockgrid/build.gradle.kts",
     "settings.gradle.kts",
     "tools/compile_materials.sh",
-    "tools/opensim/install_libgdiplus.sh",
     "viewer-contracts/build.gradle.kts",
     "viewer-data/build.gradle.kts",
     "viewer-data/src/test/kotlin/app/linkpoint/viewer/data/TestViewerDataApp.kt",
@@ -116,7 +117,7 @@ def _stub_polling_guardrail_test(module_name: str, package_name: str) -> str:
         "\n"
         "class NoWallClockPollingGuardrailTest {\n"
         "    fun verifyGuardrails() {\n"
-        f'        WallClockPollingScanner.verifyModuleAgainstBaseline("{module_name}")\n'
+        f'        WallClockPollingScanner.verifyNoWallClockPolling("{module_name}")\n'
         f'        WallClockPollingScanner.verifyRealDispatcherBaseline("{module_name}")\n'
         "    }\n"
         "}\n"
@@ -600,6 +601,60 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result_partial.returncode, 0)
         self.assertIn("check_test_shard_timings_manifest error", result_partial.stderr)
         self.assertIn("runId", result_partial.stderr)
+
+    def test_helper_test_shard_timings_strict_and_drift_guardrail(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        manifest_path = fixture / "tools/ci/helper_test_shard_timings.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data.pop("provenance", None)
+        manifest_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        # Strict mode fails when provenance is absent.
+        result_strict_fail = self._run_guardrails(
+            fixture,
+            env_overrides={"HELPER_TEST_SHARD_TIMINGS_STRICT": "1"},
+        )
+        self.assertNotEqual(result_strict_fail.returncode, 0)
+        self.assertIn("check_helper_test_shard_timings_manifest error", result_strict_fail.stderr)
+        self.assertIn("provenance", result_strict_fail.stderr)
+
+        # Partial provenance auto-ratchets and fails even without strict env var.
+        partial_data = dict(data)
+        partial_data["provenance"] = {"workflow": "CI"}
+        manifest_path.write_text(json.dumps(partial_data, indent=2) + "\n", encoding="utf-8")
+        result_partial = self._run_guardrails(
+            fixture,
+            env_overrides={"HELPER_TEST_SHARD_TIMINGS_STRICT": "0"},
+        )
+        self.assertNotEqual(result_partial.returncode, 0)
+        self.assertIn("check_helper_test_shard_timings_manifest error", result_partial.stderr)
+        self.assertIn("runId", result_partial.stderr)
+
+        # Valid provenance passes strict mode.
+        valid_data = dict(data)
+        valid_data["provenance"] = {
+            "workflow": "CI",
+            "runId": "52900012345",
+            "commitSha": "a" * 40,
+            "shardCount": 4,
+        }
+        manifest_path.write_text(json.dumps(valid_data, indent=2) + "\n", encoding="utf-8")
+        result_strict_pass = self._run_guardrails(
+            fixture,
+            env_overrides={"HELPER_TEST_SHARD_TIMINGS_STRICT": "1"},
+        )
+        self.assertEqual(
+            result_strict_pass.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result_strict_pass.stdout}\nstderr:\n{result_strict_pass.stderr}",
+        )
+
+        # Deleting a helper test module without updating the manifest fails guardrails.
+        (fixture / "tools/ci/test_baseline_common.py").unlink()
+        result_stale = self._run_guardrails(fixture)
+        self.assertNotEqual(result_stale.returncode, 0)
+        self.assertIn("check_helper_test_shard_timings_manifest error", result_stale.stderr)
+        self.assertIn("stale module entry", result_stale.stderr)
 
     def test_jvm_benchmark_rejects_mismatched_digest_even_without_strict_mode(
         self,
@@ -2229,6 +2284,41 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(res_prune.returncode, 0)
         self.assertIn("prune-actions-caches.yml: must set a non-empty concurrency.group with cancel-in-progress: false", res_prune.stderr)
 
+        fixture_guardrails_run_id = self._create_repo_fixture(writable_dirs=(".github",))
+        ci_guardrails_path = fixture_guardrails_run_id / ".github/workflows/ci.yml"
+        ci_guardrails_content = ci_guardrails_path.read_text(encoding="utf-8")
+        target_guardrails_group = "group: ci-main-static-guardrails-${{ github.ref }}"
+        self.assertIn(target_guardrails_group, ci_guardrails_content)
+        ci_guardrails_path.write_text(
+            ci_guardrails_content.replace(
+                target_guardrails_group,
+                "group: ci-main-static-guardrails-${{ github.run_id }}",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        res_guardrails_run_id = self._run_guardrails(fixture_guardrails_run_id)
+        self.assertNotEqual(res_guardrails_run_id.returncode, 0)
+        self.assertIn(
+            "ci.yml (job main-static-guardrails): concurrency.group must be ref-scoped (github.ref, not github.run_id)",
+            res_guardrails_run_id.stderr,
+        )
+
+        fixture_prune_unfiltered = self._create_repo_fixture(writable_dirs=(".github",))
+        prune_unfiltered_path = fixture_prune_unfiltered / ".github/workflows/prune-actions-caches.yml"
+        target_prune_if = "if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')"
+        self.assertIn(target_prune_if, prune_content)
+        prune_unfiltered_path.write_text(
+            prune_content.replace(target_prune_if, "if: github.ref == 'refs/heads/main'", 1),
+            encoding="utf-8",
+        )
+        res_prune_unfiltered = self._run_guardrails(fixture_prune_unfiltered)
+        self.assertNotEqual(res_prune_unfiltered.returncode, 0)
+        self.assertIn(
+            "prune-actions-caches.yml (job prune-superseded-caches): if must skip cancelled workflow_run completions on main",
+            res_prune_unfiltered.stderr,
+        )
+
         fixture_late = self._create_repo_fixture(writable_dirs=(".github",))
         reusable_path = fixture_late / ".github/workflows/reusable-verify.yml"
         reusable_content = reusable_path.read_text(encoding="utf-8")
@@ -2323,20 +2413,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 " && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr' || github.event.label.name == 'run-opensim-benchmarks')",
                 "",
                 "opensim-live.yml (job opensim-live): if guard must skip unrelated pull_request labeled/unlabeled events while preserving duplicate-pr and run-opensim-benchmarks",
-            ),
-            (
-                "sensitive_noop_concurrency",
-                ".github/workflows/sensitive-path-gate.yml",
-                "format('sensitive-path-gate-noop-{0}', github.run_id)",
-                "format('sensitive-path-gate-shared-{0}', github.event.pull_request.number)",
-                "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events",
-            ),
-            (
-                "sensitive_caller_label_guard",
-                ".github/workflows/sensitive-path-gate.yml",
-                " && (github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr')",
-                "",
-                "sensitive-path-gate.yml (job sensitive-path-gate): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events",
             ),
         )
         for case_name, rel_path, target, replacement, expected_msg in cases:
@@ -2433,22 +2509,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(f"main-protection.json: pull_request.{flag} must be true", result.stderr)
 
-    def test_fails_when_main_protection_omits_sensitive_path_gate_check(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        ruleset_path = fixture / ".github/rulesets/main-protection.json"
-        content = ruleset_path.read_text(encoding="utf-8")
-        target = (
-            '          {\n'
-            '            "context": "sensitive-path-gate / Sensitive Path Gate",\n'
-            '            "integration_id": 15368\n'
-            '          },\n'
-        )
-        self.assertIn(target, content)
-        ruleset_path.write_text(content.replace(target, "", 1), encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("sensitive-path-gate / Sensitive Path Gate", result.stderr)
 
     def test_fails_when_codeowners_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -2458,55 +2518,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("required file .github/CODEOWNERS is missing", result.stderr)
 
-    def test_fails_when_codeowners_drifts_from_sensitive_paths(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        codeowners_path = fixture / ".github/CODEOWNERS"
-        content = codeowners_path.read_text(encoding="utf-8")
-        target = "/materials/ @Kaleaon\n"
-        self.assertIn(target, content)
-        codeowners_path.write_text(content.replace(target, "", 1), encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("CODEOWNERS: missing pattern \"/materials/\"", result.stderr)
-
-        fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
-        codeowners_path2 = fixture2 / ".github/CODEOWNERS"
-        codeowners_path2.write_text(
-            codeowners_path2.read_text(encoding="utf-8") + "/docs/ @Kaleaon\n",
-            encoding="utf-8",
-        )
-        result2 = self._run_guardrails(fixture2)
-        self.assertNotEqual(result2.returncode, 0)
-        self.assertIn("CODEOWNERS: unexpected pattern \"/docs/\"", result2.stderr)
 
     def test_fails_when_codeowners_ownerless_exclusions_drift_or_misorder(self) -> None:
-        fixture_missing = self._create_repo_fixture(writable_dirs=(".github",))
-        co_missing = fixture_missing / ".github/CODEOWNERS"
-        content = co_missing.read_text(encoding="utf-8")
-        self.assertIn("/tools/ci/test_*.py\n", content)
-        co_missing.write_text(content.replace("/tools/ci/test_*.py\n", "", 1), encoding="utf-8")
-
-        res_missing = self._run_guardrails(fixture_missing)
-        self.assertNotEqual(res_missing.returncode, 0)
-        self.assertIn(
-            'CODEOWNERS: missing ownerless exclusion pattern "/tools/ci/test_*.py"',
-            res_missing.stderr,
-        )
-
-        fixture_unexpected = self._create_repo_fixture(writable_dirs=(".github",))
-        co_unexpected = fixture_unexpected / ".github/CODEOWNERS"
-        co_unexpected.write_text(
-            co_unexpected.read_text(encoding="utf-8") + "/docs/**\n",
-            encoding="utf-8",
-        )
-        res_unexpected = self._run_guardrails(fixture_unexpected)
-        self.assertNotEqual(res_unexpected.returncode, 0)
-        self.assertIn(
-            'CODEOWNERS: unexpected ownerless pattern "/docs/**"',
-            res_unexpected.stderr,
-        )
-
         fixture_order = self._create_repo_fixture(writable_dirs=(".github",))
         co_order = fixture_order / ".github/CODEOWNERS"
         co_order_text = co_order.read_text(encoding="utf-8")
@@ -2523,172 +2536,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             res_order.stderr,
         )
 
-        for bad_excludes, expected_err in (
-            ("tools/ci/test_*.py", 'category "security" exclude_paths must be an array'),
-            (["/tools/ci/test_*.py"], 'category "security" has invalid exclude_paths pattern "/tools/ci/test_*.py"'),
-            (["tools/ci/test *.py"], 'category "security" has invalid exclude_paths pattern "tools/ci/test *.py"'),
-            (["tools/ci/test_*.py", "tools/ci/test_*.py"], 'category "security" has duplicate exclude_paths pattern "tools/ci/test_*.py"'),
-        ):
-            with self.subTest(bad_excludes=bad_excludes):
-                fixture_bad = self._create_repo_fixture(writable_dirs=(".github",))
-                policy_path = fixture_bad / ".github/sensitive-paths.json"
-                policy = json.loads(policy_path.read_text(encoding="utf-8"))
-                policy["categories"]["security"]["exclude_paths"] = bad_excludes
-                policy_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
-
-                res_bad = self._run_guardrails(fixture_bad)
-                self.assertNotEqual(res_bad.returncode, 0)
-                self.assertIn(expected_err, res_bad.stderr)
-
-    def test_fails_when_sensitive_paths_policy_is_invalid_or_missing_category(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        policy_path = fixture / ".github/sensitive-paths.json"
-        policy_path.write_text('{"version": 1, "default_owners": ["@Kaleaon"], "categories": {}}\n', encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("sensitive-paths.json: categories must be a non-empty object", result.stderr)
-
-    def test_fails_when_required_build_action_helper_or_revyl_path_is_removed(self) -> None:
-        required_patterns = (
-            ".github/actions/",
-            ".github/dependabot.yml",
-            ".revyl/",
-            ".githooks/",
-            "build.gradle.kts",
-            "settings.gradle.kts",
-            "gradlew",
-            "gradlew.bat",
-            "gradle/wrapper/",
-            "build-logic/",
-            "app/build.gradle.kts",
-            "world/build.gradle.kts",
-            "core/build.gradle.kts",
-            "mockgrid/build.gradle.kts",
-            "wear/build.gradle.kts",
-            "macrobenchmark/build.gradle.kts",
-            "tools/ci/*.py",
-            "tools/ci/*.sh",
-            "tools/ci/filament_matc.sha256",
-            "tools/ci/ccache.sha256",
-            "tools/opensim/",
-            "tools/compile_materials.sh",
-        )
-        for pattern in required_patterns:
-            with self.subTest(removed_from="sensitive-paths.json", pattern=pattern):
-                fixture = self._create_repo_fixture(writable_dirs=(".github",))
-                policy_path = fixture / ".github/sensitive-paths.json"
-                policy = json.loads(policy_path.read_text(encoding="utf-8"))
-                sec_paths = policy["categories"]["security"]["paths"]
-                self.assertIn(pattern, sec_paths)
-                sec_paths.remove(pattern)
-                policy_path.write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8")
-
-                codeowners_path = fixture / ".github/CODEOWNERS"
-                co_line = f"/{pattern} @Kaleaon\n"
-                co_content = codeowners_path.read_text(encoding="utf-8")
-                self.assertIn(co_line, co_content)
-                codeowners_path.write_text(co_content.replace(co_line, "", 1), encoding="utf-8")
-
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(
-                    f'sensitive-paths.json: security category must protect "{pattern}"',
-                    result.stderr,
-                )
-
-        # Also verify removing a newly added pattern from CODEOWNERS alone fails parity check.
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        codeowners_path = fixture / ".github/CODEOWNERS"
-        co_content = codeowners_path.read_text(encoding="utf-8")
-        self.assertIn("/.revyl/ @Kaleaon\n", co_content)
-        codeowners_path.write_text(co_content.replace("/.revyl/ @Kaleaon\n", "", 1), encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('CODEOWNERS: missing pattern "/.revyl/"', result.stderr)
-
-    def test_fails_when_unprotected_gradle_script_is_added(self) -> None:
-        for rel_script in ("gradle/publishing.gradle.kts", "gradle/legacy.gradle", "extra/build.gradle"):
-            with self.subTest(fixture_type="working_tree", script=rel_script):
-                fixture = self._create_repo_fixture()
-                script_path = fixture / rel_script
-                script_path.parent.mkdir(parents=True, exist_ok=True)
-                script_path.write_text("// test gradle script\n", encoding="utf-8")
-
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(
-                    f"security category must protect Gradle script {rel_script!r}",
-                    result.stderr,
-                )
-
-        # Also verify the git ls-files code path inside a git-initialized fixture:
-        # an untracked *.gradle.kts file is ignored, while a tracked unprotected file fails.
-        fixture_git = self._create_repo_fixture(writable_dirs=FIXTURE_DIRS)
-        subprocess.run(["git", "init", "-q"], cwd=fixture_git, check=True, capture_output=True, text=True)
-        subprocess.run(["git", "add", "-A"], cwd=fixture_git, check=True, capture_output=True, text=True)
-
-        unprotected = fixture_git / "subproject/build.gradle.kts"
-        unprotected.parent.mkdir(parents=True, exist_ok=True)
-        unprotected.write_text("// new module build script\n", encoding="utf-8")
-        untracked_result = self._run_guardrails(fixture_git)
-        self.assertEqual(
-            untracked_result.returncode,
-            0,
-            msg=f"Expected untracked Gradle script to be ignored in git repo.\nstdout:\n{untracked_result.stdout}\nstderr:\n{untracked_result.stderr}",
-        )
-
-        subprocess.run(["git", "add", "subproject/build.gradle.kts"], cwd=fixture_git, check=True, capture_output=True, text=True)
-        result_git = self._run_guardrails(fixture_git)
-        self.assertNotEqual(result_git.returncode, 0)
-        self.assertIn(
-            "security category must protect Gradle script 'subproject/build.gradle.kts'",
-            result_git.stderr,
-        )
-
-    def test_fails_when_audit_open_prs_reintroduces_hardcoded_protected_paths(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
-        audit_path = fixture / "tools/ci/audit_open_prs.py"
-        content = audit_path.read_text(encoding="utf-8")
-        audit_path.write_text(
-            content + '\nPROTECTED_PATH_PREFIXES = ("core/",)\n',
+        fixture_dup = self._create_repo_fixture(writable_dirs=(".github",))
+        co_dup = fixture_dup / ".github/CODEOWNERS"
+        co_dup.write_text(
+            co_dup.read_text(encoding="utf-8").replace(
+                target_owned, target_owned + target_owned, 1
+            ),
             encoding="utf-8",
         )
+        res_dup = self._run_guardrails(fixture_dup)
+        self.assertNotEqual(res_dup.returncode, 0)
+        self.assertIn('duplicate pattern "**/*Rlva*.kt"', res_dup.stderr)
 
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("must not define hardcoded PROTECTED_PATH_PREFIXES or PROTECTED_PATH_GLOBS tuples", result.stderr)
-
-    def test_fails_when_audit_open_prs_omits_sensitive_paths_import(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
-        audit_path = fixture / "tools/ci/audit_open_prs.py"
-        content = audit_path.read_text(encoding="utf-8")
-        target = "import sensitive_paths  # noqa: E402\n"
-        self.assertIn(target, content)
-        audit_path.write_text(content.replace(target, "", 1), encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("audit_open_prs.py: must import shared tools/ci/sensitive_paths.py policy loader", result.stderr)
-
-    def test_fails_when_audit_open_prs_misses_sensitive_paths_pattern(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
-        audit_path = fixture / "tools/ci/audit_open_prs.py"
-        content = audit_path.read_text(encoding="utf-8")
-        target = "    return _sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
-        replacement = (
-            '    if normalized.startswith("app/src/main/cpp/"):\n'
-            "        return False\n"
-            "    return _sensitive_paths.path_matches_policy(normalized, resolved_policy)\n"
-        )
-        self.assertIn(target, content)
-        audit_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("audit_open_prs.is_protected_path did not exclude", result.stderr)
-        self.assertIn("app/src/main/cpp/", result.stderr)
 
     def test_fails_when_audit_open_prs_default_merge_method_mismatches_ruleset(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
@@ -2706,46 +2565,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_sensitive_path_gate_workflow_or_preflight_drifts(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
-        content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Sensitive Path Gate\n"
-        self.assertIn(target, content)
-        workflow_path.write_text(content.replace(target, "    name: Renamed Gate\n", 1), encoding="utf-8")
-
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('reusable-sensitive-path-gate.yml (job sensitive-path-gate): display name must be "Sensitive Path Gate"', result.stderr)
-
-        fixture2 = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path2 = fixture2 / ".github/workflows/reusable-sensitive-path-gate.yml"
-        content2 = workflow_path2.read_text(encoding="utf-8")
-        gate_cmd = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${GITHUB_EVENT_NAME}"'
-        self.assertIn(gate_cmd, content2)
-        workflow_path2.write_text(content2.replace(gate_cmd, 'run: echo "bypassed"', 1), encoding="utf-8")
-
-        result2 = self._run_guardrails(fixture2)
-        self.assertNotEqual(result2.returncode, 0)
-        self.assertIn("must include the fail-closed Sensitive Path Gate check step", result2.stderr)
-
-        fixture3 = self._create_repo_fixture(writable_dirs=(".github",))
-        workflow_path3 = fixture3 / ".github/workflows/reusable-verify.yml"
-        content3 = workflow_path3.read_text(encoding="utf-8")
-        preflight_target = "          ./tools/ci/check_repo_guardrails.sh\n"
-        self.assertIn(preflight_target, content3)
-        workflow_path3.write_text(
-            content3.replace(
-                preflight_target,
-                preflight_target + "          python3 tools/ci/detect_ci_changes.py --check-gate\n",
-                1,
-            ),
-            encoding="utf-8",
-        )
-
-        result3 = self._run_guardrails(fixture3)
-        self.assertNotEqual(result3.returncode, 0)
-        self.assertIn("must not inline tools/ci/detect_ci_changes.py --check-gate", result3.stderr)
 
     def test_fails_when_main_ruleset_disables_review_thread_resolution(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
@@ -5307,7 +5126,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("no-R8 policy verified", result.stdout)
 
     def test_fails_when_install_libgdiplus_script_is_not_executable(self) -> None:
-        fixture = self._create_repo_fixture()
+        fixture = self._create_repo_fixture(writable_dirs=("tools/opensim",))
         script_path = fixture / "tools/opensim/install_libgdiplus.sh"
         script_path.chmod(script_path.stat().st_mode & ~(stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
 
@@ -5362,9 +5181,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             0,
             msg=f"Expected exit code 0 when apt-get appears only in a shell comment.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
-
-
-
 
 
     def test_fails_when_ruleset_sync_workflow_is_missing(self) -> None:
@@ -6375,7 +6191,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_refresh_steps_omit_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (
             "resolveVerificationDependencies",
-            ":app:verifyDesignTokensParity",
             ":app:checkDebugAarMetadata",
             ":app:checkReleaseAarMetadata",
             ":app:compileDebugUnitTestKotlin",
@@ -6422,7 +6237,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_fails_when_docs_refresh_command_omits_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (
             "resolveVerificationDependencies",
-            ":app:verifyDesignTokensParity",
             ":app:checkDebugAarMetadata",
             ":app:checkReleaseAarMetadata",
             ":app:compileDebugUnitTestKotlin",
@@ -6653,10 +6467,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
         def break_status_check_job_name(root: Path) -> None:
-            path = root / ".github/workflows/reusable-sensitive-path-gate.yml"
+            path = root / ".github/workflows/reusable-verify.yml"
             text = path.read_text(encoding="utf-8")
-            self.assertIn("Sensitive Path Gate", text)
-            path.write_text(text.replace("Sensitive Path Gate", "Renamed Path Gate"), encoding="utf-8")
+            self.assertIn("    name: Verify Gate\n", text)
+            path.write_text(text.replace("    name: Verify Gate\n", "    name: Renamed Gate\n", 1), encoding="utf-8")
 
         def break_shared_ruleset(root: Path) -> None:
             path = root / ".github/rulesets/shared-branches-protection.json"
@@ -6691,7 +6505,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         cases = (
             ("main-protection.json enforcement", (".github",), break_main_enforcement, "main-protection.json: enforcement must be active"),
-            ("required status check job match", (".github",), break_status_check_job_name, 'required status check "sensitive-path-gate / Sensitive Path Gate" does not match'),
+            ("required status check job match", (".github",), break_status_check_job_name, 'required status check "verify / Verify Gate" does not match'),
             ("shared-branches-protection.json forbidden rule", (".github",), break_shared_ruleset, 'shared-branches-protection.json: must exclude rule "deletion"'),
             ("sync-branches-protection.json missing deletion", (".github",), break_sync_ruleset, 'sync-branches-protection.json: missing required rule "deletion"'),
             ("prune_merged_branches.py parity", ("tools/ci",), break_prune_parity, 'BASE_PROTECTED_BRANCHES missing "import-build"'),
@@ -7353,41 +7167,32 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("app-lint-release", result.stderr)
 
     def test_fails_when_gmd_workflow_omits_no_configuration_cache(self) -> None:
-        for wf_name, anchor, flag_needle in (
-            (
-                "pss-soak-baseline-refresh.yml",
-                ":app:pixel6Api34AtdDebugAndroidTest",
-                "              --no-configuration-cache \\\n",
-            ),
-            (
-                "thermal-stability-baseline-refresh.yml",
-                ":app:pixel6Api34AtdDebugAndroidTest",
-                "              --no-configuration-cache \\\n",
-            ),
-            ("macrobenchmark-baseline-refresh.yml", "            --no-configuration-cache \\\n", None),
-            ("baseline-profile-refresh.yml", "            --no-configuration-cache \\\n", None),
-            (
-                "reusable-verify.yml",
-                ":app:pixel6Api34AtdDebugAndroidTest",
-                "            --no-configuration-cache \\\n",
-            ),
-            (
-                "reusable-verify.yml",
-                ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest",
-                "            --no-configuration-cache \\\n",
-            ),
+        no_config_cache_line_re = re.compile(r"(?m)^[ \t]*--no-configuration-cache\b[^\n]*\n?")
+        for wf_name, anchor in (
+            ("pss-soak-baseline-refresh.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("thermal-stability-baseline-refresh.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("macrobenchmark-baseline-refresh.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
+            ("baseline-profile-refresh.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
+            ("reusable-verify.yml", ":app:pixel6Api34AtdDebugAndroidTest"),
+            ("reusable-verify.yml", ":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest"),
         ):
-            with self.subTest(workflow=wf_name, anchor=anchor.strip()):
+            with self.subTest(workflow=wf_name, anchor=anchor):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 target = fixture / ".github/workflows" / wf_name
                 original = target.read_text(encoding="utf-8")
-                if flag_needle is not None:
-                    anchor_idx = original.index(anchor)
-                    flag_idx = original.index(flag_needle, anchor_idx)
-                    mutated = original[:flag_idx] + original[flag_idx + len(flag_needle):]
-                else:
-                    self.assertIn(anchor, original)
-                    mutated = original.replace(anchor, "", 1)
+                anchor_idx = original.find(anchor)
+                self.assertNotEqual(
+                    anchor_idx,
+                    -1,
+                    msg=f"Expected anchor {anchor!r} in {wf_name}",
+                )
+                match = no_config_cache_line_re.search(original, anchor_idx)
+                self.assertIsNotNone(
+                    match,
+                    msg=f"Expected --no-configuration-cache line after {anchor!r} in {wf_name}",
+                )
+                assert match is not None
+                mutated = original[:match.start()] + original[match.end():]
                 target.write_text(mutated, encoding="utf-8")
 
                 result = self._run_guardrails(fixture)
@@ -8045,14 +7850,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_rejects_expression_interpolation_in_workflow_and_composite_run_blocks(self) -> None:
         with self.subTest(case="workflow run block interpolation fails"):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
-            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            workflow = fixture / ".github/workflows/pr-audit.yml"
             content = workflow.read_text(encoding="utf-8")
-            target = 'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${GITHUB_EVENT_NAME}"'
+            target = "        run: |\n          set -euo pipefail\n"
             self.assertIn(target, content)
             workflow.write_text(
                 content.replace(
                     target,
-                    'run: python3 tools/ci/detect_ci_changes.py --check-gate --event "${{ github.event_name }}"',
+                    target + '          echo "${{ github.event_name }}"\n',
                     1,
                 ),
                 encoding="utf-8",
@@ -8060,7 +7865,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(
-                '.github/workflows/reusable-sensitive-path-gate.yml (job sensitive-path-gate, "Verify sensitive pull request review approval"): run: block must not interpolate ${{ ... }} expressions directly',
+                '.github/workflows/pr-audit.yml (job audit-open-prs, "Audit open pull requests"): run: block must not interpolate ${{ ... }} expressions directly',
                 result.stderr,
             )
 
@@ -8087,7 +7892,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         with self.subTest(case="env, if, with, and YAML comments with expressions pass"):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
-            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            workflow = fixture / ".github/workflows/pr-audit.yml"
             content = workflow.read_text(encoding="utf-8")
             extra_step = (
                 "\n      # Comment mentioning ${{ github.event_name }} is ignored by YAML parsing\n"
@@ -8319,10 +8124,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     encoding="utf-8",
                 )
             build_rel = f"{module_dir}/build.gradle.kts"
-            sensitive_path = fixture / ".github/sensitive-paths.json"
-            sensitive_data = json.loads(sensitive_path.read_text(encoding="utf-8"))
-            sensitive_data["categories"]["security"]["paths"].append(build_rel)
-            sensitive_path.write_text(json.dumps(sensitive_data, indent=2) + "\n", encoding="utf-8")
             codeowners_path = fixture / ".github/CODEOWNERS"
             codeowners_content = codeowners_path.read_text(encoding="utf-8")
             co_anchor = "/macrobenchmark/build.gradle.kts @Kaleaon\n"
@@ -8526,7 +8327,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "prune-actions-caches.yml",
                 "prune-superseded-caches",
-                "    if: github.ref == 'refs/heads/main'\n",
+                "    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')\n",
                 "",
             ),
             (
@@ -8789,7 +8590,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_polling_guardrail_coverage error", result.stderr)
         self.assertIn(
             "Module 'app' (app/src/test/kotlin) is missing "
-            "WallClockPollingScanner.verifyModuleAgainstBaseline coverage.",
+            "WallClockPollingScanner.verifyNoWallClockPolling coverage.",
             result.stderr,
         )
         self.assertIn(
@@ -8952,7 +8753,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         with self.subTest(case="exit inside piped subshell and parent reassignment pass"):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
-            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            workflow = fixture / ".github/workflows/pr-audit.yml"
             content = workflow.read_text(encoding="utf-8")
             good_step = (
                 "\n      - name: Safe piped subshell step\n"
@@ -9132,7 +8933,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_workflow_yaml_duplicate_mapping_key_guardrail(self) -> None:
         with self.subTest(case="valid workflow with yaml-like shell lines inside run block passes"):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
-            workflow = fixture / ".github/workflows/reusable-sensitive-path-gate.yml"
+            workflow = fixture / ".github/workflows/pr-audit.yml"
             content = workflow.read_text(encoding="utf-8")
             valid_step = (
                 "\n      - name: Emit YAML-like output inside shell block\n"
@@ -9158,7 +8959,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/reusable-verify.yml"
             lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
-            target_prefix = '          task-signature: ":app:verifyDesignTokensParity '
+            target_prefix = '          task-signature: ":app:testNativeTexcomp '
             match_idx = next(
                 (idx for idx, line in enumerate(lines) if line.startswith(target_prefix)),
                 None,
@@ -9170,7 +8971,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             lines.insert(match_idx + 1, "\n")
             lines.insert(
                 match_idx + 2,
-                '          task-signature: ":app:verifyDesignTokensParity :app:mergeDexBenchmark"\n',
+                '          task-signature: ":app:testNativeTexcomp :app:mergeDexBenchmark"\n',
             )
             workflow.write_text("".join(lines), encoding="utf-8")
 
@@ -9226,3 +9027,4 @@ def load_tests(
 
 if __name__ == "__main__":
     unittest.main()
+

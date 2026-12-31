@@ -72,6 +72,8 @@ sealed class TryOnPostSessionHandoff {
 
 /** Narrow session boundary used by [TryOnSandboxController] for JVM unit testing. */
 interface TryOnSandboxGateway {
+    fun isCrowdDietActive(): Boolean = false
+    fun crowdDietActiveNotice(): String = ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE.fallbackText
     fun captureSnapshot(): TryOnOutfitSnapshot
     fun computeDiff(baseline: TryOnOutfitSnapshot): TryOnOutfitDiff
     suspend fun revertToSnapshot(snapshot: TryOnOutfitSnapshot): TryOnRevertResult
@@ -108,6 +110,9 @@ class TryOnSandboxController(
         demoName: String,
         wearAction: suspend () -> OutfitActionResult,
     ): OutfitActionResult = mutex.withLock {
+        if (gateway.isCrowdDietActive()) {
+            return@withLock OutfitActionResult.Failed(gateway.crowdDietActiveNotice())
+        }
         val cleanName = demoName.ifBlank { "Demo" }
         _handoff.value = null
         val existing = _session.value
@@ -279,11 +284,17 @@ class TryOnSandboxController(
                     )
                 }
 
-                result.blockedSlots.isNotEmpty() || result.unresolvedItems.isNotEmpty() -> {
+                result.blockedSlots.isNotEmpty() ||
+                    result.unresolvedItems.isNotEmpty() ||
+                    result.skippedAttachmentIds.isNotEmpty() -> {
                     _session.value = current.copy(
                         isReverting = false,
                         diff = gateway.computeDiff(current.baseline),
-                        lastNotice = formatPartialRevertNotice(result.blockedSlots, result.unresolvedItems),
+                        lastNotice = formatPartialRevertNotice(
+                            blockedSlots = result.blockedSlots,
+                            unresolvedItems = result.unresolvedItems,
+                            attachmentLimitMessage = result.attachmentLimitMessage,
+                        ),
                         lastNoticeIsError = true,
                     )
                 }
@@ -421,21 +432,30 @@ class TryOnSandboxController(
     private fun formatPartialRevertNotice(
         blockedSlots: List<TryOnBlockedSlot>,
         unresolvedItems: List<TryOnUnresolvedItem>,
+        attachmentLimitMessage: String? = null,
     ): UiText {
-        val blockedNotice = blockedSlots.takeIf { it.isNotEmpty() }?.let(::formatBlockedRevertNotice)
-        val unresolvedNotice = unresolvedItems.takeIf { it.isNotEmpty() }?.let(::formatUnresolvedRevertNotice)
-        return when {
-            blockedNotice != null && unresolvedNotice != null -> UiText.StringResource(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR),
-                blockedNotice,
-                unresolvedNotice,
-            )
+        val notices = ArrayList<UiText>(3)
+        if (blockedSlots.isNotEmpty()) {
+            notices += formatBlockedRevertNotice(blockedSlots)
+        }
+        if (unresolvedItems.isNotEmpty()) {
+            notices += formatUnresolvedRevertNotice(unresolvedItems)
+        }
+        attachmentLimitMessage?.takeIf { it.isNotBlank() }?.let {
+            notices += UiText.DynamicString(it)
+        }
+        return when (notices.size) {
+            0 -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
 
-            blockedNotice != null -> blockedNotice
+            1 -> notices.single()
 
-            unresolvedNotice != null -> unresolvedNotice
-
-            else -> UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED))
+            else -> notices.reduce { acc, next ->
+                UiText.StringResource(
+                    ViewerHostBridge.stringRes(ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR),
+                    acc,
+                    next,
+                )
+            }
         }
     }
 

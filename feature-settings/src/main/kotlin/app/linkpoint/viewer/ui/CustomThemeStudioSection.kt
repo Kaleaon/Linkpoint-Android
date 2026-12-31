@@ -43,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
@@ -83,6 +82,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private data class QuickPickerSwatch(
     val hex: String,
@@ -90,53 +90,47 @@ private data class QuickPickerSwatch(
 )
 
 private val QUICK_PICKER_SWATCHES = listOf(
-    QuickPickerSwatch("#22FF88", ViewerResourceBridge.stringResByName("theme_studio_swatch_neon_green", "Neon green")),
-    QuickPickerSwatch("#00E477", ViewerResourceBridge.stringResByName("theme_studio_swatch_emerald", "Emerald")),
-    QuickPickerSwatch("#FFBD58", ViewerResourceBridge.stringResByName("theme_studio_swatch_amber", "Amber")),
-    QuickPickerSwatch("#6EC1FF", ViewerResourceBridge.stringResByName("theme_studio_swatch_sky_blue", "Sky blue")),
-    QuickPickerSwatch("#D278FF", ViewerResourceBridge.stringResByName("theme_studio_swatch_violet", "Violet")),
-    QuickPickerSwatch("#FF6B7A", ViewerResourceBridge.stringResByName("theme_studio_swatch_coral_red", "Coral red")),
-    QuickPickerSwatch("#DFE3E1", ViewerResourceBridge.stringResByName("theme_studio_swatch_soft_white", "Soft white")),
-    QuickPickerSwatch("#0A0F0E", ViewerResourceBridge.stringResByName("theme_studio_swatch_obsidian", "Obsidian")),
+    QuickPickerSwatch("#22FF88", FeatureSettingsR.string.theme_studio_swatch_neon_green),
+    QuickPickerSwatch("#00E477", FeatureSettingsR.string.theme_studio_swatch_emerald),
+    QuickPickerSwatch("#FFBD58", FeatureSettingsR.string.theme_studio_swatch_amber),
+    QuickPickerSwatch("#6EC1FF", FeatureSettingsR.string.theme_studio_swatch_sky_blue),
+    QuickPickerSwatch("#D278FF", FeatureSettingsR.string.theme_studio_swatch_violet),
+    QuickPickerSwatch("#FF6B7A", FeatureSettingsR.string.theme_studio_swatch_coral_red),
+    QuickPickerSwatch("#DFE3E1", FeatureSettingsR.string.theme_studio_swatch_soft_white),
+    QuickPickerSwatch("#0A0F0E", FeatureSettingsR.string.theme_studio_swatch_obsidian),
 )
 
 @Composable
 fun ThemeValidationError.formatLocalized(): String = when (this) {
     ThemeValidationError.EmptyInput ->
-        viewerStringResource("theme_studio_error_empty_input", "File is empty or invalid content.")
+        stringResource(FeatureSettingsR.string.theme_studio_error_empty_input)
 
     is ThemeValidationError.FileTooLarge ->
-        viewerStringResource("theme_studio_error_file_too_large", "File size (%1\$d KB) exceeds the maximum limit of %2\$d KB.", sizeKb, maxKb)
+        stringResource(FeatureSettingsR.string.theme_studio_error_file_too_large, sizeKb, maxKb)
 
     is ThemeValidationError.InvalidJsonSyntax ->
-        viewerStringResource(
-            "theme_studio_error_invalid_json",
-            "Invalid JSON syntax: %1\$s",
-            detail?.takeIf { it.isNotBlank() } ?: viewerStringResource("theme_studio_error_malformed_json", "malformed JSON"),
+        stringResource(
+            FeatureSettingsR.string.theme_studio_error_invalid_json,
+            detail?.takeIf { it.isNotBlank() } ?: stringResource(FeatureSettingsR.string.theme_studio_error_malformed_json),
         )
 
     is ThemeValidationError.NonObjectRoot ->
-        viewerStringResource("theme_studio_error_non_object_root", "Theme JSON payload must be a JSON object, got %1\$s.", actualType)
+        stringResource(FeatureSettingsR.string.theme_studio_error_non_object_root, actualType)
 
     is ThemeValidationError.UnsupportedVersion ->
-        viewerStringResource("theme_studio_error_unsupported_version", "Unsupported theme version: %1\$s. Only version %2\$d is supported.", version, supportedVersion)
+        stringResource(FeatureSettingsR.string.theme_studio_error_unsupported_version, version, supportedVersion)
 
     ThemeValidationError.MissingColorsObject ->
-        viewerStringResource("theme_studio_error_missing_colors", "Theme payload is missing a valid 'colors' object.")
+        stringResource(FeatureSettingsR.string.theme_studio_error_missing_colors)
 
     is ThemeValidationError.MissingRequiredToken ->
-        viewerStringResource(
-            "theme_studio_error_missing_required_token",
-            "Missing required color token \"%1\$s\" (%2\$s).",
-            tokenKey,
-            stringResource(labelRes),
-        )
+        stringResource(FeatureSettingsR.string.theme_studio_error_missing_required_token, tokenKey, stringResource(labelRes))
 
     is ThemeValidationError.NonStringToken ->
-        viewerStringResource("theme_studio_error_non_string_token", "Color token \"%1\$s\" must be a string, got %2\$s.", tokenKey, actualType)
+        stringResource(FeatureSettingsR.string.theme_studio_error_non_string_token, tokenKey, actualType)
 
     is ThemeValidationError.InvalidHexColor ->
-        viewerStringResource("theme_studio_error_invalid_hex", "Invalid hex color format for token \"%1\$s\": \"%2\$s\". Expected #RGB or #RRGGBB.", tokenKey, rawValue)
+        stringResource(FeatureSettingsR.string.theme_studio_error_invalid_hex, tokenKey, rawValue)
 }
 
 /**
@@ -156,6 +150,7 @@ fun CustomThemeStudioTabContent(
     onRenameTheme: (String) -> Unit,
     onSelectToken: (EditableThemeToken) -> Unit,
     modifier: Modifier = Modifier,
+    adjustedContrastWarnings: List<ThemeContrastWarning> = emptyList(),
     useVoidBackground: Boolean = false,
     activeLayoutName: String = "",
     isLightPalette: Boolean = CustomThemeCodec.isLightPalette(draftTheme.colors, fallbackColors),
@@ -184,7 +179,7 @@ fun CustomThemeStudioTabContent(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = viewerStringResource("theme_studio_dismiss_error", "Dismiss error"),
+                                contentDescription = stringResource(FeatureSettingsR.string.theme_studio_dismiss_error),
                                 tint = cs.error,
                             )
                         }
@@ -205,12 +200,12 @@ fun CustomThemeStudioTabContent(
 
             if (useVoidBackground) {
                 val resolvedLayoutName = activeLayoutName.ifBlank {
-                    viewerStringResource("theme_studio_void_override_layout_fallback", "This layout")
+                    stringResource(FeatureSettingsR.string.theme_studio_void_override_layout_fallback)
                 }
                 val voidBannerMessage = if (isLightPalette) {
-                    viewerStringResource("theme_studio_void_override_banner_light", "%1\$s applies OLED Void surfaces and light-palette text overrides. Your saved colors stay intact for other layouts.", resolvedLayoutName)
+                    stringResource(FeatureSettingsR.string.theme_studio_void_override_banner_light, resolvedLayoutName)
                 } else {
-                    viewerStringResource("theme_studio_void_override_banner_dark", "%1\$s applies OLED Void surfaces. Your saved surface colors stay intact for other layouts.", resolvedLayoutName)
+                    stringResource(FeatureSettingsR.string.theme_studio_void_override_banner_dark, resolvedLayoutName)
                 }
                 ThemedInlineStatusBanner(
                     message = voidBannerMessage,
@@ -222,7 +217,7 @@ fun CustomThemeStudioTabContent(
                 )
             }
 
-            if (contrastWarnings.isNotEmpty()) {
+            if (contrastWarnings.isNotEmpty() || adjustedContrastWarnings.isNotEmpty()) {
                 val warningLook = LocalLinkpointLook.current
                 ThemedStatusCard(
                     tone = StatusBadgeTone.WARNING,
@@ -254,19 +249,39 @@ fun CustomThemeStudioTabContent(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
-                                text = viewerStringResource("theme_studio_low_contrast_title", "Low contrast"),
+                                text = stringResource(FeatureSettingsR.string.theme_studio_low_contrast_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.titleAccentColor,
                             )
-                            val warningSummary = contrastWarnings.map { warning ->
-                                "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
-                            }.joinToString(" · ")
-                            Text(
-                                text = warningSummary,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                color = colors.secondaryTextColor,
-                            )
+                            if (contrastWarnings.isNotEmpty()) {
+                                val warningSummary = contrastWarnings.map { warning ->
+                                    "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
+                                }.joinToString(" · ")
+                                Text(
+                                    text = warningSummary,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                                    color = colors.secondaryTextColor,
+                                )
+                            }
+                            if (adjustedContrastWarnings.isNotEmpty()) {
+                                Text(
+                                    text = viewerStringResource(
+                                        "theme_studio_low_contrast_adjusted_note",
+                                        "Linkpoint adjusts rendered colors to protect contrast.",
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.secondaryTextColor,
+                                )
+                                val adjustedSummary = adjustedContrastWarnings.map { warning ->
+                                    "${stringResource(warning.labelRes)}: ${LocaleFormatters.formatDecimal(warning.ratio, decimals = 1)}:1"
+                                }.joinToString(" · ")
+                                Text(
+                                    text = adjustedSummary,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                                    color = colors.secondaryTextColor,
+                                )
+                            }
                         }
                     }
                 }
@@ -279,7 +294,7 @@ fun CustomThemeStudioTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = viewerStringResource("theme_studio_name_label", "Theme name"),
+                        text = stringResource(FeatureSettingsR.string.theme_studio_name_label),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
@@ -297,7 +312,7 @@ fun CustomThemeStudioTabContent(
                     },
                     singleLine = true,
                     placeholder = { Text(viewerStringResource("theme_studio_name_placeholder", "My Linkpoint theme")) },
-                    accessibilityLabel = viewerStringResource("theme_studio_name_label", "Theme name"),
+                    accessibilityLabel = stringResource(FeatureSettingsR.string.theme_studio_name_label),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -411,7 +426,11 @@ private fun TokenSwatchTile(
                     .size(28.dp)
                     .clip(swatchShape)
                     .background(swatchColor)
-                    .themedBorder(color = contentCs.outlineVariant, shape = swatchShape),
+                    .themedBorder(
+                        color = contentCs.outlineVariant,
+                        shape = swatchShape,
+                        allowOnTonal = true,
+                    ),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -441,11 +460,15 @@ private fun TokenSwatchTile(
                                 .size(12.dp)
                                 .clip(swatchShape)
                                 .background(voidOverrideColor)
-                                .themedBorder(color = contentCs.outlineVariant, shape = swatchShape)
+                                .themedBorder(
+                                    color = contentCs.outlineVariant,
+                                    shape = swatchShape,
+                                    allowOnTonal = true,
+                                )
                                 .testTag("theme_token_${token.key}_void_swatch"),
                         )
                         Text(
-                            text = viewerStringResource("theme_studio_void_override_badge", "Void: %1\$s", voidOverrideHex),
+                            text = stringResource(FeatureSettingsR.string.theme_studio_void_override_badge, voidOverrideHex),
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                             color = contentCs.primary,
                             maxLines = 1,
@@ -515,7 +538,7 @@ fun CustomThemeStudioFooter(
                             .testTag("theme_studio_save"),
                     ) {
                         Text(
-                            text = viewerStringResource("theme_studio_action_save", "Save to device"),
+                            text = stringResource(FeatureSettingsR.string.theme_studio_action_save),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -543,7 +566,7 @@ fun CustomThemeStudioFooter(
                             onDismissRequest = { overflowExpanded = false },
                         ) {
                             ThemedDropdownMenuItem(
-                                text = { Text(viewerStringResource("theme_studio_action_share_link", "Share link")) },
+                                text = { Text(stringResource(FeatureSettingsR.string.theme_studio_action_share_link)) },
                                 onClick = {
                                     overflowExpanded = false
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -554,7 +577,7 @@ fun CustomThemeStudioFooter(
                                     .testTag("theme_studio_share"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(viewerStringResource("theme_studio_action_export_json", "Export JSON")) },
+                                text = { Text(stringResource(FeatureSettingsR.string.theme_studio_action_export_json)) },
                                 onClick = {
                                     overflowExpanded = false
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -565,7 +588,7 @@ fun CustomThemeStudioFooter(
                                     .testTag("theme_studio_export"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(viewerStringResource("theme_studio_action_import", "Import")) },
+                                text = { Text(stringResource(FeatureSettingsR.string.theme_studio_action_import)) },
                                 onClick = {
                                     overflowExpanded = false
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -576,7 +599,7 @@ fun CustomThemeStudioFooter(
                                     .testTag("theme_studio_import"),
                             )
                             ThemedDropdownMenuItem(
-                                text = { Text(viewerStringResource("theme_studio_action_reset", "Reset")) },
+                                text = { Text(stringResource(FeatureSettingsR.string.theme_studio_action_reset)) },
                                 onClick = {
                                     overflowExpanded = false
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -616,7 +639,7 @@ fun CustomThemeStudioFooter(
                             .testTag("theme_studio_save"),
                     ) {
                         Text(
-                            text = viewerStringResource("theme_studio_action_save", "Save to device"),
+                            text = stringResource(FeatureSettingsR.string.theme_studio_action_save),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -631,7 +654,7 @@ fun CustomThemeStudioFooter(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             StudioSecondaryFooterButton(
-                                label = viewerStringResource("theme_studio_action_share_link", "Share link"),
+                                label = stringResource(FeatureSettingsR.string.theme_studio_action_share_link),
                                 tag = "theme_studio_share",
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -640,7 +663,7 @@ fun CustomThemeStudioFooter(
                                 modifier = Modifier.weight(1f),
                             )
                             StudioSecondaryFooterButton(
-                                label = viewerStringResource("theme_studio_action_export_json", "Export JSON"),
+                                label = stringResource(FeatureSettingsR.string.theme_studio_action_export_json),
                                 tag = "theme_studio_export",
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -654,7 +677,7 @@ fun CustomThemeStudioFooter(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             StudioSecondaryFooterButton(
-                                label = viewerStringResource("theme_studio_action_import", "Import"),
+                                label = stringResource(FeatureSettingsR.string.theme_studio_action_import),
                                 tag = "theme_studio_import",
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -663,7 +686,7 @@ fun CustomThemeStudioFooter(
                                 modifier = Modifier.weight(1f),
                             )
                             StudioSecondaryFooterButton(
-                                label = viewerStringResource("theme_studio_action_reset", "Reset"),
+                                label = stringResource(FeatureSettingsR.string.theme_studio_action_reset),
                                 tag = "theme_studio_reset",
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -782,7 +805,11 @@ fun TokenColorPickerDialog(
                         .size(32.dp)
                         .clip(swatchShape)
                         .background(currentColor)
-                        .themedBorder(color = contentCs.outlineVariant, shape = swatchShape),
+                        .themedBorder(
+                            color = contentCs.outlineVariant,
+                            shape = swatchShape,
+                            allowOnTonal = true,
+                        ),
                 )
                 Column {
                     Text(
@@ -822,10 +849,10 @@ fun TokenColorPickerDialog(
                             hexInvalid = true
                         }
                     },
-                    label = { Text(viewerStringResource("theme_studio_color_picker_hex_label", "Hex color")) },
+                    label = { Text(stringResource(FeatureSettingsR.string.theme_studio_color_picker_hex_label)) },
                     singleLine = true,
                     isError = hexInvalid,
-                    errorMessage = if (hexInvalid) viewerStringResource("theme_studio_color_picker_hex_error", "Use #RGB or #RRGGBB") else null,
+                    errorMessage = if (hexInvalid) stringResource(FeatureSettingsR.string.theme_studio_color_picker_hex_error) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -867,12 +894,7 @@ fun TokenColorPickerDialog(
                         ) {
                             for (swatch in rowSwatches) {
                                 val presetColor = CustomThemeCodec.parseHexToColor(swatch.hex) ?: frostedCs.surface
-                                val swatchDescription = viewerStringResource(
-                                    "theme_studio_swatch_cd",
-                                    "Select %1\$s (%2\$s)",
-                                    stringResource(swatch.nameRes),
-                                    swatch.hex,
-                                )
+                                val swatchDescription = stringResource(FeatureSettingsR.string.theme_studio_swatch_cd, stringResource(swatch.nameRes), swatch.hex)
                                 val isSelected = normalizedCurrentHex.equals(swatch.hex, ignoreCase = true)
                                 val swatchInteractionSource = remember { MutableInteractionSource() }
                                 Box(
@@ -912,6 +934,7 @@ fun TokenColorPickerDialog(
                                                 color = if (isSelected) frostedCs.primary else frostedCs.outlineVariant,
                                                 width = if (isSelected) look.emphasisBorderWidth(2.dp) else look.controlBorderWidth,
                                                 shape = swatchShape,
+                                                allowOnTonal = true,
                                             ),
                                     )
                                 }
@@ -930,7 +953,7 @@ fun TokenColorPickerDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("color_picker_cancel"),
             ) {
-                Text(viewerStringResource("theme_studio_color_picker_cancel", "Cancel"))
+                Text(stringResource(FeatureSettingsR.string.theme_studio_color_picker_cancel))
             }
         },
         confirmButton = {

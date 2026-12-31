@@ -8,7 +8,6 @@ import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout

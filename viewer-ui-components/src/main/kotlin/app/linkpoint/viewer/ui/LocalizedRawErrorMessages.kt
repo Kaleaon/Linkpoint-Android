@@ -22,6 +22,7 @@ import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeoutException
 import javax.net.ssl.SSLException
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 fun AutoReconnectState.formatStatusLocalized(context: Context): String? = when (this) {
     is AutoReconnectState.WaitingForNetwork ->
@@ -50,7 +51,10 @@ private fun classifyRawErrorMessageResId(
             ViewerResourceBridge.stringResByName("core_error_timeout", "The request timed out. Please try again.")
 
         lower.contains("not connected") || lower.contains("disconnected") ->
-            ViewerResourceBridge.stringResByName("core_notice_not_connected", "Not connected to a simulator.")
+            UiComponentsR.string.core_notice_not_connected
+
+        lower.contains("insufficient permissions") ->
+            ViewerResourceBridge.stringResByName("core_error_insufficient_permissions", "Access denied (insufficient permissions).")
 
         lower.contains("no capability") ||
             (

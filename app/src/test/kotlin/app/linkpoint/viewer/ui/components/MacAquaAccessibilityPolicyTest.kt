@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver

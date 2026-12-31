@@ -45,7 +45,6 @@ import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.resetChatTextColors
 import app.linkpoint.viewer.setChatFontSize
-import app.linkpoint.viewer.setChatTextColor
 import app.linkpoint.viewer.setShowChatTimestampSeconds
 import app.linkpoint.viewer.setShowChatTimestamps
 import app.linkpoint.viewer.showChatTimestampSeconds

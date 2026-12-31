@@ -23,7 +23,6 @@ import app.linkpoint.viewer.UnreadSummarySnapshot
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderDeliveryResult
 import app.linkpoint.viewer.calendar.EventReminderNotification
-import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs

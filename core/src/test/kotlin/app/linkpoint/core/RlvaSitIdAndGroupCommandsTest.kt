@@ -500,7 +500,9 @@ class RlvaSitIdAndGroupCommandsTest {
                 sim.signal.awaitCondition(2_000L, "ActivateGroup for groupB") {
                     sim.activateGroupIds.contains(groupB)
                 }
-                assertEquals(groupB, session.activeGroupId.value)
+                val _ = session.activeGroupId.awaitState(2_000L, "activeGroupId updated to groupB") {
+                    it == groupB
+                }
 
                 // 5. Unknown group is ignored without sending ActivateGroup
                 val countBeforeUnknown = sim.activateGroupIds.size
@@ -517,7 +519,9 @@ class RlvaSitIdAndGroupCommandsTest {
                 sim.signal.awaitCondition(2_000L, "ActivateGroup NULL_UUID") {
                     sim.activateGroupIds.contains(Messages.NULL_UUID)
                 }
-                assertNull(session.activeGroupId.value)
+                val _ = session.activeGroupId.awaitState(2_000L, "activeGroupId cleared to null") {
+                    it == null
+                }
 
                 sim.sendOwnerSay(relayId, "Relay", "@getgroup=604")
                 val deactivatedReply = sim.signal.awaitValue(2_000L, "getgroup after none") {

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.LocalThemedSurfaceBackdropColor
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 fun previewCardUsesShaderBackdrop(
     previewCardChrome: PreviewCardChrome,
@@ -163,8 +165,27 @@ fun previewCardUsesEditorialInkRules(
 fun previewCardUsesHairlineInnerFrame(
     previewCardChrome: PreviewCardChrome,
     navChrome: NavChrome,
-): Boolean = previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
-    (navChrome == NavChrome.SWISS_GRID || navChrome == NavChrome.BOTTOM_EDITORIAL)
+): Boolean = (
+    previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
+        (navChrome == NavChrome.SWISS_GRID || navChrome == NavChrome.BOTTOM_EDITORIAL)
+    ) ||
+    (previewCardChrome == PreviewCardChrome.ART_DECO_STEPPED && navChrome == NavChrome.LEFT_RAIL)
+
+fun previewCardInnerUseDefaultBorder(
+    outerCardIsFrostedHost: Boolean,
+    useHairlineInnerFrame: Boolean,
+    cardStyle: CardStyle,
+): Boolean = (outerCardIsFrostedHost && !useHairlineInnerFrame) ||
+    (useHairlineInnerFrame && cardStyle == CardStyle.RULE)
+
+fun resolveArtDecoPreviewSurfaceBackground(
+    hostBackdropColor: Color?,
+    cardColor: Color,
+    fallbackBackground: Color,
+): Color = hostBackdropColor
+    ?.takeIf { it != Color.Unspecified && it != Color.Transparent && it.alpha > 0f }
+    ?: cardColor.takeIf { it != Color.Unspecified && it != Color.Transparent && it.alpha > 0f }
+    ?: fallbackBackground
 
 fun previewCardInnerContainerColor(
     useEditorialInkRules: Boolean,
@@ -204,8 +225,13 @@ fun previewCardInnerBorder(
             previewCardChrome = previewLook.previewCardChrome,
             highContrast = previewLook.highContrast,
         )
+        val borderColor = if (previewLook.chromeProfile == ChromeProfile.TERMINAL_CRT) {
+            colorScheme.primary
+        } else {
+            colorScheme.outlineVariant
+        }
         previewLook.borderStroke(
-            color = colorScheme.outlineVariant,
+            color = borderColor,
             containerColor = innerContainerColor,
         )
     }
@@ -285,14 +311,20 @@ fun LiveDesignPreviewCard(
             Modifier.fillMaxWidth()
         }
 
-        PreviewCardChrome.ART_DECO_STEPPED ->
+        PreviewCardChrome.ART_DECO_STEPPED -> {
+            val hostBackdropColor = LocalThemedSurfaceBackdropColor.current
             Modifier
                 .fillMaxWidth()
                 .artDecoSteppedFrame(
                     metallic = activePalette.effects?.metallic,
                     fallbackAccent = cs.primary,
-                    surfaceBackground = cardColor.takeIf { it.alpha > 0f } ?: cs.background,
+                    surfaceBackground = resolveArtDecoPreviewSurfaceBackground(
+                        hostBackdropColor = hostBackdropColor,
+                        cardColor = cardColor,
+                        fallbackBackground = cs.background,
+                    ),
                 )
+        }
 
         PreviewCardChrome.SWISS_HAIRLINE -> if (useEditorialInkRules) {
             Modifier
@@ -316,6 +348,7 @@ fun LiveDesignPreviewCard(
                 colorScheme = cs,
                 accentColor = cs.primary,
                 surfaceBackground = cardColor,
+                highContrast = previewLook.highContrast,
             )
             Modifier
                 .fillMaxWidth()
@@ -474,7 +507,11 @@ fun LiveDesignPreviewCard(
                                         colorScheme = cs,
                                         glassEnabled = effectiveGlassEnabled,
                                     ),
-                                    useDefaultBorder = outerCardIsFrostedHost && !useHairlineInnerFrame,
+                                    useDefaultBorder = previewCardInnerUseDefaultBorder(
+                                        outerCardIsFrostedHost = outerCardIsFrostedHost,
+                                        useHairlineInnerFrame = useHairlineInnerFrame,
+                                        cardStyle = previewLook.look.card,
+                                    ),
                                     applySurfaceTreatment = !useHairlineInnerFrame,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -482,7 +519,13 @@ fun LiveDesignPreviewCard(
                                             when {
                                                 useEditorialInkRules -> Modifier.testTag("appearance_live_preview_editorial_frame")
 
-                                                useHairlineInnerFrame -> Modifier.testTag("appearance_live_preview_swiss_frame")
+                                                previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE &&
+                                                    useHairlineInnerFrame ->
+                                                    Modifier.testTag("appearance_live_preview_swiss_frame")
+
+                                                previewLook.previewCardChrome == PreviewCardChrome.ART_DECO_STEPPED &&
+                                                    useHairlineInnerFrame ->
+                                                    Modifier.testTag("appearance_live_preview_art_deco_frame")
 
                                                 previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME ->
                                                     Modifier.testTag("appearance_live_preview_brutalist_frame")
@@ -575,6 +618,7 @@ fun LiveDesignPreviewCard(
                                                     activeIndex = 2,
                                                     accentColor = contentCs.primary,
                                                     surfaceBackground = opaqueInnerContainerColor,
+                                                    highContrast = previewLook.highContrast,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .height(6.dp)
@@ -587,11 +631,11 @@ fun LiveDesignPreviewCard(
                                             ) {
                                                 SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = contentCs.secondary)
                                                 if (LayoutPacks.isCanonical(activeLayout.key)) {
-                                                    SettingsAccentBadge(text = viewerStringResource("shell_appearance_canonical_badge", "Canonical"), accent = contentCs.primary)
+                                                    SettingsAccentBadge(text = stringResource(FeatureSettingsR.string.shell_appearance_canonical_badge), accent = contentCs.primary)
                                                 }
                                                 if (largeTypeEnabled) {
                                                     SettingsAccentBadge(
-                                                        text = viewerStringResource("settings_large_type_badge_on", "LARGE TYPE: ON"),
+                                                        text = stringResource(FeatureSettingsR.string.settings_large_type_badge_on),
                                                         accent = contentCs.primary,
                                                     )
                                                 }
@@ -645,7 +689,7 @@ fun LiveDesignPreviewCard(
                                                             if (if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light) {
                                                                 ViewerResourceBridge.stringResByName("enum_palette_family_daylight", "Daylight")
                                                             } else {
-                                                                ViewerResourceBridge.stringResByName("settings_appearance_mode_dark", "Dark")
+                                                                FeatureSettingsR.string.settings_appearance_mode_dark
                                                             },
                                                         ),
                                                         accent = lp.info,
@@ -695,7 +739,10 @@ fun LiveDesignPreviewCard(
                                                     } else {
                                                         previewLook.chipInactiveContent
                                                     },
-                                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                                                    modifier = Modifier.padding(
+                                                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                                                        vertical = LocalLinkpointDensity.current.microSpacing,
+                                                    ),
                                                 )
                                             }
                                         }
@@ -714,13 +761,13 @@ fun LiveDesignPreviewCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                         .testTag("appearance_v3_profile_summary"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = viewerStringResource("settings_appearance_corners_value", "Corners: %1\$s", stringResource(activeLayout.cornerProfile.labelRes)),
+                        text = stringResource(FeatureSettingsR.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -730,7 +777,7 @@ fun LiveDesignPreviewCard(
                         color = cs.outlineVariant,
                     )
                     Text(
-                        text = viewerStringResource("settings_appearance_density_value", "Density: %1\$s", stringResource(activeLayout.densityProfile.labelRes)),
+                        text = stringResource(FeatureSettingsR.string.settings_appearance_density_value, stringResource(activeLayout.densityProfile.labelRes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -740,7 +787,7 @@ fun LiveDesignPreviewCard(
                         color = cs.outlineVariant,
                     )
                     Text(
-                        text = viewerStringResource("settings_appearance_motion_value", "Motion: %1\$s", stringResource(activeLayout.motionProfile.labelRes)),
+                        text = stringResource(FeatureSettingsR.string.settings_appearance_motion_value, stringResource(activeLayout.motionProfile.labelRes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )

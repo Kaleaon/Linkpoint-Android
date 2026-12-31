@@ -103,27 +103,15 @@ class RetainedGlesDrawCacheLifecycleTest {
     )
 
     private fun glesFile(name: String): String {
+        if (name == "GlesWorldRenderer.kt") {
+            return app.linkpoint.core.KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.gles")
+        }
         val relPath = "src/main/kotlin/app/linkpoint/viewer/world/gles/$name"
         val candidates = listOf(File(relPath), File("app", relPath))
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
+        return file.readText()
     }
 
     @Test
@@ -1565,6 +1553,56 @@ class RetainedGlesDrawCacheLifecycleTest {
         assertEquals(1, lastObservedVersion)
         assertEquals(2L, cache.rebuildCount)
         assertFalse(cache.isDirty)
+    }
+
+    @Test
+    fun regionScopedPendingTextureIndexAndCachePatchIsolateCollidingLocalIds() {
+        val sharedLocalId = 42L
+        val rootKey = RegionObjectKey(0L, sharedLocalId)
+        val eastHandle = (1001L * 256L shl 32) or (1000L * 256L)
+        val eastKey = RegionObjectKey(eastHandle, sharedLocalId)
+
+        val rootTex = UUID.randomUUID()
+        val eastTex = UUID.randomUUID()
+        val pending = GlesPendingTextureIndex()
+        pending.record(rootTex, rootKey)
+        pending.record(eastTex, eastKey)
+
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val rootItem = drawItem(localId = sharedLocalId, mesh = "root_prim", textureGlId = WHITE_TEX)
+        val eastItem = drawItem(localId = sharedLocalId, mesh = "east_prim", textureGlId = WHITE_TEX)
+            .copy(regionHandle = eastHandle, castShadows = false)
+        val initial = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            listOf(rootItem, eastItem)
+        }
+        assertEquals(2, initial.opaque.size)
+
+        // Uploading eastTex matches only eastKey; patching eastKey leaves root localId=42 untouched.
+        val affected = HashSet<RegionObjectKey>()
+        assertTrue(pending.collectAffectedObjects(setOf(eastTex), affected))
+        assertEquals(setOf(eastKey), affected)
+
+        pending.clearObject(eastKey)
+        val eastPatched = eastItem.copy(textureGlId = 77)
+        assertTrue(cache.replaceObjectItems(eastKey, listOf(eastPatched)))
+        val afterPatch = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            error("Incremental region-scoped patch must not trigger full rebuild")
+        }
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(WHITE_TEX, afterPatch.opaque.first { it.regionHandle == 0L && it.localId == sharedLocalId }.textureGlId)
+        assertEquals(77, afterPatch.opaque.first { it.regionHandle == eastHandle && it.localId == sharedLocalId }.textureGlId)
+
+        // Evicting/disabling the neighbor region removes only eastKey while keeping root pending & cached.
+        assertTrue(cache.replaceObjectItems(eastKey, emptyList()))
+        val afterEvict = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            error("Removing evicted neighbor key must not trigger full rebuild")
+        }
+        assertEquals(1, afterEvict.opaque.size)
+        assertEquals(0L, afterEvict.opaque[0].regionHandle)
+        assertEquals(sharedLocalId, afterEvict.opaque[0].localId)
+        affected.clear()
+        assertTrue(pending.collectAffectedObjects(setOf(rootTex), affected))
+        assertEquals(setOf(rootKey), affected)
     }
 
     private data class FakeGlesTex(

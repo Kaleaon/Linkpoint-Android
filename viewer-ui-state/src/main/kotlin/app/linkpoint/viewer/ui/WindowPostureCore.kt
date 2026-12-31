@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -123,6 +122,21 @@ enum class HingeSafeOverlayHorizontalAnchor {
 
     /** End-aligned or centered overlays: physical right pane in LTR, physical left pane in RTL. */
     TRAILING,
+}
+
+/**
+ * Resolves the [HingeSafeOverlayHorizontalAnchor] for floating World overlays in `BOOK` posture.
+ *
+ * When a docked trailing drawer is active, overlays relocate to
+ * [HingeSafeOverlayHorizontalAnchor.LEADING] so they stay clear of both the vertical hinge and the
+ * docked trailing drawer. Otherwise they default to [HingeSafeOverlayHorizontalAnchor.TRAILING].
+ */
+fun resolveWorldOverlayHorizontalAnchor(
+    dockedTrailingDrawerActive: Boolean,
+): HingeSafeOverlayHorizontalAnchor = if (dockedTrailingDrawerActive) {
+    HingeSafeOverlayHorizontalAnchor.LEADING
+} else {
+    HingeSafeOverlayHorizontalAnchor.TRAILING
 }
 
 /**
@@ -838,7 +852,27 @@ fun resolveHingeSafeModalPane(
                 hingeEndPx = bounds.bottom.toFloat(),
                 minHingeGapPx = minHingeGapPx,
                 minPaneSizePx = minPaneSizePx,
-            ) ?: return unconstrained
+            )
+            if (geometry == null) {
+                val hingeTop = bounds.top.toFloat()
+                val hingeBottom = bounds.bottom.toFloat()
+                val leadingAboveHinge = hingeTop - containerOriginY
+                val hingeIntersectsContainer = hingeTop < containerOriginY + safeHeight &&
+                    hingeBottom > containerOriginY
+                return if (hingeIntersectsContainer && leadingAboveHinge >= minPaneSizePx.coerceAtLeast(0f)) {
+                    ModalSafePanePx(
+                        leftPx = 0f,
+                        topPx = 0f,
+                        widthPx = safeWidth,
+                        heightPx = leadingAboveHinge.coerceAtMost(safeHeight),
+                        isConstrained = true,
+                        postureKind = DevicePostureKind.TABLETOP,
+                        isRelocatedAboveHinge = true,
+                    )
+                } else {
+                    unconstrained
+                }
+            }
             val safeImeBottom = imeBottomPx.coerceAtLeast(0f)
             val imeUsableThreshold = minUsableImePaneHeightPx.coerceAtLeast(minPaneSizePx.coerceAtLeast(0f))
             val remainingLowerHeight = geometry.trailingSizePx - safeImeBottom

@@ -70,7 +70,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.util.Locale
 import java.util.UUID
@@ -283,6 +282,115 @@ class LocaleLifecycleHardeningRobolectricTest {
             )
             assertEquals("fr", Locale.getDefault().language)
             assertEquals("fr", app.lastObservedLocaleTag)
+        }
+    }
+
+    @Test
+    fun api29To32OnConfigurationChangedRestoresDefaultLocaleAndDeliversTargetLocaleContext() {
+        withSdkInt(Build.VERSION_CODES.S) {
+            Locale.setDefault(Locale.US)
+            prefs.appLanguageTag = "ja"
+
+            assertNull("ViewerHost must start uninitialized", app.hostOrNull)
+            app.onCreate()
+            assertEquals("ja", Locale.getDefault().language)
+
+            val observedRefreshLanguages = CopyOnWriteArrayList<String>()
+            LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
+                val _ = observedRefreshLanguages.add(ctx.resources.configuration.locales[0].language)
+            }
+
+            // Simulate Android resetting JVM default locale during a routine configuration change
+            // (orientation / dark mode / font scale) with an English system configuration.
+            Locale.setDefault(Locale.US)
+            val rotatedEnConfig = Configuration(app.resources.configuration).apply {
+                setLocales(LocaleList.forLanguageTags("en-US"))
+                orientation = Configuration.ORIENTATION_LANDSCAPE
+                fontScale = 1.25f
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+            }
+            app.onConfigurationChanged(rotatedEnConfig)
+            runBlocking { app.awaitPendingLocaleRefreshForTesting() }
+
+            assertEquals(
+                "onConfigurationChanged must restore Locale.getDefault() to the stored per-app locale on API 29-32",
+                "ja",
+                Locale.getDefault().language,
+            )
+            assertNull("onConfigurationChanged must not initialize ViewerHost on API 29-32", app.hostOrNull)
+
+            // When the active locale tag changes (or pending refresh triggers), refreshContext must
+            // carry the stored per-app locale instead of the unwrapped English system config.
+            prefs.appLanguageTag = "fr"
+            Locale.setDefault(Locale.US)
+            app.onConfigurationChanged(rotatedEnConfig)
+            runBlocking { app.awaitPendingLocaleRefreshForTesting() }
+
+            assertEquals("fr", Locale.getDefault().language)
+            assertEquals(listOf("fr"), observedRefreshLanguages.toList())
+            assertNull("Legacy locale refresh must not initialize ViewerHost", app.hostOrNull)
+
+            // When stored tag is cleared (System default), syncFromPlatform restores resolveSystemLocale.
+            prefs.appLanguageTag = ""
+            Locale.setDefault(Locale.JAPANESE)
+            val expectedSystemLocale = AppLocaleController.resolveSystemLocale(app)
+            app.onConfigurationChanged(rotatedEnConfig)
+            runBlocking { app.awaitPendingLocaleRefreshForTesting() }
+
+            assertEquals(expectedSystemLocale, Locale.getDefault())
+            assertEquals(expectedSystemLocale.language, observedRefreshLanguages.last())
+        }
+    }
+
+    @Test
+    fun api29To32ApplyAppLocaleAndRefreshPassesTargetLocaleContextForExplicitAndSystemDefault() {
+        withSdkInt(Build.VERSION_CODES.S) {
+            Locale.setDefault(Locale.US)
+            val observedLocales = mutableListOf<Locale>()
+
+            AppLocaleController.applyAppLocaleAndRefresh(
+                context = app,
+                languageTag = "ja",
+                onRefresh = { ctx ->
+                    observedLocales += ctx.resources.configuration.locales[0]
+                },
+            )
+
+            assertEquals("ja", Locale.getDefault().language)
+            assertEquals(1, observedLocales.size)
+            assertEquals("ja", observedLocales.last().language)
+
+            val expectedSystemLocale = AppLocaleController.resolveSystemLocale(app)
+            AppLocaleController.applyAppLocaleAndRefresh(
+                context = app,
+                languageTag = "",
+                onRefresh = { ctx ->
+                    observedLocales += ctx.resources.configuration.locales[0]
+                },
+            )
+
+            assertEquals(expectedSystemLocale, Locale.getDefault())
+            assertEquals(2, observedLocales.size)
+            assertEquals(expectedSystemLocale.toLanguageTag(), observedLocales.last().toLanguageTag())
+        }
+    }
+
+    @Test
+    fun api29To32LocaleRefreshCoordinatorDefensivelyWrapsUnwrappedApplicationContext() {
+        withSdkInt(Build.VERSION_CODES.S) {
+            prefs.appLanguageTag = "ja"
+            Locale.setDefault(Locale.US)
+
+            val observedLanguages = CopyOnWriteArrayList<String>()
+            LocaleRefreshCoordinator.refreshObserverForTest = { ctx ->
+                val _ = observedLanguages.add(ctx.resources.configuration.locales[0].language)
+            }
+
+            LocaleRefreshCoordinator.refresh(app)
+
+            assertEquals(listOf("ja"), observedLanguages.toList())
+            assertEquals("ja", Locale.getDefault().language)
+            assertNull("Defensive refresh must not initialize ViewerHost", app.hostOrNull)
         }
     }
 

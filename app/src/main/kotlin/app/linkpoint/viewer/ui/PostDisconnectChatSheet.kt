@@ -45,6 +45,7 @@ import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
@@ -226,7 +227,7 @@ internal fun PostDisconnectChatSheet(
         closeContentDescription = stringResource(R.string.login_disconnect_chat_sheet_close_cd),
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 160.dp,
+        compactBodyHeaderReserve = 180.dp,
         modifier = modifier.testTag("post_disconnect_chat_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -237,7 +238,8 @@ internal fun PostDisconnectChatSheet(
                 .fillMaxWidth()
                 .then(if (isUnifiedChromeScroll) Modifier else Modifier.fillMaxHeight()),
         ) {
-            val useUnifiedCompactList = !isUnifiedChromeScroll && shouldUseUnifiedCompactDisconnectList(maxHeight)
+            val useUnifiedCompactList = !isUnifiedChromeScroll &&
+                shouldUseUnifiedCompactDisconnectList(maxHeight, currentEffectiveFontScale())
             val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
 
             val activeThreadKey: String

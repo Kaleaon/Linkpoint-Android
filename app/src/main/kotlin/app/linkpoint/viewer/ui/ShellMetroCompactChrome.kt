@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,12 +17,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
@@ -30,29 +34,148 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.linkpoint.viewer.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.PrivacyShieldPolicy
+import app.linkpoint.viewer.PrivacyShieldState
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import kotlinx.coroutines.launch
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
-internal val METRO_COMPACT_HEADER_MIN_HEIGHT: Dp = 48.dp
-internal val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
+val METRO_COMPACT_HEADER_MIN_HEIGHT: Dp = 48.dp
+val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
+internal val METRO_COMPACT_APPBAR_MORE_BUTTON_WIDTH: Dp = 48.dp
+internal val METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH: Dp = 96.dp
+internal val METRO_COMPACT_APPBAR_FULL_STATUS_MIN_WIDTH: Dp = 120.dp
+internal val METRO_COMPACT_APPBAR_BALANCE_ONLY_WIDTH_THRESHOLD: Dp = 320.dp
+internal val METRO_COMPACT_APPBAR_PILL_SLOT_WIDTH: Dp = 50.dp
+internal val METRO_COMPACT_APPBAR_SOUND_SLOT_WIDTH: Dp = 50.dp
+internal val METRO_COMPACT_APPBAR_ICON_SLOT_WIDTH: Dp = 48.dp
+
+/**
+ * Deterministic horizontal width-budget allocation for [MetroCompactAppBarRow] in compact World
+ * mode. Reserves [METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH] for `metro_appbar_status_text` and
+ * [METRO_COMPACT_APPBAR_MORE_BUTTON_WIDTH] for `metro_appbar_more_button` before allocating
+ * inline slots to [HeaderActionIcons].
+ */
+@Immutable
+internal data class MetroCompactAppBarWidthBudget(
+    val availableWidthDp: Dp,
+    val remainingStatusWidthDp: Dp,
+    val preferBalanceOnlyStatus: Boolean,
+    val slotVisibility: HeaderActionSlotVisibility,
+    val foldedPocketMode: Boolean,
+    val foldedPrivacyShield: Boolean,
+    val foldedSound: Boolean,
+    val foldedNotifications: Boolean,
+    val foldedAccountHub: Boolean,
+)
+
+internal fun resolveMetroCompactAppBarAvailableWidthDp(
+    localAvailableWidthDp: Dp?,
+    constraintMaxWidthDp: Dp,
+    fallbackWidthDp: Dp,
+): Dp {
+    val finiteConstraint = constraintMaxWidthDp.takeIf { it != Dp.Infinity && it > 0.dp }
+    val validLocal = localAvailableWidthDp?.takeIf { it != Dp.Infinity && it > 0.dp }
+    return when {
+        validLocal != null && finiteConstraint != null -> minOf(validLocal, finiteConstraint)
+        finiteConstraint != null -> finiteConstraint
+        validLocal != null -> validLocal
+        else -> fallbackWidthDp.coerceAtLeast(0.dp)
+    }
+}
+
+/**
+ * Computes which [HeaderActionIcons] slots stay inline vs. fold into [ThemedOverflowActionMenu]
+ * so `metro_appbar_status_text` keeps at least [METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH] and
+ * `metro_appbar_more_button` stays unclipped with a `48.dp` touch target across phone widths,
+ * density profiles, active safety pills, and narrow foldable book panes.
+ *
+ * Allocation priority (highest kept inline first):
+ * 1. `metro_appbar_more_button` (always pinned)
+ * 2. Active safety pills (`PocketModeHeaderPill`, `PrivacyShieldHeaderPill`)
+ * 3. Account Hub (`topbar_account_hub_button`)
+ * 4. Notifications (`topbar_notifications_button`)
+ * 5. Sound (`topbar_sound_button`)
+ */
+internal fun resolveMetroCompactAppBarWidthBudget(
+    availableWidthDp: Dp,
+    startPadding: Dp,
+    endPadding: Dp,
+    itemSpacing: Dp,
+    hasHost: Boolean,
+    pocketModeEnabled: Boolean,
+    privacyShieldActive: Boolean,
+): MetroCompactAppBarWidthBudget {
+    val horizontalOverhead = startPadding + endPadding + itemSpacing
+    val nonTrailingReserved = horizontalOverhead + METRO_COMPACT_APPBAR_MORE_BUTTON_WIDTH
+    var remainingForTrailing = (availableWidthDp - nonTrailingReserved - METRO_COMPACT_APPBAR_MIN_STATUS_WIDTH)
+        .coerceAtLeast(0.dp)
+    var allocatedTrailingWidth = 0.dp
+
+    fun tryAllocate(needed: Boolean, slotWidth: Dp): Boolean {
+        if (!needed) return false
+        if (remainingForTrailing >= slotWidth) {
+            remainingForTrailing -= slotWidth
+            allocatedTrailingWidth += slotWidth
+            return true
+        }
+        return false
+    }
+
+    val pocketEligible = hasHost && pocketModeEnabled
+    val privacyEligible = hasHost && privacyShieldActive
+    val soundEligible = hasHost
+    val notificationsEligible = hasHost
+
+    val showPocketModePill = tryAllocate(pocketEligible, METRO_COMPACT_APPBAR_PILL_SLOT_WIDTH)
+    val showPrivacyShieldPill = tryAllocate(privacyEligible, METRO_COMPACT_APPBAR_PILL_SLOT_WIDTH)
+    val showAccountHubButton = tryAllocate(true, METRO_COMPACT_APPBAR_ICON_SLOT_WIDTH)
+    val showNotificationsButton = tryAllocate(notificationsEligible, METRO_COMPACT_APPBAR_ICON_SLOT_WIDTH)
+    val showSoundButton = tryAllocate(soundEligible, METRO_COMPACT_APPBAR_SOUND_SLOT_WIDTH)
+
+    val remainingStatusWidthDp = (availableWidthDp - nonTrailingReserved - allocatedTrailingWidth)
+        .coerceAtLeast(0.dp)
+    val preferBalanceOnlyStatus = availableWidthDp < METRO_COMPACT_APPBAR_BALANCE_ONLY_WIDTH_THRESHOLD ||
+        remainingStatusWidthDp < METRO_COMPACT_APPBAR_FULL_STATUS_MIN_WIDTH
+
+    return MetroCompactAppBarWidthBudget(
+        availableWidthDp = availableWidthDp,
+        remainingStatusWidthDp = remainingStatusWidthDp,
+        preferBalanceOnlyStatus = preferBalanceOnlyStatus,
+        slotVisibility = HeaderActionSlotVisibility(
+            showPocketModePill = showPocketModePill,
+            showPrivacyShieldPill = showPrivacyShieldPill,
+            showSoundButton = showSoundButton,
+            showNotificationsButton = showNotificationsButton,
+            showAccountHubButton = showAccountHubButton,
+        ),
+        foldedPocketMode = pocketEligible && !showPocketModePill,
+        foldedPrivacyShield = privacyEligible && !showPrivacyShieldPill,
+        foldedSound = soundEligible && !showSoundButton,
+        foldedNotifications = notificationsEligible && !showNotificationsButton,
+        foldedAccountHub = !showAccountHubButton,
+    )
+}
 
 /**
  * True on compact phones (`< 680.dp`) when viewing the live 3D [NavDestination.WORLD], where
  * Metro collapses the top eyebrow [ShellHeaderRow] and slims its pivot/app bars to `48.dp`.
  */
-internal fun isMetroCompactWorldMode(state: ShellChromeState): Boolean = !state.isWide && state.selectedDestination == NavDestination.WORLD
+fun isMetroCompactWorldMode(state: ShellChromeState): Boolean = !state.isWide && state.selectedDestination == NavDestination.WORLD
 
 /**
  * Resolves the minimum height of Metro's [ShellHeaderRow]: `48.dp` on compact phones to trim
  * non-World fixed chrome while preserving `48.dp` touch targets, and `toolbarHeight` on wide
  * viewports to preserve the `64.dp` Metro header contract.
  */
-internal fun resolveMetroCompactHeaderMinHeight(
+fun resolveMetroCompactHeaderMinHeight(
     isWide: Boolean,
     toolbarHeight: Dp,
 ): Dp = if (isWide) toolbarHeight else METRO_COMPACT_HEADER_MIN_HEIGHT
@@ -62,12 +185,12 @@ internal fun resolveMetroCompactHeaderMinHeight(
  * non-Zen World chrome at or under `96.dp`, while preserving the pack's `dockBarHeightDp` contract
  * on wide viewports.
  */
-internal fun resolveMetroCompactAppBarMinHeight(
+fun resolveMetroCompactAppBarMinHeight(
     isWide: Boolean,
     dockBarHeight: Dp,
 ): Dp = if (isWide) dockBarHeight else METRO_COMPACT_APPBAR_MIN_HEIGHT
 
-internal fun resolveMetroCompactPivotContentPadding(
+fun resolveMetroCompactPivotContentPadding(
     spacingUnit: Dp,
     compactPhoneMode: Boolean,
 ): PaddingValues = PaddingValues(
@@ -78,7 +201,7 @@ internal fun resolveMetroCompactPivotContentPadding(
 )
 
 @Composable
-internal fun MetroCompactPivotTab(
+fun MetroCompactPivotTab(
     dest: NavDestination,
     active: Boolean,
     badgeCount: Int,
@@ -147,16 +270,17 @@ internal fun MetroCompactPivotTab(
  * Computes Metro secondary overflow destinations by subtracting the active [visiblePivotDestinations]
  * from [NavDestination.ALL_ITEMS] so any destination absent from the pivot remains reachable.
  */
-internal fun resolveMetroOverflowDestinations(
+fun resolveMetroOverflowDestinations(
     visiblePivotDestinations: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
     allDestinations: List<NavDestination> = NavDestination.ALL_ITEMS,
 ): List<NavDestination> = allDestinations.filterNot { it in visiblePivotDestinations }
 
 @Composable
-internal fun metroOverflowMenuActions(
+fun metroOverflowMenuActions(
     state: ShellChromeState,
     includeHeaderActions: Boolean = false,
     pivotItems: List<NavDestination> = state.navLayout.pivotItems,
+    foldedActions: List<OverflowMenuAction> = emptyList(),
 ): List<OverflowMenuAction> {
     val secondaryDestinations = if (pivotItems == state.navLayout.pivotItems) {
         state.navLayout.overflowItems
@@ -170,10 +294,10 @@ internal fun metroOverflowMenuActions(
         baseBadges = state.destinationBadges,
         visibleNavDestinations = pivotItems + secondaryDestinations,
     )[NavDestination.MORE] ?: 0
-    val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
-    val profileLabel = stringResource(R.string.shell_root_my_profile)
-    val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)
-    val logoutLabel = stringResource(R.string.shell_root_log_out)
+    val balanceLabel = "${state.balance} · ${stringResource(ViewerResourceBridge.stringResByName("shell_root_refresh_balance"))}"
+    val profileLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_my_profile"))
+    val appearanceLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_theme_and_layout"))
+    val logoutLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_log_out"))
 
     return buildList {
         for (dest in secondaryDestinations) {
@@ -202,6 +326,9 @@ internal fun metroOverflowMenuActions(
                     },
                 ),
             )
+        }
+        if (foldedActions.isNotEmpty()) {
+            addAll(foldedActions)
         }
         if (includeHeaderActions) {
             add(
@@ -245,18 +372,138 @@ internal fun metroOverflowMenuActions(
     }
 }
 
-internal fun formatMetroCompactAppBarStatusText(
+@Composable
+internal fun metroFoldedHeaderOverflowActions(
+    state: ShellChromeState,
+    budget: MetroCompactAppBarWidthBudget,
+    privacyShield: PrivacyShieldState,
+    unreadNotificationCount: Int,
+    doNotDisturb: Boolean,
+    onOpenSound: () -> Unit,
+    onOpenAccountHub: () -> Unit,
+): List<OverflowMenuAction> {
+    val host = state.host
+    val coroutineScope = rememberCoroutineScope()
+    val resolvedSnack = state.snack
+    val presenceStatusLabel = rememberHeaderPresenceStatusLabel(host)
+    val pocketModeLabel = stringResource(ViewerResourceBridge.stringResByName("pocket_mode_resume_action"))
+    val privacyShieldLabel = if (privacyShield.screenRecordingActive) {
+        stringResource(FeatureWorldToolsR.string.privacy_shield_topbar_recording_action)
+    } else {
+        stringResource(FeatureWorldToolsR.string.privacy_shield_topbar_turn_off_action)
+    }
+    val recordingLockedMessage = stringResource(ViewerResourceBridge.stringResByName("privacy_shield_topbar_recording_locked_snackbar"))
+    val soundLabel = stringResource(ViewerResourceBridge.stringResByName("shell_login_sound"))
+    val notificationsLabel = stringResource(ViewerResourceBridge.stringResByName("shell_notification_center_notifications"))
+    val accountMenuLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_account_menu"), presenceStatusLabel)
+
+    return buildList {
+        if (budget.foldedPocketMode) {
+            add(
+                OverflowMenuAction(
+                    label = pocketModeLabel,
+                    icon = LinkpointIcons.Inventory.Object,
+                    onClick = { host.setPocketModeEnabled(false) },
+                    testTag = "metro_appbar_action_pocket_mode",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+        if (budget.foldedPrivacyShield) {
+            add(
+                OverflowMenuAction(
+                    label = privacyShieldLabel,
+                    icon = LinkpointIcons.System.PermissionsShield,
+                    onClick = {
+                        when (
+                            PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
+                                host.setPrivacyShieldManualEnabled(false)
+                            }
+                        ) {
+                            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
+                                val _ = coroutineScope.launch {
+                                    val _ = resolvedSnack.showSnackbar(recordingLockedMessage)
+                                }
+                            }
+
+                            PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
+                            PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
+                            -> Unit
+                        }
+                    },
+                    testTag = "metro_appbar_action_privacy_shield",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+        if (budget.foldedSound) {
+            add(
+                OverflowMenuAction(
+                    label = soundLabel,
+                    icon = LinkpointIcons.Media.VolumeOn,
+                    onClick = onOpenSound,
+                    testTag = "metro_appbar_action_sound",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+        if (budget.foldedNotifications) {
+            add(
+                OverflowMenuAction(
+                    label = notificationsLabel,
+                    icon = if (doNotDisturb) {
+                        LinkpointIcons.Comms.NotificationsMuted
+                    } else {
+                        LinkpointIcons.Comms.Notifications
+                    },
+                    onClick = host::openNotificationDrawer,
+                    testTag = "metro_appbar_action_notifications",
+                    playInteractionSound = false,
+                    trailingContent = if (unreadNotificationCount > 0) {
+                        {
+                            ShellTabBadge(
+                                count = unreadNotificationCount,
+                                destination = NavDestination.MORE,
+                                testTag = "metro_appbar_action_notifications_badge",
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                ),
+            )
+        }
+        if (budget.foldedAccountHub) {
+            add(
+                OverflowMenuAction(
+                    label = accountMenuLabel,
+                    icon = LinkpointIcons.Avatar.AccountCircle,
+                    onClick = onOpenAccountHub,
+                    testTag = "metro_appbar_action_account_hub",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+    }
+}
+
+fun formatMetroCompactAppBarStatusText(
     destinationLabel: String,
     balance: String,
     compactWorldMode: Boolean,
     balanceFoldedIntoHeaderOverflow: Boolean,
+    preferBalanceOnly: Boolean = false,
 ): String = if ((compactWorldMode || balanceFoldedIntoHeaderOverflow) && balance.isNotBlank()) {
-    "$destinationLabel  ·  $balance"
+    if (preferBalanceOnly) {
+        balance
+    } else {
+        "$destinationLabel  ·  $balance"
+    }
 } else {
     destinationLabel
 }
 
-internal fun formatMetroOverflowStateDescription(
+fun formatMetroOverflowStateDescription(
     activeOverflowLabel: String?,
     unreadLabel: String?,
 ): String? = when {
@@ -267,7 +514,136 @@ internal fun formatMetroOverflowStateDescription(
 }
 
 @Composable
-internal fun MetroCompactAppBarRow(
+fun MetroCompactAppBarRow(
+    state: ShellChromeState,
+    compactWorldMode: Boolean,
+    balanceFoldedIntoHeaderOverflow: Boolean,
+    pivotItems: List<NavDestination>,
+) {
+    val host = state.host
+    val density = LocalLinkpointDensity.current
+    val lookDensity = LocalLinkpointLook.current.densityTokens
+    val localAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
+    val fallbackWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp } ?: rememberWindowWidthDp()
+    val headerActionController = rememberHeaderActionIconsController()
+    val pocketModeEnabled = if (compactWorldMode) {
+        host.pocketModeEnabled.collectAsStateWithLifecycle().value
+    } else {
+        false
+    }
+    val privacyShield = if (compactWorldMode) {
+        host.privacyShieldState.collectAsStateWithLifecycle().value
+    } else {
+        PrivacyShieldState()
+    }
+    val unreadNotificationCount = if (compactWorldMode) {
+        host.session.unreadNotificationCount.collectAsStateWithLifecycle().value
+    } else {
+        0
+    }
+    val doNotDisturb = if (compactWorldMode) {
+        host.session.doNotDisturb.collectAsStateWithLifecycle().value
+    } else {
+        false
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val effectiveAvailableWidthDp = resolveMetroCompactAppBarAvailableWidthDp(
+            localAvailableWidthDp = localAvailableWidthDp,
+            constraintMaxWidthDp = maxWidth,
+            fallbackWidthDp = fallbackWidthDp,
+        )
+        val widthBudget = if (compactWorldMode) {
+            resolveMetroCompactAppBarWidthBudget(
+                availableWidthDp = effectiveAvailableWidthDp,
+                startPadding = density.sectionSpacing,
+                endPadding = density.microSpacing,
+                itemSpacing = lookDensity.listSpacing,
+                hasHost = true,
+                pocketModeEnabled = pocketModeEnabled,
+                privacyShieldActive = privacyShield.isActive,
+            )
+        } else {
+            null
+        }
+        val foldedActions = if (widthBudget != null) {
+            metroFoldedHeaderOverflowActions(
+                state = state,
+                budget = widthBudget,
+                privacyShield = privacyShield,
+                unreadNotificationCount = unreadNotificationCount,
+                doNotDisturb = doNotDisturb,
+                onOpenSound = headerActionController::openSoundSheet,
+                onOpenAccountHub = headerActionController::openAccountHub,
+            )
+        } else {
+            emptyList()
+        }
+        val overflowActions = metroOverflowMenuActions(
+            state = state,
+            includeHeaderActions = false,
+            pivotItems = pivotItems,
+            foldedActions = foldedActions,
+        )
+        val foldedUnreadNotifications = if (widthBudget?.foldedNotifications == true) {
+            unreadNotificationCount
+        } else {
+            0
+        }
+        val moreBadgeCount = state.badgeCount(NavDestination.MORE) + foldedUnreadNotifications
+        val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
+            localizedTabLabel(state.selectedDestination)
+        } else {
+            null
+        }
+        val unreadLabel = if (moreBadgeCount > 0) {
+            pluralStringResource(
+                ViewerResourceBridge.pluralResByName("shell_tab_unread_count"),
+                moreBadgeCount,
+                moreBadgeCount,
+            )
+        } else {
+            null
+        }
+        val overflowStateDescription = formatMetroOverflowStateDescription(
+            activeOverflowLabel = activeOverflowLabel,
+            unreadLabel = unreadLabel,
+        )
+        val preferBalanceOnly = widthBudget?.preferBalanceOnlyStatus
+            ?: (effectiveAvailableWidthDp < METRO_COMPACT_APPBAR_BALANCE_ONLY_WIDTH_THRESHOLD)
+
+        MetroCompactAppBarRow(
+            statusText = formatMetroCompactAppBarStatusText(
+                destinationLabel = localizedTabLabel(
+                    state.selectedDestination,
+                    ShellTabLabelCasing.LOWERCASE,
+                ),
+                balance = state.balance,
+                compactWorldMode = compactWorldMode,
+                balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
+                preferBalanceOnly = preferBalanceOnly,
+            ),
+            actions = overflowActions,
+            overflowStateDescription = overflowStateDescription,
+            moreBadgeCount = moreBadgeCount,
+            trailingActions = if (compactWorldMode && widthBudget != null) {
+                {
+                    HeaderActionIcons(
+                        state = state,
+                        forceCollapseSecondary = true,
+                        slotVisibility = widthBudget.slotVisibility,
+                        controller = headerActionController,
+                    )
+                }
+            } else {
+                null
+            },
+        )
+    }
+}
+
+@Composable
+fun MetroCompactAppBarRow(
     statusText: String,
     actions: List<OverflowMenuAction>,
     overflowStateDescription: String? = null,
@@ -298,7 +674,7 @@ internal fun MetroCompactAppBarRow(
             trailingActions?.invoke()
             ThemedOverflowActionMenu(
                 actions = actions,
-                contentDescription = stringResource(R.string.tab_more),
+                contentDescription = stringResource(ViewerResourceBridge.stringResByName("tab_more")),
                 triggerTestTag = "metro_appbar_more_button",
                 stateDescription = overflowStateDescription,
                 triggerBadge = if (moreBadgeCount > 0) {

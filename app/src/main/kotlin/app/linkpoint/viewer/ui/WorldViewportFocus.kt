@@ -282,3 +282,21 @@ internal fun shouldRestoreViewportFocusAfterChatDismissal(
     isTouchMode: Boolean,
     composeHudFocused: Boolean,
 ): Boolean = isActive && !anyOverlayOpen && !textInputFocused && (isTouchMode || !composeHudFocused)
+
+internal fun shouldRestoreViewportFocusAfterImeHide(
+    wasImeVisible: Boolean,
+    imeVisible: Boolean,
+    isActive: Boolean,
+    isTouchMode: Boolean,
+    worldInputOverlaySuppressed: Boolean,
+    desktopFloaterFocused: Boolean,
+    isSplitCockpitDocked: Boolean,
+    dockedPanelOpen: Boolean,
+): Boolean = wasImeVisible &&
+    !imeVisible &&
+    isActive &&
+    isTouchMode &&
+    !worldInputOverlaySuppressed &&
+    !desktopFloaterFocused &&
+    !isSplitCockpitDocked &&
+    !dockedPanelOpen

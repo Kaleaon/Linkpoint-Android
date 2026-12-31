@@ -190,6 +190,9 @@ sealed interface BuildMaterialEnvironment {
                     }
                 }
             }
+            if (host.rlvaEnabled.value && !host.session.rlva.canViewTexture()) {
+                return null
+            }
             val decoded = try {
                 host.textures.awaitTexture(textureId, targetMaxDimension = boundedMaxPx)
             } catch (e: CancellationException) {

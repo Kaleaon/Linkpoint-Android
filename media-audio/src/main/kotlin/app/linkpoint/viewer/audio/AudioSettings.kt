@@ -11,6 +11,7 @@ import app.linkpoint.viewer.data.environmentAcousticsEnabled
 import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.headTrackedSpatialAudio
 import app.linkpoint.viewer.data.healthReductionThreshold
+import app.linkpoint.viewer.data.loadUiSoundCustomUuids
 import app.linkpoint.viewer.data.masterMuted
 import app.linkpoint.viewer.data.masterVolume
 import app.linkpoint.viewer.data.mediaFilterEnabled
@@ -38,7 +39,6 @@ import app.linkpoint.viewer.data.spokenReadoutScriptDialogs
 import app.linkpoint.viewer.data.spokenReadoutVolume
 import app.linkpoint.viewer.data.uiInteractionSoundsOn
 import app.linkpoint.viewer.data.uiPackAudioThemeEnabled
-import app.linkpoint.viewer.data.uiSoundCustomUuids
 import app.linkpoint.viewer.data.uiSoundMoneyThreshold
 import app.linkpoint.viewer.data.uiSoundMutedEventNames
 import app.linkpoint.viewer.data.uiSoundsCameraAndUiOn
@@ -279,6 +279,17 @@ data class AudioSettings(
             UiSoundEffect.CONFERENCE_CHAT_MESSAGE.name,
         )
 
+        fun loadCustomUiSoundUuids(
+            p: Prefs,
+            gridScope: String = p.activeGridCacheKey,
+        ): Map<UiSoundEffect, UUID> = buildMap {
+            for ((name, rawUuid) in p.loadUiSoundCustomUuids(gridScope)) {
+                val effect = UiSoundEffect.entries.firstOrNull { it.name == name } ?: continue
+                val uuid = UiSoundUuidValidator.parseValidUuidOrNull(rawUuid) ?: continue
+                put(effect, uuid)
+            }
+        }
+
         fun load(p: Prefs): AudioSettings {
             val _ = p.migrateLegacyImUiSoundSettingsOnce(
                 legacyEffectName = UiSoundEffect.IM_RECEIVED.name,
@@ -317,13 +328,7 @@ data class AudioSettings(
                 healthReductionThreshold = p.healthReductionThreshold,
                 cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
                 mutedUiSoundEffects = mutedUiSoundEffects,
-                customUiSoundUuids = buildMap {
-                    for ((name, rawUuid) in p.uiSoundCustomUuids) {
-                        val effect = UiSoundEffect.entries.firstOrNull { it.name == name } ?: continue
-                        val uuid = UiSoundUuidValidator.parseValidUuidOrNull(rawUuid) ?: continue
-                        put(effect, uuid)
-                    }
-                },
+                customUiSoundUuids = loadCustomUiSoundUuids(p),
                 moneyChangeSoundThreshold = p.uiSoundMoneyThreshold,
                 uiInteractionSoundsOn = p.uiInteractionSoundsOn,
                 uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,

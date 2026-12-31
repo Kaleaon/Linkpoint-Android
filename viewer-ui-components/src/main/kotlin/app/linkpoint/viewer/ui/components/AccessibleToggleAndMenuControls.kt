@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -47,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -64,11 +64,13 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Shared accessible >= 48.dp master audio mute toggle (`Role.Switch`, `"Mute world audio"`,
@@ -102,6 +104,7 @@ fun MasterAudioMuteButton(
         tonalFloating = tonalFloating,
         overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
         brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        highContrast = LocalHighContrastEnabled.current || look.highContrast,
     )
     val interactionSource = remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()
@@ -117,7 +120,7 @@ fun MasterAudioMuteButton(
         false
     }
     val shape = look.buttonShape
-    val masterAudioMuteLabel = viewerStringResource("shell_master_audio_mute_label", "Mute world audio")
+    val masterAudioMuteLabel = stringResource(UiComponentsR.string.shell_master_audio_mute_label)
     val masterAudioMutedLabel = viewerStringResource("shell_master_audio_mute_state_muted", "Muted")
     val masterAudioUnmutedLabel = viewerStringResource("shell_master_audio_mute_state_unmuted", "Unmuted")
 

@@ -52,7 +52,6 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AssetStreamingTier
-import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -108,6 +108,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Standalone offline Build Studio workspace backed by a local in-memory [OfflineBuildStudioState].
@@ -434,6 +435,7 @@ fun OfflineBuildStudioScreen(
     val isGizmoLocked = state.isSelectionLockedForGizmo()
     val gizmoConfig = remember(
         state.selectedLocalIds,
+        state.referenceLocalId,
         state.gridSettings,
         state.editLinkedEnabled,
         state.multiSelectEnabled,
@@ -450,14 +452,12 @@ fun OfflineBuildStudioScreen(
         state.editedMeshRevision,
     ) {
         val subObjectActive = state.isSubObjectEditActive
+        val resolvedReferenceLocalId = state.referenceLocalId?.takeIf { it in state.selectedLocalIds }
+            ?: state.selectedLocalIds.lastOrNull()
         ViewportGizmoConfig(
             kind = ViewportGizmoKind.BUILD_STUDIO,
             mode = screenState.gizmoMode,
-            coordFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
-                GizmoCoordFrame.LOCAL
-            } else {
-                GizmoCoordFrame.WORLD
-            },
+            coordFrame = GizmoCoordFrame.fromBuildCoordinateFrame(state.gridSettings.frame),
             snapEnabled = state.gridSettings.snapEnabled,
             gridSnapMeters = state.gridSettings.effectiveLinearStepMeters,
             angleSnapDegrees = state.gridSettings.rotationStepDegrees,
@@ -476,6 +476,7 @@ fun OfflineBuildStudioScreen(
             subObjectPivotWorld = if (subObjectActive) state.activeSubObjectCentroidWorld() else null,
             showLightRadius = state.gridSettings.showLightRadius,
             showHiddenSelection = state.gridSettings.showHiddenSelection,
+            referenceObjectLocalId = resolvedReferenceLocalId,
         )
     }
 
@@ -563,12 +564,12 @@ fun OfflineBuildStudioScreen(
         scope = scope,
     )
 
-    val viewportContentDescription = viewerStringResource("offline_build_studio_viewport_cd", "Offline Build Studio 3D viewport")
+    val viewportContentDescription = stringResource(BuildStudioR.string.offline_build_studio_viewport_cd)
     val inspectorScrollState = rememberScrollState()
 
     val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
         OfflineBuildStudioViewportPane(
-            paneModifier = paneModifier,
+            modifier = paneModifier,
             fillViewportHeight = fillViewportHeight,
             screenState = screenState,
             state = state,
@@ -880,7 +881,7 @@ private fun OfflineBuildStudioDialogs(
                                     }
                                     screenState.statusBanner = BuildStudioStatus(
                                         message = ctx.getString(
-                                            ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queued_offline_status", "Queued \"%1\$s\" in Offline Outbox for sync on reconnect."),
+                                            BuildStudioR.string.world_build_rez_studio_plan_queued_offline_status,
                                             request.projectName,
                                         ),
                                         isError = false,
@@ -909,7 +910,7 @@ private fun OfflineBuildStudioDialogs(
                                     resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_quota_exceeded", "Queued studio build storage limit reached. Sync or discard queued builds to free space."))
 
                                 OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
-                                    resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_stage_failed", "Could not stage this studio build for offline sync."))
+                                    resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed)
                             }
                             screenState.statusBanner = BuildStudioStatus(
                                 message = errMsg,
@@ -949,9 +950,9 @@ private fun OfflineBuildStudioDialogs(
         ThemedDialog(
             title = stringResource(
                 if (isRecover) {
-                    ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_recover_title", "Recover saved project?")
+                    BuildStudioR.string.offline_grid_pfs_overwrite_recover_title
                 } else {
-                    ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_open_title", "Replace current scene?")
+                    BuildStudioR.string.offline_grid_pfs_overwrite_open_title
                 },
             ),
             onDismissRequest = { screenState.pendingPfsOverwriteAction = null },
@@ -983,9 +984,9 @@ private fun OfflineBuildStudioDialogs(
                     Text(
                         stringResource(
                             if (isRecover) {
-                                ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_confirm_recover", "Recover & Replace")
+                                BuildStudioR.string.offline_grid_pfs_overwrite_confirm_recover
                             } else {
-                                ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_confirm_open", "Open & Replace")
+                                BuildStudioR.string.offline_grid_pfs_overwrite_confirm_open
                             },
                         ),
                     )
@@ -996,9 +997,9 @@ private fun OfflineBuildStudioDialogs(
             Text(
                 text = stringResource(
                     if (isRecover) {
-                        ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_recover_message", "Recovering from autosave replaces the current scene, clears undo history, and overwrites uncommitted edits.")
+                        BuildStudioR.string.offline_grid_pfs_overwrite_recover_message
                     } else {
-                        ViewerResourceBridge.stringResByName("offline_grid_pfs_overwrite_open_message", "Opening a .pfs project replaces the current scene, clears undo history, and overwrites your autosave.")
+                        BuildStudioR.string.offline_grid_pfs_overwrite_open_message
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1101,7 +1102,7 @@ private fun OfflineBuildStudioDialogs(
 
 @Composable
 private fun OfflineBuildStudioViewportPane(
-    paneModifier: Modifier,
+    modifier: Modifier,
     fillViewportHeight: Boolean,
     screenState: OfflineBuildStudioScreenState,
     state: OfflineBuildStudioState,
@@ -1139,7 +1140,7 @@ private fun OfflineBuildStudioViewportPane(
     val resources = ctx.resources
 
     Column(
-        modifier = paneModifier,
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
     ) {
         val viewportModifier = if (fillViewportHeight) {
@@ -1177,58 +1178,77 @@ private fun OfflineBuildStudioViewportPane(
                 gizmoCallbacks = gizmoCallbacks,
                 onGizmoModeChange = { screenState.gizmoMode = it },
                 onGizmoCoordFrameToggle = {
-                    val nextFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
-                        BuildCoordinateFrame.WORLD
-                    } else {
-                        BuildCoordinateFrame.LOCAL
-                    }
-                    state.selectCoordinateFrame(nextFrame)
+                    state.selectCoordinateFrame(state.gridSettings.frame.next())
                 },
                 onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
                 onPickHit = { hit ->
-                    if (screenState.faceDropperActive) {
-                        if (hit != null) {
-                            screenState.faceDropperActive = false
-                            screenState.statusBanner = sampleOfflineBuildStudioFaceSwatch(
-                                ctx = ctx,
-                                state = state,
-                                swatchSession = swatchSession,
-                                hitObj = hit.obj,
-                                hitFaceIndex = hit.faceIndex,
-                                baseMaterialLookup = projectBaseMaterialProvider,
-                            )
-                        }
-                    } else if (state.copySelectionEnabled && hit != null && state.selectedLocalIds.isNotEmpty()) {
-                        val copied = backend.duplicateObjectsOnRay(
-                            localIds = state.selectedLocalIds.toList(),
-                            rayStart = screenState.cameraState.eyePosition(),
-                            rayEnd = hit.worldPoint,
-                            rayTargetId = hit.fullId ?: hit.obj.fullId,
-                            surfaceNormal = hit.normal,
-                            bypassRaycast = false,
-                            rayEndIsIntersection = true,
-                            copyCenters = state.copySelectionCenterCopy,
-                            copyRotates = state.copySelectionRotateCopy,
-                            onError = { screenState.setStatus(it, true) },
+                    when (
+                        resolveOfflineBuildStudioPickAction(
+                            faceDropperActive = screenState.faceDropperActive,
+                            copySelectionEnabled = state.copySelectionEnabled,
+                            gizmoMode = screenState.gizmoMode,
+                            hasSelection = state.selectedLocalIds.isNotEmpty(),
+                            hasHit = hit != null,
                         )
-                        if (copied) {
-                            screenState.setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_copied_selection", "Copied selection onto surface")), false)
-                            if (!state.copySelectionKeepTool) {
-                                state.toggleCopySelection(false)
+                    ) {
+                        OfflineBuildStudioPickAction.SAMPLE_FACE_SWATCH -> {
+                            hit?.let { resolvedHit ->
+                                screenState.faceDropperActive = false
+                                screenState.statusBanner = sampleOfflineBuildStudioFaceSwatch(
+                                    ctx = ctx,
+                                    state = state,
+                                    swatchSession = swatchSession,
+                                    hitObj = resolvedHit.obj,
+                                    hitFaceIndex = resolvedHit.faceIndex,
+                                    baseMaterialLookup = projectBaseMaterialProvider,
+                                )
                             }
                         }
-                    } else if (screenState.gizmoMode == GizmoMode.MEASURE) {
-                        if (hit != null) {
-                            screenState.pinMeasurePoint(hit.worldPoint)
+
+                        OfflineBuildStudioPickAction.COPY_SELECTION_TO_SURFACE -> {
+                            hit?.let { resolvedHit ->
+                                val copied = backend.duplicateObjectsOnRay(
+                                    localIds = state.selectedLocalIds.toList(),
+                                    rayStart = screenState.cameraState.eyePosition(),
+                                    rayEnd = resolvedHit.worldPoint,
+                                    rayTargetId = resolvedHit.fullId ?: resolvedHit.obj.fullId,
+                                    surfaceNormal = resolvedHit.normal,
+                                    bypassRaycast = false,
+                                    rayEndIsIntersection = true,
+                                    copyCenters = state.copySelectionCenterCopy,
+                                    copyRotates = state.copySelectionRotateCopy,
+                                    onError = { screenState.setStatus(it, true) },
+                                )
+                                if (copied) {
+                                    screenState.setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_copied_selection), false)
+                                    if (!state.copySelectionKeepTool) {
+                                        state.toggleCopySelection(false)
+                                    }
+                                }
+                            }
                         }
-                    } else if (hit == null) {
-                        if (state.selectedLocalIds.isNotEmpty()) {
+
+                        OfflineBuildStudioPickAction.PIN_MEASURE_POINT -> {
+                            hit?.let { resolvedHit ->
+                                screenState.pinMeasurePoint(resolvedHit.worldPoint)
+                            }
+                        }
+
+                        OfflineBuildStudioPickAction.CLEAR_SELECTION -> {
                             runGuardedAction { state.clearSelection() }
                         }
-                    } else if (hit.obj.localId != selectedPrim?.localId) {
-                        runGuardedAction { state.handleViewportPick(hit.obj.localId) }
-                    } else {
-                        state.handleViewportPick(hit.obj.localId)
+
+                        OfflineBuildStudioPickAction.SELECT_PRIM -> {
+                            hit?.let { resolvedHit ->
+                                if (resolvedHit.obj.localId != selectedPrim?.localId) {
+                                    runGuardedAction { state.handleViewportPick(resolvedHit.obj.localId) }
+                                } else {
+                                    state.handleViewportPick(resolvedHit.obj.localId)
+                                }
+                            }
+                        }
+
+                        OfflineBuildStudioPickAction.NONE -> Unit
                     }
                 },
                 boxSelectEnabled = state.boxSelectEnabled,
@@ -1238,7 +1258,7 @@ private fun OfflineBuildStudioViewportPane(
                     runGuardedAction {
                         val applied = state.applyMarqueeSelection(ids)
                         if (applied.isEmpty()) {
-                            screenState.setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_marquee_none_found", "No eligible objects in selection box")), false)
+                            screenState.setStatus(resources.getString(BuildStudioR.string.world_build_studio_marquee_none_found), false)
                         }
                     }
                 },
@@ -1256,7 +1276,7 @@ private fun OfflineBuildStudioViewportPane(
                             onError = { screenState.setStatus(it, true) },
                         )
                         if (copied) {
-                            screenState.setStatus(resources.getString(ViewerResourceBridge.stringResByName("world_build_studio_status_copied_selection", "Copied selection onto surface")), false)
+                            screenState.setStatus(resources.getString(BuildStudioR.string.world_build_studio_status_copied_selection), false)
                             if (!state.copySelectionKeepTool) {
                                 state.toggleCopySelection(false)
                             }
@@ -1345,7 +1365,11 @@ private fun OfflineBuildStudioViewportPane(
                     onCancel = { screenState.faceDropperActive = false },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 8.dp, start = 12.dp, end = 12.dp),
+                        .padding(
+                            top = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+                            start = LocalLinkpointLook.current.densityTokens.screenPadding,
+                            end = LocalLinkpointLook.current.densityTokens.screenPadding,
+                        ),
                 )
             }
         }
@@ -1370,7 +1394,7 @@ private fun OfflineBuildStudioViewportPane(
             onSelectLightingPreset = { screenState.lightingPreset = it },
             onToggle2DMode = { screenState.force2DFallback = !screenState.force2DFallback },
             onInspectInAr = {
-                val fallbackTitle = ctx.getString(ViewerResourceBridge.stringResByName("offline_build_studio_title", "Offline Build Studio"))
+                val fallbackTitle = ctx.getString(BuildStudioR.string.offline_build_studio_title)
                 screenState.arInspectorSubject = ArSpatialSubjectAdapter.fromOfflineBuild(
                     scene = state.scene,
                     advisoryLandImpact = advisoryLandImpact,
@@ -1469,15 +1493,21 @@ private fun OfflineBuildStudioLayoutScaffold(
     ) {
         CompositionLocalProvider(LocalBuildStudioFocusCoordinator provides focusCoordinator) {
             if (useUnifiedCompactScroll) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(inspectorScrollState)
-                        .testTag("offline_build_split_compact"),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                HingeSafeModalFrame(
+                    modifier = Modifier.fillMaxSize(),
+                    fillWindowWhenUnconstrained = true,
+                    paneTestTag = "hinge_safe_offline_build_studio_pane",
                 ) {
-                    movableViewportPane(Modifier.fillMaxWidth(), false)
-                    movableInspectorPane(Modifier.fillMaxWidth(), false)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(inspectorScrollState)
+                            .testTag("offline_build_split_compact"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        movableViewportPane(Modifier.fillMaxWidth(), false)
+                        movableInspectorPane(Modifier.fillMaxWidth(), false)
+                    }
                 }
             } else {
                 FoldableTwoPaneScaffold(
@@ -1498,10 +1528,14 @@ private fun OfflineBuildStudioLayoutScaffold(
                     stackVerticallyWhenCompact = true,
                     compactVerticalSpacing = density.listSpacing,
                     primaryContent = { paneModifier ->
-                        movableViewportPane(paneModifier, fillViewportHeight)
+                        Box(modifier = paneModifier.testTag("hinge_safe_offline_build_viewport_pane")) {
+                            movableViewportPane(Modifier.fillMaxSize(), fillViewportHeight)
+                        }
                     },
                     secondaryContent = { paneModifier ->
-                        movableInspectorPane(paneModifier, true)
+                        Box(modifier = paneModifier.testTag("hinge_safe_offline_build_inspector_pane")) {
+                            movableInspectorPane(Modifier.fillMaxSize(), true)
+                        }
                     },
                 )
             }
@@ -1513,4 +1547,27 @@ private fun OfflineBuildStudioLayoutScaffold(
             )
         }
     }
+}
+
+internal enum class OfflineBuildStudioPickAction {
+    SAMPLE_FACE_SWATCH,
+    COPY_SELECTION_TO_SURFACE,
+    PIN_MEASURE_POINT,
+    CLEAR_SELECTION,
+    SELECT_PRIM,
+    NONE,
+}
+
+internal fun resolveOfflineBuildStudioPickAction(
+    faceDropperActive: Boolean,
+    copySelectionEnabled: Boolean,
+    gizmoMode: GizmoMode,
+    hasSelection: Boolean,
+    hasHit: Boolean,
+): OfflineBuildStudioPickAction = when {
+    faceDropperActive -> if (hasHit) OfflineBuildStudioPickAction.SAMPLE_FACE_SWATCH else OfflineBuildStudioPickAction.NONE
+    copySelectionEnabled && hasSelection -> if (hasHit) OfflineBuildStudioPickAction.COPY_SELECTION_TO_SURFACE else OfflineBuildStudioPickAction.NONE
+    gizmoMode == GizmoMode.MEASURE -> if (hasHit) OfflineBuildStudioPickAction.PIN_MEASURE_POINT else OfflineBuildStudioPickAction.NONE
+    !hasHit -> if (hasSelection) OfflineBuildStudioPickAction.CLEAR_SELECTION else OfflineBuildStudioPickAction.NONE
+    else -> OfflineBuildStudioPickAction.SELECT_PRIM
 }

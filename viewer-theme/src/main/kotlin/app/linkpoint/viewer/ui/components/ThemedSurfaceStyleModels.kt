@@ -100,7 +100,7 @@ fun resolveThemedDividerStyle(
             thickness = baseThickness,
             secondaryColor = verifiedColor,
             secondaryThickness = baseThickness,
-            isEtchedBevel = look.usesRetroBevelChrome(),
+            isEtchedBevel = look.usesRetroBevelChrome() && !effectiveHighContrast,
         )
 
         ThemedDividerStyle.DOUBLE_EDITORIAL -> {
@@ -113,13 +113,13 @@ fun resolveThemedDividerStyle(
                 color = primaryColor,
                 thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
                 secondaryColor = verifiedColor,
-                secondaryThickness = if (effectiveHighContrast) baseThickness else 0.5.dp,
+                secondaryThickness = if (effectiveHighContrast || look.usesWireframeHudChrome) baseThickness else 0.5.dp,
                 doubleRuleGap = 2.dp,
             )
         }
 
         ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = if (effectiveHighContrast || look.chromeProfile == ChromeProfile.BRUTALIST) {
+            val subtleThickness = if (effectiveHighContrast || look.usesWireframeHudChrome) {
                 baseThickness
             } else {
                 (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
@@ -131,6 +131,60 @@ fun resolveThemedDividerStyle(
                 secondaryThickness = subtleThickness,
             )
         }
+    }
+}
+
+@Immutable
+data class ResolvedEtchedDividerColors(
+    val outerDark: Color,
+    val outerLight: Color,
+)
+
+/**
+ * Resolves etched 3D divider groove colors from [resolveBevel3DColors], calibrating the primary
+ * visible bevel edge (`outerLight` on dark themes, `outerDark` on light themes) so it meets
+ * [ColorContrast.chromeFloor] (`3.0:1` standard, `4.5:1` high contrast) across `surface`,
+ * `surfaceContainer`, `surfaceContainerHigh`, and `surfaceContainerHighest`.
+ */
+fun resolveEtchedDividerColors(
+    isLight: Boolean,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    highContrast: Boolean = false,
+): ResolvedEtchedDividerColors {
+    val bevelColors = resolveBevel3DColors(
+        isLight = isLight,
+        specularHighlight = specularHighlight,
+        surfaceBright = colorScheme.surfaceBright,
+        scrim = colorScheme.scrim,
+    )
+    val surfaces = listOf(
+        colorScheme.surface,
+        colorScheme.surfaceContainer,
+        colorScheme.surfaceContainerHigh,
+        colorScheme.surfaceContainerHighest,
+    ).map { it.copy(alpha = 1f) }
+    val floor = ColorContrast.chromeFloor(highContrast)
+    return if (isLight) {
+        val calibratedDark = if (surfaces.all { ColorContrast.contrastRatio(bevelColors.outerDark.compositeOver(it), it) >= floor }) {
+            bevelColors.outerDark
+        } else {
+            ColorContrast.ensureMinContrastAgainstAll(bevelColors.outerDark, surfaces, floor)
+        }
+        ResolvedEtchedDividerColors(
+            outerDark = calibratedDark,
+            outerLight = bevelColors.outerLight,
+        )
+    } else {
+        val calibratedLight = if (surfaces.all { ColorContrast.contrastRatio(bevelColors.outerLight.compositeOver(it), it) >= floor }) {
+            bevelColors.outerLight
+        } else {
+            ColorContrast.ensureMinContrastAgainstAll(bevelColors.outerLight, surfaces, floor)
+        }
+        ResolvedEtchedDividerColors(
+            outerDark = bevelColors.outerDark,
+            outerLight = calibratedLight,
+        )
     }
 }
 

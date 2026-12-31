@@ -36,6 +36,24 @@ class UnderwaterCausticsTest {
             UnderwaterCausticsConfig.DISABLED,
             UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, conserveMode = true, effectsBudgetTier = EffectsQualityTier.ULTRA),
         )
+        assertEquals(
+            UnderwaterCausticsConfig.DISABLED,
+            UnderwaterCausticsPolicy.resolve(
+                DeviceTier.HIGH_END,
+                presetLevel = 6,
+                effectsBudgetTier = EffectsQualityTier.ULTRA,
+                gpuOverloaded = true,
+            ),
+        )
+        assertEquals(
+            UnderwaterCausticsConfig.DISABLED,
+            UnderwaterCausticsPolicy.resolve(
+                DeviceTier.STANDARD,
+                presetLevel = 6,
+                effectsBudgetTier = EffectsQualityTier.MEDIUM,
+                gpuOverloaded = true,
+            ),
+        )
     }
 
     @Test

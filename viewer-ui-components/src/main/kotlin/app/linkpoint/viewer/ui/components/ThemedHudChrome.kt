@@ -65,12 +65,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Applies [LocalLinkpointLook.current.monoFontFamily] and tabular numerals (`tnum`) so live
@@ -443,17 +444,23 @@ fun Modifier.themedChromeSurfaceDecoration(
                 cornerRadius = cornerRadius,
                 bottomCornerRadius = bottomCornerRadius,
             ),
+            highContrast = highContrast,
         )
 
         SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
-            val tactical = cyberpunkTacticalColors(
-                colorScheme = colorScheme,
+            val frameColors = resolveCyberpunkTacticalFrameColors(
                 accentColor = accentColor,
-                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+                containerColor = frameContainerColor
+                    ?: artDecoSurfaceBackground
+                    ?: containerColorOverride
+                    ?: colorScheme.surfaceContainerLow,
+                colorScheme = colorScheme,
+                topSurfaceColor = topSurfaceColor,
                 highContrast = highContrast,
             )
             treatmentModifier.cyberpunkCornerTicks(
-                color = tactical.tick,
+                color = frameColors.bottomBorderColor,
+                topColor = frameColors.topBorderColor,
                 cornerRadii = resolveCyberpunkChromeCornerRadii(
                     cornerRadii = cornerRadii,
                     cornerRadius = cornerRadius,
@@ -505,11 +512,10 @@ fun PanelLeadingDecoration(
             )
         }
 
-        PanelLeadingBadge.STARGATE_CHEVRON -> Box(
-            Modifier
-                .size(width = 14.dp, height = 6.dp)
-                .clip(ChamferedCornerShape(2.dp))
-                .background(accentColor),
+        PanelLeadingBadge.STARGATE_CHEVRON -> StargateChevronBadge(
+            accentColor = accentColor,
+            surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: MaterialTheme.colorScheme.surfaceContainerLow,
+            testTag = "panel_leading_stargate_chevron",
         )
 
         PanelLeadingBadge.WINAMP_BAR -> Box(
@@ -594,6 +600,19 @@ fun PanelDividerRule(style: PanelChromeStyle) {
                 metallic = LocalLinkpoint.current.metallic,
                 fallbackAccent = MaterialTheme.colorScheme.primary,
                 showSteppedTicks = true,
+                surfaceBackground = panelBg,
+            )
+        }
+
+        PanelDividerStyle.STARGATE_TACTICAL_RULE -> {
+            val panelBg = if (style.containerColor.alpha > 0f) {
+                style.containerColor
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+            StargateTacticalRuleDivider(
+                modifier = Modifier.testTag("panel_stargate_tactical_rule_divider"),
+                accentColor = style.leadingBadgeColor,
                 surfaceBackground = panelBg,
             )
         }
@@ -869,12 +888,15 @@ fun ThemedHudSurface(
         suppressTonalElevation = style.suppressTonalElevation,
     )
 
-    val isFrostedHost = resolveChromeSurfaceDecorationKind(
+    val decorationKind = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
-    ) == ChromeSurfaceDecorationKind.FROSTED
+    )
+    val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
+    val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
+    val glossContainerColor = containerColorOverride ?: cs.surfaceContainerHigh
 
     ThemedSurface(
         modifier = surfaceModifier,
@@ -889,30 +911,39 @@ fun ThemedHudSurface(
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
     ) {
-        FrostedBackdropScope(
-            active = isFrostedHost,
-            containerTint = containerColorOverride ?: cs.surfaceContainerHigh,
-            rawContentColor = contentColor,
-            glassAlpha = 0.82f,
-            refractionStrength = 0.95f,
-        ) {
-            if (showTopStrip && style.topStripHeight > 0.dp) {
-                val topStripBg = if (effectiveContainerColor.alpha > 0f) {
-                    effectiveContainerColor
-                } else {
-                    containerColorOverride ?: style.containerColor
+        CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
+            FrostedBackdropScope(
+                active = isFrostedHost,
+                containerTint = containerColorOverride ?: cs.surfaceContainerHigh,
+                rawContentColor = contentColor,
+                glassAlpha = 0.82f,
+                refractionStrength = 0.95f,
+            ) {
+                GlossedBackdropScope(
+                    active = isAeroGlossHost,
+                    containerColor = glossContainerColor,
+                    rawContentColor = contentColor,
+                    containerAlpha = glossContainerColor.alpha,
+                ) {
+                    if (showTopStrip && style.topStripHeight > 0.dp) {
+                        val topStripBg = if (effectiveContainerColor.alpha > 0f) {
+                            effectiveContainerColor
+                        } else {
+                            containerColorOverride ?: style.containerColor
+                        }
+                        val clampedTopStripColor = resolveHudSurfaceTopStripColor(
+                            accentColor = accentColor,
+                            surfaceBackground = topStripBg,
+                            chromeFloor = resolvedLook.chromeFloor,
+                        )
+                        Column {
+                            Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
+                            content()
+                        }
+                    } else {
+                        content()
+                    }
                 }
-                val clampedTopStripColor = resolveHudSurfaceTopStripColor(
-                    accentColor = accentColor,
-                    surfaceBackground = topStripBg,
-                    chromeFloor = resolvedLook.chromeFloor,
-                )
-                Column {
-                    Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
-                    content()
-                }
-            } else {
-                content()
             }
         }
     }
@@ -1312,15 +1343,7 @@ fun ThemedHudChip(
                 )
             },
             modifier = modifier
-                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .themedInteractiveState(
-                    interactionSource = interactionSource,
-                    enabled = enabled,
-                    shape = hairlineTokens.shape,
-                    pointerIcon = PointerIcon.Hand,
-                    stateTokens = stateTokens,
-                    drawBorder = false,
-                ),
+                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
             selected = isActive,
             enabled = enabled,
             playInteractionSound = playInteractionSound,
@@ -1546,6 +1569,7 @@ fun ThemedHudChip(
         )
     }
     val macAquaChipGel = if (!recessed && pack.navChrome == NavChrome.MAC_AQUA && isActive) {
+        val macAquaCornerRadius = resolveMacAquaHudChipCornerRadius(resolvedShape)
         resolveMacAquaHudChipGel(
             accent = accent,
             preferredForeground = fg,
@@ -1553,6 +1577,8 @@ fun ThemedHudChip(
             specularHighlight = lp.specularHighlight,
             enabled = enabled,
             highContrast = highContrast,
+            glassEnabled = glassEnabled,
+            cornerRadius = macAquaCornerRadius,
         )
     } else {
         null
@@ -1648,11 +1674,14 @@ fun ThemedHudChip(
                 )
         }
 
-        macAquaChipGel != null -> Modifier.macAquaGel(
-            base = macAquaChipGel.base,
-            highlight = macAquaChipGel.highlight,
-            cornerRadius = macAquaChipGel.cornerRadius,
-        )
+        macAquaChipGel != null ->
+            Modifier
+                .clip(resolvedShape)
+                .macAquaGel(
+                    base = macAquaChipGel.base,
+                    highlight = macAquaChipGel.highlight,
+                    cornerRadius = macAquaChipGel.cornerRadius,
+                )
 
         else -> Modifier
     }
@@ -1826,13 +1855,13 @@ fun AudioMuteHudChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     ThemedHudChip(
-        label = stringResource(if (muted) ViewerResourceBridge.stringResByName("shell_chrome_audio_off", "Audio Off") else ViewerResourceBridge.stringResByName("shell_chrome_audio_on", "Audio On")),
+        label = stringResource(if (muted) UiComponentsR.string.shell_chrome_audio_off else UiComponentsR.string.shell_chrome_audio_on),
         icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
         active = !muted,
         accent = if (muted) cs.error else cs.primary,
         role = Role.Switch,
         checked = muted,
-        contentDescription = viewerStringResource("shell_master_audio_mute_label", "Mute world audio"),
+        contentDescription = stringResource(UiComponentsR.string.shell_master_audio_mute_label),
         stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
             muted,
             viewerStringResource("shell_master_audio_mute_state_muted", "Muted"),

@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
+import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.PrivacyShieldState
@@ -36,10 +39,12 @@ import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.delay
 
 @Composable
@@ -71,6 +76,7 @@ internal fun RootMainZenShellHost(
         ),
         right = SoftKeyAction(
             label = zenBackSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = onExitZenMode,
         ),
     )
@@ -90,11 +96,14 @@ internal fun RootMainZenShellHost(
                 zenKeypadActive,
                 LocalDensity.current,
             )
+            val zenErrorBannerActive = rememberErrorRecoveryBannerActive(host)
             CompositionLocalProvider(
                 LocalShellBottomChromeHeightDp provides zenBottomChromeHeightDp,
             ) {
                 Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                    ErrorRecoveryBanner(host, modifier = Modifier.safeTopBarPadding())
+                    if (zenErrorBannerActive) {
+                        ShellTopBarFrame(host = host) {}
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         activeContent(destination, true, onExitZenMode)
                     }
@@ -429,6 +438,7 @@ internal fun RootMainChromeShellHost(
             right = if (destination != homeDestination) {
                 SoftKeyAction(
                     label = softKeyBackLabel,
+                    allowDuringTextInput = true,
                     onInvoke = { onSelectDestination(homeDestination) },
                 )
             } else {
@@ -460,6 +470,40 @@ internal fun RootMainChromeShellHost(
     }
 }
 
+internal fun resolveTopOverlayMaxHeightFraction(windowWidthDp: Dp): Float = when {
+    windowWidthDp < 600.dp -> 0.70f
+    windowWidthDp < 840.dp -> 0.65f
+    else -> 0.60f
+}
+
+internal fun resolveTopOverlayMaxHeightDp(
+    windowWidthDp: Dp,
+    windowHeightDp: Dp,
+    overlayMetrics: HingeSafeOverlayPaneMetrics,
+): Dp {
+    val breakpointCap = if (windowHeightDp.isSpecified && windowHeightDp.isFinite && windowHeightDp > 0.dp) {
+        windowHeightDp * resolveTopOverlayMaxHeightFraction(windowWidthDp)
+    } else {
+        Dp.Unspecified
+    }
+    val tabletopCap = if (
+        overlayMetrics.isConstrained &&
+        overlayMetrics.postureKind == DevicePostureKind.TABLETOP &&
+        overlayMetrics.paneHeightDp.isSpecified &&
+        overlayMetrics.paneHeightDp.isFinite &&
+        overlayMetrics.paneHeightDp > 0.dp
+    ) {
+        overlayMetrics.paneHeightDp
+    } else {
+        Dp.Unspecified
+    }
+    return when {
+        breakpointCap.isSpecified && tabletopCap.isSpecified -> minOf(breakpointCap, tabletopCap)
+        tabletopCap.isSpecified -> tabletopCap
+        else -> breakpointCap
+    }
+}
+
 @Composable
 internal fun RootMainTopOverlayHost(
     host: ViewerHost,
@@ -467,7 +511,71 @@ internal fun RootMainTopOverlayHost(
     zenMode: Boolean,
     shellTopOverlayInsetDp: Dp,
     shellTopLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
+    dismissedRestartId: String? = null,
+    onDismissRestartId: ((String) -> Unit)? = null,
+    onOpenOptions: (() -> Unit)? = null,
+    regionRestartStateOverride: app.linkpoint.core.model.RegionRestartState? = null,
 ) {
+    val collectedRegionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
+    val regionRestartState = regionRestartStateOverride ?: collectedRegionRestartState
+    val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
+    val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
+    var localDismissedRestartId by rememberSaveable { mutableStateOf<String?>(null) }
+    val effectiveDismissedRestartId = if (onDismissRestartId != null) {
+        dismissedRestartId
+    } else {
+        localDismissedRestartId
+    }
+    val markRestartDismissed: (String) -> Unit = { notificationId ->
+        if (onDismissRestartId != null) {
+            onDismissRestartId(notificationId)
+        } else {
+            localDismissedRestartId = notificationId
+        }
+    }
+    val hasActiveTopOverlay = hasActiveTopOverlayItem(
+        host = host,
+        privacyShield = privacyShield,
+        dismissedRestartId = effectiveDismissedRestartId,
+        regionRestartState = regionRestartState,
+        hasActiveAlertToasts = activeAlertToasts.isNotEmpty(),
+        hasActiveQuickReplyToasts = quickReplyItems.isNotEmpty(),
+    )
+    val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
+    val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val softKeyDismissLabel = stringResource(R.string.shell_soft_key_dismiss)
+    RegisterSoftKeys(
+        left = if (!zenMode && onOpenOptions != null) {
+            SoftKeyAction(
+                label = softKeyOptionsLabel,
+                onInvoke = onOpenOptions,
+            )
+        } else {
+            null
+        },
+        center = SoftKeyAction(
+            label = softKeySelectLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = softKeyDismissLabel,
+            sound = UiInteractionSound.DRAWER_CLOSE,
+            allowDuringTextInput = true,
+            onInvoke = {
+                val _ = dismissTopmostOverlayItem(
+                    host = host,
+                    privacyShield = privacyShield,
+                    dismissedRestartId = effectiveDismissedRestartId,
+                    onDismissRestartId = markRestartDismissed,
+                    regionRestartState = regionRestartState,
+                )
+            },
+        ),
+        enabled = hasActiveTopOverlay,
+        priority = SoftKeyPriority.TOP_OVERLAY,
+    )
+    val windowWidthDp = rememberWindowWidthDp()
+    val windowHeightDp = rememberWindowHeightDp()
     HingeSafeOverlayFrame(
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
         paneContentAlignment = Alignment.TopCenter,
@@ -479,14 +587,14 @@ internal fun RootMainTopOverlayHost(
             privacyShield = privacyShield,
             topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
             topLeadingClearance = if (!zenMode) shellTopLeadingClearance else ShellTopLeadingClearance.Zero,
-            maxHeightDp = if (
-                overlayMetrics.isConstrained &&
-                overlayMetrics.postureKind == DevicePostureKind.TABLETOP
-            ) {
-                overlayMetrics.paneHeightDp
-            } else {
-                Dp.Unspecified
-            },
+            maxHeightDp = resolveTopOverlayMaxHeightDp(
+                windowWidthDp = windowWidthDp,
+                windowHeightDp = windowHeightDp,
+                overlayMetrics = overlayMetrics,
+            ),
+            dismissedRestartId = effectiveDismissedRestartId,
+            onDismissRestartId = markRestartDismissed,
+            regionRestartStateOverride = regionRestartStateOverride,
         )
     }
 }

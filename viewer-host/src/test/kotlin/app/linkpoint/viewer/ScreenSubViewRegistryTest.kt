@@ -70,18 +70,26 @@ class ScreenSubViewRegistryTest {
 
         assertEquals(false, registry.parcelTerraformBoundsActive.value)
         assertEquals(emptyMap<String, Boolean>(), registry.outfitsGridModes.value)
+        assertEquals(false, registry.radarTwoPaneActive.value)
+        assertEquals(false, registry.friendsTwoPaneActive.value)
 
         registry.setParcelTerraformBoundsActive(true)
         registry.setOutfitsGridMode("saved", false)
         registry.setOutfitsGridMode("starters", true)
+        registry.setRadarTwoPaneActive(true)
+        registry.setFriendsTwoPaneActive(true)
 
         assertEquals(true, registry.parcelTerraformBoundsActive.value)
         assertEquals(mapOf("saved" to false, "starters" to true), registry.outfitsGridModes.value)
+        assertEquals(true, registry.radarTwoPaneActive.value)
+        assertEquals(true, registry.friendsTwoPaneActive.value)
 
         registry.reset()
 
         assertEquals(false, registry.parcelTerraformBoundsActive.value)
         assertEquals(emptyMap<String, Boolean>(), registry.outfitsGridModes.value)
+        assertEquals(false, registry.radarTwoPaneActive.value)
+        assertEquals(false, registry.friendsTwoPaneActive.value)
     }
 
     @Test

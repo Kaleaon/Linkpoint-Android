@@ -357,11 +357,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             if (resolvedInlineLayout.visible) {
                 HingeSafeOverlayFrame(
                     verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
-                    horizontalAnchor = if (dockedTrailingDrawerActive) {
-                        HingeSafeOverlayHorizontalAnchor.LEADING
-                    } else {
-                        HingeSafeOverlayHorizontalAnchor.TRAILING
-                    },
+                    horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
                     paneContentAlignment = Alignment.BottomCenter,
                     paneTestTag = "world_inline_subview_hinge_pane",
                     modifier = Modifier.fillMaxSize(),

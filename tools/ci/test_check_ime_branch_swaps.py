@@ -487,6 +487,392 @@ fun SecondSheet(imeVisible: Boolean) {
         )
         self.assertEqual(findings, [])
 
+    def test_allows_remember_movable_slot_overloads_in_if_else_and_complementary_if(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun MovableSlotOverloadsHost(
+    useCompactScroll: Boolean,
+    imeVisible: Boolean,
+    cardContent: @Composable () -> Unit,
+    focusController: MovableFocusController,
+) {
+    val zeroArgSlot = rememberMovableSlot {
+        ThemedTextField(value = "", onValueChange = {})
+    }
+    val wrappedArgSlot = rememberMovableSlot(cardContent)
+    val typedSlot = rememberMovableSlot<Modifier> { mod ->
+        ThemedTextField(value = "", onValueChange = {}, modifier = mod)
+    }
+    val transitionSlot = rememberMovableSlot(transitionKey = useCompactScroll) { mod ->
+        OutlinedTextField(value = "", onValueChange = {}, modifier = mod)
+    }
+    val controllerSlot = rememberMovableSlot(focusController = focusController) { mod ->
+        BasicTextField(value = "", onValueChange = {}, modifier = mod)
+    }
+    if (useCompactScroll) {
+        Column {
+            zeroArgSlot()
+            wrappedArgSlot()
+            typedSlot(Modifier.fillMaxWidth())
+            transitionSlot(Modifier.fillMaxWidth())
+            controllerSlot(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row {
+            zeroArgSlot()
+            wrappedArgSlot()
+            typedSlot(Modifier.weight(1f))
+            transitionSlot(Modifier.weight(1f))
+            controllerSlot(Modifier.weight(1f))
+        }
+    }
+    if (imeVisible) {
+        Box { zeroArgSlot() }
+    }
+    if (!imeVisible) {
+        Column { zeroArgSlot() }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/MovableSlotOverloadsHost.kt"
+        )
+        self.assertEqual(findings, [])
+
+    def test_detects_asymmetric_movable_slot_regardless_of_condition_name(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui.components
+
+@Composable
+fun AdaptiveToolChrome(
+    fillHeight: Boolean,
+    collapsible: Boolean,
+    useCompactPane: Boolean,
+) {
+    val movableHeaderSlot = remember { movableContentOf { HeaderChrome() } }
+    val movableBodySlot = remember { movableContentOf { BodyChrome() } }
+    val movableFooterSlot = remember { movableContentOf { FooterChrome() } }
+    val searchSlot = rememberMovableSlot { ThemedTextField(value = "", onValueChange = {}) }
+
+    if (fillHeight || collapsible) {
+        Column {
+            RawHeaderChrome()
+            RawBodyChrome()
+            RawFooterChrome()
+        }
+    } else {
+        Layout {
+            movableHeaderSlot()
+            movableBodySlot()
+            movableFooterSlot()
+        }
+    }
+
+    if (useCompactPane) {
+        Column { searchSlot() }
+    }
+    if (!useCompactPane) {
+        Row { RawSearchBar() }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "viewer-ui-components/src/main/kotlin/AdaptiveToolChrome.kt"
+        )
+        self.assertEqual(len(findings), 2)
+        self.assertEqual(findings[0].kind, "if-else")
+        self.assertEqual(findings[0].reason, "asymmetric-movable")
+        self.assertEqual(findings[0].condition, "fillHeight || collapsible")
+        self.assertIn("movableBodySlot", findings[0].format_diagnostic())
+        self.assertEqual(findings[1].kind, "complementary-if")
+        self.assertEqual(findings[1].reason, "asymmetric-movable")
+        self.assertIn("searchSlot", findings[1].format_diagnostic())
+
+    def test_ignores_movable_slot_declared_inside_branch_and_forwarded_slot_argument(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun ScopedAndForwardedHost(
+    loadError: String?,
+    useSplitPane: Boolean,
+) {
+    if (loadError != null) {
+        ErrorBanner(loadError)
+    } else {
+        val destinationBody = rememberMovableSlot {
+            DestinationBody()
+        }
+        if (useSplitPane) {
+            SplitPaneHost(primaryContent = destinationBody)
+        } else {
+            destinationBody()
+        }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/ScopedAndForwardedHost.kt"
+        )
+        self.assertEqual(findings, [])
+
+    def test_detects_duplicated_text_input_composables_and_same_file_wrappers(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+private fun WorldMapFloatingSearchBar(query: String, onQueryChange: (String) -> Unit) {
+    Row {
+        ThemedTextField(value = query, onValueChange = onQueryChange)
+    }
+}
+
+@Composable
+private fun OuterSearchWrapper(query: String, onQueryChange: (String) -> Unit) =
+    WorldMapFloatingSearchBar(query = query, onQueryChange = onQueryChange)
+
+@Composable
+fun MapOverlay(
+    placeFloatingSearchAndHudSideBySide: Boolean,
+    showInlineInput: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    if (placeFloatingSearchAndHudSideBySide) {
+        Row {
+            WorldMapFloatingSearchBar(query = query, onQueryChange = onQueryChange)
+            HudChip()
+        }
+    } else {
+        Column {
+            WorldMapFloatingSearchBar(query = query, onQueryChange = onQueryChange)
+            HudChip()
+        }
+    }
+
+    if (showInlineInput) {
+        Box { OuterSearchWrapper(query = query, onQueryChange = onQueryChange) }
+    }
+    if (!showInlineInput) {
+        Column { OutlinedTextField(value = query, onValueChange = onQueryChange) }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/WorldMapCanvasAndTiles.kt"
+        )
+        self.assertEqual(len(findings), 2)
+        self.assertEqual(findings[0].kind, "if-else")
+        self.assertEqual(findings[0].reason, "duplicated-text-input")
+        self.assertEqual(findings[0].condition, "placeFloatingSearchAndHudSideBySide")
+        self.assertIn("WorldMapFloatingSearchBar", findings[0].format_diagnostic())
+        self.assertEqual(findings[1].kind, "complementary-if")
+        self.assertEqual(findings[1].reason, "duplicated-text-input")
+        self.assertIn("OutlinedTextField", findings[1].format_diagnostic())
+
+    def test_ignores_value_expression_and_comment_text_inputs(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun ValueContextInputs(isWide: Boolean) {
+    // if (isWide) { ThemedTextField(...) } else { TextField(...) }
+    val sample = "if (isWide) { BasicTextField(...) } else { OutlinedTextField(...) }"
+    val label = if (isWide) {
+        "Wide"
+    } else {
+        "Compact"
+    }
+    Text(label)
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/ValueContextInputs.kt"
+        )
+        self.assertEqual(findings, [])
+
+    def test_rejects_coarse_suppression_with_colocated_text_field_or_second_asymmetric_slot(
+        self,
+    ) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun PartiallyGuardedSheet(
+    unifiedScroll: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val movableHeader = rememberMovableSlot { SheetHeader() }
+    val movableFooter = rememberMovableSlot { SheetFooter() }
+
+    if (unifiedScroll) {
+        Column {
+            movableHeader()
+            ThemedTextField(value = query, onValueChange = onQueryChange)
+        }
+    } else {
+        Box {
+            movableHeader()
+            ThemedTextField(value = query, onValueChange = onQueryChange)
+        }
+    }
+
+    if (unifiedScroll) {
+        Column {
+            movableHeader()
+            movableFooter()
+        }
+    } else {
+        Box {
+            movableHeader()
+            RawFooter()
+        }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/PartiallyGuardedSheet.kt"
+        )
+        self.assertEqual(len(findings), 2)
+        self.assertEqual(findings[0].reason, "duplicated-text-input")
+        self.assertIn("ThemedTextField", findings[0].format_diagnostic())
+        self.assertEqual(findings[1].reason, "asymmetric-movable")
+        self.assertIn("movableFooter", findings[1].format_diagnostic())
+
+    def test_detects_compact_scroll_and_unified_list_alias_stems(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun AliasScrollSheet(
+    isUnifiedChromeScroll: Boolean,
+    useUnifiedCompactList: Boolean,
+    useNonLazyCompactColumn: Boolean,
+) {
+    if (isUnifiedChromeScroll) {
+        Column {
+            HeaderChrome()
+            TranscriptList()
+        }
+    } else if (useUnifiedCompactList) {
+        TranscriptList()
+    } else {
+        Column {
+            HeaderChrome()
+            TranscriptList()
+        }
+    }
+
+    if (useNonLazyCompactColumn) {
+        Column { TranscriptRows() }
+    } else {
+        ResponsiveLazyColumn { TranscriptRows() }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/AliasScrollSheet.kt"
+        )
+        self.assertEqual(len(findings), 3)
+        self.assertEqual(
+            [f.condition for f in findings],
+            ["isUnifiedChromeScroll", "useUnifiedCompactList", "useNonLazyCompactColumn"],
+        )
+
+    def test_recognizes_all_live_remember_movable_slot_declarations(self) -> None:
+        discovered = 0
+        for rel_root in checker.discover_production_kotlin_roots(REPO_ROOT):
+            root_dir = REPO_ROOT / rel_root
+            if not root_dir.is_dir():
+                continue
+            for kt_file in sorted(root_dir.rglob("*.kt")):
+                source = kt_file.read_text(encoding="utf-8")
+                if "rememberMovableSlot" not in source:
+                    continue
+                masked = checker.mask_kotlin_strings_and_comments_fast(source)
+                brace_map = checker._build_delimiter_map(masked, checker._BRACE_RE, "{")
+                for name, decl_pos, _, _ in checker._find_movable_declarations(masked, brace_map):
+                    snippet = masked[decl_pos : decl_pos + 120]
+                    if "rememberMovableSlot" in snippet:
+                        discovered += 1
+        self.assertGreaterEqual(discovered, 23)
+
+    def test_detects_unguarded_foldable_posture_branch_swaps(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun PostureSwapSheet(
+    postureKind: DevicePostureKind,
+    isBookPosture: Boolean,
+    foldingFeature: FoldingFeature?,
+) {
+    if (postureKind == DevicePostureKind.TABLETOP) {
+        Column {
+            TopPane()
+            BottomPane()
+        }
+    } else {
+        Row {
+            TopPane()
+            BottomPane()
+        }
+    }
+
+    if (isBookPosture) {
+        BookLayout()
+    } else {
+        FlatLayout()
+    }
+
+    if (foldingFeature != null) {
+        FoldedBody()
+    } else {
+        UnfoldedBody()
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/PostureSwapSheet.kt"
+        )
+        self.assertEqual(len(findings), 3)
+        self.assertEqual(
+            [f.condition for f in findings],
+            [
+                "postureKind == DevicePostureKind.TABLETOP",
+                "isBookPosture",
+                "foldingFeature != null",
+            ],
+        )
+
+    def test_allows_movable_content_of_guarded_foldable_posture_swap(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun GuardedPostureSheet(
+    isTabletopPosture: Boolean,
+    body: @Composable () -> Unit,
+) {
+    val latestBody by rememberUpdatedState(body)
+    val movableBody = remember {
+        movableContentOf { latestBody() }
+    }
+    if (isTabletopPosture) {
+        Column { movableBody() }
+    } else {
+        Row { movableBody() }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/GuardedPostureSheet.kt"
+        )
+        self.assertEqual(findings, [])
+
     def test_live_repository_passes_baseline(self) -> None:
         errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)
         self.assertEqual(errors, [], f"Live repo guardrail failed: {errors}")
