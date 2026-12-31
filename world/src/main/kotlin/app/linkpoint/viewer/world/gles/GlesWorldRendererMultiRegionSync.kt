@@ -133,8 +133,10 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
         while (it.hasNext()) {
             val e = it.next()
             if (e.key !in keep) {
+                val removedKey = e.key
                 val removed = e.value
                 it.remove()
+                pendingTextureIndex.clearObject(removedKey)
                 ownedDrawnGeometryTracker.onRemove(removed)
                 touchDrawnTextures(removed)
                 removed.destroy()
@@ -173,6 +175,8 @@ internal fun GlesWorldRenderer.appendNeighborDrawItems(
                 maxDim = maxDim,
                 highlightTransparent = highlightTransparent,
                 outItems = outItems,
+                regionHandle = key.regionHandle,
+                sourceScene = entry.scene,
             )
         ) {
             anyPending = true
@@ -187,7 +191,8 @@ internal fun GlesWorldRenderer.appendNeighborDrawItems(
 }
 
 internal fun GlesWorldRenderer.destroyAllNeighborDrawnObjects() {
-    for (d in neighborDrawn.values) {
+    for ((key, d) in neighborDrawn.entries) {
+        pendingTextureIndex.clearObject(key)
         ownedDrawnGeometryTracker.onRemove(d)
         touchDrawnTextures(d)
         d.destroy()

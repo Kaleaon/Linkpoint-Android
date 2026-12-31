@@ -31,6 +31,7 @@ import app.linkpoint.viewer.world.gles.updateGlesObjectTransform
 import app.linkpoint.viewer.world.gles.updateGlesRiggedPoseInPlace
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
@@ -1567,7 +1568,7 @@ class GlesDynamicPoseCacheTest {
             val coord = SharedAvatarRevealCoordinator(revealDurationMs = 400L, loadTimeoutMs = 10_000L)
             val pendingIndex = GlesPendingTextureIndex()
             val residentGlIds = HashMap<UUID, Int>(objectCount)
-            val affectedIds = HashSet<Long>(16)
+            val affectedIds = HashSet<RegionObjectKey>(16)
             val revealIds = ArrayList<Long>(4)
             val objectScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(4)
             val liveUniforms = FloatArray(3)
@@ -1577,11 +1578,12 @@ class GlesDynamicPoseCacheTest {
 
             fun emitWorldObject(idx: Int, out: MutableList<GlesDrawItem<GlesMeshBuffer>>) {
                 val localId = worldIds[idx]
+                val objectKey = RegionObjectKey(0L, localId)
                 val texUuid = worldTexUuids[idx]
-                if (incremental) pendingIndex.clearObject(localId)
+                if (incremental) pendingIndex.clearObject(objectKey)
                 val glId = residentGlIds[texUuid]
                 if (glId == null && incremental) {
-                    pendingIndex.record(texUuid, localId)
+                    pendingIndex.record(texUuid, objectKey)
                 }
                 val isAlpha = glId != null && (idx % 10 == 0)
                 totalItemAllocations++
@@ -1731,9 +1733,9 @@ class GlesDynamicPoseCacheTest {
                             governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
                         )
                         if (nextSnap.phase != prevPhase) {
-                            val _ = affectedIds.add(avId)
+                            val _ = affectedIds.add(RegionObjectKey(0L, avId))
                             if (prevPhase == AvatarLoadPhase.LOADING) {
-                                val _ = affectedIds.add(attachmentIds[avIdx])
+                                val _ = affectedIds.add(RegionObjectKey(0L, attachmentIds[avIdx]))
                             }
                         }
                     }
@@ -1741,7 +1743,8 @@ class GlesDynamicPoseCacheTest {
                         val _ = pendingIndex.collectAffectedObjects(uploaded, affectedIds)
                     }
                     if (affectedIds.isNotEmpty() && !cache.isDirty) {
-                        for (localId in affectedIds) {
+                        for (key in affectedIds) {
+                            val localId = key.localId
                             objectScratch.clear()
                             when (localId) {
                                 avatarIds[0] -> emitAvatar(0, nowMs, avPending[0], objectScratch)
@@ -1750,7 +1753,7 @@ class GlesDynamicPoseCacheTest {
                                 attachmentIds[1] -> emitAttachment(1, objectScratch)
                                 else -> emitWorldObject((localId - 1L).toInt(), objectScratch)
                             }
-                            val _ = cache.replaceObjectItems(localId, objectScratch)
+                            val _ = cache.replaceObjectItems(key, objectScratch)
                         }
                     }
                     val buckets = cache.getOrRebuild(1L, true, 128f, 120f, 25f, hasPendingTextures = false) {
