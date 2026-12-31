@@ -7,6 +7,7 @@ import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpResponse
 import app.linkpoint.core.inventory.AisTransport
@@ -870,7 +871,7 @@ class AppearanceBakingPipelineTest {
             assertTrue("${layer.name} must include WearableType.UNIVERSAL", WearableType.UNIVERSAL in layer.contributingWearables)
             assertEquals(layer.bakeIndex >= 6, layer.isBomOnly)
         }
-        assertEquals("linkpoint-legacy-bake-v3", LegacyBakeHasher.HASH_VERSION_PREFIX)
+        assertEquals("linkpoint-legacy-bake-v4", LegacyBakeHasher.HASH_VERSION_PREFIX)
         val hashes = LegacyBakeHasher.computeAllHashes(emptyMap(), VisualParams.defaultParams())
         assertEquals((0..10).toList(), hashes.map { it.first })
     }
@@ -1567,7 +1568,7 @@ class AppearanceBakingPipelineTest {
         assertEquals(0.25f, tg, 0.001f)
         assertEquals(1.0f, tb, 0.001f)
 
-        // Opaque 200x200x200 white-ish layer tinted by (0.5, 0.25, 1.0) -> (100, 50, 200)
+        // Opaque (200, 200, 200) layer tinted in linear space by sRGB (0.5, 0.25, 1.0) -> (99, 48, 200)
         val pixels = ByteArray(16 * 16 * 4) { idx ->
             when (idx % 4) {
                 3 -> (-1).toByte()
@@ -1580,8 +1581,8 @@ class AppearanceBakingPipelineTest {
             inputs = listOf(AvatarLayerCompositor.LayerInput(img, isAlphaMask = false, tintR = tr, tintG = tg, tintB = tb)),
             bakeSize = 16,
         )
-        assertEquals(100, out[0].toInt() and 0xFF)
-        assertEquals(50, out[1].toInt() and 0xFF)
+        assertEquals(99, out[0].toInt() and 0xFF)
+        assertEquals(48, out[1].toInt() and 0xFF)
         assertEquals(200, out[2].toInt() and 0xFF)
         assertEquals(255, out[3].toInt() and 0xFF)
     }
@@ -7955,6 +7956,428 @@ class AppearanceBakingPipelineTest {
                         resolved.textureId in uploadedIds,
                     )
                 }
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun avatarLayerCompositorResolvesTierAwareBakeSizesAndHashesTargetDimensions() {
+        assertEquals(1024, AvatarLayerCompositor.MAX_BAKE_SIZE)
+        for (layer in BakedTextureLayer.entries) {
+            if (layer == BakedTextureLayer.EYES) {
+                assertEquals(128, AvatarLayerCompositor.resolveBakeSize(layer, DeviceTier.CONSTRAINED))
+                assertEquals(128, AvatarLayerCompositor.resolveBakeSize(layer, DeviceTier.STANDARD))
+                assertEquals(128, AvatarLayerCompositor.resolveBakeSize(layer, DeviceTier.HIGH_END))
+            } else {
+                assertEquals(512, AvatarLayerCompositor.resolveBakeSize(layer, DeviceTier.CONSTRAINED))
+                assertEquals(1024, AvatarLayerCompositor.resolveBakeSize(layer, DeviceTier.STANDARD))
+                assertEquals(1024, AvatarLayerCompositor.resolveBakeSize(layer, DeviceTier.HIGH_END))
+            }
+        }
+
+        val solid16 = J2kImage(
+            width = 16,
+            height = 16,
+            components = 4,
+            data = ByteArray(16 * 16 * 4) { idx ->
+                when (idx % 4) {
+                    0 -> 180.toByte()
+                    1 -> 140.toByte()
+                    2 -> 110.toByte()
+                    else -> (-1).toByte()
+                }
+            },
+        )
+        val input = listOf(AvatarLayerCompositor.LayerInput(solid16))
+
+        val standardHead = AvatarLayerCompositor.compositeToBakeResult(
+            layer = BakedTextureLayer.HEAD,
+            inputs = input,
+            bakeSize = AvatarLayerCompositor.resolveBakeSize(BakedTextureLayer.HEAD, DeviceTier.STANDARD),
+        )
+        assertEquals(1024, standardHead.width)
+        assertEquals(1024, standardHead.height)
+        assertEquals(1024 * 1024 * 4, standardHead.rgba.size)
+        assertEquals(1024 to 1024, J2kDecoder.probeDimensions(standardHead.j2kBytes))
+
+        val highEndBom = AvatarLayerCompositor.compositeToBakeResult(
+            layer = BakedTextureLayer.AUX1,
+            inputs = input,
+            bakeSize = AvatarLayerCompositor.resolveBakeSize(BakedTextureLayer.AUX1, DeviceTier.HIGH_END),
+        )
+        assertEquals(1024, highEndBom.width)
+        assertEquals(1024, highEndBom.height)
+        assertEquals(1024 to 1024, J2kDecoder.probeDimensions(highEndBom.j2kBytes))
+
+        val constrainedUpper = AvatarLayerCompositor.compositeToBakeResult(
+            layer = BakedTextureLayer.UPPER,
+            inputs = input,
+            bakeSize = AvatarLayerCompositor.resolveBakeSize(BakedTextureLayer.UPPER, DeviceTier.CONSTRAINED),
+        )
+        assertEquals(512, constrainedUpper.width)
+        assertEquals(512, constrainedUpper.height)
+        assertEquals(512 * 512 * 4, constrainedUpper.rgba.size)
+        assertEquals(512 to 512, J2kDecoder.probeDimensions(constrainedUpper.j2kBytes))
+
+        val eyes = AvatarLayerCompositor.compositeToBakeResult(
+            layer = BakedTextureLayer.EYES,
+            inputs = input,
+            bakeSize = AvatarLayerCompositor.resolveBakeSize(BakedTextureLayer.EYES, DeviceTier.STANDARD),
+        )
+        assertEquals(128, eyes.width)
+        assertEquals(128, eyes.height)
+        assertEquals(128 * 128 * 4, eyes.rgba.size)
+        assertEquals(128 to 128, J2kDecoder.probeDimensions(eyes.j2kBytes))
+
+        // Target bake size must be hashed into LegacyBakeHasher so CONSTRAINED (512) and STANDARD (1024)
+        // never collide on simulator cache lookups while EYES (128 on all tiers) remains identical.
+        val params = VisualParams.defaultParams()
+        val constrainedHashes = LegacyBakeHasher.computeAllHashes(emptyMap(), params, DeviceTier.CONSTRAINED).toMap()
+        val standardHashes = LegacyBakeHasher.computeAllHashes(emptyMap(), params, DeviceTier.STANDARD).toMap()
+        val highEndHashes = LegacyBakeHasher.computeAllHashes(emptyMap(), params, DeviceTier.HIGH_END).toMap()
+        assertEquals(standardHashes, highEndHashes)
+        for (layer in BakedTextureLayer.entries) {
+            if (layer == BakedTextureLayer.EYES) {
+                assertEquals(constrainedHashes[layer.bakeIndex], standardHashes[layer.bakeIndex])
+            } else {
+                assertNotEquals(
+                    "Expected distinct cache hash for ${layer.name} between 512 and 1024",
+                    constrainedHashes[layer.bakeIndex],
+                    standardHashes[layer.bakeIndex],
+                )
+            }
+        }
+    }
+
+    @Test
+    fun linearLightAlphaBlendingMatchesReferenceAcrossAll8BitInputs() {
+        // Blending 50% alpha dark pigment (20, 20, 20) over default skin (224, 184, 152)
+        // must produce linear-space (165, 135, 111) within 1 channel unit instead of sRGB (121, 101, 85).
+        val darkPigment = J2kImage(
+            width = 16,
+            height = 16,
+            components = 4,
+            data = ByteArray(16 * 16 * 4) { idx ->
+                when (idx % 4) {
+                    3 -> 128.toByte()
+                    else -> 20.toByte()
+                }
+            },
+        )
+        val out = AvatarLayerCompositor.compositeToRgba(
+            layer = BakedTextureLayer.HEAD,
+            inputs = listOf(AvatarLayerCompositor.LayerInput(darkPigment)),
+            bakeSize = 16,
+        )
+        val r = out[0].toInt() and 0xFF
+        val g = out[1].toInt() and 0xFF
+        val b = out[2].toInt() and 0xFF
+        val a = out[3].toInt() and 0xFF
+        assertTrue("Expected R near 165, got $r", kotlin.math.abs(r - 165) <= 1)
+        assertTrue("Expected G near 135, got $g", kotlin.math.abs(g - 135) <= 1)
+        assertTrue("Expected B near 111, got $b", kotlin.math.abs(b - 111) <= 1)
+        assertEquals(255, a)
+
+        // Exhaustively verify all 256 8-bit sRGB inputs blended at 50% alpha over default skin
+        // match double-precision linear-light Porter-Duff over within 1 channel unit.
+        val rampData = ByteArray(16 * 16 * 4)
+        for (i in 0 until 256) {
+            val base = i * 4
+            rampData[base] = i.toByte()
+            rampData[base + 1] = i.toByte()
+            rampData[base + 2] = i.toByte()
+            rampData[base + 3] = 128.toByte()
+        }
+        val rampOut = AvatarLayerCompositor.compositeToRgba(
+            layer = BakedTextureLayer.HEAD,
+            inputs = listOf(AvatarLayerCompositor.LayerInput(J2kImage(16, 16, 4, rampData))),
+            bakeSize = 16,
+        )
+        val alpha = 128.0 / 255.0
+        val dstLinR = AvatarLayerCompositor.srgbToLinear(224.0 / 255.0)
+        val dstLinG = AvatarLayerCompositor.srgbToLinear(184.0 / 255.0)
+        val dstLinB = AvatarLayerCompositor.srgbToLinear(152.0 / 255.0)
+        for (i in 0 until 256) {
+            val srcLin = AvatarLayerCompositor.srgbToLinear(i / 255.0)
+            val expR = (AvatarLayerCompositor.linearToSrgb(srcLin * alpha + dstLinR * (1.0 - alpha)) * 255.0 + 0.5).toInt()
+            val expG = (AvatarLayerCompositor.linearToSrgb(srcLin * alpha + dstLinG * (1.0 - alpha)) * 255.0 + 0.5).toInt()
+            val expB = (AvatarLayerCompositor.linearToSrgb(srcLin * alpha + dstLinB * (1.0 - alpha)) * 255.0 + 0.5).toInt()
+            val base = i * 4
+            assertTrue("R mismatch at input $i: expected $expR, got ${rampOut[base].toInt() and 0xFF}", kotlin.math.abs((rampOut[base].toInt() and 0xFF) - expR) <= 1)
+            assertTrue("G mismatch at input $i: expected $expG, got ${rampOut[base + 1].toInt() and 0xFF}", kotlin.math.abs((rampOut[base + 1].toInt() and 0xFF) - expG) <= 1)
+            assertTrue("B mismatch at input $i: expected $expB, got ${rampOut[base + 2].toInt() and 0xFF}", kotlin.math.abs((rampOut[base + 2].toInt() and 0xFF) - expB) <= 1)
+        }
+    }
+
+    @Test
+    fun downsamplingAndResamplingProduceSmoothAntiAliasedPixels() {
+        // 1. 2x downsampling of a 32x32 black/white 1px checkerboard onto a 16x16 canvas
+        //    must box-filter to linear mid-gray (~188) instead of nearest-neighbor 0 or 255.
+        val checkerSize = 32
+        val checkerData = ByteArray(checkerSize * checkerSize * 4)
+        for (y in 0 until checkerSize) {
+            for (x in 0 until checkerSize) {
+                val v = if ((x + y) and 1 == 0) 0.toByte() else (-1).toByte()
+                val idx = (y * checkerSize + x) * 4
+                checkerData[idx] = v
+                checkerData[idx + 1] = v
+                checkerData[idx + 2] = v
+                checkerData[idx + 3] = (-1).toByte()
+            }
+        }
+        val downsampled = AvatarLayerCompositor.compositeToRgba(
+            layer = BakedTextureLayer.HEAD,
+            inputs = listOf(AvatarLayerCompositor.LayerInput(J2kImage(checkerSize, checkerSize, 4, checkerData))),
+            bakeSize = 16,
+        )
+        for (p in 0 until 16 * 16) {
+            val r = downsampled[p * 4].toInt() and 0xFF
+            assertTrue("Expected box-filtered checkerboard pixel near 188, got $r", r in 185..191)
+        }
+
+        // 2. Non-2x resampling of a 12x12 diagonal edge onto a 16x16 canvas must bilinear-filter
+        //    creating smooth intermediate edge pixels (strictly between 0 and 255).
+        val diagSize = 12
+        val diagData = ByteArray(diagSize * diagSize * 4)
+        for (y in 0 until diagSize) {
+            for (x in 0 until diagSize) {
+                val v = if (x >= y) (-1).toByte() else 0.toByte()
+                val idx = (y * diagSize + x) * 4
+                diagData[idx] = v
+                diagData[idx + 1] = v
+                diagData[idx + 2] = v
+                diagData[idx + 3] = (-1).toByte()
+            }
+        }
+        val resampled = AvatarLayerCompositor.compositeToRgba(
+            layer = BakedTextureLayer.HEAD,
+            inputs = listOf(AvatarLayerCompositor.LayerInput(J2kImage(diagSize, diagSize, 4, diagData))),
+            bakeSize = 16,
+        )
+        var intermediateEdgePixels = 0
+        for (p in 0 until 16 * 16) {
+            val r = resampled[p * 4].toInt() and 0xFF
+            if (r in 1..254) intermediateEdgePixels++
+        }
+        assertTrue(
+            "Expected bilinear resampling of diagonal edge to produce anti-aliased intermediate pixels, found $intermediateEdgePixels",
+            intermediateEdgePixels > 0,
+        )
+    }
+
+    @Test
+    fun performLegacyBakePopulatesLocalRgbaCacheForTextureFetcherAndClearsOnReset() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val skinItemId = UUID.randomUUID()
+        val skinAssetId = UUID.randomUUID()
+        val eyesItemId = UUID.randomUUID()
+        val eyesAssetId = UUID.randomUUID()
+        val headSkinTexId = UUID.randomUUID()
+        val eyesTexId = UUID.randomUUID()
+        val uploadCap = "https://cache.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://cache.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://cache.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://cache.legacy.test/cap/get-texture"
+
+        val skinWearableBytes = """
+            LLWearable version 22
+            Cache Skin
+            type ${WearableType.SKIN.code}
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.HEAD_BODYPAINT} $headSkinTexId
+        """.trimIndent().toByteArray()
+        val eyesWearableBytes = """
+            LLWearable version 22
+            Cache Eyes
+            type ${WearableType.EYES.code}
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.EYES_IRIS} $eyesTexId
+        """.trimIndent().toByteArray()
+
+        fun solidJ2k(r: Int, g: Int, b: Int): ByteArray {
+            val pixels = ByteArray(16 * 16 * 4) { idx ->
+                when (idx % 4) {
+                    0 -> r.toByte()
+                    1 -> g.toByte()
+                    2 -> b.toByte()
+                    else -> (-1).toByte()
+                }
+            }
+            return J2kEncoder.encode(16, 16, 4, pixels).bytes
+        }
+
+        val headJ2k = solidJ2k(210, 170, 140)
+        val eyesJ2k = solidJ2k(40, 120, 210)
+        val uploadedIds = CopyOnWriteArrayList<UUID>()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=$skinAssetId") -> HttpResponse(200, skinWearableBytes)
+                url.contains("bodypart_id=$eyesAssetId") -> HttpResponse(200, eyesWearableBytes)
+                url.contains("texture_id=$headSkinTexId") -> HttpResponse(200, headJ2k)
+                url.contains("texture_id=$eyesTexId") -> HttpResponse(200, eyesJ2k)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                uploaderUrl -> {
+                    val newId = UUID.randomUUID()
+                    uploadedIds += newId
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to newId)).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val sim = BakingFakeSim(
+            onCachedTexture = { fakeSim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(idx, Messages.NULL_UUID, "cache.legacy.test")
+                }
+                fakeSim.inject(Messages.agentCachedTextureResponse(fakeSim.agent, fakeSim.sessionId, serial, entries))
+            },
+        )
+        sim.use { fakeSim ->
+            val scope = CoroutineScope(SupervisorJob())
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                deviceTier = DeviceTier.CONSTRAINED,
+                appearanceBakeDebounceMs = 5L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = fakeSim.agent.toString(),
+                        sessionId = fakeSim.sessionId.toString(),
+                        secureSessionId = UUID.randomUUID().toString(),
+                        circuitCode = 88,
+                        simIp = "127.0.0.1",
+                        simPort = fakeSim.socket.localPort,
+                        seedCapability = "",
+                        firstName = "Cache",
+                        lastName = "Tester",
+                        regionX = 256000,
+                        regionY = 256000,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = rootId.toString(),
+                        mfaHash = null,
+                        raw = emptyMap(),
+                        inventorySkeleton = listOf(
+                            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                        ),
+                    ),
+                )
+                awaitInitialWearablesSynced(fakeSim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = fakeSim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 0,
+                    hoverHeight = Vec3.ZERO,
+                )
+                fakeSim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(fakeSim.agent)
+                            .uuid(fakeSim.sessionId)
+                            .u32(2L)
+                            .u8(2)
+                            .uuid(skinItemId)
+                            .uuid(skinAssetId)
+                            .u8(WearableType.SKIN.code)
+                            .uuid(eyesItemId)
+                            .uuid(eyesAssetId)
+                            .u8(WearableType.EYES.code)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                fakeSim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "legacy bake AgentSetAppearance") {
+                    fakeSim.appearancePackets.isNotEmpty() && uploadedIds.size >= 2
+                }
+
+                val te = TextureEntry.parse(fakeSim.appearancePackets.last().textureEntry)!!
+                val headBakedId = te.face(BakedTextureLayer.HEAD.textureEntrySlot).textureId
+                val eyesBakedId = te.face(BakedTextureLayer.EYES.textureEntrySlot).textureId
+
+                val cachedHead = session.resolveLocalBakedTextureData(headBakedId)
+                val cachedEyes = session.resolveLocalBakedTextureData(eyesBakedId)
+                assertNotNull("Expected HEAD baked RGBA to be cached locally", cachedHead)
+                assertNotNull("Expected EYES baked RGBA to be cached locally", cachedEyes)
+                assertEquals(512, cachedHead!!.width)
+                assertEquals(512, cachedHead.height)
+                assertFalse(cachedHead.isTopDown)
+                assertEquals(128, cachedEyes!!.width)
+                assertEquals(128, cachedEyes.height)
+                assertTrue(
+                    "Local baked RGBA cache must remain bounded <= 11",
+                    session.localBakedRgbaCacheSizeForTest() in 2..BakedTextureLayer.entries.size,
+                )
+
+                // TextureFetcher wired with bakedTextureResolver must reuse the cached RGBA buffer
+                // with zero HTTP GETs or J2K decodes.
+                val fetcherHttpGets = AtomicInteger(0)
+                val countingHttp = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                        fetcherHttpGets.incrementAndGet()
+                        return HttpResponse(500, ByteArray(0))
+                    }
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = HttpResponse(500, ByteArray(0))
+                }
+                val fetcher = TextureFetcher(
+                    http = countingHttp,
+                    scope = scope,
+                    capability = { getTextureCap },
+                    bakedTextureResolver = { session.resolveLocalBakedTextureData(it) },
+                )
+                assertTrue(fetcher.hasAny(headBakedId))
+                assertEquals(cachedHead, fetcher.peek(headBakedId))
+                assertEquals(cachedHead, fetcher.awaitTexture(headBakedId))
+                assertEquals("TextureFetcher must avoid HTTP GETs for locally baked textures", 0, fetcherHttpGets.get())
+
+                // Session reset/logout must clear the local baked RGBA cache alongside lastBakedTextures.
+                session.logout()
+                assertEquals(0, session.localBakedRgbaCacheSizeForTest())
+                assertEquals(null, session.resolveLocalBakedTextureData(headBakedId))
+                assertEquals(null, session.resolveLocalBakedTextureData(eyesBakedId))
             } finally {
                 session.logout()
                 scope.cancel()

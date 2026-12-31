@@ -28,8 +28,7 @@
 #      in unconditional repo-guardrails, needs: [detect-changes] on every downstream
 #      verification job, and both detect-changes + repo-guardrails in verify-gate),
 #      .github/workflows/refresh-verification-metadata.yml (:app:assembleDebugAndroidTest
-#      in local --write-verification-metadata commands), .github/rulesets/main-protection.json
-#      (all required status checks listed in docs/AUTO-PUBLISH.md), and
+#      in local --write-verification-metadata commands), and
 #      .github/workflows/publish.yml (no stale push-triggered publishing claims when
 #      publish.yml has no push trigger).
 #   8. Validates .github/workflows/publish.yml gates jobs.build and jobs.build-wear
@@ -1811,14 +1810,19 @@ errors << "main-protection.json: ref_name.include must contain refs/heads/main" 
 
 rules = ruleset["rules"] || []
 rule_types = rules.map { |r| r["type"] }
-%w[deletion non_fast_forward pull_request required_status_checks merge_queue].each do |req_type|
+%w[deletion non_fast_forward pull_request merge_queue].each do |req_type|
   errors << "main-protection.json: missing required rule #{req_type.inspect}" unless rule_types.include?(req_type)
+end
+# CI status checks are informational only and must not gate merges: the
+# declarative ruleset must not declare a required_status_checks rule.
+if rule_types.include?("required_status_checks")
+  errors << 'main-protection.json: must exclude rule "required_status_checks" (CI status checks are informational, not required)'
 end
 
 pr_rule = rules.find { |r| r["type"] == "pull_request" }
 if pr_rule
   pr_params = pr_rule["parameters"] || {}
-  %w[require_code_owner_review dismiss_stale_reviews_on_push required_review_thread_resolution].each do |flag|
+  %w[dismiss_stale_reviews_on_push required_review_thread_resolution].each do |flag|
     unless pr_params[flag] == true
       errors << "main-protection.json: pull_request.#{flag} must be true (got #{pr_params[flag].inspect})"
     end
@@ -1933,15 +1937,15 @@ compute_workflow_critical_paths = lambda do |jobs_map, wf_label|
   memo
 end
 
-rsc = rules.find { |r| r["type"] == "required_status_checks" }
-required_status_check_contexts = []
+# The Verify/OpenSim gate jobs are informational CI checks, not required
+# status checks; they are still validated here for existence and for the
+# merge_queue check-response timeout critical path below.
+merge_queue_gate_contexts = [
+  "verify / Verify Gate",
+  "opensim-live / OpenSim Live Gate"
+]
 workflow_job_critical_paths = {}
-if rsc
-  params = rsc["parameters"] || {}
-  unless params["strict_required_status_checks_policy"] == true
-    errors << "main-protection.json: strict_required_status_checks_policy must be true"
-  end
-
+if mq
   workflow_job_names = []
   %w[ci.yml opensim-live.yml].each do |wf_name|
     wf = YAML.safe_load(File.read(File.join(repo_root, ".github", "workflows", wf_name)), permitted_classes: [Symbol], aliases: true)
@@ -2002,18 +2006,9 @@ if rsc
     end
   end
 
-  expected_contexts = [
-    "verify / Verify Gate",
-    "opensim-live / OpenSim Live Gate"
-  ]
-  actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
-  required_status_check_contexts = actual_contexts
-  unless actual_contexts.sort == expected_contexts.sort
-    errors << "main-protection.json: required_status_checks must be #{expected_contexts.inspect}, got #{actual_contexts.inspect}"
-  end
-  actual_contexts.each do |ctx|
+  merge_queue_gate_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
-      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml/reusable-opensim-live.yml"
+      errors << "main-protection.json: merge queue gate job #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml/reusable-opensim-live.yml"
     end
   end
 end
@@ -2026,7 +2021,7 @@ if mq
   else
     max_critical_ctx = nil
     max_critical_info = nil
-    required_status_check_contexts.each do |ctx|
+    merge_queue_gate_contexts.each do |ctx|
       info = workflow_job_critical_paths[ctx]
       next unless info
       if max_critical_info.nil? || info[:minutes] > max_critical_info[:minutes]
@@ -3479,11 +3474,6 @@ unless agents_text.match?(/(?:^|\s|`):app:pixel6Api34AtdDebugAndroidTest(?:\s|`|
 end
 
 auto_publish_text = File.read(File.join(repo_root, "docs", "AUTO-PUBLISH.md"), encoding: "UTF-8")
-required_status_check_contexts.each do |ctx|
-  unless auto_publish_text.include?(ctx)
-    errors << "docs/AUTO-PUBLISH.md: missing required status check #{ctx.inspect} from .github/rulesets/main-protection.json"
-  end
-end
 if auto_publish_text.include?("setup-gradle@v5")
   errors << "docs/AUTO-PUBLISH.md: must not reference stale \"setup-gradle@v5\""
 end

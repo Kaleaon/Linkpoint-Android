@@ -81,6 +81,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -893,6 +894,7 @@ fun ThemedDockedSheetSurface(
         hasContainerColorOverride = false,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = false,
     )
     val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
     val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
@@ -920,6 +922,7 @@ fun ThemedDockedSheetSurface(
                     cornerRadii = shaderCornerRadii,
                     frameSurfaceBackground = tokens.opaqueSurfaceRef,
                     showChevronNotches = dragHandle == null && !showDragHandle,
+                    allowFrostedBackdropInHost = true,
                 )
                 .then(
                     when {
@@ -1342,6 +1345,7 @@ private fun ThemedBottomSheetImpl(
                 LocalEmbeddedInPanelSpine provides false,
                 LocalPanelSpineHeaderHeightReporter provides null,
                 LocalTonalContainerTier provides modalSheetTonalTier,
+                LocalFrostedBackdropHost provides false,
             ) {
                 var panelHasFocus by remember { mutableStateOf(false) }
                 NonModalPanelFocusEffect(

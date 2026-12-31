@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectController
@@ -15,6 +16,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -388,6 +390,180 @@ class CompanionStopServiceGuardRobolectricTest {
             )
         } finally {
             hostProviderField.set(ViewerHostBridge, previousProvider)
+        }
+    }
+
+    @Test
+    fun logoutWithPausedCustomRadioStreamClearsContinuityAndStopsViewerService(): Unit = runBlocking {
+        val (app, host) = createHost("logout_paused_custom_radio")
+        val customUrl = "https://radio.example/paused-logout.mp3"
+        val sessionStateField = ViewerSession::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionState = sessionStateField.get(host.session) as MutableStateFlow<ConnectionState>
+        host.setAudio { it.copy(muteWhenMinimized = false) }
+        sessionState.value = ConnectionState.CONNECTED
+        host.parcelAudio.setCustomMusicUrl(customUrl)
+        withTimeout(5_000L) {
+            val _ = host.parcelAudio.state.first { it.isAnyStreamActive && it.mediaContinuityActive }
+        }
+
+        // Pause the custom radio stream while connected: continuity stays active in-world, but stream is not active.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            host.parcelAudio.pauseFromMediaControls()
+        }
+        withTimeout(5_000L) {
+            val _ = host.parcelAudio.state.first { !it.isAnyStreamActive && it.mediaContinuityActive }
+        }
+
+        ViewerService.isRunning = true
+        host.connectivityObserver?.start()
+        val _ = drainStoppedServices(app)
+
+        // Logout with a paused custom radio stream must clear mediaContinuityActive and stop ViewerService.
+        host.logout()
+        val logoutJobField = ViewerHost::class.java.getDeclaredField("logoutJob").apply { isAccessible = true }
+        (logoutJobField.get(host) as? kotlinx.coroutines.Job)?.join()
+
+        assertFalse(
+            "Logout with paused custom radio stream must clear mediaContinuityActive",
+            host.parcelAudio.state.value.mediaContinuityActive,
+        )
+        assertFalse(host.parcelAudio.state.value.isAnyStreamActive)
+        assertNull(
+            "Logout with paused custom radio stream must keep MediaSession released",
+            host.parcelAudio.activeMediaSession,
+        )
+        assertTrue(
+            "Logout must preserve saved customMusicUrl preference",
+            host.parcelAudio.state.value.customMusicUrl == customUrl,
+        )
+        assertTrue("Logout with paused custom radio stream must mark ViewerService.stopPending", ViewerService.stopPending)
+        val stopped = drainStoppedServices(app)
+        assertNotNull(
+            "Logout with paused custom radio stream must call stopService(ViewerService)",
+            stopped.firstOrNull { it.component?.className == ViewerService::class.java.name },
+        )
+    }
+
+    @Test
+    fun logoutWithPlayingCustomRadioStreamRetainsContinuityAndViewerService(): Unit = runBlocking {
+        val (app, host) = createHost("logout_playing_custom_radio")
+        val customUrl = "https://radio.example/playing-logout.mp3"
+        val sessionStateField = ViewerSession::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionState = sessionStateField.get(host.session) as MutableStateFlow<ConnectionState>
+        host.setAudio { it.copy(muteWhenMinimized = false) }
+        sessionState.value = ConnectionState.CONNECTED
+        host.parcelAudio.setCustomMusicUrl(customUrl)
+        withTimeout(5_000L) {
+            val _ = host.parcelAudio.state.first { it.isAnyStreamActive && it.mediaContinuityActive }
+        }
+
+        ViewerService.isRunning = true
+        host.connectivityObserver?.start()
+        val _ = drainStoppedServices(app)
+
+        // Logout with an actively playing custom radio stream must retain continuity and ViewerService.
+        host.logout()
+        val logoutJobField = ViewerHost::class.java.getDeclaredField("logoutJob").apply { isAccessible = true }
+        (logoutJobField.get(host) as? kotlinx.coroutines.Job)?.join()
+
+        assertTrue(
+            "Logout with playing custom radio stream must keep mediaContinuityActive true",
+            host.parcelAudio.state.value.mediaContinuityActive,
+        )
+        assertTrue(host.parcelAudio.state.value.isAnyStreamActive)
+        assertFalse(
+            "Logout with playing custom radio stream must not mark ViewerService.stopPending",
+            ViewerService.stopPending,
+        )
+        val stopped = drainStoppedServices(app)
+        assertTrue(
+            "Logout with playing custom radio stream must not stop ViewerService",
+            stopped.none { it.component?.className == ViewerService::class.java.name },
+        )
+    }
+
+    @Test
+    fun autoReconnectWithPausedCustomRadioStreamRetainsContinuityAndViewerService(): Unit = runBlocking {
+        val (app, host) = createHost("autoreconnect_paused_custom_radio")
+        val customUrl = "https://radio.example/paused-reconnect.mp3"
+        val sessionStateField = ViewerSession::class.java.getDeclaredField("_state").apply {
+            isAccessible = true
+        }
+        val snapshotActiveField = ViewerSession::class.java.getDeclaredField("_reconnectSnapshotActive").apply {
+            isAccessible = true
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionState = sessionStateField.get(host.session) as MutableStateFlow<ConnectionState>
+
+        @Suppress("UNCHECKED_CAST")
+        val snapshotActive = snapshotActiveField.get(host.session) as MutableStateFlow<Boolean>
+
+        host.setAudio { it.copy(muteWhenMinimized = false) }
+        sessionState.value = ConnectionState.CONNECTED
+        host.parcelAudio.setCustomMusicUrl(customUrl)
+        withTimeout(5_000L) {
+            val _ = host.parcelAudio.state.first { it.isAnyStreamActive && it.mediaContinuityActive }
+        }
+
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            host.parcelAudio.pauseFromMediaControls()
+        }
+        withTimeout(5_000L) {
+            val _ = host.parcelAudio.state.first { !it.isAnyStreamActive && it.mediaContinuityActive }
+        }
+
+        ViewerService.isRunning = true
+        host.connectivityObserver?.start()
+        val _ = drainStoppedServices(app)
+
+        // Configure host so ViewerHostSessionRegionCollectors evaluates willAutoReconnect == true.
+        host.userWantsConnected = true
+        val gate = CompletableDeferred<Unit>()
+        val started = host.autoReconnectController.start(
+            shouldContinue = { true },
+            attemptReconnect = {
+                gate.await()
+                ReconnectAttemptResult.ABORT
+            },
+        )
+        assertTrue(started)
+        withTimeout(5_000L) {
+            val _ = host.autoReconnectController.state.first { it !is AutoReconnectState.Idle && it !is AutoReconnectState.Exhausted }
+        }
+
+        try {
+            // Simulate involuntary disconnect with willAutoReconnect == true (reconnectSnapshotActive = true).
+            snapshotActive.value = true
+            sessionState.value = ConnectionState.DISCONNECTED
+            // Allow ParcelAudioPlayer and ViewerHost collectors to process the DISCONNECTED emission.
+            kotlinx.coroutines.delay(150L)
+
+            assertTrue(
+                "Auto-reconnect must retain mediaContinuityActive for a paused custom radio stream",
+                host.parcelAudio.state.value.mediaContinuityActive,
+            )
+            host.stopSessionForegroundService(primaryAutoReconnectActive = true)
+            assertFalse(
+                "Auto-reconnect with paused custom radio stream must not mark ViewerService.stopPending",
+                ViewerService.stopPending,
+            )
+            val stopped = drainStoppedServices(app)
+            assertTrue(
+                "Auto-reconnect with paused custom radio stream must not stop ViewerService",
+                stopped.none { it.component?.className == ViewerService::class.java.name },
+            )
+        } finally {
+            host.autoReconnectController.cancel()
+            val _ = gate.complete(Unit)
         }
     }
 }

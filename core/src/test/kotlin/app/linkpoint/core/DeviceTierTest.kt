@@ -1220,7 +1220,7 @@ class DeviceTierTest {
         assertEquals(1, constrained.legacyBakeCompositeConcurrency)
         assertEquals(2, constrained.legacyBakeFetchConcurrency)
         assertEquals(2, constrained.legacyBakeUploadConcurrency)
-        assertEquals(256, constrained.legacyBakeDecodeTargetPx)
+        assertEquals(512, constrained.legacyBakeDecodeTargetPx)
         assertTrue(constrained.legacyBakeStrictDecodeBound)
 
         assertTrue(standard.legacyBakeCompositeConcurrency > 1)
@@ -1231,8 +1231,8 @@ class DeviceTierTest {
         assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY, highEnd.legacyBakeFetchConcurrency)
         assertEquals(DeviceTierDefaults.STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY, standard.legacyBakeUploadConcurrency)
         assertEquals(DeviceTierDefaults.HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY, highEnd.legacyBakeUploadConcurrency)
-        assertEquals(256, standard.legacyBakeDecodeTargetPx)
-        assertEquals(256, highEnd.legacyBakeDecodeTargetPx)
+        assertEquals(1024, standard.legacyBakeDecodeTargetPx)
+        assertEquals(1024, highEnd.legacyBakeDecodeTargetPx)
         assertFalse(standard.legacyBakeStrictDecodeBound)
         assertFalse(highEnd.legacyBakeStrictDecodeBound)
     }

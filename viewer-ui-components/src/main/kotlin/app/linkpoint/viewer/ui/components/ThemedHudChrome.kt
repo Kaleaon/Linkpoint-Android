@@ -52,7 +52,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -89,7 +88,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
-import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 
 /**
  * Applies [LocalLinkpointLook.current.monoFontFamily] and tabular numerals (`tnum`) so live
@@ -115,12 +114,14 @@ fun resolveHudSurfaceBorderPolicy(
     hasContainerColorOverride: Boolean = false,
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
+    inFrostedHost: Boolean = false,
 ): HudSurfaceBorderPolicy {
     val usesFrostedShader = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = hasContainerColorOverride,
         glassEnabled = glassEnabled,
         highContrast = highContrast,
+        inFrostedHost = inFrostedHost,
     ) == ChromeSurfaceDecorationKind.FROSTED
     if (usesFrostedShader) {
         val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
@@ -178,7 +179,7 @@ fun resolveHudSurfaceBorderPolicy(
         ?: styleBorder
         ?: if (
             needsLcarsFrame ||
-            (baseTreatment == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled || highContrast)) ||
+            (baseTreatment == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled || highContrast || inFrostedHost)) ||
             (baseTreatment == SurfaceTreatment.GLOSS && highContrast)
         ) {
             fallbackBorder
@@ -310,8 +311,10 @@ fun Modifier.rememberThemedChromeSurfaceDecoration(
     frameContainerColor: Color? = null,
     frameSurfaceBackground: Color = containerColorOverride ?: colorScheme.surfaceContainerLow,
     paintPorcelainBaseFill: Boolean = false,
+    allowFrostedBackdropInHost: Boolean = false,
 ): Modifier {
     val highContrast = LocalLinkpointLook.current.highContrast
+    val inFrostedHost = !allowFrostedBackdropInHost && LocalFrostedBackdropHost.current
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
@@ -338,6 +341,7 @@ fun Modifier.rememberThemedChromeSurfaceDecoration(
         frameContainerColor = frameContainerColor,
         artDecoSurfaceBackground = frameSurfaceBackground,
         paintPorcelainBaseFill = paintPorcelainBaseFill,
+        inFrostedHost = inFrostedHost,
     )
 }
 
@@ -361,6 +365,7 @@ fun Modifier.themedChromeSurfaceDecoration(
     frameContainerColor: Color? = null,
     artDecoSurfaceBackground: Color? = null,
     paintPorcelainBaseFill: Boolean = false,
+    inFrostedHost: Boolean = false,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -368,6 +373,7 @@ fun Modifier.themedChromeSurfaceDecoration(
             hasContainerColorOverride = containerColorOverride != null,
             glassEnabled = glassEnabled,
             highContrast = highContrast,
+            inFrostedHost = inFrostedHost,
         )
     ) {
         ChromeSurfaceDecorationKind.FROSTED -> {
@@ -771,6 +777,7 @@ fun ThemedHudSurface(
     showTopStrip: Boolean = false,
     paneTitle: String? = null,
     onDismissRequest: (() -> Unit)? = null,
+    allowFrostedBackdropInHost: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -778,6 +785,10 @@ fun ThemedHudSurface(
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedHost = !allowFrostedBackdropInHost && LocalFrostedBackdropHost.current
+    val nestedInFrostedHost = inFrostedHost &&
+        glassEnabled &&
+        resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -787,7 +798,7 @@ fun ThemedHudSurface(
         resolvedLook = resolvedLook,
         glassEnabled = glassEnabled,
     )
-    val (contentColor, _) = hudSurfaceColors(
+    val (rawContentColor, _) = hudSurfaceColors(
         pack = pack,
         accentColor = accentColor,
         colorScheme = cs,
@@ -798,12 +809,30 @@ fun ThemedHudSurface(
         resolvedLook = resolvedLook,
         glassEnabled = glassEnabled,
     )
+    val nestedFrostedInsetColor = if (nestedInFrostedHost) {
+        resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+    } else {
+        null
+    }
+    val contentColor = if (nestedInFrostedHost && containerColorOverride == null && nestedFrostedInsetColor != null) {
+        calibrateNestedFrostedForeground(
+            rawForeground = rawContentColor,
+            look = resolvedLook,
+            colorScheme = cs,
+            isLight = lp.isLight,
+            insetColor = nestedFrostedInsetColor,
+            minRatio = resolvedLook.textFloor,
+        )
+    } else {
+        rawContentColor
+    }
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = containerColorOverride ?: style.containerColor,
+        fallbackContainerColor = containerColorOverride ?: nestedFrostedInsetColor ?: style.containerColor,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
     )
     val isLcarsHud = pack.navChrome == NavChrome.LCARS_SPLIT_FRAME || pack.look.card == CardStyle.CAP
     val lcarsFallbackBorder = if (isLcarsHud) {
@@ -824,10 +853,21 @@ fun ThemedHudSurface(
     } else {
         null
     }
+    val nestedFrostedFallbackBorder = if (nestedInFrostedHost && nestedFrostedInsetColor != null) {
+        resolveNestedFrostedChromeInsetBorder(
+            look = resolvedLook,
+            colorScheme = cs,
+            isLight = lp.isLight,
+            insetColor = containerColorOverride ?: nestedFrostedInsetColor,
+        )
+    } else {
+        null
+    }
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
-        fallbackBorder = resolvedLook.viewportOverlayBorder
+        fallbackBorder = nestedFrostedFallbackBorder
+            ?: resolvedLook.viewportOverlayBorder
             ?: resolvedLook.panelBorder
             ?: lcarsFallbackBorder
             ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
@@ -835,6 +875,7 @@ fun ThemedHudSurface(
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
     )
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val performUiAudio = rememberUiAudioPerformer()
@@ -878,20 +919,25 @@ fun ThemedHudSurface(
         )
     val resolvedShape = shapeOverride ?: style.shape
     val overrideCornerRadii = resolveHudSurfaceOverrideCornerRadii(shapeOverride)
-    val elevation = chromeElevationFor(
-        shadowPolicy = style.shadowPolicy,
-        elevatedShadow = 8.dp,
-        bevelShadow = 2.dp,
-        isTransparentSurface = effectiveContainerColor == Color.Transparent,
-        flatOverlayChrome = style.flatOverlayChrome,
-        suppressTonalElevation = style.suppressTonalElevation,
-    )
+    val elevation = if (nestedInFrostedHost) {
+        ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+    } else {
+        chromeElevationFor(
+            shadowPolicy = style.shadowPolicy,
+            elevatedShadow = 8.dp,
+            bevelShadow = 2.dp,
+            isTransparentSurface = effectiveContainerColor == Color.Transparent,
+            flatOverlayChrome = style.flatOverlayChrome,
+            suppressTonalElevation = style.suppressTonalElevation,
+        )
+    }
     val resolvedShadowElevation = shadowElevationOverride ?: elevation.shadow
     val decorationKind = resolveChromeSurfaceDecorationKind(
         pack = pack,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
     )
     val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
     val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
@@ -921,6 +967,7 @@ fun ThemedHudSurface(
             cornerRadii = overrideCornerRadii,
             frameSurfaceBackground = effectiveContainerColor,
             paintPorcelainBaseFill = porcelainOwnsFill,
+            allowFrostedBackdropInHost = allowFrostedBackdropInHost,
         )
     val glossContainerColor = containerColorOverride ?: cs.surfaceContainerHigh
 
@@ -1288,6 +1335,60 @@ fun resolveHudSurfaceOverrideCornerRadii(shapeOverride: Shape?): SurfaceCornerRa
 }
 
 private val HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
+
+/**
+ * Shared stateless one-shot HUD action chip omitting `selected` and `checked` state.
+ *
+ * Delegates directly to [ThemedHudChip] with `selected = null`, `checked = null`, and
+ * `role = Role.Button` so TalkBack announces a stateless button without a spurious
+ * "not selected" state while preserving HUD styling, long-click menus, and custom
+ * `stateDescription` notices (WCAG 2.2 SC 4.1.2).
+ */
+@Composable
+fun ThemedHudActionChip(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    active: Boolean = false,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    enabled: Boolean = true,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
+    accessibilityLabel: String? = null,
+    playInteractionSound: Boolean = true,
+    shape: Shape? = null,
+    recessed: Boolean = false,
+    allowHairlineTab: Boolean = true,
+    showLabel: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+) {
+    ThemedHudChip(
+        label = label,
+        onClick = onClick,
+        modifier = modifier,
+        icon = icon,
+        active = active,
+        accent = accent,
+        role = Role.Button,
+        selected = null,
+        checked = null,
+        enabled = enabled,
+        contentDescription = contentDescription,
+        stateDescription = stateDescription,
+        accessibilityLabel = accessibilityLabel,
+        playInteractionSound = playInteractionSound,
+        shape = shape,
+        recessed = recessed,
+        allowHairlineTab = allowHairlineTab,
+        showLabel = showLabel,
+        onLongClick = onLongClick,
+        onLongClickLabel = onLongClickLabel,
+        trailingContent = trailingContent,
+    )
+}
 
 @Composable
 fun ThemedHudChip(
@@ -1866,39 +1967,4 @@ fun ThemedHudChip(
             }
         }
     }
-}
-
-/**
- * Shared theme-adapted HUD chip for toggling global master audio mute in the 3D viewport toolbar.
- * Exposes `Role.Switch`, `"Mute world audio"`, and `"Muted"` / `"Unmuted"` `stateDescription`
- * while preserving >= 48.dp touch target height and palette-safe contrast via [ThemedHudChip].
- */
-@Composable
-fun AudioMuteHudChip(
-    muted: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val performUiAudio = rememberUiAudioPerformer()
-    ThemedHudChip(
-        label = stringResource(if (muted) UiComponentsR.string.shell_chrome_audio_off else UiComponentsR.string.shell_chrome_audio_on),
-        icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
-        active = !muted,
-        accent = if (muted) cs.error else cs.primary,
-        role = Role.Switch,
-        checked = muted,
-        contentDescription = stringResource(UiComponentsR.string.shell_master_audio_mute_label),
-        stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
-            muted,
-            viewerStringResource("shell_master_audio_mute_state_muted", "Muted"),
-            viewerStringResource("shell_master_audio_mute_state_unmuted", "Unmuted"),
-        ),
-        playInteractionSound = false,
-        onClick = {
-            LinkpointUiAudio.performToggle(performUiAudio, muted)
-            onToggle()
-        },
-        modifier = modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
-    )
 }
