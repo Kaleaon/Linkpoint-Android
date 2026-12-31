@@ -642,9 +642,13 @@
     <string name="hud_visibility_voice_captions_summary">Живые субтитры речи на экране во время голосовых сеансов</string>
     <string name="hud_visibility_voice_captions_title">Живые голосовые субтитры</string>
     <string name="land_watchdog_action_calendar">Календарь</string>
+    <string name="land_watchdog_action_calendar_cd">Экспортировать %1$s в календарь</string>
     <string name="land_watchdog_action_delete">Удалить</string>
+    <string name="land_watchdog_action_delete_cd">Удалить %1$s</string>
     <string name="land_watchdog_action_edit">Изменить</string>
+    <string name="land_watchdog_action_edit_cd">Изменить %1$s</string>
     <string name="land_watchdog_action_teleport">Телепорт</string>
+    <string name="land_watchdog_action_teleport_cd">Телепортироваться к %1$s</string>
     <string name="land_watchdog_add_lease">Добавить аренду</string>
     <string name="land_watchdog_add_lease_title">Добавить аренду участка</string>
     <string name="land_watchdog_confirm_subtitle">Отслеживайте этот терминал аренды с офлайн-напоминаниями за 48 ч, 24 ч и 2 ч до истечения.</string>
@@ -682,6 +686,7 @@
     <string name="land_watchdog_stage_48h">За 48 ч</string>
     <string name="land_watchdog_stages_summary">Автоматически планирует напоминания за 48 ч, 24 ч и 2 ч до истечения.</string>
     <string name="land_watchdog_track_lease">Отслеживать аренду</string>
+    <string name="land_watchdog_urgent_badge">Срочно</string>
     <string name="my_land_action_map">Карта</string>
     <string name="my_land_action_refresh">Обновить</string>
     <string name="my_land_action_retry">Повторить</string>
@@ -708,6 +713,9 @@
     <string name="my_land_tier_percent_used">Использовано %1$s%%</string>
     <string name="my_land_tier_used_of_total">Использовано %1$s из %2$s м²</string>
     <string name="offline_build_asset_picker_textures_only">Автономный просмотр поддерживает только локальные текстуры.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Объекты растительности нельзя преобразовать в редактируемые меши.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Неподдерживаемая геометрия меша</string>
+    <string name="offline_build_sub_object_unsupported_loading">Геометрия меша или скульпта должна полностью загрузиться перед преобразованием в редактируемый меш.</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
     <string name="outfits_avatar_health_open_button">Открыть</string>
@@ -814,6 +822,8 @@
     <string name="phototools_scene_preset_empty">Сохраните сцену, чтобы вызывать Небо, Стиль, Качество и Камеру одним нажатием.</string>
     <string name="phototools_scene_preset_menu_cd">Параметры для %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Название пресета</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">Применено: %1$s · Ограничено: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">Применено: %1$s · Ограничено: %2$s · Пропущено: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">Применено: %1$s · Пропущено: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Пропущено для %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Перезаписать текущими</string>
@@ -824,11 +834,14 @@
     <string name="phototools_scene_preset_selective_apply">Выборочное применение…</string>
     <string name="phototools_scene_preset_skip_battery">Энергосбережение</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Камера недоступна</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Ограниченное устройство</string>
+    <string name="phototools_scene_preset_skip_gles">Ограничение GLES</string>
     <string name="phototools_scene_preset_skip_gles2">Ограничение GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">Ресурс EEP недоступен</string>
     <string name="phototools_scene_preset_skip_not_saved">Не сохранено</string>
     <string name="phototools_scene_preset_skip_rlva">Заблокировано RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Термотроттлинг</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Предварительное термоограничение</string>
     <string name="phototools_split_compare">Шторка</string>
     <string name="phototools_split_compare_cd">Переключить живое сравнение со шторкой</string>
     <string name="phototools_split_fallback_battery">Живая шторка приостановлена в режиме энергосбережения; удерживайте «Сравнить» для предпросмотра.</string>
@@ -1729,12 +1742,15 @@
     <string name="world_area_search_empty_selection">Объект ещё не выбран. Выберите объект в разделе «Рядом» или осмотрите ближайший.</string>
     <string name="world_area_search_filter_all">Все</string>
     <string name="world_area_search_filter_click_action_any">Любое</string>
+    <string name="world_area_search_filter_conflict_cleared_status">Фильтр «%1$s» снял «%2$s».</string>
     <string name="world_area_search_filter_creator_placeholder">Имя создателя или UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Содержит текст описания…</string>
     <string name="world_area_search_filter_display_header">Отображение и радиус</string>
     <string name="world_area_search_filter_distance_header">Расстояние (м)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Исключить: %1$s</string>
     <string name="world_area_search_filter_exclude_header">Исключить</string>
     <string name="world_area_search_filter_group_placeholder">Название группы или UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Включить: %1$s</string>
     <string name="world_area_search_filter_max_distance">Макс. (м)</string>
     <string name="world_area_search_filter_min_distance">Мин. (м)</string>
     <string name="world_area_search_filter_mine">Мои</string>
@@ -1742,7 +1758,9 @@
     <string name="world_area_search_filter_object_flags_header">Флаги объекта</string>
     <string name="world_area_search_filter_owner_placeholder">Имя владельца или UUID…</string>
     <string name="world_area_search_filter_permissions_header">Разрешения</string>
+    <string name="world_area_search_filter_range_header">Радиус</string>
     <string name="world_area_search_filter_reset">Сбросить фильтры</string>
+    <string name="world_area_search_filter_sort_header">Порядок сортировки</string>
     <string name="world_area_search_filter_temp">Врем.</string>
     <string name="world_area_search_filters_subtitle">Фильтр по флагам, действию клика, расстоянию, метаданным и продаже</string>
     <string name="world_area_search_filters_title">Фильтры поиска по области</string>
@@ -1821,6 +1839,20 @@
         <item quantity="many">Перехваченных элементов управления</item>
         <item quantity="other">Перехваченных элементов управления</item>
     </plurals>
+    <string name="world_avatar_health_character_test_backup_summary">Сохраняет в «Мои наряды» перед сбросом</string>
+    <string name="world_avatar_health_character_test_backup_title">Сначала сохранить копию текущего наряда</string>
+    <string name="world_avatar_health_character_test_blocked_crowd_diet">Восстановите облегчённый режим перед запуском теста персонажа.</string>
+    <string name="world_avatar_health_character_test_blocked_try_on">Завершите или отмените примерку перед запуском теста персонажа.</string>
+    <string name="world_avatar_health_character_test_cancel_button">Отмена</string>
+    <string name="world_avatar_health_character_test_confirm_button">Сбросить аватар</string>
+    <string name="world_avatar_health_character_test_description">Замените текущий наряд на чистый стартовый аватар из Библиотеки, чтобы исправить состояние облака.</string>
+    <string name="world_avatar_health_character_test_dialog_body_female">Это заменит папку текущего наряда и надетые вложения на чистый женский стартовый аватар из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_dialog_body_male">Это заменит папку текущего наряда и надетые вложения на чистый мужской стартовый аватар из Библиотеки.</string>
+    <string name="world_avatar_health_character_test_dialog_title_female">Сбросить на женский аватар по умолчанию?</string>
+    <string name="world_avatar_health_character_test_dialog_title_male">Сбросить на мужской аватар по умолчанию?</string>
+    <string name="world_avatar_health_character_test_female_button">Тест жен.</string>
+    <string name="world_avatar_health_character_test_male_button">Тест муж.</string>
+    <string name="world_avatar_health_character_test_title">Тест персонажа (Стандартный аватар)</string>
     <string name="world_avatar_health_close_cd">Закрыть «Здоровье аватара»</string>
     <string name="world_avatar_health_complexity_detach">Снять</string>
     <string name="world_avatar_health_complexity_empty">Надетые вложения на теле не обнаружены.</string>
@@ -2050,6 +2082,7 @@
         <item quantity="many">Удалены %1$d частичных примов.</item>
         <item quantity="other">Удалены %1$d частичных примов.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Не удалось применить созданный массив.</string>
     <string name="world_build_array_status_failed">Не удалось создать массив.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">Создан %1$d прим.</item>
@@ -2104,18 +2137,46 @@
     <string name="world_build_edit_kind_transform">Трансформация</string>
     <string name="world_build_foliage_grass">Трава</string>
     <string name="world_build_foliage_grass_catalog_hint">6 видов травы или Случайный</string>
+    <string name="world_build_foliage_grass_species_0">Трава 0</string>
+    <string name="world_build_foliage_grass_species_1">Трава 1</string>
+    <string name="world_build_foliage_grass_species_2">Трава 2</string>
+    <string name="world_build_foliage_grass_species_3">Трава 3</string>
+    <string name="world_build_foliage_grass_species_4">Трава 4</string>
+    <string name="world_build_foliage_grass_species_5">Подлесок 1</string>
     <string name="world_build_foliage_rez_grass">Создать траву (%1$s)</string>
     <string name="world_build_foliage_rez_tree">Создать дерево (%1$s)</string>
     <string name="world_build_foliage_species_label">Вид</string>
     <string name="world_build_foliage_species_random">Случайный</string>
     <string name="world_build_foliage_tree">Дерево</string>
     <string name="world_build_foliage_tree_catalog_hint">21 вид деревьев или Случайный</string>
+    <string name="world_build_foliage_tree_species_0">Сосна 1</string>
+    <string name="world_build_foliage_tree_species_1">Дуб</string>
+    <string name="world_build_foliage_tree_species_10">Плюмерия</string>
+    <string name="world_build_foliage_tree_species_11">Зимняя сосна 1</string>
+    <string name="world_build_foliage_tree_species_12">Зимняя осина</string>
+    <string name="world_build_foliage_tree_species_13">Зимняя сосна 2</string>
+    <string name="world_build_foliage_tree_species_14">Эвкалипт</string>
+    <string name="world_build_foliage_tree_species_15">Папоротник</string>
+    <string name="world_build_foliage_tree_species_16">Взморник</string>
+    <string name="world_build_foliage_tree_species_17">Морской меч</string>
+    <string name="world_build_foliage_tree_species_18">Ламинария 1</string>
+    <string name="world_build_foliage_tree_species_19">Пляжная трава 1</string>
+    <string name="world_build_foliage_tree_species_2">Тропический куст 1</string>
+    <string name="world_build_foliage_tree_species_20">Ламинария 2</string>
+    <string name="world_build_foliage_tree_species_3">Пальма 1</string>
+    <string name="world_build_foliage_tree_species_4">Кизил</string>
+    <string name="world_build_foliage_tree_species_5">Тропический куст 2</string>
+    <string name="world_build_foliage_tree_species_6">Пальма 2</string>
+    <string name="world_build_foliage_tree_species_7">Кипарис 1</string>
+    <string name="world_build_foliage_tree_species_8">Кипарис 2</string>
+    <string name="world_build_foliage_tree_species_9">Сосна 2</string>
     <string name="world_build_import_oxp_linkset">Импорт связки (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Переместить предмет в инвентарь</string>
     <string name="world_build_redo_kind_applied">Повторено изменение: %1$s</string>
     <string name="world_build_redo_kind_cd">Повторить: %1$s</string>
     <string name="world_build_refresh_contents_cd">Обновить содержимое</string>
     <string name="world_build_remove_item_cd">Удалить элемент</string>
+    <string name="world_build_rez_platform_chip">Создать платформу (%1$s м)</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Только справочная оценка; при подключении официальным значением является GetObjectCost симулятора.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Справочные веса — Загрузка: %1$s · Физика: %2$s · Сервер: %3$s</string>
@@ -2148,6 +2209,12 @@
     <string name="world_build_rez_studio_plan_budget_label">Целевой бюджет: %1$d LI (осталось %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Справочная оценка (~%1$d LI) превышает целевой бюджет (%2$d LI) на %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Отмена</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Создание отменено. Сохранён %1$d прим. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Создание отменено. Сохранено %1$d прима. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Создание отменено. Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Создание отменено. Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Создание отменено. В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
         <item quantity="few">Создание отменено. В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
@@ -2261,6 +2328,12 @@
         <item quantity="other">Создание остановлено до любой загрузки или прима: отсутствуют %1$d файла данных встроенных ресурсов. Экспортируйте план заново вместе с ресурсами или отключите загрузку встроенных ресурсов.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Превышено время ожидания ObjectUpdate от симулятора для «%1$s».</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Ошибка создания (%2$s). Сохранён %1$d прим. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Ошибка создания (%2$s). Сохранено %1$d прима. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Ошибка создания (%2$s). Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Ошибка создания (%2$s). Сохранено %1$d примов. Нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Ошибка создания (%2$s). В мире уже создан %1$d прим.</item>
         <item quantity="few">Ошибка создания (%2$s). В мире уже создано %1$d прима.</item>
@@ -2286,6 +2359,12 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Соединение разорвано перед загрузкой PBR-материала %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Отключено перед загрузкой текстуры %1$d из %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Соединение потеряно во время создания.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Соединение потеряно (%2$s). Сохранён %1$d прим. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="few">Соединение потеряно (%2$s). Сохранено %1$d прима. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="many">Соединение потеряно (%2$s). Сохранено %1$d примов. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+        <item quantity="other">Соединение потеряно (%2$s). Сохранено %1$d примов. Подключитесь снова и нажмите «Продолжить создание», чтобы продолжить без дублирования примов и повторной оплаты загрузки.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Соединение потеряно (%2$s). В мире уже создан %1$d прим. Удалите частично созданные примы перед повтором.</item>
         <item quantity="few">Соединение потеряно (%2$s). В мире уже создано %1$d прима. Удалите частично созданные примы перед повтором.</item>
@@ -2360,6 +2439,7 @@
         <item quantity="many">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
         <item quantity="other">%1$d примов были удалены из этого плана с момента последней синхронизации.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Продолжить создание</string>
     <string name="world_build_rez_studio_plan_rez_button">Создать план</string>
     <string name="world_build_rez_studio_plan_section_external_import">Идентификатор импортированного проекта</string>
     <string name="world_build_rez_studio_plan_section_plan">Выбранный план</string>
@@ -3236,6 +3316,7 @@
     <string name="world_build_studio_status_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_status_removed_item">Удалено: %1$s</string>
     <string name="world_build_studio_status_rezzed_foliage">Создано: %1$s</string>
+    <string name="world_build_studio_status_rezzed_platform">Платформа %1$s м создана под аватаром</string>
     <string name="world_build_studio_status_rezzed_preset">Размещено %1$s в 2 м впереди</string>
     <string name="world_build_studio_status_rezzed_random_grass">Создана случайная трава</string>
     <string name="world_build_studio_status_rezzed_random_tree">Создано случайное дерево</string>
@@ -3375,6 +3456,7 @@
     <string name="world_chat_error_invalid_slash_command">Недопустимая slash-команда: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">Рядом нет жителя, подходящего под «%1$s»</string>
     <string name="world_chat_error_region_lookup_failed">Не удалось найти регион</string>
+    <string name="world_chat_error_rez_platform_failed">Не удалось создать платформу</string>
     <string name="world_chat_error_teleport_altitude_not_started">Не удалось начать телепорт на высоту</string>
     <string name="world_chat_error_teleport_camera_not_started">Не удалось начать телепорт к камере</string>
     <string name="world_chat_error_teleport_ground_not_started">Не удалось начать телепорт на землю</string>
@@ -3396,6 +3478,7 @@
     <string name="world_chat_error_usage_mapto">Использование: %1$smapto &lt;регион&gt; [x y z]</string>
     <string name="world_chat_error_usage_message_after_channel">Введите сообщение после /%1$s</string>
     <string name="world_chat_error_usage_message_command">Использование: /%1$s &lt;сообщение&gt;</string>
+    <string name="world_chat_error_usage_rezplat">Использование: %1$srezplat [0.01-64]</string>
     <string name="world_chat_error_usage_roll">Использование: /roll [private] &lt;NdS[+/-M]&gt; (напр. /roll 1d20+4)</string>
     <string name="world_chat_error_usage_tp">Использование: /tp x y [z] или /tp Region/x/y/z</string>
     <string name="world_chat_error_usage_tp2">Использование: %1$stp2 &lt;имя резидента&gt;</string>
@@ -3420,6 +3503,7 @@
     <string name="world_chat_status_landmark_created">Метка создана</string>
     <string name="world_chat_status_landmark_created_named">Метка \"%1$s\" создана</string>
     <string name="world_chat_status_looking_at">Взгляд на %1$s</string>
+    <string name="world_chat_status_rez_platform">Платформа %1$s м создана под аватаром</string>
     <string name="world_chat_status_teleport_altitude">Телепорт на высоту %1$d м</string>
     <string name="world_chat_status_teleport_camera">Телепорт к камере (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_coords">Телепорт в %1$d, %2$d, %3$d</string>
@@ -4005,11 +4089,13 @@
     <string name="world_inline_cam_orbit">ОРБИТА</string>
     <string name="world_inline_cam_orbit_cd">Переключить камеру в орбитальный режим</string>
     <string name="world_inline_gfx_battery_cd">Режим батареи: %1$s. Нажмите для переключения.</string>
+    <string name="world_inline_gfx_battery_disabled_cd">Режим батареи: %1$s. Управляется: %2$s.</string>
     <string name="world_inline_gfx_battery_full">ПОЛН.</string>
     <string name="world_inline_gfx_battery_full_simple">Полная мощность</string>
     <string name="world_inline_gfx_battery_label">БАТАРЕЯ</string>
     <string name="world_inline_gfx_battery_saver">ЭКОНОМ</string>
     <string name="world_inline_gfx_battery_saver_simple">Экономный режим</string>
+    <string name="world_inline_gfx_disabled_cd">%1$s: %2$s. Сейчас недоступно.</string>
     <string name="world_inline_gfx_draw_cd">Дальность прорисовки: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_draw_cd_simple">Дальность обзора: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_draw_label">ДАЛЬНОСТЬ</string>
@@ -4018,12 +4104,14 @@
     <string name="world_inline_gfx_fps_cd_simple">Частота кадров: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_fps_label">FPS</string>
     <string name="world_inline_gfx_fps_label_simple">ЧАСТОТА КАДРОВ</string>
+    <string name="world_inline_gfx_policy_capped_cd">%1$s Ограничено: %2$s.</string>
     <string name="world_inline_gfx_quality_cd">Качество графики: %1$s. Нажмите для смены.</string>
     <string name="world_inline_gfx_quality_label">КАЧЕСТВО</string>
     <string name="world_inline_gfx_quality_label_simple">ГРАФИКА</string>
     <string name="world_inline_gfx_shadows_all">ВСЕ</string>
     <string name="world_inline_gfx_shadows_all_simple">Все</string>
     <string name="world_inline_gfx_shadows_cd">Тени: %1$s. Нажмите для смены.</string>
+    <string name="world_inline_gfx_shadows_disabled_cd">Тени: %1$s. Недоступно из-за: %2$s.</string>
     <string name="world_inline_gfx_shadows_label">ТЕНИ</string>
     <string name="world_inline_gfx_shadows_off">ВЫКЛ</string>
     <string name="world_inline_gfx_shadows_off_simple">Отключены</string>

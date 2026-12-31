@@ -3,6 +3,7 @@
   "ui_kotlin_source_roots": [
     "app/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
     "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
@@ -58,6 +59,9 @@
     "ClassicWin95Shell.kt",
     "ClassicWinampShell.kt",
     "DesktopChrome.kt",
+    "DesktopMenuBar.kt",
+    "DesktopMenuTelemetryStrip.kt",
+    "DesktopTaskbar.kt",
     "components/DesktopChromeControls.kt",
     "components/ParcelAudioBar.kt",
     "components/ThemedToolChrome.kt"
@@ -133,7 +137,10 @@
   "desktop_chrome_adaptive_height_files": [
     "DesktopCameraHud.kt",
     "DesktopChrome.kt",
+    "DesktopMenuBar.kt",
+    "DesktopMenuTelemetryStrip.kt",
     "DesktopOverflowStrip.kt",
+    "DesktopTaskbar.kt",
     "LcarsSplitFrameSections.kt",
     "RootLcarsShell.kt",
     "ShellBookBottomDockChrome.kt",
@@ -244,8 +251,8 @@
     "MoreScreens.kt",
     "MyLandScreen.kt",
     "ObjectInspectorCards.kt",
-    "OfflineCompanionHubScreen.kt",
     "OfflineGridIarPanel.kt",
+    "OfflineOutfitsTab.kt",
     "OutfitColorMatcherUi.kt",
     "OutfitLookbookSheet.kt",
     "ParcelAdminStateUi.kt",

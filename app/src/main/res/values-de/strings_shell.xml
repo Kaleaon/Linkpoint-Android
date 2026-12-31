@@ -1755,6 +1755,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_custom_profile">— Benutzerdefiniertes Profil —</string>
     <string name="shell_login_custom_region_or_slurl">Benutzerdefinierte Region oder SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID-AUTH</string>
+    <string name="shell_login_delete_active_custom_grid_error">Trennen Sie die Verbindung oder brechen Sie die Wiederverbindung ab, bevor Sie ein aktives benutzerdefiniertes Grid löschen.</string>
     <string name="shell_login_delete_grid_cd">%1$s löschen</string>
     <string name="shell_login_destination">Bestimmungsort: %1$s</string>
     <string name="shell_login_edit_grid_cd">%1$s bearbeiten</string>
@@ -1838,6 +1839,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_start_custom_placeholder">Benutzerdefinierte Region oder SLurl</string>
     <string name="shell_login_start_favorites">Favoriten</string>
     <string name="shell_login_start_recent_locations">Letzte Orte</string>
+    <string name="shell_login_start_region_prefix">Startregion: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · GRID ZUGANG</string>
     <string name="shell_login_tab_sign_in">Anmelden</string>
     <string name="shell_login_tab_splash_destinations">Startbild &amp; Ziele</string>
@@ -2302,4 +2304,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_transactions">Transaktionen</string>
     <string name="tab_world">Welt</string>
     <string name="tab_world_rail">3D-Welt</string>
+    <string name="time_picker_switch_to_dial_cd">Zur Zifferblattauswahl wechseln</string>
+    <string name="time_picker_switch_to_input_cd">Zur Texteingabe wechseln</string>
 </resources>
