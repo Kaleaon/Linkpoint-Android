@@ -340,10 +340,18 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val activeBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val activeGripBounds = composeRule.onNodeWithTag("floater_resize_grip_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         assertEquals(activeBadgeBounds.bottom.value, activeBarBounds.top.value, 0.5f)
         assertEquals(activeBadgeBounds.right.value, activeBarBounds.right.value, 0.5f)
         assertTrue(activeBarBounds.width <= activeBadgeBounds.width)
         assertTrue(activeBodyBounds.right <= activeBarBounds.left + 0.5.dp)
+        assertTrue(activeGripBounds.left >= activeBodyBounds.left - 0.5.dp)
+        assertTrue(activeGripBounds.right <= activeBodyBounds.right + 0.5.dp)
+        assertTrue(activeGripBounds.top >= activeBodyBounds.top - 0.5.dp)
+        assertTrue(activeGripBounds.bottom <= activeBodyBounds.bottom + 0.5.dp)
+        assertTrue(activeGripBounds.right <= activeBarBounds.left + 0.5.dp)
 
         // RTL Inactive + Expanded
         composeRule.runOnIdle { isFocused = false }
@@ -358,10 +366,18 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val inactiveBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val inactiveGripBounds = composeRule.onNodeWithTag("floater_resize_grip_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         assertEquals(inactiveBadgeBounds.bottom.value, inactiveBarBounds.top.value, 0.5f)
         assertEquals(inactiveBadgeBounds.right.value, inactiveBarBounds.right.value, 0.5f)
         assertTrue(inactiveBarBounds.width <= inactiveBadgeBounds.width)
         assertTrue(inactiveBodyBounds.right <= inactiveBarBounds.left + 0.5.dp)
+        assertTrue(inactiveGripBounds.left >= inactiveBodyBounds.left - 0.5.dp)
+        assertTrue(inactiveGripBounds.right <= inactiveBodyBounds.right + 0.5.dp)
+        assertTrue(inactiveGripBounds.top >= inactiveBodyBounds.top - 0.5.dp)
+        assertTrue(inactiveGripBounds.bottom <= inactiveBodyBounds.bottom + 0.5.dp)
+        assertTrue(inactiveGripBounds.right <= inactiveBarBounds.left + 0.5.dp)
 
         // RTL Short floater: concave inner radius clamps safely without clipping body
         composeRule.runOnIdle {
@@ -379,9 +395,86 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val shortBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
+        val shortGripBounds = composeRule.onNodeWithTag("floater_resize_grip_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         assertEquals(shortBadgeBounds.bottom.value, shortBarBounds.top.value, 0.5f)
         assertEquals(shortBadgeBounds.right.value, shortBarBounds.right.value, 0.5f)
         assertTrue(shortBodyBounds.right <= shortBarBounds.left + 0.5.dp)
+        assertTrue(shortGripBounds.left >= shortBodyBounds.left - 0.5.dp)
+        assertTrue(shortGripBounds.right <= shortBodyBounds.right + 0.5.dp)
+        assertTrue(shortGripBounds.top >= shortBodyBounds.top - 0.5.dp)
+        assertTrue(shortGripBounds.bottom <= shortBodyBounds.bottom + 0.5.dp)
+        assertTrue(shortGripBounds.right <= shortBarBounds.left + 0.5.dp)
+    }
+
+    @Test
+    fun lcarsRtlFloaterResizeGripStaysInsideBodyAndDisjointFromElbowRail() {
+        var isFocused by mutableStateOf(true)
+        var floaterRect by mutableStateOf(LpRect(40, 40, 380, 300))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = AbsoluteAlignment.TopLeft,
+                    ) {
+                        FloaterWindowFrame(
+                            panelId = "lcars_rtl_grip",
+                            title = "Chat",
+                            rect = floaterRect,
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("lcars_rtl_grip_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+
+        fun assertGripSeparatedFromElbowRail(stateLabel: String) {
+            val barBounds = composeRule.onNodeWithTag("floater_elbow_bar_lcars_rtl_grip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val bodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl_grip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val gripBounds = composeRule.onNodeWithTag("floater_resize_grip_lcars_rtl_grip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue("$stateLabel: grip ($gripBounds) must sit inside body left ($bodyBounds)", gripBounds.left >= bodyBounds.left - 0.5.dp)
+            assertTrue("$stateLabel: grip ($gripBounds) must sit inside body right ($bodyBounds)", gripBounds.right <= bodyBounds.right + 0.5.dp)
+            assertTrue("$stateLabel: grip ($gripBounds) must sit inside body top ($bodyBounds)", gripBounds.top >= bodyBounds.top - 0.5.dp)
+            assertTrue("$stateLabel: grip ($gripBounds) must sit inside body bottom ($bodyBounds)", gripBounds.bottom <= bodyBounds.bottom + 0.5.dp)
+            assertTrue("$stateLabel: grip ($gripBounds) must be disjoint from elbow bar ($barBounds)", gripBounds.right <= barBounds.left + 0.5.dp)
+        }
+
+        assertGripSeparatedFromElbowRail("active")
+
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        assertGripSeparatedFromElbowRail("inactive")
+
+        composeRule.runOnIdle {
+            isFocused = true
+            floaterRect = LpRect(40, 40, 260, 56)
+        }
+        composeRule.waitForIdle()
+        assertGripSeparatedFromElbowRail("short")
     }
 
     @Test
