@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.SpatialPinColor
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.scene.WaterPrim
+import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -3158,5 +3159,227 @@ class ProjectedWorldLabelsTest {
             "GLES GlesWorldRendererSceneSync must pass rlvaMaxAvatarDistanceMeters to projectedLabels.update",
             "maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters" in glesCall,
         )
+    }
+
+    @Test
+    fun `projectLabels maps speaking, muted, idle, and non-voice participants onto avatar nameplates`() {
+        val store = SceneStore()
+        val selfId = UUID(10L, 1L)
+        val loudSpeakerId = UUID(10L, 2L)
+        val normalSpeakerId = UUID(10L, 3L)
+        val mutedPeerId = UUID(10L, 4L)
+        val idlePeerId = UUID(10L, 5L)
+        val nonVoicePeerId = UUID(10L, 6L)
+
+        store.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(0f, 0f, 2f)))
+        store.putForTest(SimObject(localId = 2L, fullId = loudSpeakerId, pcode = PCode.AVATAR, position = Vec3(6f, -1f, 2f)))
+        store.putForTest(SimObject(localId = 3L, fullId = normalSpeakerId, pcode = PCode.AVATAR, position = Vec3(8f, 0f, 2f)))
+        store.putForTest(SimObject(localId = 4L, fullId = mutedPeerId, pcode = PCode.AVATAR, position = Vec3(10f, 1f, 2f)))
+        store.putForTest(SimObject(localId = 5L, fullId = idlePeerId, pcode = PCode.AVATAR, position = Vec3(12f, -0.5f, 2f)))
+        store.putForTest(SimObject(localId = 6L, fullId = nonVoicePeerId, pcode = PCode.AVATAR, position = Vec3(14f, 0.5f, 2f)))
+
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val names = mapOf(
+            loudSpeakerId to "Maya Lin",
+            normalSpeakerId to "Devon Park",
+            mutedPeerId to "Sora Vance",
+            idlePeerId to "Alex Chen",
+            nonVoicePeerId to "Jordan Cole",
+        )
+        val participants = mapOf(
+            loudSpeakerId to VoiceParticipant(agentId = loudSpeakerId, level = 0.78f, speaking = true, muted = false),
+            normalSpeakerId to VoiceParticipant(agentId = normalSpeakerId, level = 0.48f, speaking = true, muted = false),
+            // Even if a stale frame reports speaking=true alongside muted=true, muted must suppress speaking.
+            mutedPeerId to VoiceParticipant(agentId = mutedPeerId, level = 0.60f, speaking = true, muted = true),
+            idlePeerId to VoiceParticipant(agentId = idlePeerId, level = 0.05f, speaking = false, muted = false),
+        )
+
+        val labels = WorldLabelProjector.projectLabels(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = names::get,
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            width = 1080,
+            height = 2400,
+            showHoverText = false,
+            showAvatarNameplates = true,
+            allowAvatarNames = true,
+            voiceParticipants = participants,
+        ).associateBy { it.avatarFullId }
+
+        val loud = labels.getValue(loudSpeakerId)
+        assertTrue(loud.voiceEnabled)
+        assertTrue(loud.voiceSpeaking)
+        assertFalse(loud.voiceMuted)
+        assertEquals(3, WorldLabelProjector.voiceLevelBand(loud.voiceLevel, loud.voiceSpeaking, loud.voiceMuted))
+
+        val normal = labels.getValue(normalSpeakerId)
+        assertTrue(normal.voiceEnabled)
+        assertTrue(normal.voiceSpeaking)
+        assertFalse(normal.voiceMuted)
+        assertEquals(2, WorldLabelProjector.voiceLevelBand(normal.voiceLevel, normal.voiceSpeaking, normal.voiceMuted))
+
+        val muted = labels.getValue(mutedPeerId)
+        assertTrue(muted.voiceEnabled)
+        assertFalse(muted.voiceSpeaking)
+        assertTrue(muted.voiceMuted)
+        assertEquals(0, WorldLabelProjector.voiceLevelBand(muted.voiceLevel, muted.voiceSpeaking, muted.voiceMuted))
+        assertEquals(0f, muted.voiceLevel, 0.0001f)
+
+        val idle = labels.getValue(idlePeerId)
+        assertTrue(idle.voiceEnabled)
+        assertFalse(idle.voiceSpeaking)
+        assertFalse(idle.voiceMuted)
+        assertEquals(0f, idle.voiceLevel, 0.0001f)
+
+        val nonVoice = labels.getValue(nonVoicePeerId)
+        assertFalse(nonVoice.voiceEnabled)
+        assertFalse(nonVoice.voiceSpeaking)
+        assertFalse(nonVoice.voiceMuted)
+        assertEquals(0f, nonVoice.voiceLevel, 0.0001f)
+    }
+
+    @Test
+    fun `labelsChanged quantizes voice amplitude bands to suppress idle jitter while detecting band transitions`() {
+        val base = ProjectedWorldLabel(
+            localId = 42L,
+            kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+            text = "Devon Park",
+            secondaryText = "6.8m",
+            screenX = 540f,
+            screenY = 900f,
+            distanceMeters = 6.8f,
+            avatarFullId = UUID(11L, 1L),
+            voiceEnabled = true,
+            voiceSpeaking = true,
+            voiceLevel = 0.42f,
+            voiceMuted = false,
+        )
+
+        // Jitter within band 2 (0.35f..<0.65f) must NOT trigger a redraw.
+        val jitterSameBand = base.copy(voiceLevel = 0.58f)
+        assertFalse(
+            "Small voice level jitter inside the same band should not trigger labelsChanged",
+            WorldLabelProjector.labelsChanged(listOf(base), listOf(jitterSameBand)),
+        )
+
+        // Crossing into band 3 (>= 0.65f) MUST trigger a redraw.
+        val loudBand = base.copy(voiceLevel = 0.72f)
+        assertTrue(
+            "Crossing into loud voice band must trigger labelsChanged",
+            WorldLabelProjector.labelsChanged(listOf(base), listOf(loudBand)),
+        )
+
+        // Crossing into peak band 4 (>= 0.88f) MUST trigger a redraw.
+        val peakBand = base.copy(voiceLevel = 0.94f)
+        assertTrue(
+            "Crossing into peak voice band must trigger labelsChanged",
+            WorldLabelProjector.labelsChanged(listOf(loudBand), listOf(peakBand)),
+        )
+
+        // Toggling muted or speaking state MUST trigger a redraw.
+        val muted = base.copy(voiceSpeaking = false, voiceMuted = true, voiceLevel = 0f)
+        assertTrue(
+            "Muting a speaking participant must trigger labelsChanged",
+            WorldLabelProjector.labelsChanged(listOf(base), listOf(muted)),
+        )
+
+        // Disconnecting voice (voiceEnabled=false) MUST trigger a redraw.
+        val disconnected = muted.copy(voiceEnabled = false, voiceMuted = false)
+        assertTrue(
+            "Leaving voice must trigger labelsChanged",
+            WorldLabelProjector.labelsChanged(listOf(muted), listOf(disconnected)),
+        )
+    }
+
+    @Test
+    fun `SharedProjectedWorldLabelCoordinator clears voice state on disconnect and when avatar names are disallowed`() {
+        val store = SceneStore()
+        val selfId = UUID(12L, 1L)
+        val peerId = UUID(12L, 2L)
+        store.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(0f, 0f, 2f)))
+        store.putForTest(SimObject(localId = 2L, fullId = peerId, pcode = PCode.AVATAR, position = Vec3(8f, 0f, 2f)))
+
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val coordinator = SharedProjectedWorldLabelCoordinator().apply {
+            showAvatarNameplateLabels = true
+            allowAvatarNameplateLabels = true
+            showComplexityXRay = true
+        }
+        val speakingMap = mapOf(
+            peerId to VoiceParticipant(agentId = peerId, level = 0.76f, speaking = true, muted = false),
+        )
+        val arcReport = AvatarComplexityReport(
+            avatarId = peerId,
+            localId = 2L,
+            score = 45_000,
+            attachmentCount = 4,
+            triangleEstimate = 20_000,
+            isJellyDoll = false,
+        )
+
+        // Frame 1: voice connected with speaking peer
+        coordinator.update(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = { id -> if (id == peerId) "Maya Lin" else null },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            nowNanos = 1_000_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            avatarComplexityProvider = { id -> if (id == 2L) arcReport else null },
+            voiceParticipants = speakingMap,
+        )
+        val connectedLabel = coordinator.projectedWorldLabels.value.single()
+        assertTrue(connectedLabel.voiceEnabled)
+        assertTrue(connectedLabel.voiceSpeaking)
+        assertEquals(0.75f, connectedLabel.voiceLevel, 0.0001f)
+
+        // Disabling allowAvatarNameplateLabels (RLVa @shownames=n / Privacy Shield) immediately strips voice state too.
+        coordinator.allowAvatarNameplateLabels = false
+        val strippedLabel = coordinator.projectedWorldLabels.value.single()
+        assertFalse(strippedLabel.voiceEnabled)
+        assertFalse(strippedLabel.voiceSpeaking)
+        assertFalse(strippedLabel.voiceMuted)
+        assertEquals(0f, strippedLabel.voiceLevel, 0.0001f)
+
+        // Re-enable names and simulate voice disconnect (emptyMap passed when state != CONNECTED)
+        coordinator.allowAvatarNameplateLabels = true
+        coordinator.update(
+            scene = store,
+            selfAvatarId = selfId,
+            knownNameProvider = { id -> if (id == peerId) "Maya Lin" else null },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = 1L,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            nowNanos = 2_000_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+            avatarComplexityProvider = { id -> if (id == 2L) arcReport else null },
+            voiceParticipants = emptyMap(),
+        )
+        val disconnectedLabel = coordinator.projectedWorldLabels.value.single()
+        assertFalse(disconnectedLabel.voiceEnabled)
+        assertFalse(disconnectedLabel.voiceSpeaking)
+        assertFalse(disconnectedLabel.voiceMuted)
+        assertEquals(0f, disconnectedLabel.voiceLevel, 0.0001f)
     }
 }

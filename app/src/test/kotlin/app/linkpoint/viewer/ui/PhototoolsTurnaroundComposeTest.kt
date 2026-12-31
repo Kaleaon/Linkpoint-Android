@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.StudioBackdropMode
@@ -155,6 +156,88 @@ class PhototoolsTurnaroundComposeTest {
             .performScrollTo()
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("phototools_capture_turnaround").assertIsNotEnabled()
+    }
+
+    @Test
+    fun constrainedDeviceClampsToLookbook4Disables6And8TileChipsAndShowsCapNotice() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousTier = host._deviceTier.value
+        host._deviceTier.value = DeviceTier.CONSTRAINED
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxWidth().height(640.dp)) {
+                        PhototoolsDrawer(
+                            host = host,
+                            cameraRig = CameraRig(),
+                            captureMode = PhototoolsCaptureMode.TURNAROUND,
+                            selectedTurnaroundPreset = TurnaroundPreset.ORBIT_360_8,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_constrained_cap")
+                .performScrollTo()
+                .assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_lookbook_4")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertIsSelected()
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_vendor_6")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_orbit_360_8")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+        } finally {
+            host._deviceTier.value = previousTier
+        }
+    }
+
+    @Test
+    fun contactSheetStudioSynchronizesCanDismissWithActiveTileRetake() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val tiles = buildTestTiles(TurnaroundPreset.LOOKBOOK_4)
+        var retakingTileIndex by mutableStateOf<Int?>(null)
+        val canDismissHistory = mutableListOf<Boolean>()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ContactSheetStudioSheet(
+                        host = host,
+                        tiles = tiles,
+                        preset = TurnaroundPreset.LOOKBOOK_4,
+                        studioBackdrop = StudioBackdropMode.STUDIO_WHITE,
+                        snapshotMetadata = SnapshotMetadata(regionName = "Studio"),
+                        selectedFormat = SnapshotFormat.PNG,
+                        retakingTileIndex = retakingTileIndex,
+                        onCanDismissChange = { canDismissHistory += it },
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertEquals(true, canDismissHistory.lastOrNull())
+
+            retakingTileIndex = 1
+            composeRule.waitForIdle()
+            assertEquals(false, canDismissHistory.lastOrNull())
+
+            retakingTileIndex = null
+            composeRule.waitForIdle()
+            assertEquals(true, canDismissHistory.lastOrNull())
+        } finally {
+            ContactSheetComposer.recycleTiles(tiles)
+        }
     }
 
     @Test

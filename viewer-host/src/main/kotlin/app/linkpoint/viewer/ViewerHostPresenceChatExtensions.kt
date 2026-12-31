@@ -30,20 +30,25 @@ import app.linkpoint.viewer.data.OutfitColorPalette
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SavedAccountProfile
-import app.linkpoint.viewer.data.autoAcceptFriendTp
-import app.linkpoint.viewer.data.autoAwayOnBackground
-import app.linkpoint.viewer.data.autoAwayTimeoutSeconds
-import app.linkpoint.viewer.data.autoResponseEnabled
+import app.linkpoint.viewer.data.autoAcceptFriendTpForAccount
+import app.linkpoint.viewer.data.autoAwayOnBackgroundForAccount
+import app.linkpoint.viewer.data.autoAwayTimeoutSecondsForAccount
+import app.linkpoint.viewer.data.autoResponseEnabledForAccount
 import app.linkpoint.viewer.data.autoResponseMessage
-import app.linkpoint.viewer.data.autoResponseMutedEnabled
+import app.linkpoint.viewer.data.autoResponseMessageForAccount
+import app.linkpoint.viewer.data.autoResponseMutedEnabledForAccount
 import app.linkpoint.viewer.data.autoResponseMutedMessage
-import app.linkpoint.viewer.data.autoResponseNonFriendsEnabled
+import app.linkpoint.viewer.data.autoResponseMutedMessageForAccount
+import app.linkpoint.viewer.data.autoResponseNonFriendsEnabledForAccount
 import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
+import app.linkpoint.viewer.data.autoResponseNonFriendsMessageForAccount
 import app.linkpoint.viewer.data.awayMessage
-import app.linkpoint.viewer.data.busyAutoDeclineInventory
-import app.linkpoint.viewer.data.busyAutoDeclineTp
-import app.linkpoint.viewer.data.busyExemptFriendsFromTpDecline
+import app.linkpoint.viewer.data.awayMessageForAccount
+import app.linkpoint.viewer.data.busyAutoDeclineInventoryForAccount
+import app.linkpoint.viewer.data.busyAutoDeclineTpForAccount
+import app.linkpoint.viewer.data.busyExemptFriendsFromTpDeclineForAccount
 import app.linkpoint.viewer.data.busyMessage
+import app.linkpoint.viewer.data.busyMessageForAccount
 import app.linkpoint.viewer.data.chatAiDigestEnabled
 import app.linkpoint.viewer.data.chatAiDigestUnreadThreshold
 import app.linkpoint.viewer.data.chatAiOptOutThreadIds
@@ -63,6 +68,9 @@ import app.linkpoint.viewer.data.loadGroupNotificationRules
 import app.linkpoint.viewer.data.loadProtectedFolderIds
 import app.linkpoint.viewer.data.loadRecentPeople
 import app.linkpoint.viewer.data.loadVipFriendIds
+import app.linkpoint.viewer.data.resetKeywordAlertSettingsForAccount
+import app.linkpoint.viewer.data.resetPresenceSettingsForAccount
+import app.linkpoint.viewer.data.resetRlvaSettingsForAccount
 import app.linkpoint.viewer.data.resolveChatTranslationTargetLanguage
 import app.linkpoint.viewer.data.saveContactSets
 import app.linkpoint.viewer.data.saveFavoriteLandmarkOrder
@@ -71,8 +79,24 @@ import app.linkpoint.viewer.data.saveProtectedFolderIds
 import app.linkpoint.viewer.data.saveRecentPeople
 import app.linkpoint.viewer.data.saveVipFriendIds
 import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
-import app.linkpoint.viewer.data.syncAndroidDndToBusy
-import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
+import app.linkpoint.viewer.data.setAutoAcceptFriendTpForAccount
+import app.linkpoint.viewer.data.setAutoAwayOnBackgroundForAccount
+import app.linkpoint.viewer.data.setAutoAwayTimeoutSecondsForAccount
+import app.linkpoint.viewer.data.setAutoResponseEnabledForAccount
+import app.linkpoint.viewer.data.setAutoResponseMessageForAccount
+import app.linkpoint.viewer.data.setAutoResponseMutedEnabledForAccount
+import app.linkpoint.viewer.data.setAutoResponseMutedMessageForAccount
+import app.linkpoint.viewer.data.setAutoResponseNonFriendsEnabledForAccount
+import app.linkpoint.viewer.data.setAutoResponseNonFriendsMessageForAccount
+import app.linkpoint.viewer.data.setAwayMessageForAccount
+import app.linkpoint.viewer.data.setBusyAutoDeclineInventoryForAccount
+import app.linkpoint.viewer.data.setBusyAutoDeclineTpForAccount
+import app.linkpoint.viewer.data.setBusyExemptFriendsFromTpDeclineForAccount
+import app.linkpoint.viewer.data.setBusyMessageForAccount
+import app.linkpoint.viewer.data.setSyncAndroidDndToBusyForAccount
+import app.linkpoint.viewer.data.setVipFriendsSkipAutoReplyForAccount
+import app.linkpoint.viewer.data.syncAndroidDndToBusyForAccount
+import app.linkpoint.viewer.data.vipFriendsSkipAutoReplyForAccount
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.PlacesFavoriteReorderLogic
@@ -95,7 +119,7 @@ internal fun ViewerHost.setPresenceStatusImpl(status: PresenceStatus) {
 }
 
 internal fun ViewerHost.setSyncAndroidDndToBusyImpl(enabled: Boolean) {
-    prefs.syncAndroidDndToBusy = enabled
+    prefs.setSyncAndroidDndToBusyForAccount(activeAccountKey(), enabled)
     syncAndroidDndToBusy.value = enabled
     syncSystemAudioPolicyObservation(dndPresenceSyncEnabled = enabled)
 }
@@ -126,36 +150,39 @@ internal fun ViewerHost.recordUserActivityImpl() {
 }
 
 internal fun ViewerHost.refreshPresenceConfigForLocaleImpl(refreshContext: Context = app) {
+    val accountScope = activeAccountKey()
     session.updatePresenceConfig(
         session.presenceConfig.value.copy(
-            awayMessage = prefs.awayMessage(refreshContext),
-            busyMessage = prefs.busyMessage(refreshContext),
-            autoResponseMessage = prefs.autoResponseMessage(refreshContext),
-            autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage(refreshContext),
-            autoResponseMutedMessage = prefs.autoResponseMutedMessage(refreshContext),
+            awayMessage = prefs.awayMessage(refreshContext, accountScope),
+            busyMessage = prefs.busyMessage(refreshContext, accountScope),
+            autoResponseMessage = prefs.autoResponseMessage(refreshContext, accountScope),
+            autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage(refreshContext, accountScope),
+            autoResponseMutedMessage = prefs.autoResponseMutedMessage(refreshContext, accountScope),
         ),
     )
 }
 
 internal fun ViewerHost.setAutoResponseEnabledImpl(enabled: Boolean) {
-    prefs.autoResponseEnabled = enabled
+    val accountScope = activeAccountKey()
+    prefs.setAutoResponseEnabledForAccount(accountScope, enabled)
     session.updatePresenceConfig(
         session.presenceConfig.value.copy(
-            autoResponseEnabled = prefs.autoResponseEnabled,
+            autoResponseEnabled = prefs.autoResponseEnabledForAccount(accountScope),
         ),
     )
 }
 
 internal fun ViewerHost.updateFriendTeleportPolicyImpl(
-    autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp,
-    busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline,
+    autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTpForAccount(activeAccountKey()),
+    busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDeclineForAccount(activeAccountKey()),
 ) {
-    prefs.autoAcceptFriendTp = autoAcceptFriendTp
-    prefs.busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline
+    val accountScope = activeAccountKey()
+    prefs.setAutoAcceptFriendTpForAccount(accountScope, autoAcceptFriendTp)
+    prefs.setBusyExemptFriendsFromTpDeclineForAccount(accountScope, busyExemptFriendsFromTpDecline)
     session.updatePresenceConfig(
         session.presenceConfig.value.copy(
-            autoAcceptFriendTp = prefs.autoAcceptFriendTp,
-            busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
+            autoAcceptFriendTp = prefs.autoAcceptFriendTpForAccount(accountScope),
+            busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDeclineForAccount(accountScope),
         ),
     )
 }
@@ -164,55 +191,74 @@ internal fun ViewerHost.updatePresenceSettingsImpl(
     awayMessage: String,
     busyMessage: String,
     busyAutoDeclineTp: Boolean,
-    busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventory,
-    autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSeconds,
-    autoAwayOnBackground: Boolean = prefs.autoAwayOnBackground,
-    autoResponseEnabled: Boolean = prefs.autoResponseEnabled,
-    autoResponseMessage: String = prefs.autoResponseMessage,
-    autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabled,
-    autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessage,
-    autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabled,
-    autoResponseMutedMessage: String = prefs.autoResponseMutedMessage,
-    autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp,
-    busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline,
-    syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusy,
-    vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReply,
+    busyAutoDeclineInventory: Boolean = prefs.busyAutoDeclineInventoryForAccount(activeAccountKey()),
+    autoAwayTimeoutSeconds: Int = prefs.autoAwayTimeoutSecondsForAccount(activeAccountKey()),
+    autoAwayOnBackground: Boolean = prefs.autoAwayOnBackgroundForAccount(activeAccountKey()),
+    autoResponseEnabled: Boolean = prefs.autoResponseEnabledForAccount(activeAccountKey()),
+    autoResponseMessage: String = prefs.autoResponseMessageForAccount(activeAccountKey()),
+    autoResponseNonFriendsEnabled: Boolean = prefs.autoResponseNonFriendsEnabledForAccount(activeAccountKey()),
+    autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessageForAccount(activeAccountKey()),
+    autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabledForAccount(activeAccountKey()),
+    autoResponseMutedMessage: String = prefs.autoResponseMutedMessageForAccount(activeAccountKey()),
+    autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTpForAccount(activeAccountKey()),
+    busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDeclineForAccount(activeAccountKey()),
+    syncAndroidDndToBusy: Boolean = prefs.syncAndroidDndToBusyForAccount(activeAccountKey()),
+    vipFriendsSkipAutoReply: Boolean = prefs.vipFriendsSkipAutoReplyForAccount(activeAccountKey()),
 ) {
-    prefs.awayMessage = awayMessage
-    prefs.busyMessage = busyMessage
-    prefs.busyAutoDeclineTp = busyAutoDeclineTp
-    prefs.autoAcceptFriendTp = autoAcceptFriendTp
-    prefs.busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline
-    prefs.busyAutoDeclineInventory = busyAutoDeclineInventory
-    prefs.autoAwayTimeoutSeconds = autoAwayTimeoutSeconds
-    prefs.autoAwayOnBackground = autoAwayOnBackground
-    prefs.autoResponseEnabled = autoResponseEnabled
-    prefs.autoResponseMessage = autoResponseMessage
-    prefs.autoResponseNonFriendsEnabled = autoResponseNonFriendsEnabled
-    prefs.autoResponseNonFriendsMessage = autoResponseNonFriendsMessage
-    prefs.autoResponseMutedEnabled = autoResponseMutedEnabled
-    prefs.autoResponseMutedMessage = autoResponseMutedMessage
-    prefs.vipFriendsSkipAutoReply = vipFriendsSkipAutoReply
+    val accountScope = activeAccountKey()
+    prefs.setAwayMessageForAccount(accountScope, awayMessage)
+    prefs.setBusyMessageForAccount(accountScope, busyMessage)
+    prefs.setBusyAutoDeclineTpForAccount(accountScope, busyAutoDeclineTp)
+    prefs.setAutoAcceptFriendTpForAccount(accountScope, autoAcceptFriendTp)
+    prefs.setBusyExemptFriendsFromTpDeclineForAccount(accountScope, busyExemptFriendsFromTpDecline)
+    prefs.setBusyAutoDeclineInventoryForAccount(accountScope, busyAutoDeclineInventory)
+    prefs.setAutoAwayTimeoutSecondsForAccount(accountScope, autoAwayTimeoutSeconds)
+    prefs.setAutoAwayOnBackgroundForAccount(accountScope, autoAwayOnBackground)
+    prefs.setAutoResponseEnabledForAccount(accountScope, autoResponseEnabled)
+    prefs.setAutoResponseMessageForAccount(accountScope, autoResponseMessage)
+    prefs.setAutoResponseNonFriendsEnabledForAccount(accountScope, autoResponseNonFriendsEnabled)
+    prefs.setAutoResponseNonFriendsMessageForAccount(accountScope, autoResponseNonFriendsMessage)
+    prefs.setAutoResponseMutedEnabledForAccount(accountScope, autoResponseMutedEnabled)
+    prefs.setAutoResponseMutedMessageForAccount(accountScope, autoResponseMutedMessage)
+    prefs.setVipFriendsSkipAutoReplyForAccount(accountScope, vipFriendsSkipAutoReply)
     setSyncAndroidDndToBusy(syncAndroidDndToBusy)
     session.updatePresenceConfig(
         session.presenceConfig.value.copy(
-            awayMessage = prefs.awayMessage,
-            busyMessage = prefs.busyMessage,
-            busyAutoDeclineTp = prefs.busyAutoDeclineTp,
-            autoAcceptFriendTp = prefs.autoAcceptFriendTp,
-            busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
-            busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
-            autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
-            autoAwayOnBackground = prefs.autoAwayOnBackground,
-            autoResponseEnabled = prefs.autoResponseEnabled,
-            autoResponseMessage = prefs.autoResponseMessage,
-            autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
-            autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
-            autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
-            autoResponseMutedMessage = prefs.autoResponseMutedMessage,
-            vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
+            awayMessage = prefs.awayMessageForAccount(accountScope),
+            busyMessage = prefs.busyMessageForAccount(accountScope),
+            busyAutoDeclineTp = prefs.busyAutoDeclineTpForAccount(accountScope),
+            autoAcceptFriendTp = prefs.autoAcceptFriendTpForAccount(accountScope),
+            busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDeclineForAccount(accountScope),
+            busyAutoDeclineInventory = prefs.busyAutoDeclineInventoryForAccount(accountScope),
+            autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSecondsForAccount(accountScope),
+            autoAwayOnBackground = prefs.autoAwayOnBackgroundForAccount(accountScope),
+            autoResponseEnabled = prefs.autoResponseEnabledForAccount(accountScope),
+            autoResponseMessage = prefs.autoResponseMessageForAccount(accountScope),
+            autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabledForAccount(accountScope),
+            autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessageForAccount(accountScope),
+            autoResponseMutedEnabled = prefs.autoResponseMutedEnabledForAccount(accountScope),
+            autoResponseMutedMessage = prefs.autoResponseMutedMessageForAccount(accountScope),
+            vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReplyForAccount(accountScope),
         ),
     )
+}
+
+fun ViewerHost.resetPresenceSettingsForActiveAccount() {
+    val accountScope = activeAccountKey()
+    prefs.resetPresenceSettingsForAccount(accountScope)
+    reloadAccountScopedSocialAndRlvaPrefs(accountScope)
+}
+
+fun ViewerHost.resetKeywordAlertSettingsForActiveAccount() {
+    val accountScope = activeAccountKey()
+    prefs.resetKeywordAlertSettingsForAccount(accountScope)
+    reloadAccountScopedSocialAndRlvaPrefs(accountScope)
+}
+
+fun ViewerHost.resetRlvaSettingsForActiveAccount() {
+    val accountScope = activeAccountKey()
+    prefs.resetRlvaSettingsForAccount(accountScope)
+    reloadAccountScopedSocialAndRlvaPrefs(accountScope)
 }
 
 // ---- Per-Account Chat & IM Logs (Zero-Permission App-Private Storage) ----------------------

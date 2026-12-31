@@ -419,6 +419,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     }
     companionSessionManager.trimMemory(tier)
     lindenLedger.trimMemory(tier)
+    merchantReplyTemplates.trimMemory(tier)
     performanceDeckController.trimMemory(tier)
     hopItineraryController.trimMemory(tier)
     regionTrackerController.trimMemory(tier)
