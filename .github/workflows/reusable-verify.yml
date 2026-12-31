@@ -990,8 +990,6 @@ jobs:
           scope: app-checks
           key-version: v5
           task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
-
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
