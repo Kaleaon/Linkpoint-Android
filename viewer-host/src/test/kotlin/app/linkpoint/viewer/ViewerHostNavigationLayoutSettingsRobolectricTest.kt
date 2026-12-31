@@ -103,4 +103,85 @@ class ViewerHostNavigationLayoutSettingsRobolectricTest {
         assertEquals("", prefs.compactGroupsSlot)
         assertFalse(sp.contains(KEY_COMPACT_GROUPS_SLOT))
     }
+
+    @Test
+    fun upgradeLaunchMigratesLegacyCompactGroupsSlotBeforeInitializingHostCompactGroupsSlot() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences(
+            "nav_layout_upgrade_launch_${UUID.randomUUID()}",
+            Context.MODE_PRIVATE,
+        )
+        val _ = sp.edit().clear().putString(KEY_COMPACT_GROUPS_SLOT, "INVENTORY").commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+
+        val host = ViewerHost(app, prefs).also { createdHosts += it }
+
+        val expectedMigrated = NavigationLayoutSettings.DEFAULT.swap(
+            NavigationLayoutSettings.KEY_INVENTORY,
+            NavigationLayoutSettings.KEY_GROUPS,
+        )
+        assertEquals(expectedMigrated, host.navigationLayoutSettings.value)
+        assertEquals(expectedMigrated, prefs.navigationLayoutSettings)
+        assertEquals(
+            "ViewerHost must initialize compactGroupsSlot empty after one-shot migration",
+            "",
+            host.compactGroupsSlot.value,
+        )
+        assertEquals("", prefs.compactGroupsSlot)
+        assertFalse(sp.contains(KEY_COMPACT_GROUPS_SLOT))
+    }
+
+    @Test
+    fun unrelatedLayoutEditsPreserveActiveLegacyCompactGroupsSlotAndClearLegacyKey() {
+        val expectedSwapped = NavigationLayoutSettings.DEFAULT.swap(
+            NavigationLayoutSettings.KEY_INVENTORY,
+            NavigationLayoutSettings.KEY_GROUPS,
+        )
+
+        val (hideHost, hidePrefs, hideSp) = createHost("preserve_on_hide")
+        hideHost.setCompactGroupsSlot("INVENTORY")
+        hideHost.updateNavigationLayoutSettings { it.toggleHidden(NavigationLayoutSettings.KEY_PARCEL) }
+        assertEquals(
+            expectedSwapped.withHidden(NavigationLayoutSettings.KEY_PARCEL, true),
+            hideHost.navigationLayoutSettings.value,
+        )
+        assertEquals("", hideHost.compactGroupsSlot.value)
+        assertEquals("", hidePrefs.compactGroupsSlot)
+        assertFalse(hideSp.contains(KEY_COMPACT_GROUPS_SLOT))
+
+        val (moveHost, movePrefs, moveSp) = createHost("preserve_on_move")
+        moveHost.setCompactGroupsSlot("INVENTORY")
+        moveHost.updateNavigationLayoutSettings { it.moveUp(NavigationLayoutSettings.KEY_MAP) }
+        assertEquals(
+            expectedSwapped.moveUp(NavigationLayoutSettings.KEY_MAP),
+            moveHost.navigationLayoutSettings.value,
+        )
+        assertEquals("", moveHost.compactGroupsSlot.value)
+        assertEquals("", movePrefs.compactGroupsSlot)
+        assertFalse(moveSp.contains(KEY_COMPACT_GROUPS_SLOT))
+
+        val (swapHost, swapPrefs, swapSp) = createHost("preserve_on_swap")
+        swapHost.setCompactGroupsSlot("INVENTORY")
+        swapHost.updateNavigationLayoutSettings {
+            it.swap(NavigationLayoutSettings.KEY_CHAT, NavigationLayoutSettings.KEY_FRIENDS)
+        }
+        assertEquals(
+            expectedSwapped.swap(NavigationLayoutSettings.KEY_CHAT, NavigationLayoutSettings.KEY_FRIENDS),
+            swapHost.navigationLayoutSettings.value,
+        )
+        assertEquals("", swapHost.compactGroupsSlot.value)
+        assertEquals("", swapPrefs.compactGroupsSlot)
+        assertFalse(swapSp.contains(KEY_COMPACT_GROUPS_SLOT))
+
+        val (slotsHost, slotsPrefs, slotsSp) = createHost("preserve_on_slots")
+        slotsHost.setCompactGroupsSlot("INVENTORY")
+        slotsHost.updateNavigationLayoutSettings { it.withCompactPrimarySlots(5) }
+        assertEquals(
+            expectedSwapped.withCompactPrimarySlots(5),
+            slotsHost.navigationLayoutSettings.value,
+        )
+        assertEquals("", slotsHost.compactGroupsSlot.value)
+        assertEquals("", slotsPrefs.compactGroupsSlot)
+        assertFalse(slotsSp.contains(KEY_COMPACT_GROUPS_SLOT))
+    }
 }
