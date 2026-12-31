@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.app.AlarmManager
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility

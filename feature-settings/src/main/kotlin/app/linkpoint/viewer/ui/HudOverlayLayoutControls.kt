@@ -70,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 private const val SCALE_STEP = 0.05f
 private const val PADDING_STEP = 0.02f
@@ -299,7 +300,7 @@ fun HudOverlayLayoutControls(
     ) {
         if (showSummary) {
             Text(
-                text = viewerStringResource("hud_layout_panel_summary", "Resize worn HUDs globally and adjust viewport edge padding so overlays stay clear of notches, curved bezels, and bottom controls."),
+                text = stringResource(FeatureSettingsR.string.hud_layout_panel_summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -327,7 +328,7 @@ fun HudOverlayLayoutControls(
                 color = cs.onSurface,
             )
             Text(
-                text = viewerStringResource("hud_layout_one_handed_summary", "Dock movement, actions, utilities, and banners into one lower corner on portrait phones"),
+                text = stringResource(FeatureSettingsR.string.hud_layout_one_handed_summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
@@ -357,8 +358,8 @@ fun HudOverlayLayoutControls(
         }
 
         ThemedLabeledSlider(
-            label = viewerStringResource("hud_layout_global_scale_label", "Global HUD Scale"),
-            summary = viewerStringResource("hud_layout_global_scale_summary", "Applies across all worn HUD overlays alongside any per-HUD pinch scaling."),
+            label = stringResource(FeatureSettingsR.string.hud_layout_global_scale_label),
+            summary = stringResource(FeatureSettingsR.string.hud_layout_global_scale_summary),
             value = normalized.globalScale,
             onValueChange = { raw ->
                 val snapped = ((raw / SCALE_STEP).roundToInt() * SCALE_STEP)
@@ -373,80 +374,80 @@ fun HudOverlayLayoutControls(
         )
 
         Text(
-            text = viewerStringResource("hud_layout_cluster_scales_label", "2D HUD Cluster Scales"),
+            text = stringResource(FeatureSettingsR.string.hud_layout_cluster_scales_label),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Medium,
             color = cs.onSurface,
         )
 
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_top_essentials_label", "Top Essentials"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_top_essentials_label),
             value = normalized.topEssentialsScale,
             onValueChange = onTopEssentialsScaleChange,
             testTag = "${tagPrefix}_top_essentials_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_movement_pad_label", "Movement Pad"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_movement_pad_label),
             value = normalized.movementPadScale,
             onValueChange = onMovementPadScaleChange,
             testTag = "${tagPrefix}_movement_pad_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_action_cluster_label", "Action Cluster"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_action_cluster_label),
             value = normalized.actionClusterScale,
             onValueChange = onActionClusterScaleChange,
             testTag = "${tagPrefix}_action_cluster_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_chat_bar_label", "Chat Bar"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_chat_bar_label),
             value = normalized.chatBarScale,
             onValueChange = onChatBarScaleChange,
             testTag = "${tagPrefix}_chat_bar_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_minimap_label", "Minimap"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_minimap_label),
             value = normalized.minimapScale,
             onValueChange = onMinimapScaleChange,
             testTag = "${tagPrefix}_minimap_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_perf_overlay_label", "Perf Overlay"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_perf_overlay_label),
             value = normalized.perfOverlayScale,
             onValueChange = onPerfOverlayScaleChange,
             testTag = "${tagPrefix}_perf_overlay_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_desktop_camera_hud_label", "Desktop Camera HUD"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_desktop_camera_hud_label),
             value = normalized.desktopCameraHudScale,
             onValueChange = onDesktopCameraHudScaleChange,
             testTag = "${tagPrefix}_desktop_camera_hud_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_macro_strip_label", "Macro Strip"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_macro_strip_label),
             value = normalized.macroStripScale,
             onValueChange = onMacroStripScaleChange,
             testTag = "${tagPrefix}_macro_strip_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_voice_captions_label", "Voice Captions"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_voice_captions_label),
             value = normalized.voiceCaptionsScale,
             onValueChange = onVoiceCaptionsScaleChange,
             testTag = "${tagPrefix}_voice_captions_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_hop_itinerary_label", "Hop Itinerary"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_hop_itinerary_label),
             value = normalized.hopItineraryScale,
             onValueChange = onHopItineraryScaleChange,
             testTag = "${tagPrefix}_hop_itinerary_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_sound_radar_label", "Sound Radar"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_sound_radar_label),
             value = normalized.soundRadarScale,
             onValueChange = onSoundRadarScaleChange,
             testTag = "${tagPrefix}_sound_radar_scale_slider",
         )
         ClusterScaleSlider(
-            label = viewerStringResource("hud_layout_cluster_side_toolbar_label", "Side toolbar rails"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_cluster_side_toolbar_label),
             value = normalized.sideToolbarScale,
             onValueChange = onSideToolbarScaleChange,
             testTag = "${tagPrefix}_side_toolbar_scale_slider",
@@ -458,7 +459,7 @@ fun HudOverlayLayoutControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = viewerStringResource("hud_layout_padding_presets_label", "Edge Padding Presets"),
+                text = stringResource(FeatureSettingsR.string.hud_layout_padding_presets_label),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
                 color = cs.onSurface,
@@ -471,7 +472,7 @@ fun HudOverlayLayoutControls(
                     modifier = Modifier.testTag("${tagPrefix}_padding_custom_badge"),
                 ) {
                     Text(
-                        text = viewerStringResource("hud_layout_padding_custom_badge", "Custom"),
+                        text = stringResource(FeatureSettingsR.string.hud_layout_padding_custom_badge),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     )
@@ -496,7 +497,7 @@ fun HudOverlayLayoutControls(
         }
 
         ThemedLabeledSlider(
-            label = viewerStringResource("hud_layout_padding_horizontal_label", "Horizontal Padding"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_padding_horizontal_label),
             value = normalized.horizontalPadding,
             onValueChange = { raw ->
                 val snapped = ((raw / PADDING_STEP).roundToInt() * PADDING_STEP)
@@ -511,7 +512,7 @@ fun HudOverlayLayoutControls(
         )
 
         ThemedLabeledSlider(
-            label = viewerStringResource("hud_layout_padding_top_label", "Top Padding"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_padding_top_label),
             value = normalized.topPadding,
             onValueChange = { raw ->
                 val snapped = ((raw / PADDING_STEP).roundToInt() * PADDING_STEP)
@@ -526,7 +527,7 @@ fun HudOverlayLayoutControls(
         )
 
         ThemedLabeledSlider(
-            label = viewerStringResource("hud_layout_padding_bottom_label", "Bottom Padding"),
+            label = stringResource(FeatureSettingsR.string.hud_layout_padding_bottom_label),
             value = normalized.bottomPadding,
             onValueChange = { raw ->
                 val snapped = ((raw / PADDING_STEP).roundToInt() * PADDING_STEP)
@@ -638,45 +639,45 @@ private fun HudClusterVisibilityControls(
             .testTag("${tagPrefix}_visibility_section"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        ThemedSectionTitle(viewerStringResource("hud_visibility_section_title", "2D HUD Visibility"))
+        ThemedSectionTitle(stringResource(FeatureSettingsR.string.hud_visibility_section_title))
         ThemedSwitchRow(
-            title = viewerStringResource("hud_visibility_top_bar_title", "Top Essentials Bar"),
-            summary = viewerStringResource("hud_visibility_top_bar_summary", "Audio, Voice, Quick Prefs, and Tools pills"),
+            title = stringResource(FeatureSettingsR.string.hud_visibility_top_bar_title),
+            summary = stringResource(FeatureSettingsR.string.hud_visibility_top_bar_summary),
             checked = visibility.showTopEssentialsBar,
             onCheckedChange = onTopEssentialsBarVisibleChange,
             modifier = Modifier.testTag("${tagPrefix}_toggle_top_bar"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("hud_visibility_movement_pad_title", "Movement Pad"),
-            summary = viewerStringResource("hud_visibility_movement_pad_summary", "On-screen joystick or directional buttons"),
+            title = stringResource(FeatureSettingsR.string.hud_visibility_movement_pad_title),
+            summary = stringResource(FeatureSettingsR.string.hud_visibility_movement_pad_summary),
             checked = visibility.showMovementPad,
             onCheckedChange = onMovementPadVisibleChange,
             modifier = Modifier.testTag("${tagPrefix}_toggle_movement_pad"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("hud_visibility_action_cluster_title", "Action Cluster"),
-            summary = viewerStringResource("hud_visibility_action_cluster_summary", "Fly, Camera, and worn HUD controls"),
+            title = stringResource(FeatureSettingsR.string.hud_visibility_action_cluster_title),
+            summary = stringResource(FeatureSettingsR.string.hud_visibility_action_cluster_summary),
             checked = visibility.showActionCluster,
             onCheckedChange = onActionClusterVisibleChange,
             modifier = Modifier.testTag("${tagPrefix}_toggle_action_cluster"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("hud_visibility_bottom_chat_bar_title", "Bottom Chat Bar"),
-            summary = viewerStringResource("hud_visibility_bottom_chat_bar_summary", "Local chat composer and quick history"),
+            title = stringResource(FeatureSettingsR.string.hud_visibility_bottom_chat_bar_title),
+            summary = stringResource(FeatureSettingsR.string.hud_visibility_bottom_chat_bar_summary),
             checked = visibility.showBottomChatBar,
             onCheckedChange = onBottomChatBarVisibleChange,
             modifier = Modifier.testTag("${tagPrefix}_toggle_bottom_chat_bar"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("hud_visibility_minimap_title", "Mini-Map"),
-            summary = viewerStringResource("hud_visibility_minimap_summary", "Floating 3D region mini-map overlay"),
+            title = stringResource(FeatureSettingsR.string.hud_visibility_minimap_title),
+            summary = stringResource(FeatureSettingsR.string.hud_visibility_minimap_summary),
             checked = visibility.showMiniMap,
             onCheckedChange = onMiniMapVisibleChange,
             modifier = Modifier.testTag("${tagPrefix}_toggle_minimap"),
         )
         ThemedSwitchRow(
-            title = viewerStringResource("hud_visibility_performance_title", "Performance Overlays"),
-            summary = viewerStringResource("hud_visibility_performance_summary", "Render stats, FPS monitor, and lag meter"),
+            title = stringResource(FeatureSettingsR.string.hud_visibility_performance_title),
+            summary = stringResource(FeatureSettingsR.string.hud_visibility_performance_summary),
             checked = visibility.showPerformanceOverlays,
             onCheckedChange = onPerformanceOverlaysVisibleChange,
             modifier = Modifier.testTag("${tagPrefix}_toggle_performance"),
@@ -692,8 +693,8 @@ private fun HudClusterVisibilityControls(
         }
         if (onDesktopCameraHudVisibleChange != null) {
             ThemedSwitchRow(
-                title = viewerStringResource("hud_visibility_desktop_camera_hud_title", "Desktop Camera HUD"),
-                summary = viewerStringResource("hud_visibility_desktop_camera_hud_summary", "Floating desktop orbit and look camera pad"),
+                title = stringResource(FeatureSettingsR.string.hud_visibility_desktop_camera_hud_title),
+                summary = stringResource(FeatureSettingsR.string.hud_visibility_desktop_camera_hud_summary),
                 checked = visibility.showDesktopCameraHud,
                 onCheckedChange = onDesktopCameraHudVisibleChange,
                 modifier = Modifier.testTag("${tagPrefix}_toggle_desktop_camera_hud"),
@@ -701,8 +702,8 @@ private fun HudClusterVisibilityControls(
         }
         if (onMacroStripVisibleChange != null) {
             ThemedSwitchRow(
-                title = viewerStringResource("hud_visibility_macro_strip_title", "HUD Macro Strip"),
-                summary = viewerStringResource("hud_visibility_macro_strip_summary", "Pinned one-tap worn HUD macro shortcut chips"),
+                title = stringResource(FeatureSettingsR.string.hud_visibility_macro_strip_title),
+                summary = stringResource(FeatureSettingsR.string.hud_visibility_macro_strip_summary),
                 checked = visibility.showMacroStrip,
                 onCheckedChange = onMacroStripVisibleChange,
                 modifier = Modifier.testTag("${tagPrefix}_toggle_macro_strip"),
@@ -710,8 +711,8 @@ private fun HudClusterVisibilityControls(
         }
         if (onVoiceCaptionsVisibleChange != null) {
             ThemedSwitchRow(
-                title = viewerStringResource("hud_visibility_voice_captions_title", "Voice Live Captions"),
-                summary = viewerStringResource("hud_visibility_voice_captions_summary", "Live on-screen speech captions during voice sessions"),
+                title = stringResource(FeatureSettingsR.string.hud_visibility_voice_captions_title),
+                summary = stringResource(FeatureSettingsR.string.hud_visibility_voice_captions_summary),
                 checked = visibility.showVoiceCaptions,
                 onCheckedChange = onVoiceCaptionsVisibleChange,
                 modifier = Modifier.testTag("${tagPrefix}_toggle_voice_captions"),
@@ -719,8 +720,8 @@ private fun HudClusterVisibilityControls(
         }
         if (onHopItineraryVisibleChange != null) {
             ThemedSwitchRow(
-                title = viewerStringResource("hud_visibility_hop_itinerary_title", "Hop Itinerary Pill"),
-                summary = viewerStringResource("hud_visibility_hop_itinerary_summary", "Active multi-stop region tour progress pill"),
+                title = stringResource(FeatureSettingsR.string.hud_visibility_hop_itinerary_title),
+                summary = stringResource(FeatureSettingsR.string.hud_visibility_hop_itinerary_summary),
                 checked = visibility.showHopItinerary,
                 onCheckedChange = onHopItineraryVisibleChange,
                 modifier = Modifier.testTag("${tagPrefix}_toggle_hop_itinerary"),
@@ -728,8 +729,8 @@ private fun HudClusterVisibilityControls(
         }
         if (onSoundRadarVisibleChange != null) {
             ThemedSwitchRow(
-                title = viewerStringResource("hud_visibility_sound_radar_title", "Sound Radar Overlay"),
-                summary = viewerStringResource("hud_visibility_sound_radar_summary", "Full-viewport directional sound radar ring and edge captions"),
+                title = stringResource(FeatureSettingsR.string.hud_visibility_sound_radar_title),
+                summary = stringResource(FeatureSettingsR.string.hud_visibility_sound_radar_summary),
                 checked = visibility.showSoundRadar,
                 onCheckedChange = onSoundRadarVisibleChange,
                 modifier = Modifier.testTag("${tagPrefix}_toggle_sound_radar"),
@@ -1614,13 +1615,13 @@ private fun HudOverlayLayoutPreview(
 
 fun oneHandedModeLabelRes(mode: OneHandedHudMode): Int = when (mode) {
     OneHandedHudMode.OFF -> ViewerResourceBridge.stringResByName("hud_layout_one_handed_off", "Off")
-    OneHandedHudMode.LEFT_THUMB -> ViewerResourceBridge.stringResByName("hud_layout_one_handed_left", "Left Thumb")
-    OneHandedHudMode.RIGHT_THUMB -> ViewerResourceBridge.stringResByName("hud_layout_one_handed_right", "Right Thumb")
+    OneHandedHudMode.LEFT_THUMB -> FeatureSettingsR.string.hud_layout_one_handed_left
+    OneHandedHudMode.RIGHT_THUMB -> FeatureSettingsR.string.hud_layout_one_handed_right
 }
 
 private fun presetLabelRes(preset: HudOverlayPaddingPreset): Int = when (preset) {
-    HudOverlayPaddingPreset.NONE -> ViewerResourceBridge.stringResByName("hud_layout_padding_preset_none", "None")
+    HudOverlayPaddingPreset.NONE -> FeatureSettingsR.string.hud_layout_padding_preset_none
     HudOverlayPaddingPreset.COMPACT -> ViewerResourceBridge.stringResByName("hud_layout_padding_preset_compact", "Compact")
-    HudOverlayPaddingPreset.COMFORTABLE -> ViewerResourceBridge.stringResByName("hud_layout_padding_preset_comfortable", "Comfortable")
-    HudOverlayPaddingPreset.SAFE_INSET -> ViewerResourceBridge.stringResByName("hud_layout_padding_preset_safe_inset", "Safe Inset")
+    HudOverlayPaddingPreset.COMFORTABLE -> FeatureSettingsR.string.hud_layout_padding_preset_comfortable
+    HudOverlayPaddingPreset.SAFE_INSET -> FeatureSettingsR.string.hud_layout_padding_preset_safe_inset
 }

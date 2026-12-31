@@ -10,7 +10,6 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PaymentNotice
-import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore

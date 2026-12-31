@@ -90,6 +90,9 @@ ANDROID_SPOTLESS_RE = re.compile(
     r"|viewer-host-ui"
     r"|feature-build-studio"
     r"|feature-settings"
+    r"|feature-inventory"
+    r"|feature-social"
+    r"|feature-world-tools"
     r")/.*\.kts?$"
 )
 
@@ -142,6 +145,9 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|viewer-host-ui/"
     r"|feature-build-studio/"
     r"|feature-settings/"
+    r"|feature-inventory/"
+    r"|feature-social/"
+    r"|feature-world-tools/"
     r"|wear-contract/src/main/"
     r"|wear-contract/build\.gradle"
     r"|core/src/main/"
@@ -210,11 +216,17 @@ APP_BUILD_RE = re.compile(
     r"|viewer-host-ui/src/main/"
     r"|feature-build-studio/src/main/"
     r"|feature-settings/src/main/"
+    r"|feature-inventory/src/main/"
+    r"|feature-social/src/main/"
+    r"|feature-world-tools/src/main/"
     r"|viewer-ui-state/build\.gradle"
     r"|viewer-ui-components/build\.gradle"
     r"|viewer-host-ui/build\.gradle"
     r"|feature-build-studio/build\.gradle"
     r"|feature-settings/build\.gradle"
+    r"|feature-inventory/build\.gradle"
+    r"|feature-social/build\.gradle"
+    r"|feature-world-tools/build\.gradle"
     r"|wear-contract/src/main/"
     r"|wear-contract/build\.gradle"
     r"|core/src/main/"
@@ -301,11 +313,17 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|viewer-host-ui/src/main/"
     r"|feature-build-studio/src/main/"
     r"|feature-settings/src/main/"
+    r"|feature-inventory/src/main/"
+    r"|feature-social/src/main/"
+    r"|feature-world-tools/src/main/"
     r"|viewer-ui-state/build\.gradle"
     r"|viewer-ui-components/build\.gradle"
     r"|viewer-host-ui/build\.gradle"
     r"|feature-build-studio/build\.gradle"
     r"|feature-settings/build\.gradle"
+    r"|feature-inventory/build\.gradle"
+    r"|feature-social/build\.gradle"
+    r"|feature-world-tools/build\.gradle"
     r"|wear-contract/src/main/"
     r"|wear-contract/build\.gradle(\.kts)?$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
@@ -362,6 +380,9 @@ IMPORT_BUILD_RE = re.compile(
     r"|viewer-host-ui/build\.gradle"
     r"|feature-build-studio/build\.gradle"
     r"|feature-settings/build\.gradle"
+    r"|feature-inventory/build\.gradle"
+    r"|feature-social/build\.gradle"
+    r"|feature-world-tools/build\.gradle"
     r"|app/build\.gradle"
     r"|app/src/main/cpp/"
     r"|app/src/debug/"
@@ -827,14 +848,10 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
         else:
             lines.append("Running Android Spotless checks across all Android modules.")
     elif job == "app-checks":
-        if not flags["app"] and not flags["filament_matc"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and Gradle checks.")
-        elif not flags["app"] and flags["filament_matc"]:
-            lines.append("Only Filament material tooling changed; provisioning matc and skipping Android SDK/Gradle.")
-        elif flags["app"] and not flags["filament_matc"]:
-            lines.append("Running Filament matc setup, Android app checks, and library unit tests.")
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK, Android app checks, and native host tests.")
         else:
-            lines.append("Running Filament matc setup, Android app checks, and library unit tests (shader/material changes detected).")
+            lines.append("Running Android SDK setup, Android app checks, design token parity, and native host tests.")
     elif job == "lib-unit-tests":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and sharded library unit tests.")

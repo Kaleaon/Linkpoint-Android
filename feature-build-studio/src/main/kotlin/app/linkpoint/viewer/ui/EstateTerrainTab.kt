@@ -95,6 +95,7 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 enum class TerrainSurfaceMode {
     DIFFUSE,
@@ -133,10 +134,10 @@ private data class PickerMaterialEntry(
 )
 
 private val TERRAIN_SLOT_LABEL_RES = intArrayOf(
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_slot_1", "1 Low"),
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_slot_2", "2 Mid-Low"),
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_slot_3", "3 Mid-High"),
-    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_slot_4", "4 High"),
+    BuildStudioR.string.settings_estate_admin_terrain_slot_1,
+    BuildStudioR.string.settings_estate_admin_terrain_slot_2,
+    BuildStudioR.string.settings_estate_admin_terrain_slot_3,
+    BuildStudioR.string.settings_estate_admin_terrain_slot_4,
 )
 
 private val TERRAIN_CORNER_LABEL_RES = intArrayOf(
@@ -306,14 +307,14 @@ fun EstateTerrainTabContent(
         }
         val _ = scope.launch {
             rawTransferProgress = 0f
-            rawTransferLabel = context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_downloading", "Downloading RAW terrain (%1\$d%%)…"), 0)
+            rawTransferLabel = context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_downloading, 0)
             try {
                 val result = host.session.downloadRawTerrain(
                     filename = defaultRawName,
                     onProgress = { p ->
                         rawTransferProgress = p
                         rawTransferLabel = context.getString(
-                            ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_downloading", "Downloading RAW terrain (%1\$d%%)…"),
+                            BuildStudioR.string.settings_estate_admin_terrain_status_downloading,
                             (p * 100f).toInt().coerceIn(0, 100),
                         )
                     },
@@ -326,7 +327,7 @@ fun EstateTerrainTabContent(
                         if (writeErr != null) {
                             onStatus(
                                 context.getString(
-                                    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_download_failed", "RAW terrain download failed: %1\$s"),
+                                    BuildStudioR.string.settings_estate_admin_terrain_status_download_failed,
                                     writeErr.toUserFacingError(
                                         context = context,
                                         fallbackResId = ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_error_write_selected_file", "Unable to write to the selected file."),
@@ -336,13 +337,13 @@ fun EstateTerrainTabContent(
                             )
                         } else {
                             val savedName = queryDisplayName(context, uri) ?: defaultRawName
-                            onStatus(context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_downloaded", "Saved RAW terrain (%1\$s)"), savedName))
+                            onStatus(context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_downloaded, savedName))
                         }
                     },
                     onFailure = { err ->
                         onStatus(
                             context.getString(
-                                ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_download_failed", "RAW terrain download failed: %1\$s"),
+                                BuildStudioR.string.settings_estate_admin_terrain_status_download_failed,
                                 formatTerrainTransferError(context, err),
                             ),
                         )
@@ -414,7 +415,7 @@ fun EstateTerrainTabContent(
                     }
                     onStatus(
                         context.getString(
-                            ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_upload_failed", "RAW terrain upload failed: %1\$s"),
+                            BuildStudioR.string.settings_estate_admin_terrain_status_upload_failed,
                             detail,
                         ),
                     )
@@ -519,7 +520,7 @@ fun EstateTerrainTabContent(
                             }
                             val pbrOk = host.session.setRegionTerrainMaterials(pbrMaterialIds, transforms)
                             if (!pbrOk) {
-                                onStatus(context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_pbr_failed", "Failed to update PBR terrain materials via ModifyRegion.")))
+                                onStatus(context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_pbr_failed))
                                 return@launch
                             }
                             host.session.setRegionTerrainHeights(parsedStarts, parsedRanges)
@@ -536,7 +537,7 @@ fun EstateTerrainTabContent(
                             terrainRaiseLimit = parsedRaise,
                             terrainLowerLimit = parsedLower,
                         )
-                        onStatus(context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_applied", "Applied terrain changes")))
+                        onStatus(context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_applied))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: IllegalStateException) {
@@ -557,7 +558,7 @@ fun EstateTerrainTabContent(
                 val _ = downloadRawLauncher.safeLaunch(defaultRawName) { err ->
                     onStatus(
                         context.getString(
-                            ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_download_failed", "RAW terrain download failed: %1\$s"),
+                            BuildStudioR.string.settings_estate_admin_terrain_status_download_failed,
                             err.toUserFacingError(context = context, logTag = "EstateTerrainTab"),
                         ),
                     )
@@ -567,7 +568,7 @@ fun EstateTerrainTabContent(
                 val _ = uploadRawLauncher.safeLaunch(arrayOf("application/octet-stream", "*/*")) { err ->
                     onStatus(
                         context.getString(
-                            ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_upload_failed", "RAW terrain upload failed: %1\$s"),
+                            BuildStudioR.string.settings_estate_admin_terrain_status_upload_failed,
                             err.toUserFacingError(context = context, logTag = "EstateTerrainTab"),
                         ),
                     )
@@ -581,7 +582,7 @@ fun EstateTerrainTabContent(
         val slotLabel = stringResource(TERRAIN_SLOT_LABEL_RES[slotIdx])
         FeatureBuildStudioHostBridge.modals.TerrainTexturePicker(
             host = host,
-            titleOverride = viewerStringResource("settings_estate_admin_terrain_texture_picker_title", "Select Ground Texture (%1\$s)", slotLabel),
+            titleOverride = stringResource(BuildStudioR.string.settings_estate_admin_terrain_texture_picker_title, slotLabel),
             onSelectTexture = { selectedId ->
                 diffuseIds = diffuseIds.mapIndexed { idx, old ->
                     if (idx == slotIdx) selectedId ?: Messages.NULL_UUID else old
@@ -597,7 +598,7 @@ fun EstateTerrainTabContent(
         val slotLabel = stringResource(TERRAIN_SLOT_LABEL_RES[slotIdx])
         InventoryMaterialPickerDialog(
             host = host,
-            title = viewerStringResource("settings_estate_admin_terrain_material_picker_title", "Select PBR Material (%1\$s)", slotLabel),
+            title = stringResource(BuildStudioR.string.settings_estate_admin_terrain_material_picker_title, slotLabel),
             onSelectMaterial = { selectedId ->
                 pbrMaterialIds = pbrMaterialIds.mapIndexed { idx, old ->
                     if (idx == slotIdx) selectedId else old
@@ -611,9 +612,9 @@ fun EstateTerrainTabContent(
     // Bake Terrain confirmation dialog
     if (confirmBake) {
         ConfirmDestructiveDialog(
-            title = viewerStringResource("settings_estate_admin_terrain_bake_confirm_title", "Bake Terrain?"),
-            message = viewerStringResource("settings_estate_admin_terrain_bake_confirm_message", "Set the current region terrain sculpt as the permanent revert baseline?"),
-            confirmLabel = viewerStringResource("settings_estate_admin_terrain_bake_confirm_action", "Bake"),
+            title = stringResource(BuildStudioR.string.settings_estate_admin_terrain_bake_confirm_title),
+            message = stringResource(BuildStudioR.string.settings_estate_admin_terrain_bake_confirm_message),
+            confirmLabel = stringResource(BuildStudioR.string.settings_estate_admin_terrain_bake_confirm_action),
             confirmTestTag = "estate_terrain_bake_confirm_btn",
             dismissTestTag = "estate_terrain_bake_dismiss_btn",
             onDismiss = { confirmBake = false },
@@ -623,7 +624,7 @@ fun EstateTerrainTabContent(
                         host.session.bakeRegionTerrain()
                     }
                 ) {
-                    onStatus(context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_baked", "Baked region terrain")))
+                    onStatus(context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_baked))
                 }
             },
         )
@@ -632,9 +633,9 @@ fun EstateTerrainTabContent(
     // Upload RAW confirmation dialog
     pendingRawUpload?.let { upload ->
         ConfirmDestructiveDialog(
-            title = viewerStringResource("settings_estate_admin_terrain_upload_confirm_title", "Upload RAW Terrain?"),
-            message = viewerStringResource("settings_estate_admin_terrain_upload_confirm_message", "Overwrite the live region terrain with \"%1\$s\"?", upload.displayName),
-            confirmLabel = viewerStringResource("settings_estate_admin_terrain_upload_confirm_action", "Upload"),
+            title = stringResource(BuildStudioR.string.settings_estate_admin_terrain_upload_confirm_title),
+            message = stringResource(BuildStudioR.string.settings_estate_admin_terrain_upload_confirm_message, upload.displayName),
+            confirmLabel = stringResource(BuildStudioR.string.settings_estate_admin_terrain_upload_confirm_action),
             confirmTestTag = "estate_terrain_upload_confirm_btn",
             dismissTestTag = "estate_terrain_upload_dismiss_btn",
             onDismiss = { pendingRawUpload = null },
@@ -646,7 +647,7 @@ fun EstateTerrainTabContent(
                 }
                 val _ = scope.launch {
                     rawTransferProgress = 0f
-                    rawTransferLabel = context.getString(ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_uploading", "Uploading RAW terrain (%1\$d%%)…"), 0)
+                    rawTransferLabel = context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_uploading, 0)
                     try {
                         val result = host.session.uploadRawTerrain(
                             filename = upload.displayName,
@@ -654,7 +655,7 @@ fun EstateTerrainTabContent(
                             onProgress = { p ->
                                 rawTransferProgress = p
                                 rawTransferLabel = context.getString(
-                                    ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_uploading", "Uploading RAW terrain (%1\$d%%)…"),
+                                    BuildStudioR.string.settings_estate_admin_terrain_status_uploading,
                                     (p * 100f).toInt().coerceIn(0, 100),
                                 )
                             },
@@ -663,7 +664,7 @@ fun EstateTerrainTabContent(
                             onSuccess = {
                                 onStatus(
                                     context.getString(
-                                        ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_uploaded", "Uploaded RAW terrain (%1\$s)"),
+                                        BuildStudioR.string.settings_estate_admin_terrain_status_uploaded,
                                         upload.displayName,
                                     ),
                                 )
@@ -671,7 +672,7 @@ fun EstateTerrainTabContent(
                             onFailure = { err ->
                                 onStatus(
                                     context.getString(
-                                        ViewerResourceBridge.stringResByName("settings_estate_admin_terrain_status_upload_failed", "RAW terrain upload failed: %1\$s"),
+                                        BuildStudioR.string.settings_estate_admin_terrain_status_upload_failed,
                                         formatTerrainTransferError(context, err),
                                     ),
                                 )
@@ -717,12 +718,12 @@ private fun TerrainGroundSurfacesCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerStringResource("settings_estate_admin_terrain_ground_surfaces", "Ground Surfaces"),
+                    text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_ground_surfaces),
                     style = MaterialTheme.typography.titleMedium,
                     color = contentCs.onSurface,
                 )
                 Text(
-                    text = viewerStringResource("settings_estate_admin_terrain_slot_count", "4 Slots"),
+                    text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_slot_count),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                 )
@@ -734,14 +735,14 @@ private fun TerrainGroundSurfacesCard(
             AdaptiveCardActionBar(
                 actions = listOf(
                     AdaptiveCardButtonAction(
-                        label = viewerStringResource("settings_estate_admin_terrain_mode_diffuse", "Diffuse Textures"),
+                        label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_mode_diffuse),
                         onClick = { onSurfaceModeChange(TerrainSurfaceMode.DIFFUSE) },
                         variant = if (isDiffuse) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.semantics { selected = isDiffuse },
                         testTag = "estate_terrain_mode_diffuse",
                     ),
                     AdaptiveCardButtonAction(
-                        label = viewerStringResource("settings_estate_admin_terrain_mode_pbr", "PBR Materials"),
+                        label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_mode_pbr),
                         onClick = { onSurfaceModeChange(TerrainSurfaceMode.PBR) },
                         variant = if (isPbr) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.semantics { selected = isPbr },
@@ -763,7 +764,7 @@ private fun TerrainGroundSurfacesCard(
                         .testTag("estate_terrain_pbr_unavailable_note"),
                 ) {
                     Text(
-                        text = viewerStringResource("settings_estate_admin_terrain_pbr_unavailable", "PBR terrain materials require the ModifyRegion capability, which is unavailable on this grid."),
+                        text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_pbr_unavailable),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                     )
@@ -836,7 +837,7 @@ private fun TerrainGroundSurfacesCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = viewerStringResource("settings_estate_admin_terrain_uv_transform", "UV Transform"),
+                        text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_uv_transform),
                         style = MaterialTheme.typography.labelLarge,
                         color = contentCs.onSurfaceVariant,
                     )
@@ -855,7 +856,7 @@ private fun TerrainGroundSurfacesCard(
                     TerrainDecimalField(
                         value = activeUv.scaleU,
                         onValueChange = { v -> onUpdateUv(selectedSlot) { it.copy(scaleU = filterTerrainDecimalInput(v, allowNegative = false)) } },
-                        label = viewerStringResource("settings_estate_admin_terrain_uv_scale_u", "Scale U"),
+                        label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_uv_scale_u),
                         enabled = canEditPbr,
                         worldInput = host.worldInput,
                         testTag = "estate_terrain_uv_scale_u",
@@ -864,7 +865,7 @@ private fun TerrainGroundSurfacesCard(
                     TerrainDecimalField(
                         value = activeUv.scaleV,
                         onValueChange = { v -> onUpdateUv(selectedSlot) { it.copy(scaleV = filterTerrainDecimalInput(v, allowNegative = false)) } },
-                        label = viewerStringResource("settings_estate_admin_terrain_uv_scale_v", "Scale V"),
+                        label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_uv_scale_v),
                         enabled = canEditPbr,
                         worldInput = host.worldInput,
                         testTag = "estate_terrain_uv_scale_v",
@@ -925,7 +926,7 @@ private fun TerrainElevationRangesCard(
         val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
-                text = viewerStringResource("settings_estate_admin_terrain_elevation_ranges", "Elevation Ranges"),
+                text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_elevation_ranges),
                 style = MaterialTheme.typography.titleMedium,
                 color = contentCs.onSurface,
             )
@@ -968,7 +969,7 @@ private fun TerrainElevationRangesCard(
                                         onValueChange = { v ->
                                             onHeightRangeChange(cornerIdx, filterTerrainDecimalInput(v, allowNegative = false))
                                         },
-                                        label = viewerStringResource("settings_estate_admin_terrain_range_m", "Range (m)"),
+                                        label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_range_m),
                                         enabled = canEdit,
                                         worldInput = host.worldInput,
                                         testTag = "estate_terrain_corner_${cornerIdx}_range",
@@ -1005,7 +1006,7 @@ private fun TerrainWaterLimitsCard(
         val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
-                text = viewerStringResource("settings_estate_admin_terrain_water_and_limits", "Water & Terraform Limits"),
+                text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_water_and_limits),
                 style = MaterialTheme.typography.titleMedium,
                 color = contentCs.onSurface,
             )
@@ -1016,7 +1017,7 @@ private fun TerrainWaterLimitsCard(
                 TerrainDecimalField(
                     value = waterHeightText,
                     onValueChange = { onWaterHeightChange(filterTerrainDecimalInput(it, allowNegative = false)) },
-                    label = viewerStringResource("settings_estate_admin_terrain_water_height", "Water Height (m)"),
+                    label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_water_height),
                     enabled = canEdit,
                     worldInput = host.worldInput,
                     testTag = "estate_terrain_water_height_input",
@@ -1025,7 +1026,7 @@ private fun TerrainWaterLimitsCard(
                 TerrainDecimalField(
                     value = raiseLimitText,
                     onValueChange = { onRaiseLimitChange(filterTerrainDecimalInput(it, allowNegative = true)) },
-                    label = viewerStringResource("settings_estate_admin_terrain_raise_limit", "Raise Limit (m)"),
+                    label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_raise_limit),
                     enabled = canEdit,
                     worldInput = host.worldInput,
                     testTag = "estate_terrain_raise_limit_input",
@@ -1034,7 +1035,7 @@ private fun TerrainWaterLimitsCard(
                 TerrainDecimalField(
                     value = lowerLimitText,
                     onValueChange = { onLowerLimitChange(filterTerrainDecimalInput(it, allowNegative = true)) },
-                    label = viewerStringResource("settings_estate_admin_terrain_lower_limit", "Lower Limit (m)"),
+                    label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_lower_limit),
                     enabled = canEdit,
                     worldInput = host.worldInput,
                     testTag = "estate_terrain_lower_limit_input",
@@ -1050,7 +1051,7 @@ private fun TerrainWaterLimitsCard(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("estate_terrain_apply_btn"),
             ) {
-                Text(viewerStringResource("settings_estate_admin_terrain_apply", "Apply Terrain Changes"))
+                Text(stringResource(BuildStudioR.string.settings_estate_admin_terrain_apply))
             }
         }
     }
@@ -1073,7 +1074,7 @@ private fun TerrainOperationsCard(
         val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
-                text = viewerStringResource("settings_estate_admin_terrain_operations", "Terrain Operations"),
+                text = stringResource(BuildStudioR.string.settings_estate_admin_terrain_operations),
                 style = MaterialTheme.typography.titleMedium,
                 color = contentCs.onSurface,
             )
@@ -1099,20 +1100,20 @@ private fun TerrainOperationsCard(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("estate_terrain_bake_btn"),
             ) {
-                Text(viewerStringResource("settings_estate_admin_terrain_bake", "Bake Terrain"))
+                Text(stringResource(BuildStudioR.string.settings_estate_admin_terrain_bake))
             }
 
             AdaptiveCardActionBar(
                 actions = listOf(
                     AdaptiveCardButtonAction(
-                        label = viewerStringResource("settings_estate_admin_terrain_download_raw", "Download RAW"),
+                        label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_download_raw),
                         onClick = onRequestDownloadRaw,
                         enabled = canEdit && rawTransferProgress == null,
                         variant = ThemedButtonVariant.TONAL,
                         testTag = "estate_terrain_download_raw_btn",
                     ),
                     AdaptiveCardButtonAction(
-                        label = viewerStringResource("settings_estate_admin_terrain_upload_raw", "Upload RAW"),
+                        label = stringResource(BuildStudioR.string.settings_estate_admin_terrain_upload_raw),
                         onClick = onRequestUploadRaw,
                         enabled = canEdit && rawTransferProgress == null,
                         variant = ThemedButtonVariant.TONAL,
@@ -1204,7 +1205,7 @@ private fun TerrainSurfaceSwatch(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Edit,
-                            contentDescription = viewerStringResource("settings_estate_admin_terrain_edit_slot_cd", "Edit %1\$s", slotLabel),
+                            contentDescription = stringResource(BuildStudioR.string.settings_estate_admin_terrain_edit_slot_cd, slotLabel),
                             tint = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )

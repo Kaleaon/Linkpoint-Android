@@ -1297,4 +1297,98 @@ class StudioPlanCollaboratorsTest {
             reconstructedWorldRot.w * childTargetWorldRot.w
         assertTrue("Expected reconstructed rotation to match target", kotlin.math.abs(dot) > 0.999f)
     }
+
+    @Test
+    fun linksetReconcilerDetectsChildOrderDivergenceInCollectDelinkIdsAndPlannedPhase4Work() {
+        val session = MinimalSession()
+        session.emitObject(localId = 100L, parent = 0L)
+        session.emitObject(localId = 200L, parent = 100L)
+        session.emitObject(localId = 300L, parent = 100L)
+
+        val root = LocalScenePrim(localId = 1L, name = "Root", x = 10f, y = 10f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L)
+        val childA = LocalScenePrim(localId = 2L, name = "ChildA", x = 11f, y = 10f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L, linkOrder = 1)
+        val childB = LocalScenePrim(localId = 3L, name = "ChildB", x = 12f, y = 10f, z = 25f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L, linkOrder = 2)
+
+        val liveMap = mapOf(1L to 100L, 2L to 200L, 3L to 300L)
+        val expectedIds = mapOf(
+            100L to UUID(0x1234L, 100L),
+            200L to UUID(0x1234L, 200L),
+            300L to UUID(0x1234L, 300L),
+        )
+        val syncedRecords = mapOf(
+            1L to StudioBuildSyncPrimRecord(
+                localPrimId = 1L,
+                gridFullId = UUID(0x1234L, 100L).toString(),
+                lastGridLocalId = 100L,
+                lastSyncedPropertyHash = "h1",
+                isLinksetRoot = true,
+                lastSyncedLinksetRootProjectId = 1L,
+                lastSyncedLinkOrderIndex = 0,
+            ),
+            2L to StudioBuildSyncPrimRecord(
+                localPrimId = 2L,
+                gridFullId = UUID(0x1234L, 200L).toString(),
+                lastGridLocalId = 200L,
+                lastSyncedPropertyHash = "h2",
+                isLinksetRoot = false,
+                lastSyncedLinksetRootProjectId = 1L,
+                lastSyncedLinkOrderIndex = 1,
+            ),
+            3L to StudioBuildSyncPrimRecord(
+                localPrimId = 3L,
+                gridFullId = UUID(0x1234L, 300L).toString(),
+                lastGridLocalId = 300L,
+                lastSyncedPropertyHash = "h3",
+                isLinksetRoot = false,
+                lastSyncedLinksetRootProjectId = 1L,
+                lastSyncedLinkOrderIndex = 2,
+            ),
+        )
+
+        val reconciler = StudioPlanLinksetReconciler(session, rezObjectTimeoutMs = 1_000L)
+
+        // Matching order: no delink and no planned Phase 4 work.
+        val matchingPrims = listOf(root, childA, childB)
+        assertTrue(reconciler.collectDelinkIds(matchingPrims, liveMap, expectedIds, syncedRecords).isEmpty())
+        val matchingPlan = StudioBuildReconcilePlan(
+            projectId = "p",
+            regionId = "r",
+            anchorPosition = Vec3(10f, 10f, 25f),
+            items = matchingPrims.map { prim ->
+                val liveId = liveMap.getValue(prim.localId)
+                StudioBuildReconcileItem(
+                    prim = prim,
+                    kind = StudioBuildReconcileActionKind.SKIP_UNCHANGED,
+                    existingFullId = expectedIds.getValue(liveId),
+                    existingLocalId = liveId,
+                    targetPosition = Vec3(prim.x, prim.y, prim.z),
+                    targetRotation = Quat.IDENTITY,
+                    projectPropertyHash = "h",
+                )
+            },
+        )
+        assertFalse(reconciler.hasPlannedPhase4LinkWork(matchingPrims, matchingPlan, syncedRecords))
+
+        // Swapped child linkOrder: both children must delink and Phase 4 work is planned.
+        val swappedPrims = listOf(root, childA.copy(linkOrder = 2), childB.copy(linkOrder = 1))
+        assertEquals(
+            listOf(200L, 300L),
+            reconciler.collectDelinkIds(swappedPrims, liveMap, expectedIds, syncedRecords),
+        )
+        val swappedPlan = matchingPlan.copy(
+            items = swappedPrims.map { prim ->
+                val liveId = liveMap.getValue(prim.localId)
+                StudioBuildReconcileItem(
+                    prim = prim,
+                    kind = if (prim.localId == 1L) StudioBuildReconcileActionKind.SKIP_UNCHANGED else StudioBuildReconcileActionKind.UPDATE_IN_PLACE,
+                    existingFullId = expectedIds.getValue(liveId),
+                    existingLocalId = liveId,
+                    targetPosition = Vec3(prim.x, prim.y, prim.z),
+                    targetRotation = Quat.IDENTITY,
+                    projectPropertyHash = "h-new",
+                )
+            },
+        )
+        assertTrue(reconciler.hasPlannedPhase4LinkWork(swappedPrims, swappedPlan, syncedRecords))
+    }
 }

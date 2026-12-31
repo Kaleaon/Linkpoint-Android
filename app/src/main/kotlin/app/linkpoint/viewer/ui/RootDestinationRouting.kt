@@ -698,13 +698,15 @@ internal fun hasActiveTopOverlayItem(
     privacyShield: PrivacyShieldState,
     dismissedRestartId: String?,
     regionRestartState: app.linkpoint.core.model.RegionRestartState? = host.session.regionRestartState.value,
+    hasActiveAlertToasts: Boolean = host.activeAlertToasts.value.isNotEmpty(),
+    hasActiveQuickReplyToasts: Boolean = host.quickReplyToasts.items.value.isNotEmpty(),
 ): Boolean {
     val activeRestartBanner = regionRestartState?.takeIf {
         it.notificationId != dismissedRestartId
     }
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
-    return host.activeAlertToasts.value.isNotEmpty() ||
-        host.quickReplyToasts.items.value.isNotEmpty() ||
+    return hasActiveAlertToasts ||
+        hasActiveQuickReplyToasts ||
         showScreenshotBanner ||
         activeRestartBanner != null
 }
@@ -766,8 +768,10 @@ internal fun TopOverlayStack(
     maxHeightDp: Dp = Dp.Unspecified,
     dismissedRestartId: String? = null,
     onDismissRestartId: ((String) -> Unit)? = null,
+    regionRestartStateOverride: app.linkpoint.core.model.RegionRestartState? = null,
 ) {
-    val regionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
+    val collectedRegionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
+    val regionRestartState = regionRestartStateOverride ?: collectedRegionRestartState
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
     val quickReplyItems by host.quickReplyToasts.items.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
@@ -1091,6 +1095,8 @@ internal fun ShellHeaderRow(
     subtitleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelSmall,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     subtitleFontWeight: FontWeight? = null,
+    subtitleMaxLines: Int = 1,
+    subtitleMaxWidth: Dp = Dp.Unspecified,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
@@ -1144,10 +1150,12 @@ internal fun ShellHeaderRow(
     }
     val effectiveTrailingActions: @Composable () -> Unit = {
         subscreenHeader?.extraActions?.invoke()
-        if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+        val returnToTabLabel = subscreenHeader?.returnToTabLabel
+        val onReturnToTab = subscreenHeader?.onReturnToTab
+        if (returnToTabLabel != null && onReturnToTab != null) {
             ThemedChip(
-                onClick = subscreenHeader.onReturnToTab,
-                label = { Text(subscreenHeader.returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                onClick = onReturnToTab,
+                label = { Text(returnToTabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier
                     .widthIn(max = 176.dp)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1193,13 +1201,19 @@ internal fun ShellHeaderRow(
                 semanticText = if (subscreenHeader != null) null else titleSemanticText,
             )
             if (!compactHeight && effectiveSubtitleText.isNotBlank()) {
+                val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
                 Text(
                     text = effectiveSubtitleText,
+                    modifier = if (subtitleMaxWidth != Dp.Unspecified) {
+                        Modifier.widthIn(max = subtitleMaxWidth)
+                    } else {
+                        Modifier
+                    },
                     style = subtitleStyle,
                     color = subtitleColor,
                     fontWeight = subtitleFontWeight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = resolvedSubtitleMaxLines,
+                    overflow = if (resolvedSubtitleMaxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
             }
         }

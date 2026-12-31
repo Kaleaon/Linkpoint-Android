@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Fast static preflight guardrail detecting unused imports in production Kotlin files.
+"""Fast static preflight guardrail detecting unused imports in Kotlin files.
 
-Scans all discovered production Kotlin source roots (via
-`tools/ci/kotlin_source_roots.py`) before slower Gradle/Spotless tasks run,
-flagging unused single-symbol imports while ignoring:
+Scans all discovered Kotlin source roots (production, test, benchmark, and
+fixture roots via `tools/ci/kotlin_source_roots.py`) before slower
+Gradle/Spotless tasks run, flagging unused single-symbol imports while ignoring:
   - wildcard imports (`import foo.*`)
   - Kotlin implicit operator/convention functions (`getValue`, `setValue`,
     `provideDelegate`, `plus`, `component1`, `iterator`, `invoke`, etc.)
-  - imports referenced in KDoc comments (`/** ... */`)
+  - imports referenced in KDoc symbol links (`[Symbol]`, `[pkg.Symbol]`) and
+    type-referencing KDoc tags (`@see`, `@throws`, `@exception`) inside
+    `/** ... */` blocks (ignoring plain KDoc prose and backticked code spans)
   - imports referenced in string templates (`$name`, `${expr}`) inside regular
     or triple-quoted string literals
   - generated files matching `GeneratedCanonical*.kt` (matching build.gradle.kts)
@@ -25,7 +27,7 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
-from kotlin_source_roots import discover_production_kotlin_roots
+from kotlin_source_roots import discover_kotlin_source_roots
 
 # Kotlin operator / convention functions that may be invoked implicitly by syntax
 # without spelling out the identifier name (matches ktlint NoUnusedImportsRule).
@@ -82,6 +84,16 @@ _IMPORT_LINE_RE = re.compile(
 _PACKAGE_LINE_RE = re.compile(r"^\s*package\s+")
 _IDENT_RE = re.compile(r"`([^`\n]+)`|([^\W\d]\w*)")
 _SPECIAL_START_RE = re.compile(r'//|/\*|"""|"|`|\'')
+_KDOC_QUALIFIED_IDENT_PATTERN = r"(?:`[^`\n]+`|[^\W\d]\w*)(?:\.(?:`[^`\n]+`|[^\W\d]\w*))*"
+_KDOC_BRACKET_LINK_RE = re.compile(
+    r"\[\s*(?P<ref>" + _KDOC_QUALIFIED_IDENT_PATTERN + r")\s*\](?![(\[])"
+)
+_KDOC_TAG_REF_RE = re.compile(
+    r"^\s*@(?:see|throws|exception)\s+(?:\[\s*)?(?P<ref>"
+    + _KDOC_QUALIFIED_IDENT_PATTERN
+    + r")(?:\s*\])?(?=$|[\s.,;:)!?\]])"
+)
+_KDOC_FENCE_RE = re.compile(r"^\s*(```+|~~~+)")
 
 
 @dataclass(frozen=True)
@@ -332,12 +344,84 @@ def _skip_char_literal(source: str, start: int) -> int:
     return n
 
 
+def _extract_kdoc_references(comment: str) -> str:
+    """Extract only KDoc symbol links and type-referencing tag symbols from a `/** ... */` block.
+
+    Matches ktlint's `no-unused-imports` KDoc semantics:
+      - Bracketed KDoc symbol links (`[Symbol]`, `[pkg.Symbol]`, `[Symbol.member]`,
+        and the target `[Target]` in `[label][Target]`), excluding Markdown URLs
+        (`[text](https://...)`) and reference link labels (`[label][Target]`).
+      - KDoc type-referencing tags (`@see`, `@throws`, `@exception`), extracting
+        only the referenced symbol and ignoring trailing prose.
+      - Ignores plain KDoc prose, fenced code blocks, and inline backticked code spans.
+    """
+    inner = comment[3:-2] if comment.endswith("*/") else comment[3:]
+    refs: list[str] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+
+    for raw_line in inner.splitlines():
+        line = raw_line.lstrip()
+        if line.startswith("*"):
+            line = line[1:]
+            if line.startswith(" "):
+                line = line[1:]
+
+        fence_match = _KDOC_FENCE_RE.match(line)
+        if fence_match is not None:
+            marker = fence_match.group(1)
+            if not in_fence:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len:
+                in_fence = False
+            continue
+        if in_fence:
+            continue
+
+        tag_match = _KDOC_TAG_REF_RE.match(line)
+        scan_start = 0
+        if tag_match is not None:
+            refs.append(tag_match.group("ref"))
+            scan_start = tag_match.end()
+
+        # Scan the remainder of the line left-to-right, skipping inline backtick
+        # code spans so `` `[Foo]` `` and `` `Foo` `` do not count as KDoc links.
+        i = scan_start
+        n = len(line)
+        while i < n:
+            ch = line[i]
+            if ch == "`":
+                tick_end = i + 1
+                while tick_end < n and line[tick_end] == "`":
+                    tick_end += 1
+                ticks = line[i:tick_end]
+                close_idx = line.find(ticks, tick_end)
+                if close_idx < 0:
+                    break
+                i = close_idx + len(ticks)
+                continue
+            if ch == "[":
+                link_match = _KDOC_BRACKET_LINK_RE.match(line, i)
+                if link_match is not None:
+                    refs.append(link_match.group("ref"))
+                    i = link_match.end()
+                    continue
+            i += 1
+
+    return " ".join(refs) if refs else " "
+
+
 def _scan_block_comment(source: str, start: int) -> tuple[str, int]:
     """Scan a Kotlin block comment (supporting nesting).
 
-    Returns (preserved_text, next_index). KDoc (`/** ... */`) content is
-    preserved so KDoc symbol references count as import usages; regular
-    `/* ... */` comments are stripped.
+    Returns (preserved_text, next_index). For KDoc (`/** ... */`) blocks, only
+    bracketed KDoc symbol links (`[...]`) and `@see`/`@throws`/`@exception`
+    symbol references are preserved so plain KDoc prose and inline code spans
+    do not suppress unused-import violations; regular `/* ... */` comments are
+    stripped.
     """
     n = len(source)
     is_kdoc = source[start : start + 3] == "/**" and source[start : start + 4] != "/**/"
@@ -353,7 +437,7 @@ def _scan_block_comment(source: str, start: int) -> tuple[str, int]:
         else:
             i += 1
     if is_kdoc:
-        return source[start:i], i
+        return _extract_kdoc_references(source[start:i]), i
     return " ", i
 
 
@@ -451,15 +535,15 @@ def find_unused_import_violations(source: str, repo_rel_path: str) -> list[str]:
 
 
 def check_repo(repo_root: Path) -> tuple[list[str], int]:
-    """Scan all existing production Kotlin roots under *repo_root* for unused imports.
+    """Scan all discovered Kotlin source roots (production and test) under *repo_root*.
 
     Returns (violations, files_scanned).
     """
     violations: list[str] = []
     files_scanned = 0
 
-    for rel_root in discover_production_kotlin_roots(repo_root):
-        root_dir = repo_root / rel_root
+    for source_root in discover_kotlin_source_roots(repo_root):
+        root_dir = repo_root / source_root.rel_path
         if not root_dir.is_dir():
             continue
         kt_files = sorted(
@@ -477,7 +561,7 @@ def check_repo(repo_root: Path) -> tuple[list[str], int]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Detect unused imports in production Kotlin source files."
+        description="Detect unused imports in Kotlin source files (production and test roots)."
     )
     parser.add_argument(
         "--repo-root",
@@ -495,7 +579,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_unused_kotlin_imports] OK: 0 unused imports across {files_scanned} production Kotlin file(s)."
+        f"[check_unused_kotlin_imports] OK: 0 unused imports across {files_scanned} Kotlin file(s)."
     )
     return 0
 

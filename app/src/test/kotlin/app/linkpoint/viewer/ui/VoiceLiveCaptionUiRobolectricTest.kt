@@ -64,7 +64,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
-import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class VoiceLiveCaptionUiRobolectricTest {

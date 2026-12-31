@@ -33,15 +33,16 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @StringRes
 fun CreationPermissionCategory.labelRes(): Int = when (this) {
-    CreationPermissionCategory.OBJECTS -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_objects", "Objects")
+    CreationPermissionCategory.OBJECTS -> BuildStudioR.string.world_build_default_perms_category_objects
     CreationPermissionCategory.UPLOADS -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_uploads", "Uploads")
     CreationPermissionCategory.SCRIPTS -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_scripts", "Scripts")
-    CreationPermissionCategory.NOTECARDS -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_notecards", "Notecards")
-    CreationPermissionCategory.GESTURES -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_gestures", "Gestures")
-    CreationPermissionCategory.WEARABLES -> ViewerResourceBridge.stringResByName("world_build_default_perms_category_wearables", "Wearables")
+    CreationPermissionCategory.NOTECARDS -> BuildStudioR.string.world_build_default_perms_category_notecards
+    CreationPermissionCategory.GESTURES -> BuildStudioR.string.world_build_default_perms_category_gestures
+    CreationPermissionCategory.WEARABLES -> BuildStudioR.string.world_build_default_perms_category_wearables
 }
 
 /**
@@ -65,7 +66,7 @@ fun DefaultCreationPermissionsDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("world_build_default_perms_title", "Default Creation Permissions"),
+        title = stringResource(BuildStudioR.string.world_build_default_perms_title),
         onDismissRequest = onDismiss,
         modifier = modifier,
         showCloseButton = false,
@@ -78,7 +79,7 @@ fun DefaultCreationPermissionsDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("default_perms_reset"),
             ) {
-                Text(viewerStringResource("world_build_default_perms_reset", "Reset"))
+                Text(stringResource(BuildStudioR.string.world_build_default_perms_reset))
             }
         },
         dismissButton = {
@@ -140,29 +141,29 @@ fun DefaultCreationPermissionsDialog(
                         .padding(look.densityTokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
-                    ThemedSectionTitle(viewerStringResource("world_build_default_perms_section_next_owner", "Next Owner"))
+                    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_default_perms_section_next_owner))
 
                     ThemedSwitchRow(
-                        title = viewerStringResource("world_build_default_perms_modify", "Modify"),
+                        title = stringResource(BuildStudioR.string.world_build_default_perms_modify),
                         checked = activePerms.nextOwnerModify,
                         onCheckedChange = { checked -> updateActive { it.withNextOwnerModify(checked) } },
                         modifier = Modifier.testTag("default_perms_next_modify"),
                     )
                     ThemedSwitchRow(
-                        title = viewerStringResource("world_build_default_perms_copy", "Copy"),
+                        title = stringResource(BuildStudioR.string.world_build_default_perms_copy),
                         checked = activePerms.nextOwnerCopy,
                         onCheckedChange = { checked -> updateActive { it.withNextOwnerCopy(checked) } },
                         modifier = Modifier.testTag("default_perms_next_copy"),
                     )
                     ThemedSwitchRow(
-                        title = viewerStringResource("world_build_default_perms_transfer", "Transfer"),
+                        title = stringResource(BuildStudioR.string.world_build_default_perms_transfer),
                         checked = activePerms.nextOwnerTransfer,
                         onCheckedChange = { checked -> updateActive { it.withNextOwnerTransfer(checked) } },
                         modifier = Modifier.testTag("default_perms_next_transfer"),
                     )
 
                     Text(
-                        text = viewerStringResource("world_build_default_perms_next_owner_rule", "Next owner must keep at least Copy or Transfer."),
+                        text = stringResource(BuildStudioR.string.world_build_default_perms_next_owner_rule),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.testTag("default_perms_next_owner_rule"),
@@ -170,16 +171,16 @@ fun DefaultCreationPermissionsDialog(
 
                     ThemedHorizontalDivider()
 
-                    ThemedSectionTitle(viewerStringResource("world_build_default_perms_section_sharing", "Sharing"))
+                    ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_default_perms_section_sharing))
 
                     ThemedSwitchRow(
-                        title = viewerStringResource("world_build_default_perms_share_group", "Share with group"),
+                        title = stringResource(BuildStudioR.string.world_build_default_perms_share_group),
                         checked = activePerms.shareWithGroup,
                         onCheckedChange = { checked -> updateActive { it.withShareWithGroup(checked) } },
                         modifier = Modifier.testTag("default_perms_share_group"),
                     )
                     ThemedSwitchRow(
-                        title = viewerStringResource("world_build_default_perms_everyone_copy", "Allow everyone to copy"),
+                        title = stringResource(BuildStudioR.string.world_build_default_perms_everyone_copy),
                         checked = activePerms.allowEveryoneCopy,
                         onCheckedChange = { checked -> updateActive { it.withAllowEveryoneCopy(checked) } },
                         modifier = Modifier.testTag("default_perms_everyone_copy"),
