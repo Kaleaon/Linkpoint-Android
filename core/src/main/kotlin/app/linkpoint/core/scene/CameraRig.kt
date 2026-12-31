@@ -81,13 +81,43 @@ class CameraRig {
                     lockedYawOffset = 0f
                 }
                 if (prev == CameraMode.MOUSELOOK) {
-                    seatedMouselook.exitToOrbitPitch(yaw, pitch, activeSeatedRotation(), ::writeWorldAnglesSilently) { pitch = it }
-                    if (target == CameraMode.ORBIT && !scriptedCameraSuspended) {
-                        followCam.resetIntegrator()
+                    if (target == CameraMode.FLYCAM) {
+                        seatedMouselook.active = false
+                    } else {
+                        seatedMouselook.exitToOrbitPitch(yaw, pitch, activeSeatedRotation(), ::writeWorldAnglesSilently) { pitch = it }
+                        if (target == CameraMode.ORBIT && !scriptedCameraSuspended) {
+                            followCam.resetIntegrator()
+                        }
                     }
                 } else if (target == CameraMode.MOUSELOOK) {
-                    seatedMouselook.enterFromOrbitPitch(yaw, pitch, activeSeatedRotation(), ::writeWorldAnglesSilently) { pitch = it }
+                    val orbitEquivalentPitch = if (prev == CameraMode.FLYCAM) -pitch else pitch
+                    seatedMouselook.enterFromOrbitPitch(yaw, orbitEquivalentPitch, activeSeatedRotation(), ::writeWorldAnglesSilently) { pitch = it }
                     _resolvedEyeDistanceFlow.value = stereo.headOffset.length()
+                }
+                if (target == CameraMode.FLYCAM) {
+                    val seedPose = lastResolvedPose
+                    if (seedPose != null) {
+                        val (seededYaw, seededPitch) = flycam.seedFromPose(seedPose, fallbackYaw = yaw)
+                        yaw = seededYaw
+                        pitch = seededPitch
+                        pendingFlycamSeedMode = null
+                    } else {
+                        flycam.seeded = false
+                        flycam.resetVelocities()
+                        pendingFlycamSeedMode = prev
+                        if (prev != CameraMode.MOUSELOOK) {
+                            pitch = (-pitch).coerceIn(FlycamState.MIN_PITCH_RAD, FlycamState.MAX_PITCH_RAD)
+                        }
+                    }
+                } else if (prev == CameraMode.FLYCAM) {
+                    flycam.resetVelocities()
+                    pendingFlycamSeedMode = null
+                    if (target != CameraMode.MOUSELOOK) {
+                        pitch = (-pitch).coerceIn(-0.45f, 1.42f)
+                        if (target == CameraMode.ORBIT && !scriptedCameraSuspended) {
+                            followCam.resetIntegrator()
+                        }
+                    }
                 }
                 if (gyroViewfinderActive) {
                     gyroAnchorYaw = if (target == CameraMode.MOUSELOOK && seatedMouselook.active) seatedMouselook.localYaw else yaw
@@ -146,8 +176,38 @@ class CameraRig {
         }
     var freeOffset: Vec3 = Vec3.ZERO
     internal var lastResolvedHead: Vec3? = null
+    internal var lastResolvedPose: CameraPose? = null
     internal var pendingFreePanAnchor: Vec3? = null
     internal var pendingFocusOffset: Vec3? = null
+    internal var pendingFlycamSeedMode: CameraMode? = null
+
+    /** Stateful pure-Kotlin 6DoF Flycam kinematics integrator. */
+    internal val flycam = FlycamState()
+
+    /** Flycam linear flight speed in meters per second (`0.5..50.0`). */
+    var flycamSpeedMetersPerSec: Float
+        get() = flycam.speedMetersPerSec
+        set(value) {
+            flycam.speedMetersPerSec = value
+        }
+
+    /** Flycam velocity damping / feathering in `[0.0, 1.0]`. */
+    var flycamFeathering: Float
+        get() = flycam.feathering
+        set(value) {
+            flycam.feathering = value
+        }
+
+    /** When true, Flycam smoothly returns [rollDegrees] toward `0°` when no roll input is active. */
+    var flycamAutoLeveling: Boolean
+        get() = flycam.autoLeveling
+        set(value) {
+            flycam.autoLeveling = value
+        }
+
+    /** Current world-space Flycam eye position. */
+    val flycamEyePosition: Vec3
+        get() = flycam.eyePosition
 
     internal fun clearPendingAnchors() {
         pendingFreePanAnchor = null
@@ -204,6 +264,12 @@ class CameraRig {
 
     /** Whether RLVa `@camunlock` permits decoupled camera modes ([CameraMode.FOCUS], [CameraMode.FREE_PAN]). */
     var cameraUnlockAllowed: Boolean = true
+        set(value) {
+            field = value
+            if (!value && mode == CameraMode.FLYCAM) {
+                reconcileModeWithDistanceLimits()
+            }
+        }
     internal var mouselookZoomOutAccum: Float = 0f
 
     /** Optional simulator-supplied sit camera eye offset (from `AvatarSitResponse`). */
@@ -431,8 +497,11 @@ class CameraRig {
         focusTarget = other.focusTarget
         freeOffset = other.freeOffset
         lastResolvedHead = other.lastResolvedHead
+        lastResolvedPose = other.lastResolvedPose
         pendingFreePanAnchor = other.pendingFreePanAnchor
         pendingFocusOffset = other.pendingFocusOffset
+        pendingFlycamSeedMode = other.pendingFlycamSeedMode
+        flycam.copyFrom(other.flycam)
         lockedYawOffset = other.lockedYawOffset
         stereo = other.stereo
         minDistanceLimit = other.minDistanceLimit
@@ -472,9 +541,14 @@ class CameraRig {
         if (mode != CameraMode.MOUSELOOK) {
             suspendScriptedCamera()
         }
-        val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitch else -deltaPitch
-        val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
-        val maxPitch = 1.42f
+        val isLookUpPitchMode = mode == CameraMode.MOUSELOOK || mode == CameraMode.FLYCAM
+        val signedPitchDelta = if (isLookUpPitchMode) deltaPitch else -deltaPitch
+        val minPitch = when (mode) {
+            CameraMode.FLYCAM -> FlycamState.MIN_PITCH_RAD
+            CameraMode.MOUSELOOK -> -1.42f
+            else -> -0.45f
+        }
+        val maxPitch = if (mode == CameraMode.FLYCAM) FlycamState.MAX_PITCH_RAD else 1.42f
         if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) {
             seatedMouselook.localYaw = wrapAngle(seatedMouselook.localYaw + deltaYaw)
             seatedMouselook.localPitch = (seatedMouselook.localPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
@@ -530,9 +604,14 @@ class CameraRig {
         if (mode.couplesAvatarHeading) {
             lockedYawOffset = wrapAngle(lockedYawOffset + deltaYaw)
         }
-        val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitch else -deltaPitch
-        val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
-        val maxPitch = 1.42f
+        val isLookUpPitchMode = mode == CameraMode.MOUSELOOK || mode == CameraMode.FLYCAM
+        val signedPitchDelta = if (isLookUpPitchMode) deltaPitch else -deltaPitch
+        val minPitch = when (mode) {
+            CameraMode.FLYCAM -> FlycamState.MIN_PITCH_RAD
+            CameraMode.MOUSELOOK -> -1.42f
+            else -> -0.45f
+        }
+        val maxPitch = if (mode == CameraMode.FLYCAM) FlycamState.MAX_PITCH_RAD else 1.42f
         if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) {
             seatedMouselook.localYaw = wrapAngle(seatedMouselook.localYaw + deltaYaw)
             seatedMouselook.localPitch = (seatedMouselook.localPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
@@ -605,6 +684,20 @@ class CameraRig {
         if (mode == CameraMode.MOUSELOOK) return
         if (!deltaXPx.isFinite() || !deltaYPx.isFinite()) return
         if (deltaXPx == 0f && deltaYPx == 0f) return
+        if (mode == CameraMode.FLYCAM) {
+            cancelCameraRail()
+            suspendScriptedCamera()
+            val panScale = (flycam.speedMetersPerSec * 0.002f).coerceIn(0.006f, 0.09f)
+            flycam.nudgeLocalPan(
+                currentYaw = yaw,
+                currentPitch = pitch,
+                currentRollDegrees = rollDegrees,
+                deltaRight = -deltaXPx * panScale,
+                deltaUp = deltaYPx * panScale,
+            )
+            clampFlycamEyePositionToLimits()
+            return
+        }
         val panScale = (distance * 0.0022f).coerceIn(0.006f, 0.09f)
         pan(deltaRight = -deltaXPx * panScale, deltaUp = deltaYPx * panScale)
     }
@@ -612,6 +705,11 @@ class CameraRig {
     fun zoom(deltaMeters: Float) {
         if (!deltaMeters.isFinite()) return
         cancelCameraRail()
+        if (mode == CameraMode.FLYCAM) {
+            suspendScriptedCamera()
+            fovDegrees += deltaMeters * 3f
+            return
+        }
         val lo = effectiveMinDistance()
         val hi = effectiveMaxDistance()
         if (mode == CameraMode.MOUSELOOK) {
@@ -761,6 +859,11 @@ class CameraRig {
                     return
                 }
 
+                CameraMode.FLYCAM -> {
+                    suspendScriptedCamera()
+                    return
+                }
+
                 CameraMode.ORBIT, CameraMode.FOCUS -> Unit
             }
         }
@@ -827,13 +930,119 @@ class CameraRig {
                 }
             }
 
-            CameraMode.ORBIT, CameraMode.MOUSELOOK -> {
+            CameraMode.ORBIT, CameraMode.MOUSELOOK, CameraMode.FLYCAM -> {
                 clearPendingAnchors()
                 mode = CameraMode.FOCUS
                 focusTarget = null
                 freeOffset = Vec3.ZERO
             }
         }
+    }
+
+    /**
+     * Toggle [CameraMode.FLYCAM] on or off while enforcing active RLVa `@camunlock` and
+     * `@camdistmax` restrictions. Returns `true` if [CameraMode.FLYCAM] is active after the call.
+     */
+    fun toggleFlycam(avatarYaw: Float? = null): Boolean {
+        if (mode == CameraMode.FLYCAM) {
+            selectMode(CameraMode.ORBIT, avatarYaw)
+            return mode == CameraMode.FLYCAM
+        }
+        if (isMouselookForced() || !cameraUnlockAllowed) {
+            reconcileModeWithDistanceLimits()
+            return false
+        }
+        selectMode(CameraMode.FLYCAM, avatarYaw)
+        return mode == CameraMode.FLYCAM
+    }
+
+    /**
+     * Step damped 6DoF Flycam kinematics by [dtSeconds] using normalized local-axis inputs
+     * (`forwardInput` = dolly, `strafeRightInput` = truck right, `verticalInput` = boom up,
+     * `yawInput` = pan left/CCW, `pitchInput` = tilt up, `rollInput` = bank CW,
+     * `zoomInput` = FOV zoom in/out). Enforces active RLVa distance/FOV bounds and simulator
+     * [cameraConstraintPlane] limits.
+     */
+    fun stepFlycam(
+        dtSeconds: Float,
+        forwardInput: Float = 0f,
+        strafeRightInput: Float = 0f,
+        verticalInput: Float = 0f,
+        yawInput: Float = 0f,
+        pitchInput: Float = 0f,
+        rollInput: Float = 0f,
+        zoomInput: Float = 0f,
+    ) {
+        if (mode != CameraMode.FLYCAM) return
+        if (isMouselookForced() || !cameraUnlockAllowed) {
+            reconcileModeWithDistanceLimits()
+            return
+        }
+        if (!dtSeconds.isFinite() || dtSeconds <= 0f) return
+        if (
+            forwardInput != 0f ||
+            strafeRightInput != 0f ||
+            verticalInput != 0f ||
+            yawInput != 0f ||
+            pitchInput != 0f ||
+            rollInput != 0f ||
+            zoomInput != 0f
+        ) {
+            cancelCameraRail()
+            suspendScriptedCamera()
+        }
+        val result = flycam.step(
+            dtSeconds = dtSeconds,
+            currentYaw = yaw,
+            currentPitch = pitch,
+            currentRollDegrees = rollDegrees,
+            currentFovDegrees = fovDegrees,
+            forwardInput = forwardInput,
+            strafeRightInput = strafeRightInput,
+            verticalInput = verticalInput,
+            yawInput = yawInput,
+            pitchInput = pitchInput,
+            rollInput = rollInput,
+            zoomInput = zoomInput,
+            clampFov = rlvaFovBounds::clamp,
+        )
+        yaw = result.yaw
+        pitch = result.pitch
+        rollDegrees = result.rollDegrees
+        fovDegrees = result.fovDegrees
+        clampFlycamEyePositionToLimits()
+    }
+
+    internal fun clampFlycamEyePositionToLimits() {
+        var eye = flycam.eyePosition
+        val head = lastResolvedHead
+        if (head != null && (minDistanceLimit != null || maxDistanceLimit != null)) {
+            val maxBound = baseMaxDistance()
+            val hi = maxDistanceLimit?.takeUnless { it.isNaN() }?.coerceIn(0f, maxBound) ?: maxBound
+            val lo = minOf(minDistanceLimit?.takeUnless { it.isNaN() }?.coerceIn(0f, maxBound) ?: 0f, hi)
+            val offset = eye - head
+            val dist = offset.length()
+            val clampedDist = dist.coerceIn(lo, hi)
+            if (kotlin.math.abs(clampedDist - dist) > 1e-4f || !dist.isFinite()) {
+                val safeYaw = if (yaw.isFinite()) yaw else 0f
+                val dir = offset.normalized(1e-6f, Vec3(-cos(safeYaw), -sin(safeYaw), 0f))
+                eye = head + dir * clampedDist
+            }
+        }
+        if (!disableCameraConstraints) {
+            val plane = cameraConstraintPlane
+            if (plane != null) {
+                val dist = plane.x * eye.x + plane.y * eye.y + plane.z * eye.z + plane.w
+                if (dist.isFinite() && dist < 0f) {
+                    eye = Vec3(
+                        eye.x - dist * plane.x,
+                        eye.y - dist * plane.y,
+                        eye.z - dist * plane.z,
+                    )
+                }
+            }
+        }
+        flycam.eyePosition = eye
     }
 
     fun toggleMouselook(avatarYaw: Float? = null) {
@@ -942,6 +1151,9 @@ class CameraRig {
         focusTarget = null
         freeOffset = Vec3.ZERO
         clearPendingAnchors()
+        pendingFlycamSeedMode = null
+        flycam.resetVelocities()
+        flycam.seeded = false
         lockedYawOffset = 0f
         rollDegrees = 0f
         fovDegrees = 60f
@@ -977,13 +1189,38 @@ class CameraRig {
         }
         freeOffset = if (effectiveMode == CameraMode.FREE_PAN) b.freeOffset else Vec3.ZERO
         clearPendingAnchors()
+        pendingFlycamSeedMode = null
+        if (effectiveMode == CameraMode.FLYCAM) {
+            val savedEye = b.flycamEyePosition
+            if (savedEye != null) {
+                flycam.seedAt(savedEye)
+            } else if (lastResolvedPose != null) {
+                flycam.seedAt(lastResolvedPose!!.eye)
+            } else {
+                flycam.seeded = false
+                flycam.resetVelocities()
+            }
+        } else {
+            flycam.resetVelocities()
+        }
         lockedYawOffset = 0f
         yaw = wrapAngle(b.yaw)
+        val srcLookUp = b.mode == CameraMode.MOUSELOOK || b.mode == CameraMode.FLYCAM
+        val dstLookUp = effectiveMode == CameraMode.MOUSELOOK || effectiveMode == CameraMode.FLYCAM
         pitch = when {
             effectiveMode == b.mode -> b.pitch
+
+            srcLookUp == dstLookUp -> when (effectiveMode) {
+                CameraMode.MOUSELOOK -> b.pitch.coerceIn(-1.2f, 1.2f)
+                CameraMode.FLYCAM -> b.pitch.coerceIn(FlycamState.MIN_PITCH_RAD, FlycamState.MAX_PITCH_RAD)
+                else -> b.pitch.coerceIn(-0.45f, 1.42f)
+            }
+
             effectiveMode == CameraMode.MOUSELOOK -> (-b.pitch).coerceIn(-1.2f, 1.2f)
-            b.mode == CameraMode.MOUSELOOK -> (-b.pitch).coerceIn(-0.45f, 1.42f)
-            else -> b.pitch.coerceIn(-0.45f, 1.42f)
+
+            effectiveMode == CameraMode.FLYCAM -> (-b.pitch).coerceIn(FlycamState.MIN_PITCH_RAD, FlycamState.MAX_PITCH_RAD)
+
+            else -> (-b.pitch).coerceIn(-0.45f, 1.42f)
         }
         reconcileSeatedMouselookAfterDirectModeSet(effectiveMode)
         distance = b.distance.coerceIn(MIN_DISTANCE, baseMaxDistance())
@@ -1117,19 +1354,29 @@ class CameraRig {
             moveRefreshDue: Boolean,
             autoPilotIdle: Boolean,
             cameraTurnPulseActive: Boolean,
-        ): CameraMovementStep = resolveCameraMovementStep(
-            mode = mode,
-            cameraYaw = cameraYaw,
-            lockedYawOffset = lockedYawOffset,
-            currentAvatarYaw = currentAvatarYaw,
-            lastDispatchedAvatarYaw = lastDispatchedAvatarYaw,
-            hasMovementInput = hasMovementInput,
-            explicitTurn = explicitTurn,
-            stateChanged = stateChanged,
-            moveRefreshDue = moveRefreshDue,
-            autoPilotIdle = autoPilotIdle,
-            cameraTurnPulseActive = cameraTurnPulseActive,
-        )
+        ): CameraMovementStep {
+            if (mode == CameraMode.FLYCAM) {
+                return CameraMovementStep(
+                    shouldDispatch = false,
+                    avatarYaw = wrapAngle(currentAvatarYaw),
+                    effectiveTurn = 0,
+                    headingChangedFromCamera = false,
+                )
+            }
+            return resolveCameraMovementStep(
+                mode = mode,
+                cameraYaw = cameraYaw,
+                lockedYawOffset = lockedYawOffset,
+                currentAvatarYaw = currentAvatarYaw,
+                lastDispatchedAvatarYaw = lastDispatchedAvatarYaw,
+                hasMovementInput = hasMovementInput,
+                explicitTurn = explicitTurn,
+                stateChanged = stateChanged,
+                moveRefreshDue = moveRefreshDue,
+                autoPilotIdle = autoPilotIdle,
+                cameraTurnPulseActive = cameraTurnPulseActive,
+            )
+        }
 
         internal val ZERO_UUID: UUID = UUID(0L, 0L)
     }

@@ -2,6 +2,7 @@
 """Unit tests for tools/ci/report_junit.py."""
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -2063,6 +2064,82 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertIn("### Thermal Stability Gradle Console Log (tail)", summary_text)
             self.assertIn("Emulator crashed with exit code 1", summary_text)
 
+    def test_missing_junit_xml_with_slices_dir_emits_per_slice_error_and_logcat_annotation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_results = os.path.join(tmp, "empty-results")
+            os.makedirs(empty_results, exist_ok=True)
+            log_path = os.path.join(tmp, "thermal-stability-gradle.log")
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write("===== [thermal-stability] Finished slice: gles (rc=0) =====\n")
+
+            slices_dir = os.path.join(tmp, "thermal-stability-slices")
+            # Passing slice should be excluded from failing slice diagnostics.
+            unit_dir = os.path.join(slices_dir, "unit")
+            os.makedirs(os.path.join(unit_dir, "diagnostics"), exist_ok=True)
+            with open(os.path.join(unit_dir, "slice-result.json"), "w", encoding="utf-8") as f:
+                json.dump({"slice": "unit", "exitCode": 0}, f)
+            with open(os.path.join(unit_dir, "gradle.log"), "w", encoding="utf-8") as f:
+                f.write("BUILD SUCCESSFUL in 12s\n")
+
+            # Failing filament slice with Gradle * What went wrong and crash/events logcat.
+            filament_dir = os.path.join(slices_dir, "filament")
+            os.makedirs(os.path.join(filament_dir, "diagnostics"), exist_ok=True)
+            with open(os.path.join(filament_dir, "slice-result.json"), "w", encoding="utf-8") as f:
+                json.dump({"slice": "filament", "exitCode": 137}, f)
+            with open(os.path.join(filament_dir, "gradle.log"), "w", encoding="utf-8") as f:
+                f.write(
+                    "Starting managed device...\n"
+                    "* What went wrong:\n"
+                    "Execution failed for task ':app:pixel6Api34AtdDebugAndroidTest'.\n"
+                    "> Instrumentation run failed due to 'Process crashed.'\n"
+                    "* Try:\n"
+                    "> Run with --info\n"
+                )
+            with open(os.path.join(filament_dir, "diagnostics", "logcat-crash.txt"), "w", encoding="utf-8") as f:
+                f.write("12-30 05:40:21.500 1234 1234 F DEBUG : signal 6 (SIGABRT) in libfilament-jni.so\n")
+            with open(os.path.join(filament_dir, "diagnostics", "logcat-events.txt"), "w", encoding="utf-8") as f:
+                f.write("12-30 05:40:21.460 600 700 I am_proc_died: [0,1234,app.linkpoint.viewer,0,1]\n")
+
+            # Failing gles slice without slice-result.json (falls back to Finished slice line in gradle.log).
+            gles_dir = os.path.join(slices_dir, "gles")
+            os.makedirs(os.path.join(gles_dir, "diagnostics"), exist_ok=True)
+            with open(os.path.join(gles_dir, "gradle.log"), "w", encoding="utf-8") as f:
+                f.write(
+                    "FAILURE: Build failed with an exception.\n"
+                    "===== [thermal-stability] Finished slice: gles (rc=2) =====\n"
+                )
+
+            summary_path = os.path.join(tmp, "summary.md")
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_junit.main([
+                    "--title", "Thermal Stability Baseline Refresh Instrumentation Tests",
+                    "--results-dir", empty_results,
+                    "--step-outcome", "failure",
+                    "--log-file", log_path,
+                    "--log-title", "Thermal Stability Gradle Console Log (tail)",
+                    "--log-on-failure-only",
+                    "--slices-dir", slices_dir,
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            stdout_text = stdout_buf.getvalue()
+            self.assertIn("::error title=Thermal Stability Baseline Refresh Instrumentation Tests::", stdout_text)
+            self.assertIn("filament (rc=137)", stdout_text)
+            self.assertIn("Execution failed for task ':app:pixel6Api34AtdDebugAndroidTest'.", stdout_text)
+            self.assertIn("Process crashed.", stdout_text)
+            self.assertIn("SIGABRT", stdout_text)
+            self.assertIn("am_proc_died", stdout_text)
+            self.assertIn("gles (rc=2)", stdout_text)
+            self.assertIn("FAILURE: Build failed with an exception.", stdout_text)
+            self.assertNotIn("unit (rc=0)", stdout_text)
+
+            with open(summary_path, encoding="utf-8") as f:
+                summary_text = f.read()
+            self.assertIn("### Failing Slice Diagnostics", summary_text)
+            self.assertIn("| `filament` | `137` |", summary_text)
+            self.assertIn("| `gles` | `2` |", summary_text)
+
     def test_fail_rows_emit_warning_without_fail_flag_and_error_with_fail_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
             results_dir = os.path.join(tmp, "results")
@@ -2365,6 +2442,72 @@ class SharedReportJunitTest(unittest.TestCase):
                 },
             )
 
+    def test_aggregate_junit_class_timings_passing_only_excludes_failing_and_errored_classes(self):
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "test-results")
+            os.makedirs(results_dir, exist_ok=True)
+            with open(os.path.join(results_dir, "TEST-mixed.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="mixed" tests="7" failures="2" errors="1" skipped="1" time="12.0">\n'
+                    '  <testcase classname="app.linkpoint.viewer.PassOnlyTest" name="t1" time="1.234"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.PassOnlyTest" name="t2" time="0.500"><skipped/></testcase>\n'
+                    '  <testcase classname="app.linkpoint.viewer.FailClassTest" name="ok" time="0.800"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.FailClassTest" name="boom" time="0.400"><failure message="bad"/></testcase>\n'
+                    '  <testcase classname="app.linkpoint.viewer.NestedFailTest" name="outerOk" time="1.100"/>\n'
+                    '  <testcase classname="app.linkpoint.viewer.NestedFailTest$Inner" name="innerFail" time="0.250"><failure message="nested"/></testcase>\n'
+                    '  <testcase classname="app.linkpoint.viewer.ErrorClassTest" name="err" time="0.900"><error message="npe"/></testcase>\n'
+                    '</testsuite>\n'
+                )
+            with open(os.path.join(results_dir, "TEST-suite-error.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.viewer.SuiteLevelErrorTest" tests="0" failures="0" errors="1" time="2.000"/>\n'
+                )
+
+            all_timings = report_junit.aggregate_junit_class_timings([results_dir])
+            self.assertEqual(
+                all_timings,
+                {
+                    "app/linkpoint/viewer/ErrorClassTest": 0.9,
+                    "app/linkpoint/viewer/FailClassTest": 1.2,
+                    "app/linkpoint/viewer/NestedFailTest": 1.35,
+                    "app/linkpoint/viewer/PassOnlyTest": 1.734,
+                    "app/linkpoint/viewer/SuiteLevelErrorTest": 2.0,
+                },
+            )
+
+            passing_timings = report_junit.aggregate_junit_class_timings(
+                [results_dir],
+                passing_only=True,
+            )
+            self.assertEqual(
+                passing_timings,
+                {
+                    "app/linkpoint/viewer/PassOnlyTest": 1.734,
+                },
+            )
+
+            out_path = os.path.join(tmp, "passing_only_timings.json")
+            stdout_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf):
+                rc = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--write-shard-timings", out_path,
+                    "--passing-classes-only",
+                ])
+            self.assertEqual(rc, 0)
+            with open(out_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            self.assertEqual(manifest["classCount"], 1)
+            self.assertAlmostEqual(manifest["totalSeconds"], 1.734, places=3)
+            self.assertEqual(
+                manifest["classTimingsSeconds"],
+                {"app/linkpoint/viewer/PassOnlyTest": 1.734},
+            )
+
     def test_app_test_shard_timings_refresh_workflow_contract(self):
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         workflow_path = os.path.join(
@@ -2373,12 +2516,14 @@ class SharedReportJunitTest(unittest.TestCase):
         with open(workflow_path, encoding="utf-8") as fh:
             wf_text = fh.read()
         self.assertIn("schedule:", wf_text)
+        self.assertIn("cron: '30 5 * * 0'", wf_text)
         self.assertIn("workflow_dispatch:", wf_text)
         self.assertIn("contents: read", wf_text)
         self.assertIn("shard_index: [0, 1, 2, 3]", wf_text)
         self.assertIn("-Plinkpoint.excludeRoborazzi=true", wf_text)
         self.assertIn("-Plinkpoint.testShardCount=4", wf_text)
         self.assertIn("--write-shard-timings", wf_text)
+        self.assertIn("--passing-classes-only", wf_text)
         self.assertIn("--test-src-dir app/src/test/kotlin", wf_text)
         self.assertIn("--provenance-workflow", wf_text)
         self.assertIn("--provenance-run-id", wf_text)
