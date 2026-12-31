@@ -457,6 +457,7 @@
     <string name="enum_world_action_strafe_left">Passo lateral à esquerda</string>
     <string name="enum_world_action_strafe_right">Passo lateral à direita</string>
     <string name="enum_world_action_toggle_fly">Alternar voo</string>
+    <string name="enum_world_action_toggle_flycam">Alternar câmera livre</string>
     <string name="enum_world_action_toggle_master_mute">Silenciar / ativar todo o áudio</string>
     <string name="enum_world_action_toggle_mouselook">Alternar mouselook</string>
     <string name="enum_world_action_toggle_run">Alternar correr sempre</string>
@@ -1203,6 +1204,7 @@
     <string name="settings_controller_action_short_strafe_left">Strafe esq.</string>
     <string name="settings_controller_action_short_strafe_right">Strafe dir.</string>
     <string name="settings_controller_action_short_toggle_fly">Alternar voo</string>
+    <string name="settings_controller_action_short_toggle_flycam">Câmera livre</string>
     <string name="settings_controller_action_short_toggle_master_mute">Silenciar áudio</string>
     <string name="settings_controller_action_short_toggle_mouselook">Mouselook</string>
     <string name="settings_controller_action_short_toggle_run">Correr sempre</string>
@@ -2514,6 +2516,7 @@
     <string name="settings_nav_layout_status_swap_source">Selecionado para trocar · escolha outro destino</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">Pivô superior e trilho largo</string>
     <string name="settings_nav_layout_status_top_pivot_only">Somente pivô superior</string>
+    <string name="settings_nav_layout_status_visible">Visível</string>
     <string name="settings_nav_layout_status_wide_rail">Trilho largo</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancelar troca de %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Trocar %1$s com %2$s</string>
@@ -3624,6 +3627,7 @@
     <string name="theme_studio_error_unable_open_selected">Não foi possível abrir o arquivo selecionado.</string>
     <string name="theme_studio_error_unable_read_file">Não foi possível ler o arquivo.</string>
     <string name="theme_studio_error_unsupported_version">Versão de tema não suportada: %1$s. Somente a versão %2$d é suportada.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">O Linkpoint ajusta as cores renderizadas para proteger o contraste.</string>
     <string name="theme_studio_low_contrast_title">Baixo contraste</string>
     <string name="theme_studio_name_label">Nome do tema</string>
     <string name="theme_studio_name_placeholder">Meu tema Linkpoint</string>

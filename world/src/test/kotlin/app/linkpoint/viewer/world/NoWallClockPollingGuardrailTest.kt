@@ -14,8 +14,7 @@ class NoWallClockPollingGuardrailTest {
     @Test
     fun noWorldUnitTestsContainWallClockPolling() {
         val testRoot = WallClockPollingScanner.resolveModuleTestRoot("world")
-        val baselineFile = WallClockPollingScanner.resolveBaselineFile()
-        val errors = WallClockPollingScanner.verifyModuleAgainstBaseline("world", testRoot, baselineFile)
+        val errors = WallClockPollingScanner.verifyNoWallClockPolling("world", testRoot)
 
         assertTrue(
             "Wall-clock polling / microbenchmark guardrail failed in :world unit tests:\n" +

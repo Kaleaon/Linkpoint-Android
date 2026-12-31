@@ -445,6 +445,7 @@
     <string name="enum_world_action_strafe_left">Strafe Left</string>
     <string name="enum_world_action_strafe_right">Strafe Right</string>
     <string name="enum_world_action_toggle_fly">Toggle Fly</string>
+    <string name="enum_world_action_toggle_flycam">Toggle Flycam</string>
     <string name="enum_world_action_toggle_master_mute">Mute / Unmute All Audio</string>
     <string name="enum_world_action_toggle_mouselook">Toggle Mouselook</string>
     <string name="enum_world_action_toggle_run">Toggle Always Run</string>
@@ -1176,6 +1177,7 @@
     <string name="settings_controller_action_short_strafe_left">Strafe L</string>
     <string name="settings_controller_action_short_strafe_right">Strafe R</string>
     <string name="settings_controller_action_short_toggle_fly">Toggle Fly</string>
+    <string name="settings_controller_action_short_toggle_flycam">Flycam</string>
     <string name="settings_controller_action_short_toggle_master_mute">Mute Audio</string>
     <string name="settings_controller_action_short_toggle_mouselook">Mouselook</string>
     <string name="settings_controller_action_short_toggle_run">Always Run</string>
@@ -2462,6 +2464,7 @@
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">Top pivot &amp; wide rail</string>
     <string name="settings_nav_layout_status_top_pivot_only">Top pivot only</string>
+    <string name="settings_nav_layout_status_visible">Visible</string>
     <string name="settings_nav_layout_status_wide_rail">Wide rail</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
     <string name="settings_nav_layout_swap_complete_cd">Swap %1$s with %2$s</string>
@@ -3561,6 +3564,7 @@
     <string name="theme_studio_error_unable_open_selected">Unable to open selected file.</string>
     <string name="theme_studio_error_unable_read_file">Unable to read file.</string>
     <string name="theme_studio_error_unsupported_version">Unsupported theme version: %1$s. Only version %2$d is supported.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint adjusts rendered colors to protect contrast.</string>
     <string name="theme_studio_low_contrast_title">Low contrast</string>
     <string name="theme_studio_name_label">Theme name</string>
     <string name="theme_studio_name_placeholder">My Linkpoint theme</string>

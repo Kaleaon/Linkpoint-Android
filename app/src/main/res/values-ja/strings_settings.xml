@@ -435,6 +435,7 @@
     <string name="enum_world_action_strafe_left">左へ平行移動</string>
     <string name="enum_world_action_strafe_right">右へ平行移動</string>
     <string name="enum_world_action_toggle_fly">飛行切替</string>
+    <string name="enum_world_action_toggle_flycam">フライカム切替</string>
     <string name="enum_world_action_toggle_master_mute">全音声のミュート切替</string>
     <string name="enum_world_action_toggle_mouselook">マウスルック切替</string>
     <string name="enum_world_action_toggle_run">常時ダッシュ切替</string>
@@ -1137,6 +1138,7 @@
     <string name="settings_controller_action_short_strafe_left">左ストレイフ</string>
     <string name="settings_controller_action_short_strafe_right">右ストレイフ</string>
     <string name="settings_controller_action_short_toggle_fly">飛行切替</string>
+    <string name="settings_controller_action_short_toggle_flycam">フライカム</string>
     <string name="settings_controller_action_short_toggle_master_mute">オーディオミュート</string>
     <string name="settings_controller_action_short_toggle_mouselook">マウスルック</string>
     <string name="settings_controller_action_short_toggle_run">常時ダッシュ</string>
@@ -2394,6 +2396,7 @@
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
     <string name="settings_nav_layout_status_top_pivot_and_rail">上部ピボットとワイドレール</string>
     <string name="settings_nav_layout_status_top_pivot_only">上部ピボットのみ</string>
+    <string name="settings_nav_layout_status_visible">表示</string>
     <string name="settings_nav_layout_status_wide_rail">ワイドレール</string>
     <string name="settings_nav_layout_swap_cancel_cd">%1$sの入れ替えをキャンセル</string>
     <string name="settings_nav_layout_swap_complete_cd">%1$sと%2$sを入れ替える</string>
@@ -3470,6 +3473,7 @@
     <string name="theme_studio_error_unable_open_selected">選択したファイルを開けませんでした。</string>
     <string name="theme_studio_error_unable_read_file">ファイルを読み込めませんでした。</string>
     <string name="theme_studio_error_unsupported_version">未対応のテーマバージョンです: %1$s。バージョン %2$d のみ対応しています。</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint はコントラストを保護するため描画色を自動調整します。</string>
     <string name="theme_studio_low_contrast_title">低コントラスト</string>
     <string name="theme_studio_name_label">テーマ名</string>
     <string name="theme_studio_name_placeholder">マイ Linkpoint テーマ</string>
