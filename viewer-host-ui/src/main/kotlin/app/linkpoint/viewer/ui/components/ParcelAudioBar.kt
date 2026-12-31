@@ -323,15 +323,16 @@ object ParcelAudioBarLogic {
         audioState.meteredPaused
 
     /**
-     * Shows the persistent parcel audio bar whenever a parcel/custom music stream is configured,
-     * active, errored, or metered-paused (see [hasConfiguredStream]), and hides it when the soft
-     * keyboard is visible on constrained viewport heights so chat composers remain visible.
+     * Shows the persistent parcel audio bar whenever parcel music or audio media is actively
+     * playing/buffering, errored, or metered-paused (see [hasActiveOrErrorStream]), and hides it
+     * when the soft keyboard is visible on constrained viewport heights so chat composers remain
+     * visible.
      */
     fun shouldShowParcelAudioBar(
         imeVisible: Boolean,
         availableHeightDp: Dp,
         audioState: ParcelAudioState,
-    ): Boolean = hasConfiguredStream(audioState) &&
+    ): Boolean = hasActiveOrErrorStream(audioState) &&
         (!imeVisible || availableHeightDp >= IME_VISIBLE_MIN_HEIGHT)
 
     /**

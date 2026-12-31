@@ -144,7 +144,6 @@ internal fun resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
 /** Cockpit-only tools that do not have dedicated primary entries on the persistent wide rail. */
 internal val COCKPIT_ONLY_TOOLS: List<SplitCockpitPane> = listOf(
     SplitCockpitPane.SEARCH,
-    SplitCockpitPane.VOICE,
     SplitCockpitPane.SOUND,
 )
 
@@ -244,7 +243,7 @@ internal fun SplitCockpitPane.toDockedNavDestination(): NavDestination? = when (
     SplitCockpitPane.OUTFITS -> NavDestination.OUTFITS
     SplitCockpitPane.OBJECTS -> NavDestination.OBJECTS
     SplitCockpitPane.PARCEL -> NavDestination.PARCEL
-    SplitCockpitPane.SEARCH, SplitCockpitPane.VOICE, SplitCockpitPane.SOUND -> null
+    SplitCockpitPane.SEARCH, SplitCockpitPane.SOUND -> null
 }
 
 /** Maps cockpit-only panes that have a full-screen `MoreScreen` destination. */
@@ -316,9 +315,7 @@ internal fun resolveSplitCockpitSubViewKey(
 
     SplitCockpitPane.PARCEL -> ScreenSubViewRegistry.SCREEN_PARCEL
 
-    SplitCockpitPane.VOICE,
-    SplitCockpitPane.SOUND,
-    -> null
+    SplitCockpitPane.SOUND -> null
 }
 
 /**
@@ -611,7 +608,6 @@ fun AdaptiveSplitCockpitPane(
                     SplitCockpitPane.MAP -> MapScreen(host)
                     SplitCockpitPane.SEARCH -> GridSearchScreen(host)
                     SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
-                    SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { VoiceControlsSheet(host = host) }
                     SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
                     SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)
                     SplitCockpitPane.SOUND -> SoundScreen(host)

@@ -1232,7 +1232,6 @@ class SystemDialogAndCsubTest {
 
         val nonLivePanes = listOf(
             SplitCockpitPane.PEOPLE,
-            SplitCockpitPane.VOICE,
             SplitCockpitPane.SOUND,
         )
         for (pane in nonLivePanes) {

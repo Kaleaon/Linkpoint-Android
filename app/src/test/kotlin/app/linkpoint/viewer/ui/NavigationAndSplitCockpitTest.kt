@@ -287,7 +287,7 @@ class NavigationAndSplitCockpitTest {
 
     @Test
     fun splitCockpitPane_exposesUnifiedPeopleAndExpandedCompanionPanes() {
-        assertEquals(10, SplitCockpitPane.entries.size)
+        assertEquals(9, SplitCockpitPane.entries.size)
         assertEquals(
             listOf(
                 SplitCockpitPane.CHAT,
@@ -296,7 +296,6 @@ class NavigationAndSplitCockpitTest {
                 SplitCockpitPane.MAP,
                 SplitCockpitPane.SEARCH,
                 SplitCockpitPane.OUTFITS,
-                SplitCockpitPane.VOICE,
                 SplitCockpitPane.OBJECTS,
                 SplitCockpitPane.PARCEL,
                 SplitCockpitPane.SOUND,

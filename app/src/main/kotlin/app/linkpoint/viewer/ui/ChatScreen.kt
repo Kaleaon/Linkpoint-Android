@@ -38,11 +38,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -52,6 +50,8 @@ import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
+import app.linkpoint.viewer.ui.components.UnifiedSoundSection
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
@@ -318,7 +318,6 @@ internal fun ChatSubViewTrailingActions(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(host: ViewerHost) {
     val sessionState by host.session.state.collectAsStateWithLifecycle()
@@ -703,24 +702,12 @@ fun ChatScreen(host: ViewerHost) {
         )
     }
     if (showVoiceControlsSheet) {
-        val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ThemedBottomSheet(
-            onDismissRequest = { showVoiceControlsSheet = false },
-            title = stringResource(R.string.social_voice_title),
-            sheetState = voiceSheetState,
-            onClose = { showVoiceControlsSheet = false },
-            scrollableBody = true,
-            compactHeightScrollAdaptive = false,
+        UnifiedSoundSheetDialog(
+            host = host,
+            onDismiss = { showVoiceControlsSheet = false },
+            initialSection = UnifiedSoundSection.VOICE,
             modifier = Modifier.testTag("chat_voice_controls_sheet"),
-            archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        ) {
-            VoiceControlsSheet(
-                host = host,
-                onClose = { showVoiceControlsSheet = false },
-                embeddedInSheet = true,
-                includePanelChrome = false,
-            )
-        }
+        )
     }
     val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsStateWithLifecycle()
     pendingDownloadPrompt?.takeIf { it.contentKey == null }?.let { prompt ->

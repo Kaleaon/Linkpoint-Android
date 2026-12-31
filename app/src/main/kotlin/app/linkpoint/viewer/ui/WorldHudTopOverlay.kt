@@ -75,8 +75,8 @@ import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HeaderSoundState
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
@@ -85,6 +85,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -170,6 +171,26 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
 ) {
     val cs = MaterialTheme.colorScheme
     val venueProfileState by host.parcelVenueProfileState.collectAsStateWithLifecycle()
+    val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val voice = host.session.voice
+    val voiceState by voice.state.collectAsStateWithLifecycle()
+    val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+    val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+    val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+    val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+    val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
+    val voiceActiveCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
+    val soundIndicator = resolveHeaderSoundIndicator(
+        audioSettings = audioSettings,
+        parcelAudioState = parcelAudioState,
+        voiceState = voiceState,
+        voiceMicMuted = voiceMicMuted,
+        voiceListenOnly = voiceListenOnly,
+        voiceModeratorMuted = voiceModeratorMuted,
+        voicePttEnabled = voicePttEnabled,
+        voicePttActive = voicePttActive,
+        activeCallLabel = voiceActiveCallLabel,
+    )
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || objectBudgetXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
@@ -223,35 +244,28 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             }
         }
         val chipsContent: @Composable () -> Unit = {
-            if (!isTabletViewport && audioSettings.masterMuted) {
-                AudioMuteHudChip(
-                    muted = audioSettings.masterMuted,
-                    onToggle = host::toggleMasterMute,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
-                        .testTag("world_audio_mute_chip"),
-                )
-            }
             for (defaultChip in defaultTopEssentialsChips(isTabletViewport = isTabletViewport)) {
                 when (defaultChip) {
-                    DefaultTopEssentialsChip.AUDIO_MUTE -> {
-                        AudioMuteHudChip(
-                            muted = audioSettings.masterMuted,
-                            onToggle = host::toggleMasterMute,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
-                                .testTag("world_audio_mute_chip"),
-                        )
-                    }
-
-                    DefaultTopEssentialsChip.VOICE -> {
-                        VoiceCockpitPill(
-                            host = host,
-                            onOpenControls = {
+                    DefaultTopEssentialsChip.SOUND -> {
+                        val soundAccent = when (soundIndicator.state) {
+                            HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.error
+                            HeaderSoundState.VOICE_LIVE -> cs.tertiary
+                            HeaderSoundState.MUSIC_ACTIVE -> cs.primary
+                            HeaderSoundState.IDLE -> cs.primary
+                        }
+                        ThemedHudChip(
+                            label = stringResource(R.string.shell_login_sound),
+                            icon = soundIndicator.icon,
+                            active = soundIndicator.state != HeaderSoundState.IDLE,
+                            checked = activeTool == ActiveWorldTool.VOICE_MIXER,
+                            accent = soundAccent,
+                            playInteractionSound = false,
+                            onClick = {
                                 openOrToggleVoiceControls(toggle = true)
                             },
-                            minHeight = topEssentialsChipMinHeight,
-                            itemSpacing = topEssentialsSpacing,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                                .testTag(DefaultTopEssentialsChip.SOUND.testTag),
                         )
                     }
 

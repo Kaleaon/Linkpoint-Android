@@ -1192,7 +1192,8 @@ internal class WorldScreenState(
                 selectedPick = null
                 camControlsExpanded = false
                 if (activeTool == ActiveWorldTool.VOICE_MIXER) openTool(ActiveWorldTool.NONE)
-                onOpenDockedPane(SplitCockpitPane.VOICE)
+                host.openSoundTargetKey.value = SOUND_VOICE_PANEL_KEY
+                onOpenDockedPane(SplitCockpitPane.SOUND)
             }
 
             toggle -> toggleTool(ActiveWorldTool.VOICE_MIXER)

@@ -220,21 +220,12 @@ private fun VoiceIncomingCallSection(
 }
 
 @Composable
-private fun VoiceSheetReconnectingAndMuteHeader(
+private fun VoiceSheetReconnectingHeader(
     isConnected: Boolean,
-    masterMuted: Boolean,
-    host: ViewerHost,
 ) {
     if (!isConnected) {
         SimulatorReconnectingBanner(testTag = "voice_reconnecting_banner")
     }
-    ThemedSwitchRow(
-        title = stringResource(R.string.world_quick_prefs_audio_master_mute),
-        checked = masterMuted,
-        onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
-        invertAudioCue = true,
-        modifier = Modifier.testTag("voice_master_audio_mute"),
-    )
 }
 
 /**
@@ -424,7 +415,7 @@ fun VoiceControlsSheet(
     }
 
     val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
-        VoiceSheetReconnectingAndMuteHeader(isConnected, audioSettings.masterMuted, host)
+        VoiceSheetReconnectingHeader(isConnected)
 
         if (!failure.isNullOrBlank()) {
             // Mirror c1194 (Apple s2136 parity): voice failure -> ThemedInline
