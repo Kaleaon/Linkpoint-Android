@@ -35,17 +35,18 @@ fun ColorScheme.hudOverlaySurface(
     if (look.look.card != CardStyle.TONAL) {
         return surfaceContainer.copy(alpha = baseAlpha)
     }
+    val textFloor = look.textFloor
     var alpha = baseAlpha
     while (alpha < 1f) {
         val candidate = surfaceContainerHigh.copy(alpha = alpha)
         val overBlack = ColorContrast.compositeOver(candidate, Color.Black)
         val overWhite = ColorContrast.compositeOver(candidate, Color.White)
-        val meetsContrast = ColorContrast.contrastRatio(onSurface, overBlack) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(onSurface, overWhite) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(onSurfaceVariant, overBlack) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(onSurfaceVariant, overWhite) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(primary, overBlack) >= ColorContrast.WCAG_AA_TEXT &&
-            ColorContrast.contrastRatio(primary, overWhite) >= ColorContrast.WCAG_AA_TEXT
+        val meetsContrast = ColorContrast.contrastRatio(onSurface, overBlack) >= textFloor &&
+            ColorContrast.contrastRatio(onSurface, overWhite) >= textFloor &&
+            ColorContrast.contrastRatio(onSurfaceVariant, overBlack) >= textFloor &&
+            ColorContrast.contrastRatio(onSurfaceVariant, overWhite) >= textFloor &&
+            ColorContrast.contrastRatio(primary, overBlack) >= textFloor &&
+            ColorContrast.contrastRatio(primary, overWhite) >= textFloor
         if (meetsContrast) return candidate
         alpha = (alpha + 0.01f).coerceAtMost(1f)
     }
