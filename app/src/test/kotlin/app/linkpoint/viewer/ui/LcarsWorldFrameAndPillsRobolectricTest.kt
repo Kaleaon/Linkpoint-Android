@@ -34,6 +34,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -2510,7 +2511,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
             val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
 
             assertTrue(
                 "Compact World LCARS title slot width (${titleSlotBounds.width}) must stay >= 120.dp at 360x800dp (${scale}x)",
@@ -2526,13 +2527,13 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             assertTrue("Overflow button height (${moreBounds.height}) >= 48.dp at ${scale}x", moreBounds.height >= 47.5.dp)
 
             val clicksBefore = balanceClicks
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertEquals(
-                "Tapping folded topbar_balance_menu_item in compact World LCARS at ${scale}x must invoke onOpenBalance",
+                "Tapping folded account_hub_balance_button in compact World LCARS at ${scale}x must invoke onOpenBalance",
                 clicksBefore + 1,
                 balanceClicks,
             )
@@ -2593,7 +2594,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
             val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
 
             assertTrue(
                 "Compact non-world LCARS title slot width (${titleSlotBounds.width}) must stay >= 120.dp at 420dp (${scale}x)",
@@ -2609,13 +2610,13 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             assertTrue("Overflow button height (${moreBounds.height}) >= 48.dp at 420dp (${scale}x)", moreBounds.height >= 47.5.dp)
 
             val clicksBefore = balanceClicks
-            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+            val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertEquals(
-                "Tapping folded topbar_balance_menu_item in 420dp non-world LCARS at ${scale}x must invoke onOpenBalance",
+                "Tapping folded account_hub_balance_button in 420dp non-world LCARS at ${scale}x must invoke onOpenBalance",
                 clicksBefore + 1,
                 balanceClicks,
             )
@@ -2631,23 +2632,26 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         val title480Bounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
-        val balance480Bounds = composeRule.onNodeWithTag("topbar_balance_pill").getUnclippedBoundsInRoot()
+        val hub480Bounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
         val mute480Bounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
         assertTrue(
-            "480dp non-world LCARS title right (${title480Bounds.right}) must not overlap inline balance pill (${balance480Bounds.left})",
-            title480Bounds.right <= balance480Bounds.left + 1.dp,
+            "480dp non-world LCARS title right (${title480Bounds.right}) must not overlap sound button (${mute480Bounds.left})",
+            title480Bounds.right <= mute480Bounds.left + 1.dp,
         )
         assertTrue(
-            "480dp non-world LCARS inline balance pill right (${balance480Bounds.right}) must not overlap mute button (${mute480Bounds.left})",
-            balance480Bounds.right <= mute480Bounds.left + 1.dp,
+            "480dp non-world LCARS sound button right (${mute480Bounds.right}) must not overlap Account Hub button (${hub480Bounds.left})",
+            mute480Bounds.right <= hub480Bounds.left + 1.dp,
         )
         val inlineClicksBefore = balanceClicks
-        val _ = composeRule.onNodeWithTag("topbar_balance_pill").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "Tapping inline topbar_balance_pill in 480dp non-world LCARS at 1.0x must invoke onOpenBalance",
+            "Tapping Account Hub balance entry in 480dp non-world LCARS at 1.0x must invoke onOpenBalance",
             inlineClicksBefore + 1,
             balanceClicks,
         )
@@ -2667,13 +2671,13 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             scaledTitle480Bounds.right <= scaledMute480Bounds.left + 1.dp,
         )
         val foldedClicksBefore = balanceClicks
-        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-        val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+        val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+        val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(
-            "Tapping folded topbar_balance_menu_item in 480dp non-world LCARS at 1.3x Large Type must invoke onOpenBalance",
+            "Tapping folded account_hub_balance_button in 480dp non-world LCARS at 1.3x Large Type must invoke onOpenBalance",
             foldedClicksBefore + 1,
             balanceClicks,
         )
@@ -3019,7 +3023,7 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                 val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
                 val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
                 val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
-                val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+                val moreBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
 
                 val requireFold = if (largeType) requireFoldAtLargeType else requireFoldAtDefaultScale
                 val balancePillNodes = composeRule.onAllNodesWithTag("topbar_balance_pill").fetchSemanticsNodes()
@@ -3032,13 +3036,13 @@ class LcarsWorldFrameAndPillsRobolectricTest {
 
                 if (balancePillNodes.isEmpty()) {
                     val clicksBefore = balanceClicks
-                    val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+                    val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
                     composeRule.waitForIdle()
-                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+                    val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+                    val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
                     composeRule.waitForIdle()
                     assertEquals(
-                        "Tapping folded topbar_balance_menu_item for $destination at ${widthDp}dp (${scale}x) must invoke onOpenBalance",
+                        "Tapping folded account_hub_balance_button for $destination at ${widthDp}dp (${scale}x) must invoke onOpenBalance",
                         clicksBefore + 1,
                         balanceClicks,
                     )
@@ -3129,15 +3133,16 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             composeRule.runOnUiThread { selectedDestination = destination }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
-            val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
             val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
-            val balanceBounds = composeRule.onNodeWithTag("topbar_balance_pill").getUnclippedBoundsInRoot()
+            val balanceBounds = composeRule.onNodeWithTag("topbar_account_hub_button").getUnclippedBoundsInRoot()
             assertTrue(
                 "Wide $destination LCARS title slot (${titleSlotBounds.width}) must stay >= 120.dp",
                 titleSlotBounds.width >= 120.dp,
             )
             assertTrue(
-                "Wide $destination LCARS title slot right (${titleSlotBounds.right}) must not overlap balance pill (${balanceBounds.left})",
+                "Wide $destination LCARS title slot right (${titleSlotBounds.right}) must not overlap Account Hub button (${balanceBounds.left})",
                 titleSlotBounds.right <= balanceBounds.left + 1.dp,
             )
         }
@@ -3423,10 +3428,10 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                             expectedStartInsetDp = cutoutDp,
                         )
                         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-                        val overflowBounds = composeRule.onNodeWithTag("topbar_more_actions_button", useUnmergedTree = true)
+                        val overflowBounds = composeRule.onNodeWithTag("topbar_account_hub_button", useUnmergedTree = true)
                             .getUnclippedBoundsInRoot()
                         assertInsideLeadingPane(
-                            label = "$labelPrefix topbar_more_actions_button",
+                            label = "$labelPrefix topbar_account_hub_button",
                             bounds = overflowBounds,
                             dir = dir,
                             expectedStartInsetDp = cutoutDp,
@@ -4863,7 +4868,8 @@ class LcarsWorldViewportMatrixRobolectricTest(
                         assertTrue("[${spec.name}] Rail tab ${dest.testTagKey} width (${tabBounds.width}) >= 48.dp", tabBounds.width >= 48.dp)
                         assertTrue("[${spec.name}] Rail tab ${dest.testTagKey} height (${tabBounds.height}) >= 48.dp", tabBounds.height >= 48.dp)
                     }
-                    val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+                    val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertExists()
+                    composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
                 } else {
                     val _ = composeRule.onNodeWithTag("shell_lcars_bar").assertExists()
                     for (dest in NavDestination.COMPACT_ITEMS) {
@@ -4872,10 +4878,10 @@ class LcarsWorldViewportMatrixRobolectricTest(
                         assertTrue("[${spec.name}] Compact tab ${dest.testTagKey} height (${tabBounds.height}) >= 48.dp", tabBounds.height >= 48.dp)
                     }
                     composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
-                    val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+                    val _ = composeRule.onNodeWithTag("topbar_account_hub_button").performClick()
                     composeRule.waitForIdle()
-                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
-                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+                    val _ = composeRule.onNodeWithTag("account_hub_balance_button").assertExists()
+                    val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
                     composeRule.waitForIdle()
                 }
             }
