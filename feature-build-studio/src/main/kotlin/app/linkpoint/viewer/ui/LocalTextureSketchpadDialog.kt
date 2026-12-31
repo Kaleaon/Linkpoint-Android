@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -41,6 +42,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -80,6 +85,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -103,6 +109,9 @@ private const val SKETCHPAD_MAX_SCALE = 6f
 private const val SKETCHPAD_ZOOM_STEP = 0.5f
 private const val SKETCHPAD_SCALE_EPSILON = 0.001f
 private const val SKETCHPAD_CANVAS_COMPACT_HEIGHT_FRACTION = 0.50f
+private const val SKETCHPAD_KEYPAD_CURSOR_STEP = 0.05f
+private const val SKETCHPAD_KEYPAD_PAN_STEP_FRACTION = 0.15f
+private const val SKETCHPAD_KEYPAD_MIN_PAN_STEP_PX = 24f
 
 private data class SketchpadSwatch(
     val argb: Int,
@@ -331,6 +340,14 @@ fun LocalTextureSketchpadDialog(
     var lastPanFocusX by remember { mutableFloatStateOf(0f) }
     var lastPanFocusY by remember { mutableFloatStateOf(0f) }
     var lastPinchSpan by remember { mutableFloatStateOf(0f) }
+
+    // Hardware keypad / D-pad capture state
+    var isCanvasFocused by remember { mutableStateOf(false) }
+    var isCanvasCaptured by remember { mutableStateOf(false) }
+    var isKeypadPanMode by remember { mutableStateOf(false) }
+    var isKeypadPenDown by remember { mutableStateOf(false) }
+    var cursorNormX by remember { mutableFloatStateOf(0.5f) }
+    var cursorNormY by remember { mutableFloatStateOf(0.5f) }
 
     fun currentBrushConfig(): SketchBrushConfig = SketchBrushConfig(
         colorArgb = selectedColorArgb,
@@ -567,8 +584,84 @@ fun LocalTextureSketchpadDialog(
         return (unscaledX / boxW) * canvasDim to (unscaledY / boxH) * canvasDim
     }
 
+    fun clampPanForScale(scale: Float, x: Float, y: Float): Pair<Float, Float> {
+        if (scale <= 1f + SKETCHPAD_SCALE_EPSILON) return 0f to 0f
+        val maxPanX = (max(1, canvasBoxSize.width) * (scale - 1f) * 0.5f).coerceAtLeast(0f)
+        val maxPanY = (max(1, canvasBoxSize.height) * (scale - 1f) * 0.5f).coerceAtLeast(0f)
+        return x.coerceIn(-maxPanX, maxPanX) to y.coerceIn(-maxPanY, maxPanY)
+    }
+
+    fun createKeypadSample(): StylusPointerSample {
+        val canvasX = (cursorNormX.coerceIn(0f, 1f) * canvasDim).coerceIn(0f, canvasDim.toFloat())
+        val canvasY = (cursorNormY.coerceIn(0f, 1f) * canvasDim).coerceIn(0f, canvasDim.toFloat())
+        return StylusPointerSample(
+            x = canvasX,
+            y = canvasY,
+            pressure = 1f,
+            tilt = 0f,
+            orientation = 0f,
+            toolType = MotionEvent.TOOL_TYPE_FINGER,
+            buttonState = 0,
+            eventTimeMs = System.currentTimeMillis(),
+        )
+    }
+
+    fun finalizeKeypadStroke() {
+        isKeypadPenDown = false
+        if (strokeEngine.isStrokeInProgress) {
+            val _ = strokeEngine.endStroke()
+            rerasterizeCanvas()
+            syncHistoryFlags()
+            hotReloadThrottler.markDirty()
+            scheduleHotReload(forceImmediate = true)
+        }
+    }
+
+    fun toggleKeypadPen() {
+        if (isKeypadPenDown) {
+            finalizeKeypadStroke()
+        } else {
+            showClearUndoBanner = false
+            isKeypadPenDown = true
+            val _ = strokeEngine.beginStroke(createKeypadSample(), currentBrushConfig())
+            rerasterizeCanvas()
+            hotReloadThrottler.markDirty()
+        }
+    }
+
+    fun stepKeypadDirection(dx: Int, dy: Int) {
+        if (isKeypadPanMode) {
+            val stepX = max(SKETCHPAD_KEYPAD_MIN_PAN_STEP_PX, canvasBoxSize.width * SKETCHPAD_KEYPAD_PAN_STEP_FRACTION)
+            val stepY = max(SKETCHPAD_KEYPAD_MIN_PAN_STEP_PX, canvasBoxSize.height * SKETCHPAD_KEYPAD_PAN_STEP_FRACTION)
+            val (clampedX, clampedY) = clampPanForScale(
+                scale = viewScale,
+                x = panX - dx * stepX,
+                y = panY - dy * stepY,
+            )
+            panX = clampedX
+            panY = clampedY
+        } else {
+            cursorNormX = (cursorNormX + dx * SKETCHPAD_KEYPAD_CURSOR_STEP).coerceIn(0f, 1f)
+            cursorNormY = (cursorNormY + dy * SKETCHPAD_KEYPAD_CURSOR_STEP).coerceIn(0f, 1f)
+            if (isKeypadPenDown) {
+                val cfg = currentBrushConfig()
+                val sample = createKeypadSample()
+                if (!strokeEngine.isStrokeInProgress) {
+                    showClearUndoBanner = false
+                    val _ = strokeEngine.beginStroke(sample, cfg)
+                }
+                if (strokeEngine.appendSamples(listOf(sample), cfg)) {
+                    rerasterizeCanvas()
+                    hotReloadThrottler.markDirty()
+                    scheduleHotReload(forceImmediate = false)
+                }
+            }
+        }
+    }
+
     fun requestFinish(action: SketchpadFinishAction) {
         if (pendingFinish != null || showDiscardConfirmation) return
+        isKeypadPenDown = false
         if (strokeEngine.isStrokeInProgress) {
             val _ = strokeEngine.endStroke()
             rerasterizeCanvas()
@@ -686,6 +779,23 @@ fun LocalTextureSketchpadDialog(
                     onClick = { isEraser = !isEraser },
                     modifier = Modifier.testTag("sketchpad_eraser_toggle"),
                 )
+                ThemedChip(
+                    label = if (isKeypadPanMode) {
+                        viewerStringResource("sketchpad_mode_pan", "Pan")
+                    } else {
+                        viewerStringResource("sketchpad_mode_draw", "Draw")
+                    },
+                    icon = if (isKeypadPanMode) LinkpointIcons.Action.MoveObject else LinkpointIcons.Action.Brush,
+                    selected = isKeypadPanMode,
+                    active = isKeypadPanMode,
+                    onClick = {
+                        if (!isKeypadPanMode && isKeypadPenDown) {
+                            finalizeKeypadStroke()
+                        }
+                        isKeypadPanMode = !isKeypadPanMode
+                    },
+                    modifier = Modifier.testTag("sketchpad_pan_mode_toggle"),
+                )
                 ThemedIconButton(
                     enabled = canUndo && pendingFinish == null,
                     onClick = { performUndo() },
@@ -713,6 +823,7 @@ fun LocalTextureSketchpadDialog(
                 ThemedIconButton(
                     enabled = canClear && pendingFinish == null,
                     onClick = {
+                        isKeypadPenDown = false
                         if (strokeEngine.clearAll()) {
                             showClearUndoBanner = true
                             rerasterizeCanvas()
@@ -735,8 +846,12 @@ fun LocalTextureSketchpadDialog(
                 ThemedIconButton(
                     enabled = canZoomOut,
                     onClick = {
-                        viewScale = (viewScale - SKETCHPAD_ZOOM_STEP)
+                        val nextScale = (viewScale - SKETCHPAD_ZOOM_STEP)
                             .coerceIn(SKETCHPAD_MIN_SCALE, SKETCHPAD_MAX_SCALE)
+                        viewScale = nextScale
+                        val (clampedX, clampedY) = clampPanForScale(nextScale, panX, panY)
+                        panX = clampedX
+                        panY = clampedY
                     },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -857,12 +972,37 @@ fun LocalTextureSketchpadDialog(
             val activeToolLabel = stringResource(
                 if (isEraser) ViewerResourceBridge.stringResByName("sketchpad_tool_eraser", "Eraser") else ViewerResourceBridge.stringResByName("sketchpad_tool_brush", "Brush"),
             )
-            val canvasState = viewerStringResource(
-                "sketchpad_canvas_state",
-                "Zoom %1\$d%%, %2\$s",
-                (viewScale * 100f).roundToInt(),
-                activeToolLabel,
-            )
+            val zoomPercent = (viewScale * 100f).roundToInt()
+            val canvasState = when {
+                isKeypadPanMode -> viewerStringResource(
+                    "sketchpad_canvas_state_pan",
+                    "Zoom %1\$d%%, %2\$s, Pan mode",
+                    zoomPercent,
+                    activeToolLabel,
+                )
+
+                isCanvasCaptured && isKeypadPenDown -> viewerStringResource(
+                    "sketchpad_canvas_state_pen_down",
+                    "Zoom %1\$d%%, %2\$s, Pen down",
+                    zoomPercent,
+                    activeToolLabel,
+                )
+
+                isCanvasCaptured -> viewerStringResource(
+                    "sketchpad_canvas_state_pen_up",
+                    "Zoom %1\$d%%, %2\$s, Pen up",
+                    zoomPercent,
+                    activeToolLabel,
+                )
+
+                else -> viewerStringResource(
+                    "sketchpad_canvas_state",
+                    "Zoom %1\$d%%, %2\$s",
+                    zoomPercent,
+                    activeToolLabel,
+                )
+            }
+            val canvasInteractive = pendingFinish == null && !showDiscardConfirmation
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = LocalLinkpointLook.current.tileShape,
@@ -880,14 +1020,66 @@ fun LocalTextureSketchpadDialog(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(LocalLinkpointLook.current.tileShape)
-                        .edgeDragGestureExclusion(enabled = pendingFinish == null && !showDiscardConfirmation)
+                        .edgeDragGestureExclusion(enabled = canvasInteractive)
+                        .onFocusChanged { focusState ->
+                            isCanvasFocused = focusState.hasFocus
+                        }
+                        .linkpointDpadCapture(
+                            shape = LocalLinkpointLook.current.tileShape,
+                            baseStateDescription = canvasState,
+                            captureEnabled = canvasInteractive,
+                            onCaptureChanged = { isCanvasCaptured = it },
+                            onExitCapture = { finalizeKeypadStroke() },
+                            onCapturedKeyEvent = { event ->
+                                if (!canvasInteractive || event.type != KeyEventType.KeyDown) {
+                                    return@linkpointDpadCapture false
+                                }
+                                when (event.key) {
+                                    Key.DirectionUp -> {
+                                        stepKeypadDirection(dx = 0, dy = -1)
+                                        true
+                                    }
+
+                                    Key.DirectionDown -> {
+                                        stepKeypadDirection(dx = 0, dy = 1)
+                                        true
+                                    }
+
+                                    Key.DirectionLeft -> {
+                                        stepKeypadDirection(dx = -1, dy = 0)
+                                        true
+                                    }
+
+                                    Key.DirectionRight -> {
+                                        stepKeypadDirection(dx = 1, dy = 0)
+                                        true
+                                    }
+
+                                    Key.DirectionCenter,
+                                    Key.Enter,
+                                    Key.NumPadEnter,
+                                    Key.Spacebar,
+                                    -> {
+                                        if (!isKeypadPanMode) {
+                                            toggleKeypadPen()
+                                        }
+                                        true
+                                    }
+
+                                    else -> false
+                                }
+                            },
+                        )
                         .semantics {
                             contentDescription = canvasCd
-                            stateDescription = canvasState
+                            if (!isCanvasCaptured) {
+                                stateDescription = canvasState
+                            }
                         }
                         .onSizeChanged { canvasBoxSize = it }
                         .pointerInteropFilter { event ->
-                            if (pendingFinish != null || showDiscardConfirmation) return@pointerInteropFilter true
+                            if (!canvasInteractive) return@pointerInteropFilter true
+                            isKeypadPenDown = false
                             val actionMasked = event.actionMasked
                             val actionIndex = event.actionIndex
                             val toolType = event.getToolType(actionIndex)
@@ -1052,6 +1244,62 @@ fun LocalTextureSketchpadDialog(
                                     )
                                 }
                             }
+
+                            if (isCanvasFocused || isCanvasCaptured) {
+                                val cursorCenter = Offset(
+                                    x = cursorNormX.coerceIn(0f, 1f) * size.width,
+                                    y = cursorNormY.coerceIn(0f, 1f) * size.height,
+                                )
+                                val reticleRadius = (9.dp.toPx() / viewScale).coerceIn(3f, 18f)
+                                val crosshairArm = (5.dp.toPx() / viewScale).coerceIn(2f, 10f)
+                                val haloStroke = (3.5.dp.toPx() / viewScale).coerceIn(1.5f, 6f)
+                                val innerStroke = (1.75.dp.toPx() / viewScale).coerceIn(0.8f, 3.5f)
+                                val cursorAccent = if (isKeypadPenDown) contentCs.tertiary else contentCs.primary
+
+                                drawCircle(
+                                    color = contentCs.surface,
+                                    radius = reticleRadius,
+                                    center = cursorCenter,
+                                    style = Stroke(width = haloStroke),
+                                )
+                                drawCircle(
+                                    color = cursorAccent,
+                                    radius = reticleRadius,
+                                    center = cursorCenter,
+                                    style = Stroke(width = innerStroke),
+                                )
+                                drawLine(
+                                    color = contentCs.surface,
+                                    start = Offset(cursorCenter.x - reticleRadius - crosshairArm, cursorCenter.y),
+                                    end = Offset(cursorCenter.x + reticleRadius + crosshairArm, cursorCenter.y),
+                                    strokeWidth = haloStroke,
+                                )
+                                drawLine(
+                                    color = contentCs.surface,
+                                    start = Offset(cursorCenter.x, cursorCenter.y - reticleRadius - crosshairArm),
+                                    end = Offset(cursorCenter.x, cursorCenter.y + reticleRadius + crosshairArm),
+                                    strokeWidth = haloStroke,
+                                )
+                                drawLine(
+                                    color = cursorAccent,
+                                    start = Offset(cursorCenter.x - reticleRadius - crosshairArm, cursorCenter.y),
+                                    end = Offset(cursorCenter.x + reticleRadius + crosshairArm, cursorCenter.y),
+                                    strokeWidth = innerStroke,
+                                )
+                                drawLine(
+                                    color = cursorAccent,
+                                    start = Offset(cursorCenter.x, cursorCenter.y - reticleRadius - crosshairArm),
+                                    end = Offset(cursorCenter.x, cursorCenter.y + reticleRadius + crosshairArm),
+                                    strokeWidth = innerStroke,
+                                )
+                                if (isKeypadPenDown) {
+                                    drawCircle(
+                                        color = cursorAccent,
+                                        radius = (reticleRadius * 0.35f).coerceAtLeast(1.5f),
+                                        center = cursorCenter,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1144,7 +1392,7 @@ fun LocalTextureSketchpadDialog(
             val statusText = if (stylusModeActive) {
                 viewerStringResource("sketchpad_status_stylus_active", "Stylus active (palm rejected, finger pans/zooms) · Live reloads: %1\$d", hotReloadCount)
             } else {
-                viewerStringResource("sketchpad_status_finger_fallback", "Touch draws · 2-finger pan/zoom · Live reloads: %1\$d", hotReloadCount)
+                viewerStringResource("sketchpad_status_finger_fallback", "Touch or D-pad draws · 2-finger or Pan mode pans · Live reloads: %1\$d", hotReloadCount)
             }
             Text(
                 text = statusText,

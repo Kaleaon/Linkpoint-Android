@@ -1056,6 +1056,9 @@
     <string name="sketchpad_brush_size_value">%1$d بكسل</string>
     <string name="sketchpad_canvas_cd">لوحة رسم نسيج UV</string>
     <string name="sketchpad_canvas_state">التكبير %1$d%%، %2$s</string>
+    <string name="sketchpad_canvas_state_pan">التكبير %1$d%%، %2$s، وضع التحريك</string>
+    <string name="sketchpad_canvas_state_pen_down">التكبير %1$d%%، %2$s، القلم للأسفل</string>
+    <string name="sketchpad_canvas_state_pen_up">التكبير %1$d%%، %2$s، القلم للأعلى</string>
     <string name="sketchpad_clear_cd">مسح لوحة الرسم</string>
     <string name="sketchpad_clear_undo_action">تراجع</string>
     <string name="sketchpad_cleared_undo_banner">تم مسح اللوحة</string>
@@ -1070,6 +1073,8 @@
     <string name="sketchpad_color_teal">أخضر مائل للأزرق</string>
     <string name="sketchpad_color_violet">بنفسجي</string>
     <string name="sketchpad_color_warm_terracotta">تيراكوتا دافئ</string>
+    <string name="sketchpad_mode_draw">رسم</string>
+    <string name="sketchpad_mode_pan">تحريك</string>
     <string name="sketchpad_opacity_label">الشفافية</string>
     <string name="sketchpad_promote_action">ترقية</string>
     <string name="sketchpad_redo_cd">إعادة الضربة</string>
@@ -1077,7 +1082,7 @@
     <string name="sketchpad_reload_retry_action">إعادة المحاولة</string>
     <string name="sketchpad_reset_view_cd">إعادة تعيين التكبير والتحريك</string>
     <string name="sketchpad_resolution_status">اللوحة: &#x2066;%1$d×%2$d&#x2069; بكسل (حد الفئة %3$d بكسل) · تحديث مباشر &#x2066;L$0&#x2069;</string>
-    <string name="sketchpad_status_finger_fallback">اللمس للرسم · إصبعان للتحريك والتكبير · التحديثات المباشرة: %1$d</string>
+    <string name="sketchpad_status_finger_fallback">اللمس أو أزرار الاتجاه للرسم · إصبعان أو وضع التحريك للتنقل · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_status_stylus_active">القلم نشط (رفض راحة اليد، الإصبع للتحريك والتكبير) · التحديثات المباشرة: %1$d</string>
     <string name="sketchpad_title">لوحة رسم خامات UV</string>
     <string name="sketchpad_tool_brush">فرشاة</string>
