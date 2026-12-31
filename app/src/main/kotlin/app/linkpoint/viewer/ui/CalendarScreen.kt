@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +55,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -70,12 +68,10 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -179,8 +175,8 @@ internal fun CalendarScreen(
             val _ = EventReminderStore.pruneExpired(ctx, updatedNow)
         }
     }
-    val scope = rememberCoroutineScope()
-    val hostSnack = LocalSnackbarHostState.current
+    val reminderExportState = rememberCalendarExportState(key = "calendar_reminders")
+    val newEventExportState = rememberCalendarExportState(key = "calendar_new_event")
     var showNewEventSheet by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var where by remember { mutableStateOf("") }
@@ -199,8 +195,6 @@ internal fun CalendarScreen(
     val reminderApproximateLabel = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
     val reminderCanceledLabel = stringResource(R.string.event_reminder_canceled_feedback)
     val reminderPermissionDeniedLabel = stringResource(R.string.event_reminder_permission_denied_notice)
-    var isExporting by remember { mutableStateOf(false) }
-    var exportError by remember { mutableStateOf<String?>(null) }
 
     fun validateAndBuildDraft(): CalendarEventDraft? {
         val validation = validateCalendarForm(
@@ -211,7 +205,7 @@ internal fun CalendarScreen(
         titleError = validation.titleError?.asString(ctx)
         startError = validation.startError?.asString(ctx)
         minutesError = validation.minutesError?.asString(ctx)
-        exportError = null
+        newEventExportState.clearError()
         val startAt = validation.startAt
         val len = validation.durationMinutes
         if (!validation.isValid || startAt == null || len == null) return null
@@ -286,7 +280,7 @@ internal fun CalendarScreen(
                                     titleError = null
                                     startError = null
                                     minutesError = null
-                                    exportError = null
+                                    newEventExportState.clearError()
                                     showNewEventSheet = true
                                 },
                                 modifier = Modifier
@@ -407,10 +401,9 @@ internal fun CalendarScreen(
                                     },
                                     onSaveToCalendar = {
                                         val draft = EventCalendarIntents.fromReminder(reminder)
-                                        scope.launch {
-                                            val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                                        }
+                                        reminderExportState.exportDraft(draft)
                                     },
+                                    isExportingCalendar = reminderExportState.isExporting,
                                     onCancel = {
                                         EventReminderScheduler.cancelReminder(ctx, reminder.id)
                                         statusFeedback = reminderCanceledLabel
@@ -420,6 +413,12 @@ internal fun CalendarScreen(
                             }
                         }
                     }
+
+                    CalendarExportErrorBanner(
+                        state = reminderExportState,
+                        modifier = Modifier.testTag("calendar_reminder_export_error"),
+                        retryButtonTestTag = "calendar_reminder_export_retry",
+                    )
 
                     statusFeedback?.let { feedback ->
                         Column(
@@ -470,6 +469,7 @@ internal fun CalendarScreen(
                     onValueChange = {
                         title = it
                         titleError = null
+                        newEventExportState.clearError()
                     },
                     label = { Text(stringResource(R.string.shell_more_title)) },
                     isError = titleError != null,
@@ -486,6 +486,7 @@ internal fun CalendarScreen(
                     onDateTimeChange = {
                         startDateTime = it
                         startError = null
+                        newEventExportState.clearError()
                     },
                     dateLabel = stringResource(R.string.calendar_start_date_label),
                     timeLabel = stringResource(R.string.calendar_start_time_label),
@@ -516,6 +517,7 @@ internal fun CalendarScreen(
                                 onClick = {
                                     minutes = preset.toString()
                                     minutesError = null
+                                    newEventExportState.clearError()
                                 },
                                 leadingIcon = if (isSelected) {
                                     {
@@ -540,6 +542,7 @@ internal fun CalendarScreen(
                         onValueChange = {
                             minutes = it.filter(Char::isDigit).take(4)
                             minutesError = null
+                            newEventExportState.clearError()
                         },
                         label = { Text(stringResource(R.string.calendar_duration_custom_label)) },
                         isError = minutesError != null,
@@ -555,7 +558,10 @@ internal fun CalendarScreen(
 
                 ThemedTextField(
                     value = where,
-                    onValueChange = { where = it },
+                    onValueChange = {
+                        where = it
+                        newEventExportState.clearError()
+                    },
                     label = { Text(stringResource(R.string.shell_more_where_region_slurl)) },
                     singleLine = true,
                     modifier = Modifier
@@ -565,7 +571,10 @@ internal fun CalendarScreen(
 
                 ThemedTextField(
                     value = details,
-                    onValueChange = { details = it },
+                    onValueChange = {
+                        details = it
+                        newEventExportState.clearError()
+                    },
                     label = { Text(stringResource(R.string.shell_bug_report_details)) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -579,12 +588,12 @@ internal fun CalendarScreen(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
+                        enabled = !newEventExportState.isExporting,
                         onClick = {
                             val draft = validateAndBuildDraft() ?: return@ThemedButton
-                            scope.launch {
-                                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
+                            newEventExportState.exportDraft(draft) {
+                                showNewEventSheet = false
                             }
-                            showNewEventSheet = false
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -616,28 +625,16 @@ internal fun CalendarScreen(
                             Text(stringResource(R.string.event_action_remind_me))
                         }
                         ThemedButton(
-                            enabled = !isExporting,
+                            enabled = !newEventExportState.isExporting,
                             onClick = {
-                                if (isExporting) return@ThemedButton
+                                if (newEventExportState.isExporting) return@ThemedButton
                                 val draft = validateAndBuildDraft() ?: return@ThemedButton
                                 val ics = Ics.build(
                                     e = draft.toIcsEvent(reminders = listOf(15), context = ctx),
                                     labels = EventCalendarIntents.icsLabels(ctx),
                                 )
                                 val fileName = Ics.fileName(draft.title)
-                                isExporting = true
-                                scope.launch {
-                                    try {
-                                        val result = shareCalendarIcs(ctx, fileName, ics)
-                                        val _ = result.onFailure {
-                                            val msg = ctx.getString(R.string.event_error_share_failed)
-                                            exportError = msg
-                                            hostSnack?.showSnackbar(msg)
-                                        }
-                                    } finally {
-                                        isExporting = false
-                                    }
-                                }
+                                newEventExportState.exportIcs(fileName, ics)
                             },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = itemModifier
@@ -655,16 +652,11 @@ internal fun CalendarScreen(
                     }
                 }
 
-                exportError?.let { err ->
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .linkpointAssertiveAlert()
-                            .testTag("calendar_export_error"),
-                    )
-                }
+                CalendarExportErrorBanner(
+                    state = newEventExportState,
+                    modifier = Modifier.testTag("calendar_export_error"),
+                    retryButtonTestTag = "calendar_export_retry",
+                )
             }
         }
     }
@@ -777,6 +769,7 @@ private fun UpcomingReminderCard(
     onEditKit: (() -> Unit)? = null,
     onAddToTour: (() -> Unit)? = null,
     onSaveToCalendar: () -> Unit,
+    isExportingCalendar: Boolean = false,
     onCancel: () -> Unit,
 ) {
     val localStart = formatEventLocalDateTime(reminder.startTimeUtcMs)
@@ -964,6 +957,7 @@ private fun UpcomingReminderCard(
                 }
                 ThemedButton(
                     onClick = onSaveToCalendar,
+                    enabled = !isExportingCalendar,
                     variant = ThemedButtonVariant.TONAL,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)

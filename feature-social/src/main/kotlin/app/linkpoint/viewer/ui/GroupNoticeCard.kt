@@ -20,7 +20,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.tools.Ics
-import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.DocumentAudioDocument
 import app.linkpoint.viewer.audio.DocumentAudioPlaybackStatus
@@ -75,8 +74,10 @@ fun GroupNoticeCard(
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(ViewerResourceBridge.stringResByName("shell_reconnecting_action_unavailable", "Reconnecting to simulator. Please wait until connected."))
-    var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
-    var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
+    val calendarExportState = rememberCalendarExportState(
+        key = notice.id,
+        scope = exportScope,
+    )
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
     val formattedTime = remember(notice.timestampMs, activeLocale) {
@@ -383,9 +384,7 @@ fun GroupNoticeCard(
                     }
                 }
                 val onExportIcs: () -> Unit = {
-                    if (!isExportingIcs) {
-                        isExportingIcs = true
-                        exportError = null
+                    if (!calendarExportState.isExporting) {
                         val icsLabels = EventCalendarIntents.icsLabels(ctx)
                         val event = Ics.fromGroupNotice(
                             notice = notice,
@@ -394,20 +393,7 @@ fun GroupNoticeCard(
                         )
                         val icsContent = Ics.build(event, labels = icsLabels)
                         val fileName = Ics.fileName(event.summary)
-                        exportScope.launch {
-                            try {
-                                val result = shareCalendarIcs(ctx, fileName, icsContent)
-                                val _ =
-                                    result.onFailure {
-                                        val msg = LocalizedContextProvider.wrap(ctx)
-                                            .getString(ViewerResourceBridge.stringResByName("event_error_share_failed", "Unable to share calendar event on this device."))
-                                        exportError = msg
-                                        hostSnack?.showSnackbar(msg)
-                                    }
-                            } finally {
-                                isExportingIcs = false
-                            }
-                        }
+                        calendarExportState.exportIcs(fileName, icsContent)
                     }
                 }
                 if (isEventLike) {
@@ -419,10 +405,9 @@ fun GroupNoticeCard(
                                 gridScope = activeGridScope,
                                 context = ctx,
                             )
-                            exportScope.launch {
-                                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                            }
+                            calendarExportState.exportDraft(draft)
                         },
+                        enabled = !calendarExportState.isExporting,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_save_calendar_${notice.id}"),
@@ -465,7 +450,7 @@ fun GroupNoticeCard(
                     }
                     ThemedButton(
                         onClick = onExportIcs,
-                        enabled = !isExportingIcs,
+                        enabled = !calendarExportState.isExporting,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -478,7 +463,7 @@ fun GroupNoticeCard(
                 } else {
                     ThemedButton(
                         onClick = onExportIcs,
-                        enabled = !isExportingIcs,
+                        enabled = !calendarExportState.isExporting,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -490,15 +475,11 @@ fun GroupNoticeCard(
                     }
                 }
             }
-            exportError?.let { err ->
-                ThemedInlineStatusBanner(
-                    message = err,
-                    tone = StatusBadgeTone.ERROR,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    modifier = Modifier.testTag("notice_export_ics_error_${notice.id}"),
-                )
-            }
+            CalendarExportErrorBanner(
+                state = calendarExportState,
+                modifier = Modifier.testTag("notice_export_ics_error_${notice.id}"),
+                retryButtonTestTag = "notice_export_retry_${notice.id}",
+            )
 
             noticeReminderDraft?.let { draft ->
                 val readyKitSources = rememberReadyKitPickerSources(host)

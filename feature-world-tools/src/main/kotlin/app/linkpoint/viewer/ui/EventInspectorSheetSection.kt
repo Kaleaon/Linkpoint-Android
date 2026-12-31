@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.calendar.EventCalendarIntents
@@ -8,7 +10,6 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import kotlinx.coroutines.launch
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
@@ -20,6 +21,14 @@ fun GridSearchScreenState.EventInspectorSheetSection(
 ) {
     // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
     selectedEvent?.let { (info, ownerId) ->
+        val calendarExportState = rememberCalendarExportState(
+            key = info.eventId,
+            scope = scope,
+            onError = { msg ->
+                statusIsError = true
+                statusMessage = msg
+            },
+        )
         val eventDraft = remember(info, activeGridScope, ctx) {
             EventCalendarIntents.fromEventDirectoryInfo(info, gridScope = activeGridScope, context = ctx)
         }
@@ -34,11 +43,21 @@ fun GridSearchScreenState.EventInspectorSheetSection(
             hasEventDraft = eventDraft != null,
             hasExistingReminder = existingReminder != null,
             isConnected = isConnected,
+            isExportingCalendar = calendarExportState.isExporting,
+            exportErrorBanner = {
+                CalendarExportErrorBanner(
+                    state = calendarExportState,
+                    modifier = Modifier.testTag("grid_search_event_export_error"),
+                    retryButtonTestTag = "grid_search_event_export_retry",
+                )
+            },
             onSaveCalendar = {
                 val draft = eventDraft ?: return@GridSearchEventDetailDialog
-                scope.launch {
-                    val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
+                val previousExportError = calendarExportState.errorMessage
+                if (previousExportError != null && statusMessage == previousExportError) {
+                    statusMessage = null
                 }
+                calendarExportState.exportDraft(draft)
             },
             onRemindMe = {
                 val draft = eventDraft ?: return@GridSearchEventDetailDialog

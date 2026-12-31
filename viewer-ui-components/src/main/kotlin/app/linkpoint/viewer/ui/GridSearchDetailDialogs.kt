@@ -156,6 +156,8 @@ fun GridSearchEventDetailDialog(
     onShowOnMap: () -> Unit,
     onTeleport: () -> Unit,
     onDismiss: () -> Unit,
+    isExportingCalendar: Boolean = false,
+    exportErrorBanner: (@Composable () -> Unit)? = null,
 ) {
     val durationText = if (info.durationMinutes > 0L) {
         stringResource(
@@ -185,7 +187,7 @@ fun GridSearchEventDetailDialog(
         dismissButton = {
             ThemedButton(
                 onClick = onSaveCalendar,
-                enabled = hasEventDraft,
+                enabled = hasEventDraft && !isExportingCalendar,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("grid_search_event_save_calendar"),
@@ -256,6 +258,7 @@ fun GridSearchEventDetailDialog(
                 .compactChromeAdaptiveVerticalScroll(columnScope = this),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
+            exportErrorBanner?.invoke()
             Text(
                 text = info.description.ifBlank { stringResource(UiComponentsR.string.commerce_grid_search_no_description) },
                 style = MaterialTheme.typography.bodyMedium,
