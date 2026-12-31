@@ -258,6 +258,7 @@ private fun SharedSessionAwareCacheClearDialog(
         ),
         softKeyRight = SoftKeyAction(
             label = dismissLabel,
+            allowDuringTextInput = true,
             onInvoke = onDismiss,
         ),
     ) {

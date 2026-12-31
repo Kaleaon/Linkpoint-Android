@@ -180,7 +180,8 @@ fun DebugSettingsScreen(
         }
     }
 
-    LaunchedEffect(undoBanner?.sequence) {
+    val undoBannerSequence = undoBanner?.sequence
+    LaunchedEffect(undoBannerSequence) {
         val active = undoBanner ?: return@LaunchedEffect
         val timeoutMs = resolveAccessibleTimeoutMs(
             baseTimeoutMs = UNDO_SNACKBAR_TIMEOUT_MS,
