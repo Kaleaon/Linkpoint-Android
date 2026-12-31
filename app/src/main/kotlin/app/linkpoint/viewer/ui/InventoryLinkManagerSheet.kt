@@ -466,8 +466,9 @@ internal fun InventoryLinkManagerSheetContent(
     val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
 
     // On-demand reverse-link scan on a background dispatcher (no persistent index).
-    LaunchedEffect(inv, source?.targetId) {
-        val currentSourceId = source?.targetId
+    val sourceTargetId = source?.targetId
+    LaunchedEffect(inv, sourceTargetId) {
+        val currentSourceId = sourceTargetId
         val scannedMatches = withContext(scanDispatcher) {
             if (currentSourceId != null) {
                 InventoryLinkScanner.findAllLinks(inv, currentSourceId)

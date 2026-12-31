@@ -15,6 +15,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.mcp.McpAccessScope
+import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpLocalServer
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
@@ -53,6 +54,41 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
+/** Typed, locale-neutral failure reason for [McpRuntimeStatus.Failed]. */
+sealed interface McpRuntimeFailureReason {
+    data object BackgroundStartRestricted : McpRuntimeFailureReason
+
+    data class ForegroundServiceStartFailed(val detail: String? = null) : McpRuntimeFailureReason
+
+    data object SessionNotInitialized : McpRuntimeFailureReason
+
+    data object NoWifiIpv4Address : McpRuntimeFailureReason
+
+    data class InvalidEndpointUrl(val invalid: McpUrlValidation.Invalid) : McpRuntimeFailureReason
+
+    data class ServerStartFailed(val detail: String? = null) : McpRuntimeFailureReason
+
+    fun englishDiagnosticText(): String = when (this) {
+        BackgroundStartRestricted -> ViewerHostStringKey.MCP_BRIDGE_ERROR_BACKGROUND_START.fallbackText
+
+        is ForegroundServiceStartFailed -> detail?.takeIf { it.isNotBlank() }
+            ?: ViewerHostStringKey.MCP_BRIDGE_ERROR_FOREGROUND_SERVICE_FAILED.fallbackText
+
+        SessionNotInitialized -> ViewerHostStringKey.MCP_BRIDGE_ERROR_SESSION_NOT_INITIALIZED.fallbackText
+
+        NoWifiIpv4Address -> ViewerHostStringKey.MCP_BRIDGE_ERROR_NO_WIFI_IPV4.fallbackText
+
+        is InvalidEndpointUrl -> invalid.reason
+
+        is ServerStartFailed -> detail?.takeIf { it.isNotBlank() }
+            ?: ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED.fallbackText
+    }
+}
+
+private class McpUrlValidationException(val invalid: McpUrlValidation.Invalid) : IllegalArgumentException(invalid.reason)
+
+private class McpNoWifiIpv4Exception(message: String) : IllegalStateException(message)
+
 /** Live runtime status of Linkpoint's embedded MCP Server. */
 sealed interface McpRuntimeStatus {
     val wireName: String
@@ -79,8 +115,12 @@ sealed interface McpRuntimeStatus {
         override val wireName: String get() = "Running"
     }
 
-    data class Failed(val message: String) : McpRuntimeStatus {
+    data class Failed(val reason: McpRuntimeFailureReason) : McpRuntimeStatus {
         override val wireName: String get() = "Failed"
+
+        /** English diagnostic fallback text for breadcrumbs and headless JVM tests. */
+        val message: String
+            get() = reason.englishDiagnosticText()
     }
 }
 
@@ -205,7 +245,7 @@ open class McpBridgeService : Service() {
         val request = readStartRequest(intent)
         if (request.action == ACTION_KILL_SWITCH) {
             val bridge = McpRuntime.sessionBridge
-            McpRuntime.policyController?.triggerKillSwitch("Notification") {
+            McpRuntime.policyController?.triggerKillSwitch(McpKillSwitchSource.NOTIFICATION) {
                 bridge?.onKillSwitchTriggered()
             }
             killSwitchEngaged = true
@@ -224,7 +264,7 @@ open class McpBridgeService : Service() {
         if (policy == null || bridge == null) {
             tryPromoteForegroundForStop(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_UNAVAILABLE)))
             McpRuntime.updateStatus(
-                McpRuntimeStatus.Failed(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_SESSION_NOT_INITIALIZED))),
+                McpRuntimeStatus.Failed(McpRuntimeFailureReason.SessionNotInitialized),
             )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             return START_NOT_STICKY
@@ -242,7 +282,9 @@ open class McpBridgeService : Service() {
             startForegroundNow(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_STATUS_STARTING), scopeLabel))
         } catch (e: Exception) {
             McpRuntime.updateStatus(
-                McpRuntimeStatus.Failed(e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED))),
+                McpRuntimeStatus.Failed(
+                    McpRuntimeFailureReason.ServerStartFailed(detail = e.message?.takeIf { it.isNotBlank() }),
+                ),
             )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             return START_NOT_STICKY
@@ -262,7 +304,7 @@ open class McpBridgeService : Service() {
                 var publicHosts = emptySet<String>()
                 if (accessScope == McpAccessScope.REMOTE_PUBLIC && rawPublicUrl.isNotBlank()) {
                     when (val check = McpRelayProtocol.validatePublicEndpointUrl(rawPublicUrl)) {
-                        is McpUrlValidation.Invalid -> throw IllegalArgumentException(check.reason)
+                        is McpUrlValidation.Invalid -> throw McpUrlValidationException(check)
 
                         is McpUrlValidation.Valid -> {
                             validatedPublicUrl = check.normalizedUrl
@@ -431,12 +473,16 @@ open class McpBridgeService : Service() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val errorMessage = e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED))
+                val failureReason = when (e) {
+                    is McpUrlValidationException -> McpRuntimeFailureReason.InvalidEndpointUrl(e.invalid)
+                    is McpNoWifiIpv4Exception -> McpRuntimeFailureReason.NoWifiIpv4Address
+                    else -> McpRuntimeFailureReason.ServerStartFailed(detail = e.message?.takeIf { it.isNotBlank() })
+                }
                 val shouldFail = synchronized(serverLock) {
                     if (!isActive || isDestroyed || startupGeneration.get() != generation) {
                         false
                     } else {
-                        McpRuntime.updateStatus(McpRuntimeStatus.Failed(errorMessage))
+                        McpRuntime.updateStatus(McpRuntimeStatus.Failed(failureReason))
                         true
                     }
                 }
@@ -984,12 +1030,38 @@ open class McpBridgeService : Service() {
                         localizedScopeLabel(localized, McpAccessScope.LOOPBACK),
                     )
 
-                    is McpRuntimeStatus.Failed -> status.message
+                    is McpRuntimeStatus.Failed -> localizedFailureReason(localized, status.reason)
 
                     McpRuntimeStatus.Stopped -> return
                 }
             }
             instance.updateNotification(text)
+        }
+
+        /** Localized user-facing error text for a typed [McpRuntimeFailureReason]. */
+        fun localizedFailureReason(
+            context: Context,
+            reason: McpRuntimeFailureReason,
+        ): String = when (reason) {
+            McpRuntimeFailureReason.BackgroundStartRestricted ->
+                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_BACKGROUND_START))
+
+            is McpRuntimeFailureReason.ForegroundServiceStartFailed ->
+                reason.detail?.takeIf { it.isNotBlank() }
+                    ?: context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_FOREGROUND_SERVICE_FAILED))
+
+            McpRuntimeFailureReason.SessionNotInitialized ->
+                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_SESSION_NOT_INITIALIZED))
+
+            McpRuntimeFailureReason.NoWifiIpv4Address ->
+                context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_NO_WIFI_IPV4))
+
+            is McpRuntimeFailureReason.InvalidEndpointUrl ->
+                localizedUrlValidationReason(context, reason.invalid)
+
+            is McpRuntimeFailureReason.ServerStartFailed ->
+                reason.detail?.takeIf { it.isNotBlank() }
+                    ?: context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.MCP_BRIDGE_ERROR_START_FAILED))
         }
 
         fun localizedRelayStatusText(context: Context, state: McpRelayConnectionState): String = when (val status = state.status) {
@@ -1125,7 +1197,7 @@ open class McpBridgeService : Service() {
 
             McpAccessScope.LAN -> {
                 val wifiIp = wifiIpv4Provider()?.takeIf { isPrivateLanAddress(it) }
-                    ?: throw IllegalStateException(noWifiErrorMessage)
+                    ?: throw McpNoWifiIpv4Exception(noWifiErrorMessage)
                 wifiIp to wifiIp
             }
         }
