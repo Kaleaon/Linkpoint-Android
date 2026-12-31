@@ -248,6 +248,12 @@ class ThemedSegmentedSubViewBarMetroCompactRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("AWAY", host.session.presenceConfig.value.status.name)
 
+        // Declutter: controls live in a collapsed accordion; expand it first.
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_touch_input")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         // Joystick horizontal mode selector preserves test tags and updates host mode
         val _ = composeRule.onNodeWithTag("quick_prefs_joystick_horizontal_strafe")
             .performScrollTo()
@@ -255,6 +261,12 @@ class ThemedSegmentedSubViewBarMetroCompactRobolectricTest {
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals("STRAFE", host.joystickHorizontalMode.value.name)
+
+        // Declutter: controls live in a collapsed accordion; expand it first.
+        val _ = composeRule.onNodeWithTag("quick_prefs_accordion_sky_presets")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
 
         // Metro pivot renders lowercase text for sky preset entry
         val _ = composeRule.onNodeWithTag("quick_prefs_sky_midday")

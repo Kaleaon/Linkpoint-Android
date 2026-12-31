@@ -44,8 +44,8 @@ import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying that Inventory, Outfits Saved, Outfits Starters,
- * and Offline Companion Hub grids collapse to 1 column at large font scales on phones and cap at
- * 4 columns on 1280dp tablets while preserving WIDE_GRID container widths.
+ * and Offline Companion Hub grids collapse to 1 column at large font scales on phones and scale to
+ * 6–8 columns on 1280dp tablets while preserving WIDE_GRID container widths.
  */
 @RunWith(RobolectricTestRunner::class)
 class ResponsiveLazyTileGridScreensRobolectricTest {
@@ -77,7 +77,7 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
         val libraryClothingId = UUID.fromString("00000000-0000-4000-9100-000000000005")
         val initialOutfitsId = UUID.fromString("00000000-0000-4000-9100-000000000006")
 
-        val savedOutfits = (1..8).map { idx ->
+        val savedOutfits = (1..10).map { idx ->
             InventoryFolder(
                 id = UUID.fromString("00000000-0000-4000-9200-%012d".format(idx)),
                 parentId = myOutfitsId,
@@ -86,7 +86,7 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
                 version = 1,
             )
         }
-        val starterOutfits = (1..8).map { idx ->
+        val starterOutfits = (1..10).map { idx ->
             InventoryFolder(
                 id = UUID.fromString("00000000-0000-4000-9300-%012d".format(idx)),
                 parentId = initialOutfitsId,
@@ -95,7 +95,7 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
                 version = 1,
             )
         }
-        val rootItems = (1..10).map { idx ->
+        val rootItems = (1..16).map { idx ->
             val id = UUID.fromString("00000000-0000-4000-9400-%012d".format(idx))
             InventoryItem(
                 id = id,
@@ -180,7 +180,7 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
     }
 
     @Test
-    fun inventoryGridCapsAtFourColumnsOn1280dpTablet() {
+    fun inventoryGridScalesToSixToEightColumnsOn1280dpTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
@@ -199,17 +199,41 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
         val gridBounds = composeRule.onNodeWithTag("inventory_content_grid").assertIsDisplayed().getBoundsInRoot()
         assertTrue("Expected WIDE_GRID width > 960dp on 1280dp tablet, got ${gridBounds.width}", gridBounds.width > 960.dp)
 
-        // Root has 2 folders before rootItems, so rootItems[2..5] form a complete 4-column row
-        // and rootItems[6] wraps to the next row.
+        // Root has 2 folders before rootItems, so rootItems[0] starts in column 3 of row 1.
+        // Scroll to the first item that wraps onto row 2 and count how many items fit on a full row.
         val _ = composeRule
             .onNodeWithTag("inventory_content_grid")
-            .performScrollToKey("item_${catalog.rootItemIds[2]}")
+            .performScrollToKey("item_${catalog.rootItemIds[0]}")
         composeRule.waitForIdle()
 
-        val bounds = catalog.rootItemIds.subList(2, 7).map { id ->
+        val initialBounds = catalog.rootItemIds.take(8).map { id ->
             composeRule.onNodeWithTag("inventory_grid_item_$id").getUnclippedBoundsInRoot()
         }
-        assertEquals("Expected Inventory grid to cap at 4 columns on 1280dp tablet", 4, countSameRow(bounds))
+        val itemsOnRow1 = countSameRow(initialBounds)
+        val totalColumns = itemsOnRow1 + 2
+        assertTrue(
+            "Expected Inventory grid to render 6..8 columns on 1280dp tablet, got $totalColumns",
+            totalColumns in 6..8,
+        )
+
+        val fullRowStartIndex = itemsOnRow1
+        val _ = composeRule
+            .onNodeWithTag("inventory_content_grid")
+            .performScrollToKey("item_${catalog.rootItemIds[fullRowStartIndex]}")
+        composeRule.waitForIdle()
+
+        val fullRowAndNextBounds = catalog.rootItemIds.subList(fullRowStartIndex, fullRowStartIndex + totalColumns + 1).map { id ->
+            composeRule.onNodeWithTag("inventory_grid_item_$id").getUnclippedBoundsInRoot()
+        }
+        assertEquals(
+            "Expected complete row of $totalColumns Inventory items on 1280dp tablet",
+            totalColumns,
+            countSameRow(fullRowAndNextBounds),
+        )
+        assertTrue(
+            "Expected Inventory cards to avoid excessive stretching (<= 240dp), got ${fullRowAndNextBounds[0].width}",
+            fullRowAndNextBounds[0].width <= 240.dp,
+        )
     }
 
     @Test
@@ -247,7 +271,7 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
     }
 
     @Test
-    fun outfitsSavedGridCapsAtFourColumnsOn1280dpTablet() {
+    fun outfitsSavedGridScalesToSixToEightColumnsOn1280dpTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
@@ -270,23 +294,24 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
             .performScrollToKey("outfit_${catalog.savedOutfitIds[0]}")
         composeRule.waitForIdle()
 
-        val firstRowBounds = catalog.savedOutfitIds.take(4).map { id ->
+        val sampleBounds = catalog.savedOutfitIds.take(9).map { id ->
             composeRule.onNodeWithTag("outfit_card_$id").getUnclippedBoundsInRoot()
         }
-        assertEquals("Expected first 4 Saved Outfit cards on row 1", 4, countSameRow(firstRowBounds))
+        val columns = countSameRow(sampleBounds)
+        assertTrue("Expected Saved Outfits grid to render 6..8 columns on 1280dp tablet, got $columns", columns in 6..8)
         assertTrue(
-            "Expected 4-column Saved Outfit cards to be wide (> 240dp on 1280dp tablet), got ${firstRowBounds[0].width}",
-            firstRowBounds[0].width > 240.dp,
+            "Expected Saved Outfit cards to avoid stretching past 240dp on 1280dp tablet, got ${sampleBounds[0].width}",
+            sampleBounds[0].width <= 240.dp,
         )
 
         val _ = composeRule
             .onNodeWithTag("outfits_content_grid")
-            .performScrollToKey("outfit_${catalog.savedOutfitIds[4]}")
+            .performScrollToKey("outfit_${catalog.savedOutfitIds[columns]}")
         composeRule.waitForIdle()
-        val fifthCard = composeRule.onNodeWithTag("outfit_card_${catalog.savedOutfitIds[4]}").getUnclippedBoundsInRoot()
+        val wrappedCard = composeRule.onNodeWithTag("outfit_card_${catalog.savedOutfitIds[columns]}").getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected 5th Saved Outfit card to align in column 1 on row 2",
-            kotlin.math.abs(fifthCard.left.value - firstRowBounds[0].left.value) <= 2f,
+            "Expected card ${columns + 1} to align in column 1 on row 2",
+            kotlin.math.abs(wrappedCard.left.value - sampleBounds[0].left.value) <= 2f,
         )
     }
 
@@ -325,7 +350,7 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
     }
 
     @Test
-    fun outfitsStartersGridCapsAtFourColumnsOn1280dpTablet() {
+    fun outfitsStartersGridScalesToSixToEightColumnsAndAdaptsToFontScaleOn1280dpTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
@@ -333,9 +358,15 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
         setSessionInventory(host.session, catalog.state)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
 
+        val fontScaleState = androidx.compose.runtime.mutableFloatStateOf(1.0f)
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                OutfitsAppearanceScreen(host = host)
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleState.floatValue),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    OutfitsAppearanceScreen(host = host)
+                }
             }
         }
         composeRule.waitForIdle()
@@ -348,23 +379,47 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
             .performScrollToNode(hasTestTag("starter_card_${catalog.starterOutfitIds[0]}"))
         composeRule.waitForIdle()
 
-        val firstRowBounds = catalog.starterOutfitIds.take(4).map { id ->
+        val sampleBounds = catalog.starterOutfitIds.take(9).map { id ->
             composeRule.onNodeWithTag("starter_card_$id").getUnclippedBoundsInRoot()
         }
-        assertEquals("Expected first 4 Starter Avatar cards on row 1", 4, countSameRow(firstRowBounds))
+        val columnsAtDefaultFont = countSameRow(sampleBounds)
         assertTrue(
-            "Expected 4-column Starter Avatar cards to be wide (> 240dp on 1280dp tablet), got ${firstRowBounds[0].width}",
-            firstRowBounds[0].width > 240.dp,
+            "Expected Starter Avatars grid to render 6..8 columns on 1280dp tablet, got $columnsAtDefaultFont",
+            columnsAtDefaultFont in 6..8,
+        )
+        assertTrue(
+            "Expected Starter Avatar cards to avoid stretching past 240dp on 1280dp tablet, got ${sampleBounds[0].width}",
+            sampleBounds[0].width <= 240.dp,
         )
 
         val _ = composeRule
             .onNodeWithTag("starters_content_grid")
-            .performScrollToNode(hasTestTag("starter_card_${catalog.starterOutfitIds[4]}"))
+            .performScrollToNode(hasTestTag("starter_card_${catalog.starterOutfitIds[columnsAtDefaultFont]}"))
         composeRule.waitForIdle()
-        val fifthCard = composeRule.onNodeWithTag("starter_card_${catalog.starterOutfitIds[4]}").getUnclippedBoundsInRoot()
+        val wrappedCard = composeRule.onNodeWithTag("starter_card_${catalog.starterOutfitIds[columnsAtDefaultFont]}")
+            .getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected 5th Starter Avatar card to align in column 1 on row 2",
-            kotlin.math.abs(fifthCard.left.value - firstRowBounds[0].left.value) <= 2f,
+            "Expected starter card ${columnsAtDefaultFont + 1} to align in column 1 on row 2",
+            kotlin.math.abs(wrappedCard.left.value - sampleBounds[0].left.value) <= 2f,
+        )
+
+        // Scaling font between 1.0x and 1.5x grows adaptiveGridMinCellSize(180.dp) and reduces column count.
+        composeRule.runOnIdle {
+            fontScaleState.floatValue = 1.3f
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag("starters_content_grid")
+            .performScrollToNode(hasTestTag("starter_card_${catalog.starterOutfitIds[0]}"))
+        composeRule.waitForIdle()
+
+        val scaledBounds = catalog.starterOutfitIds.take(columnsAtDefaultFont).map { id ->
+            composeRule.onNodeWithTag("starter_card_$id").getUnclippedBoundsInRoot()
+        }
+        val columnsAtScaledFont = countSameRow(scaledBounds)
+        assertTrue(
+            "Expected Starter Avatars grid to reduce columns at 1.3x font scale (default=$columnsAtDefaultFont, scaled=$columnsAtScaledFont)",
+            columnsAtScaledFont in 2 until columnsAtDefaultFont,
         )
     }
 
@@ -424,7 +479,7 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
     }
 
     @Test
-    fun offlineCompanionHubOutfitsGridCapsAtFourColumnsOn1280dpTablet() {
+    fun offlineCompanionHubOutfitsGridScalesToSixToEightColumnsOn1280dpTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
@@ -432,7 +487,7 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
         val _ = host.prefs.upsertSavedAccount(account)
         host.savedAccounts.value = host.prefs.loadSavedAccounts()
         val scope = host.prefs.canonicalAccountScope("agni", "Tablet Resident", host.customGrids.value)
-        val outfitIds = (1..6).map { idx -> UUID.fromString("00000000-0000-4000-9600-%012d".format(idx)) }
+        val outfitIds = (1..10).map { idx -> UUID.fromString("00000000-0000-4000-9600-%012d".format(idx)) }
         host.outfitLookbookStore.saveOutfitMetadata(
             scope,
             outfitIds.mapIndexed { idx, id -> CachedOutfitMetadata(id, "Offline Outfit ${idx + 1}", 3) },
@@ -462,28 +517,39 @@ class ResponsiveLazyTileGridScreensRobolectricTest {
         val gridBounds = composeRule.onNodeWithTag("offline_hub_outfits_grid").assertIsDisplayed().getBoundsInRoot()
         assertTrue("Expected WIDE_GRID width > 960dp on 1280dp tablet, got ${gridBounds.width}", gridBounds.width > 960.dp)
 
-        val firstRowBounds = outfitIds.take(4).map { id ->
-            composeRule.onNodeWithTag("offline_hub_outfit_card_$id", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val _ = composeRule
+            .onNodeWithTag("offline_hub_outfits_grid")
+            .performScrollToKey(outfitIds[0])
+        composeRule.waitForIdle()
+
+        val sampleBounds = buildList {
+            for (id in outfitIds.take(9)) {
+                val tag = "offline_hub_outfit_card_$id"
+                if (composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+                    break
+                }
+                add(composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot())
+            }
         }
-        assertEquals(
-            "Expected first 4 Offline Companion Hub outfit cards on row 1",
-            4,
-            countSameRow(firstRowBounds),
+        val columns = countSameRow(sampleBounds)
+        assertTrue(
+            "Expected Offline Companion Hub outfits grid to render 6..8 columns on 1280dp tablet, got $columns",
+            columns in 6..8,
         )
         assertTrue(
-            "Expected 4-column Offline Companion Hub cards to be wide (> 240dp on 1280dp tablet), got ${firstRowBounds[0].width}",
-            firstRowBounds[0].width > 240.dp,
+            "Expected Offline Companion Hub cards to avoid stretching past 240dp on 1280dp tablet, got ${sampleBounds[0].width}",
+            sampleBounds[0].width <= 240.dp,
         )
 
         val _ = composeRule
             .onNodeWithTag("offline_hub_outfits_grid")
-            .performScrollToKey(outfitIds[4])
+            .performScrollToKey(outfitIds[columns])
         composeRule.waitForIdle()
-        val fifthCard = composeRule.onNodeWithTag("offline_hub_outfit_card_${outfitIds[4]}", useUnmergedTree = true)
+        val wrappedCard = composeRule.onNodeWithTag("offline_hub_outfit_card_${outfitIds[columns]}", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected 5th Offline Companion Hub card to align in column 1 on row 2",
-            kotlin.math.abs(fifthCard.left.value - firstRowBounds[0].left.value) <= 2f,
+            "Expected Offline Companion Hub card ${columns + 1} to align in column 1 on row 2",
+            kotlin.math.abs(wrappedCard.left.value - sampleBounds[0].left.value) <= 2f,
         )
     }
 }
