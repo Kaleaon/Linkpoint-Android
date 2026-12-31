@@ -132,8 +132,16 @@ internal fun CameraRig.applyRailPoseImpl(
     clearPendingAnchors()
     lockedYawOffset = 0f
     this.yaw = wrapAngle(yaw)
-    val minPitch = if (effectiveMode == CameraMode.MOUSELOOK) -1.2f else -0.45f
-    val maxPitch = if (effectiveMode == CameraMode.MOUSELOOK) 1.2f else 1.42f
+    val minPitch = when (effectiveMode) {
+        CameraMode.MOUSELOOK -> -1.2f
+        CameraMode.FLYCAM -> FlycamState.MIN_PITCH_RAD
+        else -> -0.45f
+    }
+    val maxPitch = when (effectiveMode) {
+        CameraMode.MOUSELOOK -> 1.2f
+        CameraMode.FLYCAM -> FlycamState.MAX_PITCH_RAD
+        else -> 1.42f
+    }
     this.pitch = if (pitch.isFinite()) pitch.coerceIn(minPitch, maxPitch) else DEFAULT_PITCH
     reconcileSeatedMouselookAfterDirectModeSet(effectiveMode)
     this.distance = if (distance.isFinite()) distance.coerceIn(MIN_DISTANCE, baseMaxDistance()) else DEFAULT_DISTANCE
@@ -185,9 +193,14 @@ internal fun CameraRig.applyGyroViewfinderDeltaImpl(
         cancelCameraRail()
         suspendScriptedCamera()
     }
-    val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitchRad else -deltaPitchRad
-    val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
-    val maxPitch = 1.42f
+    val isLookUpPitchMode = mode == CameraMode.MOUSELOOK || mode == CameraMode.FLYCAM
+    val signedPitchDelta = if (isLookUpPitchMode) deltaPitchRad else -deltaPitchRad
+    val minPitch = when (mode) {
+        CameraMode.FLYCAM -> FlycamState.MIN_PITCH_RAD
+        CameraMode.MOUSELOOK -> -1.42f
+        else -> -0.45f
+    }
+    val maxPitch = if (mode == CameraMode.FLYCAM) FlycamState.MAX_PITCH_RAD else 1.42f
     if (mode == CameraMode.MOUSELOOK && seatedMouselook.active) {
         seatedMouselook.localYaw = wrapAngle(gyroAnchorYaw + deltaYawRad)
         seatedMouselook.localPitch = (gyroAnchorPitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
