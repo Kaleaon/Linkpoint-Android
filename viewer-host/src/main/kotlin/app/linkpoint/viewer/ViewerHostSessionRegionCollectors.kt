@@ -112,6 +112,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             }
     }
     val _ = scope.launch {
+        var hasSeenState = false
         session.state.collect { state ->
             if (state == ConnectionState.CONNECTED) {
                 syncFavoriteLandmarkOrderFromPrefs()
@@ -119,10 +120,21 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                 uiSounds.preloadConfiguredSounds()
             } else {
                 inventorySoundPreview.stop()
+                if (hasSeenState) {
+                    commuteBriefingController.stop()
+                }
                 spokenReadout.clearQueue()
                 documentAudioReader.stop()
             }
+            hasSeenState = true
         }
+    }
+    val _ = scope.launch {
+        chatIntelligenceController.sessionEpoch
+            .drop(1)
+            .collect {
+                commuteBriefingController.stop()
+            }
     }
     val _ = scope.launch {
         combine(
@@ -386,6 +398,9 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     parcelAudio.reconnectActiveStreams()
                 }
             }
+        },
+        onFlushPendingDigests = {
+            backgroundNotifications.flushPendingGroupDigestsAndAwaitIpc()
         },
     )
     connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }

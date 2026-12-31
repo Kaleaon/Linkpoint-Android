@@ -316,3 +316,12 @@ sealed class RlvaEffect {
         val sourceObjectId: UUID? = null,
     ) : RlvaEffect()
 }
+
+/**
+ * Result of applying an asynchronous resolved `@*this` shared-folder lock mutation, reporting
+ * whether restriction state changed along with any resulting `@notify` effects to dispatch.
+ */
+data class RlvaResolvedThisFolderLockResult(
+    val changed: Boolean,
+    val effects: List<RlvaEffect> = emptyList(),
+)
