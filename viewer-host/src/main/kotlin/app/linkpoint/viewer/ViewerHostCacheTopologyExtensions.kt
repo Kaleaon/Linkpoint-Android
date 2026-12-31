@@ -130,6 +130,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         },
     ) {
         withContext(Dispatchers.IO) {
+            uiSounds.stop()
             backgroundCache.resetPendingWrites()
             try {
                 caches.switchGrid(targetKey)
