@@ -1292,6 +1292,8 @@ private fun OfflineBuildStudioActiveTabSection(
                 transformClipboard = activeTransformClipboard,
                 onTransformClipboardChange = onTransformClipboardChange,
                 resetRevision = objectEditGuard.discardRevision,
+                selectedReferenceLocalId = state.referenceLocalId,
+                onSelectReferenceLocalId = { state.selectReferenceLocalId(it) },
             )
         }
 

@@ -56,6 +56,14 @@ object ProjectorGoboAtlas {
     const val MATERIAL_PROJECTOR_GOBO_BLIT: String = "projector_gobo_blit"
 
     /**
+     * Immutable Filament `Texture.Usage` flags for the 5-mip `1024x512` `RGBA8` gobo atlas texture.
+     * Vulkan requires `GEN_MIPMAPPABLE` (`BLIT_SRC | BLIT_DST`) at `VkImage` creation time so
+     * `Texture.generateMipmaps(engine)` can populate mip levels 1..4 safely.
+     */
+    const val ATLAS_TEXTURE_USAGE: Int =
+        Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE or Texture.Usage.GEN_MIPMAPPABLE
+
+    /**
      * Exact GPU byte size of the 5-level `1024x512` `RGBA8` atlas texture (levels 0..4 = `2,793,472` bytes).
      */
     const val ATLAS_ALLOCATED_BYTES: Long = 2_793_472L
@@ -409,7 +417,7 @@ class ProjectorGoboAtlasPass(
                 .levels(ProjectorGoboAtlas.ATLAS_MIP_LEVELS)
                 .sampler(Texture.Sampler.SAMPLER_2D)
                 .format(Texture.InternalFormat.RGBA8)
-                .usage(Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE)
+                .usage(ProjectorGoboAtlas.ATLAS_TEXTURE_USAGE)
                 .build(engine)
                 .also { createdAtlas = it }
 

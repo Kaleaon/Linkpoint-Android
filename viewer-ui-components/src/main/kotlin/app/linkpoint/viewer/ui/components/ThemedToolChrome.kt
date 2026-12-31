@@ -41,6 +41,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -88,6 +89,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -788,108 +790,6 @@ fun resolveRetroCloseBevelRaised(
     tokens: RetroControlBevelTokens,
 ): Boolean = if (isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
-val LocalPanelSpineHeaderHeightReporter = compositionLocalOf<((Int) -> Unit)?> { null }
-
-@Composable
-fun PanelSpineDecoration(
-    spine: PanelSpineStyle,
-    accentColor: Color,
-    topSweepBarHeight: Dp? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    when (spine) {
-        PanelSpineStyle.NONE -> Unit
-
-        PanelSpineStyle.LCARS_ELBOW -> LcarsPanelSpine(
-            accentColor = accentColor,
-            secondaryColor = cs.secondary,
-            tertiaryColor = cs.tertiary,
-            topSweepBarHeight = topSweepBarHeight,
-        )
-
-        PanelSpineStyle.ART_DECO_RULE -> Box(
-            Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .background(accentColor),
-        )
-    }
-}
-
-@Composable
-fun PanelSpineContainer(
-    spine: PanelSpineStyle,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    fillHeight: Boolean = false,
-    content: @Composable (Modifier) -> Unit,
-) {
-    if (spine != PanelSpineStyle.NONE) {
-        var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
-        val density = LocalDensity.current
-        val reportHeaderHeight: (Int) -> Unit = remember {
-            { heightPx ->
-                if (measuredHeaderHeightPx != heightPx) {
-                    measuredHeaderHeightPx = heightPx
-                }
-            }
-        }
-        val topSweepBarHeight = if (measuredHeaderHeightPx > 0) {
-            with(density) { measuredHeaderHeightPx.toDp() }
-        } else {
-            null
-        }
-        CompositionLocalProvider(LocalPanelSpineHeaderHeightReporter provides reportHeaderHeight) {
-            // Single persistent Layout across fillHeight toggles avoids IntrinsicSize.Min crashes
-            // on SubcomposeLayout descendants and prevents unmounting panelColumn / detaching focus.
-            val lcars = LocalLinkpointLook.current.lcars
-            val spineWidthDp = when (spine) {
-                PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
-                PanelSpineStyle.ART_DECO_RULE -> 3.dp
-                PanelSpineStyle.NONE -> 0.dp
-            }
-            Layout(
-                modifier = if (fillHeight) modifier.fillMaxSize() else modifier.fillMaxWidth(),
-                content = {
-                    PanelSpineDecoration(
-                        spine = spine,
-                        accentColor = accentColor,
-                        topSweepBarHeight = topSweepBarHeight,
-                    )
-                    content(Modifier)
-                },
-            ) { measurables, constraints ->
-                val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
-                val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
-                val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
-                val contentMinHeight = if (fillHeight && constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
-                val contentConstraints = constraints.copy(
-                    minWidth = contentMinWidth,
-                    maxWidth = contentMaxWidth,
-                    minHeight = contentMinHeight,
-                )
-                val contentPlaceable = measurables[1].measure(contentConstraints)
-                val totalHeight = if (fillHeight && constraints.hasBoundedHeight) {
-                    constraints.maxHeight
-                } else {
-                    contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-                }
-                val spinePlaceable = measurables[0].measure(
-                    Constraints.fixed(width = spineWidthPx, height = totalHeight),
-                )
-                val totalWidth = (spinePlaceable.width + contentPlaceable.width)
-                    .coerceIn(constraints.minWidth, constraints.maxWidth)
-                layout(totalWidth, totalHeight) {
-                    spinePlaceable.placeRelative(0, 0)
-                    contentPlaceable.placeRelative(spinePlaceable.width, 0)
-                }
-            }
-        }
-    } else {
-        content(if (fillHeight) modifier.fillMaxSize() else modifier.fillMaxWidth())
-    }
-}
-
 val LocalEmbeddedInFloater = compositionLocalOf { false }
 
 /**
@@ -1356,11 +1256,7 @@ fun ThemedToolPanel(
             flatOverlayChrome = style.flatOverlayChrome,
             suppressTonalElevation = style.suppressTonalElevation,
         )
-        val isFrostedHost = resolveChromeSurfaceDecorationKind(
-            pack = pack,
-            glassEnabled = glassEnabled,
-            highContrast = resolvedLook.highContrast,
-        ) == ChromeSurfaceDecorationKind.FROSTED
+        val decorationKind = resolveChromeSurfaceDecorationKind(pack, glassEnabled = glassEnabled, highContrast = resolvedLook.highContrast)
         ThemedSurface(
             modifier = surfaceModifier,
             role = ThemedSurfaceRole.PANEL,
@@ -1377,9 +1273,10 @@ fun ThemedToolPanel(
             val contentCs = MaterialTheme.colorScheme
             CompositionLocalProvider(
                 LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, contentCs, LocalTonalContainerTier.current),
+                LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
             ) {
                 FrostedBackdropScope(
-                    active = isFrostedHost,
+                    active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
                     containerTint = contentCs.surfaceContainerHigh,
                     rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: contentCs.onSurface,
                     glassAlpha = 0.82f,
@@ -1489,6 +1386,13 @@ fun PanelChromeHeader(
     val clampedMaxMeasure = maxMeasure?.takeIf { it != Dp.Unspecified && it > 0.dp }
     val measureModifier = clampedMaxMeasure?.let { Modifier.widthIn(max = it) } ?: Modifier
     val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
+    if (reportHeaderHeight != null) {
+        DisposableEffect(reportHeaderHeight) {
+            onDispose {
+                reportHeaderHeight(0)
+            }
+        }
+    }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
