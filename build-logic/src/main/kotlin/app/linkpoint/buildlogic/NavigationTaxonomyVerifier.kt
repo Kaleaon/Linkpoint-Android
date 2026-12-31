@@ -252,8 +252,7 @@ object NavigationTaxonomyVerifier {
             throw GradleException(
                 "navigation-taxonomy.v1.json provenance verification failed:\n" +
                     errors.joinToString("\n") { " - $it" } +
-                    "\nSync docs/navigation-taxonomy.v1.json from linkpoint-design and re-run " +
-                    "`./gradlew :app:verifyDesignTokensParity`.",
+                    "\nSync docs/navigation-taxonomy.v1.json from linkpoint-design.",
             )
         }
     }
