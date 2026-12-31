@@ -247,8 +247,9 @@ internal fun ConferenceConversationView(
         confSearchState.syncMatches(confSearchMatches)
     }
     val activeConfSearchMatch = confSearchMatches.getOrNull(confSearchState.activeMatchIndex)
-    LaunchedEffect(confSearchState.isOpen, confSearchState.navigationRevision, activeConfSearchMatch?.messageIndex) {
-        val targetIndex = activeConfSearchMatch?.messageIndex ?: return@LaunchedEffect
+    val activeConfSearchMatchIndex = activeConfSearchMatch?.messageIndex
+    LaunchedEffect(confSearchState.isOpen, confSearchState.navigationRevision, activeConfSearchMatchIndex) {
+        val targetIndex = activeConfSearchMatchIndex ?: return@LaunchedEffect
         if (confSearchState.isOpen && targetIndex in visibleEntries.indices) {
             if (reducedMotion) {
                 listState.scrollToItem(targetIndex)

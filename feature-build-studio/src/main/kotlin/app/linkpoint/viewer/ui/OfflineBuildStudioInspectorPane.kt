@@ -133,8 +133,6 @@ fun OfflineBuildStudioInspectorPane(
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val runGuardedAction = objectEditGuard.runGuardedAction
-    val advisoryEstimate = state.advisoryLandImpactEstimate()
-    val budgetEvaluation = state.parcelBudgetEvaluation()
     val setStatus: (String, Boolean) -> Unit = { msg, isError ->
         onStatusBannerChange(BuildStudioStatus(message = msg, isError = isError))
     }
@@ -145,654 +143,37 @@ fun OfflineBuildStudioInspectorPane(
             .testTag("offline_build_inspector_pane"),
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
-        // Header card with summary and unified scene Undo/Redo actions
-        ThemedCard(modifier = Modifier.fillMaxWidth()) {
-            val contentCs = MaterialTheme.colorScheme
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.World.BuildTools,
-                            contentDescription = null,
-                            tint = contentCs.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Column {
-                            Text(
-                                text = viewerStringResource("offline_build_studio_title", "Offline Build Studio"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = contentCs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = viewerStringResource("offline_build_studio_subtitle", "Local prim workspace · No account or network required"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    ThemedUndoRedoHeaderActions(
-                        canUndo = undoRedoUi.canUndo,
-                        canRedo = undoRedoUi.canRedo,
-                        onUndo = {
-                            runGuardedAction {
-                                snack.currentSnackbarData?.dismiss()
-                                val entry = state.undo()
-                                if (entry != null) {
-                                    onStatusBannerChange(
-                                        BuildStudioStatus(
-                                            message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
-                                            isError = false,
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                        onRedo = {
-                            runGuardedAction {
-                                snack.currentSnackbarData?.dismiss()
-                                val entry = state.redo()
-                                if (entry != null) {
-                                    onStatusBannerChange(
-                                        BuildStudioStatus(
-                                            message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
-                                            isError = false,
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                        undoTestTag = "offline_build_undo_button",
-                        redoTestTag = "offline_build_redo_button",
-                        undoContentDescription = undoRedoUi.undoContentDesc,
-                        redoContentDescription = undoRedoUi.redoContentDesc,
-                    )
-                }
-
-                Text(
-                    text = viewerPluralStringResource(
-                        "offline_build_studio_prim_count",
-                        "%1\$d prim · %2\$d selected",
-                        "%1\$d prims · %2\$d selected",
-                        prims.size,
-                        prims.size,
-                        state.selectedLocalIds.size,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentCs.primary,
-                    modifier = Modifier.testTag("offline_build_prim_count"),
-                )
-
-                // Advisory Land Impact readout and budget/breakdown toggles
-                val advisorySummaryText = if (budgetEvaluation != null) {
-                    viewerStringResource(
-                        "offline_build_advisory_li_summary_with_budget",
-                        "Advisory est. Land Impact: ~%1\$d / %2\$d LI",
-                        advisoryEstimate.landImpact,
-                        budgetEvaluation.targetBudget,
-                    )
-                } else {
-                    viewerStringResource(
-                        "offline_build_advisory_li_summary",
-                        "Advisory est. Land Impact: ~%1\$d LI",
-                        advisoryEstimate.landImpact,
-                    )
-                }
-                Text(
-                    text = advisorySummaryText,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = if (budgetEvaluation?.isOverBudget == true) contentCs.error else contentCs.onSurface,
-                    modifier = Modifier.testTag("offline_build_advisory_li_summary"),
-                )
-
-                if (budgetEvaluation != null && !budgetEvaluation.isOverBudget) {
-                    Text(
-                        text = viewerStringResource(
-                            "offline_build_budget_remaining",
-                            "Advisory budget remaining: %1\$d LI",
-                            budgetEvaluation.remainingBudget,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.testTag("offline_build_budget_remaining"),
-                    )
-                }
-
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 6.dp,
-                ) {
-                    ThemedChip(
-                        selected = showWeightBreakdown,
-                        onClick = { onShowWeightBreakdownChange(!showWeightBreakdown) },
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (showWeightBreakdown) {
-                                        ViewerResourceBridge.stringResByName("offline_build_li_breakdown_hide", "Hide weights")
-                                    } else {
-                                        ViewerResourceBridge.stringResByName("offline_build_li_breakdown_show", "Weights")
-                                    },
-                                ),
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_li_breakdown_toggle"),
-                    )
-                    ThemedChip(
-                        selected = showBudgetControls || state.targetParcelBudget != null,
-                        onClick = {
-                            onShowBudgetControlsChange(!showBudgetControls)
-                            if (showBudgetControls) {
-                                onCustomBudgetInputChange(state.targetParcelBudget?.toString().orEmpty())
-                            }
-                        },
-                        label = {
-                            Text(
-                                if (state.targetParcelBudget != null) {
-                                    viewerStringResource(
-                                        "offline_build_budget_button_active",
-                                        "Budget: %1\$d LI",
-                                        state.targetParcelBudget!!,
-                                    )
-                                } else {
-                                    viewerStringResource("offline_build_budget_button", "Parcel budget")
-                                },
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_budget_toggle"),
-                    )
-                }
-
-                if (budgetEvaluation?.isOverBudget == true) {
-                    ThemedInlineStatusBanner(
-                        message = viewerStringResource(
-                            "offline_build_budget_over_warning",
-                            "Advisory estimate (~%1\$d LI) exceeds target budget (%2\$d LI) by %3\$d LI.",
-                            budgetEvaluation.estimatedLandImpact,
-                            budgetEvaluation.targetBudget,
-                            budgetEvaluation.overBudgetBy,
-                        ),
-                        tone = StatusBadgeTone.WARNING,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("offline_build_budget_warning"),
-                    )
-                }
-
-                if (showWeightBreakdown) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("offline_build_li_breakdown"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        ThemedFlowActionRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalSpacing = 12.dp,
-                        ) {
-                            Text(
-                                text = viewerStringResource(
-                                    "offline_build_li_download",
-                                    "Download: %1\$s",
-                                    LocaleFormatters.formatDecimal(advisoryEstimate.downloadWeight, decimals = 1),
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurface,
-                                modifier = Modifier.testTag("offline_build_li_download"),
-                            )
-                            Text(
-                                text = viewerStringResource(
-                                    "offline_build_li_physics",
-                                    "Physics: %1\$s",
-                                    LocaleFormatters.formatDecimal(advisoryEstimate.physicsWeight, decimals = 1),
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurface,
-                                modifier = Modifier.testTag("offline_build_li_physics"),
-                            )
-                            Text(
-                                text = viewerStringResource(
-                                    "offline_build_li_server",
-                                    "Server: %1\$s",
-                                    LocaleFormatters.formatDecimal(advisoryEstimate.serverWeight, decimals = 1),
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurface,
-                                modifier = Modifier.testTag("offline_build_li_server"),
-                            )
-                        }
-                        Text(
-                            text = viewerStringResource("offline_build_advisory_li_note", "Advisory estimate — simulator GetObjectCost is authoritative when connected."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurfaceVariant,
-                            modifier = Modifier.testTag("offline_build_advisory_li_note"),
-                        )
-                    }
-                }
-
-                if (showBudgetControls) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("offline_build_budget_controls"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = viewerStringResource("offline_build_budget_title", "Target parcel budget (advisory)"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                        ThemedFlowActionRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalSpacing = 6.dp,
-                        ) {
-                            val quickPresets = listOf(
-                                ParcelBudgetPreset.PARCEL_512,
-                                ParcelBudgetPreset.PARCEL_1024,
-                                ParcelBudgetPreset.PARCEL_2048,
-                                ParcelBudgetPreset.PARCEL_4096,
-                                ParcelBudgetPreset.PARCEL_FULL_REGION,
-                            )
-                            for (preset in quickPresets) {
-                                ThemedChip(
-                                    selected = state.targetParcelBudget == preset.landImpactAllowance,
-                                    onClick = {
-                                        state.applyParcelBudgetPreset(preset)
-                                        onCustomBudgetInputChange(preset.landImpactAllowance.toString())
-                                    },
-                                    label = {
-                                        Text(
-                                            viewerStringResource(
-                                                "offline_build_budget_preset_label",
-                                                "%1\$s m² (%2\$d LI)",
-                                                LocaleFormatters.formatInteger(preset.areaSqm),
-                                                preset.landImpactAllowance,
-                                            ),
-                                        )
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_build_budget_preset_${preset.areaSqm}"),
-                                )
-                            }
-                        }
-                        AdaptiveContentActionRow(
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                            content = {
-                                ThemedTextField(
-                                    value = customBudgetInput,
-                                    onValueChange = { input ->
-                                        onCustomBudgetInputChange(input.filter { it.isDigit() })
-                                    },
-                                    label = { Text(viewerStringResource("offline_build_budget_custom_label", "Custom LI budget")) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .preserveBuildStudioFocus()
-                                        .testTag("offline_build_budget_custom_input"),
-                                )
-                            },
-                            actions = {
-                                val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
-                                ThemedButton(
-                                    onClick = {
-                                        if (parsedCustomBudget != null) {
-                                            state.updateTargetParcelBudget(parsedCustomBudget)
-                                        }
-                                    },
-                                    enabled = parsedCustomBudget != null,
-                                    variant = ThemedButtonVariant.TONAL,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_build_budget_apply_button"),
-                                ) {
-                                    Text(viewerStringResource("offline_build_budget_apply", "Apply"))
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        state.clearTargetParcelBudget()
-                                        onCustomBudgetInputChange("")
-                                    },
-                                    enabled = state.targetParcelBudget != null,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_build_budget_clear_button"),
-                                ) {
-                                    Text(viewerStringResource("offline_build_budget_clear", "Clear"))
-                                }
-                            },
-                        )
-                    }
-                }
-
-                // Shape preset chips for prim creation
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalSpacing = 6.dp,
-                ) {
-                    OfflinePrimShapePreset.entries.forEach { preset ->
-                        ThemedChip(
-                            selected = createPreset == preset,
-                            onClick = { onCreatePresetChange(preset) },
-                            label = { Text(stringResource(preset.labelRes)) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_create_preset_${preset.testTagSuffix}"),
-                        )
-                    }
-                }
-
-                // Scene prim lifecycle toolbar
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 8.dp,
-                ) {
-                    ThemedButton(
-                        onClick = {
-                            runGuardedAction {
-                                val created = state.createPrim(preset = createPreset)
-                                onFocusCamera(
-                                    created.position,
-                                    OfflineBuildStudioState.computePrimFocusRadius(created),
-                                )
-                                onStatusBannerChange(null)
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_create_prim_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_build_studio_create_prim", "Create Prim"))
-                    }
-
-                    ThemedButton(
-                        onClick = { runGuardedAction { state.selectAll() } },
-                        enabled = prims.isNotEmpty(),
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_select_all_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.SelectAll,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_build_studio_select_all", "Select All"))
-                    }
-
-                    ThemedButton(
-                        onClick = { onShowLinearArray() },
-                        enabled = state.selectedLocalIds.isNotEmpty(),
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_array_button"),
-                    ) {
-                        Text(viewerStringResource("offline_array_title", "Linear array"))
-                    }
-
-                    ThemedButton(
-                        onClick = { onShowColladaExportDialog() },
-                        enabled = prims.isNotEmpty() && !isExportingCollada,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_export_dae_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Inventory.Archive,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_build_collada_export_button", "Export DAE"))
-                    }
-                }
-
-                ThemedHorizontalDivider()
-
-                // Project .pfs persistence toolbar (Open / Save / Queue / Recover)
-                val canQueueToOutbox = !isProjectBusy && hasSelectedAccount
-                val hasPfsOverwriteRisk = prims.isNotEmpty() || state.canUndo || hasUnsavedChanges
-                if (showRecoverAction) {
-                    ThemedInlineStatusBanner(
-                        message = viewerStringResource("offline_grid_pfs_recovery_available", "Uncommitted autosave or undo journal detected."),
-                        tone = StatusBadgeTone.WARNING,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("offline_build_pfs_recovery_banner"),
-                    )
-                }
-                if (isProjectBusy || isExportingCollada) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("offline_build_toolbar_busy_indicator"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (isExportingCollada) {
-                                    ViewerResourceBridge.stringResByName("offline_build_collada_exporting_status", "Exporting COLLADA…")
-                                } else {
-                                    ViewerResourceBridge.stringResByName("offline_grid_pfs_working_status", "Working on .pfs project…")
-                                },
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                        ThemedLinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("offline_build_toolbar_progress_bar"),
-                        )
-                    }
-                }
-                if (outboxStore != null && normalizedAccountScope == null) {
-                    Text(
-                        text = viewerStringResource("offline_build_outbox_no_account_notice", "Select a saved account in Offline Companion Hub before queueing builds to the Outbox."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("offline_build_outbox_no_account_notice"),
-                    )
-                }
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 8.dp,
-                ) {
-                    if (outboxStore != null) {
-                        ThemedButton(
-                            enabled = canQueueToOutbox,
-                            onClick = openQueueOutboxDialog,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_queue_outbox_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.UploadFile,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(viewerStringResource("world_build_rez_studio_plan_queue_offline_button", "Queue for Sync"))
-                        }
-                    }
-
-                    ThemedButton(
-                        enabled = !isProjectBusy,
-                        onClick = { onRequestOpenPfs(hasPfsOverwriteRisk) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_pfs_open_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Inventory.FolderOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_grid_pfs_open_btn", "Open .pfs"))
-                    }
-
-                    ThemedButton(
-                        enabled = !isProjectBusy,
-                        onClick = onRequestSavePfs,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_pfs_save_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Save,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_grid_pfs_save_btn", "Save .pfs"))
-                    }
-
-                    if (showRecoverAction) {
-                        ThemedButton(
-                            enabled = !isProjectBusy,
-                            onClick = { onRequestRecoverPfs(hasPfsOverwriteRisk) },
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_pfs_recover_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.ResetUndo,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(viewerStringResource("offline_grid_pfs_recover_btn", "Recover autosave"))
-                        }
-                    }
-                }
-
-                ThemedHorizontalDivider()
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    val canDelete = state.selectedLocalIds.isNotEmpty()
-                    val handleDeleteSelectedPrims: () -> Unit = {
-                        val deleteResult = state.deleteSelectedPrimsWithResult()
-                        val removed = deleteResult.deletedCount
-                        val skippedLocked = deleteResult.skippedLockedCount
-                        onStatusBannerChange(
-                            when {
-                                removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                    message = resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("offline_build_delete_blocked_locked", "Cannot delete %1\$d locked prim. Unlock it in the Permissions tab first.", "Cannot delete %1\$d locked prims. Unlock them in the Permissions tab first."),
-                                        skippedLocked,
-                                        skippedLocked,
-                                    ),
-                                    isError = true,
-                                )
-
-                                removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
-                                    message = resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("offline_build_delete_partial_locked", "Deleted %1\$d prim · Protected %2\$d locked", "Deleted %1\$d prims · Protected %2\$d locked"),
-                                        removed,
-                                        removed,
-                                        skippedLocked,
-                                    ),
-                                    isError = false,
-                                )
-
-                                else -> null
-                            },
-                        )
-                        if (removed > 0) {
-                            val deleteEntryId = state.nextUndoEntry?.id
-                            val message = resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("offline_build_delete_snackbar_message", "Deleted %1\$d prim", "Deleted %1\$d prims"),
-                                removed,
-                                removed,
-                            )
-                            val _ = scope.launch {
-                                val _ = showUndoSnackbar(
-                                    hostState = snack,
-                                    message = message,
-                                ) {
-                                    val restored = deleteEntryId?.let(state::undoIfTopEntry)
-                                    if (restored != null) {
-                                        onStatusBannerChange(
-                                            BuildStudioStatus(
-                                                message = formatOfflineHistoryStatus(
-                                                    resources = resources,
-                                                    entry = restored,
-                                                    isRedo = false,
-                                                ),
-                                                isError = false,
-                                            ),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    ThemedButton(
-                        onClick = { runGuardedAction(handleDeleteSelectedPrims) },
-                        enabled = canDelete,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
-                        border = LocalLinkpointLook.current.borderStroke(color = if (canDelete) contentCs.error else contentCs.outlineVariant),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_delete_prim_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Trash,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(viewerStringResource("offline_build_studio_delete", "Delete"))
-                    }
-                }
-            }
-        }
+        OfflineBuildStudioHeaderCard(
+            state = state,
+            prims = prims,
+            hasUnsavedChanges = hasUnsavedChanges,
+            showRecoverAction = showRecoverAction,
+            undoRedoUi = undoRedoUi,
+            snack = snack,
+            outboxStore = outboxStore,
+            normalizedAccountScope = normalizedAccountScope,
+            hasSelectedAccount = hasSelectedAccount,
+            isProjectBusy = isProjectBusy,
+            isExportingCollada = isExportingCollada,
+            createPreset = createPreset,
+            onCreatePresetChange = onCreatePresetChange,
+            showWeightBreakdown = showWeightBreakdown,
+            onShowWeightBreakdownChange = onShowWeightBreakdownChange,
+            showBudgetControls = showBudgetControls,
+            onShowBudgetControlsChange = onShowBudgetControlsChange,
+            customBudgetInput = customBudgetInput,
+            onCustomBudgetInputChange = onCustomBudgetInputChange,
+            onStatusBannerChange = onStatusBannerChange,
+            onFocusCamera = onFocusCamera,
+            onShowLinearArray = onShowLinearArray,
+            onShowColladaExportDialog = onShowColladaExportDialog,
+            openQueueOutboxDialog = openQueueOutboxDialog,
+            onRequestOpenPfs = onRequestOpenPfs,
+            onRequestSavePfs = onRequestSavePfs,
+            onRequestRecoverPfs = onRequestRecoverPfs,
+            runGuardedAction = runGuardedAction,
+            scope = scope,
+        )
 
         statusBanner?.let { banner ->
             ThemedInlineStatusBanner(
@@ -1020,267 +401,17 @@ fun OfflineBuildStudioInspectorPane(
             }
 
             BuildStudioTab.SHAPE -> if (selectedPrim != null) {
-                var offlineShapeParams by remember(selectedPrim.localId, state.revision, objectEditGuard.discardRevision) {
-                    mutableStateOf(selectedPrim.params)
-                }
-                var offlineSculptInfo by remember(selectedPrim.localId, state.revision, objectEditGuard.discardRevision) {
-                    mutableStateOf(selectedPrim.sculpt)
-                }
-                val isPrimLocked = state.isPrimLocked(selectedPrim.localId)
-                val existingEditableMesh = state.editableMeshFor(selectedPrim.localId)
-                val isEditingThisPrim = state.subObjectEditLocalId == selectedPrim.localId && existingEditableMesh != null
-                val (resolvedSubObjectMesh, isRiggedMesh) = remember(selectedPrim, state.revision) {
-                    resolveSubObjectMeshForPrim(selectedPrim)
-                }
-                val isRiggedBlocked = isRiggedMesh || selectedPrim.isAnimesh
-                var showParametricConvertDialog by remember(selectedPrim.localId) { mutableStateOf(false) }
-
-                val performConvertToEditableMesh: () -> Unit = {
-                    runGuardedAction {
-                        when (
-                            val result = state.convertToEditableMesh(
-                                localId = selectedPrim.localId,
-                                resolvedMesh = resolvedSubObjectMesh,
-                                isRiggedMesh = isRiggedBlocked,
-                            )
-                        ) {
-                            is ConvertEditableMeshResult.Converted,
-                            is ConvertEditableMeshResult.AlreadyEditable,
-                            -> {
-                                setStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_converted", "Converted to editable mesh. Parametric shape sliders are now disabled for this prim.")),
-                                    false,
-                                )
-                            }
-
-                            ConvertEditableMeshResult.Locked -> {
-                                setStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_locked", "Unlock this prim before converting or editing sub-object mesh geometry.")),
-                                    true,
-                                )
-                            }
-
-                            ConvertEditableMeshResult.RiggedUnsupported -> {
-                                setStatus(
-                                    resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_rigged", "Rigged meshes with skin weights or joints cannot be edited in sub-object mode.")),
-                                    true,
-                                )
-                            }
-
-                            is ConvertEditableMeshResult.UnsupportedGeometry -> {
-                                setStatus(result.reason, true)
-                            }
-
-                            ConvertEditableMeshResult.MissingPrim -> Unit
-                        }
-                    }
-                }
-
-                if (showParametricConvertDialog) {
-                    ThemedDialog(
-                        title = viewerStringResource("offline_build_sub_object_convert_dialog_title", "Convert to Editable Mesh?"),
-                        onDismissRequest = { showParametricConvertDialog = false },
-                        dismissButton = {
-                            ThemedButton(
-                                onClick = { showParametricConvertDialog = false },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("offline_build_sub_object_convert_cancel_btn"),
-                            ) {
-                                Text(viewerStringResource("action_cancel", "Cancel"))
-                            }
-                        },
-                        confirmButton = {
-                            ThemedButton(
-                                onClick = {
-                                    showParametricConvertDialog = false
-                                    performConvertToEditableMesh()
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("offline_build_sub_object_convert_confirm_btn"),
-                            ) {
-                                Text(viewerStringResource("offline_build_sub_object_convert_confirm", "Convert"))
-                            }
-                        },
-                    ) {
-                        Text(
-                            text = viewerStringResource("offline_build_sub_object_convert_dialog_body", "Converting this parametric prim to an editable mesh bakes its current shape into vertices, edges, and triangles. Parametric shape sliders will no longer apply, though you can undo the conversion."),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-
-                ThemedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("offline_build_sub_object_section"),
-                ) {
-                    val innerCs = MaterialTheme.colorScheme
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        Text(
-                            text = viewerStringResource("offline_build_sub_object_section_title", "Sub-Object Mesh Editor"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        when {
-                            isPrimLocked -> {
-                                ThemedInlineStatusBanner(
-                                    message = viewerStringResource("offline_build_sub_object_banner_locked", "Unlock this prim before converting or editing sub-object mesh geometry."),
-                                    tone = StatusBadgeTone.WARNING,
-                                    modifier = Modifier.testTag("offline_build_sub_object_locked_banner"),
-                                )
-                            }
-
-                            isRiggedBlocked -> {
-                                ThemedInlineStatusBanner(
-                                    message = viewerStringResource("offline_build_sub_object_banner_rigged", "Rigged meshes with skin weights or joints cannot be edited in sub-object mode."),
-                                    tone = StatusBadgeTone.WARNING,
-                                    modifier = Modifier.testTag("offline_build_sub_object_rigged_banner"),
-                                )
-                            }
-
-                            existingEditableMesh == null -> {
-                                ThemedButton(
-                                    onClick = {
-                                        if (selectedPrim.sculpt == null) {
-                                            showParametricConvertDialog = true
-                                        } else {
-                                            performConvertToEditableMesh()
-                                        }
-                                    },
-                                    variant = ThemedButtonVariant.TONAL,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_build_sub_object_convert_btn"),
-                                ) {
-                                    Text(viewerStringResource("offline_build_sub_object_convert_action", "Convert to Editable Mesh"))
-                                }
-                            }
-
-                            else -> {
-                                ThemedInlineStatusBanner(
-                                    message = viewerStringResource("offline_build_sub_object_banner_converted", "Converted to editable mesh. Parametric shape sliders are now disabled for this prim."),
-                                    tone = StatusBadgeTone.PRIMARY,
-                                    modifier = Modifier.testTag("offline_build_sub_object_converted_banner"),
-                                )
-                                ThemedButton(
-                                    onClick = {
-                                        if (isEditingThisPrim) {
-                                            state.exitSubObjectEditMode()
-                                        } else {
-                                            val _ = state.enterSubObjectEditMode(selectedPrim.localId)
-                                        }
-                                    },
-                                    variant = if (isEditingThisPrim) {
-                                        ThemedButtonVariant.PRIMARY
-                                    } else {
-                                        ThemedButtonVariant.TONAL
-                                    },
-                                    selected = isEditingThisPrim,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_build_sub_object_mode_toggle_btn"),
-                                ) {
-                                    Text(
-                                        stringResource(
-                                            if (isEditingThisPrim) {
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_edit_exit", "Exit Sub-Object Mode")
-                                            } else {
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_edit_enter", "Edit Sub-Objects")
-                                            },
-                                        ),
-                                    )
-                                }
-                                if (isEditingThisPrim) {
-                                    ThemedFlowActionRow(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .selectableGroup()
-                                            .testTag("offline_build_sub_object_mode_row"),
-                                    ) {
-                                        val modeEntries = listOf(
-                                            Triple(
-                                                SubObjectEditMode.VERTEX,
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_mode_vertex", "Vertex"),
-                                                "offline_build_sub_object_mode_vertex",
-                                            ),
-                                            Triple(
-                                                SubObjectEditMode.EDGE,
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_mode_edge", "Edge"),
-                                                "offline_build_sub_object_mode_edge",
-                                            ),
-                                            Triple(
-                                                SubObjectEditMode.TRIANGLE,
-                                                ViewerResourceBridge.stringResByName("offline_build_sub_object_mode_triangle", "Triangle"),
-                                                "offline_build_sub_object_mode_triangle",
-                                            ),
-                                        )
-                                        for ((mode, labelRes, tag) in modeEntries) {
-                                            ThemedChip(
-                                                selected = state.subObjectEditMode == mode,
-                                                onClick = { state.setSubObjectEditMode(mode) },
-                                                label = { Text(stringResource(labelRes)) },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag(tag),
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = viewerStringResource(
-                                            "offline_build_sub_object_selection_summary",
-                                            "Selected: %1\$d · V:%2\$d E:%3\$d T:%4\$d",
-                                            state.selectedSubObjectIds.size,
-                                            existingEditableMesh.vertexCount,
-                                            existingEditableMesh.edgeCount,
-                                            existingEditableMesh.triangleCount,
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = innerCs.onSurfaceVariant,
-                                        modifier = Modifier.testTag("offline_build_sub_object_selection_summary"),
-                                    )
-                                    Text(
-                                        text = viewerStringResource("offline_build_sub_object_selection_hint", "Tap a vertex, edge, or triangle in the viewport, then drag the gizmo to translate."),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = innerCs.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                BuildStudioShapeTab(
+                OfflineBuildStudioShapeTabSection(
+                    state = state,
                     backend = backend,
-                    selectedObject = selectedPrim,
-                    shapeParams = offlineShapeParams,
-                    onShapeParamsChange = { offlineShapeParams = it },
-                    sculptInfo = offlineSculptInfo,
-                    onSculptInfoChange = { offlineSculptInfo = it },
-                    shapeClipboard = copiedShape,
-                    onShapeClipboardChange = { onCopiedShapeChange(it) },
-                    canModifyObject = !isPrimLocked && existingEditableMesh == null,
+                    selectedPrim = selectedPrim,
+                    objectEditGuard = objectEditGuard,
+                    copiedShape = copiedShape,
+                    onCopiedShapeChange = onCopiedShapeChange,
                     assetDisplayNames = assetDisplayNames,
-                    historyRevision = state.revision.toInt(),
-                    onOpenAssetPicker = { assetType, title, _ ->
-                        onOpenAssetPicker(
-                            assetType,
-                            title,
-                            selectedPrim.localId,
-                            state.selectedFaceIndex,
-                            OfflineAssetPickerSlot.SCULPT_MAP,
-                        )
-                    },
-                    onRecordShapeEdit = { _, _ -> objectEditGuard.onBufferedShapeDirtyChange(false) },
-                    onStatus = setStatus,
-                    onBufferedEditsDirtyChange = objectEditGuard.onBufferedShapeDirtyChange,
-                    resetRevision = objectEditGuard.discardRevision,
+                    onOpenAssetPicker = onOpenAssetPicker,
+                    resolveSubObjectMeshForPrim = resolveSubObjectMeshForPrim,
+                    setStatus = setStatus,
                 )
             }
 
@@ -1450,4 +581,1027 @@ fun OfflineBuildStudioInspectorPane(
             )
         }
     }
+}
+
+@Composable
+private fun OfflineBuildStudioHeaderCard(
+    state: OfflineBuildStudioState,
+    prims: List<SimObject>,
+    hasUnsavedChanges: Boolean,
+    showRecoverAction: Boolean,
+    undoRedoUi: OfflineBuildUndoRedoUiState,
+    snack: SnackbarHostState,
+    outboxStore: OfflineOutboxStore?,
+    normalizedAccountScope: String?,
+    hasSelectedAccount: Boolean,
+    isProjectBusy: Boolean,
+    isExportingCollada: Boolean,
+    createPreset: OfflinePrimShapePreset,
+    onCreatePresetChange: (OfflinePrimShapePreset) -> Unit,
+    showWeightBreakdown: Boolean,
+    onShowWeightBreakdownChange: (Boolean) -> Unit,
+    showBudgetControls: Boolean,
+    onShowBudgetControlsChange: (Boolean) -> Unit,
+    customBudgetInput: String,
+    onCustomBudgetInputChange: (String) -> Unit,
+    onStatusBannerChange: (BuildStudioStatus?) -> Unit,
+    onFocusCamera: (Vec3, Float) -> Unit,
+    onShowLinearArray: () -> Unit,
+    onShowColladaExportDialog: () -> Unit,
+    openQueueOutboxDialog: () -> Unit,
+    onRequestOpenPfs: (Boolean) -> Unit,
+    onRequestSavePfs: () -> Unit,
+    onRequestRecoverPfs: (Boolean) -> Unit,
+    runGuardedAction: (() -> Unit) -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    val resources = LocalContext.current.resources
+    val advisoryEstimate = state.advisoryLandImpactEstimate()
+    val budgetEvaluation = state.parcelBudgetEvaluation()
+
+    // Header card with summary and unified scene Undo/Redo actions
+    ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val contentCs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.World.BuildTools,
+                        contentDescription = null,
+                        tint = contentCs.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Column {
+                        Text(
+                            text = viewerStringResource("offline_build_studio_title", "Offline Build Studio"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = viewerStringResource("offline_build_studio_subtitle", "Local prim workspace · No account or network required"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                ThemedUndoRedoHeaderActions(
+                    canUndo = undoRedoUi.canUndo,
+                    canRedo = undoRedoUi.canRedo,
+                    onUndo = {
+                        runGuardedAction {
+                            snack.currentSnackbarData?.dismiss()
+                            val entry = state.undo()
+                            if (entry != null) {
+                                onStatusBannerChange(
+                                    BuildStudioStatus(
+                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
+                                        isError = false,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    onRedo = {
+                        runGuardedAction {
+                            snack.currentSnackbarData?.dismiss()
+                            val entry = state.redo()
+                            if (entry != null) {
+                                onStatusBannerChange(
+                                    BuildStudioStatus(
+                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
+                                        isError = false,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    undoTestTag = "offline_build_undo_button",
+                    redoTestTag = "offline_build_redo_button",
+                    undoContentDescription = undoRedoUi.undoContentDesc,
+                    redoContentDescription = undoRedoUi.redoContentDesc,
+                )
+            }
+
+            Text(
+                text = viewerPluralStringResource(
+                    "offline_build_studio_prim_count",
+                    "%1\$d prim · %2\$d selected",
+                    "%1\$d prims · %2\$d selected",
+                    prims.size,
+                    prims.size,
+                    state.selectedLocalIds.size,
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = contentCs.primary,
+                modifier = Modifier.testTag("offline_build_prim_count"),
+            )
+
+            // Advisory Land Impact readout and budget/breakdown toggles
+            val advisorySummaryText = if (budgetEvaluation != null) {
+                viewerStringResource(
+                    "offline_build_advisory_li_summary_with_budget",
+                    "Advisory est. Land Impact: ~%1\$d / %2\$d LI",
+                    advisoryEstimate.landImpact,
+                    budgetEvaluation.targetBudget,
+                )
+            } else {
+                viewerStringResource(
+                    "offline_build_advisory_li_summary",
+                    "Advisory est. Land Impact: ~%1\$d LI",
+                    advisoryEstimate.landImpact,
+                )
+            }
+            Text(
+                text = advisorySummaryText,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (budgetEvaluation?.isOverBudget == true) contentCs.error else contentCs.onSurface,
+                modifier = Modifier.testTag("offline_build_advisory_li_summary"),
+            )
+
+            if (budgetEvaluation != null && !budgetEvaluation.isOverBudget) {
+                Text(
+                    text = viewerStringResource(
+                        "offline_build_budget_remaining",
+                        "Advisory budget remaining: %1\$d LI",
+                        budgetEvaluation.remainingBudget,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier.testTag("offline_build_budget_remaining"),
+                )
+            }
+
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = 6.dp,
+            ) {
+                ThemedChip(
+                    selected = showWeightBreakdown,
+                    onClick = { onShowWeightBreakdownChange(!showWeightBreakdown) },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (showWeightBreakdown) {
+                                    ViewerResourceBridge.stringResByName("offline_build_li_breakdown_hide", "Hide weights")
+                                } else {
+                                    ViewerResourceBridge.stringResByName("offline_build_li_breakdown_show", "Weights")
+                                },
+                            ),
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_li_breakdown_toggle"),
+                )
+                ThemedChip(
+                    selected = showBudgetControls || state.targetParcelBudget != null,
+                    onClick = {
+                        onShowBudgetControlsChange(!showBudgetControls)
+                        if (showBudgetControls) {
+                            onCustomBudgetInputChange(state.targetParcelBudget?.toString().orEmpty())
+                        }
+                    },
+                    label = {
+                        Text(
+                            if (state.targetParcelBudget != null) {
+                                viewerStringResource(
+                                    "offline_build_budget_button_active",
+                                    "Budget: %1\$d LI",
+                                    state.targetParcelBudget!!,
+                                )
+                            } else {
+                                viewerStringResource("offline_build_budget_button", "Parcel budget")
+                            },
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_budget_toggle"),
+                )
+            }
+
+            if (budgetEvaluation?.isOverBudget == true) {
+                ThemedInlineStatusBanner(
+                    message = viewerStringResource(
+                        "offline_build_budget_over_warning",
+                        "Advisory estimate (~%1\$d LI) exceeds target budget (%2\$d LI) by %3\$d LI.",
+                        budgetEvaluation.estimatedLandImpact,
+                        budgetEvaluation.targetBudget,
+                        budgetEvaluation.overBudgetBy,
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("offline_build_budget_warning"),
+                )
+            }
+
+            if (showWeightBreakdown) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("offline_build_li_breakdown"),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                ) {
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 12.dp,
+                    ) {
+                        Text(
+                            text = viewerStringResource(
+                                "offline_build_li_download",
+                                "Download: %1\$s",
+                                LocaleFormatters.formatDecimal(advisoryEstimate.downloadWeight, decimals = 1),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurface,
+                            modifier = Modifier.testTag("offline_build_li_download"),
+                        )
+                        Text(
+                            text = viewerStringResource(
+                                "offline_build_li_physics",
+                                "Physics: %1\$s",
+                                LocaleFormatters.formatDecimal(advisoryEstimate.physicsWeight, decimals = 1),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurface,
+                            modifier = Modifier.testTag("offline_build_li_physics"),
+                        )
+                        Text(
+                            text = viewerStringResource(
+                                "offline_build_li_server",
+                                "Server: %1\$s",
+                                LocaleFormatters.formatDecimal(advisoryEstimate.serverWeight, decimals = 1),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurface,
+                            modifier = Modifier.testTag("offline_build_li_server"),
+                        )
+                    }
+                    Text(
+                        text = viewerStringResource("offline_build_advisory_li_note", "Advisory estimate — simulator GetObjectCost is authoritative when connected."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("offline_build_advisory_li_note"),
+                    )
+                }
+            }
+
+            if (showBudgetControls) {
+                OfflineBuildStudioBudgetControlsSection(
+                    state = state,
+                    customBudgetInput = customBudgetInput,
+                    onCustomBudgetInputChange = onCustomBudgetInputChange,
+                )
+            }
+
+            // Shape preset chips for prim creation
+            ThemedFlowActionRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                OfflinePrimShapePreset.entries.forEach { preset ->
+                    ThemedChip(
+                        selected = createPreset == preset,
+                        onClick = { onCreatePresetChange(preset) },
+                        label = { Text(stringResource(preset.labelRes)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_create_preset_${preset.testTagSuffix}"),
+                    )
+                }
+            }
+
+            // Scene prim lifecycle toolbar
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = 8.dp,
+            ) {
+                ThemedButton(
+                    onClick = {
+                        runGuardedAction {
+                            val created = state.createPrim(preset = createPreset)
+                            onFocusCamera(
+                                created.position,
+                                OfflineBuildStudioState.computePrimFocusRadius(created),
+                            )
+                            onStatusBannerChange(null)
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_create_prim_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(viewerStringResource("offline_build_studio_create_prim", "Create Prim"))
+                }
+
+                ThemedButton(
+                    onClick = { runGuardedAction { state.selectAll() } },
+                    enabled = prims.isNotEmpty(),
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_select_all_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.SelectAll,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(viewerStringResource("offline_build_studio_select_all", "Select All"))
+                }
+
+                ThemedButton(
+                    onClick = { onShowLinearArray() },
+                    enabled = state.selectedLocalIds.isNotEmpty(),
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_array_button"),
+                ) {
+                    Text(viewerStringResource("offline_array_title", "Linear array"))
+                }
+
+                ThemedButton(
+                    onClick = { onShowColladaExportDialog() },
+                    enabled = prims.isNotEmpty() && !isExportingCollada,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_export_dae_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Inventory.Archive,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(viewerStringResource("offline_build_collada_export_button", "Export DAE"))
+                }
+            }
+
+            ThemedHorizontalDivider()
+
+            OfflineBuildStudioPersistenceToolbar(
+                state = state,
+                prims = prims,
+                hasUnsavedChanges = hasUnsavedChanges,
+                showRecoverAction = showRecoverAction,
+                outboxStore = outboxStore,
+                normalizedAccountScope = normalizedAccountScope,
+                hasSelectedAccount = hasSelectedAccount,
+                isProjectBusy = isProjectBusy,
+                isExportingCollada = isExportingCollada,
+                snack = snack,
+                onStatusBannerChange = onStatusBannerChange,
+                openQueueOutboxDialog = openQueueOutboxDialog,
+                onRequestOpenPfs = onRequestOpenPfs,
+                onRequestSavePfs = onRequestSavePfs,
+                onRequestRecoverPfs = onRequestRecoverPfs,
+                runGuardedAction = runGuardedAction,
+                scope = scope,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfflineBuildStudioBudgetControlsSection(
+    state: OfflineBuildStudioState,
+    customBudgetInput: String,
+    onCustomBudgetInputChange: (String) -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("offline_build_budget_controls"),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        Text(
+            text = viewerStringResource("offline_build_budget_title", "Target parcel budget (advisory)"),
+            style = MaterialTheme.typography.labelMedium,
+            color = contentCs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = 6.dp,
+        ) {
+            val quickPresets = listOf(
+                ParcelBudgetPreset.PARCEL_512,
+                ParcelBudgetPreset.PARCEL_1024,
+                ParcelBudgetPreset.PARCEL_2048,
+                ParcelBudgetPreset.PARCEL_4096,
+                ParcelBudgetPreset.PARCEL_FULL_REGION,
+            )
+            for (preset in quickPresets) {
+                ThemedChip(
+                    selected = state.targetParcelBudget == preset.landImpactAllowance,
+                    onClick = {
+                        state.applyParcelBudgetPreset(preset)
+                        onCustomBudgetInputChange(preset.landImpactAllowance.toString())
+                    },
+                    label = {
+                        Text(
+                            viewerStringResource(
+                                "offline_build_budget_preset_label",
+                                "%1\$s m² (%2\$d LI)",
+                                LocaleFormatters.formatInteger(preset.areaSqm),
+                                preset.landImpactAllowance,
+                            ),
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_budget_preset_${preset.areaSqm}"),
+                )
+            }
+        }
+        AdaptiveContentActionRow(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            content = {
+                ThemedTextField(
+                    value = customBudgetInput,
+                    onValueChange = { input ->
+                        onCustomBudgetInputChange(input.filter { it.isDigit() })
+                    },
+                    label = { Text(viewerStringResource("offline_build_budget_custom_label", "Custom LI budget")) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .preserveBuildStudioFocus()
+                        .testTag("offline_build_budget_custom_input"),
+                )
+            },
+            actions = {
+                val parsedCustomBudget = customBudgetInput.toIntOrNull()?.takeIf { it > 0 }
+                ThemedButton(
+                    onClick = {
+                        if (parsedCustomBudget != null) {
+                            state.updateTargetParcelBudget(parsedCustomBudget)
+                        }
+                    },
+                    enabled = parsedCustomBudget != null,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_budget_apply_button"),
+                ) {
+                    Text(viewerStringResource("offline_build_budget_apply", "Apply"))
+                }
+                ThemedButton(
+                    onClick = {
+                        state.clearTargetParcelBudget()
+                        onCustomBudgetInputChange("")
+                    },
+                    enabled = state.targetParcelBudget != null,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_budget_clear_button"),
+                ) {
+                    Text(viewerStringResource("offline_build_budget_clear", "Clear"))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun OfflineBuildStudioPersistenceToolbar(
+    state: OfflineBuildStudioState,
+    prims: List<SimObject>,
+    hasUnsavedChanges: Boolean,
+    showRecoverAction: Boolean,
+    outboxStore: OfflineOutboxStore?,
+    normalizedAccountScope: String?,
+    hasSelectedAccount: Boolean,
+    isProjectBusy: Boolean,
+    isExportingCollada: Boolean,
+    snack: SnackbarHostState,
+    onStatusBannerChange: (BuildStudioStatus?) -> Unit,
+    openQueueOutboxDialog: () -> Unit,
+    onRequestOpenPfs: (Boolean) -> Unit,
+    onRequestSavePfs: () -> Unit,
+    onRequestRecoverPfs: (Boolean) -> Unit,
+    runGuardedAction: (() -> Unit) -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val resources = LocalContext.current.resources
+    // Project .pfs persistence toolbar (Open / Save / Queue / Recover)
+    val canQueueToOutbox = !isProjectBusy && hasSelectedAccount
+    val hasPfsOverwriteRisk = prims.isNotEmpty() || state.canUndo || hasUnsavedChanges
+    if (showRecoverAction) {
+        ThemedInlineStatusBanner(
+            message = viewerStringResource("offline_grid_pfs_recovery_available", "Uncommitted autosave or undo journal detected."),
+            tone = StatusBadgeTone.WARNING,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("offline_build_pfs_recovery_banner"),
+        )
+    }
+    if (isProjectBusy || isExportingCollada) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("offline_build_toolbar_busy_indicator"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ) {
+            Text(
+                text = stringResource(
+                    if (isExportingCollada) {
+                        ViewerResourceBridge.stringResByName("offline_build_collada_exporting_status", "Exporting COLLADA…")
+                    } else {
+                        ViewerResourceBridge.stringResByName("offline_grid_pfs_working_status", "Working on .pfs project…")
+                    },
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentCs.onSurfaceVariant,
+            )
+            ThemedLinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_build_toolbar_progress_bar"),
+            )
+        }
+    }
+    if (outboxStore != null && normalizedAccountScope == null) {
+        Text(
+            text = viewerStringResource("offline_build_outbox_no_account_notice", "Select a saved account in Offline Companion Hub before queueing builds to the Outbox."),
+            style = MaterialTheme.typography.bodySmall,
+            color = contentCs.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("offline_build_outbox_no_account_notice"),
+        )
+    }
+    ThemedFlowActionRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalSpacing = 8.dp,
+    ) {
+        if (outboxStore != null) {
+            ThemedButton(
+                enabled = canQueueToOutbox,
+                onClick = openQueueOutboxDialog,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_build_queue_outbox_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.UploadFile,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(viewerStringResource("world_build_rez_studio_plan_queue_offline_button", "Queue for Sync"))
+            }
+        }
+
+        ThemedButton(
+            enabled = !isProjectBusy,
+            onClick = { onRequestOpenPfs(hasPfsOverwriteRisk) },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("offline_build_pfs_open_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Inventory.FolderOpen,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(viewerStringResource("offline_grid_pfs_open_btn", "Open .pfs"))
+        }
+
+        ThemedButton(
+            enabled = !isProjectBusy,
+            onClick = onRequestSavePfs,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("offline_build_pfs_save_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Save,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(viewerStringResource("offline_grid_pfs_save_btn", "Save .pfs"))
+        }
+
+        if (showRecoverAction) {
+            ThemedButton(
+                enabled = !isProjectBusy,
+                onClick = { onRequestRecoverPfs(hasPfsOverwriteRisk) },
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("offline_build_pfs_recover_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.ResetUndo,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(viewerStringResource("offline_grid_pfs_recover_btn", "Recover autosave"))
+            }
+        }
+    }
+
+    ThemedHorizontalDivider()
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        val canDelete = state.selectedLocalIds.isNotEmpty()
+        val handleDeleteSelectedPrims: () -> Unit = {
+            val deleteResult = state.deleteSelectedPrimsWithResult()
+            val removed = deleteResult.deletedCount
+            val skippedLocked = deleteResult.skippedLockedCount
+            onStatusBannerChange(
+                when {
+                    removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                        message = resources.getQuantityString(
+                            ViewerResourceBridge.pluralResByName("offline_build_delete_blocked_locked", "Cannot delete %1\$d locked prim. Unlock it in the Permissions tab first.", "Cannot delete %1\$d locked prims. Unlock them in the Permissions tab first."),
+                            skippedLocked,
+                            skippedLocked,
+                        ),
+                        isError = true,
+                    )
+
+                    removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                        message = resources.getQuantityString(
+                            ViewerResourceBridge.pluralResByName("offline_build_delete_partial_locked", "Deleted %1\$d prim · Protected %2\$d locked", "Deleted %1\$d prims · Protected %2\$d locked"),
+                            removed,
+                            removed,
+                            skippedLocked,
+                        ),
+                        isError = false,
+                    )
+
+                    else -> null
+                },
+            )
+            if (removed > 0) {
+                val deleteEntryId = state.nextUndoEntry?.id
+                val message = resources.getQuantityString(
+                    ViewerResourceBridge.pluralResByName("offline_build_delete_snackbar_message", "Deleted %1\$d prim", "Deleted %1\$d prims"),
+                    removed,
+                    removed,
+                )
+                val _ = scope.launch {
+                    val _ = showUndoSnackbar(
+                        hostState = snack,
+                        message = message,
+                    ) {
+                        val restored = deleteEntryId?.let(state::undoIfTopEntry)
+                        if (restored != null) {
+                            onStatusBannerChange(
+                                BuildStudioStatus(
+                                    message = formatOfflineHistoryStatus(
+                                        resources = resources,
+                                        entry = restored,
+                                        isRedo = false,
+                                    ),
+                                    isError = false,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        ThemedButton(
+            onClick = { runGuardedAction(handleDeleteSelectedPrims) },
+            enabled = canDelete,
+            variant = ThemedButtonVariant.OUTLINED,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
+            border = LocalLinkpointLook.current.borderStroke(color = if (canDelete) contentCs.error else contentCs.outlineVariant),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("offline_build_delete_prim_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Trash,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(viewerStringResource("offline_build_studio_delete", "Delete"))
+        }
+    }
+}
+
+@Composable
+private fun OfflineBuildStudioShapeTabSection(
+    state: OfflineBuildStudioState,
+    backend: OfflineSceneBuildBackend,
+    selectedPrim: SimObject,
+    objectEditGuard: OfflineBuildStudioObjectEditGuard,
+    copiedShape: BuildShapeClipboard,
+    onCopiedShapeChange: (BuildShapeClipboard) -> Unit,
+    assetDisplayNames: Map<UUID, String>,
+    onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
+    resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean>,
+    setStatus: (String, Boolean) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val resources = LocalContext.current.resources
+    val runGuardedAction = objectEditGuard.runGuardedAction
+    var offlineShapeParams by remember(selectedPrim.localId, state.revision, objectEditGuard.discardRevision) {
+        mutableStateOf(selectedPrim.params)
+    }
+    var offlineSculptInfo by remember(selectedPrim.localId, state.revision, objectEditGuard.discardRevision) {
+        mutableStateOf(selectedPrim.sculpt)
+    }
+    val isPrimLocked = state.isPrimLocked(selectedPrim.localId)
+    val existingEditableMesh = state.editableMeshFor(selectedPrim.localId)
+    val isEditingThisPrim = state.subObjectEditLocalId == selectedPrim.localId && existingEditableMesh != null
+    val (resolvedSubObjectMesh, isRiggedMesh) = remember(selectedPrim, state.revision) {
+        resolveSubObjectMeshForPrim(selectedPrim)
+    }
+    val isRiggedBlocked = isRiggedMesh || selectedPrim.isAnimesh
+    var showParametricConvertDialog by remember(selectedPrim.localId) { mutableStateOf(false) }
+
+    val performConvertToEditableMesh: () -> Unit = {
+        runGuardedAction {
+            when (
+                val result = state.convertToEditableMesh(
+                    localId = selectedPrim.localId,
+                    resolvedMesh = resolvedSubObjectMesh,
+                    isRiggedMesh = isRiggedBlocked,
+                )
+            ) {
+                is ConvertEditableMeshResult.Converted,
+                is ConvertEditableMeshResult.AlreadyEditable,
+                -> {
+                    setStatus(
+                        resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_converted", "Converted to editable mesh. Parametric shape sliders are now disabled for this prim.")),
+                        false,
+                    )
+                }
+
+                ConvertEditableMeshResult.Locked -> {
+                    setStatus(
+                        resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_locked", "Unlock this prim before converting or editing sub-object mesh geometry.")),
+                        true,
+                    )
+                }
+
+                ConvertEditableMeshResult.RiggedUnsupported -> {
+                    setStatus(
+                        resources.getString(ViewerResourceBridge.stringResByName("offline_build_sub_object_banner_rigged", "Rigged meshes with skin weights or joints cannot be edited in sub-object mode.")),
+                        true,
+                    )
+                }
+
+                is ConvertEditableMeshResult.UnsupportedGeometry -> {
+                    setStatus(result.reason, true)
+                }
+
+                ConvertEditableMeshResult.MissingPrim -> Unit
+            }
+        }
+    }
+
+    if (showParametricConvertDialog) {
+        ThemedDialog(
+            title = viewerStringResource("offline_build_sub_object_convert_dialog_title", "Convert to Editable Mesh?"),
+            onDismissRequest = { showParametricConvertDialog = false },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showParametricConvertDialog = false },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_sub_object_convert_cancel_btn"),
+                ) {
+                    Text(viewerStringResource("action_cancel", "Cancel"))
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        showParametricConvertDialog = false
+                        performConvertToEditableMesh()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_sub_object_convert_confirm_btn"),
+                ) {
+                    Text(viewerStringResource("offline_build_sub_object_convert_confirm", "Convert"))
+                }
+            },
+        ) {
+            Text(
+                text = viewerStringResource("offline_build_sub_object_convert_dialog_body", "Converting this parametric prim to an editable mesh bakes its current shape into vertices, edges, and triangles. Parametric shape sliders will no longer apply, though you can undo the conversion."),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("offline_build_sub_object_section"),
+    ) {
+        val innerCs = MaterialTheme.colorScheme
+        Column(
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = viewerStringResource("offline_build_sub_object_section_title", "Sub-Object Mesh Editor"),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            when {
+                isPrimLocked -> {
+                    ThemedInlineStatusBanner(
+                        message = viewerStringResource("offline_build_sub_object_banner_locked", "Unlock this prim before converting or editing sub-object mesh geometry."),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("offline_build_sub_object_locked_banner"),
+                    )
+                }
+
+                isRiggedBlocked -> {
+                    ThemedInlineStatusBanner(
+                        message = viewerStringResource("offline_build_sub_object_banner_rigged", "Rigged meshes with skin weights or joints cannot be edited in sub-object mode."),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("offline_build_sub_object_rigged_banner"),
+                    )
+                }
+
+                existingEditableMesh == null -> {
+                    ThemedButton(
+                        onClick = {
+                            if (selectedPrim.sculpt == null) {
+                                showParametricConvertDialog = true
+                            } else {
+                                performConvertToEditableMesh()
+                            }
+                        },
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_sub_object_convert_btn"),
+                    ) {
+                        Text(viewerStringResource("offline_build_sub_object_convert_action", "Convert to Editable Mesh"))
+                    }
+                }
+
+                else -> {
+                    ThemedInlineStatusBanner(
+                        message = viewerStringResource("offline_build_sub_object_banner_converted", "Converted to editable mesh. Parametric shape sliders are now disabled for this prim."),
+                        tone = StatusBadgeTone.PRIMARY,
+                        modifier = Modifier.testTag("offline_build_sub_object_converted_banner"),
+                    )
+                    ThemedButton(
+                        onClick = {
+                            if (isEditingThisPrim) {
+                                state.exitSubObjectEditMode()
+                            } else {
+                                val _ = state.enterSubObjectEditMode(selectedPrim.localId)
+                            }
+                        },
+                        variant = if (isEditingThisPrim) {
+                            ThemedButtonVariant.PRIMARY
+                        } else {
+                            ThemedButtonVariant.TONAL
+                        },
+                        selected = isEditingThisPrim,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_build_sub_object_mode_toggle_btn"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (isEditingThisPrim) {
+                                    ViewerResourceBridge.stringResByName("offline_build_sub_object_edit_exit", "Exit Sub-Object Mode")
+                                } else {
+                                    ViewerResourceBridge.stringResByName("offline_build_sub_object_edit_enter", "Edit Sub-Objects")
+                                },
+                            ),
+                        )
+                    }
+                    if (isEditingThisPrim) {
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup()
+                                .testTag("offline_build_sub_object_mode_row"),
+                        ) {
+                            val modeEntries = listOf(
+                                Triple(
+                                    SubObjectEditMode.VERTEX,
+                                    ViewerResourceBridge.stringResByName("offline_build_sub_object_mode_vertex", "Vertex"),
+                                    "offline_build_sub_object_mode_vertex",
+                                ),
+                                Triple(
+                                    SubObjectEditMode.EDGE,
+                                    ViewerResourceBridge.stringResByName("offline_build_sub_object_mode_edge", "Edge"),
+                                    "offline_build_sub_object_mode_edge",
+                                ),
+                                Triple(
+                                    SubObjectEditMode.TRIANGLE,
+                                    ViewerResourceBridge.stringResByName("offline_build_sub_object_mode_triangle", "Triangle"),
+                                    "offline_build_sub_object_mode_triangle",
+                                ),
+                            )
+                            for ((mode, labelRes, tag) in modeEntries) {
+                                ThemedChip(
+                                    selected = state.subObjectEditMode == mode,
+                                    onClick = { state.setSubObjectEditMode(mode) },
+                                    label = { Text(stringResource(labelRes)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag(tag),
+                                )
+                            }
+                        }
+                        Text(
+                            text = viewerStringResource(
+                                "offline_build_sub_object_selection_summary",
+                                "Selected: %1\$d · V:%2\$d E:%3\$d T:%4\$d",
+                                state.selectedSubObjectIds.size,
+                                existingEditableMesh.vertexCount,
+                                existingEditableMesh.edgeCount,
+                                existingEditableMesh.triangleCount,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = innerCs.onSurfaceVariant,
+                            modifier = Modifier.testTag("offline_build_sub_object_selection_summary"),
+                        )
+                        Text(
+                            text = viewerStringResource("offline_build_sub_object_selection_hint", "Tap a vertex, edge, or triangle in the viewport, then drag the gizmo to translate."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = innerCs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    BuildStudioShapeTab(
+        backend = backend,
+        selectedObject = selectedPrim,
+        shapeParams = offlineShapeParams,
+        onShapeParamsChange = { offlineShapeParams = it },
+        sculptInfo = offlineSculptInfo,
+        onSculptInfoChange = { offlineSculptInfo = it },
+        shapeClipboard = copiedShape,
+        onShapeClipboardChange = { onCopiedShapeChange(it) },
+        canModifyObject = !isPrimLocked && existingEditableMesh == null,
+        assetDisplayNames = assetDisplayNames,
+        historyRevision = state.revision.toInt(),
+        onOpenAssetPicker = { assetType, title, _ ->
+            onOpenAssetPicker(
+                assetType,
+                title,
+                selectedPrim.localId,
+                state.selectedFaceIndex,
+                OfflineAssetPickerSlot.SCULPT_MAP,
+            )
+        },
+        onRecordShapeEdit = { _, _ -> objectEditGuard.onBufferedShapeDirtyChange(false) },
+        onStatus = setStatus,
+        onBufferedEditsDirtyChange = objectEditGuard.onBufferedShapeDirtyChange,
+        resetRevision = objectEditGuard.discardRevision,
+    )
 }

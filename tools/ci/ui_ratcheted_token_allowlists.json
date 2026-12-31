@@ -178,7 +178,6 @@
     "crystal/TeleportModalSheet.kt": 1
   },
   "legacy_literal_spacer_allowlist": {
-    "AppearanceEditorTab.kt": 2,
     "AreaSearchResultRow.kt": 8,
     "AssetBlacklistScreen.kt": 1,
     "AssetUploadBulkQueue.kt": 2,

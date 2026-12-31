@@ -1016,72 +1016,103 @@ fun McpControlCenterScreen(
             }
         } else {
             items(auditLog.take(30), key = { it.id }) { entry ->
-                val toneColor =
-                    when (entry.decision) {
-                        McpAuditDecision.KILLED,
-                        McpAuditDecision.DENIED_BY_USER,
-                        McpAuditDecision.DENIED_BY_POLICY,
-                        -> cs.error
-
-                        McpAuditDecision.TIMED_OUT, McpAuditDecision.ERROR -> cs.tertiary
-
-                        else -> cs.primary
-                    }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLowest,
-                    shape = look.cardShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val sheetCs = MaterialTheme.colorScheme
-                    Column(
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        AdaptiveCompactEntityHeader(
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                            verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                            title = {
-                                val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
-                                Text(
-                                    text = "$auditTime · ${entry.action}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            },
-                            trailing = {
-                                Text(
-                                    text = stringResource(entry.decision.labelRes()),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = toneColor,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            },
-                        )
-                        Text(
-                            text = "${entry.clientName} — ${entry.summary}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = sheetCs.onSurfaceVariant,
-                        )
-                    }
-                }
+                McpAuditLogEntryCard(entry = entry)
             }
         }
 
         item { Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing)) }
     }
 
+    McpControlCenterConfirmDialogs(
+        showRotateTokenConfirm = showRotateTokenConfirm,
+        onDismissRotateToken = { showRotateTokenConfirm = false },
+        onConfirmRotateToken = {
+            showRotateTokenConfirm = false
+            host.rotateMcpBearerToken()
+            copiedNotice = context.getString(R.string.settings_mcp_control_center_bearer_token_rotated_notice)
+        },
+        showClearAuditConfirm = showClearAuditConfirm,
+        auditLogSize = auditLog.size,
+        onDismissClearAudit = { showClearAuditConfirm = false },
+        onConfirmClearAudit = {
+            showClearAuditConfirm = false
+            host.clearMcpAuditLog()
+        },
+    )
+}
+
+@Composable
+private fun McpAuditLogEntryCard(entry: McpAuditEntry) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val toneColor =
+        when (entry.decision) {
+            McpAuditDecision.KILLED,
+            McpAuditDecision.DENIED_BY_USER,
+            McpAuditDecision.DENIED_BY_POLICY,
+            -> cs.error
+
+            McpAuditDecision.TIMED_OUT, McpAuditDecision.ERROR -> cs.tertiary
+
+            else -> cs.primary
+        }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLowest,
+        shape = look.cardShape,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val sheetCs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                title = {
+                    val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
+                    Text(
+                        text = "$auditTime · ${entry.action}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+                trailing = {
+                    Text(
+                        text = stringResource(entry.decision.labelRes()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = toneColor,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+            )
+            Text(
+                text = "${entry.clientName} — ${entry.summary}",
+                style = MaterialTheme.typography.bodySmall,
+                color = sheetCs.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun McpControlCenterConfirmDialogs(
+    showRotateTokenConfirm: Boolean,
+    onDismissRotateToken: () -> Unit,
+    onConfirmRotateToken: () -> Unit,
+    showClearAuditConfirm: Boolean,
+    auditLogSize: Int,
+    onDismissClearAudit: () -> Unit,
+    onConfirmClearAudit: () -> Unit,
+) {
     if (showRotateTokenConfirm) {
         ConfirmDestructiveDialog(
             title = stringResource(R.string.settings_mcp_confirm_rotate_token_title),
             message = stringResource(R.string.settings_mcp_confirm_rotate_token_message),
             confirmLabel = stringResource(R.string.settings_mcp_control_center_rotate_token),
-            onConfirm = {
-                showRotateTokenConfirm = false
-                host.rotateMcpBearerToken()
-                copiedNotice = context.getString(R.string.settings_mcp_control_center_bearer_token_rotated_notice)
-            },
-            onDismiss = { showRotateTokenConfirm = false },
+            onConfirm = onConfirmRotateToken,
+            onDismiss = onDismissRotateToken,
             confirmTestTag = "mcp_rotate_token_confirm",
         )
     }
@@ -1092,15 +1123,12 @@ fun McpControlCenterScreen(
             message =
             pluralStringResource(
                 R.plurals.settings_mcp_confirm_clear_audit_message,
-                auditLog.size,
-                auditLog.size,
+                auditLogSize,
+                auditLogSize,
             ),
             confirmLabel = stringResource(R.string.settings_cache_settings_clear),
-            onConfirm = {
-                showClearAuditConfirm = false
-                host.clearMcpAuditLog()
-            },
-            onDismiss = { showClearAuditConfirm = false },
+            onConfirm = onConfirmClearAudit,
+            onDismiss = onDismissClearAudit,
             confirmTestTag = "mcp_clear_audit_confirm",
         )
     }
