@@ -1250,6 +1250,23 @@ class WorldRenderer(
             }
         }
 
+    @Volatile override var renderAttachedLights: Boolean = RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxLocalLights: Int = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO
+        set(value) {
+            val clamped = RenderSettingBounds.clampMaxLocalLights(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
     internal fun resolveAvatarQualityPolicy(
         budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
     ): AvatarQualityResolution = SharedAvatarQualityPolicy.resolve(

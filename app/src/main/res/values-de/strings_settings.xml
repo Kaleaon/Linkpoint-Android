@@ -610,7 +610,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">Auf eingeschränkten Geräten deaktiviert, da optionale Nachbearbeitungseffekte begrenzt sind</string>
     <string name="settings_graphics_god_rays_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren</string>
     <string name="settings_graphics_governor_priority_title">Lastpriorität</string>
+    <string name="settings_graphics_local_attached_lights_synced">Synchronisiert mit Schnelleinstellungen &amp; Phototools</string>
+    <string name="settings_graphics_local_attached_lights_title">Lokale &amp; angehängte Lichter</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">Max. Anhänge pro Avatar</string>
+    <string name="settings_graphics_max_local_lights_auto">Automatisch</string>
+    <string name="settings_graphics_max_local_lights_label">Max. lokale Lichter</string>
+    <string name="settings_graphics_max_local_lights_off">Aus (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">Begrenzt nahe Weltlichter. Auf Aus (0) setzen, um Welt-Punkt-/Spotlichter zu deaktivieren und Phototools-Studiolicht aktiv zu lassen.</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">Max. Voll-Detail-Avatare</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Unbegrenzt</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -629,6 +635,8 @@
     <string name="settings_graphics_preset_high">Hoch</string>
     <string name="settings_graphics_preset_low">Niedrig</string>
     <string name="settings_graphics_preset_mid">Mittel</string>
+    <string name="settings_graphics_render_attached_lights_summary">Rendert von Avataren getragene Lichter wie Gesichtslichter und Handlampen. HUD-Lichter sind immer ausgeschlossen.</string>
+    <string name="settings_graphics_render_attached_lights_title">Angehängte Lichter (Gesichtslichter)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Auf eingeschränkten Geräten deaktiviert, da optionale Nachbearbeitungseffekte begrenzt sind</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren</string>
@@ -1060,6 +1068,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">3D-Hervorhebung für %1$s aufheben</string>
     <string name="settings_parcel_admin_highlight_group_label">Gruppe</string>
     <string name="settings_parcel_admin_highlight_others_label">Andere</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Eigentümer</string>
     <string name="settings_parcel_admin_highlight_selected">Ausgewählte hervorheben (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d Eigentümer</item>

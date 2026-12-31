@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -1421,6 +1422,10 @@ class WearableUdpPersistenceTest {
                 }
                 r3.join()
                 delay(60)
+                val copySyncState = session.appearanceSyncState.value as? AppearanceSyncState.Failed
+                assertNotNull("saveWearableAsCopy must emit AppearanceSyncState.Failed when COF sync fails", copySyncState)
+                assertTrue("Post-upload COF failure in saveWearableAsCopy must mark persisted = true", copySyncState!!.persisted)
+                assertTrue("Post-upload COF failure in saveWearableAsCopy must remain retryable", copySyncState.retryable)
                 assertEquals(shapeItemId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.itemId)
                 assertEquals(0, bakePosts.get())
             } finally {

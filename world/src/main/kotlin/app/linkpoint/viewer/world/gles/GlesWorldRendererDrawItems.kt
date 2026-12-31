@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
+import app.linkpoint.viewer.world.resolveResidentMediaTextureId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveMediaId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -243,7 +244,11 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         d.appliedFaceAlpha[i] = alpha
 
         val rawTexId = if (app?.hasTexture == true) app.textureId else null
-        val mediaId = o.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val rawMediaId = o.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val rlvaMediaId = resolveRlvaEffectiveMediaId(rawMediaId, rlvaCameraTextureOverride, isHud = false)
+        val mediaId = resolveResidentMediaTextureId(rlvaMediaId) {
+            tex.getResidentMedia(it, TextureColorSpace.SRGB)
+        }
         val rawEffectiveId = effectiveBaseColorTexture(pbr, rawTexId, mediaId)
         val ownerBomOverride: ((Int) -> UUID?)? = if (isRootRegion && ownerAv != null && ownerAv.fullId == session.selfId) {
             session.localTextures::resolveBomOverride
@@ -261,7 +266,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val isBom = resolvedBase.isBom
         val isInvisibleTex = resolvedBase.isInvisible
         val effectiveTexId = resolveRlvaEffectiveTextureId(resolvedBase.textureId, rlvaCameraTextureOverride, isHud = false)
-        val effectiveMediaId = resolveRlvaEffectiveMediaId(mediaId, rlvaCameraTextureOverride, isHud = false)
+        val effectiveMediaId = mediaId
         val rlvaSuppressesSecondary = shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, isHud = false)
         d.appliedIsBom[i] = isBom
         touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)

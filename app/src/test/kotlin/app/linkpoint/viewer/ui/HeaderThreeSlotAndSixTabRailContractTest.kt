@@ -129,14 +129,13 @@ class HeaderThreeSlotAndSixTabRailContractTest {
     }
 
     @Test
-    fun primaryRailItemsHaveSixDestinationsAndZeroOverlapWithMoreHub() {
+    fun primaryRailItemsHaveFiveDestinationsAndZeroOverlapWithMoreHub() {
         assertEquals(
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
                 NavDestination.MAP,
                 NavDestination.WORLD,
-                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             NavDestination.PRIMARY_ITEMS,
@@ -144,6 +143,8 @@ class HeaderThreeSlotAndSixTabRailContractTest {
         assertEquals(NavDestination.PRIMARY_ITEMS, NavigationLayoutProjection.DEFAULT.wideItems)
 
         val moreHubDestinations = setOf(
+            NavDestination.INVENTORY,
+            NavDestination.GROUPS,
             NavDestination.OUTFITS,
             NavDestination.OBJECTS,
             NavDestination.PARCEL,

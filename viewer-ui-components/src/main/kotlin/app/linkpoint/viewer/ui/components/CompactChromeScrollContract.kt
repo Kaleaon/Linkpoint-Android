@@ -22,13 +22,17 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -348,12 +352,41 @@ fun ViewportBoundedPreviewContainer(
 }
 
 /**
- * Shared compact-aware list container.
+ * Static keyed slot (header or footer item) for [CompactChromeAdaptiveList].
+ */
+class CompactChromeAdaptiveListSlot(
+    val key: Any,
+    val content: @Composable () -> Unit,
+)
+
+/**
+ * Section descriptor for multi-section [CompactChromeAdaptiveList] containers, supporting
+ * heterogeneous section item types, optional headers, empty states, and indexed item rendering.
+ */
+class CompactChromeAdaptiveListSection<T>(
+    val id: String,
+    val items: List<T>,
+    val key: ((T) -> Any)? = null,
+    val header: (@Composable () -> Unit)? = null,
+    val emptyContent: (@Composable () -> Unit)? = null,
+    val itemContent: @Composable (Int, T) -> Unit,
+) {
+    internal fun itemKey(index: Int): Any = key?.invoke(items[index]) ?: "${id}_$index"
+
+    @Composable
+    internal fun ItemAt(index: Int) {
+        itemContent(index, items[index])
+    }
+}
+
+/**
+ * Shared compact-aware list container supporting optional header/footer slots.
  *
  * Renders a [LazyColumn] when enclosing chrome is pinned (`LocalCompactChromeUnifiedScroll.current == false`),
  * and switches to a non-lazy [Column] when unified vertical scrolling is active so child lists
  * never throw `IllegalStateException` from infinite max-height constraints inside an ancestor
- * `verticalScroll`.
+ * `verticalScroll`. Per-item composition identity, focus, and local state are preserved across
+ * unified-scroll transitions via keyed [movableContentOf] slots.
  */
 @Composable
 fun <T> CompactChromeAdaptiveList(
@@ -363,25 +396,151 @@ fun <T> CompactChromeAdaptiveList(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     key: ((T) -> Any)? = null,
+    headerSlots: List<CompactChromeAdaptiveListSlot> = emptyList(),
+    footerSlots: List<CompactChromeAdaptiveListSlot> = emptyList(),
     emptyContent: (@Composable () -> Unit)? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
-    if (LocalCompactChromeUnifiedScroll.current) {
+    val currentItemContent by rememberUpdatedState(itemContent)
+    CompactChromeAdaptiveList(
+        sections = listOf(
+            CompactChromeAdaptiveListSection(
+                id = "default",
+                items = items,
+                key = key,
+                emptyContent = emptyContent,
+                itemContent = { _, item -> currentItemContent(item) },
+            ),
+        ),
+        modifier = modifier,
+        state = state,
+        contentPadding = contentPadding,
+        verticalArrangement = verticalArrangement,
+        headerSlots = headerSlots,
+        footerSlots = footerSlots,
+    )
+}
+
+/**
+ * Multi-section overload of [CompactChromeAdaptiveList] supporting heterogeneous sections,
+ * indexed item rendering, and optional header/footer slots while preserving per-slot composition
+ * identity across [LocalCompactChromeUnifiedScroll] transitions.
+ */
+@Composable
+fun CompactChromeAdaptiveList(
+    sections: List<CompactChromeAdaptiveListSection<*>>,
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    headerSlots: List<CompactChromeAdaptiveListSlot> = emptyList(),
+    footerSlots: List<CompactChromeAdaptiveListSlot> = emptyList(),
+) {
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val focusControllerCache = remember {
+        mutableMapOf<Any, MovableFocusController>()
+    }
+    focusControllerCache.values.forEach { it.onTransitionKey(unifiedScroll) }
+    val movableSlotCache = remember {
+        mutableMapOf<Any, @Composable (@Composable () -> Unit, MovableFocusController) -> Unit>()
+    }
+    val movableItemCache = remember {
+        mutableMapOf<Any, @Composable (CompactChromeAdaptiveListSection<*>, Int, MovableFocusController) -> Unit>()
+    }
+    val renderMovableSlot = remember(movableSlotCache, focusControllerCache) {
+        @Composable { slotKey: Any, slotContent: @Composable () -> Unit ->
+            val currentSlotContent by rememberUpdatedState(slotContent)
+            val slot = movableSlotCache.getOrPut(slotKey) {
+                movableContentOf { content, focusController ->
+                    Box(modifier = Modifier.movableFocusPreserving(focusController)) {
+                        content()
+                    }
+                }
+            }
+            val focusController = focusControllerCache.getOrPut(slotKey) {
+                MovableFocusController(unifiedScroll)
+            }
+            slot(currentSlotContent, focusController)
+        }
+    }
+    val renderMovableItem = remember(movableItemCache, focusControllerCache) {
+        @Composable { slotKey: Any, section: CompactChromeAdaptiveListSection<*>, index: Int ->
+            val slot = movableItemCache.getOrPut(slotKey) {
+                movableContentOf { currentSection, currentIndex, focusController ->
+                    Box(modifier = Modifier.movableFocusPreserving(focusController)) {
+                        currentSection.ItemAt(currentIndex)
+                    }
+                }
+            }
+            val focusController = focusControllerCache.getOrPut(slotKey) {
+                MovableFocusController(unifiedScroll)
+            }
+            slot(section, index, focusController)
+        }
+    }
+    val activeSlotKeys = buildSet {
+        for (slot in headerSlots) {
+            val _ = add("header_slot_${slot.key}")
+        }
+        for (section in sections) {
+            if (section.header != null) {
+                val _ = add("section_header_${section.id}")
+            }
+            if (section.items.isEmpty() && section.emptyContent != null) {
+                val _ = add("section_empty_${section.id}")
+            }
+        }
+        for (slot in footerSlots) {
+            val _ = add("footer_slot_${slot.key}")
+        }
+    }
+    val activeItemKeys = buildSet {
+        for (section in sections) {
+            for (index in section.items.indices) {
+                val _ = add("section_item_${section.id}_${section.itemKey(index)}")
+            }
+        }
+    }
+    SideEffect {
+        val _ = movableSlotCache.keys.retainAll(activeSlotKeys)
+        val _ = movableItemCache.keys.retainAll(activeItemKeys)
+        val _ = focusControllerCache.keys.retainAll(activeSlotKeys + activeItemKeys)
+    }
+
+    if (unifiedScroll) {
         Column(
             modifier = modifier.padding(contentPadding),
             verticalArrangement = verticalArrangement,
         ) {
-            if (items.isEmpty()) {
-                emptyContent?.invoke()
-            } else {
-                for (item in items) {
-                    if (key != null) {
-                        key(key(item)) {
-                            itemContent(item)
-                        }
-                    } else {
-                        itemContent(item)
+            for (slot in headerSlots) {
+                key("header_slot_${slot.key}") {
+                    renderMovableSlot("header_slot_${slot.key}", slot.content)
+                }
+            }
+            for (section in sections) {
+                section.header?.let { header ->
+                    key("section_header_${section.id}") {
+                        renderMovableSlot("section_header_${section.id}", header)
                     }
+                }
+                if (section.items.isEmpty()) {
+                    section.emptyContent?.let { empty ->
+                        key("section_empty_${section.id}") {
+                            renderMovableSlot("section_empty_${section.id}", empty)
+                        }
+                    }
+                }
+                for (index in section.items.indices) {
+                    val itemKey = section.itemKey(index)
+                    val slotKey = "section_item_${section.id}_$itemKey"
+                    key(slotKey) {
+                        renderMovableItem(slotKey, section, index)
+                    }
+                }
+            }
+            for (slot in footerSlots) {
+                key("footer_slot_${slot.key}") {
+                    renderMovableSlot("footer_slot_${slot.key}", slot.content)
                 }
             }
         }
@@ -392,16 +551,39 @@ fun <T> CompactChromeAdaptiveList(
             contentPadding = contentPadding,
             verticalArrangement = verticalArrangement,
         ) {
-            if (items.isEmpty() && emptyContent != null) {
-                item(key = "compact_adaptive_list_empty") {
-                    emptyContent()
+            for (slot in headerSlots) {
+                val slotKey = "header_slot_${slot.key}"
+                item(key = slotKey) {
+                    renderMovableSlot(slotKey, slot.content)
                 }
-            } else {
+            }
+            for (section in sections) {
+                section.header?.let { header ->
+                    val slotKey = "section_header_${section.id}"
+                    item(key = slotKey) {
+                        renderMovableSlot(slotKey, header)
+                    }
+                }
+                if (section.items.isEmpty()) {
+                    section.emptyContent?.let { empty ->
+                        val slotKey = "section_empty_${section.id}"
+                        item(key = slotKey) {
+                            renderMovableSlot(slotKey, empty)
+                        }
+                    }
+                }
                 items(
-                    items = items,
-                    key = key,
-                ) { item ->
-                    itemContent(item)
+                    count = section.items.size,
+                    key = { index -> "section_item_${section.id}_${section.itemKey(index)}" },
+                ) { index ->
+                    val slotKey = "section_item_${section.id}_${section.itemKey(index)}"
+                    renderMovableItem(slotKey, section, index)
+                }
+            }
+            for (slot in footerSlots) {
+                val slotKey = "footer_slot_${slot.key}"
+                item(key = slotKey) {
+                    renderMovableSlot(slotKey, slot.content)
                 }
             }
         }
@@ -484,6 +666,70 @@ fun <T> CompactChromeAdaptiveGrid(
         contentPadding.calculateStartPadding(layoutDirection) +
             contentPadding.calculateEndPadding(layoutDirection)
     val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val currentItemContent by rememberUpdatedState(itemContent)
+    val focusControllerCache = remember {
+        mutableMapOf<Any, MovableFocusController>()
+    }
+    focusControllerCache.values.forEach { it.onTransitionKey(unifiedScroll) }
+    val movableSlotCache = remember {
+        mutableMapOf<Any, @Composable (@Composable () -> Unit, MovableFocusController) -> Unit>()
+    }
+    val movableItemCache = remember {
+        mutableMapOf<Any, @Composable (T, MovableFocusController) -> Unit>()
+    }
+    val renderMovableSlot = remember(movableSlotCache, focusControllerCache) {
+        @Composable { slotKey: Any, slotContent: @Composable () -> Unit ->
+            val currentSlotContent by rememberUpdatedState(slotContent)
+            val slot = movableSlotCache.getOrPut(slotKey) {
+                movableContentOf { content, focusController ->
+                    Box(modifier = Modifier.movableFocusPreserving(focusController)) {
+                        content()
+                    }
+                }
+            }
+            val focusController = focusControllerCache.getOrPut(slotKey) {
+                MovableFocusController(unifiedScroll)
+            }
+            slot(currentSlotContent, focusController)
+        }
+    }
+    val renderMovableItem = remember(movableItemCache, focusControllerCache) {
+        @Composable { slotKey: Any, entry: T ->
+            val slot = movableItemCache.getOrPut(slotKey) {
+                movableContentOf { currentEntry, focusController ->
+                    Box(modifier = Modifier.movableFocusPreserving(focusController)) {
+                        currentItemContent(currentEntry)
+                    }
+                }
+            }
+            val focusController = focusControllerCache.getOrPut(slotKey) {
+                MovableFocusController(unifiedScroll)
+            }
+            slot(entry, focusController)
+        }
+    }
+    val activeSlotKeys = buildSet {
+        for (section in sections) {
+            if (section.header != null) {
+                val _ = add("header_${section.id}")
+            }
+            if (section.items.isEmpty() && section.emptyContent != null) {
+                val _ = add("empty_${section.id}")
+            }
+        }
+    }
+    val activeItemKeys = buildSet {
+        for (section in sections) {
+            for (entry in section.items) {
+                val _ = add("item_${section.id}_${section.key(entry)}")
+            }
+        }
+    }
+    SideEffect {
+        val _ = movableSlotCache.keys.retainAll(activeSlotKeys)
+        val _ = movableItemCache.keys.retainAll(activeItemKeys)
+        val _ = focusControllerCache.keys.retainAll(activeSlotKeys + activeItemKeys)
+    }
 
     BoxWithConstraints(
         modifier = modifier,
@@ -511,30 +757,34 @@ fun <T> CompactChromeAdaptiveGrid(
             ) {
                 for (section in sections) {
                     key("section_${section.id}") {
-                        section.header?.invoke()
+                        section.header?.let { headerContent ->
+                            renderMovableSlot("header_${section.id}", headerContent)
+                        }
                         if (section.items.isEmpty()) {
-                            section.emptyContent?.invoke()
-                        } else {
-                            val rows = section.items.chunked(columns)
-                            for (rowItems in rows) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    for (entry in rowItems) {
-                                        key(section.key(entry)) {
-                                            Box(
-                                                modifier = Modifier.weight(1f),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                itemContent(entry)
-                                            }
+                            section.emptyContent?.let { empty ->
+                                renderMovableSlot("empty_${section.id}", empty)
+                            }
+                        }
+                        val rows = section.items.chunked(columns)
+                        for (rowItems in rows) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                for (entry in rowItems) {
+                                    val itemSlotKey = "item_${section.id}_${section.key(entry)}"
+                                    key(itemSlotKey) {
+                                        Box(
+                                            modifier = Modifier.weight(1f),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            renderMovableItem(itemSlotKey, entry)
                                         }
                                     }
-                                    repeat(columns - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
+                                }
+                                repeat(columns - rowItems.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
@@ -555,7 +805,7 @@ fun <T> CompactChromeAdaptiveGrid(
                             key = "header_${section.id}",
                             span = { GridItemSpan(maxLineSpan) },
                         ) {
-                            headerContent()
+                            renderMovableSlot("header_${section.id}", headerContent)
                         }
                     }
                     if (section.items.isEmpty()) {
@@ -564,16 +814,15 @@ fun <T> CompactChromeAdaptiveGrid(
                                 key = "empty_${section.id}",
                                 span = { GridItemSpan(maxLineSpan) },
                             ) {
-                                empty()
+                                renderMovableSlot("empty_${section.id}", empty)
                             }
                         }
-                    } else {
-                        items(
-                            items = section.items,
-                            key = section.key,
-                        ) { entry ->
-                            itemContent(entry)
-                        }
+                    }
+                    items(
+                        items = section.items,
+                        key = section.key,
+                    ) { entry ->
+                        renderMovableItem("item_${section.id}_${section.key(entry)}", entry)
                     }
                 }
             }

@@ -223,6 +223,16 @@ class SceneStore(
         for (obj in objects.values) action(obj)
     }
 
+    /**
+     * Iterate live scene objects without allocating a snapshot list copy, stopping early as soon
+     * as [predicate] returns `false`.
+     */
+    fun forEachObjectWhile(predicate: (SimObject) -> Boolean) {
+        for (obj in objects.values) {
+            if (!predicate(obj)) return
+        }
+    }
+
     /** Objects that currently have a sound, without copying the whole scene ($O(\text{sounds})$). */
     fun withSound(): List<SimObject> {
         if (soundIds.isEmpty()) return emptyList()
@@ -367,11 +377,11 @@ class SceneStore(
     }
 
     /**
-     * Classifies active external Animation Overrider sources for [avatarFullId] from paired
-     * [AvatarAppearanceState.animationEntries]: worn HUD attachments, worn non-HUD body
-     * attachments whose decoded [KeyframeAnim] animates [CORE_POSTURE_JOINTS], and server-side
-     * `llSetAnimationOverride` entries (`sourceObjectId == null` or [avatarFullId]) that are
-     * neither built-in nor in [locallyStartedAnimations].
+     * Classifies active external Animation Overrider sources for [avatarFullId] by inspecting
+     * active non-built-in, non-locally-started animations in [AvatarAppearanceState.animations]
+     * for decoded [CORE_POSTURE_JOINTS] tracks, and then classifying the conflict kind from the
+     * independent [AvatarAppearanceState.animationSources] list (`HUD`, `BODY_ATTACHMENT`, or
+     * `SERVER_OVERRIDE` for self-only/empty sources).
      */
     fun activeExternalAoSources(
         avatarFullId: java.util.UUID?,
@@ -966,6 +976,11 @@ class SceneStore(
     /**
      * Bounded recent animation history entry for an avatar, matching Firestorm's
      * `RecentAnimationList` (`animationexplorer.h` / `animationexplorer.cpp`).
+     *
+     * [sourceObjectId] is populated only when attribution to a single animating object is
+     * unambiguous; when multiple objects animate simultaneously, [sourceObjectId] is `null` and
+     * [candidateSourceObjectIds] preserves the active candidate object UUIDs from
+     * `AnimationSourceList`.
      */
     data class RecentAnimationEntry(
         val animationId: java.util.UUID,
@@ -973,6 +988,7 @@ class SceneStore(
         val sourceObjectId: java.util.UUID?,
         val startedAtMs: Long,
         val active: Boolean,
+        val candidateSourceObjectIds: List<java.util.UUID> = sourceObjectId?.let(::listOf).orEmpty(),
     )
 
     internal val serverAvatarAnimations = ConcurrentHashMap<java.util.UUID, ServerAvatarAnimState>()

@@ -427,7 +427,6 @@ private fun TokenSwatchTile(
                     .clip(swatchShape)
                     .background(swatchColor)
                     .themedBorder(
-                        color = contentCs.outlineVariant,
                         shape = swatchShape,
                         allowOnTonal = true,
                     ),
@@ -461,7 +460,6 @@ private fun TokenSwatchTile(
                                 .clip(swatchShape)
                                 .background(voidOverrideColor)
                                 .themedBorder(
-                                    color = contentCs.outlineVariant,
                                     shape = swatchShape,
                                     allowOnTonal = true,
                                 )
@@ -806,7 +804,6 @@ fun TokenColorPickerDialog(
                         .clip(swatchShape)
                         .background(currentColor)
                         .themedBorder(
-                            color = contentCs.outlineVariant,
                             shape = swatchShape,
                             allowOnTonal = true,
                         ),
