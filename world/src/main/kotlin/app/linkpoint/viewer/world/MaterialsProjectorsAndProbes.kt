@@ -844,8 +844,8 @@ internal fun Materials.updateAvatarSilhouetteInstanceImpl(
 internal fun Materials.destroyImpl() {
     destroyed = true
     cancelPendingWarmups()
-    terrainInstance = null
-    unlitTerrainInstance = null
+    terrainInstances.clear()
+    unlitTerrainInstances.clear()
     TextureBindingIndexLogic.clear(textureBindings, instanceTextures)
     projectorState.clear()
     projectorGoboAtlas.clear()

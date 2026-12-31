@@ -310,7 +310,7 @@ internal object UnlitAndParticleFogBindingLogic {
         isHud: (K) -> Boolean,
         retiredUnlitInstances: Iterable<T>,
         staticBatchUnlitInstances: Iterable<T>,
-        unlitTerrainInstance: T?,
+        unlitTerrainInstances: Iterable<T>,
         particleInstances: Iterable<T>,
         isAlive: (T) -> Boolean,
         applyWaterFog: (T) -> Unit,
@@ -322,8 +322,8 @@ internal object UnlitAndParticleFogBindingLogic {
         for (mi in staticBatchUnlitInstances) {
             if (isAlive(mi)) applyWaterFog(mi)
         }
-        if (unlitTerrainInstance != null && isAlive(unlitTerrainInstance)) {
-            applyWaterFog(unlitTerrainInstance)
+        for (mi in unlitTerrainInstances) {
+            if (isAlive(mi)) applyWaterFog(mi)
         }
         for (mi in particleInstances) {
             if (isAlive(mi)) applyWaterFog(mi)
@@ -335,7 +335,7 @@ internal object UnlitAndParticleFogBindingLogic {
         isHud: (K) -> Boolean,
         retiredUnlitInstances: Iterable<T>,
         staticBatchUnlitInstances: Iterable<T>,
-        unlitTerrainInstance: T?,
+        unlitTerrainInstances: Iterable<T>,
         particleInstances: Iterable<T>,
         aerialFogOnlyInstances: Iterable<T>,
         isAlive: (T) -> Boolean,
@@ -348,8 +348,8 @@ internal object UnlitAndParticleFogBindingLogic {
         for (mi in staticBatchUnlitInstances) {
             if (isAlive(mi)) applyAerialFog(mi)
         }
-        if (unlitTerrainInstance != null && isAlive(unlitTerrainInstance)) {
-            applyAerialFog(unlitTerrainInstance)
+        for (mi in unlitTerrainInstances) {
+            if (isAlive(mi)) applyAerialFog(mi)
         }
         for (mi in particleInstances) {
             if (isAlive(mi)) applyAerialFog(mi)

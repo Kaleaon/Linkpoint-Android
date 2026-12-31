@@ -1815,7 +1815,7 @@ class FilamentSharedCoreTest {
             isHud = { it },
             retiredUnlitInstances = emptyList(),
             staticBatchUnlitInstances = emptyList(),
-            unlitTerrainInstance = null,
+            unlitTerrainInstances = emptyList(),
             particleInstances = emptyList(),
             isAlive = { true },
             applyWaterFog = { waterFogTargets.add(it) },
