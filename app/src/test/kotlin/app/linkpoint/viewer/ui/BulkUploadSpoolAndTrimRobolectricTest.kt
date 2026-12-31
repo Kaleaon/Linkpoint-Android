@@ -18,11 +18,15 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.audio.TranscodedAudioResult
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.scene.BvhEncodeOptions
+import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
@@ -83,6 +87,19 @@ class BulkUploadSpoolAndTrimRobolectricTest {
             delay(20)
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private suspend fun awaitCacheOperationIdle(host: ViewerHost) {
+        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (host.cacheOperationState.value is CacheOperationState.Running && System.nanoTime() < deadlineNanos) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            yield()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(
+            "Timed out waiting for cache operation to finish",
+            host.cacheOperationState.value is CacheOperationState.Running,
+        )
     }
 
     @Test
@@ -762,6 +779,258 @@ class BulkUploadSpoolAndTrimRobolectricTest {
             BulkUploadControllerStore.peek(host)?.let { BulkUploadControllerStore.dispose(host, it) }
             val _ = activityController.destroy()
             val _ = stagedBatchDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun hostLogoutDisposesRetainedBulkUploadControllerAndDeletesSpoolAndBatchDirs() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_store_logout_test")
+        val stagedBatchDir = File(File(app.cacheDir, "inbound_shares"), "batch_logout_${System.nanoTime()}").apply {
+            val _ = mkdirs()
+        }
+        try {
+            val file1 = writeTempTextFile(stagedBatchDir, "logout_note.txt", "Logout body")
+            val controller = BulkUploadControllerStore.getOrCreate(host, app, stubAudioTranscoder)
+            controller.batchDirPath = stagedBatchDir.absolutePath
+            controller.enqueueUris(
+                uris = listOf(Uri.fromFile(file1)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("logout_note.txt"),
+                stagedPaths = listOf(file1.absolutePath),
+            )
+            awaitNotPreparing(controller)
+
+            val activeSpoolDir = requireNotNull(controller.spoolDirPath)
+            assertTrue(File(activeSpoolDir).isDirectory)
+            assertEquals(activeSpoolDir, host.activeBulkUploadSpoolDirPath)
+            assertEquals(stagedBatchDir.absolutePath, host.activeBulkUploadBatchDirPath)
+
+            host.logout()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull("Logout must evict retained BulkUploadController", BulkUploadControllerStore.peek(host))
+            assertFalse("Logout must cancel retained controller scope", controller.isScopeActive)
+            assertTrue("Logout must clear queued items", controller.queue.isEmpty())
+            assertNull("Logout must clear activeBulkUploadSpoolDirPath", host.activeBulkUploadSpoolDirPath)
+            assertNull("Logout must clear activeBulkUploadBatchDirPath", host.activeBulkUploadBatchDirPath)
+            assertFalse("Logout must delete active spool directory", File(activeSpoolDir).exists())
+            assertFalse("Logout must delete active staged batch directory", stagedBatchDir.exists())
+        } finally {
+            BulkUploadControllerStore.dispose(host)
+            val _ = stagedBatchDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun switchToSavedAccountDisposesRetainedBulkUploadControllerAndDeletesSpoolAndBatchDirs() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_store_grid_switch_test")
+        val stagedBatchDir = File(File(app.cacheDir, "inbound_shares"), "batch_switch_${System.nanoTime()}").apply {
+            val _ = mkdirs()
+        }
+        try {
+            val file1 = writeTempTextFile(stagedBatchDir, "switch_note.txt", "Switch body")
+            val controller = BulkUploadControllerStore.getOrCreate(host, app, stubAudioTranscoder)
+            controller.batchDirPath = stagedBatchDir.absolutePath
+            controller.enqueueUris(
+                uris = listOf(Uri.fromFile(file1)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("switch_note.txt"),
+                stagedPaths = listOf(file1.absolutePath),
+            )
+            awaitNotPreparing(controller)
+
+            val activeSpoolDir = requireNotNull(controller.spoolDirPath)
+            assertTrue(File(activeSpoolDir).isDirectory)
+
+            val targetAccount = SavedAccountProfile(
+                gridKey = Grid.ADITI.key,
+                gridLabel = Grid.ADITI.label,
+                residentName = "Beta Tester",
+                startLocation = "last",
+            )
+            host.switchToSavedAccount(targetAccount)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull("Grid/account switch must evict retained BulkUploadController", BulkUploadControllerStore.peek(host))
+            assertFalse("Grid/account switch must cancel retained controller scope", controller.isScopeActive)
+            assertTrue("Grid/account switch must clear queued items", controller.queue.isEmpty())
+            assertNull("Grid/account switch must clear activeBulkUploadSpoolDirPath", host.activeBulkUploadSpoolDirPath)
+            assertNull("Grid/account switch must clear activeBulkUploadBatchDirPath", host.activeBulkUploadBatchDirPath)
+            assertFalse("Grid/account switch must delete active spool directory", File(activeSpoolDir).exists())
+            assertFalse("Grid/account switch must delete active staged batch directory", stagedBatchDir.exists())
+        } finally {
+            BulkUploadControllerStore.dispose(host)
+            val _ = stagedBatchDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun clearActiveAndAllGridCachesDisposeRetainedBulkUploadControllerAndSweepSpoolDirs() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_store_cache_clear_test")
+        val originalWebViewBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val stagingRoot = File(app.cacheDir, "inbound_shares").apply { val _ = mkdirs() }
+        val activeBatchDir1 = File(stagingRoot, "batch_clear_active_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val activeBatchDir2 = File(stagingRoot, "batch_clear_all_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val staleSpoolDir = File(File(app.cacheDir, BulkUploadSpooler.SPOOL_DIR_NAME), "spool_stale_${System.nanoTime()}").apply {
+            val _ = mkdirs()
+        }
+        try {
+            val staleFile = writeTempTextFile(staleSpoolDir, "stale.bin", "stale")
+            val file1 = writeTempTextFile(activeBatchDir1, "active_clear.txt", "Active grid clear payload")
+            val controller1 = BulkUploadControllerStore.getOrCreate(host, app, stubAudioTranscoder)
+            controller1.batchDirPath = activeBatchDir1.absolutePath
+            controller1.enqueueUris(
+                uris = listOf(Uri.fromFile(file1)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("active_clear.txt"),
+                stagedPaths = listOf(file1.absolutePath),
+            )
+            awaitNotPreparing(controller1)
+
+            val spoolDir1 = requireNotNull(controller1.spoolDirPath)
+            assertTrue(File(spoolDir1).isDirectory)
+            assertTrue(staleFile.isFile)
+
+            host.clearAllCaches()
+            awaitCacheOperationIdle(host)
+
+            assertNull("Active grid cache clear must evict BulkUploadController", BulkUploadControllerStore.peek(host))
+            assertFalse("Active grid cache clear must cancel controller scope", controller1.isScopeActive)
+            assertNull("Active grid cache clear must clear spool path", host.activeBulkUploadSpoolDirPath)
+            assertNull("Active grid cache clear must clear batch path", host.activeBulkUploadBatchDirPath)
+            assertFalse("Active grid cache clear must delete active spool dir", File(spoolDir1).exists())
+            assertFalse("Active grid cache clear must delete active batch dir", activeBatchDir1.exists())
+            assertFalse("Active grid cache clear must sweep stale spool dir", staleFile.exists())
+
+            val file2 = writeTempTextFile(activeBatchDir2, "all_clear.txt", "All grids clear payload")
+            val controller2 = BulkUploadControllerStore.getOrCreate(host, app, stubAudioTranscoder)
+            controller2.batchDirPath = activeBatchDir2.absolutePath
+            controller2.enqueueUris(
+                uris = listOf(Uri.fromFile(file2)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("all_clear.txt"),
+                stagedPaths = listOf(file2.absolutePath),
+            )
+            awaitNotPreparing(controller2)
+
+            val spoolDir2 = requireNotNull(controller2.spoolDirPath)
+            assertTrue(File(spoolDir2).isDirectory)
+
+            host.clearAllGridCaches()
+            awaitCacheOperationIdle(host)
+
+            assertNull("All grids cache clear must evict BulkUploadController", BulkUploadControllerStore.peek(host))
+            assertFalse("All grids cache clear must cancel controller scope", controller2.isScopeActive)
+            assertNull("All grids cache clear must clear spool path", host.activeBulkUploadSpoolDirPath)
+            assertNull("All grids cache clear must clear batch path", host.activeBulkUploadBatchDirPath)
+            assertFalse("All grids cache clear must delete active spool dir", File(spoolDir2).exists())
+            assertFalse("All grids cache clear must delete active batch dir", activeBatchDir2.exists())
+        } finally {
+            host.webViewStorage.backend = originalWebViewBackend
+            BulkUploadControllerStore.dispose(host)
+            val _ = activeBatchDir1.deleteRecursively()
+            val _ = activeBatchDir2.deleteRecursively()
+            val _ = staleSpoolDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun quoteAndConfirmInvalidatesStaleScopedQuotesInsteadOfOpeningConfirmationModal() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_stale_quote_invalidation_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val tempDir = File(app.cacheDir, "bulk_stale_quote_${System.nanoTime()}").apply { val _ = mkdirs() }
+        val folderId = UUID.randomUUID()
+        try {
+            val file1 = writeTempTextFile(tempDir, "stale_quote.txt", "Stale quote payload")
+            val controller = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = scope,
+                audioTranscoder = stubAudioTranscoder,
+                minFreeSpaceBytes = 0L,
+            )
+
+            controller.enqueueUris(
+                uris = listOf(Uri.fromFile(file1)),
+                preferredKind = null,
+                bvhOptions = BvhEncodeOptions(),
+                displayNames = listOf("stale_quote.txt"),
+            )
+            awaitNotPreparing(controller)
+
+            val item = controller.queue.single()
+            val staleScopedQuote = AssetUploadQuote(
+                assetType = "notecard",
+                inventoryType = "notecard",
+                assetTypeCode = 7,
+                invTypeCode = 7,
+                folderId = folderId,
+                name = item.assetName,
+                description = "",
+                nextOwnerMask = 0,
+                uploaderUrl = "https://example.invalid/upload/stale",
+                uploadPrice = 10,
+                uploadScopeId = UUID.randomUUID(),
+            )
+            assertFalse(
+                "Quote bound to another session scope must not be current",
+                host.session.isAssetUploadQuoteCurrent(staleScopedQuote),
+            )
+            controller.queue = controller.queue.map {
+                it.copy(status = BulkUploadItemStatus.QUOTED, quote = staleScopedQuote)
+            }
+            controller.quoteState = BatchUploadQuoteState.Quoted(
+                itemQuotes = mapOf(item.id to staleScopedQuote),
+                totalPriceLinden = 10,
+                compatibleCount = 1,
+            )
+
+            controller.quoteAndConfirm(
+                onlyFailed = false,
+                hasUploadCap = true,
+                isUploading = false,
+                assetDesc = "",
+                targetFolderId = folderId,
+                resolvedDestLabel = "Notecards",
+                permMask = 0,
+                balanceLinden = 100,
+                onStartUploading = {},
+                onFinishUploading = {},
+                onStatusNotice = {},
+                onClearUploadError = {},
+                onReceiptAdded = {},
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertNull(
+                "Stale scoped quote must not open payment confirmation modal",
+                host.paymentTarget.value,
+            )
+            assertNull(
+                "Stale scoped quote on queue item must be invalidated",
+                controller.queue.single().quote,
+            )
+            assertFalse(
+                "quoteState must not transition to Confirming with stale quote",
+                controller.quoteState is BatchUploadQuoteState.Confirming,
+            )
+            assertFalse(
+                "quoteState must not remain on stale Quoted state",
+                controller.quoteState is BatchUploadQuoteState.Quoted,
+            )
+            controller.dispose()
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
         }
     }
 

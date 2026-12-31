@@ -597,14 +597,14 @@ internal class TerrainPbrArrayUploader<T : Any>(
         emissiveArrayDirty = false
     }
 
-    fun destroy() {
-        detailArrayTex?.let(destroyTexture)
+    fun destroy(onDestroyTexture: (texture: T) -> Unit = destroyTexture) {
+        detailArrayTex?.let(onDestroyTexture)
         detailArrayTex = null
-        normalArrayTex?.let(destroyTexture)
+        normalArrayTex?.let(onDestroyTexture)
         normalArrayTex = null
-        mrArrayTex?.let(destroyTexture)
+        mrArrayTex?.let(onDestroyTexture)
         mrArrayTex = null
-        emissiveArrayTex?.let(destroyTexture)
+        emissiveArrayTex?.let(onDestroyTexture)
         emissiveArrayTex = null
         detailArrayDirty = false
         normalArrayDirty = false
