@@ -42,9 +42,9 @@ class SharedInWorldTouchGrabCoordinator(
         isDiagnosticPickMode: () -> Boolean,
         isHapticsEnabled: () -> Boolean,
     ) : this(
+        viewportPicker = viewportPicker,
         isDestroyed = isDestroyed,
         isDiagnosticPickMode = isDiagnosticPickMode,
-        pickAtScreen = viewportPicker::pickAtScreen,
         sceneObjectProvider = session.scene::get,
         performHaptic = { view, cue -> WorldHostBridge.performHaptic(view, cue, isHapticsEnabled()) },
         beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
@@ -65,6 +65,40 @@ class SharedInWorldTouchGrabCoordinator(
             val _ = session.endTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
         },
         isTouchGrabActive = session::isTouchGrabActive,
+    )
+
+    internal constructor(
+        viewportPicker: SharedViewportPickCoordinator,
+        isDestroyed: () -> Boolean,
+        isDiagnosticPickMode: () -> Boolean,
+        sceneObjectProvider: (localId: Long) -> SimObject?,
+        performHaptic: (View?, WorldHapticCue) -> Unit,
+        beginTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Boolean,
+        updateTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Boolean,
+        endTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Unit,
+        isTouchGrabActive: (localId: Long) -> Boolean = { true },
+        nowMsProvider: () -> Long = { System.currentTimeMillis() },
+        updateMinIntervalMs: Long = ViewerSession.TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS,
+    ) : this(
+        isDestroyed = isDestroyed,
+        isDiagnosticPickMode = isDiagnosticPickMode,
+        pickAtScreen = { xPx, yPx, widthPx, heightPx ->
+            viewportPicker.pickAtScreen(
+                xPx = xPx,
+                yPx = yPx,
+                widthPx = widthPx,
+                heightPx = heightPx,
+                ignoreClickActionIgnore = true,
+            )
+        },
+        sceneObjectProvider = sceneObjectProvider,
+        performHaptic = performHaptic,
+        beginTouchObject = beginTouchObject,
+        updateTouchObject = updateTouchObject,
+        endTouchObject = endTouchObject,
+        isTouchGrabActive = isTouchGrabActive,
+        nowMsProvider = nowMsProvider,
+        updateMinIntervalMs = updateMinIntervalMs,
     )
 
     private data class ActiveWorldGrab(

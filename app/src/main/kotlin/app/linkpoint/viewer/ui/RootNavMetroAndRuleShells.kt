@@ -235,7 +235,7 @@ internal fun MetroPivotShell(
                         val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                             viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                         )
-                        // Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
+                        // Zune/WP7 horizontal panorama pivot strip (4 canonical compactPivotSections, 0dp accent rule)
                         val pivotItems = state.navLayout.pivotItems
                         val pivotStrip: @Composable () -> Unit = {
                             AdaptiveCompactNavBar(

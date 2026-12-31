@@ -261,11 +261,45 @@ class ViewerHostExternalAoDetectionTest {
     }
 
     @Test
-    fun serverSideOverrideYieldsClientAoAndLocallyStartedAnimsDoNotTriggerFalseConflict() = runBlocking {
+    fun serverSideOverrideYieldsClientAoAfterDecodeAndIgnoresBentoAndLocalAnims() = runBlocking {
         val host = createHost("server_override_and_local")
         val standId = UUID.randomUUID()
         val serverOverrideAnimId = UUID.randomUUID()
+        val nullSourceBentoAnimId = UUID.randomUUID()
         val manualInventoryAnimId = UUID.randomUUID()
+        val animPayloads = mapOf(
+            serverOverrideAnimId.toString() to buildV01AnimBytes("mPelvis", "mTorso"),
+            nullSourceBentoAnimId.toString() to buildV01AnimBytes("mHandIndex1Left", "mFaceSmileLeft"),
+            manualInventoryAnimId.toString() to buildV01AnimBytes("mPelvis"),
+        )
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val animId = url.substringAfter("animation_id=").substringBefore('&')
+                val bytes = animPayloads[animId] ?: return HttpResponse(404, ByteArray(0), emptyMap())
+                return HttpResponse(200, bytes, emptyMap())
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0), emptyMap())
+        }
+        val testScope = liveIoTestScope().also { createdScopes += it }
+        host.session.animFetcher = AnimFetcher(
+            http = fakeHttp,
+            scope = testScope,
+            capability = { "https://sim.example.test/cap/anim" },
+        )
+
         val set = AoSet(
             id = "main",
             name = "Main AO",
@@ -273,7 +307,6 @@ class ViewerHostExternalAoDetectionTest {
             yieldToHudAo = true,
         )
         host.updateAoProfile { AoProfile(enabled = true, activeSetId = "main", sets = listOf(set)) }
-        val testScope = liveIoTestScope().also { createdScopes += it }
 
         CapturingUdpSim().use { sim ->
             val (circuit, agentId) = attachConnectedSession(host, sim, testScope)
@@ -296,14 +329,29 @@ class ViewerHostExternalAoDetectionTest {
                 assertNull(host.aoRuntime.value.externalAoConflictKind)
                 assertEquals(standId, host.aoRuntime.value.playingAssetId)
 
-                // Now simulator reports a non-built-in server-side llSetAnimationOverride with NULL_UUID source.
+                // Non-built-in null-source Bento animation must NOT trigger SERVER_OVERRIDE even after decode.
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(AvatarAnimations.STAND_ID, standId, nullSourceBentoAnimId),
+                    sources = emptyList(),
+                )
+                host.evaluateAoNowInternal(allowManualStopRestart = false)
+                val bentoDecodeResult = host.session.animFetcher!!.request(nullSourceBentoAnimId)!!.await()
+                assertEquals(true, bentoDecodeResult.isSuccess)
+                host.evaluateAoNowInternal(allowManualStopRestart = false)
+                assertFalse(host.aoRuntime.value.yieldedToHudAo)
+                assertNull(host.aoRuntime.value.externalAoConflictKind)
+                assertEquals(standId, host.aoRuntime.value.playingAssetId)
+
+                // Now simulator reports a non-built-in server-side llSetAnimationOverride with core posture tracks.
                 deliverAvatarAnimation(
                     host = host,
                     avatarId = agentId,
                     animations = listOf(AvatarAnimations.STAND_ID, serverOverrideAnimId),
                     sources = listOf(Messages.NULL_UUID, Messages.NULL_UUID),
                 )
-                awaitCondition(host, sim, { "Client AO yields to server-side override (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
+                awaitCondition(host, sim, { "Client AO yields to server-side override after decode (runtime=${host.aoRuntime.value}, packets=${sim.agentAnimations})" }) {
                     host.aoRuntime.value.yieldedToHudAo &&
                         host.aoRuntime.value.externalAoConflictKind == ExternalAoConflictKind.SERVER_OVERRIDE &&
                         host.aoRuntime.value.playingAssetId == null &&
@@ -447,6 +495,108 @@ class ViewerHostExternalAoDetectionTest {
                     !host.aoRuntime.value.yieldedToHudAo &&
                         host.aoRuntime.value.externalAoConflictKind == null &&
                         host.aoRuntime.value.playingAssetId == standId
+                }
+            } finally {
+                circuit.close()
+            }
+        }
+    }
+
+    @Test
+    fun uncachedHudAnimReEvaluatesAfterDecodeForPostureAndIgnoresBento() = runBlocking {
+        val host = createHost("hud_decode")
+        val standId = UUID.randomUUID()
+        val hudPostureAnimId = UUID.randomUUID()
+        val hudBentoAnimId = UUID.randomUUID()
+        val hudObjId = UUID.randomUUID()
+
+        val releaseDecodeGate = CompletableDeferred<Unit>()
+        val animPayloads = mapOf(
+            hudPostureAnimId.toString() to buildV01AnimBytes("mPelvis", "mTorso"),
+            hudBentoAnimId.toString() to buildV01AnimBytes("mFaceLipUpperCenter", "mHandIndex1Left"),
+        )
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                releaseDecodeGate.await()
+                val animId = url.substringAfter("animation_id=").substringBefore('&')
+                val bytes = animPayloads[animId] ?: return HttpResponse(404, ByteArray(0), emptyMap())
+                return HttpResponse(200, bytes, emptyMap())
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0), emptyMap())
+        }
+
+        val testScope = liveIoTestScope().also { createdScopes += it }
+        val testFetcher = AnimFetcher(
+            http = fakeHttp,
+            scope = testScope,
+            capability = { "https://sim.example.test/cap/anim" },
+        )
+        host.session.animFetcher = testFetcher
+
+        val set = AoSet(
+            id = "main",
+            name = "Main AO",
+            slots = mapOf(AoSlot.STAND to listOf(AoAnimEntry(UUID.randomUUID(), standId, "Stand 1"))),
+            yieldToHudAo = true,
+        )
+        host.updateAoProfile { AoProfile(enabled = true, activeSetId = "main", sets = listOf(set)) }
+
+        CapturingUdpSim().use { sim ->
+            val (circuit, agentId) = attachConnectedSession(host, sim, testScope)
+            try {
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 40L,
+                        fullId = hudObjId,
+                        parentId = 1L,
+                        attachmentPoint = app.linkpoint.core.scene.AttachmentPoint.HUD_TOP_RIGHT,
+                    ),
+                )
+
+                awaitCondition(host, sim, { "initial AO stand starts (runtime=${host.aoRuntime.value})" }) {
+                    host.aoRuntime.value.playingAssetId == standId
+                }
+
+                // Deliver HUD Bento animation while uncached -> must not yield before or after decode.
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(AvatarAnimations.STAND_ID, standId, hudBentoAnimId),
+                    sources = listOf(hudObjId),
+                )
+                host.evaluateAoNowInternal(allowManualStopRestart = false)
+                assertFalse(host.aoRuntime.value.yieldedToHudAo)
+
+                // Deliver HUD posture animation while uncached -> initially not yielded,
+                // then automatically re-evaluates and yields HUD once async decode completes.
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(AvatarAnimations.STAND_ID, hudBentoAnimId, hudPostureAnimId),
+                    sources = listOf(hudObjId),
+                )
+                host.evaluateAoNowInternal(allowManualStopRestart = false)
+                assertFalse("Uncached HUD anim must not block or prematurely yield", host.aoRuntime.value.yieldedToHudAo)
+
+                val _ = releaseDecodeGate.complete(Unit)
+                awaitCondition(host, sim, { "HUD AO yields after async decode finishes (runtime=${host.aoRuntime.value}, peek=${testFetcher.peek(hudPostureAnimId)})" }) {
+                    host.aoRuntime.value.yieldedToHudAo &&
+                        host.aoRuntime.value.externalAoConflictKind == ExternalAoConflictKind.HUD &&
+                        host.aoRuntime.value.playingAssetId == null &&
+                        sim.agentAnimations.any { it == listOf(standId to false) }
                 }
             } finally {
                 circuit.close()

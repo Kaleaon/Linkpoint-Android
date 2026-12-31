@@ -548,6 +548,7 @@ internal fun PhototoolsCaptureModeSection(
                 onSelectPreset = onSelectTurnaroundPreset,
                 rlvaBlocked = turnaroundRlvaBlocked,
                 thermalFallbackActive = turnaroundThermalFallback,
+                constrainedDeviceCapActive = deviceTier == DeviceTier.CONSTRAINED,
                 envLockedByRlva = envLockedByRlva,
                 selectedBackdrop = selectedStudioBackdrop,
                 onSelectBackdrop = onSelectStudioBackdrop,
@@ -566,6 +567,7 @@ private fun PhototoolsTurnaroundSection(
     onSelectPreset: (TurnaroundPreset) -> Unit,
     rlvaBlocked: Boolean,
     thermalFallbackActive: Boolean,
+    constrainedDeviceCapActive: Boolean = false,
     envLockedByRlva: Boolean = false,
     selectedBackdrop: StudioBackdropMode,
     onSelectBackdrop: (StudioBackdropMode) -> Unit,
@@ -588,6 +590,17 @@ private fun PhototoolsTurnaroundSection(
         )
     }
 
+    if (constrainedDeviceCapActive) {
+        Text(
+            text = stringResource(R.string.phototools_turnaround_constrained_cap),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.tertiary,
+            modifier = Modifier
+                .testTag("phototools_turnaround_constrained_cap")
+                .linkpointPoliteStatus(),
+        )
+    }
+
     if (thermalFallbackActive) {
         Text(
             text = stringResource(R.string.phototools_turnaround_thermal_fallback),
@@ -605,13 +618,14 @@ private fun PhototoolsTurnaroundSection(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
+        val presetCapped = thermalFallbackActive || constrainedDeviceCapActive
         for (preset in TurnaroundPreset.entries) {
             val labelRes = when (preset) {
                 TurnaroundPreset.LOOKBOOK_4 -> R.string.phototools_turnaround_preset_4
                 TurnaroundPreset.VENDOR_6 -> R.string.phototools_turnaround_preset_6
                 TurnaroundPreset.ORBIT_360_8 -> R.string.phototools_turnaround_preset_8
             }
-            val presetEnabled = !capturing && (!thermalFallbackActive || preset == TurnaroundPreset.LOOKBOOK_4)
+            val presetEnabled = !capturing && (!presetCapped || preset == TurnaroundPreset.LOOKBOOK_4)
             ThemedChip(
                 selected = effectivePreset == preset,
                 enabled = presetEnabled,

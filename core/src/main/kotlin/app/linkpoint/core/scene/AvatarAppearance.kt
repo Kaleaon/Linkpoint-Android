@@ -241,17 +241,6 @@ object AvatarTextureSlots {
 }
 
 /**
- * Per-animation source pairing decoded from an `AvatarAnimation` (High 20) packet, preserving
- * the positional relationship between each playing animation UUID, its sequence ID, and its
- * optional source object UUID without deduplicating sources across animations.
- */
-data class AvatarAnimationSourceEntry(
-    val animationId: UUID,
-    val sequenceId: Int,
-    val sourceObjectId: UUID? = null,
-)
-
-/**
  * Latest appearance and animation state for one avatar in the current region,
  * populated from `AvatarAppearance` (Low 158), `AvatarAnimation` (High 20), and
  * avatar `ObjectUpdate` messages.
@@ -272,7 +261,6 @@ data class AvatarAppearanceState(
     val authoritativeTexturesReceived: Boolean = false,
     val authoritativeAppearanceReceived: Boolean = false,
     val animationSequences: List<Pair<UUID, Int>> = animations.mapIndexed { index, id -> id to index },
-    val animationEntries: List<AvatarAnimationSourceEntry> = emptyList(),
     val persistedVisualParams: ByteArray = visualParams,
     /** Changes only when accepted authoritative appearance inputs change, never for local previews. */
     val authoritativeBakeGeneration: Long = 0L,
@@ -287,7 +275,6 @@ data class AvatarAppearanceState(
         animationSources == other.animationSources &&
         attachments == other.attachments &&
         animationSequences == other.animationSequences &&
-        animationEntries == other.animationEntries &&
         serverVisualParamsReceived == other.serverVisualParamsReceived &&
         authoritativeTexturesReceived == other.authoritativeTexturesReceived &&
         authoritativeAppearanceReceived == other.authoritativeAppearanceReceived &&
@@ -306,7 +293,6 @@ data class AvatarAppearanceState(
         h = 31 * h + animationSources.hashCode()
         h = 31 * h + attachments.hashCode()
         h = 31 * h + animationSequences.hashCode()
-        h = 31 * h + animationEntries.hashCode()
         h = 31 * h + serverVisualParamsReceived.hashCode()
         h = 31 * h + authoritativeTexturesReceived.hashCode()
         h = 31 * h + authoritativeAppearanceReceived.hashCode()

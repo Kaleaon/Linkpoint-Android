@@ -85,6 +85,7 @@
         <item quantity="other">%1$d Bilder in Pictures/Linkpoint gespeichert</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Kontaktbogen gespeichert: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Kontaktbogen-Studio geschlossen, um Speicher freizugeben.</string>
     <string name="contact_sheet_status_upload_unavailable">Verbinde dich mit einem Grid mit Upload-Funktion, um in das SL-Fotoalbum hochzuladen.</string>
     <string name="contact_sheet_status_uploaded_sl">Kontaktbogen in das SL-Fotoalbum hochgeladen.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -438,6 +439,36 @@
     <string name="hud_toolbar_button_style_label">Schaltflächenstil</string>
     <string name="hud_toolbar_style_icons_and_labels">Symbole &amp; Namen</string>
     <string name="hud_toolbar_style_icons_only">Nur Symbole</string>
+    <string name="im_merchant_context_collapse_cd">Kaufverlauf des Käufers einklappen</string>
+    <string name="im_merchant_context_expand_cd">Kaufverlauf des Käufers ausklappen</string>
+    <string name="im_merchant_purchase_fallback_description">Zahlung erhalten</string>
+    <string name="im_merchant_purchases_show_all">Alle anzeigen (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">Weniger anzeigen</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="one">%1$d Kauf · Zuletzt %2$s</item>
+        <item quantity="other">%1$d Käufe · Zuletzt %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">Neu liefern</string>
+    <string name="im_merchant_redeliver_cd">%1$s neu liefern</string>
+    <string name="im_merchant_template_body_hint">Antwortnachricht</string>
+    <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
+    <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>
+    <string name="im_merchant_template_insert_cd">Vorlage %1$s einfügen</string>
+    <string name="im_merchant_template_item_fallback">dein Artikel</string>
+    <string name="im_merchant_template_label_hint">Vorlagenname</string>
+    <string name="im_merchant_template_move_down_cd">Vorlage %1$s nach unten verschieben</string>
+    <string name="im_merchant_template_move_up_cd">Vorlage %1$s nach oben verschieben</string>
+    <string name="im_merchant_template_placeholders_hint">Platzhalter zum Einfügen tippen: {buyer}, {item}, {amount}</string>
+    <string name="im_merchant_templates_add_action">Vorlage hinzufügen</string>
+    <string name="im_merchant_templates_close_cd">Antwortvorlagen schließen</string>
+    <string name="im_merchant_templates_edit_heading">Antwortvorlage bearbeiten</string>
+    <string name="im_merchant_templates_empty_hint">Noch keine gespeicherten Antwortvorlagen.</string>
+    <string name="im_merchant_templates_heading">Antwortvorlagen</string>
+    <string name="im_merchant_templates_manage_action">Verwalten</string>
+    <string name="im_merchant_templates_manager_title">Händler-Antwortvorlagen</string>
+    <string name="im_merchant_templates_new_heading">Neue Antwortvorlage</string>
+    <string name="im_merchant_templates_toggle_cd">Händler-Antwortvorlagen umschalten</string>
+    <string name="im_merchant_templates_update_action">Änderungen speichern</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">%1$d Bild über %2$d MB wurde übersprungen.</item>
         <item quantity="other">%1$d Bilder über %2$d MB wurden übersprungen.</item>
@@ -750,6 +781,7 @@
     <string name="inventory_share_picker_item_confirm_body">\"%1$s\" an %2$s senden?</string>
     <string name="inventory_share_picker_open_cd">Inventar mit %1$s teilen</string>
     <string name="inventory_share_picker_title">Mit %1$s teilen</string>
+    <string name="inventory_share_quick_access_heading">Schnellzugriff</string>
     <string name="inventory_share_search_placeholder">Freunde filtern oder in der Nähe…</string>
     <string name="inventory_share_subtree_load_failed">Nicht alle Unterordnerinhalte konnten geladen werden. Versuche es vor dem Teilen erneut.</string>
     <string name="inventory_share_success">Angeboten \"%1$s\" zu %2$s.</string>
@@ -920,6 +952,7 @@
     <string name="offline_grid_oar_preview_title">OAR-Archivvorschau</string>
     <string name="offline_grid_oar_working">OAR-Archiv wird verarbeitet…</string>
     <string name="offline_grid_password">Passwort</string>
+    <string name="offline_grid_pfs_working">PFS-Projekt wird verarbeitet…</string>
     <string name="offline_grid_recovery_attempt_badge">Versuch %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Wiederverbindung wird versucht (%1$d von %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">ABBRECHEN</string>
@@ -1105,6 +1138,7 @@
     <string name="phototools_turnaround_action_cancel">Bogen abbrechen</string>
     <string name="phototools_turnaround_action_capture">Bogen aufnehmen</string>
     <string name="phototools_turnaround_backdrop_title">Studio-Hintergrund</string>
+    <string name="phototools_turnaround_constrained_cap">Eingeschränktes Gerät — begrenzt auf 4-Winkel-Lookbook mit reduzierter Kachelauflösung.</string>
     <string name="phototools_turnaround_preset_4">4-Winkel-Lookbook (2x2)</string>
     <string name="phototools_turnaround_preset_6">6-Winkel-Vendor (3x2)</string>
     <string name="phototools_turnaround_preset_8">8-Winkel-360° (4x2)</string>
@@ -1337,6 +1371,7 @@
     <string name="snapshot_preview_close_cd">Snapshot Preview schließen</string>
     <string name="snapshot_preview_confirm_upload_fee">Bestätigen Sie den Upload (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Upload bestätigen (kostenlos)</string>
+    <string name="snapshot_preview_copy_style_card_action">Style-Card kopieren</string>
     <string name="snapshot_preview_cutout_label">Transparenter Ausschnitt</string>
     <string name="snapshot_preview_cutout_summary">Chroma-Grün-Hintergrund entfernen und grüne Ränder reduzieren</string>
     <string name="snapshot_preview_cutout_tolerance_label">Key-Empfindlichkeit</string>
@@ -1358,6 +1393,7 @@
     <string name="snapshot_preview_fee_paid">Bezahlt: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Gebühr: Angebot beim Upload</string>
     <string name="snapshot_preview_fee_quoted">Gebühr: L$%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">Ersteller-Tags hinzufügen</string>
     <string name="snapshot_preview_flickr_api_key_label">Flickr-API-Schlüssel</string>
     <string name="snapshot_preview_flickr_api_keys_action">API-Schlüssel</string>
     <string name="snapshot_preview_flickr_api_secret_label">Flickr-API-Secret</string>
@@ -1370,12 +1406,17 @@
     <string name="snapshot_preview_flickr_connected_banner">Flickr-Konto %1$s verbunden.</string>
     <string name="snapshot_preview_flickr_connecting">Verbindung zu Flickr wird hergestellt…</string>
     <string name="snapshot_preview_flickr_copy_link_action">Fotolink kopieren</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">Ersteller-Tags wurden den Flickr-Tags hinzugefügt.</string>
     <string name="snapshot_preview_flickr_credentials_missing">Gib einen Flickr-API-Schlüssel und ein Secret ein, um eine Verbindung herzustellen.</string>
     <string name="snapshot_preview_flickr_description_placeholder">Bildunterschrift oder Geschichte hinzufügen…</string>
     <string name="snapshot_preview_flickr_disconnect_action">Trennen</string>
     <string name="snapshot_preview_flickr_disconnected_banner">Flickr-Konto getrennt.</string>
     <string name="snapshot_preview_flickr_failed">Veröffentlichung auf Flickr fehlgeschlagen: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">Ersteller-Tags einbeziehen</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">Namen genannter Ersteller beim Hochladen als Flickr-Tags hinzufügen</string>
     <string name="snapshot_preview_flickr_include_location_summary">Fügt maps.secondlife.com-SLURL und Regions-Schlagwörter hinzu</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">Ausgewählte Outfit-Credits an die Flickr-Beschreibung und XMP-Metadaten anhängen</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">Style-Card einfügen</string>
     <string name="snapshot_preview_flickr_link_clip_label">Flickr-Fotolink</string>
     <string name="snapshot_preview_flickr_link_copied">Flickr-Fotolink kopiert.</string>
     <string name="snapshot_preview_flickr_post_action">Auf Flickr veröffentlichen</string>
@@ -1385,6 +1426,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">Moderat</string>
     <string name="snapshot_preview_flickr_safety_restricted">Eingeschränkt</string>
     <string name="snapshot_preview_flickr_safety_safe">Sicher</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">Style-Card wurde zur Flickr-Beschreibung hinzugefügt.</string>
     <string name="snapshot_preview_flickr_tags_label">Schlagwörter</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, virtuellefotografie, sonnenuntergang</string>
     <string name="snapshot_preview_flickr_title_label">Titel</string>
@@ -1400,6 +1442,8 @@
     <string name="snapshot_preview_image_cd">Gefrorene 3D Viewport Snapshot Vorschau</string>
     <string name="snapshot_preview_include_location_label">Ort &amp; SLURL einschließen</string>
     <string name="snapshot_preview_include_location_summary">Region, Parzelle und SLURL in Fotometadaten und Text einbetten</string>
+    <string name="snapshot_preview_include_outfit_credits_label">Outfit-Credits einbeziehen</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">Getragene Kleidung und Nicht-HUD-Anhänge zu Freigaben, XMP-Metadaten und Journal hinzufügen</string>
     <string name="snapshot_preview_include_photographer_label">Fotografennamen einschließen</string>
     <string name="snapshot_preview_include_photographer_summary">Avatarnamen zu Fotometadaten und Postkarten-Badge hinzufügen</string>
     <string name="snapshot_preview_loop_badge">Schleife</string>
@@ -1407,6 +1451,12 @@
     <string name="snapshot_preview_motion_photo_label">Bewegungsfoto</string>
     <string name="snapshot_preview_motion_photo_summary">Letzten Replay-Clip für Google Fotos und Galerie anhängen</string>
     <string name="snapshot_preview_name_label">Schnappschuss-Name</string>
+    <string name="snapshot_preview_outfit_credits_empty">Keine getragene Kleidung oder Anhänge für diesen Schnappschuss erkannt.</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">HUDs ausblenden (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">%1$d von %2$d Einträgen ausgewählt</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">HUDs anzeigen (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">Unbekannter Ersteller</string>
     <string name="snapshot_preview_postcard_failed">Postkarte konnte nicht gesendet werden: %1$s</string>
     <string name="snapshot_preview_postcard_label">Postkarten-Badge</string>
     <string name="snapshot_preview_postcard_message_label">Nachricht</string>
@@ -1448,6 +1498,8 @@
     <string name="snapshot_preview_sticker_webp_format">WebP-Sticker</string>
     <string name="snapshot_preview_sticker_webp_label">WebP-Sticker (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">Transparenten 512×512-WebP-Sticker für Chat-Apps exportieren</string>
+    <string name="snapshot_preview_style_card_clip_label">Outfit-Style-Card</string>
+    <string name="snapshot_preview_style_card_copied">Style-Card in die Zwischenablage kopiert.</string>
     <string name="snapshot_preview_title">Schnappschuss-Vorschau</string>
     <string name="snapshot_preview_unavailable_disconnected">Melden Sie sich in einer Region an, um Snapshots hochzuladen.</string>
     <string name="snapshot_preview_unavailable_region">Grid Asset Upload ist in dieser Region nicht verfügbar.</string>

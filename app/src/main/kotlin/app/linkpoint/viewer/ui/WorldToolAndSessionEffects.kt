@@ -481,6 +481,11 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         }
     }
     RecycleBitmapOnDispose(snapshotPreviewBeforeBitmap)
+    DisposableEffect(Unit) {
+        onDispose {
+            clearContactSheetStudio()
+        }
+    }
     LaunchedEffect(connectionState) {
         if (connectionState == ConnectionState.DISCONNECTED) {
             detachedSessionHuds = emptyList()
@@ -666,6 +671,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             chatMiniFeedExpanded = false
             quickTouchBanner = null
             clearSnapshotPreview()
+            clearContactSheetStudio()
             movementPadRevealed = false
             touchFirePressed = false
         }
@@ -722,6 +728,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             quickTouchBanner = null
             hudPanExpanded = false
             clearSnapshotPreview()
+            clearContactSheetStudio()
             captureStatus = null
             if (freezeFrameEnabled) {
                 setFreezeFrameEnabled(false)

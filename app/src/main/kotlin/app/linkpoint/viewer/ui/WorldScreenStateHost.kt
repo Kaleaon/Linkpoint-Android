@@ -47,6 +47,7 @@ import app.linkpoint.core.scene.TimelapseConfig
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoCaptureMode
+import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.viewer.PhototoolsSkyState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
@@ -573,6 +575,7 @@ internal class WorldScreenState(
     var contactSheetStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
     var contactSheetMetadata by mutableStateOf(SnapshotMetadata())
     var contactSheetCanDismiss by mutableStateOf(true)
+    var contactSheetTrimPending by mutableStateOf(false)
     var retakingTurnaroundTileIndex by mutableStateOf<Int?>(null)
     internal var turnaroundCaptureJob: Job? = null
 
@@ -678,6 +681,7 @@ internal class WorldScreenState(
     var prevActiveTool by mutableStateOf(ActiveWorldTool.NONE)
     var camControlsExpanded by mutableStateOf(false)
     var prevCamControlsExpanded by mutableStateOf(false)
+    var postureExpanded by mutableStateOf(false)
     var desktopCameraHudVisible by mutableStateOf(host.desktopCameraHudVisible.value)
     var hasDesktopTaskbar by mutableStateOf(false)
     var onToggleDesktopCameraHud: () -> Unit = host::toggleDesktopCameraHudVisible
@@ -1402,6 +1406,80 @@ internal class WorldScreenState(
         }
     }
 
+    fun cancelVerticalStep() {
+        upStepJob?.cancel()
+        upStepJob = null
+        stepUp = 0
+    }
+
+    fun currentHudMovementActionState(
+        locomotion: AoLocomotionState = host.session.locomotion.value,
+    ): HudMovementActionState = HudMovementActionState(
+        isConnected = isConnected,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        isLocomotionFlying = locomotion.isFlying || locomotion.isFlyingSlow,
+        isFalling = locomotion.isFalling,
+        isJumping = locomotion.isJumping,
+        parcelAllowsFly = parcelAllowsFly,
+        rlvaCanFly = rlvaCanFly,
+        rlvaCanSitGround = rlvaCanSitGround,
+        rlvaCanUnsit = rlvaCanUnsit,
+        postureExpanded = postureExpanded,
+    )
+
+    fun currentHudToolbarActiveIndicators(): HudToolbarActiveIndicators = HudToolbarActiveIndicators(
+        activeTool = activeTool,
+        postureExpanded = postureExpanded,
+        camControlsExpanded = camControlsExpanded,
+        isSeated = isSeated,
+        isFlying = isFlying,
+        hasVisibleWornHuds = visibleHudIds.isNotEmpty(),
+        miniMapVisible = miniMapState.visible,
+        aoEnabled = aoRuntime.enabled,
+        poserEnabled = avatarPoseState.enabled,
+    )
+
+    fun createHudMovementActionDispatcher(
+        locomotionProvider: () -> AoLocomotionState = { host.session.locomotion.value },
+    ): HudMovementActionDispatcher = createHudMovementActionDispatcher(
+        host = host,
+        stateProvider = { currentHudMovementActionState(locomotionProvider()) },
+        onSetPostureExpanded = { postureExpanded = it },
+        onCancelVerticalStep = ::cancelVerticalStep,
+        onPostureHaptic = { performHaptic(HapticEffect.CHIP_TAP) },
+        onFlyToggleHaptic = { nextFly -> LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled) },
+    )
+
+    fun dispatchHudToolbarAction(actionId: String) {
+        val movementDispatcher = createHudMovementActionDispatcher()
+        dispatchHudToolbarCatalogAction(
+            actionId = actionId,
+            host = host,
+            onOpenMoreDestination = onOpenMoreDestination,
+            onOpenWorldMap = onOpenWorldMap,
+            onToggleWorldTool = { tool ->
+                if (activeTool == tool) {
+                    activeTool = ActiveWorldTool.NONE
+                } else {
+                    openTool(tool)
+                }
+            },
+            onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
+            onToggleFly = {
+                val _ = movementDispatcher.toggleFly()
+            },
+            onToggleSit = {
+                val _ = movementDispatcher.toggleSit()
+            },
+            onOpenHudMenu = { hudMenuOpen = true },
+            onTogglePosture = {
+                val _ = movementDispatcher.togglePosture()
+            },
+        )
+    }
+
     fun currentSnapshotMetadata(): SnapshotMetadata {
         val region = host.session.region.value
         val pos = host.session.agentPosition.value
@@ -1416,6 +1494,8 @@ internal class WorldScreenState(
             photographerName = host.session.selfName,
             includeLocation = true,
             includePhotographer = false,
+            includeOutfitCredits = false,
+            outfitCredits = captureSnapshotOutfitCredits(host.session),
         )
     }
 
@@ -1556,7 +1636,7 @@ internal class WorldScreenState(
                             hostWindowView = hostWindowView,
                             offscreenCaptureProvider = if (
                                 !captureViewerUi &&
-                                renderer.isOffscreenSnapshotEligible()
+                                renderer.isOffscreenSnapshotEligible(effectiveBatterySaver, thermalProtectionActive)
                             ) {
                                 { width, height ->
                                     renderer.captureOffscreenSnapshotBitmap(

@@ -16,6 +16,7 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotFramingMode
 import app.linkpoint.viewer.world.SnapshotMetadata
+import app.linkpoint.viewer.world.SnapshotOutfitCredit
 import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -400,5 +401,89 @@ class SnapshotShareAndMetadataTest {
             "SnapshotPreviewSheet in viewer/ui must not reference Locale.US",
             sheetSrc.contains("Locale.US"),
         )
+    }
+
+    @Test
+    fun buildShareCaptionAndXmpIncludeOutfitCreditsOnlyWhenEnabledAndEscapeXml() {
+        val credits = listOf(
+            SnapshotOutfitCredit(
+                itemName = """Velvet & <Lace> "Coat" 'XL'""",
+                slot = "Jacket",
+                creatorName = """Atelier & <Co> "SL" 'HQ'""",
+                creatorId = "11111111-2222-3333-4444-555555555555",
+                isHud = false,
+                included = true,
+            ),
+            SnapshotOutfitCredit(
+                itemName = "Unchecked Boots",
+                slot = "Shoes",
+                creatorName = "Hidden Creator",
+                isHud = false,
+                included = false,
+            ),
+            SnapshotOutfitCredit(
+                itemName = "Private HUD",
+                slot = "HUD · Center",
+                creatorName = "HUD Creator",
+                isHud = true,
+                included = false,
+            ),
+        )
+
+        // Default includeOutfitCredits = false omits all credits from caption and XMP
+        val disabledMeta = SnapshotMetadata(
+            regionName = "Ahern",
+            x = 128,
+            y = 128,
+            z = 25,
+            includeLocation = true,
+            includeOutfitCredits = false,
+            outfitCredits = credits,
+        )
+        val disabledCaption = SnapshotCapture.buildShareCaption(disabledMeta)
+        assertNotNull(disabledCaption)
+        assertFalse(disabledCaption!!.contains("Outfit Credits"))
+        assertFalse(disabledCaption.contains("Velvet"))
+        val disabledXmp = SnapshotCapture.buildSnapshotXmp(disabledMeta)
+        assertFalse(disabledXmp.contains("<sl:OutfitCredits>"))
+
+        // Enabled includeOutfitCredits = true includes only checked items and escapes XML
+        val enabledMeta = disabledMeta.copy(includeOutfitCredits = true)
+        val enabledCaption = SnapshotCapture.buildShareCaption(enabledMeta)
+        assertNotNull(enabledCaption)
+        assertTrue(enabledCaption!!.contains("Outfit Credits:"))
+        assertTrue(enabledCaption.contains("""Jacket: Velvet & <Lace> "Coat" 'XL' by Atelier & <Co> "SL" 'HQ'"""))
+        assertFalse(enabledCaption.contains("Unchecked Boots"))
+        assertFalse(enabledCaption.contains("Private HUD"))
+
+        val enabledXmp = SnapshotCapture.buildSnapshotXmp(enabledMeta)
+        assertTrue(enabledXmp.contains("<sl:OutfitCredits>"))
+        assertTrue(enabledXmp.contains("<sl:Slot>Jacket</sl:Slot>"))
+        assertTrue(
+            enabledXmp.contains(
+                "<sl:ItemName>Velvet &amp; &lt;Lace&gt; &quot;Coat&quot; &apos;XL&apos;</sl:ItemName>",
+            ),
+        )
+        assertTrue(
+            enabledXmp.contains(
+                "<sl:CreatorName>Atelier &amp; &lt;Co&gt; &quot;SL&quot; &apos;HQ&apos;</sl:CreatorName>",
+            ),
+        )
+        assertTrue(enabledXmp.contains("<sl:CreatorId>11111111-2222-3333-4444-555555555555</sl:CreatorId>"))
+        assertFalse(enabledXmp.contains("Unchecked Boots"))
+        assertFalse(enabledXmp.contains("Private HUD"))
+
+        // Location disabled + outfit credits enabled still exports caption and JPEG XMP
+        val creditsOnlyMeta = enabledMeta.copy(includeLocation = false, includePhotographer = false)
+        val creditsOnlyCaption = SnapshotCapture.buildShareCaption(creditsOnlyMeta)
+        assertNotNull(creditsOnlyCaption)
+        assertFalse(creditsOnlyCaption!!.contains("maps.secondlife.com"))
+        assertTrue(creditsOnlyCaption.contains("Outfit Credits:"))
+
+        val rawJpeg = encodeSampleJpeg()
+        val tagged = SnapshotCapture.injectJpegMetadata(rawJpeg, creditsOnlyMeta)
+        val taggedText = String(tagged, Charsets.UTF_8)
+        assertTrue(taggedText.contains("<sl:OutfitCredits>"))
+        assertFalse(taggedText.contains("<sl:Region>"))
     }
 }

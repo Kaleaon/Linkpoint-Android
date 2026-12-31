@@ -88,6 +88,7 @@
         <item quantity="other">%1$d fotogrammi salvati in Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Provino salvato: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Studio provini chiuso per liberare memoria.</string>
     <string name="contact_sheet_status_upload_unavailable">Connettiti a una grid con supporto al caricamento per caricare nell\'album foto SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Provino fotografico caricato nell\'album foto SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -456,6 +457,37 @@
     <string name="hud_toolbar_button_style_label">Stile pulsanti</string>
     <string name="hud_toolbar_style_icons_and_labels">Icone ed etichette</string>
     <string name="hud_toolbar_style_icons_only">Solo icone</string>
+    <string name="im_merchant_context_collapse_cd">Comprimi cronologia acquisti dell’acquirente</string>
+    <string name="im_merchant_context_expand_cd">Espandi cronologia acquisti dell’acquirente</string>
+    <string name="im_merchant_purchase_fallback_description">Pagamento ricevuto</string>
+    <string name="im_merchant_purchases_show_all">Mostra tutti (%1$d)</string>
+    <string name="im_merchant_purchases_show_less">Mostra meno</string>
+    <plurals name="im_merchant_purchases_summary">
+        <item quantity="one">%1$d acquisto · Ultimo %2$s</item>
+        <item quantity="many">%1$d acquisti · %2$s</item>
+        <item quantity="other">%1$d acquisti · Ultimo %2$s</item>
+    </plurals>
+    <string name="im_merchant_redeliver_action">Riconsegna</string>
+    <string name="im_merchant_redeliver_cd">Riconsegna %1$s</string>
+    <string name="im_merchant_template_body_hint">Messaggio di risposta</string>
+    <string name="im_merchant_template_delete_cd">Elimina modello %1$s</string>
+    <string name="im_merchant_template_edit_cd">Modifica modello %1$s</string>
+    <string name="im_merchant_template_insert_cd">Inserisci modello %1$s</string>
+    <string name="im_merchant_template_item_fallback">il tuo articolo</string>
+    <string name="im_merchant_template_label_hint">Nome modello</string>
+    <string name="im_merchant_template_move_down_cd">Sposta modello %1$s in basso</string>
+    <string name="im_merchant_template_move_up_cd">Sposta modello %1$s in alto</string>
+    <string name="im_merchant_template_placeholders_hint">Tocca un segnaposto da inserire: {buyer}, {item}, {amount}</string>
+    <string name="im_merchant_templates_add_action">Aggiungi modello</string>
+    <string name="im_merchant_templates_close_cd">Chiudi modelli di risposta</string>
+    <string name="im_merchant_templates_edit_heading">Modifica modello di risposta</string>
+    <string name="im_merchant_templates_empty_hint">Nessun modello di risposta salvato.</string>
+    <string name="im_merchant_templates_heading">Modelli di risposta</string>
+    <string name="im_merchant_templates_manage_action">Gestisci</string>
+    <string name="im_merchant_templates_manager_title">Modelli di risposta commerciante</string>
+    <string name="im_merchant_templates_new_heading">Nuovo modello di risposta</string>
+    <string name="im_merchant_templates_toggle_cd">Mostra o nascondi modelli di risposta commerciante</string>
+    <string name="im_merchant_templates_update_action">Salva modifiche</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Saltata %1$d immagine più grande di %2$d MB.</item>
         <item quantity="many">%1$d immagini oltre il limite di %2$d MB sono state ignorate.</item>
@@ -790,6 +822,7 @@
     <string name="inventory_share_picker_item_confirm_body">Inviare \"%1$s\" a %2$s?</string>
     <string name="inventory_share_picker_open_cd">Condividi inventario con %1$s</string>
     <string name="inventory_share_picker_title">Condividi con %1$s</string>
+    <string name="inventory_share_quick_access_heading">Accesso rapido</string>
     <string name="inventory_share_search_placeholder">Filtra amici o vicini…</string>
     <string name="inventory_share_subtree_load_failed">Impossibile caricare tutto il contenuto delle sottocartelle. Riprova prima di condividere.</string>
     <string name="inventory_share_success">Offerto \"%1$s\" a %2$s.</string>
@@ -962,6 +995,7 @@
     <string name="offline_grid_oar_preview_title">Anteprima archivio OAR</string>
     <string name="offline_grid_oar_working">Elaborazione archivio OAR…</string>
     <string name="offline_grid_password">Password</string>
+    <string name="offline_grid_pfs_working">Elaborazione progetto PFS…</string>
     <string name="offline_grid_recovery_attempt_badge">Tentativo %1$d/%2$d</string>
     <string name="offline_grid_recovery_attempting">Tentativo di riconnessione (%1$d di %2$d)…</string>
     <string name="offline_grid_recovery_cancel_btn">ANNULLA</string>
@@ -1151,6 +1185,7 @@
     <string name="phototools_turnaround_action_cancel">Annulla provino</string>
     <string name="phototools_turnaround_action_capture">Cattura provino</string>
     <string name="phototools_turnaround_backdrop_title">Sfondo studio</string>
+    <string name="phototools_turnaround_constrained_cap">Dispositivo con risorse limitate — limitato a Lookbook 4 angolazioni a risoluzione ridotta.</string>
     <string name="phototools_turnaround_preset_4">Lookbook 4 angolazioni (2x2)</string>
     <string name="phototools_turnaround_preset_6">Vetrina 6 angolazioni (3x2)</string>
     <string name="phototools_turnaround_preset_8">Orbita 360° 8 angolazioni (4x2)</string>
@@ -1389,6 +1424,7 @@
     <string name="snapshot_preview_close_cd">Chiudi anteprima istantanea</string>
     <string name="snapshot_preview_confirm_upload_fee">Conferma caricamento (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Conferma caricamento (Gratis)</string>
+    <string name="snapshot_preview_copy_style_card_action">Copia scheda stile</string>
     <string name="snapshot_preview_cutout_label">Ritaglio trasparente</string>
     <string name="snapshot_preview_cutout_summary">Rimuove lo sfondo verde chroma e riduce l’alone verde sui bordi</string>
     <string name="snapshot_preview_cutout_tolerance_label">Sensibilità chroma</string>
@@ -1410,6 +1446,7 @@
     <string name="snapshot_preview_fee_paid">Pagato: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Costo: Preventivo al caricamento</string>
     <string name="snapshot_preview_fee_quoted">Costo: L$%1$d</string>
+    <string name="snapshot_preview_flickr_add_creator_tags_action">Aggiungi tag creatori</string>
     <string name="snapshot_preview_flickr_api_key_label">Chiave API Flickr</string>
     <string name="snapshot_preview_flickr_api_keys_action">Chiavi API</string>
     <string name="snapshot_preview_flickr_api_secret_label">Segreto API Flickr</string>
@@ -1422,12 +1459,17 @@
     <string name="snapshot_preview_flickr_connected_banner">Account Flickr %1$s connesso.</string>
     <string name="snapshot_preview_flickr_connecting">Connessione a Flickr…</string>
     <string name="snapshot_preview_flickr_copy_link_action">Copia link foto</string>
+    <string name="snapshot_preview_flickr_creator_tags_added">Tag dei creatori aggiunti ai tag Flickr.</string>
     <string name="snapshot_preview_flickr_credentials_missing">Inserisci una chiave e un segreto API di Flickr per connetterti.</string>
     <string name="snapshot_preview_flickr_description_placeholder">Aggiungi una didascalia o una storia…</string>
     <string name="snapshot_preview_flickr_disconnect_action">Disconnetti</string>
     <string name="snapshot_preview_flickr_disconnected_banner">Account Flickr disconnesso.</string>
     <string name="snapshot_preview_flickr_failed">Impossibile pubblicare su Flickr: %1$s</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_label">Includi tag creatori</string>
+    <string name="snapshot_preview_flickr_include_creator_tags_summary">Aggiungi i nomi dei creatori accreditati ai tag Flickr al caricamento</string>
     <string name="snapshot_preview_flickr_include_location_summary">Aggiunge lo SLURL maps.secondlife.com e i tag della regione</string>
+    <string name="snapshot_preview_flickr_include_outfit_credits_summary">Aggiungi i crediti outfit selezionati alla descrizione Flickr e ai metadati XMP</string>
+    <string name="snapshot_preview_flickr_insert_style_card_action">Inserisci scheda stile</string>
     <string name="snapshot_preview_flickr_link_clip_label">Link foto Flickr</string>
     <string name="snapshot_preview_flickr_link_copied">Link foto Flickr copiato.</string>
     <string name="snapshot_preview_flickr_post_action">Pubblica su Flickr</string>
@@ -1437,6 +1479,7 @@
     <string name="snapshot_preview_flickr_safety_moderate">Moderato</string>
     <string name="snapshot_preview_flickr_safety_restricted">Riservato</string>
     <string name="snapshot_preview_flickr_safety_safe">Sicuro</string>
+    <string name="snapshot_preview_flickr_style_card_inserted">Scheda stile aggiunta alla descrizione Flickr.</string>
     <string name="snapshot_preview_flickr_tags_label">Etichette</string>
     <string name="snapshot_preview_flickr_tags_placeholder">secondlife, fotografiavirtuale, tramonto</string>
     <string name="snapshot_preview_flickr_title_label">Titolo</string>
@@ -1452,6 +1495,8 @@
     <string name="snapshot_preview_image_cd">Anteprima congelata della vista 3D</string>
     <string name="snapshot_preview_include_location_label">Includi posizione e SLURL</string>
     <string name="snapshot_preview_include_location_summary">Incorpora regione, parcella e SLURL nei metadati e nella didascalia</string>
+    <string name="snapshot_preview_include_outfit_credits_label">Includi crediti outfit</string>
+    <string name="snapshot_preview_include_outfit_credits_summary">Aggiungi abiti e accessori non HUD a condivisioni, metadati XMP e diario</string>
     <string name="snapshot_preview_include_photographer_label">Includi nome del fotografo</string>
     <string name="snapshot_preview_include_photographer_summary">Aggiungi il nome del tuo avatar ai metadati e alla cornice cartolina</string>
     <string name="snapshot_preview_loop_badge">Ciclo</string>
@@ -1459,6 +1504,12 @@
     <string name="snapshot_preview_motion_photo_label">Foto in movimento</string>
     <string name="snapshot_preview_motion_photo_summary">Allega la clip di replay recente per Google Foto e la galleria</string>
     <string name="snapshot_preview_name_label">Nome istantanea</string>
+    <string name="snapshot_preview_outfit_credits_empty">Nessun abito o accessorio indossato rilevato per questa istantanea.</string>
+    <string name="snapshot_preview_outfit_credits_hide_huds">Nascondi HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_selected_count">%1$d di %2$d elementi selezionati</string>
+    <string name="snapshot_preview_outfit_credits_show_huds">Mostra HUD (%1$d)</string>
+    <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
+    <string name="snapshot_preview_outfit_credits_unknown_creator">Creatore sconosciuto</string>
     <string name="snapshot_preview_postcard_failed">Impossibile inviare la cartolina: %1$s</string>
     <string name="snapshot_preview_postcard_label">Cornice cartolina</string>
     <string name="snapshot_preview_postcard_message_label">Messaggio</string>
@@ -1500,6 +1551,8 @@
     <string name="snapshot_preview_sticker_webp_format">Adesivo WebP</string>
     <string name="snapshot_preview_sticker_webp_label">Adesivo WebP (512×512)</string>
     <string name="snapshot_preview_sticker_webp_summary">Esporta uno sticker WebP trasparente 512×512 per le app di chat</string>
+    <string name="snapshot_preview_style_card_clip_label">Scheda stile outfit</string>
+    <string name="snapshot_preview_style_card_copied">Scheda stile copiata negli appunti.</string>
     <string name="snapshot_preview_title">Anteprima istantanea</string>
     <string name="snapshot_preview_unavailable_disconnected">Accedi a una regione per caricare istantanee.</string>
     <string name="snapshot_preview_unavailable_region">Caricamento risorse grid non disponibile in questa regione.</string>
