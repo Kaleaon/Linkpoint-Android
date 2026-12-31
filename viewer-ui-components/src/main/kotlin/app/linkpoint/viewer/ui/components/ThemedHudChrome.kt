@@ -448,14 +448,19 @@ fun Modifier.themedChromeSurfaceDecoration(
         )
 
         SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
-            val tactical = cyberpunkTacticalColors(
-                colorScheme = colorScheme,
+            val frameColors = resolveCyberpunkTacticalFrameColors(
                 accentColor = accentColor,
-                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+                containerColor = frameContainerColor
+                    ?: artDecoSurfaceBackground
+                    ?: containerColorOverride
+                    ?: colorScheme.surfaceContainerLow,
+                colorScheme = colorScheme,
+                topSurfaceColor = topSurfaceColor,
                 highContrast = highContrast,
             )
             treatmentModifier.cyberpunkCornerTicks(
-                color = tactical.tick,
+                color = frameColors.bottomBorderColor,
+                topColor = frameColors.topBorderColor,
                 cornerRadii = resolveCyberpunkChromeCornerRadii(
                     cornerRadii = cornerRadii,
                     cornerRadius = cornerRadius,
