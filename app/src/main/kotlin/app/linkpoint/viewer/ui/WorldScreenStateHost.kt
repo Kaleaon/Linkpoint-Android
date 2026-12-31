@@ -483,6 +483,7 @@ internal class WorldScreenState(
     }
     var poserSelectedGroup by mutableStateOf(PoseBoneGroup.HEAD_SPINE)
     var poserSelectedBone by mutableStateOf(PoseBoneGroup.HEAD_SPINE.joints.first().boneName)
+    var poserIkMode by mutableStateOf(false)
     val buildBatchPositionHistory = BuildBatchPositionHistory()
     var buildExternalTransformSyncRevision by mutableIntStateOf(0)
     var quickTouchBanner by mutableStateOf<Pair<PickHit, String>?>(null)
