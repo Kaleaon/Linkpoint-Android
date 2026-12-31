@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
@@ -74,7 +75,7 @@ private fun LandmarkMapFallbackPanel(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val hatchColor = cs.outlineVariant.copy(alpha = 0.22f)
+    val hatchColor = cs.themedBorderTint(cs.outlineVariant, alpha = 0.22f)
     Column(
         modifier = modifier
             .fillMaxSize()

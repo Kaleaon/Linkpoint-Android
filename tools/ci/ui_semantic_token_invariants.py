@@ -418,7 +418,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "ChatTranslationComponents.kt",
                 "EventReminderDialog.kt",
                 "ExperiencesScreen.kt",
-                "FloaterWindowFrame.kt",
+                "FloaterWindowCaptionChrome.kt",
                 "FriendLocationUi.kt",
                 "GroupsActiveTitleBanner.kt",
                 "InboundShareDestinationSheet.kt",
@@ -5515,7 +5515,7 @@ _BRUTALIST_TINTED_HELPER_RAW_BG_RE = re.compile(
     r"\.\s*background\s*\([^)]*\b\w+\.containerColor\b"
 )
 _BRUTALIST_UI_WASH_LOCAL_VAL_RE = re.compile(
-    r"\bval\s+(?!\w*Disabled\w*)\w*(?:Bg|Background|Container|ContainerColor|Border|BorderColor|Fill|Tint|Wash|Surface)\s*="
+    r"\bval\s+(?!\w*Disabled\w*)\w*(?:Bg|Background|Container|ContainerColor|Border|BorderColor|Fill|Tint|Wash|Surface|[Hh]atchColor|[Ss]trokeColor)\s*="
 )
 _BRUTALIST_UI_WASH_PROPERTY_RE = re.compile(
     r"(?:\bcontainerColor\s*=|\bborderColor\s*=|\bbubbleBorder\s*=|"
@@ -5536,10 +5536,10 @@ _BRUTALIST_UI_WASH_GUARD_RE = re.compile(
     r"useNestedFrostedInset|inFrostedHost|PanelLeadingBadge\.WINAMP_BAR|DisabledContainerColor)"
 )
 _BRUTALIST_UI_WASH_HAIRLINE_RE = re.compile(
-    r"(?:\.width\s*\(\s*[12]\.dp\s*\)|\.height\s*\(\s*[12]\.dp\s*\)|"
-    r"pillDividerWidth|dragHandleShape|width\s*=\s*6\.dp)"
+    r"(?:\.width\s*\(\s*[12]\.dp\s*\)|\.height\s*\(\s*[12]\.dp\s*\)|width\s*=\s*6\.dp)"
 )
 _BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(r"(?:\bdraw[A-Z]\w*\s*\(|\bCanvas\s*\()")
+_BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE = re.compile(r"\bCanvas\s*\(")
 
 
 def _extract_brutalist_wash_alpha_constants(masked: str) -> dict[str, float]:
@@ -5709,7 +5709,10 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 continue
             canvas_start = max(fn_start_idx, idx - 12)
             canvas_end = min(n_lines, idx + 20)
-            if _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start:canvas_end])) is not None:
+            if (
+                _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None
+                or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
+            ):
                 continue
             raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
             violations.append(
