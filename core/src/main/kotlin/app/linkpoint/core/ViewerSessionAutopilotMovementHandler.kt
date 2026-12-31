@@ -734,12 +734,7 @@ internal fun ViewerSession.setFlyingImpl(enabled: Boolean) {
             _isFlying.value = enabled
         }
     }
-    lslBridge.onFlightStateChanged(
-        isFlying = enabled,
-        isSeated = _isSeated.value,
-        rlvaCanFly = rlva.canFly(),
-        altitudeMeters = _agentPosition.value?.z,
-    )
+    syncLslBridgeLocomotionState()
     if (_state.value == ConnectionState.CONNECTED) {
         syncSimulatorAlwaysRun()
         sendAgentUpdate()
@@ -783,6 +778,7 @@ internal fun ViewerSession.haltMovementImpl() {
             )
         }
     }
+    syncLslBridgeLocomotionState()
     if (connected) {
         syncSimulatorAlwaysRun()
         sendAgentUpdate()
@@ -922,8 +918,11 @@ internal fun ViewerSession.resetNavigationAndSitState(
         }
     }
     if (clearFlight) {
-        clearFlightState(clearPending = true)
+        clearFlightState(clearPending = true, notifyLslBridge = false)
         clearReconciledPosture()
+    }
+    if (clearFlight || clearSeatedState) {
+        syncLslBridgeLocomotionState()
     }
 }
 
@@ -937,6 +936,7 @@ internal fun ViewerSession.clearReconciledPosture() {
             !cur.isFlyingSlow &&
             !cur.isCrouching &&
             !cur.isCrouchWalking &&
+            !cur.isTyping &&
             !cur.isSwimming
         ) {
             cur
@@ -950,6 +950,7 @@ internal fun ViewerSession.clearReconciledPosture() {
                 isFlyingSlow = false,
                 isCrouching = false,
                 isCrouchWalking = false,
+                isTyping = false,
                 isSwimming = false,
             )
         }
@@ -990,7 +991,10 @@ internal fun ViewerSession.clearMovementAndSprintState() {
     }
 }
 
-internal fun ViewerSession.clearFlightState(clearPending: Boolean = true) {
+internal fun ViewerSession.clearFlightState(
+    clearPending: Boolean = true,
+    notifyLslBridge: Boolean = true,
+) {
     synchronized(autoPilotLock) {
         if (clearPending) {
             pendingFlyState = null
@@ -1008,12 +1012,9 @@ internal fun ViewerSession.clearFlightState(clearPending: Boolean = true) {
         // Publish isFlying last (see applyReconciledFlightStateLocked).
         _isFlying.value = false
     }
-    lslBridge.onFlightStateChanged(
-        isFlying = false,
-        isSeated = _isSeated.value,
-        rlvaCanFly = rlva.canFly(),
-        altitudeMeters = _agentPosition.value?.z,
-    )
+    if (notifyLslBridge) {
+        syncLslBridgeLocomotionState()
+    }
 }
 
 private fun ViewerSession.hasTargetShifted(
@@ -1162,12 +1163,7 @@ internal fun ViewerSession.reconcileFlightState(
         }
     }
     if (changed) {
-        lslBridge.onFlightStateChanged(
-            isFlying = _isFlying.value,
-            isSeated = _isSeated.value,
-            rlvaCanFly = rlva.canFly(),
-            altitudeMeters = _agentPosition.value?.z,
-        )
+        syncLslBridgeLocomotionState()
     }
 }
 
@@ -1362,7 +1358,7 @@ internal fun ViewerSession.reconcileOwnAvatarAnimations(animations: List<UUID>) 
         _locomotion.update { cur ->
             val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&
                 !_isSeated.value && !_isGroundSitting.value
-            val nextTyping = cur.isTyping || typingActive
+            val nextTyping = typingActive
             if (cur.isSwimming == effectiveSwimming && cur.isTyping == nextTyping) {
                 cur
             } else {
@@ -1558,18 +1554,10 @@ internal fun ViewerSession.setMovementImpl(
         }
         return
     }
-    lslBridge.onFlightStateChanged(
-        isFlying = _isFlying.value,
-        isSeated = _isSeated.value,
+    syncLslBridgeLocomotionState(
+        isMovingIntentionally = !fromAutoPilot && (forward != 0 || strafe != 0 || up != 0),
         rlvaCanFly = rlvaCanFly,
-        altitudeMeters = _agentPosition.value?.z,
     )
-    if (!fromAutoPilot) {
-        lslBridge.onIntentionalMovementChanged(
-            isMoving = forward != 0 || strafe != 0 || up != 0,
-            isSeated = _isSeated.value,
-        )
-    }
     if (_state.value == ConnectionState.CONNECTED) {
         syncSimulatorAlwaysRun()
         sendAgentUpdate()
@@ -1885,12 +1873,6 @@ internal fun ViewerSession.followOwnAvatar() {
         val z = worldPos.z
         if (p == null || kotlin.math.abs(p.x - x) >= 0.01f || kotlin.math.abs(p.y - y) >= 0.01f || kotlin.math.abs(p.z - z) >= 0.01f) {
             _agentPosition.value = Vec3(x, y, z)
-            lslBridge.onAltitudeChanged(
-                altitudeMeters = z,
-                isFlying = _isFlying.value,
-                isSeated = seated,
-                rlvaCanFly = rlva.canFly(),
-            )
         }
     }
     val nextSwimming = computeIsSwimming(
@@ -1907,4 +1889,5 @@ internal fun ViewerSession.followOwnAvatar() {
             nextSwimming = nextSwimming,
         )
     }
+    syncLslBridgeLocomotionState()
 }

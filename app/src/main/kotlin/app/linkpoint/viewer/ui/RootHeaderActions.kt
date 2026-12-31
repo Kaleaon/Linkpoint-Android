@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -673,25 +672,25 @@ internal fun HeaderActionIcons(
 
                 // Presence Quick-Switch Strip
                 if (host != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        ThemedSectionTitle(stringResource(R.string.automation_step_presence))
-                        ThemedButton(
-                            onClick = {
-                                setShowAccountHub(false)
-                                showPresenceDialog = true
-                            },
-                            modifier = Modifier.testTag("account_hub_autoreply_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                            Text(stringResource(R.string.shell_root_auto_reply))
-                        }
-                    }
+                    AdaptiveCompactEntityHeader(
+                        title = {
+                            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = {
+                                    setShowAccountHub(false)
+                                    showPresenceDialog = true
+                                },
+                                modifier = Modifier.testTag("account_hub_autoreply_button"),
+                                variant = ThemedButtonVariant.TEXT,
+                            ) {
+                                Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(stringResource(R.string.shell_root_auto_reply))
+                            }
+                        },
+                    )
                     FlowRow(
                         modifier =
                         Modifier

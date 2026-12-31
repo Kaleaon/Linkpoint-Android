@@ -13,6 +13,7 @@ import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesPendingTextureIndex
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.rebindOrClearDrawItemsTexture
+import app.linkpoint.viewer.world.gles.runGlesMemoryTrim
 import app.linkpoint.viewer.world.gles.spliceObjectItemsInScratch
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -1603,6 +1604,240 @@ class RetainedGlesDrawCacheLifecycleTest {
         affected.clear()
         assertTrue(pending.collectAffectedObjects(setOf(rootTex), affected))
         assertEquals(setOf(rootKey), affected)
+    }
+
+    @Test
+    fun clearingRetainedDrawCacheBeforeTextureEvictionSkipsStaleListScansAndBatchRefreshes() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val pendingIndex = GlesPendingTextureIndex()
+        val diffuseUuid = UUID.randomUUID()
+        val normalUuid = UUID.randomUUID()
+        val transmissiveUuid = UUID.randomUUID()
+        val alphaUuid = UUID.randomUUID()
+
+        val initialBuckets = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            listOf(
+                drawItem(
+                    localId = 1L,
+                    mesh = "opaque_pbr",
+                    textureGlId = 101,
+                    isPbr = true,
+                    normalTexGlId = 102,
+                    mrTexGlId = 103,
+                    emissiveTexGlId = 104,
+                    specularTexGlId = 105,
+                ).copy(
+                    diffuseTextureId = diffuseUuid,
+                    normalTextureId = normalUuid,
+                ),
+                drawItem(
+                    localId = 2L,
+                    mesh = "transmissive_glass",
+                    textureGlId = 201,
+                    isPbr = true,
+                ).copy(
+                    diffuseTextureId = transmissiveUuid,
+                    transmissionFactor = 0.8f,
+                    transmissionThicknessTexGlId = 202,
+                    hasTransmissionThicknessMap = true,
+                ),
+                drawItem(
+                    localId = 3L,
+                    mesh = "transparent_window",
+                    textureGlId = 301,
+                    isTransparent = true,
+                ).copy(diffuseTextureId = alphaUuid),
+            )
+        }
+        pendingIndex.record(diffuseUuid, RegionObjectKey(0L, 1L))
+        pendingIndex.record(alphaUuid, RegionObjectKey(0L, 3L))
+
+        assertTrue(cache.isTextureReferenced(101))
+        assertTrue(cache.isTextureReferenced(102))
+        assertTrue(cache.isTextureReferenced(201))
+        assertTrue(cache.isTextureReferenced(202))
+        assertTrue(cache.isTextureReferenced(301))
+        assertTrue(cache.isTextureUuidReferenced(diffuseUuid))
+        assertTrue(pendingIndex.isNotEmpty)
+
+        // Clear retained cache and pending index before texture eviction (as stop / aggressive trim / flush do).
+        cache.clear()
+        pendingIndex.clear()
+
+        assertFalse(cache.isTextureReferenced(101))
+        assertFalse(cache.isTextureReferenced(102))
+        assertFalse(cache.isTextureReferenced(201))
+        assertFalse(cache.isTextureReferenced(202))
+        assertFalse(cache.isTextureReferenced(301))
+        assertFalse(cache.isTextureUuidReferenced(diffuseUuid))
+        assertFalse(cache.isTextureUuidReferenced(alphaUuid))
+        assertFalse(pendingIndex.isNotEmpty)
+        assertEquals(0, pendingIndex.trackedTextureCount)
+        assertTrue(cache.isDirty)
+
+        // Subsequent texture evictions must exit at the referencedTextureIdCounts fast-path without scanning
+        // or mutating any previously cached draw items.
+        for (evictedId in listOf(101, 102, 103, 104, 105, 201, 202, 301)) {
+            cache.onBeforeDestroyTexture(oldGlId = evictedId, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        }
+        assertEquals(101, initialBuckets.opaque.single().textureGlId)
+        assertEquals(102, initialBuckets.opaque.single().normalTexGlId)
+        assertEquals(201, initialBuckets.transmissive.single().textureGlId)
+        assertEquals(202, initialBuckets.transmissive.single().transmissionThicknessTexGlId)
+        assertEquals(301, initialBuckets.transparent.single().textureGlId)
+
+        // Next frame rebuilds cleanly.
+        val rebuilt = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            listOf(drawItem(localId = 10L, mesh = "fresh_mesh", textureGlId = 900))
+        }
+        assertEquals(2L, cache.rebuildCount)
+        assertFalse(cache.isDirty)
+        assertEquals(900, rebuilt.opaque.single().textureGlId)
+        assertTrue(cache.isTextureReferenced(900))
+    }
+
+    @Test
+    fun stoppedTrimClearsRetainedCacheBeforeCoordinatorEvictionWhileForegroundModerateKeepsReuseHits() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(http = dummyHttp, scope = scope, capability = { null })
+            val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+            val pendingIndex = GlesPendingTextureIndex()
+            val destroyedIds = mutableListOf<Int>()
+            val referencedAtEvictionTime = mutableListOf<Pair<Int, Boolean>>()
+            var nextGlId = 400
+            val backend = object : TextureCacheBackend<FakeGlesTex> {
+                override fun isPreviewMip(texture: FakeGlesTex): Boolean = false
+                override fun targetMaxDimension(texture: FakeGlesTex): Int = 64
+                override fun supportsFormat(format: TexturePixelFormat): Boolean = true
+                override fun estimateBytes(data: TextureData): Long = TextureEviction.gpuBytes(data)
+
+                override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): FakeGlesTex = FakeGlesTex(glId = nextGlId++, usedRgb565 = false)
+
+                override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): FakeGlesTex = FakeGlesTex(glId = nextGlId++, usedRgb565 = false)
+
+                override fun uploadMediaSubRect(texture: FakeGlesTex, frame: MediaFrame) = Unit
+                override fun destroyPromotedPreview(id: UUID, oldTexture: FakeGlesTex, replacement: FakeGlesTex) = Unit
+                override fun destroyReplacedMedia(id: UUID, oldTexture: FakeGlesTex, replacement: FakeGlesTex) = Unit
+                override fun destroyPrunedMedia(id: UUID, oldTexture: FakeGlesTex) = Unit
+
+                override fun destroyEvictedTexture(id: UUID, oldTexture: FakeGlesTex) {
+                    destroyedIds += oldTexture.glId
+                    referencedAtEvictionTime += oldTexture.glId to cache.isTextureReferenced(oldTexture.glId)
+                    cache.onBeforeDestroyTexture(
+                        oldGlId = oldTexture.glId,
+                        replacementGlId = null,
+                        whiteTextureId = WHITE_TEX,
+                    )
+                }
+
+                override fun destroyOnTeardown(texture: FakeGlesTex) = Unit
+            }
+
+            val activeTexUuid = UUID.randomUUID()
+            val staleTexUuid = UUID.randomUUID()
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+                forceLinearColorSpace = true,
+                clockNs = { 1_000_000L },
+                collectActiveTextureIds = { setOf(activeTexUuid) },
+            )
+
+            val texData = sampleRgbaTexture(64)
+            coordinator.budgetBytes = TextureEviction.gpuBytes(texData) * 4L
+            val _ = pool.putTexture(activeTexUuid, texData)
+            val _ = pool.putTexture(staleTexUuid, texData)
+
+            coordinator.beginFrameBudget()
+            val activeTex = requireNotNull(coordinator.get(activeTexUuid))
+            val staleTex = requireNotNull(coordinator.get(staleTexUuid))
+
+            val initialBuckets = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(localId = 1L, mesh = "active_prim", textureGlId = activeTex.glId)
+                        .copy(diffuseTextureId = activeTexUuid),
+                )
+            }
+            pendingIndex.record(staleTexUuid, RegionObjectKey(0L, 2L))
+
+            // Advance frames so staleTex ages out of usedThisFrame/usedLastFrame while activeTex stays protected.
+            repeat(2) {
+                coordinator.beginFrameBudget()
+            }
+
+            // Foreground MODERATE trim keeps retainedDrawCache warm so active-frame reuseHits stay intact.
+            runGlesMemoryTrim(
+                tier = MemoryTrimTier.MODERATE,
+                protectActiveFrame = true,
+                clearRetainedDrawCache = {
+                    cache.clear()
+                    pendingIndex.clear()
+                },
+                trimTextures = { tier, protect ->
+                    coordinator.trimMemory(tier, protectActiveFrame = protect)
+                },
+                trimAndSweepGeometry = {},
+                releaseParticleBuffers = {},
+                releaseWeatherBuffers = {},
+                releaseTerrainStagingBuffers = {},
+                releaseGeometryScratchBuffers = {},
+                clearSculptFaceCache = {},
+                releasePostTargets = {},
+                releaseShadowTargets = {},
+            )
+
+            assertFalse("Foreground MODERATE trim must keep retained draw cache clean", cache.isDirty)
+            assertTrue(cache.isTextureReferenced(activeTex.glId))
+            val reused = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                error("Foreground MODERATE trim must preserve reuse hits")
+            }
+            assertEquals(1L, cache.reuseHits)
+            assertEquals(1L, cache.rebuildCount)
+            assertEquals(activeTex.glId, reused.opaque.single().textureGlId)
+
+            // Stopped AGGRESSIVE trim clears retainedDrawCache before evicting activeTex, so onBeforeDestroyTexture
+            // sees an empty referencedTextureIdCounts map and returns immediately without mutating initialBuckets.
+            referencedAtEvictionTime.clear()
+            runGlesMemoryTrim(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                protectActiveFrame = false,
+                clearRetainedDrawCache = {
+                    cache.clear()
+                    pendingIndex.clear()
+                },
+                trimTextures = { tier, protect ->
+                    coordinator.trimMemory(tier, protectActiveFrame = protect)
+                },
+                trimAndSweepGeometry = {},
+                releaseParticleBuffers = {},
+                releaseWeatherBuffers = {},
+                releaseTerrainStagingBuffers = {},
+                releaseGeometryScratchBuffers = {},
+                clearSculptFaceCache = {},
+                releasePostTargets = {},
+                releaseShadowTargets = {},
+            )
+
+            assertTrue("Stopped AGGRESSIVE trim must evict active texture", activeTex.glId in destroyedIds)
+            assertTrue("Stopped AGGRESSIVE trim must evict stale texture", staleTex.glId in destroyedIds)
+            assertTrue(
+                "All textures evicted during stopped trim must already be unreferenced in retainedDrawCache",
+                referencedAtEvictionTime.isNotEmpty() && referencedAtEvictionTime.all { !it.second },
+            )
+            assertFalse(cache.isTextureReferenced(activeTex.glId))
+            assertFalse(pendingIndex.isNotEmpty)
+            assertEquals(
+                "Pre-cleared cache must not scan or rewrite prior draw item handles during eviction",
+                activeTex.glId,
+                initialBuckets.opaque.single().textureGlId,
+            )
+        } finally {
+            scope.cancel()
+        }
     }
 
     private data class FakeGlesTex(

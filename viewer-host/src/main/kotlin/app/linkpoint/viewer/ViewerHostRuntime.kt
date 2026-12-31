@@ -1111,11 +1111,12 @@ internal class ViewerHostRuntime(
 
     internal fun trackInventorySnapshotWriteJob(
         accountScope: String,
+        expectedWriteEpoch: OfflineInventorySnapshotStore.WriteEpoch? = null,
         block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit,
     ): Job {
         with(host) {
             val normalizedScope = accountScope.trim()
-            val epoch = offlineInventorySnapshotStore.currentWriteEpoch(normalizedScope)
+            val epoch = expectedWriteEpoch ?: offlineInventorySnapshotStore.currentWriteEpoch(normalizedScope)
             val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
                 block(epoch)
             }
@@ -1135,6 +1136,7 @@ internal class ViewerHostRuntime(
                     }
                 }
             }
+            trackGridCacheJob(job)
             val _ = job.start()
             return job
         }
