@@ -18,19 +18,38 @@ internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String,
     if (isSentinelTextAssetId(assetId)) throw java.io.IOException("This notecard has no readable asset ID.")
     val cacheKey = "notecard_$assetId"
     val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-    val bytes = cached ?: run {
-        requireConnected()
-        val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-            ?: throw java.io.IOException("This region does not advertise ViewerAsset")
-        val expectedDirGen = assetDiskCache?.dirGeneration()
-        val url = viewerAssetUrl(cap, "notecard_id", assetId)
-        val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
-        if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
-        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen) }
-        r.body
+    if (cached != null) {
+        val text = ToolsNotecardParser.parseText(cached)
+        onNotecardCached?.invoke(
+            NotecardCachedEvent(
+                assetId = assetId,
+                originScope = activeConnectedOriginScopeOrNull(),
+                fromLocalCache = true,
+            ),
+        )
+        return text to ToolsNotecardParser.extractSlurls(text)
     }
-    val text = ToolsNotecardParser.parseText(bytes)
-    onNotecardCached?.invoke(assetId)
+    requireConnected()
+    val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+        ?: throw java.io.IOException("This region does not advertise ViewerAsset")
+    val expectedIdentity = snapshotSessionIdentity()
+    val expectedGeneration = groupNoticeDigestConnectionGeneration.get()
+    val expectedDirGen = assetDiskCache?.dirGeneration()
+    val expectedOrigin = snapshotCurrentOriginScope()
+    val url = viewerAssetUrl(cap, "notecard_id", assetId)
+    val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+    if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
+    val text = ToolsNotecardParser.parseText(r.body)
+    if (isSameNotecardSession(expectedIdentity, expectedGeneration, expectedDirGen)) {
+        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen) }
+        onNotecardCached?.invoke(
+            NotecardCachedEvent(
+                assetId = assetId,
+                originScope = expectedOrigin,
+                fromLocalCache = false,
+            ),
+        )
+    }
     return text to ToolsNotecardParser.extractSlurls(text)
 }
 

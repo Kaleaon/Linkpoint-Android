@@ -329,21 +329,31 @@ fun ThemedToolPanel(
         highContrast = resolvedLook.highContrast,
     )
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
-    val surfaceModifier = baseSurfaceModifier.rememberThemedChromeSurfaceDecoration(
-        pack = pack,
-        accentColor = accentColor,
-        colorScheme = cs,
-        glassAlpha = 0.82f,
-        drawRim = effectiveBorder == null,
-        glassEnabled = glassEnabled,
-        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
-        frameContainerColor = resolvedLook.panelSurface,
-        frameSurfaceBackground = resolveChromeSurfaceContainerColor(
+    // The caller [modifier] must land on the outermost layout node (the
+    // HingeSafeModalFrame below), not on the inner surface: parent-data and
+    // sizing modifiers (Row/Column weight, align, widthIn caps) buried inside
+    // the frame's Box are invisible to the panel's actual parent. That burial
+    // (cd63466112) made the login splash panel unweighted in the wide-split
+    // Row, so it consumed the full row width and collapsed the form pane to
+    // 0dp. The surface itself only fills the frame the caller sized.
+    val surfaceModifier = Modifier
+        .fillMaxWidth()
+        .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+        .rememberThemedChromeSurfaceDecoration(
             pack = pack,
-            fallbackContainerColor = resolvedLook.panelSurface,
+            accentColor = accentColor,
+            colorScheme = cs,
+            glassAlpha = 0.82f,
+            drawRim = effectiveBorder == null,
             glassEnabled = glassEnabled,
-        ),
-    )
+            topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+            frameContainerColor = resolvedLook.panelSurface,
+            frameSurfaceBackground = resolveChromeSurfaceContainerColor(
+                pack = pack,
+                fallbackContainerColor = resolvedLook.panelSurface,
+                glassEnabled = glassEnabled,
+            ),
+        )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
         val containerModifier = colModifier.then(
@@ -706,7 +716,12 @@ fun ThemedToolPanel(
             suppressTonalElevation = style.suppressTonalElevation,
         )
         val decorationKind = resolveChromeSurfaceDecorationKind(pack, glassEnabled = glassEnabled, highContrast = resolvedLook.highContrast)
-        HingeSafeModalFrame(paneContentAlignment = Alignment.TopCenter, fillWindowWhenUnconstrained = false, paneTestTag = "hinge_safe_tool_panel_pane") {
+        HingeSafeModalFrame(
+            modifier = baseSurfaceModifier,
+            paneContentAlignment = Alignment.TopCenter,
+            fillWindowWhenUnconstrained = false,
+            paneTestTag = "hinge_safe_tool_panel_pane",
+        ) {
             ThemedSurface(
                 modifier = surfaceModifier,
                 role = ThemedSurfaceRole.PANEL,
