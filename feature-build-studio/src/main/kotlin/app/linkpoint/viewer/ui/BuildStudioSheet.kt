@@ -113,6 +113,8 @@ fun BuildStudioSheet(
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
     includePanelChrome: Boolean = true,
+    selectedReferenceLocalId: Long? = null,
+    onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -1109,6 +1111,8 @@ fun BuildStudioSheet(
                             host = host,
                             rlvaAllowsEdit = rlvaAllowsEdit,
                             onBufferedMetadataDirtyChange = { hasBufferedObjectMetadataEdits = it },
+                            selectedReferenceLocalId = selectedReferenceLocalId,
+                            onSelectReferenceLocalId = onSelectReferenceLocalId,
                         )
                     }
                 }

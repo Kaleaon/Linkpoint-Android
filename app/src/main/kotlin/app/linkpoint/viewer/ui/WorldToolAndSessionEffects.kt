@@ -14,6 +14,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
@@ -71,8 +72,8 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         renderer,
         activeTool,
         gizmoMode,
-        gizmoCoordFrame,
-        gizmoSnapEnabled,
+        buildGridSettings,
+        buildReferenceLocalId,
         measurePointA,
         measurePointB,
         measureShowAvatarSilhouette,
@@ -94,14 +95,14 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         terrainCanTerraform,
         terrainGroups.size,
         terrainSculptLockedHeight,
-        buildGridSettings.showLightRadius,
-        buildGridSettings.showHiddenSelection,
     ) {
         val selectedBuildIds = when {
             buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
             buildStudioTarget?.first?.obj != null -> listOf(buildStudioTarget!!.first!!.obj.localId)
             else -> emptyList()
         }
+        val resolvedReferenceLocalId = buildReferenceLocalId?.takeIf { it in selectedBuildIds }
+            ?: selectedBuildIds.lastOrNull()
         val kind = when (activeTool) {
             ActiveWorldTool.BUILD_STUDIO -> ViewportGizmoKind.BUILD_STUDIO
             ActiveWorldTool.POSER -> ViewportGizmoKind.AVATAR_POSER
@@ -112,8 +113,11 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
             ViewportGizmoConfig(
                 kind = kind,
                 mode = gizmoMode,
-                coordFrame = gizmoCoordFrame,
-                snapEnabled = gizmoSnapEnabled,
+                coordFrame = GizmoCoordFrame.fromBuildCoordinateFrame(buildGridSettings.frame),
+                snapEnabled = buildGridSettings.snapEnabled,
+                gridSnapMeters = buildGridSettings.effectiveLinearStepMeters,
+                angleSnapDegrees = buildGridSettings.rotationStepDegrees,
+                scaleSnapMeters = buildGridSettings.effectiveLinearStepMeters,
                 isObjectLocked = isBuildLocked,
                 buildEditLinkedMode = buildEditLinkedMode,
                 buildMultiSelectMode = buildMultiSelectMode,
@@ -139,6 +143,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 },
                 showLightRadius = buildGridSettings.showLightRadius,
                 showHiddenSelection = buildGridSettings.showHiddenSelection,
+                referenceObjectLocalId = resolvedReferenceLocalId,
             ),
         )
     }

@@ -34,7 +34,6 @@ import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedBorder
-import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -136,13 +135,15 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                     ),
             onModeChange = { gizmoMode = it },
             onCoordFrameToggle = {
-                gizmoCoordFrame = if (gizmoCoordFrame == GizmoCoordFrame.WORLD) {
-                    GizmoCoordFrame.LOCAL
-                } else {
-                    GizmoCoordFrame.WORLD
+                host.updateBuildGridSettings { current ->
+                    current.copy(frame = current.frame.next())
                 }
             },
-            onSnapToggle = { gizmoSnapEnabled = !gizmoSnapEnabled },
+            onSnapToggle = {
+                host.updateBuildGridSettings { current ->
+                    current.copy(snapEnabled = !current.snapEnabled)
+                }
+            },
             onMeasureReset = ::resetMeasurePins,
             onMeasureSwapPins = ::swapMeasurePins,
             onMeasureAvatarSilhouetteToggle = {
