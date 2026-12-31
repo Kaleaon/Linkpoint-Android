@@ -396,6 +396,58 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
+    fun offlineLslScriptEditorModalExceedsPressMeasureWithCreativeStudioArchetype() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                OfflineLslScriptEditorModal(
+                    scriptName = "WideOfflineScript.lsl",
+                    initialSource = "default {\n    state_entry() {\n        llSay(0, \"Ready\");\n    }\n}\n",
+                    readOnly = false,
+                    onDismiss = {},
+                    onSave = { _, _ -> true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val editorWidth = composeRule.onNodeWithTag("offline_script_editor_input", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected OfflineLslScriptEditorModal input ($editorWidth) to exceed Press 520.dp measure and respect 860.dp cap",
+            editorWidth > 520.dp && editorWidth <= 860.dp + 1.dp,
+        )
+    }
+
+    @Test
+    fun localMeshManagerSheetUsesContentReaderWidthInsteadOfWorldHudDrawer() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalMeshManagerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    selectedPrimOption = LocalMeshTargetOption(
+                        localId = 1001L,
+                        displayName = "Wooden Crate",
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sheetWidth = composeRule.onNodeWithTag("local_mesh_manager_sheet", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected LocalMeshManagerSheet ($sheetWidth) to exceed WORLD_HUD_DRAWER 360.dp cap and stay within 560.dp desktop CONTENT_READER ceiling",
+            sheetWidth > 360.dp && sheetWidth <= 560.dp + 1.dp,
+        )
+    }
+
+    @Test
     fun standardThemedDialogStillCapsAtPress520dpMeasure() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
