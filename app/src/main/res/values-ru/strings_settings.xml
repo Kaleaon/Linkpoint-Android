@@ -3704,6 +3704,7 @@
     <string name="theme_studio_error_unable_open_selected">Не удалось открыть выбранный файл.</string>
     <string name="theme_studio_error_unable_read_file">Не удалось прочитать файл.</string>
     <string name="theme_studio_error_unsupported_version">Неподдерживаемая версия темы: %1$s. Поддерживается только версия %2$d.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">Linkpoint корректирует отображаемые цвета для сохранения контраста.</string>
     <string name="theme_studio_low_contrast_title">Низкий контраст</string>
     <string name="theme_studio_name_label">Название темы</string>
     <string name="theme_studio_name_placeholder">Моя тема Linkpoint</string>

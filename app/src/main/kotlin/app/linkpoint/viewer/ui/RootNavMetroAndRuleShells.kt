@@ -32,7 +32,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -362,30 +361,6 @@ internal fun MetroPivotShell(
                         state.isUltraCompactWidth ||
                             shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
                     val pivotItems = state.navLayout.pivotItems
-                    val moreBadgeCount = state.badgeCount(NavDestination.MORE)
-                    val overflowActions = metroOverflowMenuActions(
-                        state = state,
-                        includeHeaderActions = false,
-                        pivotItems = pivotItems,
-                    )
-                    val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
-                        localizedTabLabel(state.selectedDestination)
-                    } else {
-                        null
-                    }
-                    val unreadLabel = if (moreBadgeCount > 0) {
-                        pluralStringResource(
-                            R.plurals.shell_tab_unread_count,
-                            moreBadgeCount,
-                            moreBadgeCount,
-                        )
-                    } else {
-                        null
-                    }
-                    val overflowStateDescription = formatMetroOverflowStateDescription(
-                        activeOverflowLabel = activeOverflowLabel,
-                        unreadLabel = unreadLabel,
-                    )
                     ShellBottomBarContainer(
                         minHeight = compactAppBarMinHeight,
                         color = cs.surfaceContainerLow,
@@ -394,28 +369,10 @@ internal fun MetroPivotShell(
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
                         MetroCompactAppBarRow(
-                            statusText = formatMetroCompactAppBarStatusText(
-                                destinationLabel = localizedTabLabel(
-                                    state.selectedDestination,
-                                    ShellTabLabelCasing.LOWERCASE,
-                                ),
-                                balance = state.balance,
-                                compactWorldMode = compactWorldMode,
-                                balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
-                            ),
-                            actions = overflowActions,
-                            overflowStateDescription = overflowStateDescription,
-                            moreBadgeCount = moreBadgeCount,
-                            trailingActions = if (compactWorldMode) {
-                                {
-                                    HeaderActionIcons(
-                                        state = state,
-                                        forceCollapseSecondary = true,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
+                            state = state,
+                            compactWorldMode = compactWorldMode,
+                            balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
+                            pivotItems = pivotItems,
                         )
                     }
                 }
