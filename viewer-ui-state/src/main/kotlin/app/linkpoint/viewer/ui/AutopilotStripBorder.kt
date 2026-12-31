@@ -20,11 +20,14 @@ fun resolveAutopilotStripBorder(
 ): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
     null
 } else {
-    look.borderStroke(color = resolveAutopilotStripBorderColor(colorScheme))
+    look.borderStroke(color = resolveAutopilotStripBorderColor(colorScheme, chromeFloor = look.chromeFloor))
 }
 
-fun resolveAutopilotStripBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
+fun resolveAutopilotStripBorderColor(
+    colorScheme: ColorScheme,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
+): Color = ColorContrast.ensureMinContrast(
     fg = colorScheme.tertiary,
     bg = colorScheme.tertiaryContainer.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
+    minRatio = chromeFloor,
 )

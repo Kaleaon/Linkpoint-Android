@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
+import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
@@ -255,6 +256,13 @@ internal fun MoreHubTile(
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
                     color = hubChrome.topRuleColor,
+                )
+            }
+
+            profileAndTileBorder == null && hubChrome.bottomRuleWidth > 0.dp -> {
+                Modifier.drawBottomHairlineRule(
+                    width = hubChrome.bottomRuleWidth,
+                    color = hubChrome.bottomRuleColor,
                 )
             }
 

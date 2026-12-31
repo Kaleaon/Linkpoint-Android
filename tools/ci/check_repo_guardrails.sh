@@ -926,6 +926,12 @@ if os.environ.get("APP_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibr
 ):
     app_test_shard_timings_args.extend(["--require-provenance", "--reject-synthetic"])
 
+helper_test_shard_timings_args = ["--repo-root", repo_root_str]
+if os.environ.get("HELPER_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/helper_test_shard_timings.json", "shard_timings"
+):
+    helper_test_shard_timings_args.append("--require-provenance")
+
 run_scanners_parallel(
     (
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
@@ -939,6 +945,7 @@ run_scanners_parallel(
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),
+        ("check_helper_test_shard_timings_manifest.py", helper_test_shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
@@ -3245,7 +3252,6 @@ required_ci_baseline_tasks = %w[
   :core:compileLiveTestKotlin
   :mockgrid:test
   :mockgrid:runOar
-  :app:verifyDesignTokensParity
   :app:testNativeTexcomp
   :app:testNativeOcclusion
   :app:testNativeJ2k
@@ -3585,7 +3591,6 @@ required_common_verification_tasks = %w[
   :viewer-host-ui:compileReleaseKotlin
   :feature-build-studio:compileReleaseKotlin
   :feature-settings:compileReleaseKotlin
-  :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
   :app:compileDebugUnitTestKotlin

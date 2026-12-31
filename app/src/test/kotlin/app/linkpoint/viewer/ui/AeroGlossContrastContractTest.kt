@@ -22,6 +22,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlContentColor
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveGlossedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveHudChipBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveHudChipGlossCornerRadii
 import app.linkpoint.viewer.ui.components.resolveHudOverlayBadgeColors
@@ -2435,6 +2437,216 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "HUD overlay badge Aero gloss & high-contrast contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun glossedSurfaceTreatmentSpecPassesWcagAaAcrossAll64PalettesOnOpaqueAndTranslucentContainers() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        fun srgbOver(fg: Color, bg: Color, alpha: Float): Color = Color(
+            red = bg.red + (fg.red - bg.red) * alpha,
+            green = bg.green + (fg.green - bg.green) * alpha,
+            blue = bg.blue + (fg.blue - bg.blue) * alpha,
+            alpha = 1f,
+        )
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val look = LookResolver.resolve(aeroPack, cs, extra)
+            val highlight = ColorContrast.specularHighlightFor(cs, extra)
+            val hudSurface = cs.hudOverlaySurface(look)
+
+            val cases = listOf(
+                Triple("surfaceContainer", cs.surfaceContainer, 1f),
+                Triple("surfaceContainerHigh", cs.surfaceContainerHigh, 1f),
+                Triple("hudOverlaySurface(95%)", hudSurface, hudSurface.alpha),
+            )
+
+            for ((caseName, container, alpha) in cases) {
+                val spec = resolveGlossedSurfaceTreatment(
+                    resolvedContainer = container,
+                    colorScheme = cs,
+                    specularHighlight = highlight,
+                    rawContentColor = cs.onSurface,
+                    containerAlpha = alpha,
+                    minTextContrast = look.textFloor,
+                )
+                val opaqueBase = container.copy(alpha = 1f)
+                val agslPeak = ColorContrast.aeroGlossAgslCompositedSurface(opaqueBase, highlight)
+                val oklabPeak = ColorContrast.aeroGlossCompositedSurface(opaqueBase, highlight)
+                val backgrounds = buildList {
+                    add("base" to opaqueBase)
+                    add("agslPeak" to agslPeak)
+                    add("oklabPeak" to oklabPeak)
+                    if (alpha < 1f) {
+                        add("agslPeakOverBlack(sRGB)" to srgbOver(agslPeak, ColorContrast.BLACK, alpha))
+                        add("agslPeakOverWhite(sRGB)" to srgbOver(agslPeak, ColorContrast.WHITE, alpha))
+                        add("oklabPeakOverBlack" to ColorContrast.compositeOver(oklabPeak.copy(alpha = alpha), ColorContrast.BLACK))
+                        add("oklabPeakOverWhite" to ColorContrast.compositeOver(oklabPeak.copy(alpha = alpha), ColorContrast.WHITE))
+                    }
+                }
+                val tokens = listOf(
+                    "contentColor" to spec.contentColor,
+                    "onSurface" to spec.onSurface,
+                    "onSurfaceVariant" to spec.onSurfaceVariant,
+                    "primary" to spec.primary,
+                    "secondary" to spec.secondary,
+                    "tertiary" to spec.tertiary,
+                    "error" to spec.error,
+                )
+                for ((tokenName, fg) in tokens) {
+                    for ((bgName, bg) in backgrounds) {
+                        val ratio = ColorContrast.contrastRatio(fg, bg)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                            failures += "${palette.key}[$caseName] $tokenName vs $bgName: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+                }
+                val errHueDist = ColorContrast.hueDistance(
+                    ColorContrast.toHsl(spec.error).h,
+                    ColorContrast.toHsl(spec.primary).h,
+                )
+                val errLumDist = ColorContrast.contrastRatio(spec.error, spec.primary)
+                if (
+                    spec.error == spec.primary ||
+                    (
+                        errHueDist < ColorContrast.STATUS_ERR_PRIMARY_MIN_HUE_DEG &&
+                            errLumDist < ColorContrast.STATUS_LUMINANCE_FALLBACK_RATIO
+                        )
+                ) {
+                    failures += "${palette.key}[$caseName] error not distinct from primary (dHue=$errHueDist, lumRatio=${"%.2f".format(errLumDist)})"
+                }
+            }
+
+            // High Contrast mode downgrades GLOSS -> STANDARD, keeps hudOverlaySurfaceAlpha == 1.0f, and holds >= 7.0:1
+            val hcCs = buildLinkpointColorScheme(palette, aeroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, aeroPack, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(aeroPack, hcCs, hcExtra, highContrast = true)
+            if (hcLook.surfaceTreatment != SurfaceTreatment.STANDARD) {
+                failures += "${palette.key}[hc] expected STANDARD surfaceTreatment, got ${hcLook.surfaceTreatment}"
+            }
+            if (hcLook.hudOverlaySurfaceAlpha < 1f - 0.0001f) {
+                failures += "${palette.key}[hc] expected hudOverlaySurfaceAlpha == 1.0f, got ${hcLook.hudOverlaySurfaceAlpha}"
+            }
+            for ((bgName, bg) in listOf("surfaceContainer" to hcCs.surfaceContainer, "surfaceContainerHigh" to hcCs.surfaceContainerHigh)) {
+                val hcTokens = listOf(
+                    "onSurface" to hcCs.onSurface,
+                    "onSurfaceVariant" to hcCs.onSurfaceVariant,
+                    "primary" to hcCs.primary,
+                    "secondary" to hcCs.secondary,
+                    "tertiary" to hcCs.tertiary,
+                    "error" to hcCs.error,
+                )
+                for ((tokenName, fg) in hcTokens) {
+                    val ratio = ColorContrast.contrastRatio(fg, bg)
+                    if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                        failures += "${palette.key}[hc,$bgName] $tokenName: ${"%.2f".format(ratio)}:1 < 7.0:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "GlossedSurfaceTreatmentSpec 64-palette contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun moreScreenResolversReturnGlossCalibratedSecondaryInkAcrossAll64Palettes() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val look = LookResolver.resolve(aeroPack, cs, extra)
+            val highlight = ColorContrast.specularHighlightFor(cs, extra)
+
+            val tileSubtitle = resolveMoreHubTileSubtitleColor(
+                isFrosted = false,
+                tileSurfaceColor = cs.surfaceContainer,
+                sectionBaseColor = cs.surfaceContainerHigh,
+                preferredSubtitleColor = cs.onSurfaceVariant,
+                specularHighlight = highlight,
+                isLight = extra.isLight,
+                minTextContrast = look.textFloor,
+                navChrome = NavChrome.FRUTIGER_AERO,
+            )
+            val tileTargets = listOf(
+                "base" to cs.surfaceContainer,
+                "agslPeak" to ColorContrast.aeroGlossAgslCompositedSurface(cs.surfaceContainer, highlight),
+                "oklabPeak" to ColorContrast.aeroGlossCompositedSurface(cs.surfaceContainer, highlight),
+            )
+            for ((bgName, bg) in tileTargets) {
+                val ratio = ColorContrast.contrastRatio(tileSubtitle, bg)
+                if (ratio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "${palette.key}[tileSubtitle] vs $bgName: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                }
+            }
+
+            val profileSecondary = resolveMoreProfileSecondaryInk(
+                isFrostedProfile = false,
+                look = look,
+                fallback = cs.onSurfaceVariant,
+            )
+            val profileTargets = listOf(
+                "cardBase" to look.cardContrastSurface,
+                "cardAgslPeak" to ColorContrast.aeroGlossAgslCompositedSurface(look.cardContrastSurface, look.specularHighlight),
+                "cardOklabPeak" to ColorContrast.aeroGlossCompositedSurface(look.cardContrastSurface, look.specularHighlight),
+                "panelBase" to look.panelSurface,
+                "panelAgslPeak" to ColorContrast.aeroGlossAgslCompositedSurface(look.panelSurface, look.specularHighlight),
+                "panelOklabPeak" to ColorContrast.aeroGlossCompositedSurface(look.panelSurface, look.specularHighlight),
+            )
+            for ((bgName, bg) in profileTargets) {
+                val ratio = ColorContrast.contrastRatio(profileSecondary, bg)
+                if (ratio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "${palette.key}[profileSecondary] vs $bgName: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                }
+            }
+
+            // High Contrast mode: profile secondary ink passes through at >= 7.0:1 and tile subtitle holds >= 7.0:1
+            val hcCs = buildLinkpointColorScheme(palette, aeroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, aeroPack, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(aeroPack, hcCs, hcExtra, highContrast = true)
+            val hcTileSubtitle = resolveMoreHubTileSubtitleColor(
+                isFrosted = false,
+                tileSurfaceColor = hcCs.surfaceContainer,
+                sectionBaseColor = hcCs.surfaceContainerHigh,
+                preferredSubtitleColor = hcCs.onSurfaceVariant,
+                specularHighlight = hcExtra.specularHighlight,
+                isLight = hcExtra.isLight,
+                minTextContrast = hcLook.textFloor,
+                navChrome = NavChrome.FRUTIGER_AERO,
+            )
+            val hcTileRatio = ColorContrast.contrastRatio(hcTileSubtitle, hcCs.surfaceContainer)
+            if (hcTileRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                failures += "${palette.key}[hc,tileSubtitle]: ${"%.2f".format(hcTileRatio)}:1 < 7.0:1"
+            }
+            val hcProfileSecondary = resolveMoreProfileSecondaryInk(
+                isFrostedProfile = false,
+                look = hcLook,
+                fallback = hcCs.onSurfaceVariant,
+            )
+            if (hcProfileSecondary != hcCs.onSurfaceVariant) {
+                failures += "${palette.key}[hc,profileSecondary] must pass through fallback in High Contrast mode"
+            }
+            val hcProfileRatio = ColorContrast.contrastRatio(hcProfileSecondary, hcLook.panelSurface)
+            if (hcProfileRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                failures += "${palette.key}[hc,profileSecondary]: ${"%.2f".format(hcProfileRatio)}:1 < 7.0:1"
+            }
+        }
+
+        assertTrue(
+            "MoreScreenResolvers Aero gloss contrast failures (${failures.size}):\n" +
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )

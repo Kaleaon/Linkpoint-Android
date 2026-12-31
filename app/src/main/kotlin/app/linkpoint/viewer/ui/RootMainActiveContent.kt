@@ -334,6 +334,11 @@ internal fun RootMainActiveContent(
                         }
                     }
                     if (nonWorldSplitMode != SplitCockpitMode.NONE) {
+                        val effectiveSplitDestination = resolveEffectiveSplitDestination(
+                            destination = currentDestination,
+                            activeMoreSubscreen = shellActiveMoreState.value,
+                            activePeopleHubTab = shellActivePeopleHubTab,
+                        )
                         NonWorldSplitHost(
                             host = host,
                             destination = currentDestination,
@@ -344,33 +349,32 @@ internal fun RootMainActiveContent(
                             containerHeightPx = constraints.maxHeight.toFloat(),
                             paneMode = persistentSidePaneMode,
                             onCyclePaneMode = {
-                                if (allowedSidePaneModesFor(currentDestination).size > 1) {
-                                    val currentEffectiveMode = resolveEffectiveSidePaneMode(
+                                if (allowedSidePaneModesFor(effectiveSplitDestination).size > 1) {
+                                    val next = cyclePersistentSidePane(
                                         destination = currentDestination,
                                         paneMode = persistentSidePaneMode,
-                                        hasExplicitModeForDestination =
-                                        explicitSidePaneModeDestination == currentDestination,
+                                        explicitSidePaneModeDestination = explicitSidePaneModeDestination,
+                                        reverse = false,
+                                        activeMoreSubscreen = shellActiveMoreState.value,
+                                        activePeopleHubTab = shellActivePeopleHubTab,
                                     )
-                                    onSetPersistentSidePaneMode(
-                                        nextAllowedSidePaneMode(
-                                            destination = currentDestination,
-                                            currentMode = currentEffectiveMode,
-                                        ),
-                                    )
-                                    onSetExplicitSidePaneModeDestination(currentDestination)
+                                    onSetPersistentSidePaneMode(next.paneMode)
+                                    onSetExplicitSidePaneModeDestination(next.explicitSidePaneModeDestination)
                                 }
                             },
                             onSelectPaneMode = {
-                                if (it in allowedSidePaneModesFor(currentDestination)) {
+                                val allowed = allowedSidePaneModesFor(effectiveSplitDestination)
+                                if (allowed.size > 1 && it in allowed) {
                                     onSetPersistentSidePaneMode(it)
-                                    onSetExplicitSidePaneModeDestination(currentDestination)
+                                    onSetExplicitSidePaneModeDestination(effectiveSplitDestination)
                                 }
                             },
                             sidePaneVisible = sidePaneVisible,
                             onToggleSidePaneVisible = onToggleSidePaneVisible,
                             selectionState = splitSelectionState,
-                            hasExplicitPaneMode = explicitSidePaneModeDestination == currentDestination,
+                            hasExplicitPaneMode = explicitSidePaneModeDestination == effectiveSplitDestination,
                             activeMoreSubscreen = shellActiveMoreState.value,
+                            activePeopleHubTab = shellActivePeopleHubTab,
                             primaryContent = destinationBody,
                         )
                     } else {

@@ -135,7 +135,7 @@ fun AutoReplaceSettingsDialogHost(
                     ) {
                         PanelSpineContainer(
                             spine = panelStyle.spine,
-                            accentColor = cs.primary,
+                            accentColor = MaterialTheme.colorScheme.primary,
                             fillHeight = true,
                         ) { spineContentModifier ->
                             Box(modifier = spineContentModifier) {
