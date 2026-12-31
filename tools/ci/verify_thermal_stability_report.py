@@ -61,14 +61,18 @@ from strict_json import (
 
 REPORT_GLOB = "thermal-stability-report-*.json"
 DIAGNOSTICS_GLOB = "thermal-stability-diagnostics-*.json"
+REGION_CROSSING_REPORT_GLOB = "thermal-stability-region-crossing-report-*.json"
+REGION_CROSSING_DIAGNOSTICS_GLOB = "thermal-stability-region-crossing-diagnostics-*.json"
 LIVE_SOAK_REPORT_GLOB = "thermal-live-soak-report-*.json"
 LIVE_SOAK_DIAGNOSTICS_GLOB = "thermal-live-soak-diagnostics-*.json"
 REQUIRED_LIVE_SOAK_MODE = "live_sensor_soak"
 EXPECTED_STABILITY_WORKLOAD_TIER_ID = "teleport-churn"
+EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID = "region-crossing"
 EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID = "dense-pbr"
 REQUIRED_BASELINE_WORKLOAD_TIERS = (
     EXPECTED_STABILITY_WORKLOAD_TIER_ID,
     EXPECTED_LIVE_SOAK_WORKLOAD_TIER_ID,
+    EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID,
 )
 HARDWARE_MIN_PHASE_SAMPLE_COUNT = 24
 HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS = 500
@@ -337,11 +341,16 @@ def validate_report_payload(
 
     if payload.get("schemaVersion") != SCHEMA_VERSION:
         errors.append(f"{path} ({backend}): unsupported schemaVersion {payload.get('schemaVersion')!r}")
+    expected_tier_id = (
+        EXPECTED_REGION_CROSSING_WORKLOAD_TIER_ID
+        if os.path.basename(path).startswith("thermal-stability-region-crossing-report-")
+        else EXPECTED_STABILITY_WORKLOAD_TIER_ID
+    )
     errors.extend(
         validate_report_workload_contract(
             payload,
             f"{path} ({backend})",
-            expected_tier_id=EXPECTED_STABILITY_WORKLOAD_TIER_ID,
+            expected_tier_id=expected_tier_id,
         )
     )
 
@@ -1396,8 +1405,18 @@ def verify_directory_with_baseline(
     breach_warnings: list[str] = []
     summaries: list[dict[str, Any]] = []
 
-    report_files = _discover_files(results_dir, REPORT_GLOB)
-    diag_files = _discover_files(results_dir, DIAGNOSTICS_GLOB)
+    report_files = sorted(
+        set(
+            _discover_files(results_dir, REPORT_GLOB)
+            + _discover_files(results_dir, REGION_CROSSING_REPORT_GLOB)
+        )
+    )
+    diag_files = sorted(
+        set(
+            _discover_files(results_dir, DIAGNOSTICS_GLOB)
+            + _discover_files(results_dir, REGION_CROSSING_DIAGNOSTICS_GLOB)
+        )
+    )
     live_soak_report_files = _discover_files(results_dir, LIVE_SOAK_REPORT_GLOB)
     live_soak_diag_files = _discover_files(results_dir, LIVE_SOAK_DIAGNOSTICS_GLOB)
     live_soak_summaries: list[dict[str, Any]] = []

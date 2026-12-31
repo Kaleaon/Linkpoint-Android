@@ -169,6 +169,7 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
     isLitProg: Boolean,
     tex: GlesTextureCache,
     uploadModel: Boolean,
+    cameraPos: FloatArray? = null,
     refractColorTexId: Int = 0,
 ) {
     val glTexId = if (item.textureGlId != 0) item.textureGlId else tex.whiteTextureId
@@ -524,12 +525,12 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
         }
         val mirrorParamsLoc = prog.uMirrorParamsLoc
         if (mirrorParamsLoc >= 0) {
-            val mirrorState = if (!offscreenReflectionPassActive && item.isMirror) {
+            val mirrorState = if (!offscreenReflectionPassActive && item.regionHandle == 0L && item.isMirror) {
                 planarMirrorPass?.bindingState
             } else {
                 null
             }
-            if (mirrorState != null && mirrorState.isActiveFor(item.localId)) {
+            if (item.regionHandle == 0L && mirrorState != null && mirrorState.isActiveFor(item.localId)) {
                 GLES20.glUniform4f(
                     mirrorParamsLoc,
                     1f,
@@ -595,7 +596,21 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
     val uvTransformLoc = prog.uUvTransformLoc
     val uvRotLoc = prog.uUvRotLoc
     if (item.textureAnim != null) {
-        evaluateDrawItemUv(item, elapsedSeconds, uvAnimScratch, nowNanos = currentAnimNowNanos)
+        val camX = if (cameraPos != null && cameraPos.size >= 3) cameraPos[0] else Float.NaN
+        val camY = if (cameraPos != null && cameraPos.size >= 3) cameraPos[1] else Float.NaN
+        val camZ = if (cameraPos != null && cameraPos.size >= 3) cameraPos[2] else Float.NaN
+        evaluateDrawItemUv(
+            item = item,
+            elapsedSeconds = elapsedSeconds,
+            outUv = uvAnimScratch,
+            nowNanos = currentAnimNowNanos,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            frameIndex = currentTexAnimFrameIndex,
+            stepDivisor = currentTexAnimStepDivisor,
+            maxDistanceMeters = currentMaxTexAnimDistanceMeters,
+        )
         val repU = uvAnimScratch[DRAW_UV_REPEAT_U]
         val repV = uvAnimScratch[DRAW_UV_REPEAT_V]
         val offU = uvAnimScratch[DRAW_UV_OFFSET_U]
@@ -744,7 +759,11 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
         }
         resolveLiveGlesSilhouetteUniforms(
             item = item,
-            liveSnapshot = avatarRevealCoordinator.snapshotFor(item.localId),
+            liveSnapshot = if (item.regionHandle == 0L) {
+                avatarRevealCoordinator.snapshotFor(item.localId)
+            } else {
+                SharedAvatarRevealCoordinator.READY_SNAPSHOT
+            },
             outParams = silhouetteUniformScratch,
         )
         val silParamsLoc = prog.uSilhouetteParamsLoc
@@ -791,6 +810,7 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
         isLitProg = isLitProg,
         tex = tex,
         uploadModel = true,
+        cameraPos = cameraPos,
         refractColorTexId = refractColorTexId,
     )
     drawGlesItemWithCullPolicy(
@@ -890,6 +910,7 @@ internal fun GlesWorldRenderer.drawBucket(
                     isLitProg = isLitProg,
                     tex = tex,
                     uploadModel = false,
+                    cameraPos = cameraPos,
                 )
                 val uploaded = uniformBuffers.uploadInstances(batchItems)
                 if (uploaded == batch.instanceCount && GlesGeometryBuilder.drawMeshInstanced(rep.mesh, uploaded, wireframe = wireframe)) {

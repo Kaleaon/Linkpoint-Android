@@ -207,8 +207,9 @@ class SixSharedControlStatesComposeRobolectricTest {
         assertFalse("Disabled hold button must not attach HoverableElement", hasHoverable("hold_disabled"))
         assertTrue("Disabled hold button must not attach PointerIcon.Hand", pointerHoverIcons("hold_disabled").isEmpty())
         assertTrue(
-            "Disabled hold button must apply DISABLED_ALPHA dimming",
-            graphicsLayerAlphas("hold_disabled").contains(ThemedControlStateTokens.DISABLED_ALPHA),
+            "Disabled hold button must delegate disabled styling to ThemedSurface without layer-alpha dimming",
+            modifierInfosForTag("hold_disabled").none { it.modifier is ThemedEnabledStateElement } &&
+                graphicsLayerAlphas("hold_disabled").none { it == ThemedControlStateTokens.DISABLED_ALPHA },
         )
 
         // Hover on enabled vs disabled.

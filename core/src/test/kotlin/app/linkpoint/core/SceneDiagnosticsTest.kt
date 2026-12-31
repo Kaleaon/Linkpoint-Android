@@ -41,15 +41,19 @@ import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import kotlin.math.cos
 import kotlin.math.sin
 
 class SceneDiagnosticsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `render debug filter gates mouselook self avatar and attachments, layers, and isolation`() {
@@ -2703,6 +2707,186 @@ class SceneDiagnosticsTest {
         assertEquals(0.5f, pipeline.ramHitRate!!, 1e-4f)
         assertEquals(0.5f, pipeline.diskHitRate!!, 1e-4f)
         assertEquals(0.75f, pipeline.overallCacheHitRate!!, 1e-4f)
+    }
+
+    @Test(timeout = 10_000L)
+    fun `pipeline telemetry exports GLES PBO counters in JSON and Markdown and clamps negatives`() {
+        fun snapshotWith(pipeline: RenderPipelineTelemetry): SceneDiagnosticsSnapshot = SceneDiagnosticsSnapshot(
+            regionName = "PboRegion",
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(128f, 130f, 25f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128f,
+            waterHeight = 20f,
+            drawnCount = 4,
+            inSightTotalCount = 4,
+            regionObjectCount = 4,
+            avatarsCount = 1,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            pipelineTelemetry = pipeline,
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val activeSnap = snapshotWith(
+            RenderPipelineTelemetry(
+                backendLabel = "OpenGL ES 3.0",
+                pboStagingBytes = 1_572_864L,
+                pboUploadCount = 48L,
+                pboCpuFallbackCount = 2L,
+            ),
+        )
+        val activeRoot = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(activeSnap, prettyPrint = false)).jsonObject
+        val activePipeline = activeRoot["pipeline"]!!.jsonObject
+        assertEquals(1_572_864L, activePipeline["pboStagingBytes"]!!.jsonPrimitive.long)
+        assertEquals(48L, activePipeline["pboUploadCount"]!!.jsonPrimitive.long)
+        assertEquals(2L, activePipeline["pboCpuFallbackCount"]!!.jsonPrimitive.long)
+
+        val activeMarkdown = SceneDiagnosticsFormatter.toMarkdown(activeSnap)
+        assertTrue(
+            "Expected Markdown to include GLES PBO Staging line, got:\n$activeMarkdown",
+            activeMarkdown.contains("- **GLES PBO Staging:** stagingBytes=`1572864`, uploads=`48`, cpuFallbacks=`2`"),
+        )
+
+        val negativeSnap = snapshotWith(
+            RenderPipelineTelemetry(
+                backendLabel = "OpenGL ES 3.0",
+                pboStagingBytes = -1024L,
+                pboUploadCount = -5L,
+                pboCpuFallbackCount = -1L,
+            ),
+        )
+        val clampedRoot = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(negativeSnap, prettyPrint = false)).jsonObject
+        val clampedPipeline = clampedRoot["pipeline"]!!.jsonObject
+        assertEquals(0L, clampedPipeline["pboStagingBytes"]!!.jsonPrimitive.long)
+        assertEquals(0L, clampedPipeline["pboUploadCount"]!!.jsonPrimitive.long)
+        assertEquals(0L, clampedPipeline["pboCpuFallbackCount"]!!.jsonPrimitive.long)
+
+        val clampedMarkdown = SceneDiagnosticsFormatter.toMarkdown(negativeSnap)
+        assertTrue(
+            "Expected negative PBO counters to clamp to 0 in Markdown, got:\n$clampedMarkdown",
+            clampedMarkdown.contains("- **GLES PBO Staging:** stagingBytes=`0`, uploads=`0`, cpuFallbacks=`0`"),
+        )
+    }
+
+    @Test
+    fun `json and markdown formatters export rolling asset percentiles and http error breakdown`() {
+        val pipeline = AssetPipelineTelemetry(
+            textures = AssetFetcherTelemetry(
+                ramHits = 10L,
+                misses = 5L,
+                httpErrors = 6L,
+                httpErrors429 = 2L,
+                httpErrors5xx = 1L,
+                httpErrors4xx = 1L,
+                httpTimeouts = 2L,
+                httpRetries = 3L,
+                decodeCount = 12L,
+                decodeAvgMs = 4.2f,
+                decodeP50Ms = 3.5f,
+                decodeP95Ms = 9.8f,
+                decodeMaxMs = 15.0f,
+                decodeLastMs = 2.9f,
+                httpFetchCount = 8L,
+                httpFetchAvgMs = 45.0f,
+                httpFetchP50Ms = 38.5f,
+                httpFetchP95Ms = 120.25f,
+                httpFetchMaxMs = 180.0f,
+                httpFetchLastMs = 40.0f,
+            ),
+            meshes = AssetFetcherTelemetry(
+                httpErrors = 3L,
+                httpErrors429 = 1L,
+                httpErrors5xx = 2L,
+                httpTimeouts = 0L,
+                httpRetries = 1L,
+                decodeCount = 4L,
+                decodeAvgMs = 2.0f,
+                decodeP50Ms = 1.8f,
+                decodeP95Ms = 4.5f,
+                decodeMaxMs = 5.0f,
+                httpFetchCount = 4L,
+                httpFetchAvgMs = 22.0f,
+                httpFetchP50Ms = 20.0f,
+                httpFetchP95Ms = 55.0f,
+                httpFetchMaxMs = 60.0f,
+                httpFetchLastMs = 19.0f,
+            ),
+            materials = AssetFetcherTelemetry(
+                httpErrors = 1L,
+                httpErrors4xx = 1L,
+            ),
+            sculpts = AssetFetcherTelemetry(
+                httpErrors = 1L,
+                httpTimeouts = 1L,
+            ),
+        )
+        assertEquals(11L, pipeline.totalHttpErrors)
+        assertEquals(3L, pipeline.totalHttpErrors429)
+        assertEquals(3L, pipeline.totalHttpErrors5xx)
+        assertEquals(2L, pipeline.totalHttpErrors4xx)
+        assertEquals(3L, pipeline.totalHttpTimeouts)
+        assertEquals(4L, pipeline.totalHttpRetries)
+
+        val snap = SceneDiagnosticsSnapshot(
+            regionName = "TelemetryRegion",
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(128f, 138f, 25f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128f,
+            waterHeight = 20f,
+            drawnCount = 10,
+            inSightTotalCount = 10,
+            regionObjectCount = 10,
+            avatarsCount = 1,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            assetTelemetry = pipeline,
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+        val assetJson = root["assetTelemetry"]!!.jsonObject
+        assertEquals(11L, assetJson["totalHttpErrors"]!!.jsonPrimitive.content.toLong())
+        assertEquals(3L, assetJson["totalHttpErrors429"]!!.jsonPrimitive.content.toLong())
+        assertEquals(3L, assetJson["totalHttpErrors5xx"]!!.jsonPrimitive.content.toLong())
+        assertEquals(2L, assetJson["totalHttpErrors4xx"]!!.jsonPrimitive.content.toLong())
+        assertEquals(3L, assetJson["totalHttpTimeouts"]!!.jsonPrimitive.content.toLong())
+        assertEquals(4L, assetJson["totalHttpRetries"]!!.jsonPrimitive.content.toLong())
+
+        val texJson = assetJson["textures"]!!.jsonObject
+        assertEquals(2L, texJson["httpErrors429"]!!.jsonPrimitive.content.toLong())
+        assertEquals(1L, texJson["httpErrors5xx"]!!.jsonPrimitive.content.toLong())
+        assertEquals(1L, texJson["httpErrors4xx"]!!.jsonPrimitive.content.toLong())
+        assertEquals(2L, texJson["httpTimeouts"]!!.jsonPrimitive.content.toLong())
+        assertEquals(3L, texJson["httpRetries"]!!.jsonPrimitive.content.toLong())
+        assertEquals(3.5f, texJson["decodeP50Ms"]!!.jsonPrimitive.float, 1e-3f)
+        assertEquals(9.8f, texJson["decodeP95Ms"]!!.jsonPrimitive.float, 1e-3f)
+        assertEquals(38.5f, texJson["httpFetchP50Ms"]!!.jsonPrimitive.float, 1e-3f)
+        assertEquals(120.25f, texJson["httpFetchP95Ms"]!!.jsonPrimitive.float, 1e-3f)
+
+        val md = SceneDiagnosticsFormatter.toMarkdown(snap)
+        assertTrue("Expected HTTP error breakdown in Markdown", md.contains("429=3, 5xx=3, 4xx=2, timeouts=3, retries=4"))
+        assertTrue("Expected texture decode p50/p95 in Markdown", md.contains("p50 3.50 ms / p95 9.80 ms"))
+        assertTrue("Expected texture HTTP fetch p50/p95 in Markdown", md.contains("p50 38.50 ms / p95 120.25 ms"))
     }
 
     @Test

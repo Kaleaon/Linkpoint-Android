@@ -143,6 +143,7 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_array_param_offset_y" -> R.string.world_build_array_param_offset_y
     "world_build_array_param_offset_z" -> R.string.world_build_array_param_offset_z
     "world_build_array_param_radius" -> R.string.world_build_array_param_radius
+    "world_build_array_status_commit_failed" -> R.string.world_build_array_status_commit_failed
     "world_build_array_param_rise_per_step" -> R.string.world_build_array_param_rise_per_step
     "world_build_array_param_rot_step_z" -> R.string.world_build_array_param_rot_step_z
     "world_build_array_param_spacing_x" -> R.string.world_build_array_param_spacing_x
@@ -192,12 +193,39 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_edit_kind_shape" -> R.string.world_build_edit_kind_shape
     "world_build_foliage_grass" -> R.string.world_build_foliage_grass
     "world_build_foliage_grass_catalog_hint" -> R.string.world_build_foliage_grass_catalog_hint
+    "world_build_foliage_grass_species_0" -> R.string.world_build_foliage_grass_species_0
+    "world_build_foliage_grass_species_1" -> R.string.world_build_foliage_grass_species_1
+    "world_build_foliage_grass_species_2" -> R.string.world_build_foliage_grass_species_2
+    "world_build_foliage_grass_species_3" -> R.string.world_build_foliage_grass_species_3
+    "world_build_foliage_grass_species_4" -> R.string.world_build_foliage_grass_species_4
+    "world_build_foliage_grass_species_5" -> R.string.world_build_foliage_grass_species_5
     "world_build_foliage_rez_grass" -> R.string.world_build_foliage_rez_grass
     "world_build_foliage_rez_tree" -> R.string.world_build_foliage_rez_tree
     "world_build_foliage_species_label" -> R.string.world_build_foliage_species_label
     "world_build_foliage_species_random" -> R.string.world_build_foliage_species_random
     "world_build_foliage_tree" -> R.string.world_build_foliage_tree
     "world_build_foliage_tree_catalog_hint" -> R.string.world_build_foliage_tree_catalog_hint
+    "world_build_foliage_tree_species_0" -> R.string.world_build_foliage_tree_species_0
+    "world_build_foliage_tree_species_1" -> R.string.world_build_foliage_tree_species_1
+    "world_build_foliage_tree_species_2" -> R.string.world_build_foliage_tree_species_2
+    "world_build_foliage_tree_species_3" -> R.string.world_build_foliage_tree_species_3
+    "world_build_foliage_tree_species_4" -> R.string.world_build_foliage_tree_species_4
+    "world_build_foliage_tree_species_5" -> R.string.world_build_foliage_tree_species_5
+    "world_build_foliage_tree_species_6" -> R.string.world_build_foliage_tree_species_6
+    "world_build_foliage_tree_species_7" -> R.string.world_build_foliage_tree_species_7
+    "world_build_foliage_tree_species_8" -> R.string.world_build_foliage_tree_species_8
+    "world_build_foliage_tree_species_9" -> R.string.world_build_foliage_tree_species_9
+    "world_build_foliage_tree_species_10" -> R.string.world_build_foliage_tree_species_10
+    "world_build_foliage_tree_species_11" -> R.string.world_build_foliage_tree_species_11
+    "world_build_foliage_tree_species_12" -> R.string.world_build_foliage_tree_species_12
+    "world_build_foliage_tree_species_13" -> R.string.world_build_foliage_tree_species_13
+    "world_build_foliage_tree_species_14" -> R.string.world_build_foliage_tree_species_14
+    "world_build_foliage_tree_species_15" -> R.string.world_build_foliage_tree_species_15
+    "world_build_foliage_tree_species_16" -> R.string.world_build_foliage_tree_species_16
+    "world_build_foliage_tree_species_17" -> R.string.world_build_foliage_tree_species_17
+    "world_build_foliage_tree_species_18" -> R.string.world_build_foliage_tree_species_18
+    "world_build_foliage_tree_species_19" -> R.string.world_build_foliage_tree_species_19
+    "world_build_foliage_tree_species_20" -> R.string.world_build_foliage_tree_species_20
     "world_build_import_oxp_linkset" -> R.string.world_build_import_oxp_linkset
     "world_build_move_to_inventory_cd" -> R.string.world_build_move_to_inventory_cd
     "world_build_redo_kind_applied" -> R.string.world_build_redo_kind_applied
@@ -237,6 +265,7 @@ internal fun resolveStringResChunk22(name: String): Int = when (name) {
     "world_build_rez_studio_plan_conflict_skip_button" -> R.string.world_build_rez_studio_plan_conflict_skip_button
     "world_build_rez_studio_plan_connected_li_warning" -> R.string.world_build_rez_studio_plan_connected_li_warning
     "world_build_rez_studio_plan_delete_remote_toggle" -> R.string.world_build_rez_studio_plan_delete_remote_toggle
+    "world_build_rez_platform_chip" -> R.string.world_build_rez_platform_chip
     "world_build_rez_studio_plan_delete_remote_toggle_summary" -> R.string.world_build_rez_studio_plan_delete_remote_toggle_summary
     "world_build_rez_studio_plan_empty_hint" -> R.string.world_build_rez_studio_plan_empty_hint
     "world_build_rez_studio_plan_error_open_file" -> R.string.world_build_rez_studio_plan_error_open_file
@@ -277,6 +306,7 @@ internal fun resolveStringResChunk22(name: String): Int = when (name) {
     "world_build_rez_studio_plan_quote_error" -> R.string.world_build_rez_studio_plan_quote_error
     "world_build_rez_studio_plan_quote_total" -> R.string.world_build_rez_studio_plan_quote_total
     "world_build_rez_studio_plan_quoting" -> R.string.world_build_rez_studio_plan_quoting
+    "world_build_rez_studio_plan_resume_button" -> R.string.world_build_rez_studio_plan_resume_button
     "world_build_rez_studio_plan_rez_button" -> R.string.world_build_rez_studio_plan_rez_button
     "world_build_rez_studio_plan_section_external_import" -> R.string.world_build_rez_studio_plan_section_external_import
     "world_build_rez_studio_plan_section_plan" -> R.string.world_build_rez_studio_plan_section_plan
@@ -938,6 +968,7 @@ internal fun resolveStringResChunk25(name: String): Int = when (name) {
     "world_build_studio_status_multi_select_on" -> R.string.world_build_studio_status_multi_select_on
     "world_build_studio_status_removed_item" -> R.string.world_build_studio_status_removed_item
     "world_build_studio_status_rezzed_foliage" -> R.string.world_build_studio_status_rezzed_foliage
+    "world_build_studio_status_rezzed_platform" -> R.string.world_build_studio_status_rezzed_platform
     "world_build_studio_status_rezzed_preset" -> R.string.world_build_studio_status_rezzed_preset
     "world_build_studio_status_rezzed_random_grass" -> R.string.world_build_studio_status_rezzed_random_grass
     "world_build_studio_status_rezzed_random_tree" -> R.string.world_build_studio_status_rezzed_random_tree
