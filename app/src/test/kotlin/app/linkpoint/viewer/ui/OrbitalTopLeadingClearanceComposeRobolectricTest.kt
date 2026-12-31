@@ -110,7 +110,7 @@ class OrbitalTopLeadingClearanceComposeRobolectricTest {
             host.setHudTopEssentialsBarVisible(true)
             host.parcelAudio.setCustomMusicUrl("")
             if (verifyTopCenterBanner) {
-                host.triggerMcpKillSwitch(McpKillSwitchSource.USER)
+                host.triggerMcpKillSwitch(McpKillSwitchSource.WORLD_HUD)
             }
 
             composeRule.setContent {

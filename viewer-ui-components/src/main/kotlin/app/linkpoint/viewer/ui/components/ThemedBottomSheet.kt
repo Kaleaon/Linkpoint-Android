@@ -870,7 +870,14 @@ fun ThemedDockedSheetSurface(
                     glassAlpha = 0.88f,
                     refractionStrength = 0.95f,
                 ) {
-                    content()
+                    GlossedBackdropScope(
+                        active = isAeroGlossHost,
+                        containerColor = cs.surfaceContainerHigh,
+                        rawContentColor = tokens.contentColor,
+                        containerAlpha = cs.surfaceContainerHigh.alpha,
+                    ) {
+                        content()
+                    }
                 }
             }
         }
