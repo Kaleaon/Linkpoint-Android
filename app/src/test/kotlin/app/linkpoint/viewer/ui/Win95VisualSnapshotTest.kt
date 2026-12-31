@@ -446,32 +446,34 @@ class Win95VisualSnapshotTest {
                             .padding(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ThemedToolPanel(
-                            title = "Region Status",
-                            subtitle = palette.name,
-                            onClose = {},
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = "Parcel: Welcome Island · 60 FPS · Hard 2dp bevel shadow",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Row(
+                        Box(modifier = Modifier.weight(1f)) {
+                            ThemedToolPanel(
+                                title = "Region Status",
+                                subtitle = palette.name,
+                                onClose = {},
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                ThemedButton(
-                                    onClick = {},
-                                    variant = ThemedButtonVariant.PRIMARY,
+                                Text(
+                                    text = "Parcel: Welcome Island · 60 FPS · Hard 2dp bevel shadow",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text("Teleport")
-                                }
-                                ThemedButton(
-                                    onClick = {},
-                                    variant = ThemedButtonVariant.TONAL,
-                                ) {
-                                    Text("Map")
+                                    ThemedButton(
+                                        onClick = {},
+                                        variant = ThemedButtonVariant.PRIMARY,
+                                    ) {
+                                        Text("Teleport")
+                                    }
+                                    ThemedButton(
+                                        onClick = {},
+                                        variant = ThemedButtonVariant.TONAL,
+                                    ) {
+                                        Text("Map")
+                                    }
                                 }
                             }
                         }
