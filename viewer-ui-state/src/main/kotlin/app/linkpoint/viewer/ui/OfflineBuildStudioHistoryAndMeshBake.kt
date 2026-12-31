@@ -16,6 +16,7 @@ import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import java.util.IdentityHashMap
 import java.util.UUID
 
 /** Basic parametric prim shape presets for offline prototyping. */
@@ -226,6 +227,9 @@ class OfflineSceneHistory(
 }
 
 private const val SCULPT_TYPE_MESH_BYTE: Int = 5
+internal const val DEFAULT_BAKED_MESH_NAME: String = "editable_mesh"
+
+internal fun canonicalBakedMeshName(primName: String?): String = primName?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_BAKED_MESH_NAME
 
 /**
  * Bakes any active [EditableStudioMesh] entries in [editableMeshes] into bundled
@@ -238,17 +242,24 @@ fun bakeEditableMeshesForProject(
 ): Pair<List<LocalScenePrim>, Map<UUID, PfsBundledAsset>> {
     if (editableMeshes.isEmpty()) return prims to emptyMap()
     val bakedAssets = LinkedHashMap<UUID, PfsBundledAsset>()
+    val encodedByMesh = IdentityHashMap<EditableStudioMesh, HashMap<String, UUID>>()
     val bakedPrims = prims.map { prim ->
         val editable = editableMeshes[prim.localId] ?: return@map prim
-        val meshName = prim.name.ifBlank { "prim_${prim.localId}" }
-        val llMeshBytes = editable.encodeToLlMesh(name = meshName)
-        val assetId = UUID.nameUUIDFromBytes(llMeshBytes)
-        bakedAssets[assetId] = PfsBundledAsset(
-            id = assetId,
-            extension = PfsAssetKind.MESH.defaultExtension,
-            bytes = llMeshBytes,
-            kind = PfsAssetKind.MESH,
-        )
+        val meshName = canonicalBakedMeshName(prim.name)
+        val byName = encodedByMesh.getOrPut(editable) { HashMap() }
+        val assetId = byName.getOrPut(meshName) {
+            val llMeshBytes = editable.encodeToLlMesh(name = meshName)
+            val id = UUID.nameUUIDFromBytes(llMeshBytes)
+            if (id !in bakedAssets) {
+                bakedAssets[id] = PfsBundledAsset(
+                    id = id,
+                    extension = PfsAssetKind.MESH.defaultExtension,
+                    bytes = llMeshBytes,
+                    kind = PfsAssetKind.MESH,
+                )
+            }
+            id
+        }
         prim.copy(sculpt = SculptInfo(assetId = assetId, type = SCULPT_TYPE_MESH_BYTE))
     }
     return bakedPrims to bakedAssets

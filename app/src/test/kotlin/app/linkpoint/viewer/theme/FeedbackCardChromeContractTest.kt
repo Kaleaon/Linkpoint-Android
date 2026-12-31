@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
@@ -349,8 +350,20 @@ class FeedbackCardChromeContractTest {
             val compositedOnSurfaceContainerHigh = ColorContrast.compositeOver(chrome.iconBoxContainerColor, cs.surfaceContainerHigh)
             assertMinContrast("$tag icon tint vs errorContainer", chrome.iconTint, compositedOnErrorContainer, look.textFloor)
             assertMinContrast("$tag icon tint vs surfaceContainerHigh", chrome.iconTint, compositedOnSurfaceContainerHigh, look.textFloor)
-            assertEquals("$tag: header title style preserved", baseTitleStyle, chrome.headerTitleStyle)
-            assertEquals("$tag: title case preserved", "Region Offline", chrome.formatTitle("Region Offline"))
+            if (pack == LayoutPacks.METRO) {
+                assertEquals(
+                    "$tag: Metro header title style must use Light weight and -0.25.sp tracking",
+                    baseTitleStyle.copy(
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = (-0.25).sp,
+                    ),
+                    chrome.headerTitleStyle,
+                )
+                assertEquals("$tag: Metro must lowercase feedback card titles", "region offline", chrome.formatTitle("Region Offline"))
+            } else {
+                assertEquals("$tag: header title style preserved", baseTitleStyle, chrome.headerTitleStyle)
+                assertEquals("$tag: title case preserved", "Region Offline", chrome.formatTitle("Region Offline"))
+            }
 
             if (look.look.card in setOf(CardStyle.QUIET, CardStyle.RULE, CardStyle.TONAL, CardStyle.FLAT)) {
                 assertNull("$tag: borderless card style must return null border", chrome.border)

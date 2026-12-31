@@ -490,6 +490,7 @@
     <string name="enum_world_action_strafe_left">خطوة جانبية لليسار</string>
     <string name="enum_world_action_strafe_right">خطوة جانبية لليمين</string>
     <string name="enum_world_action_toggle_fly">تبديل الطيران</string>
+    <string name="enum_world_action_toggle_flycam">تبديل الكاميرا الحرة</string>
     <string name="enum_world_action_toggle_master_mute">كتم / إلغاء كتم كل الصوت</string>
     <string name="enum_world_action_toggle_mouselook">تبديل منظور الماوس</string>
     <string name="enum_world_action_toggle_run">تبديل الجري الدائم</string>
@@ -1302,6 +1303,7 @@
     <string name="settings_controller_action_short_strafe_left">انزلاق يسارًا</string>
     <string name="settings_controller_action_short_strafe_right">انزلاق يمينًا</string>
     <string name="settings_controller_action_short_toggle_fly">تبديل الطيران</string>
+    <string name="settings_controller_action_short_toggle_flycam">كاميرا حرة</string>
     <string name="settings_controller_action_short_toggle_master_mute">كتم الصوت</string>
     <string name="settings_controller_action_short_toggle_mouselook">النظر بالفأرة</string>
     <string name="settings_controller_action_short_toggle_run">ركض دائمًا</string>
@@ -2498,7 +2500,7 @@
     <string name="settings_mcp_confirm_rotate_token_message">سيؤدي هذا إلى إبطال رمز Bearer الحالي فوراً، وسيحتاج عملاء MCP المتصلون إلى الرمز الجديد لإعادة الاتصال.</string>
     <string name="settings_mcp_confirm_rotate_token_title">تدوير رمز MCP؟</string>
     <string name="settings_mcp_connection_block_http_header">اتصال Linkpoint MCP - الصق هذه الكتلة بالكامل لأي وكيل</string>
-    <string name="settings_mcp_connection_block_http_how_to_connect_line">كيفية الاتصال: أرسل طلب POST بصيغة JSON-RPC 2.0 إلى نقطة النهاية مع ترويسة Authorization أعلاه. أرسل طلب MCP initialize أولاً (بروتوكول 2025-03-26)، ثم tools/list.</string>
+    <string name="settings_mcp_connection_block_http_how_to_connect_line">كيفية الاتصال: أرسل طلب POST بصيغة JSON-RPC 2.0 إلى نقطة النهاية مع ترويسة Authorization أعلاه. أرسل طلب MCP initialize أولاً (بروتوكول &#x2066;2025-03-26&#x2069;)، ثم tools/list.</string>
     <string name="settings_mcp_connection_block_http_rules_line">القواعد: يعمل هذا فقط أثناء تمكين MCP في Linkpoint. قد تُطبّق أذونات الأدوات وطلبات الموافقة على هذا الجهاز؛ مفتاح الإيقاف الطارئ يوقف كل شيء. عامل الرمز مثل كلمة مرور: لا تشاركه ولا تسجّله.</string>
     <string name="settings_mcp_connection_block_http_token_lifecycle_line">يتجدد رمز Bearer في كل مرة يتم فيها تشغيل MCP؛ إيقاف MCP يبطل هذه الكتلة.</string>
     <string name="settings_mcp_connection_block_problem_local_only_endpoint">نقطة النهاية هذه قابلة للوصول فقط على هذا الجهاز أو شبكة Wi-Fi المنزلية وليس عبر الإنترنت - اختر نطاق مرحّل WSS عبر الإنترنت (يتصل الجهاز بالمرحّل دون حاجة لحاسوب) أو نفق https عام</string>
@@ -3856,6 +3858,7 @@
     <string name="theme_studio_error_unable_open_selected">تعذر فتح الملف المحدد.</string>
     <string name="theme_studio_error_unable_read_file">تعذر قراءة الملف.</string>
     <string name="theme_studio_error_unsupported_version">إصدار السمة غير مدعوم: %1$s. الإصدار %2$d فقط مدعوم.</string>
+    <string name="theme_studio_low_contrast_adjusted_note">يقوم Linkpoint بضبط الألوان المعروضة لحماية التباين.</string>
     <string name="theme_studio_low_contrast_title">تباين منخفض</string>
     <string name="theme_studio_name_label">اسم السمة</string>
     <string name="theme_studio_name_placeholder">سمتي في Linkpoint</string>
