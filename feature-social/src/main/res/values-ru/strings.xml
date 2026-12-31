@@ -99,7 +99,7 @@
         <item quantity="many">Разбанить %1$d участников</item>
         <item quantity="other">Разбанить %1$d участников</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Этот регион не поддерживает возможность GroupBanList, поэтому управление банами здесь отключено.</string>
+    <string name="group_bans_cap_unavailable_body">Этот регион не поддерживает списки блокировки групп, поэтому управление банами здесь отключено.</string>
     <string name="group_bans_cap_unavailable_title">Список банов группы недоступен</string>
     <string name="group_bans_empty">В этой группе сейчас нет забаненных жителей.</string>
     <string name="group_bans_loading">Загрузка списка банов…</string>

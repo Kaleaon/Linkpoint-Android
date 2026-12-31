@@ -336,14 +336,14 @@
     <string name="material_editor_alpha_mask">Mask</string>
     <string name="material_editor_alpha_opaque">Opaque</string>
     <string name="material_editor_discard_confirm">Discard</string>
-    <string name="material_editor_error_capability_unavailable">This region does not advertise UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">This region does not support saving PBR materials.</string>
     <string name="material_editor_error_create_timeout">Timed out waiting for simulator to create material. Please try again.</string>
     <string name="material_editor_error_create_timeout_named">Timed out waiting for simulator to create material “%1$s”. Please try again.</string>
     <string name="material_editor_error_in_trash">Restore this material from Trash before editing.</string>
     <string name="material_editor_error_invalid_asset_id">The region returned an invalid material asset ID.</string>
     <string name="material_editor_error_library_folder_read_only">Cannot create materials inside the Library.</string>
     <string name="material_editor_error_library_read_only">Library materials are read-only. Use Save As to copy this material to your inventory.</string>
-    <string name="material_editor_error_malformed_response">Malformed UpdateMaterialAgentInventory response.</string>
+    <string name="material_editor_error_malformed_response">The region returned an unexpected response while saving the material.</string>
     <string name="material_editor_error_no_modify">You do not have modify permission for this material.</string>
     <string name="material_editor_error_no_modify_named">You do not have modify permission for “%1$s”.</string>
     <string name="material_editor_error_not_a_material">This item is not a PBR material.</string>

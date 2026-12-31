@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">الإدخالات في %1$s</string>
     <string name="settings_auto_replace_export_failed">تعذر تصدير القوائم: %1$s</string>
     <string name="settings_auto_replace_export_list">تصدير القائمة</string>
-    <string name="settings_auto_replace_export_success">تم تصدير قوائم الاستبدال التلقائي إلى LLSD XML.</string>
+    <string name="settings_auto_replace_export_success">تم تصدير قوائم الاستبدال التلقائي إلى ملف XML متوافق.</string>
     <string name="settings_auto_replace_import_list">استيراد القائمة</string>
     <string name="settings_auto_replace_import_read_error">تعذرت قراءة الملف: %1$s</string>
     <string name="settings_auto_replace_import_too_large">الملف المحدد كبير جدًا للاستيراد.</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">تنظيف الأصول الأقدم الآن</string>
     <string name="settings_cache_settings_remove_passwords">نقل كلمات السر</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">تزيل كل كلمة سر مشفّرة من هذا الجهاز، ستحتاج إلى إعادة إدخال كلمة سرك في المرة القادمة التي تُوقع فيها.</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">كلمات مرور تسجيل الدخول المحفوظة (AES-GCM Keystore)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">كلمات مرور تسجيل الدخول المحفوظة (مشفرة على الجهاز)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">مخازن في المخزن الخارجي</string>
     <string name="settings_cache_shared_appsearch_index_label">فهرس البحث القديم</string>
     <string name="settings_cache_shared_bug_reports_label">تقارير الأخطاء التشخيصية</string>
@@ -1249,7 +1249,7 @@
     <string name="shell_bug_report_auto_reporting_title">الإبلاغ التلقائي عن الأخطاء</string>
     <string name="shell_bug_report_auto_save_summary">يحفظ تلقائيًا نسخ Markdown منقّحة في Downloads/Linkpoint عند التقاط الأعطال أو الأخطاء (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">حفظ التقارير تلقائيًا في التنزيلات</string>
-    <string name="shell_bug_report_auto_upload_summary">يرسل تلقائيًا تقارير JSON منقّحة (Schema v1) في الخلفية عند التشغيل وبعد الالتقاط وعند تسجيل الدخول وعند عودة الاتصال.</string>
+    <string name="shell_bug_report_auto_upload_summary">يرفع تقارير الأعطال المنقحة تلقائيًا في الخلفية عند التشغيل وبعد الالتقاط وعند تسجيل الدخول وعند عودة الاتصال.</string>
     <string name="shell_bug_report_auto_upload_title">رفع تلقائي إلى نقطة نهاية السجلات / التقارير</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">نقطة نهاية HTTPS لجامع الأخطاء</string>
     <string name="shell_bug_report_capabilities">القدرات (%1$s): %2$s</string>

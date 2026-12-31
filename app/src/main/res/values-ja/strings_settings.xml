@@ -250,7 +250,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] エラー: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— %1$s に移動 —</string>
     <string name="region_debug_console_error_badge">エラー</string>
-    <string name="region_debug_console_error_capability_unavailable">シミュレーターは SimConsoleAsync または SimConsole を提供していません。</string>
+    <string name="region_debug_console_error_capability_unavailable">このリージョンはデバッグコンソールに対応していません。</string>
     <string name="region_debug_console_error_http">%1$s に失敗しました（HTTP %2$d）。</string>
     <string name="region_debug_console_error_not_connected">シミュレーターに接続されていません。</string>
     <string name="region_debug_console_error_permission_denied">エステート管理者またはリージョン所有者の権限が必要です。</string>

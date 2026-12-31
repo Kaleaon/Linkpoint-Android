@@ -317,14 +317,14 @@
     <string name="material_editor_alpha_mask">마스크</string>
     <string name="material_editor_alpha_opaque">불투명</string>
     <string name="material_editor_discard_confirm">버리기</string>
-    <string name="material_editor_error_capability_unavailable">이 리전은 UpdateMaterialAgentInventory를 지원하지 않습니다.</string>
+    <string name="material_editor_error_capability_unavailable">이 리전은 PBR 머티리얼 저장을 지원하지 않습니다.</string>
     <string name="material_editor_error_create_timeout">시뮬레이터에서 머티리얼 생성을 기다리는 중 시간이 초과되었습니다. 다시 시도해 주세요.</string>
     <string name="material_editor_error_create_timeout_named">시뮬레이터에서 “%1$s” 머티리얼 생성을 기다리는 중 시간이 초과되었습니다. 다시 시도해 주세요.</string>
     <string name="material_editor_error_in_trash">편집하기 전에 휴지통에서 이 머티리얼을 복원하세요.</string>
     <string name="material_editor_error_invalid_asset_id">리전이 잘못된 머티리얼 에셋 ID를 반환했습니다.</string>
     <string name="material_editor_error_library_folder_read_only">라이브러리 안에는 머티리얼을 만들 수 없습니다.</string>
     <string name="material_editor_error_library_read_only">라이브러리 머티리얼은 읽기 전용입니다. 다른 이름으로 저장을 사용해 인벤토리로 복사하세요.</string>
-    <string name="material_editor_error_malformed_response">잘못된 형식의 UpdateMaterialAgentInventory 응답입니다.</string>
+    <string name="material_editor_error_malformed_response">머티리얼을 저장하는 동안 리전에서 예기치 않은 응답을 반환했습니다.</string>
     <string name="material_editor_error_no_modify">이 머티리얼을 수정할 권한이 없습니다.</string>
     <string name="material_editor_error_no_modify_named">“%1$s”을(를) 수정할 권한이 없습니다.</string>
     <string name="material_editor_error_not_a_material">이 항목은 PBR 머티리얼이 아닙니다.</string>

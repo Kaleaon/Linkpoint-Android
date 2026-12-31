@@ -232,7 +232,7 @@
     <string name="notif_channel_mcp_approvals_name">Aprovações de MCP</string>
     <string name="notif_channel_scheduled_group_notices_desc">Lembretes offline de avisos de grupo agendados prontos para envio após reconectar</string>
     <string name="notif_channel_scheduled_group_notices_name">Avisos de grupo agendados</string>
-    <string name="offline_build_advisory_li_note">Estimativa orientativa — o GetObjectCost do simulador é oficial quando conectado.</string>
+    <string name="offline_build_advisory_li_note">Estimativa orientativa — o Land Impact real da região é o valor oficial quando conectado.</string>
     <string name="offline_build_advisory_li_summary">Land Impact est. (orientativo): ~%1$d LI</string>
     <string name="offline_build_budget_button_active">Orçamento: %1$d LI</string>
     <string name="offline_build_budget_preset_label">%1$s m² (%2$d LI)</string>
@@ -646,8 +646,8 @@
     <string name="report_abuse_location_label">Região e Coordenadas</string>
     <string name="report_abuse_object_label">Objeto</string>
     <string name="report_abuse_offender_label">Abusador/Proprietário</string>
-    <string name="report_abuse_screenshot_fallback_hint">Esta região não anuncia SendUserReportWithScreenshot; os relatórios serão enviados via UDP UserReport sem uma captura de tela.</string>
-    <string name="report_abuse_screenshot_hint">Captura a visão atual em 3D e a envia através do SendUserReport WithScreenshot.</string>
+    <string name="report_abuse_screenshot_fallback_hint">Esta região não oferece suporte a capturas em denúncias; sua denúncia ainda será enviada sem captura.</string>
+    <string name="report_abuse_screenshot_hint">Captura a visualização 3D atual e a anexa à sua denúncia.</string>
     <string name="report_abuse_screenshot_label">Anexar imagem do viewport</string>
     <string name="report_abuse_submit">Apresentar relatório</string>
     <string name="report_abuse_submitting">Submetendo-se…</string>

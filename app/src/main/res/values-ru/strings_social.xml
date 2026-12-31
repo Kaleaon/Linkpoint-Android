@@ -377,14 +377,14 @@
     <string name="material_editor_alpha_mask">Маска</string>
     <string name="material_editor_alpha_opaque">Непрозрачный</string>
     <string name="material_editor_discard_confirm">Отбросить</string>
-    <string name="material_editor_error_capability_unavailable">Этот регион не поддерживает UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">Этот регион не поддерживает сохранение PBR-материалов.</string>
     <string name="material_editor_error_create_timeout">Истекло время ожидания создания материала симулятором. Попробуйте снова.</string>
     <string name="material_editor_error_create_timeout_named">Истекло время ожидания создания материала «%1$s» симулятором. Попробуйте снова.</string>
     <string name="material_editor_error_in_trash">Восстановите этот материал из Корзины перед редактированием.</string>
     <string name="material_editor_error_invalid_asset_id">Регион вернул недопустимый идентификатор ассета материала.</string>
     <string name="material_editor_error_library_folder_read_only">Невозможно создавать материалы внутри Библиотеки.</string>
     <string name="material_editor_error_library_read_only">Материалы из Библиотеки доступны только для чтения. Используйте «Сохранить как», чтобы скопировать материал в инвентарь.</string>
-    <string name="material_editor_error_malformed_response">Некорректный ответ UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_malformed_response">Регион вернул неожиданный ответ при сохранении материала.</string>
     <string name="material_editor_error_no_modify">У вас нет прав на изменение этого материала.</string>
     <string name="material_editor_error_no_modify_named">У вас нет прав на изменение «%1$s».</string>
     <string name="material_editor_error_not_a_material">Этот объект не является PBR-материалом.</string>

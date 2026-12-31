@@ -3409,6 +3409,9 @@
     <string name="social_texture_picker_search_label">Cerca texture nell\'inventario</string>
     <string name="social_texture_picker_title_fl">Scegli foto Prima Vita</string>
     <string name="social_texture_picker_title_sl">Scegli ritratto Second Life</string>
+    <string name="technical_details_hide">Nascondi dettagli tecnici</string>
+    <string name="technical_details_missing_capability">Capacità mancante: %1$s</string>
+    <string name="technical_details_show">Dettagli tecnici</string>
     <string name="teleport_keypad_backspace_cd">Cancella</string>
     <string name="teleport_keypad_bounds_error">La coordinata deve essere %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Cancella coordinata</string>
@@ -3489,19 +3492,19 @@
         <item quantity="other">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
-        <item quantity="one">%1$d prim usa materiali legacy, ma questa regione non annuncia RenderMaterials; i materiali legacy verranno omessi.</item>
-        <item quantity="many">%1$d prim usano materiali legacy, ma questa regione non annuncia RenderMaterials; i materiali legacy verranno omessi.</item>
-        <item quantity="other">%1$d prim usano materiali legacy, ma questa regione non annuncia RenderMaterials; i materiali legacy verranno omessi.</item>
+        <item quantity="one">%1$d prim usa materiali legacy, ma questa regione non annuncia la modifica dei materiali legacy; i materiali legacy verranno omessi.</item>
+        <item quantity="many">%1$d prim usano materiali legacy, ma questa regione non annuncia la modifica dei materiali legacy; i materiali legacy verranno omessi.</item>
+        <item quantity="other">%1$d prim usano materiali legacy, ma questa regione non annuncia la modifica dei materiali legacy; i materiali legacy verranno omessi.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
-        <item quantity="one">%1$d prim usa media su prim, ma questa regione non annuncia ObjectMedia; i media verranno omessi.</item>
-        <item quantity="many">%1$d prim usano media su prim, ma questa regione non annuncia ObjectMedia; i media verranno omessi.</item>
-        <item quantity="other">%1$d prim usano media su prim, ma questa regione non annuncia ObjectMedia; i media verranno omessi.</item>
+        <item quantity="one">%1$d prim usa media su prim, ma questa regione non annuncia Shared Media; i media verranno omessi.</item>
+        <item quantity="many">%1$d prim usano media su prim, ma questa regione non annuncia Shared Media; i media verranno omessi.</item>
+        <item quantity="other">%1$d prim usano media su prim, ma questa regione non annuncia Shared Media; i media verranno omessi.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
-        <item quantity="one">%1$d prim usa materiali o sostituzioni PBR, ma questa regione non annuncia ModifyMaterialParams; i materiali PBR verranno omessi.</item>
-        <item quantity="many">%1$d prim usano materiali o sostituzioni PBR, ma questa regione non annuncia ModifyMaterialParams; i materiali PBR verranno omessi.</item>
-        <item quantity="other">%1$d prim usano materiali o sostituzioni PBR, ma questa regione non annuncia ModifyMaterialParams; i materiali PBR verranno omessi.</item>
+        <item quantity="one">%1$d prim usa materiali o sostituzioni PBR, ma questa regione non annuncia la modifica dei materiali PBR; i materiali PBR verranno omessi.</item>
+        <item quantity="many">%1$d prim usano materiali o sostituzioni PBR, ma questa regione non annuncia la modifica dei materiali PBR; i materiali PBR verranno omessi.</item>
+        <item quantity="other">%1$d prim usano materiali o sostituzioni PBR, ma questa regione non annuncia la modifica dei materiali PBR; i materiali PBR verranno omessi.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim ha un sistema particellare non sincronizzabile via protocollo e verrà omesso.</item>

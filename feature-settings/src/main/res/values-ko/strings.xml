@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">%1$s의 항목</string>
     <string name="settings_auto_replace_export_failed">목록을 내보낼 수 없습니다: %1$s</string>
     <string name="settings_auto_replace_export_list">목록 내보내기</string>
-    <string name="settings_auto_replace_export_success">자동 치환 목록을 LLSD XML로 내보냈습니다.</string>
+    <string name="settings_auto_replace_export_success">자동 바꾸기 목록을 호환되는 XML 파일로 내보냈습니다.</string>
     <string name="settings_auto_replace_import_list">목록 가져오기</string>
     <string name="settings_auto_replace_import_read_error">파일을 읽을 수 없습니다: %1$s</string>
     <string name="settings_auto_replace_import_too_large">선택한 파일이 너무 커서 가져올 수 없습니다.</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">오래된 에셋 지금 정리</string>
     <string name="settings_cache_settings_remove_passwords">비밀번호 삭제</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">이 기기에서 저장된 모든 암호화 비밀번호를 삭제합니다. 다음 로그인 시 비밀번호를 다시 입력해야 합니다.</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">비밀번호 저장 (AES-GCM Keystore)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">저장된 로그인 비밀번호 (기기에 암호화됨)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">앱 전용 외부 저장소에 캐시 저장</string>
     <string name="settings_cache_shared_appsearch_index_label">레거시 검색 인덱스</string>
     <string name="settings_cache_shared_bug_reports_label">진단 버그 리포트</string>
@@ -1249,7 +1249,7 @@
     <string name="shell_bug_report_auto_reporting_title">자동 버그 보고</string>
     <string name="shell_bug_report_auto_save_summary">충돌이나 오류가 캡처되면 민감 정보가 제거된 Markdown 사본을 Downloads/Linkpoint에 자동 저장합니다 (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">다운로드 폴더에 보고서 자동 저장</string>
-    <string name="shell_bug_report_auto_upload_summary">실행 시, 캡처 후, 로그인 시 및 연결 복구 시 백그라운드에서 민감 정보가 제거된 Schema v1 JSON 보고서를 자동 전송합니다.</string>
+    <string name="shell_bug_report_auto_upload_summary">앱 시작 시, 수집 후, 로그인 시 및 연결 복구 시 민감 정보가 제거된 충돌 보고서를 백그라운드에서 자동으로 업로드합니다.</string>
     <string name="shell_bug_report_auto_upload_title">로깅 / 보고 엔드포인트에 자동 업로드</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">버팀대 HTTPS 엔드포인트</string>
     <string name="shell_bug_report_capabilities">기능 (%1$s): %2$s</string>

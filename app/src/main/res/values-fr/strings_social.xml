@@ -357,14 +357,14 @@
     <string name="material_editor_alpha_mask">Masque</string>
     <string name="material_editor_alpha_opaque">Non transparent</string>
     <string name="material_editor_discard_confirm">Ignorer</string>
-    <string name="material_editor_error_capability_unavailable">Cette région n’annonce pas UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">Cette région ne prend pas en charge l\'enregistrement des matériaux PBR.</string>
     <string name="material_editor_error_create_timeout">Délai dépassé en attendant que le simulateur crée le matériau. Veuillez réessayer.</string>
     <string name="material_editor_error_create_timeout_named">Délai dépassé en attendant que le simulateur crée le matériau « %1$s ». Veuillez réessayer.</string>
     <string name="material_editor_error_in_trash">Restaurez ce matériau depuis la Corbeille avant de le modifier.</string>
     <string name="material_editor_error_invalid_asset_id">La région a renvoyé un identifiant de ressource de matériau non valide.</string>
     <string name="material_editor_error_library_folder_read_only">Impossible de créer des matériaux dans la Bibliothèque.</string>
     <string name="material_editor_error_library_read_only">Les matériaux de la Bibliothèque sont en lecture seule. Utilisez Enregistrer sous pour copier ce matériau dans votre inventaire.</string>
-    <string name="material_editor_error_malformed_response">Réponse UpdateMaterialAgentInventory mal formée.</string>
+    <string name="material_editor_error_malformed_response">La région a renvoyé une réponse inattendue lors de l\'enregistrement du matériau.</string>
     <string name="material_editor_error_no_modify">Vous n’avez pas l’autorisation de modifier ce matériau.</string>
     <string name="material_editor_error_no_modify_named">Vous n’avez pas l’autorisation de modifier « %1$s ».</string>
     <string name="material_editor_error_not_a_material">Cet élément n’est pas un matériau PBR.</string>

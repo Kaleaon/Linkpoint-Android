@@ -3787,6 +3787,9 @@
     <string name="social_texture_picker_search_label">أصناف المخزون البحثي</string>
     <string name="social_texture_picker_title_fl">اختر الصورة الأولى للحياة</string>
     <string name="social_texture_picker_title_sl">اختر بوابة الحياة الثانية</string>
+    <string name="technical_details_hide">إخفاء التفاصيل التقنية</string>
+    <string name="technical_details_missing_capability">القدرة المفقودة: %1$s</string>
+    <string name="technical_details_show">التفاصيل التقنية</string>
     <string name="teleport_keypad_backspace_cd">حذف للخلف</string>
     <string name="teleport_keypad_bounds_error">يجب أن يكون الإحداثي بين &#x2066;%1$d–%2$d&#x2069;</string>
     <string name="teleport_keypad_clear_cd">مسح الإحداثي</string>
@@ -3873,28 +3876,28 @@
         <item quantity="other">%1$d كائن تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
-        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم مواد تقليدية غير مدعومة عبر RenderMaterials في هذه المنطقة.</item>
-        <item quantity="one">كائن واحد (%1$d) يستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
-        <item quantity="two">كائنان (%1$d) يستخدمان مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
-        <item quantity="few">%1$d كائنات تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
-        <item quantity="many">%1$d كائنًا تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
-        <item quantity="other">%1$d كائن تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم مواد تقليدية غير مدعومة للمواد التقليدية في هذه المنطقة.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم تحرير المواد التقليدية؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان مواد تقليدية، لكن هذه المنطقة لا تدعم تحرير المواد التقليدية؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="few">%1$d كائنات تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم تحرير المواد التقليدية؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="many">%1$d كائنًا تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم تحرير المواد التقليدية؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="other">%1$d كائن تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم تحرير المواد التقليدية؛ سيتم تجاهل المواد التقليدية.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
-        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم وسائط غير مدعومة عبر ObjectMedia في هذه المنطقة.</item>
-        <item quantity="one">كائن واحد (%1$d) يستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
-        <item quantity="two">كائنان (%1$d) يستخدمان وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
-        <item quantity="few">%1$d كائنات تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
-        <item quantity="many">%1$d كائنًا تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
-        <item quantity="other">%1$d كائن تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم وسائط غير مدعومة للوسائط المشتركة في هذه المنطقة.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم الوسائط المشتركة؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان وسائط الكائن، لكن هذه المنطقة لا تدعم الوسائط المشتركة؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="few">%1$d كائنات تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم الوسائط المشتركة؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="many">%1$d كائنًا تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم الوسائط المشتركة؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="other">%1$d كائن تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم الوسائط المشتركة؛ سيتم تجاهل الوسائط.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
-        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم مواد PBR غير مدعومة عبر ModifyMaterialParams في هذه المنطقة.</item>
-        <item quantity="one">كائن واحد (%1$d) يستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
-        <item quantity="two">كائنان (%1$d) يستخدمان مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
-        <item quantity="few">%1$d كائنات تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
-        <item quantity="many">%1$d كائنًا تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
-        <item quantity="other">%1$d كائن تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم مواد PBR غير مدعومة لمواد PBR في هذه المنطقة.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم تحرير مواد PBR؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم تحرير مواد PBR؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="few">%1$d كائنات تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم تحرير مواد PBR؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="many">%1$d كائنًا تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم تحرير مواد PBR؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="other">%1$d كائن تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم تحرير مواد PBR؛ سيتم تجاهل مواد PBR.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول.</item>

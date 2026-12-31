@@ -104,7 +104,7 @@
     <string name="settings_estate_admin_terrain_mode_diffuse">Textures diffuses</string>
     <string name="settings_estate_admin_terrain_mode_pbr">Matériaux PBR</string>
     <string name="settings_estate_admin_terrain_operations">Opérations de terrain</string>
-    <string name="settings_estate_admin_terrain_pbr_unavailable">Les matériaux PBR de terrain nécessitent la capacité ModifyRegion, indisponible sur cette grille.</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">Les matériaux de terrain PBR ne sont pas pris en charge dans cette région.</string>
     <string name="settings_estate_admin_terrain_raise_limit">Limite haute (m)</string>
     <string name="settings_estate_admin_terrain_range_m">Plage (m)</string>
     <string name="settings_estate_admin_terrain_slot_1">1 Bas</string>
@@ -117,7 +117,7 @@
     <string name="settings_estate_admin_terrain_status_download_failed">Échec du téléchargement RAW : %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">Terrain RAW enregistré (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">Téléchargement du terrain RAW (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_pbr_failed">Échec de la mise à jour des matériaux PBR via ModifyRegion.</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">Impossible de mettre à jour les matériaux de terrain PBR dans cette région.</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">Échec de l\'envoi RAW : %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">Terrain RAW envoyé (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">Envoi du terrain RAW (%1$d%%)…</string>
@@ -266,7 +266,7 @@
     <string name="world_build_refresh_contents_cd">Actualiser le contenu</string>
     <string name="world_build_remove_item_cd">Supprimer l\'élément</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Impact terrain est. (indicatif) : ~%1$d LI</string>
-    <string name="world_build_rez_studio_plan_advisory_li_note">Estimation indicative uniquement ; GetObjectCost du simulateur fait foi une fois connecté.</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">Estimation indicative uniquement ; le Land Impact réel de la région fait foi une fois connecté.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Poids indicatifs — Téléchargement : %1$s · Physique : %2$s · Serveur : %3$s</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approuver les frais d’envoi de L$%1$d</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Confirmez la dépense de L$%1$d pour envoyer les textures locales et matériaux PBR avant le rez.</string>
@@ -292,7 +292,7 @@
     <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">Confirmez la modification des prims actifs existants sur cette parcelle avant de démarrer.</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">Écraser à distance</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Ignorer les conflits</string>
-    <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez GetObjectCost après le rez.</string>
+    <string name="world_build_rez_studio_plan_connected_li_warning">L\'estimation indicative (~%1$d LI) dépasse la capacité restante de la parcelle (%2$d). Vérifiez le Land Impact réel après le rez.</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle">Supprimer les prims retirés dans le monde</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">Délier et supprimer les prims retirés de la région ; désactivé, ils sont uniquement retirés du manifeste de synchronisation.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Sélectionnez un fichier PrimForge Studio (.pfs) enregistré pour vérifier la parcelle et les frais d\'importation.</string>
@@ -328,7 +328,7 @@
     <string name="world_build_rez_studio_plan_subtitle">Diffuser un plan .pfs local directement sur cette parcelle</string>
     <string name="world_build_rez_studio_plan_title">Rezzer le plan studio ici</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Importer les textures locales référencées</string>
-    <string name="world_build_rez_studio_plan_upload_toggle_summary">Convertir les textures locales en ressources grille avant le rez ; sinon les UUID locaux synthétiques sont retirés.</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">Téléverse les textures locales sur la grille avant le rez ; sinon, les textures uniquement locales sont omises.</string>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">Relancez la synchronisation pour réessayer les mises à jour incomplètes.</string>
     <string name="world_build_section_linden_foliage">Végétation Linden (2 m devant)</string>
     <string name="world_build_section_multiselect_linking">Sélection multiple et liaison</string>
@@ -550,7 +550,7 @@
     <string name="world_build_studio_invalid_number_error">Nombre non valide</string>
     <string name="world_build_studio_invalid_uuid_error">Entrez un UUID valide de 36 caractères ou choisissez parmi l\'inventaire.</string>
     <string name="world_build_studio_legacy_map_clear">Effacer</string>
-    <string name="world_build_studio_legacy_material_cap_unavailable">Cette région ne propose pas RenderMaterials. Les modifications de texture diffuse restent disponibles, tandis que les matériaux Blinn-Phong sont désactivés.</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">Cette région ne prend pas en charge la modification des matériaux classiques. Les textures diffuses restent disponibles, mais les cartes normales, spéculaires et le mode alpha sont désactivés.</string>
     <string name="world_build_studio_legacy_material_local_texture_error">Les textures locales ne peuvent pas être enregistrées dans les matériaux du simulateur. Téléversez d\'abord la texture.</string>
     <string name="world_build_studio_legacy_tint_color">Couleur de teinte</string>
     <string name="world_build_studio_limit_select_distance_label">Limiter la distance de sélection</string>
@@ -598,7 +598,7 @@
     <string name="world_build_studio_media_auto_scale">Mise à l\'échelle auto</string>
     <string name="world_build_studio_media_auto_zoom">Zoom automatique</string>
     <string name="world_build_studio_media_bound_subtitle">Surface média web liée à %1$s</string>
-    <string name="world_build_studio_media_capability_unavailable">L\'édition du média partagé est indisponible dans cette région (capacité ObjectMedia absente).</string>
+    <string name="world_build_studio_media_capability_unavailable">La création de médias partagés n\'est pas prise en charge dans cette région.</string>
     <string name="world_build_studio_media_control_bar_style">Style de barre de contrôle</string>
     <string name="world_build_studio_media_current_url">URL actuelle</string>
     <string name="world_build_studio_media_empty_subtitle">Saisissez une URL d\'accueil ci-dessous puis appuyez sur Appliquer pour lier un média partagé à %1$s.</string>
@@ -677,7 +677,7 @@
     <string name="world_build_studio_pbr_base_material">Matériau de base</string>
     <string name="world_build_studio_pbr_base_material_uuid">Matériel de base UUID</string>
     <string name="world_build_studio_pbr_blue">Bleu</string>
-    <string name="world_build_studio_pbr_capability_unavailable">L\'édition du matériel PBR n\'est pas disponible dans la région actuelle (matérielModifyParams).</string>
+    <string name="world_build_studio_pbr_capability_unavailable">La modification des matériaux PBR n\'est pas prise en charge dans cette région.</string>
     <string name="world_build_studio_pbr_clear">Effacer</string>
     <string name="world_build_studio_pbr_clear_override">Effacer le dépassement</string>
     <string name="world_build_studio_pbr_double_sided">Double-câble</string>
@@ -912,7 +912,9 @@
     <string name="world_build_studio_swatch_clear_confirm_title">Effacer les nuances non épinglées ?</string>
     <string name="world_build_studio_swatch_delete_cd">Supprimer le nuancier</string>
     <string name="world_build_studio_swatch_empty_hint">Touchez Choisir une face ou Enregistrer pour stocker jusqu\'à 12 matériaux réutilisables</string>
-    <string name="world_build_studio_swatch_missing_caps_status">La région ne prend pas en charge les capacités requises : %1$s</string>
+    <string name="world_build_studio_swatch_feature_legacy">les matériaux classiques</string>
+    <string name="world_build_studio_swatch_feature_pbr">les matériaux PBR</string>
+    <string name="world_build_studio_swatch_missing_caps_status">Cette région ne prend pas en charge %1$s.</string>
     <string name="world_build_studio_swatch_no_channels_selected">Sélectionnez au moins un canal de matériau à appliquer</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">UUID de l\'objet indisponible</string>
     <string name="world_build_studio_swatch_pick_face">Choisir une face</string>
@@ -1081,7 +1083,7 @@
     <string name="world_oxp_import_confirm_fee_title">Confirmer les frais d\'envoi</string>
     <string name="world_oxp_import_cross_grid_section">Ressources inter-grilles</string>
     <string name="world_oxp_import_error_empty">L\'archive est vide.</string>
-    <string name="world_oxp_import_error_invalid_manifest">Le manifeste de l\'archive n\'est pas un XML LLSD valide.</string>
+    <string name="world_oxp_import_error_invalid_manifest">Le manifeste de l\'archive n\'est pas un fichier XML valide.</string>
     <string name="world_oxp_import_error_invalid_zip">Le fichier n\'est pas une archive ZIP .oxp valide.</string>
     <string name="world_oxp_import_error_missing_manifest">Un manifeste LLSD est manquant dans l\'archive.</string>
     <string name="world_oxp_import_error_open_file">Impossible d\'ouvrir l\'archive sélectionnée.</string>

@@ -1847,8 +1847,29 @@ class UiLocalizationCoverageTest {
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
-        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b""",
+        """\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|Multi-LOD LLMesh|kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b""",
         RegexOption.IGNORE_CASE,
+    )
+
+    // Kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
+    private val protocolJargonDenylistRegex = Regex(
+        """\b(?:SendUserReportWithScreenshot|GroupBanList|ModifyMaterialParams|ObjectMedia|ModifyRegion|UpdateMaterialAgentInventory|RetrieveNavMeshSrc|SimConsoleAsync|SimConsole|RenderMaterials|GetObjectCost|UDP|LLSD\s+XML|Schema\s+v1\s+JSON|AES-GCM\s+Keystore)\b""",
+    )
+    private val protocolJargonKeyAllowlist = setOf(
+        "diagnostics_network_panel_subtitle",
+        "diagnostics_udp_inbound_label",
+        "diagnostics_udp_outbound_label",
+        "settings_cellular_data_saver_breakdown_udp",
+        "settings_connection_max_bandwidth_summary",
+        "settings_proxy_error_other_http_requires_socks5",
+        "settings_proxy_socks5_enable_summary",
+        "settings_proxy_socks5_enable_title",
+        "settings_proxy_socks5_section",
+        "settings_proxy_status_socks5",
+        "settings_proxy_status_socks5_and_http",
+        "technical_details_missing_capability",
+        "world_perf_overlay_network_resend_rate",
+        "world_perf_overlay_network_udp",
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")
     private val baseAsciiLetterRegex = Regex("""[A-Za-z]""")
@@ -7896,5 +7917,142 @@ class UiLocalizationCoverageTest {
         assertTrue(curlyViolations.all { "[escaped_curly_apostrophe]" in it })
         assertTrue(curlyViolations.any { "string:fr_bad" in it })
         assertTrue(curlyViolations.any { "plurals:plural_curly[one]" in it })
+    }
+
+    internal fun findProtocolJargonViolations(
+        text: String,
+        key: String,
+        location: String,
+    ): List<String> {
+        if (key in protocolJargonKeyAllowlist) return emptyList()
+        val matches = protocolJargonDenylistRegex.findAll(text).map { it.value }.distinct().sorted().toList()
+        if (matches.isEmpty()) return emptyList()
+        return listOf("[protocol_jargon] $location: exposes raw protocol/capability jargon (${matches.joinToString(", ")})")
+    }
+
+    @Test
+    fun nonDiagnosticStringsDoNotExposeProtocolJargon() {
+        // Synthetic violations must be caught while allowlisted diagnostic keys remain exempt.
+        val syntheticCapViolation = findProtocolJargonViolations(
+            text = "Uploads via SendUserReportWithScreenshot.",
+            key = "synthetic_abuse_hint",
+            location = "values/strings_shell.xml:string:synthetic_abuse_hint",
+        )
+        assertTrue("Expected violation for SendUserReportWithScreenshot", syntheticCapViolation.isNotEmpty())
+        val syntheticPbrViolation = findProtocolJargonViolations(
+            text = "PBR unavailable (ModifyMaterialParams missing).",
+            key = "synthetic_pbr_hint",
+            location = "values/strings.xml:string:synthetic_pbr_hint",
+        )
+        assertTrue("Expected violation for ModifyMaterialParams", syntheticPbrViolation.isNotEmpty())
+        assertEquals(
+            emptyList<String>(),
+            findProtocolJargonViolations(
+                text = "UDP inbound",
+                key = "diagnostics_udp_inbound_label",
+                location = "values/strings.xml:string:diagnostics_udp_inbound_label",
+            ),
+        )
+
+        val resDirs = listOf(
+            "app" to resolveAppFile("src/main/res"),
+            "feature-social" to resolveModuleResDir("feature-social"),
+            "feature-build-studio" to resolveModuleResDir("feature-build-studio"),
+            "feature-world-tools" to resolveModuleResDir("feature-world-tools"),
+            "feature-settings" to resolveModuleResDir("feature-settings"),
+            "viewer-ui-components" to resolveModuleResDir("viewer-ui-components"),
+        )
+        val localeDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val violations = mutableListOf<String>()
+        for ((moduleName, resDir) in resDirs) {
+            if (!resDir.isDirectory) continue
+            val xmlFiles = discoverBaseStringCatalogs(File(resDir, "values"))
+            for (localeDirName in localeDirs) {
+                val localeDir = File(resDir, localeDirName)
+                if (!localeDir.isDirectory) continue
+                for (fileName in xmlFiles) {
+                    val xmlFile = File(localeDir, fileName)
+                    if (!xmlFile.isFile) continue
+                    val parsed = parseStringsXmlEntries(xmlFile)
+                    for ((key, text) in parsed.strings) {
+                        violations += findProtocolJargonViolations(
+                            text = text,
+                            key = key,
+                            location = "$moduleName/$localeDirName/$fileName:string:$key",
+                        )
+                    }
+                    for ((key, quantities) in parsed.plurals) {
+                        for ((qty, itemText) in quantities) {
+                            violations += findProtocolJargonViolations(
+                                text = itemText,
+                                key = key,
+                                location = "$moduleName/$localeDirName/$fileName:plurals:$key[$qty]",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(
+            "Unallowlisted protocol jargon found in user-facing string resources:\n${violations.joinToString("\n")}",
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    private fun resolveModuleResDir(moduleName: String): File {
+        val candidates = listOf(
+            File("../$moduleName/src/main/res"),
+            File("$moduleName/src/main/res"),
+        )
+        return candidates.firstOrNull { it.isDirectory } ?: candidates.first()
+    }
+
+    private data class ParsedXmlStrings(
+        val strings: Map<String, String>,
+        val plurals: Map<String, Map<String, String>>,
+    )
+
+    private fun parseStringsXmlEntries(xmlFile: File): ParsedXmlStrings {
+        val factory = DocumentBuilderFactory.newInstance()
+        val doc = factory.newDocumentBuilder().parse(xmlFile)
+        val root = doc.documentElement
+        val strings = linkedMapOf<String, String>()
+        val plurals = linkedMapOf<String, Map<String, String>>()
+        val children = root.childNodes
+        for (i in 0 until children.length) {
+            val node = children.item(i)
+            if (node.nodeType != org.w3c.dom.Node.ELEMENT_NODE) continue
+            val el = node as Element
+            val name = el.getAttribute("name")
+            if (name.isBlank() || el.getAttribute("translatable") == "false") continue
+            when (el.tagName) {
+                "string" -> strings[name] = el.textContent
+
+                "plurals" -> {
+                    val items = linkedMapOf<String, String>()
+                    val itemNodes = el.getElementsByTagName("item")
+                    for (j in 0 until itemNodes.length) {
+                        val itemEl = itemNodes.item(j) as Element
+                        val qty = itemEl.getAttribute("quantity")
+                        if (qty.isNotBlank()) items[qty] = itemEl.textContent
+                    }
+                    plurals[name] = items
+                }
+            }
+        }
+        return ParsedXmlStrings(strings = strings, plurals = plurals)
     }
 }

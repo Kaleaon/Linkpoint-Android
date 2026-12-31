@@ -98,7 +98,7 @@
     <string name="settings_estate_admin_terrain_mode_diffuse">ディフューズテクスチャ</string>
     <string name="settings_estate_admin_terrain_mode_pbr">PBR マテリアル</string>
     <string name="settings_estate_admin_terrain_operations">地形操作</string>
-    <string name="settings_estate_admin_terrain_pbr_unavailable">PBR 地形マテリアルにはこのグリッドで利用できない ModifyRegion 機能が必要です。</string>
+    <string name="settings_estate_admin_terrain_pbr_unavailable">このリージョンでは PBR 地形マテリアルはサポートされていません。</string>
     <string name="settings_estate_admin_terrain_raise_limit">上昇上限 (m)</string>
     <string name="settings_estate_admin_terrain_range_m">範囲 (m)</string>
     <string name="settings_estate_admin_terrain_slot_1">1 低</string>
@@ -111,7 +111,7 @@
     <string name="settings_estate_admin_terrain_status_download_failed">RAW 地形のダウンロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_downloaded">RAW 地形を保存しました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_downloading">RAW 地形をダウンロード中 (%1$d%%)…</string>
-    <string name="settings_estate_admin_terrain_status_pbr_failed">ModifyRegion による PBR 地形マテリアルの更新に失敗しました。</string>
+    <string name="settings_estate_admin_terrain_status_pbr_failed">このリージョンで PBR 地形マテリアルを更新できませんでした。</string>
     <string name="settings_estate_admin_terrain_status_upload_failed">RAW 地形のアップロードに失敗しました: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">RAW 地形をアップロードしました (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">RAW 地形をアップロード中 (%1$d%%)…</string>
@@ -260,7 +260,7 @@
     <string name="world_build_refresh_contents_cd">コンテンツを更新</string>
     <string name="world_build_remove_item_cd">アイテムを削除</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">推定ランドインパクト (参考): ~%1$d LI</string>
-    <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値のみです。接続時はシミュレーターの GetObjectCost が正式値です。</string>
+    <string name="world_build_rez_studio_plan_advisory_li_note">参考推定値です。接続時はリージョンの実際のランドインパクトが正式な値になります。</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">参考ウェイト — ダウンロード: %1$s · 物理: %2$s · サーバー: %3$s</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">L$%1$d のアップロード料金を承認</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">レズ前にローカルテクスチャと PBR マテリアルをアップロードするため L$%1$d の支払いを承認します。</string>
@@ -286,7 +286,7 @@
     <string name="world_build_rez_studio_plan_confirm_update_in_place_toggle_summary">開始前にこの区画上の既存プリムの変更を承認してください。</string>
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">リモートを上書き</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">競合をスキップ</string>
-    <string name="world_build_rez_studio_plan_connected_li_warning">参考推定値 (~%1$d LI) が区画の残り容量 (%2$d) を超えています。レズ後に GetObjectCost を確認してください。</string>
+    <string name="world_build_rez_studio_plan_connected_li_warning">参考推定値 (~%1$d LI) が区画の残り容量 (%2$d) を超えています。レズ後に実際のランドインパクトを確認してください。</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle">削除されたプリムをインワールドで削除</string>
     <string name="world_build_rez_studio_plan_delete_remote_toggle_summary">削除されたプリムのリンクを解除してリージョンから削除します。オフの場合は同期マニフェストから追跡を解除するだけです。</string>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
@@ -322,7 +322,7 @@
     <string name="world_build_rez_studio_plan_subtitle">ローカルの.pfsプランをこの区画へ直接ストリーミング</string>
     <string name="world_build_rez_studio_plan_title">スタジオプランをここにRez</string>
     <string name="world_build_rez_studio_plan_upload_toggle">参照されているローカルテクスチャをアップロード</string>
-    <string name="world_build_rez_studio_plan_upload_toggle_summary">Rez前にローカルテクスチャをグリッドアセットへ昇格します。オフの場合は合成ローカルUUIDが除外されます。</string>
+    <string name="world_build_rez_studio_plan_upload_toggle_summary">レズ前にローカルテクスチャをグリッドへアップロードします。オフにするとローカル専用テクスチャは省略されます。</string>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">未完了の更新を再試行するには、もう一度同期を実行してください。</string>
     <string name="world_build_section_linden_foliage">リンデン植物 (2m 前方)</string>
     <string name="world_build_section_multiselect_linking">複数選択とリンク</string>
@@ -544,7 +544,7 @@
     <string name="world_build_studio_invalid_number_error">無効な数値</string>
     <string name="world_build_studio_invalid_uuid_error">有効な 36 文字 UUID を入力するか、インベントリーから選択します。</string>
     <string name="world_build_studio_legacy_map_clear">クリア</string>
-    <string name="world_build_studio_legacy_material_cap_unavailable">このリージョンは RenderMaterials をサポートしていません。ディフューズテクスチャの編集は利用できますが、Blinn-Phong マテリアルの書き込みは無効です。</string>
+    <string name="world_build_studio_legacy_material_cap_unavailable">このリージョンはレガシーマテリアルの編集に対応していません。ディフューズテクスチャの編集は利用できますが、ノーマル・スペキュラー・アルファモードの書き込みは無効です。</string>
     <string name="world_build_studio_legacy_material_local_texture_error">ローカルプレビューテクスチャはシミュレーターのマテリアルに保存できません。先にアップロードしてください。</string>
     <string name="world_build_studio_legacy_tint_color">ティントカラー</string>
     <string name="world_build_studio_limit_select_distance_label">選択距離を制限</string>
@@ -592,7 +592,7 @@
     <string name="world_build_studio_media_auto_scale">自動スケール</string>
     <string name="world_build_studio_media_auto_zoom">自動ズーム</string>
     <string name="world_build_studio_media_bound_subtitle">%1$s にバインドされたWebメディア面</string>
-    <string name="world_build_studio_media_capability_unavailable">現在のリージョンでは共有メディア編集を利用できません（ObjectMedia 機能がありません）。</string>
+    <string name="world_build_studio_media_capability_unavailable">このリージョンでは共有メディアの編集はサポートされていません。</string>
     <string name="world_build_studio_media_control_bar_style">コントロールバーのスタイル</string>
     <string name="world_build_studio_media_current_url">現在のURL</string>
     <string name="world_build_studio_media_empty_subtitle">下にホームURLを入力して「適用」をタップすると、共有メディアを %1$s にバインドできます。</string>
@@ -671,7 +671,7 @@
     <string name="world_build_studio_pbr_base_material">基礎材料</string>
     <string name="world_build_studio_pbr_base_material_uuid">基礎材料 UUID</string>
     <string name="world_build_studio_pbr_blue">ブルージュ</string>
-    <string name="world_build_studio_pbr_capability_unavailable">現在の領域(ModifyMaterialParams 機能欠落)では PBR の材料編集が利用できなくなります。</string>
+    <string name="world_build_studio_pbr_capability_unavailable">このリージョンでは PBR マテリアルの編集はサポートされていません。</string>
     <string name="world_build_studio_pbr_clear">クリア</string>
     <string name="world_build_studio_pbr_clear_override">クリアオーバーライド</string>
     <string name="world_build_studio_pbr_double_sided">両面シールド</string>
@@ -906,7 +906,9 @@
     <string name="world_build_studio_swatch_clear_confirm_title">未固定のスウォッチを消去しますか？</string>
     <string name="world_build_studio_swatch_delete_cd">スウォッチを削除</string>
     <string name="world_build_studio_swatch_empty_hint">「面を選択」または「保存」をタップして最大 12 個の再利用可能なマテリアルを保存できます</string>
-    <string name="world_build_studio_swatch_missing_caps_status">リージョンが必要な機能に対応していません: %1$s</string>
+    <string name="world_build_studio_swatch_feature_legacy">レガシーマテリアル</string>
+    <string name="world_build_studio_swatch_feature_pbr">PBR マテリアル</string>
+    <string name="world_build_studio_swatch_missing_caps_status">このリージョンは %1$s に対応していません。</string>
     <string name="world_build_studio_swatch_no_channels_selected">適用するマテリアルチャンネルを1つ以上選択してください</string>
     <string name="world_build_studio_swatch_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_swatch_pick_face">面を選択</string>
@@ -1075,7 +1077,7 @@
     <string name="world_oxp_import_confirm_fee_title">アップロード料金の確認</string>
     <string name="world_oxp_import_cross_grid_section">クロスグリッドアセット</string>
     <string name="world_oxp_import_error_empty">アーカイブが空です。</string>
-    <string name="world_oxp_import_error_invalid_manifest">アーカイブのマニフェストが有効な LLSD XML ではありません。</string>
+    <string name="world_oxp_import_error_invalid_manifest">アーカイブのマニフェストは有効な XML ファイルではありません。</string>
     <string name="world_oxp_import_error_invalid_zip">有効な圧縮 .oxp ZIP アーカイブではありません。</string>
     <string name="world_oxp_import_error_missing_manifest">アーカイブに LLSD マニフェストがありません。</string>
     <string name="world_oxp_import_error_open_file">選択したアーカイブを開けませんでした。</string>

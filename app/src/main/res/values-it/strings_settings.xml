@@ -264,7 +264,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERRORE: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Accesso a %1$s —</string>
     <string name="region_debug_console_error_badge">ERRORE</string>
-    <string name="region_debug_console_error_capability_unavailable">Il simulatore non annuncia SimConsoleAsync o SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">Questa regione non supporta la console di debug.</string>
     <string name="region_debug_console_error_http">%1$s non riuscito (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Non connesso a un simulatore.</string>
     <string name="region_debug_console_error_permission_denied">Sono richiesti i permessi di gestore della tenuta o proprietario della regione.</string>

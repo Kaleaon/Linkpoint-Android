@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">Entradas en %1$s</string>
     <string name="settings_auto_replace_export_failed">No se pudieron exportar las listas: %1$s</string>
     <string name="settings_auto_replace_export_list">Exportar lista</string>
-    <string name="settings_auto_replace_export_success">Listas de autorreemplazo exportadas a LLSD XML.</string>
+    <string name="settings_auto_replace_export_success">Se exportaron las listas de autorreemplazo a un archivo XML compatible.</string>
     <string name="settings_auto_replace_import_list">Importar lista</string>
     <string name="settings_auto_replace_import_read_error">No se pudo leer el archivo: %1$s</string>
     <string name="settings_auto_replace_import_too_large">El archivo seleccionado es demasiado grande para importarlo.</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">Purgar activos antiguos ahora</string>
     <string name="settings_cache_settings_remove_passwords">Quitar contraseñas</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Elimina todas las contraseñas encriptadas guardadas de este dispositivo. Tendrás que volver a introducir tu contraseña la próxima vez que inicies sesión.</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Contraseñas guardadas (AES-GCM Keystore)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Contraseñas guardadas (cifradas en el dispositivo)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Almacenes de almacenamiento externo App-Privado</string>
     <string name="settings_cache_shared_appsearch_index_label">Índice de búsqueda heredado</string>
     <string name="settings_cache_shared_bug_reports_label">Informes de diagnóstico de errores</string>
@@ -1249,7 +1249,7 @@
     <string name="shell_bug_report_auto_reporting_title">Informe automático de errores</string>
     <string name="shell_bug_report_auto_save_summary">Guarda automáticamente copias Markdown depuradas en Downloads/Linkpoint al capturar fallos o errores (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Guardar informes automáticamente en Descargas</string>
-    <string name="shell_bug_report_auto_upload_summary">Envía automáticamente informes JSON Schema v1 depurados en segundo plano al iniciar, tras la captura, al iniciar sesión y al recuperar la conexión.</string>
+    <string name="shell_bug_report_auto_upload_summary">Sube automáticamente informes de fallos depurados en segundo plano al iniciar, tras capturarlos, al iniciar sesión y al recuperar la conexión.</string>
     <string name="shell_bug_report_auto_upload_title">Subir automáticamente al punto de registro / informes</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Endpoint HTTPS del recolector de errores</string>
     <string name="shell_bug_report_capabilities">Capacidades (%1$s): %2$s</string>
