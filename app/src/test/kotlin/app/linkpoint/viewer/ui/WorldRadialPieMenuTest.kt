@@ -1061,6 +1061,17 @@ class WorldRadialPieMenuTest {
             resolveRadialPieSliceFocusRingShape(terminalLook) == CircleShape,
         )
 
+        val artDecoLook = LookResolver.resolve(
+            LayoutPacks.RULE_RAIL,
+            buildLinkpointColorScheme(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL),
+            buildLinkpointExtraColors(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL),
+        )
+        assertEquals(artDecoLook.buttonShape, resolveRadialPieSliceFocusRingShape(artDecoLook))
+        assertFalse(
+            "Art Deco radial pie slice focus ring must use sharp buttonShape rather than CircleShape",
+            resolveRadialPieSliceFocusRingShape(artDecoLook) == CircleShape,
+        )
+
         for (
         circularPack in listOf(
             LayoutPacks.STARGATE,

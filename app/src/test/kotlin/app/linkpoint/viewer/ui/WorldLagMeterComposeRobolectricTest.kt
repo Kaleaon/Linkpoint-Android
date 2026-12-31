@@ -1635,4 +1635,115 @@ class WorldLagMeterComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_lag_meter_network_section").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_lag_meter_simulator_section").assertIsDisplayed()
     }
+
+    @Test
+    fun artDecoHeightBudgetReservesRuleHeaderHeightForLagMeterAndPerfMonitor() {
+        assertEquals(6.dp, lagMeterAccentHeight(NavChrome.LEFT_RAIL, clampedScale = 1f, compactBudget = true))
+        assertEquals(13.5.dp, lagMeterAccentHeight(NavChrome.LEFT_RAIL, clampedScale = 1.25f, compactBudget = false))
+
+        val artDecoLagHeader = lagMeterCollapsedHeaderContentHeight(
+            navChrome = NavChrome.LEFT_RAIL,
+            clampedScale = 1f,
+            compactBudget = true,
+        )
+        val defaultLagHeader = lagMeterCollapsedHeaderContentHeight(
+            navChrome = NavChrome.BOTTOM_DOCK,
+            clampedScale = 1f,
+            compactBudget = true,
+        )
+        assertEquals(defaultLagHeader + 6.dp, artDecoLagHeader)
+
+        val artDecoPerfCompactHeader = perfMonitorCollapsedHeaderContentHeight(
+            navChrome = NavChrome.LEFT_RAIL,
+            clampedScale = 1f,
+            compactBudget = true,
+        )
+        val artDecoPerfStandardHeader = perfMonitorCollapsedHeaderContentHeight(
+            navChrome = NavChrome.LEFT_RAIL,
+            clampedScale = 1f,
+            compactBudget = false,
+        )
+        assertEquals(58.dp, artDecoPerfCompactHeader)
+        assertEquals(69.dp, artDecoPerfStandardHeader)
+
+        val budget = allocateStackedTelemetryHeights(
+            maxOverlayHeight = 220.dp,
+            showLagMeter = true,
+            perfMonitorEnabled = true,
+            showRenderStats = false,
+            lagMeterExpanded = true,
+            perfMonitorExpanded = false,
+            lagMeterCollapsedHeaderHeight = artDecoLagHeader,
+            perfMonitorCollapsedHeaderHeight = artDecoPerfCompactHeader,
+        )
+        assertTrue(
+            "Allocated Art Deco lag meter max height (${budget.lagMeterMaxHeight}) must accommodate header ($artDecoLagHeader)",
+            budget.lagMeterMaxHeight >= artDecoLagHeader,
+        )
+        assertTrue(
+            "Allocated Art Deco perf monitor max height (${budget.perfMonitorMaxHeight}) must accommodate header ($artDecoPerfCompactHeader)",
+            budget.perfMonitorMaxHeight >= artDecoPerfCompactHeader,
+        )
+    }
+
+    @Test
+    fun artDecoLagMeterAndPerformanceOverlayRenderRuleAccentsAndExpandedDividers() {
+        val nowMs = 50_000L
+        var activePack by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var perfExpanded by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("deco"), layout = activePack) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WorldLagMeterOverlay(
+                        worldStats = sampleWorldStats(),
+                        simTelemetry = sampleServerLagTelemetry(nowMs),
+                        regionName = "Ahern",
+                        vramBudgetMb = 512,
+                        onDisableOverlay = {},
+                        initialExpanded = false,
+                        nowMsOverride = nowMs,
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                    )
+                    WorldPerformanceMonitorOverlay(
+                        stats = sampleWorldStats(),
+                        vramBudgetMb = 512,
+                        preloadTelemetry = PredictivePreloadTelemetry(),
+                        diagnosticHudEnabled = false,
+                        onDisableOverlay = {},
+                        expanded = perfExpanded,
+                        onToggleExpanded = { perfExpanded = !perfExpanded },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_art_deco_header_rule").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_lag_meter_art_deco_divider").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_art_deco_header_rule").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_perf_overlay_art_deco_divider").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_expand_button").performClick()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_header_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_lag_meter_art_deco_header_rule").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_lag_meter_art_deco_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_art_deco_header_rule").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_perf_overlay_art_deco_divider").assertIsDisplayed()
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_lag_meter_art_deco_header_rule").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_lag_meter_art_deco_divider").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_perf_overlay_art_deco_header_rule").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_perf_overlay_art_deco_divider").assertDoesNotExist()
+    }
 }

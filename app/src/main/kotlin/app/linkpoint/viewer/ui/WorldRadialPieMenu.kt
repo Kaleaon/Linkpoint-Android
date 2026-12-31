@@ -1448,14 +1448,15 @@ internal fun resolveRadialPieSliceStrokeWidth(look: ResolvedLook): Dp = look.con
 /**
  * Resolves the focus ring shape for individual radial pie slice targets: uses
  * [ResolvedLook.buttonShape] for Pip-Boy, Cyberpunk (`RadialHudStyle.CYBERPUNK_OCTAGON`),
- * Terminal ([NavChrome.BOTTOM_TERMINAL]), and Brutalist chrome ([NavChrome.BRUTALIST] or
- * [ChromeProfile.BRUTALIST]), preserving [CircleShape] for Stargate and all other sibling
- * layout packs.
+ * Terminal ([NavChrome.BOTTOM_TERMINAL]), Art Deco ([NavChrome.LEFT_RAIL]), and Brutalist chrome
+ * ([NavChrome.BRUTALIST] or [ChromeProfile.BRUTALIST]), preserving [CircleShape] for Stargate
+ * and all other sibling layout packs.
  */
 internal fun resolveRadialPieSliceFocusRingShape(look: ResolvedLook): Shape = if (
     isPipBoyRadialPieLook(look) ||
     look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
     look.navChrome == NavChrome.BOTTOM_TERMINAL ||
+    look.navChrome == NavChrome.LEFT_RAIL ||
     look.navChrome == NavChrome.BRUTALIST ||
     look.chromeProfile == ChromeProfile.BRUTALIST
 ) {

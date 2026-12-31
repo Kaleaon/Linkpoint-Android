@@ -59,6 +59,8 @@ internal fun lagMeterAccentHeight(
     navChrome == NavChrome.CYBERPUNK
 ) {
     if (compactBudget) 5.dp else (10f * clampedScale).dp
+} else if (navChrome == NavChrome.LEFT_RAIL) {
+    if (compactBudget) 6.dp else (6f * clampedScale).dp + 6.dp
 } else {
     0.dp
 }
@@ -88,6 +90,8 @@ internal fun perfMonitorCollapsedHeaderContentHeight(
         4.dp
     } else if (navChrome == NavChrome.PIP_BOY || navChrome == NavChrome.CYBERPUNK) {
         (4f * clampedScale).dp
+    } else if (navChrome == NavChrome.LEFT_RAIL) {
+        if (compactBudget) 4.dp else 6.dp
     } else {
         0.dp
     }
