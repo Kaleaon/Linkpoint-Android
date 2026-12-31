@@ -1024,11 +1024,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         EXPECTED_CONFIG_CACHE_RESTORE_GATES[job_id],
                         f"{job_id}: unexpected config-cache restore gate",
                     )
-                elif job_id == "app-checks":
-                    self.assertEqual(
-                        config_restores[0].get("if"),
-                        "needs.detect-changes.outputs.app == 'true'",
-                    )
                 else:
                     self.assertNotIn("if", config_restores[0], f"{job_id}: unexpected config-cache restore gate")
 
@@ -1125,8 +1120,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     )
                     self.assertIn("! -name '*.lock'", run_script)
                     self.assertIn("! -name 'gc.properties'", run_script)
-                if job_id == "app-checks":
-                    self.assertIn("needs.detect-changes.outputs.app == 'true'", config_save_if)
 
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_or_dispatch(self) -> None:
         ci_wf = _load_workflow(CI_YML)
@@ -1805,7 +1798,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(checks_job.get("needs"), ["detect-changes", "app-compile-debug"])
         self.assertEqual(
             checks_job.get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}",
+            "needs.detect-changes.outputs.app == 'true'",
         )
         checks_steps = checks_job["steps"]
         checks_by_id = {
@@ -1865,7 +1858,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         warmup_if = str(warmup_step.get("if") or "")
         self.assertEqual(
             warmup_if,
-            "needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request'",
+            "github.event_name != 'pull_request'",
         )
         self.assertTrue(_excludes_pull_request(warmup_if))
         warmup_run = str(warmup_step.get("run") or "")
@@ -1920,13 +1913,33 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             save_config_idx,
             "Consolidated app-checks step must run before saving app-checks Gradle configuration cache",
         )
-        self.assertEqual(isolated_step.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertNotIn("if", isolated_step)
         self.assertFalse(
             any(
                 isinstance(s, dict) and s.get("name") == "Verify Gradle Project Isolation"
                 for s in checks_steps
             ),
             "app-checks must not launch a redundant Verify Gradle Project Isolation step",
+        )
+        for step in checks_steps:
+            if not isinstance(step, dict):
+                continue
+            step_if = str(step.get("if") or "")
+            self.assertNotIn(
+                "needs.detect-changes.outputs.app == 'true'",
+                step_if,
+                f"app-checks step {step.get('name')!r} should not repeat job-level app gate",
+            )
+            self.assertNotIn(
+                "filament_matc",
+                str(step),
+                f"app-checks step {step.get('name')!r} must not reference filament_matc",
+            )
+        verify_gate_steps = self._jobs["verify-gate"]["steps"]
+        verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
+        self.assertEqual(
+            verify_gate_env.get("RUN_APP_CHECKS"),
+            "${{ needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertNotIn(":app:verifyRoborazziDebug", checks_run)
         self.assertNotIn(":app:lintDebug", checks_run)

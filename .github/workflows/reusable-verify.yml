@@ -945,7 +945,7 @@ jobs:
   app-checks:
     name: Android App Checks & Native Host Tests
     needs: [detect-changes, app-compile-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true') }}
+    if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -958,20 +958,17 @@ jobs:
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).
       - name: Set up JDK 21
-        if: needs.detect-changes.outputs.app == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Android SDK 37
-        if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-android-sdk
         with:
           include-ndk: false
 
       - name: Set up Gradle
-        if: needs.detect-changes.outputs.app == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
@@ -980,7 +977,6 @@ jobs:
 
       - name: Restore shared Gradle build cache (app-debug)
         id: restore-build-cache
-        if: needs.detect-changes.outputs.app == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -991,14 +987,14 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Download PR Gradle build-cache delta artifact (app-checks)
-        if: needs.detect-changes.outputs.app == 'true' && github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: app-debug-build-cache-delta-${{ github.run_attempt }}
           path: ${{ runner.temp }}/build-cache-delta
 
       - name: Merge PR Gradle build-cache delta into local cache (app-checks)
-        if: needs.detect-changes.outputs.app == 'true' && github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
         run: |
           set -euo pipefail
           mkdir -p "${HOME}/.gradle/caches/build-cache-1"
@@ -1009,7 +1005,6 @@ jobs:
 
       - name: Restore Gradle configuration cache (app-checks)
         id: restore-config-cache
-        if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: app-checks
@@ -1023,7 +1018,6 @@ jobs:
 
       - name: Set up and restore ccache (app-checks)
         id: restore-ccache
-        if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-ccache
         with:
           profile: host-x86_64
@@ -1031,7 +1025,6 @@ jobs:
 
       - name: Run native texcomp, occlusion, J2K & Vorbis tests, Project Isolation verification, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
-        if: needs.detect-changes.outputs.app == 'true'
         run: |
           set -euo pipefail
           snapshot_config_cache() {
@@ -1081,7 +1074,7 @@ jobs:
           exit "$GRADLE_RC"
 
       - name: Save Gradle configuration cache (app-checks)
-        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-checks.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-checks.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1093,7 +1086,7 @@ jobs:
 
       - name: Warm up Gradle verification dependency cache
         id: warmup-verification-dependencies
-        if: needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           ./gradlew \
@@ -1109,12 +1102,12 @@ jobs:
             --stacktrace
 
       - name: Print ccache statistics
-        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && steps.restore-ccache.outcome != 'skipped'
+        if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
         run: ccache -s
 
       - name: Check local ccache (app-checks)
         id: check-ccache
-        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.app-checks.outcome != 'skipped'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.app-checks.outcome != 'skipped'
         run: |
           set -euo pipefail
           CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
@@ -1125,7 +1118,7 @@ jobs:
           fi
 
       - name: Save ccache (app-checks)
-        if: always() && !cancelled() && needs.detect-changes.outputs.app == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -4038,7 +4031,7 @@ jobs:
           ANDROID_SPOTLESS_RESULT: ${{ needs.android-spotless.result }}
           RUN_APP_COMPILE_DEBUG: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_COMPILE_DEBUG_RESULT: ${{ needs.app-compile-debug.result }}
-          RUN_APP_CHECKS: ${{ needs.detect-changes.outputs.app == 'true' || needs.detect-changes.outputs.filament_matc == 'true' }}
+          RUN_APP_CHECKS: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_CHECKS_RESULT: ${{ needs.app-checks.result }}
           RUN_LIB_UNIT_TESTS: ${{ needs.detect-changes.outputs.app == 'true' }}
           LIB_UNIT_TESTS_RESULT: ${{ needs.lib-unit-tests.result }}
