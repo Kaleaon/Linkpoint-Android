@@ -54,7 +54,7 @@ internal interface GlesTerrainChunkSink<T : Any> {
  * and drains pending dirty chunks within a bounded per-frame chunk rebuild budget.
  */
 internal class GlesTerrainChunkUpdater<T : Any>(
-    private val sink: GlesTerrainChunkSink<T>,
+    internal val sink: GlesTerrainChunkSink<T>,
     private val throttle: TerrainRebuildThrottle = TerrainRebuildThrottle(),
     private val defaultStep: Int = TerrainLodPolicy.STEP_FULL,
     private val defaultMaxChunksPerFrame: Int = DEFAULT_MAX_CHUNKS_PER_FRAME,

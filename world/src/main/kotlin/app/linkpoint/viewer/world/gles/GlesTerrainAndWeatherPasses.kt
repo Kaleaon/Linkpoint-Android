@@ -98,16 +98,39 @@ internal fun resolveGlesEffectBufferCapacities(deviceTier: DeviceTier): GlesEffe
     )
 }
 
+internal fun shouldApplyTerrainArrayAnisotropyOnCreate(
+    levels: Int,
+    anisotropy: Float,
+): Boolean = levels > 1 &&
+    anisotropy.isFinite() &&
+    anisotropy > GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
+
 /** Low-level OpenGL ES 3.0 `GL_TEXTURE_2D_ARRAY` calls, injectable for pure-JVM testing. */
 interface GlesTerrainArrayGlOps {
-    fun createArrayTexture(dim: Int, levels: Int, srgb: Boolean): Int
+    fun createArrayTexture(
+        dim: Int,
+        levels: Int,
+        srgb: Boolean,
+        anisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
+    ): Int
+
+    fun setArrayTextureAnisotropy(
+        textureId: Int,
+        anisotropy: Float,
+    ) {}
+
     fun uploadSlice(textureId: Int, layer: Int, dim: Int, buffer: ByteBuffer)
     fun generateMipmaps(textureId: Int)
     fun deleteTexture(textureId: Int)
 }
 
 internal object DefaultGlesTerrainArrayGlOps : GlesTerrainArrayGlOps {
-    override fun createArrayTexture(dim: Int, levels: Int, srgb: Boolean): Int {
+    override fun createArrayTexture(
+        dim: Int,
+        levels: Int,
+        srgb: Boolean,
+        anisotropy: Float,
+    ): Int {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
@@ -125,8 +148,31 @@ internal object DefaultGlesTerrainArrayGlOps : GlesTerrainArrayGlOps {
         GLES20.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
         GLES20.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
+        if (shouldApplyTerrainArrayAnisotropyOnCreate(safeLevels, anisotropy)) {
+            GLES20.glTexParameterf(
+                GLES30.GL_TEXTURE_2D_ARRAY,
+                GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                anisotropy,
+            )
+        }
         GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
         return texId
+    }
+
+    override fun setArrayTextureAnisotropy(
+        textureId: Int,
+        anisotropy: Float,
+    ) {
+        if (textureId == 0) return
+        if (!anisotropy.isFinite() || anisotropy < GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY) return
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, textureId)
+        GLES20.glTexParameterf(
+            GLES30.GL_TEXTURE_2D_ARRAY,
+            GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+            anisotropy,
+        )
+        GLES20.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
     }
 
     override fun uploadSlice(textureId: Int, layer: Int, dim: Int, buffer: ByteBuffer) {
@@ -162,6 +208,153 @@ internal object DefaultGlesTerrainArrayGlOps : GlesTerrainArrayGlOps {
         if (textureId == 0) return
         GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
     }
+}
+
+/** Low-level OpenGL ES `GL_LUMINANCE` terrain composition texture calls, injectable for pure-JVM testing. */
+internal interface GlesTerrainCompositionGlOps {
+    fun genTexture(): Int
+    fun activeTexture0()
+    fun bindTexture2d(textureId: Int)
+    fun pixelStoreUnpackAlignment1()
+    fun setLinearClampParameters()
+    fun texImage2dLuminance(size: Int, buffer: ByteBuffer)
+    fun texSubImage2dLuminance(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        buffer: ByteBuffer,
+    )
+}
+
+internal object DefaultGlesTerrainCompositionGlOps : GlesTerrainCompositionGlOps {
+    override fun genTexture(): Int {
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        return ids[0]
+    }
+
+    override fun activeTexture0() {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    }
+
+    override fun bindTexture2d(textureId: Int) {
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+    }
+
+    override fun pixelStoreUnpackAlignment1() {
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+    }
+
+    override fun setLinearClampParameters() {
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+    }
+
+    override fun texImage2dLuminance(size: Int, buffer: ByteBuffer) {
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D,
+            0,
+            GLES20.GL_LUMINANCE,
+            size,
+            size,
+            0,
+            GLES20.GL_LUMINANCE,
+            GLES20.GL_UNSIGNED_BYTE,
+            buffer,
+        )
+    }
+
+    override fun texSubImage2dLuminance(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        buffer: ByteBuffer,
+    ) {
+        GLES20.glTexSubImage2D(
+            GLES20.GL_TEXTURE_2D,
+            0,
+            x,
+            y,
+            width,
+            height,
+            GLES20.GL_LUMINANCE,
+            GLES20.GL_UNSIGNED_BYTE,
+            buffer,
+        )
+    }
+}
+
+/**
+ * Shared 1-byte `GL_LUMINANCE` terrain composition uploader used by both root and neighbor
+ * regions. Preserves row-major unflipped byte order, supports incremental dirty-rect sub-uploads,
+ * and isolates `GL_TEXTURE0` / `GL_TEXTURE_2D` bindings.
+ */
+internal inline fun uploadLuminanceCompositionTexture(
+    currentTexId: Int,
+    currentTexSize: Int,
+    currentBuffer: ByteBuffer?,
+    size: Int,
+    bytes: ByteArray,
+    rect: TerrainComposition.DirtyRect,
+    fullUpload: Boolean,
+    glOps: GlesTerrainCompositionGlOps = DefaultGlesTerrainCompositionGlOps,
+    setTexId: (Int) -> Unit,
+    setTexSize: (Int) -> Unit,
+    setBuffer: (ByteBuffer) -> Unit,
+): Boolean {
+    if (size <= 0) return false
+    val fullSampleCountLong = size.toLong() * size.toLong()
+    if (fullSampleCountLong > Int.MAX_VALUE) return false
+    if (
+        rect.x < 0 ||
+        rect.y < 0 ||
+        rect.width <= 0 ||
+        rect.height <= 0 ||
+        rect.width > size - rect.x ||
+        rect.height > size - rect.y
+    ) {
+        return false
+    }
+    val byteCount = rect.sampleCount
+    if (bytes.size < byteCount) return false
+
+    val needsAllocate = currentTexId == 0 || currentTexSize != size
+    if (needsAllocate) {
+        val coversFullTexture = rect.x == 0 && rect.y == 0 && rect.width == size && rect.height == size
+        if (!fullUpload || !coversFullTexture) return false
+    }
+
+    var texId = currentTexId
+    if (texId == 0) {
+        texId = glOps.genTexture()
+        if (texId == 0) return false
+        setTexId(texId)
+        setTexSize(0)
+    }
+
+    val buf =
+        currentBuffer?.takeIf { it.capacity() >= byteCount }
+            ?: ByteBuffer.allocateDirect(fullSampleCountLong.toInt()).order(ByteOrder.nativeOrder()).also(setBuffer)
+    val _ = buf.clear()
+    val _ = buf.put(bytes, 0, byteCount)
+    val _ = buf.flip()
+
+    glOps.activeTexture0()
+    glOps.bindTexture2d(texId)
+    glOps.pixelStoreUnpackAlignment1()
+    if (needsAllocate) {
+        glOps.setLinearClampParameters()
+        glOps.texImage2dLuminance(size, buf)
+        setTexSize(size)
+    } else {
+        glOps.texSubImage2dLuminance(rect.x, rect.y, rect.width, rect.height, buf)
+    }
+    glOps.bindTexture2d(0)
+    return true
 }
 
 internal fun resolveActiveWeatherDropCount(maxDropCount: Int, capacity: Int): Int = maxDropCount.coerceIn(0, capacity.coerceAtLeast(0))
@@ -315,7 +508,7 @@ internal fun GlesEnvironmentPasses.createNeighborTerrain(): GlesNeighborTerrain 
             fullUpload: Boolean,
         ): Boolean {
             val nt = holder ?: return false
-            return uploadNeighborTerrainComposition(nt, size, bytes)
+            return uploadNeighborTerrainComposition(nt, size, bytes, rect, fullUpload)
         }
     }
     val updater = GlesTerrainChunkUpdater(
@@ -330,65 +523,21 @@ private fun GlesEnvironmentPasses.uploadNeighborTerrainComposition(
     nt: GlesNeighborTerrain,
     size: Int,
     bytes: ByteArray,
-): Boolean {
-    if (size <= 0 || bytes.size < size * size) return false
-    val rgbaBytes = size * size * 4
-    val buf = nt.compUploadBuffer?.takeIf { it.capacity() >= rgbaBytes }
-        ?: ByteBuffer.allocateDirect(rgbaBytes).order(ByteOrder.nativeOrder()).also { nt.compUploadBuffer = it }
-    val _ = buf.clear()
-    for (j in size - 1 downTo 0) {
-        val row = j * size
-        for (i in 0 until size) {
-            val v = bytes[row + i]
-            val _ = buf.put(v)
-            val _ = buf.put(v)
-            val _ = buf.put(v)
-            val _ = buf.put(0xFF.toByte())
-        }
-    }
-    val _ = buf.flip()
-    if (nt.compTex == 0) {
-        val ids = IntArray(1)
-        GLES20.glGenTextures(1, ids, 0)
-        nt.compTex = ids[0]
-        if (nt.compTex == 0) return false
-    }
-    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, nt.compTex)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-    GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-    if (nt.compTexSize != size) {
-        GLES20.glTexImage2D(
-            GLES20.GL_TEXTURE_2D,
-            0,
-            GLES20.GL_RGBA,
-            size,
-            size,
-            0,
-            GLES20.GL_RGBA,
-            GLES20.GL_UNSIGNED_BYTE,
-            buf,
-        )
-        nt.compTexSize = size
-    } else {
-        GLES20.glTexSubImage2D(
-            GLES20.GL_TEXTURE_2D,
-            0,
-            0,
-            0,
-            size,
-            size,
-            GLES20.GL_RGBA,
-            GLES20.GL_UNSIGNED_BYTE,
-            buf,
-        )
-    }
-    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-    return true
-}
+    rect: TerrainComposition.DirtyRect,
+    fullUpload: Boolean,
+): Boolean = uploadLuminanceCompositionTexture(
+    currentTexId = nt.compTex,
+    currentTexSize = nt.compTexSize,
+    currentBuffer = nt.compUploadBuffer,
+    size = size,
+    bytes = bytes,
+    rect = rect,
+    fullUpload = fullUpload,
+    glOps = terrainCompositionGlOps,
+    setTexId = { nt.compTex = it },
+    setTexSize = { nt.compTexSize = it },
+    setBuffer = { nt.compUploadBuffer = it },
+)
 
 internal fun GlesEnvironmentPasses.updateNeighborTerrainsImpl(
     rootRegion: RegionInfo,
@@ -1041,59 +1190,19 @@ internal fun GlesEnvironmentPasses.uploadTerrainComposition(
     bytes: ByteArray,
     rect: TerrainComposition.DirtyRect,
     fullUpload: Boolean,
-): Boolean {
-    val needsAllocate = terrainCompTex == 0 || terrainCompTexSize != size
-    if (needsAllocate && !fullUpload) return false
-    if (terrainCompTex == 0) {
-        val ids = IntArray(1)
-        GLES20.glGenTextures(1, ids, 0)
-        terrainCompTex = ids[0]
-        terrainCompTexSize = 0
-    }
-    if (terrainCompTex == 0) return false
-    val byteCount = rect.sampleCount
-    val buf =
-        terrainCompUploadBuffer?.takeIf { it.capacity() >= byteCount }
-            ?: ByteBuffer.allocateDirect(size * size).order(ByteOrder.nativeOrder()).also {
-                terrainCompUploadBuffer = it
-            }
-    buf.clear()
-    buf.put(bytes, 0, byteCount)
-    buf.flip()
-    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, terrainCompTex)
-    GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-    if (needsAllocate) {
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexImage2D(
-            GLES20.GL_TEXTURE_2D,
-            0,
-            GLES20.GL_LUMINANCE,
-            size,
-            size,
-            0,
-            GLES20.GL_LUMINANCE,
-            GLES20.GL_UNSIGNED_BYTE,
-            buf,
-        )
-        terrainCompTexSize = size
-    } else {
-        GLES20.glTexSubImage2D(
-            GLES20.GL_TEXTURE_2D,
-            0,
-            rect.x,
-            rect.y,
-            rect.width,
-            rect.height,
-            GLES20.GL_LUMINANCE,
-            GLES20.GL_UNSIGNED_BYTE,
-            buf,
-        )
-    }
-    return true
-}
+): Boolean = uploadLuminanceCompositionTexture(
+    currentTexId = terrainCompTex,
+    currentTexSize = terrainCompTexSize,
+    currentBuffer = terrainCompUploadBuffer,
+    size = size,
+    bytes = bytes,
+    rect = rect,
+    fullUpload = fullUpload,
+    glOps = terrainCompositionGlOps,
+    setTexId = { terrainCompTex = it },
+    setTexSize = { terrainCompTexSize = it },
+    setBuffer = { terrainCompUploadBuffer = it },
+)
 
 internal fun GlesEnvironmentPasses.isParticleTextureReady(texId: UUID): Boolean {
     if (AvatarTextureSlots.isInvisibleTexture(texId)) return false

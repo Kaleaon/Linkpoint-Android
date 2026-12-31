@@ -262,6 +262,7 @@ class GlesPlanetRenderer internal constructor(
     private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     private val presentationPacing = GlesPresentationPacingPolicy()
     private val surfaceScaleState = GlesSurfaceScaleState()
+    internal val frameCounters = GlesFrameCounters()
 
     @Volatile
     private var attachedSurface: SurfaceView? = null
@@ -637,6 +638,7 @@ class GlesPlanetRenderer internal constructor(
 
         ensureGlResourcesLocked()
         uploadRetainedMeshesIfNeededLocked()
+        frameCounters.reset()
         if (program == 0) return
 
         val st = session.state
@@ -1005,6 +1007,7 @@ class GlesPlanetRenderer internal constructor(
         GLES20.glVertexAttribPointer(aNormalLoc, 3, GLES20.GL_FLOAT, false, VERTEX_STRIDE_BYTES, 12)
 
         GLES20.glDrawElements(GLES20.GL_TRIANGLES, buffers.indexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+        frameCounters.recordIndexedTriangles(buffers.indexCount)
 
         GLES20.glDisableVertexAttribArray(aPosLoc)
         GLES20.glDisableVertexAttribArray(aNormalLoc)
@@ -1022,6 +1025,7 @@ class GlesPlanetRenderer internal constructor(
         terrainBuffers = null
         seaBuffers = null
         avatarBuffers = null
+        frameCounters.reset()
     }
 
     private object AndroidGlesPlanetGlOps : GlesPlanetGlOps {
