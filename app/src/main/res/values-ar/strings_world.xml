@@ -86,6 +86,42 @@
     <string name="automation_add_step_button">إضافة خطوة إلى الروتين</string>
     <string name="automation_add_step_section_title">إضافة خطوة</string>
     <string name="automation_back_cd">رجوع</string>
+    <string name="automation_banner_fallback_parcel">قطعة الأرض</string>
+    <string name="automation_banner_fallback_region">المنطقة</string>
+    <string name="automation_banner_trigger_app_background">تم تشغيل %1$s عند انتقال التطبيق إلى الخلفية</string>
+    <string name="automation_banner_trigger_battery_saver">تم تشغيل %1$s عند تفعيل موفّر البطارية</string>
+    <string name="automation_banner_trigger_bt_connected">تم تشغيل %1$s عند توصيل صوت بلوتوث</string>
+    <string name="automation_banner_trigger_bt_connected_device">تم تشغيل %1$s عند توصيل صوت بلوتوث (%2$s)</string>
+    <string name="automation_banner_trigger_bt_disconnected">تم تشغيل %1$s عند فصل صوت بلوتوث</string>
+    <string name="automation_banner_trigger_car_connected">تم تشغيل %1$s عند توصيل Android Auto</string>
+    <string name="automation_banner_trigger_car_disconnected">تم تشغيل %1$s عند فصل Android Auto</string>
+    <plurals name="automation_banner_trigger_crowd_count_high">
+        <item quantity="zero">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتار</item>
+        <item quantity="one">تم تشغيل %1$s عندما بلغ الحشد القريب أفاتارًا واحدًا (%2$d)</item>
+        <item quantity="two">تم تشغيل %1$s عندما بلغ الحشد القريب أفاتارين (%2$d)</item>
+        <item quantity="few">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتارات</item>
+        <item quantity="many">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتارًا</item>
+        <item quantity="other">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتار</item>
+    </plurals>
+    <plurals name="automation_banner_trigger_crowd_count_low">
+        <item quantity="zero">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتار</item>
+        <item quantity="one">تم تشغيل %1$s عندما انخفض الحشد القريب إلى أفاتار واحد (%2$d)</item>
+        <item quantity="two">تم تشغيل %1$s عندما انخفض الحشد القريب إلى أفاتارين (%2$d)</item>
+        <item quantity="few">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتارات</item>
+        <item quantity="many">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتارًا</item>
+        <item quantity="other">تم تشغيل %1$s عندما انخفض الحشد القريب إلى %2$d أفاتار</item>
+    </plurals>
+    <string name="automation_banner_trigger_friend_nearby">تم تشغيل %1$s عند وصول صديق مطابق بالقرب منك</string>
+    <string name="automation_banner_trigger_friend_online">تم تشغيل %1$s عند اتصال صديق مطابق</string>
+    <string name="automation_banner_trigger_network_cellular">تم تشغيل %1$s عند التبديل إلى بيانات الهاتف</string>
+    <string name="automation_banner_trigger_network_wifi">تم تشغيل %1$s عند الاتصال بشبكة Wi-Fi</string>
+    <string name="automation_banner_trigger_parcel_enter">تم تشغيل %1$s عند دخول %2$s</string>
+    <string name="automation_banner_trigger_power_battery_saver">تم تشغيل %1$s بسبب موفّر البطارية</string>
+    <string name="automation_banner_trigger_power_thermal_throttle">تم تشغيل %1$s بسبب الحدّ الحراري</string>
+    <string name="automation_banner_trigger_region_enter">تم تشغيل %1$s عند الوصول إلى %2$s</string>
+    <string name="automation_banner_trigger_region_maturity_enter">تم تشغيل %1$s عند دخول منطقة %2$s</string>
+    <string name="automation_banner_trigger_schedule_window_start">تم تشغيل %1$s في الفترة المجدولة %2$s</string>
+    <string name="automation_banner_trigger_thermal_throttle">تم تشغيل %1$s بسبب الحدّ الحراري</string>
     <string name="automation_builder_edit_title">تعديل الروتين</string>
     <string name="automation_builder_new_title">روتين جديد</string>
     <string name="automation_builtin_routines_heading">الروتين المدمج</string>
@@ -178,7 +214,10 @@
     <string name="automation_maturity_any">أي تصنيف عمري</string>
     <string name="automation_maturity_general">عام</string>
     <string name="automation_maturity_moderate">متوسط</string>
+    <string name="automation_maturity_offline">غير متصل</string>
     <string name="automation_maturity_tiers_label">مستويات تصنيف المنطقة</string>
+    <string name="automation_maturity_unknown">غير معروف</string>
+    <string name="automation_maturity_water">مياه</string>
     <string name="automation_move_down_cd">تحريك لأسفل</string>
     <string name="automation_move_up_cd">تحريك لأعلى</string>
     <string name="automation_new_button">جديد</string>
@@ -423,6 +462,7 @@
     <string name="enum_build_studio_tab_permissions">الأذونات</string>
     <string name="enum_build_studio_tab_shape">الشكل</string>
     <string name="enum_build_studio_tab_texture">نسيج</string>
+    <string name="enum_camera_mode_flycam">كاميرا حرة</string>
     <string name="enum_camera_mode_focus">المدار الحر</string>
     <string name="enum_camera_mode_free_pan">تحريك الكاميرا</string>
     <string name="enum_camera_mode_mouselook">منظور الشخص الأول</string>
@@ -1213,6 +1253,7 @@
         <item quantity="other">عرض أعلى %1$d من أصل %2$d نسيج</item>
     </plurals>
     <string name="texture_console_vram_summary">ذاكرة الفيديو &#x2066;%1$s / %2$s&#x2069; ميجابايت (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">استعد زيك من وضع تخفيف الزحام قبل بدء تجربة القياس.</string>
     <string name="unpack_banner_done_title">تم تفريغ %1$s</string>
     <string name="unpack_banner_error_title">تعذر تفريغ %1$s</string>
     <string name="unpack_banner_unconfirmed_title">النسخ غير مؤكد — بقي الصندوق في العالم</string>
@@ -1338,7 +1379,9 @@
     <string name="unpack_verifying_progress">جارٍ التحقق من العناصر المنسوخة (%1$d/%2$d)…</string>
     <string name="venue_profile_auto_revert_summary">يستعيد إعداداتك السابقة عند المغادرة</string>
     <string name="venue_profile_auto_revert_title">استعادة تلقائية عند مغادرة قطعة الأرض</string>
+    <string name="venue_profile_banner_applied">تم تطبيق ملف المكان لـ %1$s</string>
     <string name="venue_profile_banner_keep">إبقاء</string>
+    <string name="venue_profile_banner_reverted">تمت استعادة الإعدادات بعد مغادرة %1$s</string>
     <string name="venue_profile_close_cd">إغلاق ملف المكان</string>
     <string name="venue_profile_complexity_k_arc">%1$d ألف ARC</string>
     <string name="venue_profile_complexity_unlimited">غير محدود</string>
@@ -2700,6 +2743,14 @@
         <item quantity="other">فشلت تحديثات الوسائط على %1$d كائن.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">شغّل المزامنة مجددًا لإعادة محاولة التحديثات غير المكتملة.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="zero">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
+        <item quantity="one">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائن واحد (%1$d).</item>
+        <item quantity="two">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائنين (%1$d).</item>
+        <item quantity="few">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنات.</item>
+        <item quantity="many">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنًا.</item>
+        <item quantity="other">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="zero">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
         <item quantity="one">تم تخطي مجموعة مرتبطة واحدة (%1$d) لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
@@ -3718,6 +3769,7 @@
     <string name="world_cam_pitch_down_cd">كاميرا الخياطة</string>
     <string name="world_cam_pitch_up_cd">آلة تصوير</string>
     <string name="world_cam_reset_pill_cd">%1$s، إعادة الكاميرا خلف الأفاتار</string>
+    <string name="world_cam_reset_pill_flycam">الكاميرا الحرة · إعادة تعيين</string>
     <string name="world_cam_reset_pill_following">تتبع %1$s · إعادة تعيين</string>
     <string name="world_cam_reset_pill_orbit">مدار حر · إعادة تعيين</string>
     <string name="world_cam_reset_pill_pan">تحريك الكاميرا · إعادة تعيين</string>
@@ -3727,6 +3779,7 @@
     <string name="world_cam_section_presets">إعدادات الزوايا المسبقة</string>
     <string name="world_cam_sheet_close_cd">مراقبة الكاميرات</string>
     <string name="world_cam_sheet_title">آلة تصوير</string>
+    <string name="world_cam_state_flycam">الكاميرا الحرة نشطة</string>
     <string name="world_cam_state_following">تتبع %1$s</string>
     <string name="world_cam_state_orbit">المدار الحر نشط</string>
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
@@ -5669,6 +5722,10 @@
     <string name="world_phototools_dof_track_subject_cd">تتبع هدف التركيز</string>
     <string name="world_phototools_dof_unlock_focus">إلغاء القفل</string>
     <string name="world_phototools_exposure_label">التعريض</string>
+    <string name="world_phototools_flycam_auto_level_summary">تسوية ميل الكاميرا بسلاسة أثناء الطيران</string>
+    <string name="world_phototools_flycam_auto_level_title">تسوية الأفق تلقائيًا</string>
+    <string name="world_phototools_flycam_feathering">نعومة الكاميرا الحرة</string>
+    <string name="world_phototools_flycam_speed">سرعة الكاميرا الحرة</string>
     <string name="world_phototools_focus_distance_label">مسافة التركيز</string>
     <string name="world_phototools_fog_density">الكثافة الضبابية</string>
     <string name="world_phototools_force_sky_aurora_preview">فرض معاينة الشفق السماوي</string>
@@ -6131,6 +6188,9 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">تعطيل قيود الكاميرا</string>
     <string name="world_quick_prefs_double_tap_land_section">النقر المزدوج على الأرض</string>
     <string name="world_quick_prefs_double_tap_land_summary">انقر نقراً مزدوجاً على التضاريس أو الأسطح المفتوحة في العرض ثلاثي الأبعاد للمشي أو الانتقال المحلي</string>
+    <string name="world_quick_prefs_flycam_enabled_title">وضع الكاميرا الحرة</string>
+    <string name="world_quick_prefs_flycam_feathering_title">نعومة الكاميرا الحرة</string>
+    <string name="world_quick_prefs_flycam_speed_title">سرعة الكاميرا الحرة</string>
     <string name="world_quick_prefs_graphics_advanced_section">الجودة والتعقيد والطاقة</string>
     <string name="world_quick_prefs_graphics_perf">الرسومات والأداء</string>
     <string name="world_quick_prefs_gyro_look_summary">أمل الهاتف للنظر حولك في الوضع المحمول باليد</string>
