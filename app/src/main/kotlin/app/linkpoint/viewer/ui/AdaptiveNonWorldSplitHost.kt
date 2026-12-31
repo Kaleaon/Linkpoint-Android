@@ -741,7 +741,7 @@ internal fun NonWorldSplitHost(
     }
 
     val verticalBorderColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: Color.Unspecified
-    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: cs.outlineVariant
+    val horizontalHingeDividerColor = stargateColors?.divider ?: cyberpunkColors?.divider ?: Color.Unspecified
     val hingeSpacerModifier = when {
         stargateColors != null -> Modifier.stargateTacticalFrame(
             borderColor = stargateColors.border,
