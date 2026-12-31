@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1617,7 +1618,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             1.25f to 60.0f,
             1.40f to 67.2f,
         )
-        var currentScale by mutableStateOf(1.00f)
+        var currentScale by mutableFloatStateOf(1.00f)
 
         composeRule.setContent {
             LinkpointTheme(

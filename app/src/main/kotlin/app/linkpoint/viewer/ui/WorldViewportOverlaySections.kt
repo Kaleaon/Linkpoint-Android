@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.McpRuntimeStatus
@@ -830,6 +831,7 @@ private fun WorldScreenState.rememberWorldHudMacroAndDesktopState(
     val minimapTopStripHeightDp = LookResolver
         .toolPanelChromeFor(LocalLinkpointLayout.current.navChrome)
         .topStripHeight
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val (desktopCameraHudPlacement, desktopCameraHudObstacles) = resolveDesktopCameraHudPlacementAndObstacles(
         maxWidth = base.maxWidth,
         maxHeight = base.maxHeight,
@@ -856,6 +858,7 @@ private fun WorldScreenState.rememberWorldHudMacroAndDesktopState(
         sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp,
         sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
         defaultSlotOccupancy = base.defaultSlotOccupancy,
+        isRtl = isRtl,
     )
     return WorldHudMacroAndDesktopState(
         measuredMacroStripHeightDp = measuredMacroStripHeightDp,
@@ -1042,6 +1045,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
         !base.showArPassthroughHud &&
         !base.effectiveOneHandedMode.isActive
     val showMacroStripContent = macroDesktop.showMacroStrip && !base.effectiveOneHandedMode.isActive
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val desktopTaskbarOnlyObstacles = if (placement != null && !hasDesktopTaskbar && !hud2dEditLayoutMode) {
         val fallback = resolveDesktopCameraHudScaledFallbackDimensions(desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale)
         computeDesktopCameraHudObstacleRects(
@@ -1054,6 +1058,7 @@ private fun WorldScreenState.rememberWorldHudMinimapAndClusterState(
             taskbarWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { if (it > 0.dp) it else fallback.taskbarToggleWidthDp },
             taskbarHeightDp = with(density) { desktopCameraHudTaskbarHeightPx.toDp() }.let { if (it > 0.dp) it else fallback.taskbarToggleHeightDp },
             hasDesktopTaskbar = false,
+            isRtl = isRtl,
         )
     } else {
         emptyList()

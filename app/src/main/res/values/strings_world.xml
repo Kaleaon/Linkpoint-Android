@@ -2067,6 +2067,7 @@
     <string name="world_build_refresh_contents_cd">Refresh contents</string>
     <string name="world_build_remove_item_cd">Remove item</string>
     <string name="world_build_rez_platform_chip">Rez Platform (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Net advisory Land Impact delta: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>

@@ -19,12 +19,14 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -347,7 +349,7 @@ class EstateAdminTabsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$grieferId").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performTouchInput { longClick() }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_moderation_bar_$grieferId").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("radar_action_estate_ban").assertDoesNotExist()
@@ -380,7 +382,7 @@ class EstateAdminTabsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("radar_moderation_toggle_$grieferId").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performTouchInput { longClick() }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_action_estate_ban").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()

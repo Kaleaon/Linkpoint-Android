@@ -37,13 +37,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.inventory.BrokenLinkEntry
 import app.linkpoint.core.inventory.BrokenLinkReason
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkReplacementBatch
@@ -53,16 +51,13 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.DemoHygieneEntry
 import app.linkpoint.viewer.data.DuplicateAssetGroup
 import app.linkpoint.viewer.data.EmptyFolderEntry
-import app.linkpoint.viewer.data.FolderBloatEntry
 import app.linkpoint.viewer.data.InventoryHygieneReport
 import app.linkpoint.viewer.data.InventoryHygieneScanner
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -73,18 +68,15 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -1284,244 +1276,6 @@ private fun EmptyFolderHygieneRow(
 }
 
 @Composable
-private fun FolderBloatRow(
-    rank: Int,
-    entry: FolderBloatEntry,
-    onClick: () -> Unit,
-) {
-    val density = LocalLinkpointDensity.current
-
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("inventory_hygiene_bloat_row_${entry.folder.id}"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .themedAudioClickable(role = Role.Button, onClick = onClick),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Text(
-                text = stringResource(R.string.inventory_hygiene_bloat_rank, rank),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = contentCs.primary,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.folder.name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(
-                        R.string.inventory_hygiene_bloat_counts,
-                        pluralStringResource(
-                            R.plurals.inventory_hygiene_item_count,
-                            entry.totalDescendantItemCount,
-                            entry.totalDescendantItemCount,
-                        ),
-                        pluralStringResource(
-                            R.plurals.inventory_hygiene_subfolder_count,
-                            entry.totalDescendantFolderCount,
-                            entry.totalDescendantFolderCount,
-                        ),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
-            Icon(
-                imageVector = LinkpointIcons.Nav.ChevronRight,
-                contentDescription = null,
-                tint = contentCs.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun BrokenLinkHygieneRow(
-    entry: BrokenLinkEntry,
-    selected: Boolean,
-    onToggle: () -> Unit,
-    onJump: () -> Unit,
-) {
-    val density = LocalLinkpointDensity.current
-
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("inventory_hygiene_broken_row_${entry.linkItem.id}"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
-            if (entry.isDeletableInBulk) {
-                val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
-                val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
-                    action = selectLabel,
-                    entity = entry.linkItem.name,
-                    fallbackEntity = entry.folderBreadcrumb,
-                )
-                ThemedCheckbox(
-                    checked = selected,
-                    onCheckedChange = { onToggle() },
-                    modifier = Modifier.semantics {
-                        contentDescription = checkboxContentDescription
-                    },
-                )
-            } else {
-                Icon(
-                    imageVector = LinkpointIcons.System.Locked,
-                    contentDescription = stringResource(R.string.inventory_hygiene_locked_cd),
-                    tint = contentCs.secondary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.linkItem.name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = brokenLinkReasonLabel(entry.reason),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.secondary,
-                )
-            }
-            ThemedEntityIconButton(
-                icon = LinkpointIcons.Nav.ChevronRight,
-                actionLabel = stringResource(R.string.inventory_hygiene_jump_to_item_cd),
-                entityName = entry.linkItem.name,
-                fallbackEntity = entry.folderBreadcrumb,
-                onClick = onJump,
-                tint = contentCs.onSurfaceVariant,
-                modifier = Modifier.testTag("inventory_hygiene_broken_jump_${entry.linkItem.id}"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun DemoHygieneRow(
-    entry: DemoHygieneEntry,
-    selected: Boolean,
-    onToggle: () -> Unit,
-) {
-    val look = LocalLinkpointLook.current
-    val density = LocalLinkpointDensity.current
-
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("inventory_hygiene_demo_row_${entry.id}"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        val rowModifier = if (entry.isLockedFromTrash) {
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-        } else {
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .themedAudioToggleable(
-                    value = selected,
-                    role = Role.Checkbox,
-                    onValueChange = { onToggle() },
-                )
-        }
-        Row(
-            modifier = rowModifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            if (entry.isLockedFromTrash) {
-                Icon(
-                    imageVector = LinkpointIcons.System.Locked,
-                    contentDescription = stringResource(R.string.inventory_hygiene_locked_cd),
-                    tint = contentCs.secondary,
-                    modifier = Modifier.size(20.dp),
-                )
-            } else {
-                ThemedCheckbox(
-                    checked = selected,
-                    onCheckedChange = null,
-                )
-            }
-            Icon(
-                imageVector = if (entry.isFolder) LinkpointIcons.Inventory.Folder else LinkpointIcons.Inventory.Object,
-                contentDescription = null,
-                tint = contentCs.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (entry.isLockedFromTrash) {
-                    val lockLabel = if (entry.isWornOrHasWornDescendant) {
-                        stringResource(R.string.inventory_hygiene_badge_worn_protected)
-                    } else {
-                        stringResource(R.string.inventory_hygiene_badge_folder_protected)
-                    }
-                    ThemedTintedBadge(
-                        text = lockLabel,
-                        tintColor = contentCs.secondary,
-                        tintAlpha = 0.15f,
-                        useDefaultBorder = true,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun HygieneEmptyState(
     message: String,
     testTag: String,
@@ -1572,7 +1326,7 @@ private fun assetTypeDisplayName(assetType: Int): String = when (assetType) {
 }
 
 @Composable
-private fun brokenLinkReasonLabel(reason: BrokenLinkReason): String = when (reason) {
+internal fun brokenLinkReasonLabel(reason: BrokenLinkReason): String = when (reason) {
     BrokenLinkReason.TARGET_MISSING -> stringResource(R.string.inventory_hygiene_broken_target_missing)
     BrokenLinkReason.NULL_OR_ZERO_TARGET -> stringResource(R.string.inventory_hygiene_broken_null_target)
     BrokenLinkReason.SELF_OR_CYCLE -> stringResource(R.string.inventory_hygiene_broken_cycle)
