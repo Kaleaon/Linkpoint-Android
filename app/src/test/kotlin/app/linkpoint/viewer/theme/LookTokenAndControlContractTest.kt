@@ -2993,18 +2993,13 @@ class LookTokenAndControlContractTest {
         val sep = File.separator
         val allowedLegacyEmphasisBorderCounts = mapOf(
             "AppearanceLivePreviewCard.kt" to 1,
-            "AppearancePackSections.kt" to 2,
-            "AssetUploadPreviewCards.kt" to 1,
             "CanonicalPackShells.kt" to 2,
             "DesktopCameraHudLogic.kt" to 1,
-            "HopItineraryPanel.kt" to 1,
             "InventoryGridAndRecents.kt" to 2,
-            "LocalTextureSketchpadDialog.kt" to 1,
             "LoginHeaderAndBanners.kt" to 1,
             "RootOrbitalShell.kt" to 1,
             "SpatialPinSheets.kt" to 1,
             "StargateCommandShell.kt" to 1,
-            "VoiceParticipantMixerRow.kt" to 1,
             "WorldViewportLabelsAndReticle.kt" to 2,
             "components${sep}ChromeSurfaceDecorationPolicy.kt" to 1,
         )
@@ -4401,6 +4396,7 @@ class LookTokenAndControlContractTest {
             SheetDragHandleStyle.SHARP_BAR,
             SheetDragHandleStyle.TERMINAL_RULE,
             SheetDragHandleStyle.CHAMFERED_BAR,
+            SheetDragHandleStyle.STARGATE_CHEVRON_HANDLE,
             SheetDragHandleStyle.ART_DECO_STEPPED_RULE,
         )
 

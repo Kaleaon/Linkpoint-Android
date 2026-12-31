@@ -493,6 +493,7 @@ internal fun ConnectingScreen(
 }
 
 internal const val DEFAULT_SIDE_PANE_VISIBLE: Boolean = false
+internal const val DEFAULT_WORLD_SPLIT_COCKPIT_ENABLED: Boolean = DEFAULT_SIDE_PANE_VISIBLE
 
 @Composable
 internal fun Main(
@@ -531,7 +532,7 @@ internal fun Main(
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
-    var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
+    var splitCockpitEnabled by rememberSaveable { mutableStateOf(DEFAULT_WORLD_SPLIT_COCKPIT_ENABLED) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var desktopFloatersModeActive by remember {
         mutableStateOf(initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS)

@@ -1,6 +1,5 @@
 package app.linkpoint.core.scene
 
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.sim.LocalScenePrim
 import kotlinx.serialization.json.Json
@@ -298,5 +297,72 @@ class StudioBuildSyncManifestTest {
         assertFalse(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken(tokenB)))
         assertTrue(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.VerifiedToken(tokenA)))
         assertTrue(tokenizedManifest.matchesProvenance(StudioBuildManifestProvenance.UserConfirmedBinding))
+    }
+
+    @Test
+    fun computeProjectPrimHashTracksResolvedLinksetTopologyAndLegacyRecordDeserializesCleanly() {
+        val root = LocalScenePrim(localId = 1L, name = "Root", x = 10f, y = 20f, z = 30f, sx = 1f, sy = 1f, sz = 1f, parentId = 0L, linkOrder = 99)
+        val childA = LocalScenePrim(localId = 2L, name = "ChildA", x = 11f, y = 20f, z = 30f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L, linkOrder = 10)
+        val childB = LocalScenePrim(localId = 3L, name = "ChildB", x = 12f, y = 20f, z = 30f, sx = 1f, sy = 1f, sz = 1f, parentId = 1L, linkOrder = 20)
+        val grandchildC = LocalScenePrim(localId = 4L, name = "GrandchildC", x = 13f, y = 20f, z = 30f, sx = 1f, sy = 1f, sz = 1f, parentId = 2L, linkOrder = 15)
+
+        val topo = resolveProjectLinksetTopologies(listOf(root, childA, childB, grandchildC))
+        assertEquals(ProjectPrimLinksetTopology(rootProjectId = 1L, childOrderIndex = 0), topo[1L])
+        assertEquals(ProjectPrimLinksetTopology(rootProjectId = 1L, childOrderIndex = 1), topo[2L])
+        assertEquals(ProjectPrimLinksetTopology(rootProjectId = 1L, childOrderIndex = 2), topo[4L])
+        assertEquals(ProjectPrimLinksetTopology(rootProjectId = 1L, childOrderIndex = 3), topo[3L])
+
+        // Re-numbering linkOrder values without changing relative order yields identical normalized topology & hash.
+        val renumbered = resolveProjectLinksetTopologies(
+            listOf(
+                root.copy(linkOrder = 0),
+                childA.copy(linkOrder = 1),
+                childB.copy(linkOrder = 3),
+                grandchildC.copy(linkOrder = 2),
+            ),
+        )
+        assertEquals(topo, renumbered)
+
+        val pos = Vec3(11f, 20f, 30f)
+        val hashOrder1 = computeProjectPrimHash(
+            prim = childA,
+            targetPosition = pos,
+            linksetRootProjectId = topo.getValue(2L).rootProjectId,
+            linkOrderIndex = topo.getValue(2L).childOrderIndex,
+        )
+        val hashOrder1Renumbered = computeProjectPrimHash(
+            prim = childA.copy(linkOrder = 1),
+            targetPosition = pos,
+            linksetRootProjectId = renumbered.getValue(2L).rootProjectId,
+            linkOrderIndex = renumbered.getValue(2L).childOrderIndex,
+        )
+        val hashOrder2 = computeProjectPrimHash(
+            prim = childA,
+            targetPosition = pos,
+            linksetRootProjectId = 1L,
+            linkOrderIndex = 2,
+        )
+        val hashDifferentRoot = computeProjectPrimHash(
+            prim = childA,
+            targetPosition = pos,
+            linksetRootProjectId = 99L,
+            linkOrderIndex = 1,
+        )
+        assertEquals(hashOrder1, hashOrder1Renumbered)
+        assertNotEquals(hashOrder1, hashOrder2)
+        assertNotEquals(hashOrder1, hashDifferentRoot)
+
+        // Legacy StudioBuildSyncPrimRecord JSON without topology fields deserializes with null defaults.
+        val legacyRecordJson = """
+            {
+              "localPrimId": 2,
+              "gridFullId": "00000000-0000-0000-0000-000000000002",
+              "lastSyncedPropertyHash": "legacy-v4-hash",
+              "isLinksetRoot": false
+            }
+        """.trimIndent()
+        val legacyRecord = testJson.decodeFromString<StudioBuildSyncPrimRecord>(legacyRecordJson)
+        assertEquals(null, legacyRecord.lastSyncedLinksetRootProjectId)
+        assertEquals(null, legacyRecord.lastSyncedLinkOrderIndex)
     }
 }

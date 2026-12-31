@@ -47,6 +47,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class GroupOfficerTriageComposeRobolectricTest {
@@ -589,7 +590,7 @@ class GroupOfficerTriageComposeRobolectricTest {
         }
 
         val expectedTypedStatus = app.getString(
-            R.string.group_scheduled_notice_status_failed_detail,
+            FeatureSocialR.string.group_scheduled_notice_status_failed_detail,
             app.getString(R.string.group_notice_attachment_blocked_library_item),
         )
         val expectedGenericStatus = app.getString(R.string.group_scheduled_notice_status_failed)

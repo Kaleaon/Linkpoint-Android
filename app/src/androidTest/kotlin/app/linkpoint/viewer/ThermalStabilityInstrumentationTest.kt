@@ -35,7 +35,6 @@ import app.linkpoint.viewer.world.GameModeBridge
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.ThermalHeadroomPoller
-import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldSurfaceView

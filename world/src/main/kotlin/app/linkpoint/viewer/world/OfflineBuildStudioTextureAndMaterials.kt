@@ -40,7 +40,6 @@ import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.resolveProgressiveClearcoatIridescence
 import com.google.android.filament.Texture
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**

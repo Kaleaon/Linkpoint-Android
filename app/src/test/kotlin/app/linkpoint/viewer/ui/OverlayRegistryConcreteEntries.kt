@@ -118,6 +118,7 @@ import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.data.GroupNotificationRule
+import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -3659,11 +3660,15 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                             SoundRadarBlip(
                                 id = "blip_voice_1",
                                 kind = SoundRadarBlipKind.VOICE,
-                                azimuthRad = 0.4f,
+                                azimuthRad = 1.6f,
                                 elevationRad = 0f,
                                 distanceMeters = 8.5f,
                                 intensity = 0.85f,
                                 label = "Maren Resident",
+                                sourceId = OverlayFixtureFactory.PARTNER_ID,
+                                captionText = "Meet by the Ahern plaza fountain",
+                                captionTimestampMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                                captionIsLive = true,
                             ),
                             SoundRadarBlip(
                                 id = "blip_obj_1",
@@ -3971,6 +3976,12 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 val rightInteraction = remember { MutableInteractionSource() }
                 val backInteraction = remember { MutableInteractionSource() }
                 Box(modifier = Modifier.fillMaxSize()) {
+                    Hud2dClusterPlaceholder(
+                        clusterId = Hud2dClusterId.MOVEMENT_PAD,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(16.dp),
+                    )
                     WorldMovementPadOverlay(
                         host = host,
                         isConnected = true,
@@ -3984,7 +3995,8 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                         extraHudPadH = 8.dp,
                         trailingDrawerClearance = 0.dp,
                         hudBottomClearance = 16.dp,
-                        hudEditLayoutMode = false,
+                        hudEditLayoutMode = true,
+                        hud2dEditLayoutMode = true,
                         hardwareInputEnabled = false,
                         chatMiniFeedExpanded = false,
                         movementPadRevealed = true,
@@ -4105,12 +4117,17 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             relativeFilePath = "WorldTheaterAndSnapshotOverlays.kt",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "world_screen_hud_root",
+            setup = { app ->
+                OverlayFixtureFactory.seedBaseHost(app)
+                app.host.setHudBottomChatBarVisible(false)
+                app.host.setHudActionClusterVisible(false)
+            },
             content = { host ->
                 val selection = remember(host) { FakeWorldRenderEngine() to RenderBackendStatus() }
                 WorldScreenHudTestHost(
                     host = host,
                     selection = selection,
-                    zenMode = true,
+                    zenMode = false,
                 )
             },
         ),

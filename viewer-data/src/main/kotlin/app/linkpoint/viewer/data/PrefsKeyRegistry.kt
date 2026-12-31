@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.data
 
 import android.content.ContentResolver
-import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import androidx.core.net.toUri

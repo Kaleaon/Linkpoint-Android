@@ -3,85 +3,26 @@ package app.linkpoint.viewer.host
 import app.linkpoint.viewer.R
 
 internal fun resolveStringResChunk21(name: String): Int = when (name) {
+    "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
+    "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
+    "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
     "upload_kind_animation_folder" -> R.string.upload_kind_animation_folder
-    "upload_kind_animation_hint" -> R.string.upload_kind_animation_hint
     "upload_kind_animation_short" -> R.string.upload_kind_animation_short
-    "upload_kind_animation_title" -> R.string.upload_kind_animation_title
     "upload_kind_image_folder" -> R.string.upload_kind_image_folder
-    "upload_kind_image_hint" -> R.string.upload_kind_image_hint
     "upload_kind_image_short" -> R.string.upload_kind_image_short
-    "upload_kind_image_title" -> R.string.upload_kind_image_title
-    "upload_kind_material_folder" -> R.string.upload_kind_material_folder
-    "upload_kind_material_hint" -> R.string.upload_kind_material_hint
-    "upload_kind_material_short" -> R.string.upload_kind_material_short
-    "upload_kind_material_title" -> R.string.upload_kind_material_title
-    "upload_kind_mesh_folder" -> R.string.upload_kind_mesh_folder
-    "upload_kind_mesh_hint" -> R.string.upload_kind_mesh_hint
-    "upload_kind_mesh_short" -> R.string.upload_kind_mesh_short
-    "upload_kind_mesh_title" -> R.string.upload_kind_mesh_title
-    "upload_kind_sound_folder" -> R.string.upload_kind_sound_folder
-    "upload_kind_sound_hint" -> R.string.upload_kind_sound_hint
-    "upload_kind_sound_short" -> R.string.upload_kind_sound_short
-    "upload_kind_sound_title" -> R.string.upload_kind_sound_title
-    "upload_kind_text_folder" -> R.string.upload_kind_text_folder
-    "upload_kind_text_hint" -> R.string.upload_kind_text_hint
-    "upload_kind_text_short" -> R.string.upload_kind_text_short
-    "upload_kind_text_title" -> R.string.upload_kind_text_title
-    "upload_pbr_dialog_title" -> R.string.upload_pbr_dialog_title
-    "upload_pbr_invert_normal_y" -> R.string.upload_pbr_invert_normal_y
-    "upload_pbr_metallic" -> R.string.upload_pbr_metallic
-    "upload_pbr_normal_strength" -> R.string.upload_pbr_normal_strength
     "upload_pbr_pack_banner" -> R.string.upload_pbr_pack_banner
-    "upload_pbr_roughness_bias" -> R.string.upload_pbr_roughness_bias
-    "upload_pbr_seam_blend" -> R.string.upload_pbr_seam_blend
-    "upload_pbr_synthesizing" -> R.string.upload_pbr_synthesizing
-    "upload_pbr_use_material" -> R.string.upload_pbr_use_material
-    "upload_quote_expired" -> R.string.upload_quote_expired
-    "upload_quote_expired_detail" -> R.string.upload_quote_expired_detail
-    "upload_quote_fetch_failed" -> R.string.upload_quote_fetch_failed
-    "upload_quote_fetch_failed_detail" -> R.string.upload_quote_fetch_failed_detail
-    "upload_validation_anim_bvh_failed" -> R.string.upload_validation_anim_bvh_failed
-    "upload_validation_anim_bvh_failed_detail" -> R.string.upload_validation_anim_bvh_failed_detail
-    "upload_validation_anim_invalid_binary" -> R.string.upload_validation_anim_invalid_binary
-    "upload_validation_anim_too_small" -> R.string.upload_validation_anim_too_small
-    "upload_validation_sound_invalid_ogg" -> R.string.upload_validation_sound_invalid_ogg
-    "upload_validation_sound_invalid_ogg_detail" -> R.string.upload_validation_sound_invalid_ogg_detail
-    "upload_validation_sound_non_pcm_wav" -> R.string.upload_validation_sound_non_pcm_wav
-    "upload_validation_sound_sample_rate" -> R.string.upload_validation_sound_sample_rate
-    "upload_validation_sound_too_long" -> R.string.upload_validation_sound_too_long
-    "upload_validation_sound_unrecognized_header" -> R.string.upload_validation_sound_unrecognized_header
-    "upload_validation_sound_zero_duration" -> R.string.upload_validation_sound_zero_duration
-    "uri_label_add_friend" -> R.string.uri_label_add_friend
-    "uri_label_add_friend_named" -> R.string.uri_label_add_friend_named
-    "uri_label_block_resident" -> R.string.uri_label_block_resident
-    "uri_label_block_resident_named" -> R.string.uri_label_block_resident_named
     "uri_label_classified_info" -> R.string.uri_label_classified_info
     "uri_label_event_info" -> R.string.uri_label_event_info
     "uri_label_experience_profile" -> R.string.uri_label_experience_profile
-    "uri_label_group_chat" -> R.string.uri_label_group_chat
     "uri_label_group_info" -> R.string.uri_label_group_info
     "uri_label_group_suffix" -> R.string.uri_label_group_suffix
     "uri_label_inventory_item" -> R.string.uri_label_inventory_item
-    "uri_label_message_resident" -> R.string.uri_label_message_resident
     "uri_label_object_info" -> R.string.uri_label_object_info
-    "uri_label_offer_teleport" -> R.string.uri_label_offer_teleport
-    "uri_label_offer_teleport_named" -> R.string.uri_label_offer_teleport_named
-    "uri_label_parcel_info" -> R.string.uri_label_parcel_info
-    "uri_label_pay_resident" -> R.string.uri_label_pay_resident
-    "uri_label_pay_resident_named" -> R.string.uri_label_pay_resident_named
-    "uri_label_place_info" -> R.string.uri_label_place_info
-    "uri_label_profile_suffix" -> R.string.uri_label_profile_suffix
-    "uri_label_remove_friend" -> R.string.uri_label_remove_friend
-    "uri_label_remove_friend_named" -> R.string.uri_label_remove_friend_named
     "uri_label_resident_profile" -> R.string.uri_label_resident_profile
-    "uri_label_unblock_resident" -> R.string.uri_label_unblock_resident
-    "uri_label_unblock_resident_named" -> R.string.uri_label_unblock_resident_named
     "voice_incoming_channel" -> R.string.voice_incoming_channel
     "voice_status_listen_only" -> R.string.voice_status_listen_only
     "voice_vip_incoming_channel" -> R.string.voice_vip_incoming_channel
     "voice_vip_missed_channel" -> R.string.voice_vip_missed_channel
-    "world_accordion_active_badge" -> R.string.world_accordion_active_badge
-    "world_accordion_active_count_cd" -> R.string.world_accordion_active_count_cd
     "world_action_backup_object_chip" -> R.string.world_action_backup_object_chip
     "world_action_render_override_always_render" -> R.string.world_action_render_override_always_render
     "world_action_render_override_auto" -> R.string.world_action_render_override_auto
@@ -90,131 +31,21 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_always_run_state_on" -> R.string.world_always_run_state_on
     "world_ao_body_attachment_fallback" -> R.string.world_ao_body_attachment_fallback
     "world_ao_server_override_fallback" -> R.string.world_ao_server_override_fallback
-    "world_ao_sit_mode_always" -> R.string.world_ao_sit_mode_always
-    "world_ao_sit_mode_always_summary" -> R.string.world_ao_sit_mode_always_summary
-    "world_ao_sit_mode_off" -> R.string.world_ao_sit_mode_off
-    "world_ao_sit_mode_off_summary" -> R.string.world_ao_sit_mode_off_summary
-    "world_ao_sit_mode_smart" -> R.string.world_ao_sit_mode_smart
-    "world_ao_sit_mode_smart_summary" -> R.string.world_ao_sit_mode_smart_summary
     "world_area_search_filter_all" -> R.string.world_area_search_filter_all
     "world_area_search_scripted" -> R.string.world_area_search_scripted
-    "world_beacon_media_title" -> R.string.world_beacon_media_title
-    "world_beacon_particle_title" -> R.string.world_beacon_particle_title
-    "world_beacon_physical_title" -> R.string.world_beacon_physical_title
-    "world_beacon_range_label" -> R.string.world_beacon_range_label
-    "world_beacon_scripted_title" -> R.string.world_beacon_scripted_title
-    "world_beacon_sound_title" -> R.string.world_beacon_sound_title
-    "world_beacon_touch_scripted_title" -> R.string.world_beacon_touch_scripted_title
-    "world_beacon_width_label" -> R.string.world_beacon_width_label
     "world_beacons_highlights_section" -> R.string.world_beacons_highlights_section
-    "world_beacons_highlights_subtitle" -> R.string.world_beacons_highlights_subtitle
-    "world_build_align_anchor_to_root" -> R.string.world_build_align_anchor_to_root
-    "world_build_align_anchor_to_root_generic" -> R.string.world_build_align_anchor_to_root_generic
-    "world_build_align_axis_section" -> R.string.world_build_align_axis_section
-    "world_build_align_distribute_action" -> R.string.world_build_align_distribute_action
-    "world_build_align_distribute_section" -> R.string.world_build_align_distribute_section
-    "world_build_align_edge_center" -> R.string.world_build_align_edge_center
-    "world_build_align_edge_max" -> R.string.world_build_align_edge_max
-    "world_build_align_edge_min" -> R.string.world_build_align_edge_min
-    "world_build_align_edge_section" -> R.string.world_build_align_edge_section
-    "world_build_align_mode_distribute" -> R.string.world_build_align_mode_distribute
-    "world_build_align_mode_flush" -> R.string.world_build_align_mode_flush
-    "world_build_align_mode_section" -> R.string.world_build_align_mode_section
-    "world_build_align_mode_stack" -> R.string.world_build_align_mode_stack
-    "world_build_align_select_three_hint" -> R.string.world_build_align_select_three_hint
-    "world_build_align_select_two_hint" -> R.string.world_build_align_select_two_hint
-    "world_build_array_align_curve" -> R.string.world_build_array_align_curve
-    "world_build_array_align_tangent" -> R.string.world_build_array_align_tangent
-    "world_build_array_auto_link_title" -> R.string.world_build_array_auto_link_title
-    "world_build_array_blocker_invalid_count" -> R.string.world_build_array_blocker_invalid_count
-    "world_build_array_blocker_parcel_forbids" -> R.string.world_build_array_blocker_parcel_forbids
-    "world_build_array_cancel_action" -> R.string.world_build_array_cancel_action
-    "world_build_array_mode_arch" -> R.string.world_build_array_mode_arch
-    "world_build_array_mode_grid" -> R.string.world_build_array_mode_grid
-    "world_build_array_mode_linear" -> R.string.world_build_array_mode_linear
-    "world_build_array_mode_radial" -> R.string.world_build_array_mode_radial
-    "world_build_array_mode_section" -> R.string.world_build_array_mode_section
-    "world_build_array_mode_spiral" -> R.string.world_build_array_mode_spiral
-    "world_build_array_param_arc_angle" -> R.string.world_build_array_param_arc_angle
-    "world_build_array_param_count" -> R.string.world_build_array_param_count
-    "world_build_array_param_grid_x" -> R.string.world_build_array_param_grid_x
-    "world_build_array_param_grid_y" -> R.string.world_build_array_param_grid_y
-    "world_build_array_param_offset_x" -> R.string.world_build_array_param_offset_x
-    "world_build_array_param_offset_y" -> R.string.world_build_array_param_offset_y
-    "world_build_array_param_offset_z" -> R.string.world_build_array_param_offset_z
-    "world_build_array_param_radius" -> R.string.world_build_array_param_radius
     "world_build_array_status_commit_failed" -> R.string.world_build_array_status_commit_failed
-    "world_build_array_param_rise_per_step" -> R.string.world_build_array_param_rise_per_step
-    "world_build_array_param_rot_step_z" -> R.string.world_build_array_param_rot_step_z
-    "world_build_array_param_spacing_x" -> R.string.world_build_array_param_spacing_x
-    "world_build_array_param_spacing_y" -> R.string.world_build_array_param_spacing_y
-    "world_build_array_param_span_angle" -> R.string.world_build_array_param_span_angle
-    "world_build_array_param_steps" -> R.string.world_build_array_param_steps
-    "world_build_array_param_total_sweep" -> R.string.world_build_array_param_total_sweep
-    "world_build_array_param_voussoirs" -> R.string.world_build_array_param_voussoirs
-    "world_build_array_preflight_blocked" -> R.string.world_build_array_preflight_blocked
-    "world_build_array_preflight_ready" -> R.string.world_build_array_preflight_ready
-    "world_build_array_preflight_unlinked" -> R.string.world_build_array_preflight_unlinked
-    "world_build_array_progress_creating" -> R.string.world_build_array_progress_creating
-    "world_build_array_progress_linking" -> R.string.world_build_array_progress_linking
-    "world_build_array_source_preset" -> R.string.world_build_array_source_preset
-    "world_build_array_source_section" -> R.string.world_build_array_source_section
-    "world_build_array_source_selected" -> R.string.world_build_array_source_selected
-    "world_build_array_status_cancelled" -> R.string.world_build_array_status_cancelled
-    "world_build_array_status_failed" -> R.string.world_build_array_status_failed
-    "world_build_array_stepper_decrease_cd" -> R.string.world_build_array_stepper_decrease_cd
-    "world_build_array_stepper_increase_cd" -> R.string.world_build_array_stepper_increase_cd
-    "world_build_array_unit_degrees" -> R.string.world_build_array_unit_degrees
-    "world_build_array_unit_meters" -> R.string.world_build_array_unit_meters
-    "world_build_array_warning_span_unlinked" -> R.string.world_build_array_warning_span_unlinked
-    "world_build_axis_decrease_cd" -> R.string.world_build_axis_decrease_cd
-    "world_build_axis_increase_cd" -> R.string.world_build_axis_increase_cd
-    "world_build_axis_step_group_cd" -> R.string.world_build_axis_step_group_cd
     "world_build_copy_to_inventory_cd" -> R.string.world_build_copy_to_inventory_cd
-    "world_build_default_perms_category_gestures" -> R.string.world_build_default_perms_category_gestures
-    "world_build_default_perms_category_notecards" -> R.string.world_build_default_perms_category_notecards
-    "world_build_default_perms_category_objects" -> R.string.world_build_default_perms_category_objects
     "world_build_default_perms_category_scripts" -> R.string.world_build_default_perms_category_scripts
     "world_build_default_perms_category_uploads" -> R.string.world_build_default_perms_category_uploads
-    "world_build_default_perms_category_wearables" -> R.string.world_build_default_perms_category_wearables
-    "world_build_default_perms_chip" -> R.string.world_build_default_perms_chip
-    "world_build_default_perms_copy" -> R.string.world_build_default_perms_copy
-    "world_build_default_perms_everyone_copy" -> R.string.world_build_default_perms_everyone_copy
-    "world_build_default_perms_modify" -> R.string.world_build_default_perms_modify
-    "world_build_default_perms_next_owner_rule" -> R.string.world_build_default_perms_next_owner_rule
-    "world_build_default_perms_reset" -> R.string.world_build_default_perms_reset
-    "world_build_default_perms_saved_status" -> R.string.world_build_default_perms_saved_status
-    "world_build_default_perms_section_next_owner" -> R.string.world_build_default_perms_section_next_owner
-    "world_build_default_perms_section_sharing" -> R.string.world_build_default_perms_section_sharing
-    "world_build_default_perms_share_group" -> R.string.world_build_default_perms_share_group
-    "world_build_default_perms_title" -> R.string.world_build_default_perms_title
-    "world_build_default_perms_transfer" -> R.string.world_build_default_perms_transfer
-    "world_build_edit_kind_pbr_material" -> R.string.world_build_edit_kind_pbr_material
-    "world_build_edit_kind_shape" -> R.string.world_build_edit_kind_shape
-    "world_build_foliage_grass" -> R.string.world_build_foliage_grass
-    "world_build_foliage_grass_catalog_hint" -> R.string.world_build_foliage_grass_catalog_hint
     "world_build_foliage_grass_species_0" -> R.string.world_build_foliage_grass_species_0
     "world_build_foliage_grass_species_1" -> R.string.world_build_foliage_grass_species_1
     "world_build_foliage_grass_species_2" -> R.string.world_build_foliage_grass_species_2
     "world_build_foliage_grass_species_3" -> R.string.world_build_foliage_grass_species_3
     "world_build_foliage_grass_species_4" -> R.string.world_build_foliage_grass_species_4
     "world_build_foliage_grass_species_5" -> R.string.world_build_foliage_grass_species_5
-    "world_build_foliage_rez_grass" -> R.string.world_build_foliage_rez_grass
-    "world_build_foliage_rez_tree" -> R.string.world_build_foliage_rez_tree
-    "world_build_foliage_species_label" -> R.string.world_build_foliage_species_label
-    "world_build_foliage_species_random" -> R.string.world_build_foliage_species_random
-    "world_build_foliage_tree" -> R.string.world_build_foliage_tree
-    "world_build_foliage_tree_catalog_hint" -> R.string.world_build_foliage_tree_catalog_hint
     "world_build_foliage_tree_species_0" -> R.string.world_build_foliage_tree_species_0
     "world_build_foliage_tree_species_1" -> R.string.world_build_foliage_tree_species_1
-    "world_build_foliage_tree_species_2" -> R.string.world_build_foliage_tree_species_2
-    "world_build_foliage_tree_species_3" -> R.string.world_build_foliage_tree_species_3
-    "world_build_foliage_tree_species_4" -> R.string.world_build_foliage_tree_species_4
-    "world_build_foliage_tree_species_5" -> R.string.world_build_foliage_tree_species_5
-    "world_build_foliage_tree_species_6" -> R.string.world_build_foliage_tree_species_6
-    "world_build_foliage_tree_species_7" -> R.string.world_build_foliage_tree_species_7
-    "world_build_foliage_tree_species_8" -> R.string.world_build_foliage_tree_species_8
-    "world_build_foliage_tree_species_9" -> R.string.world_build_foliage_tree_species_9
     "world_build_foliage_tree_species_10" -> R.string.world_build_foliage_tree_species_10
     "world_build_foliage_tree_species_11" -> R.string.world_build_foliage_tree_species_11
     "world_build_foliage_tree_species_12" -> R.string.world_build_foliage_tree_species_12
@@ -225,172 +56,35 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_foliage_tree_species_17" -> R.string.world_build_foliage_tree_species_17
     "world_build_foliage_tree_species_18" -> R.string.world_build_foliage_tree_species_18
     "world_build_foliage_tree_species_19" -> R.string.world_build_foliage_tree_species_19
+    "world_build_foliage_tree_species_2" -> R.string.world_build_foliage_tree_species_2
     "world_build_foliage_tree_species_20" -> R.string.world_build_foliage_tree_species_20
-    "world_build_import_oxp_linkset" -> R.string.world_build_import_oxp_linkset
+    "world_build_foliage_tree_species_3" -> R.string.world_build_foliage_tree_species_3
+    "world_build_foliage_tree_species_4" -> R.string.world_build_foliage_tree_species_4
+    "world_build_foliage_tree_species_5" -> R.string.world_build_foliage_tree_species_5
+    "world_build_foliage_tree_species_6" -> R.string.world_build_foliage_tree_species_6
+    "world_build_foliage_tree_species_7" -> R.string.world_build_foliage_tree_species_7
+    "world_build_foliage_tree_species_8" -> R.string.world_build_foliage_tree_species_8
+    "world_build_foliage_tree_species_9" -> R.string.world_build_foliage_tree_species_9
     "world_build_move_to_inventory_cd" -> R.string.world_build_move_to_inventory_cd
-    "world_build_redo_kind_applied" -> R.string.world_build_redo_kind_applied
-    "world_build_refresh_contents_cd" -> R.string.world_build_refresh_contents_cd
-    "world_build_remove_item_cd" -> R.string.world_build_remove_item_cd
-    "world_build_rez_studio_plan_advisory_li_delta_label" -> R.string.world_build_rez_studio_plan_advisory_li_delta_label
-    "world_build_rez_studio_plan_advisory_li_label" -> R.string.world_build_rez_studio_plan_advisory_li_label
-    else -> 0
-}
-
-internal fun resolveStringResChunk22(name: String): Int = when (name) {
-    "world_build_rez_studio_plan_advisory_li_note" -> R.string.world_build_rez_studio_plan_advisory_li_note
-    "world_build_rez_studio_plan_advisory_weights_label" -> R.string.world_build_rez_studio_plan_advisory_weights_label
-    "world_build_rez_studio_plan_approve_upload_fee_toggle" -> R.string.world_build_rez_studio_plan_approve_upload_fee_toggle
-    "world_build_rez_studio_plan_approve_upload_fee_toggle_summary" -> R.string.world_build_rez_studio_plan_approve_upload_fee_toggle_summary
-    "world_build_rez_studio_plan_bind_external_manifest_toggle" -> R.string.world_build_rez_studio_plan_bind_external_manifest_toggle
-    "world_build_rez_studio_plan_bind_external_manifest_toggle_summary" -> R.string.world_build_rez_studio_plan_bind_external_manifest_toggle_summary
-    "world_build_rez_studio_plan_blocker_capacity" -> R.string.world_build_rez_studio_plan_blocker_capacity
-    "world_build_rez_studio_plan_blocker_create_denied" -> R.string.world_build_rez_studio_plan_blocker_create_denied
-    "world_build_rez_studio_plan_blocker_disconnected" -> R.string.world_build_rez_studio_plan_blocker_disconnected
-    "world_build_rez_studio_plan_blocker_empty" -> R.string.world_build_rez_studio_plan_blocker_empty
-    "world_build_rez_studio_plan_blocker_linkset_distance" -> R.string.world_build_rez_studio_plan_blocker_linkset_distance
-    "world_build_rez_studio_plan_blocker_linkset_limit" -> R.string.world_build_rez_studio_plan_blocker_linkset_limit
-    "world_build_rez_studio_plan_blocker_no_anchor" -> R.string.world_build_rez_studio_plan_blocker_no_anchor
-    "world_build_rez_studio_plan_blocker_no_parcel" -> R.string.world_build_rez_studio_plan_blocker_no_parcel
-    "world_build_rez_studio_plan_blocker_rlva" -> R.string.world_build_rez_studio_plan_blocker_rlva
-    "world_build_rez_studio_plan_blocker_upload_fee_approval" -> R.string.world_build_rez_studio_plan_blocker_upload_fee_approval
-    "world_build_rez_studio_plan_budget_label" -> R.string.world_build_rez_studio_plan_budget_label
-    "world_build_rez_studio_plan_budget_over_warning" -> R.string.world_build_rez_studio_plan_budget_over_warning
-    "world_build_rez_studio_plan_cancel_button" -> R.string.world_build_rez_studio_plan_cancel_button
-    "world_build_rez_studio_plan_capacity_label" -> R.string.world_build_rez_studio_plan_capacity_label
-    "world_build_rez_studio_plan_capacity_unknown" -> R.string.world_build_rez_studio_plan_capacity_unknown
-    "world_build_rez_studio_plan_change_file" -> R.string.world_build_rez_studio_plan_change_file
-    "world_build_rez_studio_plan_close_button" -> R.string.world_build_rez_studio_plan_close_button
-    "world_build_rez_studio_plan_confirm_update_in_place_toggle" -> R.string.world_build_rez_studio_plan_confirm_update_in_place_toggle
-    "world_build_rez_studio_plan_confirm_update_in_place_toggle_summary" -> R.string.world_build_rez_studio_plan_confirm_update_in_place_toggle_summary
-    "world_build_rez_studio_plan_conflict_overwrite_button" -> R.string.world_build_rez_studio_plan_conflict_overwrite_button
-    "world_build_rez_studio_plan_conflict_skip_button" -> R.string.world_build_rez_studio_plan_conflict_skip_button
-    "world_build_rez_studio_plan_connected_li_warning" -> R.string.world_build_rez_studio_plan_connected_li_warning
-    "world_build_rez_studio_plan_delete_remote_toggle" -> R.string.world_build_rez_studio_plan_delete_remote_toggle
     "world_build_rez_platform_chip" -> R.string.world_build_rez_platform_chip
-    "world_build_rez_studio_plan_delete_remote_toggle_summary" -> R.string.world_build_rez_studio_plan_delete_remote_toggle_summary
-    "world_build_rez_studio_plan_empty_hint" -> R.string.world_build_rez_studio_plan_empty_hint
+    "world_build_rez_studio_plan_advisory_li_delta_label" -> R.string.world_build_rez_studio_plan_advisory_li_delta_label
+    "world_build_rez_studio_plan_blocker_linkset_distance" -> R.string.world_build_rez_studio_plan_blocker_linkset_distance
     "world_build_rez_studio_plan_error_open_file" -> R.string.world_build_rez_studio_plan_error_open_file
-    "world_build_rez_studio_plan_error_too_large" -> R.string.world_build_rez_studio_plan_error_too_large
-    "world_build_rez_studio_plan_external_import_isolated_notice" -> R.string.world_build_rez_studio_plan_external_import_isolated_notice
     "world_build_rez_studio_plan_failed_blocked_by_session" -> R.string.world_build_rez_studio_plan_failed_blocked_by_session
     "world_build_rez_studio_plan_failed_object_update_timeout" -> R.string.world_build_rez_studio_plan_failed_object_update_timeout
     "world_build_rez_studio_plan_failed_unexpected" -> R.string.world_build_rez_studio_plan_failed_unexpected
-    "world_build_rez_studio_plan_here" -> R.string.world_build_rez_studio_plan_here
     "world_build_rez_studio_plan_interrupted_after_prim" -> R.string.world_build_rez_studio_plan_interrupted_after_prim
     "world_build_rez_studio_plan_interrupted_awaiting_object_update" -> R.string.world_build_rez_studio_plan_interrupted_awaiting_object_update
-    "world_build_rez_studio_plan_interrupted_before_material_upload" -> R.string.world_build_rez_studio_plan_interrupted_before_material_upload
     "world_build_rez_studio_plan_interrupted_before_texture_upload" -> R.string.world_build_rez_studio_plan_interrupted_before_texture_upload
     "world_build_rez_studio_plan_interrupted_connection_lost" -> R.string.world_build_rez_studio_plan_interrupted_connection_lost
-    "world_build_rez_studio_plan_load_error" -> R.string.world_build_rez_studio_plan_load_error
-    "world_build_rez_studio_plan_memory_trimmed_notice" -> R.string.world_build_rez_studio_plan_memory_trimmed_notice
-    "world_build_rez_studio_plan_parcel_label" -> R.string.world_build_rez_studio_plan_parcel_label
     "world_build_rez_studio_plan_parse_empty_file" -> R.string.world_build_rez_studio_plan_parse_empty_file
-    "world_build_rez_studio_plan_parse_invalid_archive" -> R.string.world_build_rez_studio_plan_parse_invalid_archive
     "world_build_rez_studio_plan_parse_invalid_json" -> R.string.world_build_rez_studio_plan_parse_invalid_json
     "world_build_rez_studio_plan_parse_invalid_local_texture_id" -> R.string.world_build_rez_studio_plan_parse_invalid_local_texture_id
     "world_build_rez_studio_plan_parse_unsupported_version" -> R.string.world_build_rez_studio_plan_parse_unsupported_version
-    "world_build_rez_studio_plan_permission_allowed" -> R.string.world_build_rez_studio_plan_permission_allowed
-    "world_build_rez_studio_plan_permission_denied" -> R.string.world_build_rez_studio_plan_permission_denied
-    "world_build_rez_studio_plan_phase_linking" -> R.string.world_build_rez_studio_plan_phase_linking
-    "world_build_rez_studio_plan_phase_rezzing" -> R.string.world_build_rez_studio_plan_phase_rezzing
-    "world_build_rez_studio_plan_phase_updating" -> R.string.world_build_rez_studio_plan_phase_updating
-    "world_build_rez_studio_plan_phase_uploading" -> R.string.world_build_rez_studio_plan_phase_uploading
-    "world_build_rez_studio_plan_phase_uploading_materials" -> R.string.world_build_rez_studio_plan_phase_uploading_materials
-    "world_build_rez_studio_plan_pick_file" -> R.string.world_build_rez_studio_plan_pick_file
-    "world_build_rez_studio_plan_progress_step" -> R.string.world_build_rez_studio_plan_progress_step
     "world_build_rez_studio_plan_queue_insufficient_space" -> R.string.world_build_rez_studio_plan_queue_insufficient_space
-    "world_build_rez_studio_plan_queue_offline_button" -> R.string.world_build_rez_studio_plan_queue_offline_button
     "world_build_rez_studio_plan_queue_quota_exceeded" -> R.string.world_build_rez_studio_plan_queue_quota_exceeded
-    "world_build_rez_studio_plan_queue_stage_failed" -> R.string.world_build_rez_studio_plan_queue_stage_failed
-    "world_build_rez_studio_plan_queued_offline_status" -> R.string.world_build_rez_studio_plan_queued_offline_status
-    "world_build_rez_studio_plan_quote_button" -> R.string.world_build_rez_studio_plan_quote_button
-    "world_build_rez_studio_plan_quote_error" -> R.string.world_build_rez_studio_plan_quote_error
-    "world_build_rez_studio_plan_quote_total" -> R.string.world_build_rez_studio_plan_quote_total
-    "world_build_rez_studio_plan_quoting" -> R.string.world_build_rez_studio_plan_quoting
     "world_build_rez_studio_plan_resume_button" -> R.string.world_build_rez_studio_plan_resume_button
-    "world_build_rez_studio_plan_rez_button" -> R.string.world_build_rez_studio_plan_rez_button
-    "world_build_rez_studio_plan_section_external_import" -> R.string.world_build_rez_studio_plan_section_external_import
-    "world_build_rez_studio_plan_section_plan" -> R.string.world_build_rez_studio_plan_section_plan
-    "world_build_rez_studio_plan_section_preflight" -> R.string.world_build_rez_studio_plan_section_preflight
-    "world_build_rez_studio_plan_section_removed_prims" -> R.string.world_build_rez_studio_plan_section_removed_prims
-    "world_build_rez_studio_plan_section_textures" -> R.string.world_build_rez_studio_plan_section_textures
-    "world_build_rez_studio_plan_section_update_in_place" -> R.string.world_build_rez_studio_plan_section_update_in_place
-    "world_build_rez_studio_plan_subtitle" -> R.string.world_build_rez_studio_plan_subtitle
-    "world_build_rez_studio_plan_title" -> R.string.world_build_rez_studio_plan_title
-    "world_build_rez_studio_plan_unknown_value" -> R.string.world_build_rez_studio_plan_unknown_value
-    "world_build_rez_studio_plan_upload_toggle" -> R.string.world_build_rez_studio_plan_upload_toggle
-    "world_build_rez_studio_plan_upload_toggle_summary" -> R.string.world_build_rez_studio_plan_upload_toggle_summary
-    "world_build_rez_studio_plan_warning_retry_reconcile" -> R.string.world_build_rez_studio_plan_warning_retry_reconcile
-    "world_build_section_linden_foliage" -> R.string.world_build_section_linden_foliage
-    "world_build_section_multiselect_linking" -> R.string.world_build_section_multiselect_linking
-    "world_build_section_prim_flags" -> R.string.world_build_section_prim_flags
-    "world_build_section_prim_type_preset" -> R.string.world_build_section_prim_type_preset
-    "world_build_section_rez_prim" -> R.string.world_build_section_rez_prim
-    "world_build_section_selected_actions" -> R.string.world_build_section_selected_actions
-    "world_build_section_target_face" -> R.string.world_build_section_target_face
-    "world_build_studio_add_item" -> R.string.world_build_studio_add_item
-    "world_build_studio_add_item_empty" -> R.string.world_build_studio_add_item_empty
-    "world_build_studio_add_item_empty_transferable" -> R.string.world_build_studio_add_item_empty_transferable
-    "world_build_studio_add_item_search" -> R.string.world_build_studio_add_item_search
-    "world_build_studio_add_item_title" -> R.string.world_build_studio_add_item_title
-    "world_build_studio_add_item_transferable_only_hint" -> R.string.world_build_studio_add_item_transferable_only_hint
-    "world_build_studio_align_planar_faces" -> R.string.world_build_studio_align_planar_faces
-    "world_build_studio_align_planar_need_selection" -> R.string.world_build_studio_align_planar_need_selection
-    "world_build_studio_align_planar_no_changes" -> R.string.world_build_studio_align_planar_no_changes
-    "world_build_studio_align_planar_requires_planar" -> R.string.world_build_studio_align_planar_requires_planar
     "world_build_studio_all_faces_count" -> R.string.world_build_studio_all_faces_count
-    "world_build_studio_alpha_mask_cutoff" -> R.string.world_build_studio_alpha_mask_cutoff
-    "world_build_studio_alpha_mode" -> R.string.world_build_studio_alpha_mode
-    "world_build_studio_apply_shape_parameters" -> R.string.world_build_studio_apply_shape_parameters
-    "world_build_studio_apply_texture_material" -> R.string.world_build_studio_apply_texture_material
-    "world_build_studio_apply_transform" -> R.string.world_build_studio_apply_transform
-    "world_build_studio_base_material_load_failed" -> R.string.world_build_studio_base_material_load_failed
-    "world_build_studio_beam_off" -> R.string.world_build_studio_beam_off
-    "world_build_studio_beam_on" -> R.string.world_build_studio_beam_on
-    "world_build_studio_blank" -> R.string.world_build_studio_blank
-    "world_build_studio_blank_texture_name" -> R.string.world_build_studio_blank_texture_name
-    "world_build_studio_box_select" -> R.string.world_build_studio_box_select
-    "world_build_studio_browse" -> R.string.world_build_studio_browse
-    "world_build_studio_bulk_content_perms_all" -> R.string.world_build_studio_bulk_content_perms_all
-    "world_build_studio_bulk_content_perms_apply" -> R.string.world_build_studio_bulk_content_perms_apply
-    "world_build_studio_bulk_content_perms_asset_animation" -> R.string.world_build_studio_bulk_content_perms_asset_animation
-    "world_build_studio_bulk_content_perms_asset_body_part" -> R.string.world_build_studio_bulk_content_perms_asset_body_part
-    "world_build_studio_bulk_content_perms_asset_clothing" -> R.string.world_build_studio_bulk_content_perms_asset_clothing
-    "world_build_studio_bulk_content_perms_asset_gesture" -> R.string.world_build_studio_bulk_content_perms_asset_gesture
-    "world_build_studio_bulk_content_perms_asset_landmark" -> R.string.world_build_studio_bulk_content_perms_asset_landmark
-    "world_build_studio_bulk_content_perms_asset_notecard" -> R.string.world_build_studio_bulk_content_perms_asset_notecard
-    "world_build_studio_bulk_content_perms_asset_object" -> R.string.world_build_studio_bulk_content_perms_asset_object
-    "world_build_studio_bulk_content_perms_asset_script" -> R.string.world_build_studio_bulk_content_perms_asset_script
-    "world_build_studio_bulk_content_perms_asset_settings" -> R.string.world_build_studio_bulk_content_perms_asset_settings
-    "world_build_studio_bulk_content_perms_asset_sound" -> R.string.world_build_studio_bulk_content_perms_asset_sound
-    "world_build_studio_bulk_content_perms_asset_texture" -> R.string.world_build_studio_bulk_content_perms_asset_texture
-    "world_build_studio_bulk_content_perms_asset_types" -> R.string.world_build_studio_bulk_content_perms_asset_types
-    "world_build_studio_bulk_content_perms_clear" -> R.string.world_build_studio_bulk_content_perms_clear
-    "world_build_studio_bulk_content_perms_fetching" -> R.string.world_build_studio_bulk_content_perms_fetching
-    "world_build_studio_bulk_content_perms_hint" -> R.string.world_build_studio_bulk_content_perms_hint
-    "world_build_studio_bulk_content_perms_permissions" -> R.string.world_build_studio_bulk_content_perms_permissions
-    "world_build_studio_bulk_content_perms_scope_label" -> R.string.world_build_studio_bulk_content_perms_scope_label
-    "world_build_studio_bulk_content_perms_scope_linkset" -> R.string.world_build_studio_bulk_content_perms_scope_linkset
-    "world_build_studio_bulk_content_perms_scope_selected" -> R.string.world_build_studio_bulk_content_perms_scope_selected
-    "world_build_studio_bulk_content_perms_select_asset_type_error" -> R.string.world_build_studio_bulk_content_perms_select_asset_type_error
-    "world_build_studio_bulk_content_perms_short" -> R.string.world_build_studio_bulk_content_perms_short
-    "world_build_studio_bulk_content_perms_summary" -> R.string.world_build_studio_bulk_content_perms_summary
-    "world_build_studio_bulk_content_perms_summary_cancelled" -> R.string.world_build_studio_bulk_content_perms_summary_cancelled
-    "world_build_studio_bulk_content_perms_title" -> R.string.world_build_studio_bulk_content_perms_title
-    "world_build_studio_bumpiness" -> R.string.world_build_studio_bumpiness
-    "world_build_studio_bumpiness_custom" -> R.string.world_build_studio_bumpiness_custom
-    "world_build_studio_camera_eyedropper_cd" -> R.string.world_build_studio_camera_eyedropper_cd
-    "world_build_studio_camera_eyedropper_freeze" -> R.string.world_build_studio_camera_eyedropper_freeze
-    "world_build_studio_camera_eyedropper_grant_permission" -> R.string.world_build_studio_camera_eyedropper_grant_permission
-    "world_build_studio_camera_eyedropper_label" -> R.string.world_build_studio_camera_eyedropper_label
-    "world_build_studio_camera_eyedropper_no_hardware" -> R.string.world_build_studio_camera_eyedropper_no_hardware
-    "world_build_studio_camera_eyedropper_palette_title" -> R.string.world_build_studio_camera_eyedropper_palette_title
-    "world_build_studio_camera_eyedropper_permission_denied" -> R.string.world_build_studio_camera_eyedropper_permission_denied
-    "world_build_studio_camera_eyedropper_permission_required" -> R.string.world_build_studio_camera_eyedropper_permission_required
-    "world_build_studio_camera_eyedropper_switch_camera" -> R.string.world_build_studio_camera_eyedropper_switch_camera
-    "world_build_studio_camera_eyedropper_title" -> R.string.world_build_studio_camera_eyedropper_title
-    "world_build_studio_camera_eyedropper_torch" -> R.string.world_build_studio_camera_eyedropper_torch
-    "world_build_studio_camera_eyedropper_unfreeze" -> R.string.world_build_studio_camera_eyedropper_unfreeze
     "world_build_studio_clear_selection" -> R.string.world_build_studio_clear_selection
     "world_build_studio_click_action_buy" -> R.string.world_build_studio_click_action_buy
     "world_build_studio_click_action_ignore" -> R.string.world_build_studio_click_action_ignore
@@ -402,680 +96,83 @@ internal fun resolveStringResChunk22(name: String): Int = when (name) {
     "world_build_studio_click_action_section" -> R.string.world_build_studio_click_action_section
     "world_build_studio_click_action_sit" -> R.string.world_build_studio_click_action_sit
     "world_build_studio_click_action_touch" -> R.string.world_build_studio_click_action_touch
-    "world_build_studio_click_action_updated" -> R.string.world_build_studio_click_action_updated
     "world_build_studio_click_action_zoom" -> R.string.world_build_studio_click_action_zoom
     "world_build_studio_close" -> R.string.world_build_studio_close
     "world_build_studio_copy_all_to_inventory" -> R.string.world_build_studio_copy_all_to_inventory
-    "world_build_studio_copy_and_wear" -> R.string.world_build_studio_copy_and_wear
-    "world_build_studio_copy_center" -> R.string.world_build_studio_copy_center
-    "world_build_studio_copy_face" -> R.string.world_build_studio_copy_face
-    "world_build_studio_copy_keep_tool" -> R.string.world_build_studio_copy_keep_tool
-    "world_build_studio_copy_pill_hint" -> R.string.world_build_studio_copy_pill_hint
-    "world_build_studio_copy_position_cd" -> R.string.world_build_studio_copy_position_cd
-    "world_build_studio_copy_rotate" -> R.string.world_build_studio_copy_rotate
-    "world_build_studio_copy_rotation_cd" -> R.string.world_build_studio_copy_rotation_cd
-    "world_build_studio_copy_selection" -> R.string.world_build_studio_copy_selection
-    "world_build_studio_copy_shape" -> R.string.world_build_studio_copy_shape
-    "world_build_studio_copy_size_cd" -> R.string.world_build_studio_copy_size_cd
-    "world_build_studio_copy_to_inventory_failed" -> R.string.world_build_studio_copy_to_inventory_failed
     "world_build_studio_copying_and_moving_items" -> R.string.world_build_studio_copying_and_moving_items
     "world_build_studio_copying_contents" -> R.string.world_build_studio_copying_contents
-    "world_build_studio_copying_moving_wearing_items" -> R.string.world_build_studio_copying_moving_wearing_items
-    "world_build_studio_create_rez_subtitle" -> R.string.world_build_studio_create_rez_subtitle
-    "world_build_studio_custom_uuid" -> R.string.world_build_studio_custom_uuid
-    "world_build_studio_delink" -> R.string.world_build_studio_delink
     "world_build_studio_description" -> R.string.world_build_studio_description
-    "world_build_studio_discard_body" -> R.string.world_build_studio_discard_body
     "world_build_studio_edit" -> R.string.world_build_studio_edit
-    "world_build_studio_edit_linked" -> R.string.world_build_studio_edit_linked
-    "world_build_studio_environment" -> R.string.world_build_studio_environment
-    "world_build_studio_eyedropper_apply_color" -> R.string.world_build_studio_eyedropper_apply_color
-    "world_build_studio_eyedropper_live_readout_desc" -> R.string.world_build_studio_eyedropper_live_readout_desc
-    "world_build_studio_eyedropper_swatch_cd" -> R.string.world_build_studio_eyedropper_swatch_cd
     "world_build_studio_f" -> R.string.world_build_studio_f
-    "world_build_studio_face_copied_status" -> R.string.world_build_studio_face_copied_status
-    "world_build_studio_face_dropper_cancel_cd" -> R.string.world_build_studio_face_dropper_cancel_cd
-    "world_build_studio_face_dropper_prompt" -> R.string.world_build_studio_face_dropper_prompt
-    "world_build_studio_face_pasted_status" -> R.string.world_build_studio_face_pasted_status
-    "world_build_studio_face_selected" -> R.string.world_build_studio_face_selected
     "world_build_studio_features_animesh_child_disabled" -> R.string.world_build_studio_features_animesh_child_disabled
-    "world_build_studio_features_animesh_disabled" -> R.string.world_build_studio_features_animesh_disabled
-    "world_build_studio_features_animesh_enable" -> R.string.world_build_studio_features_animesh_enable
-    else -> 0
-}
-
-internal fun resolveStringResChunk23(name: String): Int = when (name) {
-    "world_build_studio_features_animesh_enabled" -> R.string.world_build_studio_features_animesh_enabled
-    "world_build_studio_features_animesh_root_hint" -> R.string.world_build_studio_features_animesh_root_hint
-    "world_build_studio_features_flexible_apply" -> R.string.world_build_studio_features_flexible_apply
-    "world_build_studio_features_flexible_disabled" -> R.string.world_build_studio_features_flexible_disabled
-    "world_build_studio_features_flexible_drag" -> R.string.world_build_studio_features_flexible_drag
-    "world_build_studio_features_flexible_enable" -> R.string.world_build_studio_features_flexible_enable
-    "world_build_studio_features_flexible_force_x" -> R.string.world_build_studio_features_flexible_force_x
-    "world_build_studio_features_flexible_force_y" -> R.string.world_build_studio_features_flexible_force_y
-    "world_build_studio_features_flexible_force_z" -> R.string.world_build_studio_features_flexible_force_z
-    "world_build_studio_features_flexible_gravity" -> R.string.world_build_studio_features_flexible_gravity
-    "world_build_studio_features_flexible_softness" -> R.string.world_build_studio_features_flexible_softness
-    "world_build_studio_features_flexible_tension" -> R.string.world_build_studio_features_flexible_tension
-    "world_build_studio_features_flexible_updated" -> R.string.world_build_studio_features_flexible_updated
-    "world_build_studio_features_flexible_wind" -> R.string.world_build_studio_features_flexible_wind
     "world_build_studio_features_invalid_number" -> R.string.world_build_studio_features_invalid_number
-    "world_build_studio_features_light_color" -> R.string.world_build_studio_features_light_color
-    "world_build_studio_features_light_cutoff" -> R.string.world_build_studio_features_light_cutoff
-    "world_build_studio_features_light_disabled" -> R.string.world_build_studio_features_light_disabled
-    "world_build_studio_features_light_enable" -> R.string.world_build_studio_features_light_enable
-    "world_build_studio_features_light_falloff" -> R.string.world_build_studio_features_light_falloff
-    "world_build_studio_features_light_intensity" -> R.string.world_build_studio_features_light_intensity
-    "world_build_studio_features_light_radius" -> R.string.world_build_studio_features_light_radius
-    "world_build_studio_features_light_updated" -> R.string.world_build_studio_features_light_updated
-    "world_build_studio_features_pathfinding_child_disabled" -> R.string.world_build_studio_features_pathfinding_child_disabled
-    "world_build_studio_features_pathfinding_current" -> R.string.world_build_studio_features_pathfinding_current
-    "world_build_studio_features_pathfinding_readonly" -> R.string.world_build_studio_features_pathfinding_readonly
-    "world_build_studio_features_pathfinding_unavailable" -> R.string.world_build_studio_features_pathfinding_unavailable
-    "world_build_studio_features_pathfinding_updated" -> R.string.world_build_studio_features_pathfinding_updated
-    "world_build_studio_features_physics_apply" -> R.string.world_build_studio_features_physics_apply
-    "world_build_studio_features_physics_current" -> R.string.world_build_studio_features_physics_current
-    "world_build_studio_features_physics_density" -> R.string.world_build_studio_features_physics_density
-    "world_build_studio_features_physics_friction" -> R.string.world_build_studio_features_physics_friction
-    "world_build_studio_features_physics_gravity" -> R.string.world_build_studio_features_physics_gravity
-    "world_build_studio_features_physics_material" -> R.string.world_build_studio_features_physics_material
-    "world_build_studio_features_physics_material_current" -> R.string.world_build_studio_features_physics_material_current
-    "world_build_studio_features_physics_material_flesh" -> R.string.world_build_studio_features_physics_material_flesh
-    "world_build_studio_features_physics_material_glass" -> R.string.world_build_studio_features_physics_material_glass
     "world_build_studio_features_physics_material_metal" -> R.string.world_build_studio_features_physics_material_metal
-    "world_build_studio_features_physics_material_plastic" -> R.string.world_build_studio_features_physics_material_plastic
-    "world_build_studio_features_physics_material_rubber" -> R.string.world_build_studio_features_physics_material_rubber
-    "world_build_studio_features_physics_material_stone" -> R.string.world_build_studio_features_physics_material_stone
     "world_build_studio_features_physics_material_updated" -> R.string.world_build_studio_features_physics_material_updated
     "world_build_studio_features_physics_material_wood" -> R.string.world_build_studio_features_physics_material_wood
-    "world_build_studio_features_physics_restitution" -> R.string.world_build_studio_features_physics_restitution
-    "world_build_studio_features_physics_shape" -> R.string.world_build_studio_features_physics_shape
-    "world_build_studio_features_physics_shape_convex" -> R.string.world_build_studio_features_physics_shape_convex
-    "world_build_studio_features_physics_shape_none" -> R.string.world_build_studio_features_physics_shape_none
-    "world_build_studio_features_physics_shape_prim" -> R.string.world_build_studio_features_physics_shape_prim
-    "world_build_studio_features_physics_unavailable" -> R.string.world_build_studio_features_physics_unavailable
-    "world_build_studio_features_physics_updated" -> R.string.world_build_studio_features_physics_updated
-    "world_build_studio_features_probe_ambiance" -> R.string.world_build_studio_features_probe_ambiance
-    "world_build_studio_features_probe_apply" -> R.string.world_build_studio_features_probe_apply
-    "world_build_studio_features_probe_disabled" -> R.string.world_build_studio_features_probe_disabled
-    "world_build_studio_features_probe_enable" -> R.string.world_build_studio_features_probe_enable
-    "world_build_studio_features_probe_mesh_disabled" -> R.string.world_build_studio_features_probe_mesh_disabled
-    "world_build_studio_features_probe_near_clip" -> R.string.world_build_studio_features_probe_near_clip
-    "world_build_studio_features_probe_update_dynamic" -> R.string.world_build_studio_features_probe_update_dynamic
-    "world_build_studio_features_probe_update_dynamic_mirror" -> R.string.world_build_studio_features_probe_update_dynamic_mirror
-    "world_build_studio_features_probe_update_mirror" -> R.string.world_build_studio_features_probe_update_mirror
-    "world_build_studio_features_probe_update_static" -> R.string.world_build_studio_features_probe_update_static
-    "world_build_studio_features_probe_update_type" -> R.string.world_build_studio_features_probe_update_type
-    "world_build_studio_features_probe_updated" -> R.string.world_build_studio_features_probe_updated
-    "world_build_studio_features_probe_volume_box" -> R.string.world_build_studio_features_probe_volume_box
-    "world_build_studio_features_probe_volume_sphere" -> R.string.world_build_studio_features_probe_volume_sphere
-    "world_build_studio_features_probe_volume_type" -> R.string.world_build_studio_features_probe_volume_type
-    "world_build_studio_features_projector_ambiance" -> R.string.world_build_studio_features_projector_ambiance
-    "world_build_studio_features_projector_apply" -> R.string.world_build_studio_features_projector_apply
-    "world_build_studio_features_projector_clear" -> R.string.world_build_studio_features_projector_clear
-    "world_build_studio_features_projector_cleared" -> R.string.world_build_studio_features_projector_cleared
-    "world_build_studio_features_projector_focus" -> R.string.world_build_studio_features_projector_focus
-    "world_build_studio_features_projector_fov" -> R.string.world_build_studio_features_projector_fov
-    "world_build_studio_features_projector_pick" -> R.string.world_build_studio_features_projector_pick
-    "world_build_studio_features_projector_picker_title" -> R.string.world_build_studio_features_projector_picker_title
-    "world_build_studio_features_projector_texture" -> R.string.world_build_studio_features_projector_texture
-    "world_build_studio_features_projector_updated" -> R.string.world_build_studio_features_projector_updated
     "world_build_studio_features_read_only" -> R.string.world_build_studio_features_read_only
-    "world_build_studio_features_section_animesh" -> R.string.world_build_studio_features_section_animesh
-    "world_build_studio_features_section_flexible" -> R.string.world_build_studio_features_section_flexible
-    "world_build_studio_features_section_light" -> R.string.world_build_studio_features_section_light
-    "world_build_studio_features_section_pathfinding" -> R.string.world_build_studio_features_section_pathfinding
-    "world_build_studio_features_section_physics" -> R.string.world_build_studio_features_section_physics
-    "world_build_studio_features_section_projector" -> R.string.world_build_studio_features_section_projector
-    "world_build_studio_features_section_reflection_probe" -> R.string.world_build_studio_features_section_reflection_probe
-    "world_build_studio_filter_limit_distance_off_chip" -> R.string.world_build_studio_filter_limit_distance_off_chip
     "world_build_studio_filter_limit_distance_on_chip" -> R.string.world_build_studio_filter_limit_distance_on_chip
-    "world_build_studio_filter_movable_chip" -> R.string.world_build_studio_filter_movable_chip
-    "world_build_studio_filter_my_objects_chip" -> R.string.world_build_studio_filter_my_objects_chip
-    "world_build_studio_fix_invalid_numbers_status" -> R.string.world_build_studio_fix_invalid_numbers_status
     "world_build_studio_flag_locked" -> R.string.world_build_studio_flag_locked
     "world_build_studio_flag_phantom" -> R.string.world_build_studio_flag_phantom
     "world_build_studio_flag_physical" -> R.string.world_build_studio_flag_physical
-    "world_build_studio_flag_shadows" -> R.string.world_build_studio_flag_shadows
     "world_build_studio_flag_temporary" -> R.string.world_build_studio_flag_temporary
-    "world_build_studio_fullbright" -> R.string.world_build_studio_fullbright
-    "world_build_studio_glossiness" -> R.string.world_build_studio_glossiness
-    "world_build_studio_glow" -> R.string.world_build_studio_glow
-    "world_build_studio_grid_decimal_precision_label" -> R.string.world_build_studio_grid_decimal_precision_label
-    "world_build_studio_grid_frame_cd" -> R.string.world_build_studio_grid_frame_cd
-    "world_build_studio_grid_frame_local" -> R.string.world_build_studio_grid_frame_local
-    "world_build_studio_grid_frame_reference" -> R.string.world_build_studio_grid_frame_reference
-    "world_build_studio_grid_frame_title" -> R.string.world_build_studio_grid_frame_title
-    "world_build_studio_grid_frame_world" -> R.string.world_build_studio_grid_frame_world
-    "world_build_studio_grid_options" -> R.string.world_build_studio_grid_options
-    "world_build_studio_grid_options_saved_status" -> R.string.world_build_studio_grid_options_saved_status
-    "world_build_studio_grid_options_title" -> R.string.world_build_studio_grid_options_title
-    "world_build_studio_grid_precision_dec_cd" -> R.string.world_build_studio_grid_precision_dec_cd
-    "world_build_studio_grid_precision_inc_cd" -> R.string.world_build_studio_grid_precision_inc_cd
-    "world_build_studio_grid_reference_label" -> R.string.world_build_studio_grid_reference_label
-    "world_build_studio_grid_reference_none" -> R.string.world_build_studio_grid_reference_none
-    "world_build_studio_grid_rotation_step_label" -> R.string.world_build_studio_grid_rotation_step_label
-    "world_build_studio_grid_rotation_step_range_error" -> R.string.world_build_studio_grid_rotation_step_range_error
-    "world_build_studio_grid_section_title" -> R.string.world_build_studio_grid_section_title
-    "world_build_studio_grid_snap_off" -> R.string.world_build_studio_grid_snap_off
-    "world_build_studio_grid_snap_on" -> R.string.world_build_studio_grid_snap_on
-    "world_build_studio_grid_sub_units_label" -> R.string.world_build_studio_grid_sub_units_label
-    "world_build_studio_grid_units_label" -> R.string.world_build_studio_grid_units_label
-    "world_build_studio_grid_units_range_error" -> R.string.world_build_studio_grid_units_range_error
-    "world_build_studio_hide_uuid" -> R.string.world_build_studio_hide_uuid
-    "world_build_studio_hole_size_x" -> R.string.world_build_studio_hole_size_x
-    "world_build_studio_hole_size_y" -> R.string.world_build_studio_hole_size_y
-    "world_build_studio_hollow" -> R.string.world_build_studio_hollow
-    "world_build_studio_hollow_shape" -> R.string.world_build_studio_hollow_shape
-    "world_build_studio_hollow_shape_circle" -> R.string.world_build_studio_hollow_shape_circle
-    "world_build_studio_hollow_shape_default" -> R.string.world_build_studio_hollow_shape_default
-    "world_build_studio_hollow_shape_square" -> R.string.world_build_studio_hollow_shape_square
     "world_build_studio_hollow_shape_triangle" -> R.string.world_build_studio_hollow_shape_triangle
     "world_build_studio_inspect" -> R.string.world_build_studio_inspect
-    "world_build_studio_invalid_number_error" -> R.string.world_build_studio_invalid_number_error
-    "world_build_studio_invalid_uuid_error" -> R.string.world_build_studio_invalid_uuid_error
-    "world_build_studio_legacy_map_clear" -> R.string.world_build_studio_legacy_map_clear
-    "world_build_studio_legacy_material_cap_unavailable" -> R.string.world_build_studio_legacy_material_cap_unavailable
-    "world_build_studio_legacy_material_local_texture_error" -> R.string.world_build_studio_legacy_material_local_texture_error
-    "world_build_studio_legacy_tint_color" -> R.string.world_build_studio_legacy_tint_color
-    "world_build_studio_limit_select_distance_label" -> R.string.world_build_studio_limit_select_distance_label
-    "world_build_studio_link" -> R.string.world_build_studio_link
     "world_build_studio_loading_object_contents_from_simulator" -> R.string.world_build_studio_loading_object_contents_from_simulator
-    "world_build_studio_local_offset_section" -> R.string.world_build_studio_local_offset_section
-    "world_build_studio_local_offset_subtitle" -> R.string.world_build_studio_local_offset_subtitle
-    "world_build_studio_local_texture" -> R.string.world_build_studio_local_texture
-    "world_build_studio_local_texture_applied_status" -> R.string.world_build_studio_local_texture_applied_status
     "world_build_studio_local_texture_apply" -> R.string.world_build_studio_local_texture_apply
-    "world_build_studio_local_texture_apply_failed" -> R.string.world_build_studio_local_texture_apply_failed
-    "world_build_studio_local_texture_badge" -> R.string.world_build_studio_local_texture_badge
-    "world_build_studio_local_texture_capture_camera" -> R.string.world_build_studio_local_texture_capture_camera
-    "world_build_studio_local_texture_edit_sketch" -> R.string.world_build_studio_local_texture_edit_sketch
-    "world_build_studio_local_texture_empty" -> R.string.world_build_studio_local_texture_empty
-    "world_build_studio_local_texture_importing" -> R.string.world_build_studio_local_texture_importing
     "world_build_studio_local_texture_load_failed" -> R.string.world_build_studio_local_texture_load_failed
-    "world_build_studio_local_texture_pick_photo" -> R.string.world_build_studio_local_texture_pick_photo
     "world_build_studio_local_texture_remove" -> R.string.world_build_studio_local_texture_remove
-    "world_build_studio_local_texture_removed_pending" -> R.string.world_build_studio_local_texture_removed_pending
     "world_build_studio_local_texture_removed_status" -> R.string.world_build_studio_local_texture_removed_status
-    "world_build_studio_local_texture_revert" -> R.string.world_build_studio_local_texture_revert
-    "world_build_studio_local_texture_reverted_status" -> R.string.world_build_studio_local_texture_reverted_status
-    "world_build_studio_local_texture_sketchpad" -> R.string.world_build_studio_local_texture_sketchpad
-    "world_build_studio_local_texture_subtitle" -> R.string.world_build_studio_local_texture_subtitle
     "world_build_studio_local_texture_title" -> R.string.world_build_studio_local_texture_title
-    "world_build_studio_local_texture_undo" -> R.string.world_build_studio_local_texture_undo
     "world_build_studio_local_texture_upload" -> R.string.world_build_studio_local_texture_upload
-    "world_build_studio_locked_notice" -> R.string.world_build_studio_locked_notice
-    "world_build_studio_locked_status" -> R.string.world_build_studio_locked_status
-    "world_build_studio_manual_uuid" -> R.string.world_build_studio_manual_uuid
-    "world_build_studio_mapping" -> R.string.world_build_studio_mapping
-    "world_build_studio_marquee_none_found" -> R.string.world_build_studio_marquee_none_found
-    "world_build_studio_marquee_pill_drag" -> R.string.world_build_studio_marquee_pill_drag
-    "world_build_studio_marquee_pill_drag_count" -> R.string.world_build_studio_marquee_pill_drag_count
-    "world_build_studio_max_select_distance_label" -> R.string.world_build_studio_max_select_distance_label
-    "world_build_studio_max_select_distance_range_error" -> R.string.world_build_studio_max_select_distance_range_error
-    "world_build_studio_max_select_distance_range_hint" -> R.string.world_build_studio_max_select_distance_range_hint
-    "world_build_studio_measure_avatar_height_cd" -> R.string.world_build_studio_measure_avatar_height_cd
-    "world_build_studio_measure_avatar_low_clearance" -> R.string.world_build_studio_measure_avatar_low_clearance
     "world_build_studio_measure_avatar_toggle" -> R.string.world_build_studio_measure_avatar_toggle
-    "world_build_studio_measure_clearance_badge" -> R.string.world_build_studio_measure_clearance_badge
     "world_build_studio_measure_deltas" -> R.string.world_build_studio_measure_deltas
-    "world_build_studio_measure_mode" -> R.string.world_build_studio_measure_mode
-    "world_build_studio_measure_pin_a_hint" -> R.string.world_build_studio_measure_pin_a_hint
-    "world_build_studio_measure_reset" -> R.string.world_build_studio_measure_reset
-    "world_build_studio_measure_swap" -> R.string.world_build_studio_measure_swap
-    "world_build_studio_media_active_title" -> R.string.world_build_studio_media_active_title
-    "world_build_studio_media_active_title_auto" -> R.string.world_build_studio_media_active_title_auto
-    "world_build_studio_media_align_uv" -> R.string.world_build_studio_media_align_uv
-    "world_build_studio_media_apply" -> R.string.world_build_studio_media_apply
-    "world_build_studio_media_auto_loop" -> R.string.world_build_studio_media_auto_loop
-    "world_build_studio_media_auto_play" -> R.string.world_build_studio_media_auto_play
-    "world_build_studio_media_auto_scale" -> R.string.world_build_studio_media_auto_scale
-    "world_build_studio_media_auto_zoom" -> R.string.world_build_studio_media_auto_zoom
-    "world_build_studio_media_bound_subtitle" -> R.string.world_build_studio_media_bound_subtitle
-    "world_build_studio_media_capability_unavailable" -> R.string.world_build_studio_media_capability_unavailable
-    "world_build_studio_media_control_bar_style" -> R.string.world_build_studio_media_control_bar_style
     "world_build_studio_media_controls_mini" -> R.string.world_build_studio_media_controls_mini
     "world_build_studio_media_controls_standard" -> R.string.world_build_studio_media_controls_standard
-    "world_build_studio_media_current_url" -> R.string.world_build_studio_media_current_url
-    "world_build_studio_media_empty_subtitle" -> R.string.world_build_studio_media_empty_subtitle
-    "world_build_studio_media_empty_title" -> R.string.world_build_studio_media_empty_title
-    "world_build_studio_media_first_click_interact" -> R.string.world_build_studio_media_first_click_interact
-    "world_build_studio_media_height_px" -> R.string.world_build_studio_media_height_px
-    "world_build_studio_media_home_url" -> R.string.world_build_studio_media_home_url
     "world_build_studio_media_home_url_placeholder" -> R.string.world_build_studio_media_home_url_placeholder
     "world_build_studio_media_invalid_size_error" -> R.string.world_build_studio_media_invalid_size_error
     "world_build_studio_media_invalid_url_error" -> R.string.world_build_studio_media_invalid_url_error
-    else -> 0
-}
-
-internal fun resolveStringResChunk24(name: String): Int = when (name) {
-    "world_build_studio_media_perm_anyone" -> R.string.world_build_studio_media_perm_anyone
-    "world_build_studio_media_perm_group" -> R.string.world_build_studio_media_perm_group
-    "world_build_studio_media_perm_none" -> R.string.world_build_studio_media_perm_none
-    "world_build_studio_media_perm_owner" -> R.string.world_build_studio_media_perm_owner
-    "world_build_studio_media_permissions_control" -> R.string.world_build_studio_media_permissions_control
-    "world_build_studio_media_permissions_header" -> R.string.world_build_studio_media_permissions_header
-    "world_build_studio_media_permissions_interact" -> R.string.world_build_studio_media_permissions_interact
-    "world_build_studio_media_remove" -> R.string.world_build_studio_media_remove
-    "world_build_studio_media_remove_confirm_body" -> R.string.world_build_studio_media_remove_confirm_body
-    "world_build_studio_media_remove_confirm_title" -> R.string.world_build_studio_media_remove_confirm_title
-    "world_build_studio_media_status_aligned" -> R.string.world_build_studio_media_status_aligned
-    "world_build_studio_media_status_applied" -> R.string.world_build_studio_media_status_applied
-    "world_build_studio_media_status_apply_failed" -> R.string.world_build_studio_media_status_apply_failed
-    "world_build_studio_media_status_remove_failed" -> R.string.world_build_studio_media_status_remove_failed
-    "world_build_studio_media_status_removed" -> R.string.world_build_studio_media_status_removed
-    "world_build_studio_media_whitelist_add" -> R.string.world_build_studio_media_whitelist_add
     "world_build_studio_media_whitelist_delete_cd" -> R.string.world_build_studio_media_whitelist_delete_cd
-    "world_build_studio_media_whitelist_empty" -> R.string.world_build_studio_media_whitelist_empty
-    "world_build_studio_media_whitelist_enable" -> R.string.world_build_studio_media_whitelist_enable
-    "world_build_studio_media_whitelist_header_off" -> R.string.world_build_studio_media_whitelist_header_off
-    "world_build_studio_media_whitelist_header_on" -> R.string.world_build_studio_media_whitelist_header_on
-    "world_build_studio_media_whitelist_pattern_label" -> R.string.world_build_studio_media_whitelist_pattern_label
     "world_build_studio_media_whitelist_pattern_placeholder" -> R.string.world_build_studio_media_whitelist_pattern_placeholder
-    "world_build_studio_media_width_px" -> R.string.world_build_studio_media_width_px
-    "world_build_studio_mode_legacy" -> R.string.world_build_studio_mode_legacy
     "world_build_studio_mode_media" -> R.string.world_build_studio_mode_media
-    "world_build_studio_mode_pbr" -> R.string.world_build_studio_mode_pbr
-    "world_build_studio_move_no_copy_body" -> R.string.world_build_studio_move_no_copy_body
-    "world_build_studio_move_no_copy_confirm" -> R.string.world_build_studio_move_no_copy_confirm
-    "world_build_studio_move_no_copy_title" -> R.string.world_build_studio_move_no_copy_title
-    "world_build_studio_multi_select" -> R.string.world_build_studio_multi_select
     "world_build_studio_name" -> R.string.world_build_studio_name
-    "world_build_studio_new_script" -> R.string.world_build_studio_new_script
-    "world_build_studio_next_part" -> R.string.world_build_studio_next_part
-    "world_build_studio_no_asset_selected" -> R.string.world_build_studio_no_asset_selected
-    "world_build_studio_no_copy_badge" -> R.string.world_build_studio_no_copy_badge
-    "world_build_studio_normal_map" -> R.string.world_build_studio_normal_map
-    "world_build_studio_normal_uv" -> R.string.world_build_studio_normal_uv
-    "world_build_studio_notecard_load_failed" -> R.string.world_build_studio_notecard_load_failed
-    "world_build_studio_notecard_object_id_unavailable" -> R.string.world_build_studio_notecard_object_id_unavailable
-    "world_build_studio_object_contains_no_items" -> R.string.world_build_studio_object_contains_no_items
-    "world_build_studio_object_contents_count" -> R.string.world_build_studio_object_contents_count
-    "world_build_studio_offset_u" -> R.string.world_build_studio_offset_u
-    "world_build_studio_offset_v" -> R.string.world_build_studio_offset_v
-    "world_build_studio_opacity" -> R.string.world_build_studio_opacity
-    "world_build_studio_open_full_perms" -> R.string.world_build_studio_open_full_perms
-    "world_build_studio_outliner_clear_search_cd" -> R.string.world_build_studio_outliner_clear_search_cd
-    "world_build_studio_outliner_delink_cd" -> R.string.world_build_studio_outliner_delink_cd
-    "world_build_studio_outliner_delink_confirm_message" -> R.string.world_build_studio_outliner_delink_confirm_message
-    "world_build_studio_outliner_delink_confirm_title" -> R.string.world_build_studio_outliner_delink_confirm_title
-    "world_build_studio_outliner_empty_filtered" -> R.string.world_build_studio_outliner_empty_filtered
-    "world_build_studio_outliner_focus_cd" -> R.string.world_build_studio_outliner_focus_cd
-    "world_build_studio_outliner_group_collapse_cd" -> R.string.world_build_studio_outliner_group_collapse_cd
-    "world_build_studio_outliner_group_expand_cd" -> R.string.world_build_studio_outliner_group_expand_cd
-    "world_build_studio_part_child_badge" -> R.string.world_build_studio_part_child_badge
-    "world_build_studio_part_root_badge" -> R.string.world_build_studio_part_root_badge
-    "world_build_studio_paste_face" -> R.string.world_build_studio_paste_face
-    "world_build_studio_paste_position_cd" -> R.string.world_build_studio_paste_position_cd
-    "world_build_studio_paste_rotation_cd" -> R.string.world_build_studio_paste_rotation_cd
-    "world_build_studio_paste_shape" -> R.string.world_build_studio_paste_shape
-    "world_build_studio_paste_size_cd" -> R.string.world_build_studio_paste_size_cd
-    "world_build_studio_path_cut_begin" -> R.string.world_build_studio_path_cut_begin
-    "world_build_studio_path_cut_end" -> R.string.world_build_studio_path_cut_end
-    "world_build_studio_pbr_alpha_blend" -> R.string.world_build_studio_pbr_alpha_blend
-    "world_build_studio_pbr_alpha_cutoff" -> R.string.world_build_studio_pbr_alpha_cutoff
-    "world_build_studio_pbr_alpha_mask" -> R.string.world_build_studio_pbr_alpha_mask
     "world_build_studio_pbr_alpha_opaque" -> R.string.world_build_studio_pbr_alpha_opaque
     "world_build_studio_pbr_alpha_rendering" -> R.string.world_build_studio_pbr_alpha_rendering
-    "world_build_studio_pbr_apply" -> R.string.world_build_studio_pbr_apply
-    "world_build_studio_pbr_apply_base_prompt" -> R.string.world_build_studio_pbr_apply_base_prompt
-    "world_build_studio_pbr_apply_material" -> R.string.world_build_studio_pbr_apply_material
-    "world_build_studio_pbr_base_color" -> R.string.world_build_studio_pbr_base_color
-    "world_build_studio_pbr_base_material" -> R.string.world_build_studio_pbr_base_material
-    "world_build_studio_pbr_base_material_uuid" -> R.string.world_build_studio_pbr_base_material_uuid
     "world_build_studio_pbr_blank_material" -> R.string.world_build_studio_pbr_blank_material
-    "world_build_studio_pbr_blue" -> R.string.world_build_studio_pbr_blue
-    "world_build_studio_pbr_capability_unavailable" -> R.string.world_build_studio_pbr_capability_unavailable
-    "world_build_studio_pbr_clear" -> R.string.world_build_studio_pbr_clear
-    "world_build_studio_pbr_clear_override" -> R.string.world_build_studio_pbr_clear_override
-    "world_build_studio_pbr_double_sided" -> R.string.world_build_studio_pbr_double_sided
-    "world_build_studio_pbr_emissive_color" -> R.string.world_build_studio_pbr_emissive_color
-    "world_build_studio_pbr_green" -> R.string.world_build_studio_pbr_green
-    "world_build_studio_pbr_loading_base" -> R.string.world_build_studio_pbr_loading_base
-    "world_build_studio_pbr_metallic" -> R.string.world_build_studio_pbr_metallic
-    "world_build_studio_pbr_red" -> R.string.world_build_studio_pbr_red
-    "world_build_studio_pbr_roughness" -> R.string.world_build_studio_pbr_roughness
-    "world_build_studio_pbr_surface_overrides" -> R.string.world_build_studio_pbr_surface_overrides
-    "world_build_studio_pbr_tex_base_color" -> R.string.world_build_studio_pbr_tex_base_color
-    "world_build_studio_pbr_tex_base_color_short" -> R.string.world_build_studio_pbr_tex_base_color_short
-    "world_build_studio_pbr_tex_emissive" -> R.string.world_build_studio_pbr_tex_emissive
-    "world_build_studio_pbr_tex_emissive_short" -> R.string.world_build_studio_pbr_tex_emissive_short
-    "world_build_studio_pbr_tex_metallic_roughness" -> R.string.world_build_studio_pbr_tex_metallic_roughness
-    "world_build_studio_pbr_tex_metallic_roughness_short" -> R.string.world_build_studio_pbr_tex_metallic_roughness_short
-    "world_build_studio_pbr_tex_normal" -> R.string.world_build_studio_pbr_tex_normal
     "world_build_studio_pbr_tex_normal_short" -> R.string.world_build_studio_pbr_tex_normal_short
-    "world_build_studio_pbr_textures" -> R.string.world_build_studio_pbr_textures
-    "world_build_studio_pbr_transparency" -> R.string.world_build_studio_pbr_transparency
     "world_build_studio_perm_copy" -> R.string.world_build_studio_perm_copy
     "world_build_studio_perm_modify" -> R.string.world_build_studio_perm_modify
     "world_build_studio_perm_transfer" -> R.string.world_build_studio_perm_transfer
-    "world_build_studio_perms_deed" -> R.string.world_build_studio_perms_deed
-    "world_build_studio_perms_deed_confirm_action" -> R.string.world_build_studio_perms_deed_confirm_action
-    "world_build_studio_perms_deed_confirm_message" -> R.string.world_build_studio_perms_deed_confirm_message
-    "world_build_studio_perms_deed_confirm_title" -> R.string.world_build_studio_perms_deed_confirm_title
-    "world_build_studio_perms_deed_hint_already_owned" -> R.string.world_build_studio_perms_deed_hint_already_owned
-    "world_build_studio_perms_deed_hint_no_group" -> R.string.world_build_studio_perms_deed_hint_no_group
-    "world_build_studio_perms_deed_hint_no_power" -> R.string.world_build_studio_perms_deed_hint_no_power
-    "world_build_studio_perms_deed_hint_no_transfer" -> R.string.world_build_studio_perms_deed_hint_no_transfer
-    "world_build_studio_perms_deed_hint_not_shared" -> R.string.world_build_studio_perms_deed_hint_not_shared
-    "world_build_studio_perms_deed_status" -> R.string.world_build_studio_perms_deed_status
-    "world_build_studio_perms_everyone" -> R.string.world_build_studio_perms_everyone
-    "world_build_studio_perms_everyone_copy" -> R.string.world_build_studio_perms_everyone_copy
-    "world_build_studio_perms_everyone_move" -> R.string.world_build_studio_perms_everyone_move
     "world_build_studio_perms_group" -> R.string.world_build_studio_perms_group
-    "world_build_studio_perms_group_assigned" -> R.string.world_build_studio_perms_group_assigned
-    "world_build_studio_perms_group_clear" -> R.string.world_build_studio_perms_group_clear
-    "world_build_studio_perms_group_cleared" -> R.string.world_build_studio_perms_group_cleared
-    "world_build_studio_perms_group_empty" -> R.string.world_build_studio_perms_group_empty
-    "world_build_studio_perms_group_none" -> R.string.world_build_studio_perms_group_none
-    "world_build_studio_perms_group_picker_title" -> R.string.world_build_studio_perms_group_picker_title
-    "world_build_studio_perms_group_set" -> R.string.world_build_studio_perms_group_set
-    "world_build_studio_perms_group_updated" -> R.string.world_build_studio_perms_group_updated
-    "world_build_studio_perms_next_owner" -> R.string.world_build_studio_perms_next_owner
-    "world_build_studio_perms_owner_summary" -> R.string.world_build_studio_perms_owner_summary
-    "world_build_studio_perms_rule_hint" -> R.string.world_build_studio_perms_rule_hint
-    "world_build_studio_perms_share_group" -> R.string.world_build_studio_perms_share_group
     "world_build_studio_picker_loading" -> R.string.world_build_studio_picker_loading
-    "world_build_studio_picker_title_material" -> R.string.world_build_studio_picker_title_material
-    "world_build_studio_picker_title_texture" -> R.string.world_build_studio_picker_title_texture
-    "world_build_studio_position_copied" -> R.string.world_build_studio_position_copied
-    "world_build_studio_position_local_section" -> R.string.world_build_studio_position_local_section
-    "world_build_studio_position_pasted" -> R.string.world_build_studio_position_pasted
-    "world_build_studio_position_reference_section" -> R.string.world_build_studio_position_reference_section
-    "world_build_studio_preflight_badge_c" -> R.string.world_build_studio_preflight_badge_c
-    "world_build_studio_preflight_badge_m" -> R.string.world_build_studio_preflight_badge_m
-    "world_build_studio_preflight_badge_t" -> R.string.world_build_studio_preflight_badge_t
-    "world_build_studio_preflight_collapse_cd" -> R.string.world_build_studio_preflight_collapse_cd
-    "world_build_studio_preflight_expand_cd" -> R.string.world_build_studio_preflight_expand_cd
-    "world_build_studio_preflight_fix_all" -> R.string.world_build_studio_preflight_fix_all
-    "world_build_studio_preflight_fix_all_confirm_title" -> R.string.world_build_studio_preflight_fix_all_confirm_title
-    "world_build_studio_preflight_fix_item" -> R.string.world_build_studio_preflight_fix_item
     "world_build_studio_preflight_fix_item_status" -> R.string.world_build_studio_preflight_fix_item_status
-    "world_build_studio_preflight_item_leak_tag" -> R.string.world_build_studio_preflight_item_leak_tag
-    "world_build_studio_preflight_item_mismatch_tag" -> R.string.world_build_studio_preflight_item_mismatch_tag
-    "world_build_studio_preflight_item_read_only_tag" -> R.string.world_build_studio_preflight_item_read_only_tag
-    "world_build_studio_preflight_next_owner_cd" -> R.string.world_build_studio_preflight_next_owner_cd
-    "world_build_studio_preflight_preset_copy_no_trans" -> R.string.world_build_studio_preflight_preset_copy_no_trans
-    "world_build_studio_preflight_preset_full_perm" -> R.string.world_build_studio_preflight_preset_full_perm
-    "world_build_studio_preflight_preset_label" -> R.string.world_build_studio_preflight_preset_label
-    "world_build_studio_preflight_preset_mod_copy_no_trans" -> R.string.world_build_studio_preflight_preset_mod_copy_no_trans
-    "world_build_studio_preflight_preset_mod_no_copy_trans" -> R.string.world_build_studio_preflight_preset_mod_no_copy_trans
-    "world_build_studio_preflight_preset_no_copy_trans" -> R.string.world_build_studio_preflight_preset_no_copy_trans
-    "world_build_studio_preflight_status_attention" -> R.string.world_build_studio_preflight_status_attention
-    "world_build_studio_preflight_status_ready" -> R.string.world_build_studio_preflight_status_ready
-    "world_build_studio_preflight_title" -> R.string.world_build_studio_preflight_title
-    "world_build_studio_preflight_warning_default_name" -> R.string.world_build_studio_preflight_warning_default_name
-    "world_build_studio_preflight_warning_missing_landmark" -> R.string.world_build_studio_preflight_warning_missing_landmark
-    "world_build_studio_preflight_warning_missing_notecard" -> R.string.world_build_studio_preflight_warning_missing_notecard
-    "world_build_studio_preflight_warning_missing_script" -> R.string.world_build_studio_preflight_warning_missing_script
-    "world_build_studio_prev_part" -> R.string.world_build_studio_prev_part
     "world_build_studio_price_l" -> R.string.world_build_studio_price_l
     "world_build_studio_prim_number" -> R.string.world_build_studio_prim_number
-    "world_build_studio_prim_type_sculpted" -> R.string.world_build_studio_prim_type_sculpted
-    "world_build_studio_profile_cut_begin" -> R.string.world_build_studio_profile_cut_begin
-    "world_build_studio_profile_cut_end" -> R.string.world_build_studio_profile_cut_end
-    "world_build_studio_quick_permissions" -> R.string.world_build_studio_quick_permissions
-    "world_build_studio_radius_offset" -> R.string.world_build_studio_radius_offset
-    "world_build_studio_read" -> R.string.world_build_studio_read
-    "world_build_studio_region_pos_section" -> R.string.world_build_studio_region_pos_section
-    "world_build_studio_region_pos_subtitle" -> R.string.world_build_studio_region_pos_subtitle
-    "world_build_studio_remove_from_object_body" -> R.string.world_build_studio_remove_from_object_body
-    "world_build_studio_remove_from_object_title" -> R.string.world_build_studio_remove_from_object_title
-    "world_build_studio_repeat_u" -> R.string.world_build_studio_repeat_u
-    "world_build_studio_repeat_v" -> R.string.world_build_studio_repeat_v
     "world_build_studio_repeats_per_meter" -> R.string.world_build_studio_repeats_per_meter
     "world_build_studio_repeats_per_meter_all_faces_hint" -> R.string.world_build_studio_repeats_per_meter_all_faces_hint
     "world_build_studio_repeats_per_meter_apply" -> R.string.world_build_studio_repeats_per_meter_apply
     "world_build_studio_repeats_per_meter_face_dimensions" -> R.string.world_build_studio_repeats_per_meter_face_dimensions
     "world_build_studio_repeats_per_meter_invalid_error" -> R.string.world_build_studio_repeats_per_meter_invalid_error
-    "world_build_studio_revolutions" -> R.string.world_build_studio_revolutions
-    "world_build_studio_rgb_channels" -> R.string.world_build_studio_rgb_channels
     "world_build_studio_rot_x" -> R.string.world_build_studio_rot_x
     "world_build_studio_rot_y" -> R.string.world_build_studio_rot_y
     "world_build_studio_rot_z" -> R.string.world_build_studio_rot_z
     "world_build_studio_rotation" -> R.string.world_build_studio_rotation
-    "world_build_studio_rotation_copied" -> R.string.world_build_studio_rotation_copied
-    "world_build_studio_rotation_pasted" -> R.string.world_build_studio_rotation_pasted
-    "world_build_studio_rotation_section" -> R.string.world_build_studio_rotation_section
-    "world_build_studio_script_reset" -> R.string.world_build_studio_script_reset
-    "world_build_studio_script_reset_status" -> R.string.world_build_studio_script_reset_status
-    "world_build_studio_script_run" -> R.string.world_build_studio_script_run
-    "world_build_studio_script_started_status" -> R.string.world_build_studio_script_started_status
-    "world_build_studio_script_status_checking" -> R.string.world_build_studio_script_status_checking
-    "world_build_studio_script_status_checking_cd" -> R.string.world_build_studio_script_status_checking_cd
-    "world_build_studio_script_status_running" -> R.string.world_build_studio_script_status_running
-    "world_build_studio_script_status_stopped" -> R.string.world_build_studio_script_status_stopped
-    "world_build_studio_script_status_unknown" -> R.string.world_build_studio_script_status_unknown
-    "world_build_studio_script_status_unknown_cd" -> R.string.world_build_studio_script_status_unknown_cd
-    "world_build_studio_script_stop" -> R.string.world_build_studio_script_stop
-    "world_build_studio_script_stopped_status" -> R.string.world_build_studio_script_stopped_status
-    "world_build_studio_scripts_recompile_all" -> R.string.world_build_studio_scripts_recompile_all
-    "world_build_studio_scripts_recompile_cancel" -> R.string.world_build_studio_scripts_recompile_cancel
-    "world_build_studio_scripts_recompile_close_cd" -> R.string.world_build_studio_scripts_recompile_close_cd
-    "world_build_studio_scripts_recompile_done" -> R.string.world_build_studio_scripts_recompile_done
     "world_build_studio_scripts_recompile_percent" -> R.string.world_build_studio_scripts_recompile_percent
-    else -> 0
-}
-
-internal fun resolveStringResChunk25(name: String): Int = when (name) {
-    "world_build_studio_scripts_recompile_progress_cd" -> R.string.world_build_studio_scripts_recompile_progress_cd
-    "world_build_studio_scripts_recompile_start" -> R.string.world_build_studio_scripts_recompile_start
-    "world_build_studio_scripts_recompile_status_compiled" -> R.string.world_build_studio_scripts_recompile_status_compiled
-    "world_build_studio_scripts_recompile_status_compiling" -> R.string.world_build_studio_scripts_recompile_status_compiling
-    "world_build_studio_scripts_recompile_status_failed" -> R.string.world_build_studio_scripts_recompile_status_failed
-    "world_build_studio_scripts_recompile_status_failed_fallback" -> R.string.world_build_studio_scripts_recompile_status_failed_fallback
-    "world_build_studio_scripts_recompile_status_queued" -> R.string.world_build_studio_scripts_recompile_status_queued
-    "world_build_studio_scripts_recompile_status_skipped_experience_unauthorized" -> R.string.world_build_studio_scripts_recompile_status_skipped_experience_unauthorized
-    "world_build_studio_scripts_recompile_status_skipped_language" -> R.string.world_build_studio_scripts_recompile_status_skipped_language
-    "world_build_studio_scripts_recompile_status_skipped_no_modify" -> R.string.world_build_studio_scripts_recompile_status_skipped_no_modify
-    "world_build_studio_scripts_recompile_status_skipped_permissions" -> R.string.world_build_studio_scripts_recompile_status_skipped_permissions
-    "world_build_studio_scripts_recompile_summary" -> R.string.world_build_studio_scripts_recompile_summary
-    "world_build_studio_scripts_recompile_target_label" -> R.string.world_build_studio_scripts_recompile_target_label
-    "world_build_studio_scripts_recompile_target_lsl2" -> R.string.world_build_studio_scripts_recompile_target_lsl2
-    "world_build_studio_scripts_recompile_title" -> R.string.world_build_studio_scripts_recompile_title
     "world_build_studio_scripts_reset_all" -> R.string.world_build_studio_scripts_reset_all
-    "world_build_studio_scripts_reset_all_confirm_title" -> R.string.world_build_studio_scripts_reset_all_confirm_title
-    "world_build_studio_scripts_run_all" -> R.string.world_build_studio_scripts_run_all
-    "world_build_studio_scripts_section_title" -> R.string.world_build_studio_scripts_section_title
-    "world_build_studio_scripts_stop_all" -> R.string.world_build_studio_scripts_stop_all
-    "world_build_studio_scripts_stop_all_confirm_title" -> R.string.world_build_studio_scripts_stop_all_confirm_title
-    "world_build_studio_sculpt_apply" -> R.string.world_build_studio_sculpt_apply
-    "world_build_studio_sculpt_invert" -> R.string.world_build_studio_sculpt_invert
-    "world_build_studio_sculpt_map_label" -> R.string.world_build_studio_sculpt_map_label
-    "world_build_studio_sculpt_map_pick" -> R.string.world_build_studio_sculpt_map_pick
-    "world_build_studio_sculpt_map_picker_title" -> R.string.world_build_studio_sculpt_map_picker_title
-    "world_build_studio_sculpt_mirror" -> R.string.world_build_studio_sculpt_mirror
-    "world_build_studio_sculpt_status_updated" -> R.string.world_build_studio_sculpt_status_updated
-    "world_build_studio_sculpt_stitching" -> R.string.world_build_studio_sculpt_stitching
-    "world_build_studio_sculpt_stitching_cylinder" -> R.string.world_build_studio_sculpt_stitching_cylinder
-    "world_build_studio_sculpt_stitching_plane" -> R.string.world_build_studio_sculpt_stitching_plane
-    "world_build_studio_sculpt_stitching_sphere" -> R.string.world_build_studio_sculpt_stitching_sphere
     "world_build_studio_sculpt_stitching_torus" -> R.string.world_build_studio_sculpt_stitching_torus
-    "world_build_studio_select_movable_only_label" -> R.string.world_build_studio_select_movable_only_label
-    "world_build_studio_select_movable_only_summary" -> R.string.world_build_studio_select_movable_only_summary
-    "world_build_studio_select_owned_only_label" -> R.string.world_build_studio_select_owned_only_label
-    "world_build_studio_select_owned_only_summary" -> R.string.world_build_studio_select_owned_only_summary
-    "world_build_studio_selection_filters_section_title" -> R.string.world_build_studio_selection_filters_section_title
-    "world_build_studio_display_overlays_section_title" -> R.string.world_build_studio_display_overlays_section_title
-    "world_build_studio_show_hidden_selection_label" -> R.string.world_build_studio_show_hidden_selection_label
-    "world_build_studio_show_hidden_selection_summary" -> R.string.world_build_studio_show_hidden_selection_summary
-    "world_build_studio_show_light_radius_label" -> R.string.world_build_studio_show_light_radius_label
-    "world_build_studio_show_light_radius_summary" -> R.string.world_build_studio_show_light_radius_summary
-    "world_build_studio_set_sale" -> R.string.world_build_studio_set_sale
-    "world_build_studio_shape_copied_status" -> R.string.world_build_studio_shape_copied_status
-    "world_build_studio_shape_copy_invalid_sculpt" -> R.string.world_build_studio_shape_copy_invalid_sculpt
-    "world_build_studio_shape_copy_mesh_unsupported" -> R.string.world_build_studio_shape_copy_mesh_unsupported
-    "world_build_studio_shape_foliage_canopy_aquatic" -> R.string.world_build_studio_shape_foliage_canopy_aquatic
-    "world_build_studio_shape_foliage_canopy_bush" -> R.string.world_build_studio_shape_foliage_canopy_bush
-    "world_build_studio_shape_foliage_canopy_conifer" -> R.string.world_build_studio_shape_foliage_canopy_conifer
-    "world_build_studio_shape_foliage_canopy_deciduous" -> R.string.world_build_studio_shape_foliage_canopy_deciduous
-    "world_build_studio_shape_foliage_canopy_ground_cover" -> R.string.world_build_studio_shape_foliage_canopy_ground_cover
-    "world_build_studio_shape_foliage_canopy_label" -> R.string.world_build_studio_shape_foliage_canopy_label
-    "world_build_studio_shape_foliage_canopy_palm" -> R.string.world_build_studio_shape_foliage_canopy_palm
-    "world_build_studio_shape_foliage_kind_grass" -> R.string.world_build_studio_shape_foliage_kind_grass
-    "world_build_studio_shape_foliage_kind_label" -> R.string.world_build_studio_shape_foliage_kind_label
-    "world_build_studio_shape_foliage_kind_tree" -> R.string.world_build_studio_shape_foliage_kind_tree
-    "world_build_studio_shape_foliage_read_only" -> R.string.world_build_studio_shape_foliage_read_only
-    "world_build_studio_shape_foliage_title" -> R.string.world_build_studio_shape_foliage_title
-    "world_build_studio_shape_mesh_read_only" -> R.string.world_build_studio_shape_mesh_read_only
-    "world_build_studio_shape_pasted_status" -> R.string.world_build_studio_shape_pasted_status
-    "world_build_studio_shininess" -> R.string.world_build_studio_shininess
-    "world_build_studio_size_copied" -> R.string.world_build_studio_size_copied
-    "world_build_studio_size_lock_ratio_cd" -> R.string.world_build_studio_size_lock_ratio_cd
-    "world_build_studio_size_lock_ratio_state_off" -> R.string.world_build_studio_size_lock_ratio_state_off
-    "world_build_studio_size_lock_ratio_state_on" -> R.string.world_build_studio_size_lock_ratio_state_on
-    "world_build_studio_size_pasted" -> R.string.world_build_studio_size_pasted
-    "world_build_studio_size_ratio_locked_hint" -> R.string.world_build_studio_size_ratio_locked_hint
-    "world_build_studio_size_ratio_locked_status" -> R.string.world_build_studio_size_ratio_locked_status
-    "world_build_studio_size_ratio_unlocked_status" -> R.string.world_build_studio_size_ratio_unlocked_status
-    "world_build_studio_size_section" -> R.string.world_build_studio_size_section
-    "world_build_studio_size_stretch_both_sides" -> R.string.world_build_studio_size_stretch_both_sides
-    "world_build_studio_size_stretch_textures" -> R.string.world_build_studio_size_stretch_textures
-    "world_build_studio_size_unlock_ratio_cd" -> R.string.world_build_studio_size_unlock_ratio_cd
-    "world_build_studio_size_x" -> R.string.world_build_studio_size_x
-    "world_build_studio_size_y" -> R.string.world_build_studio_size_y
-    "world_build_studio_size_z" -> R.string.world_build_studio_size_z
-    "world_build_studio_skew" -> R.string.world_build_studio_skew
-    "world_build_studio_specular_color" -> R.string.world_build_studio_specular_color
-    "world_build_studio_specular_map" -> R.string.world_build_studio_specular_map
-    "world_build_studio_specular_uv" -> R.string.world_build_studio_specular_uv
-    "world_build_studio_status_added_item" -> R.string.world_build_studio_status_added_item
-    "world_build_studio_status_applied_base_material" -> R.string.world_build_studio_status_applied_base_material
-    "world_build_studio_status_applied_transform" -> R.string.world_build_studio_status_applied_transform
-    "world_build_studio_status_box_select_off" -> R.string.world_build_studio_status_box_select_off
-    "world_build_studio_status_box_select_on" -> R.string.world_build_studio_status_box_select_on
     "world_build_studio_status_changed_shape" -> R.string.world_build_studio_status_changed_shape
-    "world_build_studio_status_cleared_multi_select" -> R.string.world_build_studio_status_cleared_multi_select
-    "world_build_studio_status_cleared_pbr_override" -> R.string.world_build_studio_status_cleared_pbr_override
-    "world_build_studio_status_commit_pbr_failed" -> R.string.world_build_studio_status_commit_pbr_failed
-    "world_build_studio_status_committed_pbr_override" -> R.string.world_build_studio_status_committed_pbr_override
-    "world_build_studio_status_copied_selection" -> R.string.world_build_studio_status_copied_selection
     "world_build_studio_status_copied_to_inventory" -> R.string.world_build_studio_status_copied_to_inventory
-    "world_build_studio_status_copy_selection_off" -> R.string.world_build_studio_status_copy_selection_off
-    "world_build_studio_status_copy_selection_on" -> R.string.world_build_studio_status_copy_selection_on
-    "world_build_studio_status_created_new_script" -> R.string.world_build_studio_status_created_new_script
-    "world_build_studio_status_delink_requested" -> R.string.world_build_studio_status_delink_requested
-    "world_build_studio_status_duplicated_object" -> R.string.world_build_studio_status_duplicated_object
-    "world_build_studio_status_enter_valid_base_material_uuid" -> R.string.world_build_studio_status_enter_valid_base_material_uuid
-    "world_build_studio_status_failed_base_material" -> R.string.world_build_studio_status_failed_base_material
-    "world_build_studio_status_failed_clear_pbr_override" -> R.string.world_build_studio_status_failed_clear_pbr_override
-    "world_build_studio_status_invalid_base_color_uuid" -> R.string.world_build_studio_status_invalid_base_color_uuid
-    "world_build_studio_status_invalid_emissive_uuid" -> R.string.world_build_studio_status_invalid_emissive_uuid
-    "world_build_studio_status_invalid_mr_uuid" -> R.string.world_build_studio_status_invalid_mr_uuid
-    "world_build_studio_status_invalid_normal_uuid" -> R.string.world_build_studio_status_invalid_normal_uuid
-    "world_build_studio_status_invalid_texture_uuid" -> R.string.world_build_studio_status_invalid_texture_uuid
-    "world_build_studio_status_moved_item" -> R.string.world_build_studio_status_moved_item
     "world_build_studio_status_moved_to_inventory" -> R.string.world_build_studio_status_moved_to_inventory
-    "world_build_studio_status_multi_select_off" -> R.string.world_build_studio_status_multi_select_off
-    "world_build_studio_status_multi_select_on" -> R.string.world_build_studio_status_multi_select_on
-    "world_build_studio_status_removed_item" -> R.string.world_build_studio_status_removed_item
-    "world_build_studio_status_rezzed_foliage" -> R.string.world_build_studio_status_rezzed_foliage
     "world_build_studio_status_rezzed_platform" -> R.string.world_build_studio_status_rezzed_platform
-    "world_build_studio_status_rezzed_preset" -> R.string.world_build_studio_status_rezzed_preset
-    "world_build_studio_status_rezzed_random_grass" -> R.string.world_build_studio_status_rezzed_random_grass
-    "world_build_studio_status_rezzed_random_tree" -> R.string.world_build_studio_status_rezzed_random_tree
-    "world_build_studio_status_saved_object_info" -> R.string.world_build_studio_status_saved_object_info
-    "world_build_studio_status_sent_shape_update" -> R.string.world_build_studio_status_sent_shape_update
-    "world_build_studio_status_updated_everyone_perms" -> R.string.world_build_studio_status_updated_everyone_perms
-    "world_build_studio_status_updated_group_perms" -> R.string.world_build_studio_status_updated_group_perms
-    "world_build_studio_status_updated_next_owner_perms" -> R.string.world_build_studio_status_updated_next_owner_perms
-    "world_build_studio_status_updated_sale_settings" -> R.string.world_build_studio_status_updated_sale_settings
-    "world_build_studio_status_updated_texture" -> R.string.world_build_studio_status_updated_texture
-    "world_build_studio_surface_reflectance" -> R.string.world_build_studio_surface_reflectance
-    "world_build_studio_swatch_applied_status" -> R.string.world_build_studio_swatch_applied_status
-    "world_build_studio_swatch_apply_failed" -> R.string.world_build_studio_swatch_apply_failed
-    "world_build_studio_swatch_channel_blinn_phong" -> R.string.world_build_studio_swatch_channel_blinn_phong
-    "world_build_studio_swatch_channel_diffuse" -> R.string.world_build_studio_swatch_channel_diffuse
-    "world_build_studio_swatch_channel_pbr" -> R.string.world_build_studio_swatch_channel_pbr
-    "world_build_studio_swatch_channel_uv_scale" -> R.string.world_build_studio_swatch_channel_uv_scale
-    "world_build_studio_swatch_clear" -> R.string.world_build_studio_swatch_clear
-    "world_build_studio_swatch_clear_confirm_action" -> R.string.world_build_studio_swatch_clear_confirm_action
-    "world_build_studio_swatch_clear_confirm_title" -> R.string.world_build_studio_swatch_clear_confirm_title
-    "world_build_studio_swatch_delete_cd" -> R.string.world_build_studio_swatch_delete_cd
-    "world_build_studio_swatch_empty_hint" -> R.string.world_build_studio_swatch_empty_hint
-    "world_build_studio_swatch_missing_caps_status" -> R.string.world_build_studio_swatch_missing_caps_status
-    "world_build_studio_swatch_no_channels_selected" -> R.string.world_build_studio_swatch_no_channels_selected
-    "world_build_studio_swatch_object_uuid_unavailable" -> R.string.world_build_studio_swatch_object_uuid_unavailable
-    "world_build_studio_swatch_pick_face" -> R.string.world_build_studio_swatch_pick_face
-    "world_build_studio_swatch_pin_cd" -> R.string.world_build_studio_swatch_pin_cd
-    "world_build_studio_swatch_removed_notice" -> R.string.world_build_studio_swatch_removed_notice
-    "world_build_studio_swatch_save" -> R.string.world_build_studio_swatch_save
-    "world_build_studio_swatch_saved_status" -> R.string.world_build_studio_swatch_saved_status
-    "world_build_studio_swatch_tile_cd" -> R.string.world_build_studio_swatch_tile_cd
-    "world_build_studio_swatch_tray_title" -> R.string.world_build_studio_swatch_tray_title
-    "world_build_studio_swatch_unpin_cd" -> R.string.world_build_studio_swatch_unpin_cd
-    "world_build_studio_sync_with_diffuse_uv" -> R.string.world_build_studio_sync_with_diffuse_uv
-    "world_build_studio_tab_align" -> R.string.world_build_studio_tab_align
-    "world_build_studio_tab_array" -> R.string.world_build_studio_tab_array
     "world_build_studio_tab_contents" -> R.string.world_build_studio_tab_contents
-    "world_build_studio_tab_create" -> R.string.world_build_studio_tab_create
-    "world_build_studio_tab_features" -> R.string.world_build_studio_tab_features
-    "world_build_studio_tab_object" -> R.string.world_build_studio_tab_object
-    "world_build_studio_tab_perms" -> R.string.world_build_studio_tab_perms
-    "world_build_studio_tab_shape" -> R.string.world_build_studio_tab_shape
     "world_build_studio_tab_texture" -> R.string.world_build_studio_tab_texture
-    "world_build_studio_taper_x" -> R.string.world_build_studio_taper_x
-    "world_build_studio_taper_y" -> R.string.world_build_studio_taper_y
-    "world_build_studio_texture_uuid" -> R.string.world_build_studio_texture_uuid
-    "world_build_studio_title" -> R.string.world_build_studio_title
-    "world_build_studio_top_shear_x" -> R.string.world_build_studio_top_shear_x
-    "world_build_studio_top_shear_y" -> R.string.world_build_studio_top_shear_y
-    "world_build_studio_twist" -> R.string.world_build_studio_twist
-    "world_build_studio_twist_begin" -> R.string.world_build_studio_twist_begin
-    "world_build_studio_unlocked_status" -> R.string.world_build_studio_unlocked_status
-    "world_build_studio_update_name_description" -> R.string.world_build_studio_update_name_description
-    "world_build_studio_uv_action_decrease_repeat" -> R.string.world_build_studio_uv_action_decrease_repeat
-    "world_build_studio_uv_action_increase_repeat" -> R.string.world_build_studio_uv_action_increase_repeat
-    "world_build_studio_uv_action_pan_down" -> R.string.world_build_studio_uv_action_pan_down
-    "world_build_studio_uv_action_pan_left" -> R.string.world_build_studio_uv_action_pan_left
-    "world_build_studio_uv_action_pan_right" -> R.string.world_build_studio_uv_action_pan_right
-    "world_build_studio_uv_action_pan_up" -> R.string.world_build_studio_uv_action_pan_up
-    "world_build_studio_uv_action_reset" -> R.string.world_build_studio_uv_action_reset
-    "world_build_studio_uv_action_rotate_ccw" -> R.string.world_build_studio_uv_action_rotate_ccw
-    "world_build_studio_uv_action_rotate_cw" -> R.string.world_build_studio_uv_action_rotate_cw
-    "world_build_studio_uv_axis_u_handle_cd" -> R.string.world_build_studio_uv_axis_u_handle_cd
-    "world_build_studio_uv_axis_v_handle_cd" -> R.string.world_build_studio_uv_axis_v_handle_cd
-    "world_build_studio_uv_canvas_cd" -> R.string.world_build_studio_uv_canvas_cd
-    "world_build_studio_uv_canvas_gesture_hint" -> R.string.world_build_studio_uv_canvas_gesture_hint
-    "world_build_studio_uv_canvas_readonly_hint" -> R.string.world_build_studio_uv_canvas_readonly_hint
-    "world_build_studio_uv_canvas_state" -> R.string.world_build_studio_uv_canvas_state
-    "world_build_studio_uv_canvas_title" -> R.string.world_build_studio_uv_canvas_title
-    "world_build_studio_uv_canvas_wireframe_label" -> R.string.world_build_studio_uv_canvas_wireframe_label
-    "world_build_studio_uv_chip_live_preview" -> R.string.world_build_studio_uv_chip_live_preview
-    "world_build_studio_uv_chip_lock_aspect" -> R.string.world_build_studio_uv_chip_lock_aspect
-    "world_build_studio_uv_chip_snap_quarter" -> R.string.world_build_studio_uv_chip_snap_quarter
-    "world_build_studio_uv_chip_snap_rotation" -> R.string.world_build_studio_uv_chip_snap_rotation
-    "world_build_studio_uv_numeric_collapsed" -> R.string.world_build_studio_uv_numeric_collapsed
-    "world_build_studio_uv_numeric_controls_title" -> R.string.world_build_studio_uv_numeric_controls_title
-    "world_build_studio_uv_numeric_expanded" -> R.string.world_build_studio_uv_numeric_expanded
-    "world_build_studio_uv_readout_offset" -> R.string.world_build_studio_uv_readout_offset
-    "world_build_studio_uv_readout_offset_value" -> R.string.world_build_studio_uv_readout_offset_value
-    "world_build_studio_uv_readout_repeat" -> R.string.world_build_studio_uv_readout_repeat
-    "world_build_studio_uv_readout_repeat_value" -> R.string.world_build_studio_uv_readout_repeat_value
-    "world_build_studio_uv_readout_rot" -> R.string.world_build_studio_uv_readout_rot
-    "world_build_studio_uv_readout_rot_value" -> R.string.world_build_studio_uv_readout_rot_value
-    "world_build_studio_uv_reset" -> R.string.world_build_studio_uv_reset
-    "world_build_studio_viewport_eyedropper_cd" -> R.string.world_build_studio_viewport_eyedropper_cd
-    "world_build_studio_viewport_eyedropper_label" -> R.string.world_build_studio_viewport_eyedropper_label
-    "world_build_studio_viewport_eyedropper_unavailable" -> R.string.world_build_studio_viewport_eyedropper_unavailable
-    "world_build_studio_viewport_loupe_hint" -> R.string.world_build_studio_viewport_loupe_hint
-    "world_build_studio_viewport_loupe_surface_desc" -> R.string.world_build_studio_viewport_loupe_surface_desc
-    "world_build_studio_viewport_loupe_title" -> R.string.world_build_studio_viewport_loupe_title
-    "world_build_undo_kind_applied" -> R.string.world_build_undo_kind_applied
     "world_clear_overlays_cd" -> R.string.world_clear_overlays_cd
     "world_clear_overlays_chip" -> R.string.world_clear_overlays_chip
-    else -> 0
-}
-
-internal fun resolveStringResChunk26(name: String): Int = when (name) {
     "world_combat_log_detail_collision" -> R.string.world_combat_log_detail_collision
     "world_combat_log_detail_damage" -> R.string.world_combat_log_detail_damage
     "world_combat_log_detail_death" -> R.string.world_combat_log_detail_death
     "world_combat_log_detail_heal" -> R.string.world_combat_log_detail_heal
     "world_combat_log_detail_reset" -> R.string.world_combat_log_detail_reset
     "world_confirm_delete_action" -> R.string.world_confirm_delete_action
-    "world_confirm_delete_locked_object_message" -> R.string.world_confirm_delete_locked_object_message
-    "world_confirm_delete_locked_object_title" -> R.string.world_confirm_delete_locked_object_title
     "world_confirm_delete_object_message" -> R.string.world_confirm_delete_object_message
     "world_confirm_delete_object_title" -> R.string.world_confirm_delete_object_title
     "world_drop_err_rlva_edit" -> R.string.world_drop_err_rlva_edit
@@ -1090,91 +187,10 @@ internal fun resolveStringResChunk26(name: String): Int = when (name) {
     "world_inspector_linkset_root_badge" -> R.string.world_inspector_linkset_root_badge
     "world_inspector_linkset_toggle_collapse_cd" -> R.string.world_inspector_linkset_toggle_collapse_cd
     "world_inspector_linkset_toggle_expand_cd" -> R.string.world_inspector_linkset_toggle_expand_cd
-    "world_inventory_restore_no_copy_blocked" -> R.string.world_inventory_restore_no_copy_blocked
-    "world_local_mesh_active_badge" -> R.string.world_local_mesh_active_badge
-    "world_local_mesh_add_action" -> R.string.world_local_mesh_add_action
-    "world_local_mesh_added_status" -> R.string.world_local_mesh_added_status
-    "world_local_mesh_applied_status" -> R.string.world_local_mesh_applied_status
-    "world_local_mesh_apply_action" -> R.string.world_local_mesh_apply_action
-    "world_local_mesh_apply_failed" -> R.string.world_local_mesh_apply_failed
-    "world_local_mesh_auto_reload_label" -> R.string.world_local_mesh_auto_reload_label
-    "world_local_mesh_auto_reloaded_status" -> R.string.world_local_mesh_auto_reloaded_status
-    "world_local_mesh_clear_action" -> R.string.world_local_mesh_clear_action
-    "world_local_mesh_cleared_status" -> R.string.world_local_mesh_cleared_status
-    "world_local_mesh_close_action" -> R.string.world_local_mesh_close_action
-    "world_local_mesh_empty_body" -> R.string.world_local_mesh_empty_body
-    "world_local_mesh_empty_title" -> R.string.world_local_mesh_empty_title
-    "world_local_mesh_entry_hint" -> R.string.world_local_mesh_entry_hint
     "world_local_mesh_file_too_large" -> R.string.world_local_mesh_file_too_large
     "world_local_mesh_load_failed" -> R.string.world_local_mesh_load_failed
-    "world_local_mesh_lod_assigned_status" -> R.string.world_local_mesh_lod_assigned_status
-    "world_local_mesh_lod_high" -> R.string.world_local_mesh_lod_high
-    "world_local_mesh_lod_low" -> R.string.world_local_mesh_lod_low
-    "world_local_mesh_lod_lowest" -> R.string.world_local_mesh_lod_lowest
-    "world_local_mesh_lod_med" -> R.string.world_local_mesh_lod_med
     "world_local_mesh_open_action" -> R.string.world_local_mesh_open_action
-    "world_local_mesh_override_active_hint" -> R.string.world_local_mesh_override_active_hint
-    "world_local_mesh_parse_failed" -> R.string.world_local_mesh_parse_failed
-    "world_local_mesh_promotion_banner" -> R.string.world_local_mesh_promotion_banner
-    "world_local_mesh_reload_action" -> R.string.world_local_mesh_reload_action
-    "world_local_mesh_reloaded_status" -> R.string.world_local_mesh_reloaded_status
-    "world_local_mesh_remove_action" -> R.string.world_local_mesh_remove_action
-    "world_local_mesh_removed_status" -> R.string.world_local_mesh_removed_status
-    "world_local_mesh_restored_status" -> R.string.world_local_mesh_restored_status
-    "world_local_mesh_rez_failed" -> R.string.world_local_mesh_rez_failed
-    "world_local_mesh_rez_placeholder_action" -> R.string.world_local_mesh_rez_placeholder_action
-    "world_local_mesh_rezzed_status" -> R.string.world_local_mesh_rezzed_status
-    "world_local_mesh_stats_rigged" -> R.string.world_local_mesh_stats_rigged
-    "world_local_mesh_stats_static" -> R.string.world_local_mesh_stats_static
-    "world_local_mesh_subtitle" -> R.string.world_local_mesh_subtitle
-    "world_local_mesh_target_caption" -> R.string.world_local_mesh_target_caption
-    "world_local_mesh_target_caption_with_point" -> R.string.world_local_mesh_target_caption_with_point
-    "world_local_mesh_target_no_attachments" -> R.string.world_local_mesh_target_no_attachments
-    "world_local_mesh_target_no_prim" -> R.string.world_local_mesh_target_no_prim
-    "world_local_mesh_target_selected_prim" -> R.string.world_local_mesh_target_selected_prim
-    "world_local_mesh_target_worn_attachment" -> R.string.world_local_mesh_target_worn_attachment
-    "world_local_mesh_title" -> R.string.world_local_mesh_title
-    "world_local_mesh_undo_action" -> R.string.world_local_mesh_undo_action
-    "world_local_mesh_unnamed_attachment" -> R.string.world_local_mesh_unnamed_attachment
-    "world_local_mesh_unnamed_prim" -> R.string.world_local_mesh_unnamed_prim
-    "world_local_mesh_upload_action" -> R.string.world_local_mesh_upload_action
-    "world_lsl_preproc_diag_circular_include" -> R.string.world_lsl_preproc_diag_circular_include
-    "world_lsl_preproc_diag_duplicate_else" -> R.string.world_lsl_preproc_diag_duplicate_else
-    "world_lsl_preproc_diag_elif_after_else" -> R.string.world_lsl_preproc_diag_elif_after_else
-    "world_lsl_preproc_diag_empty_if_expression" -> R.string.world_lsl_preproc_diag_empty_if_expression
-    "world_lsl_preproc_diag_error_directive_empty" -> R.string.world_lsl_preproc_diag_error_directive_empty
-    "world_lsl_preproc_diag_expansion_char_budget_exceeded" -> R.string.world_lsl_preproc_diag_expansion_char_budget_exceeded
-    "world_lsl_preproc_diag_expected_macro_name_after_ifdef" -> R.string.world_lsl_preproc_diag_expected_macro_name_after_ifdef
-    "world_lsl_preproc_diag_expected_macro_name_after_ifndef" -> R.string.world_lsl_preproc_diag_expected_macro_name_after_ifndef
-    "world_lsl_preproc_diag_expected_macro_name_after_undef" -> R.string.world_lsl_preproc_diag_expected_macro_name_after_undef
-    "world_lsl_preproc_diag_if_expr_division_by_zero" -> R.string.world_lsl_preproc_diag_if_expr_division_by_zero
-    "world_lsl_preproc_diag_if_expr_expected_expression" -> R.string.world_lsl_preproc_diag_if_expr_expected_expression
-    "world_lsl_preproc_diag_if_expr_expected_ternary_colon" -> R.string.world_lsl_preproc_diag_if_expr_expected_ternary_colon
-    "world_lsl_preproc_diag_if_expr_invalid_hex_literal" -> R.string.world_lsl_preproc_diag_if_expr_invalid_hex_literal
-    "world_lsl_preproc_diag_if_expr_invalid_int_literal" -> R.string.world_lsl_preproc_diag_if_expr_invalid_int_literal
-    "world_lsl_preproc_diag_if_expr_missing_closing_paren" -> R.string.world_lsl_preproc_diag_if_expr_missing_closing_paren
-    "world_lsl_preproc_diag_if_expr_modulo_by_zero" -> R.string.world_lsl_preproc_diag_if_expr_modulo_by_zero
-    "world_lsl_preproc_diag_if_expr_unexpected_token" -> R.string.world_lsl_preproc_diag_if_expr_unexpected_token
-    "world_lsl_preproc_diag_include_load_failed" -> R.string.world_lsl_preproc_diag_include_load_failed
-    "world_lsl_preproc_diag_include_not_found" -> R.string.world_lsl_preproc_diag_include_not_found
-    "world_lsl_preproc_diag_include_not_found_with_locations" -> R.string.world_lsl_preproc_diag_include_not_found_with_locations
     "world_lsl_preproc_diag_invalid_define_directive" -> R.string.world_lsl_preproc_diag_invalid_define_directive
-    "world_lsl_preproc_diag_invalid_include_syntax" -> R.string.world_lsl_preproc_diag_invalid_include_syntax
-    "world_lsl_preproc_diag_invalid_macro_param" -> R.string.world_lsl_preproc_diag_invalid_macro_param
-    "world_lsl_preproc_diag_max_include_depth_exceeded" -> R.string.world_lsl_preproc_diag_max_include_depth_exceeded
-    "world_lsl_preproc_diag_max_include_expansions_exceeded" -> R.string.world_lsl_preproc_diag_max_include_expansions_exceeded
-    "world_lsl_preproc_diag_max_macro_expansions_exceeded" -> R.string.world_lsl_preproc_diag_max_macro_expansions_exceeded
-    "world_lsl_preproc_diag_switch_duplicate_default" -> R.string.world_lsl_preproc_diag_switch_duplicate_default
-    "world_lsl_preproc_diag_switch_expected_open_brace" -> R.string.world_lsl_preproc_diag_switch_expected_open_brace
-    "world_lsl_preproc_diag_switch_unterminated_block" -> R.string.world_lsl_preproc_diag_switch_unterminated_block
-    "world_lsl_preproc_diag_switch_unterminated_expression" -> R.string.world_lsl_preproc_diag_switch_unterminated_expression
-    "world_lsl_preproc_diag_unexpected_elif" -> R.string.world_lsl_preproc_diag_unexpected_elif
-    "world_lsl_preproc_diag_unexpected_else" -> R.string.world_lsl_preproc_diag_unexpected_else
-    "world_lsl_preproc_diag_unexpected_endif" -> R.string.world_lsl_preproc_diag_unexpected_endif
-    "world_lsl_preproc_diag_unknown_directive" -> R.string.world_lsl_preproc_diag_unknown_directive
-    "world_lsl_preproc_diag_unterminated_conditional" -> R.string.world_lsl_preproc_diag_unterminated_conditional
-    "world_lsl_preproc_diag_unterminated_macro_param_list" -> R.string.world_lsl_preproc_diag_unterminated_macro_param_list
-    "world_lsl_preproc_diag_warning_directive_empty" -> R.string.world_lsl_preproc_diag_warning_directive_empty
     "world_lsl_preproc_severity_error" -> R.string.world_lsl_preproc_severity_error
     "world_lsl_preproc_severity_warning" -> R.string.world_lsl_preproc_severity_warning
     "world_lsl_script_editor_discard_confirm" -> R.string.world_lsl_script_editor_discard_confirm
@@ -1184,36 +200,6 @@ internal fun resolveStringResChunk26(name: String): Int = when (name) {
     "world_lsl_script_editor_find_placeholder" -> R.string.world_lsl_script_editor_find_placeholder
     "world_lsl_script_editor_find_prev" -> R.string.world_lsl_script_editor_find_prev
     "world_lsl_script_editor_find_toggle" -> R.string.world_lsl_script_editor_find_toggle
-    "world_lsl_script_editor_lint_fast_sensor" -> R.string.world_lsl_script_editor_lint_fast_sensor
-    "world_lsl_script_editor_lint_fast_sensor_tip" -> R.string.world_lsl_script_editor_lint_fast_sensor_tip
-    "world_lsl_script_editor_lint_fast_timer" -> R.string.world_lsl_script_editor_lint_fast_timer
-    "world_lsl_script_editor_lint_fast_timer_tip" -> R.string.world_lsl_script_editor_lint_fast_timer_tip
-    "world_lsl_script_editor_lint_line_prefix" -> R.string.world_lsl_script_editor_lint_line_prefix
-    "world_lsl_script_editor_lint_mismatched_closing_delimiter" -> R.string.world_lsl_script_editor_lint_mismatched_closing_delimiter
-    "world_lsl_script_editor_lint_missing_semicolon" -> R.string.world_lsl_script_editor_lint_missing_semicolon
-    "world_lsl_script_editor_lint_open_channel_0_listener" -> R.string.world_lsl_script_editor_lint_open_channel_0_listener
-    "world_lsl_script_editor_lint_open_channel_0_listener_tip" -> R.string.world_lsl_script_editor_lint_open_channel_0_listener_tip
-    "world_lsl_script_editor_lint_quick_fix_filter_owner" -> R.string.world_lsl_script_editor_lint_quick_fix_filter_owner
-    "world_lsl_script_editor_lint_quick_fix_set_sensor_2s" -> R.string.world_lsl_script_editor_lint_quick_fix_set_sensor_2s
-    "world_lsl_script_editor_lint_quick_fix_set_timer_1s" -> R.string.world_lsl_script_editor_lint_quick_fix_set_timer_1s
-    "world_lsl_script_editor_lint_severity_error" -> R.string.world_lsl_script_editor_lint_severity_error
-    "world_lsl_script_editor_lint_severity_warning" -> R.string.world_lsl_script_editor_lint_severity_warning
-    "world_lsl_script_editor_lint_sleep_in_loop" -> R.string.world_lsl_script_editor_lint_sleep_in_loop
-    "world_lsl_script_editor_lint_sleep_in_loop_tip" -> R.string.world_lsl_script_editor_lint_sleep_in_loop_tip
-    "world_lsl_script_editor_lint_slua_repeat_closed_with_end" -> R.string.world_lsl_script_editor_lint_slua_repeat_closed_with_end
-    "world_lsl_script_editor_lint_slua_unclosed_block" -> R.string.world_lsl_script_editor_lint_slua_unclosed_block
-    "world_lsl_script_editor_lint_slua_unexpected_end" -> R.string.world_lsl_script_editor_lint_slua_unexpected_end
-    "world_lsl_script_editor_lint_slua_unexpected_until" -> R.string.world_lsl_script_editor_lint_slua_unexpected_until
-    "world_lsl_script_editor_lint_unclosed_delimiter" -> R.string.world_lsl_script_editor_lint_unclosed_delimiter
-    "world_lsl_script_editor_lint_unexpected_closing_delimiter" -> R.string.world_lsl_script_editor_lint_unexpected_closing_delimiter
-    "world_lsl_script_editor_lint_unguarded_list_growth" -> R.string.world_lsl_script_editor_lint_unguarded_list_growth
-    "world_lsl_script_editor_lint_unguarded_list_growth_tip" -> R.string.world_lsl_script_editor_lint_unguarded_list_growth_tip
-    "world_lsl_script_editor_lint_unknown_lsl_function" -> R.string.world_lsl_script_editor_lint_unknown_lsl_function
-    "world_lsl_script_editor_lint_unknown_slua_function" -> R.string.world_lsl_script_editor_lint_unknown_slua_function
-    "world_lsl_script_editor_lint_unterminated_lsl_comment" -> R.string.world_lsl_script_editor_lint_unterminated_lsl_comment
-    "world_lsl_script_editor_lint_unterminated_multiline_string" -> R.string.world_lsl_script_editor_lint_unterminated_multiline_string
-    "world_lsl_script_editor_lint_unterminated_slua_comment" -> R.string.world_lsl_script_editor_lint_unterminated_slua_comment
-    "world_lsl_script_editor_lint_unterminated_string" -> R.string.world_lsl_script_editor_lint_unterminated_string
     "world_lsl_script_editor_match_case_short" -> R.string.world_lsl_script_editor_match_case_short
     "world_lsl_script_editor_mono" -> R.string.world_lsl_script_editor_mono
     "world_lsl_script_editor_read_only_badge" -> R.string.world_lsl_script_editor_read_only_badge
@@ -1228,144 +214,40 @@ internal fun resolveStringResChunk26(name: String): Int = when (name) {
     "world_lsl_script_editor_unsaved_changes" -> R.string.world_lsl_script_editor_unsaved_changes
     "world_map_sim_status_offline" -> R.string.world_map_sim_status_offline
     "world_map_sim_status_online" -> R.string.world_map_sim_status_online
-    "world_minimap_autopilot_announce_arrived" -> R.string.world_minimap_autopilot_announce_arrived
-    "world_minimap_autopilot_announce_following" -> R.string.world_minimap_autopilot_announce_following
-    "world_minimap_autopilot_announce_stopped" -> R.string.world_minimap_autopilot_announce_stopped
-    "world_minimap_autopilot_announce_walking_to" -> R.string.world_minimap_autopilot_announce_walking_to
-    "world_minimap_autopilot_announce_walking_to_waypoint" -> R.string.world_minimap_autopilot_announce_walking_to_waypoint
-    "world_minimap_autopilot_announce_waypoint_ended" -> R.string.world_minimap_autopilot_announce_waypoint_ended
     "world_object_fallback_name" -> R.string.world_object_fallback_name
     "world_object_perm_none" -> R.string.world_object_perm_none
-    "world_object_updates_legend_full" -> R.string.world_object_updates_legend_full
-    "world_object_updates_legend_kill" -> R.string.world_object_updates_legend_kill
-    "world_object_updates_legend_material" -> R.string.world_object_updates_legend_material
-    "world_object_updates_legend_terse" -> R.string.world_object_updates_legend_terse
-    "world_object_weights_download" -> R.string.world_object_weights_download
-    "world_object_weights_error" -> R.string.world_object_weights_error
     "world_object_weights_land_impact" -> R.string.world_object_weights_land_impact
-    "world_object_weights_land_impact_short" -> R.string.world_object_weights_land_impact_short
     "world_object_weights_less_info" -> R.string.world_object_weights_less_info
-    "world_object_weights_loading" -> R.string.world_object_weights_loading
     "world_object_weights_more_info" -> R.string.world_object_weights_more_info
-    "world_object_weights_physics" -> R.string.world_object_weights_physics
-    "world_object_weights_refresh" -> R.string.world_object_weights_refresh
-    "world_object_weights_server" -> R.string.world_object_weights_server
-    "world_object_weights_title" -> R.string.world_object_weights_title
-    "world_object_weights_unavailable" -> R.string.world_object_weights_unavailable
-    "world_oxp_backup_auditing" -> R.string.world_oxp_backup_auditing
     "world_oxp_backup_badge_blocked" -> R.string.world_oxp_backup_badge_blocked
     "world_oxp_backup_badge_full" -> R.string.world_oxp_backup_badge_full
     "world_oxp_backup_badge_partial" -> R.string.world_oxp_backup_badge_partial
-    "world_oxp_backup_blocked_banner" -> R.string.world_oxp_backup_blocked_banner
-    "world_oxp_backup_cancel_button" -> R.string.world_oxp_backup_cancel_button
     "world_oxp_backup_cancelled_summary" -> R.string.world_oxp_backup_cancelled_summary
-    "world_oxp_backup_checklist_section" -> R.string.world_oxp_backup_checklist_section
-    "world_oxp_backup_close_button" -> R.string.world_oxp_backup_close_button
     "world_oxp_backup_completed_summary" -> R.string.world_oxp_backup_completed_summary
     "world_oxp_backup_completed_with_skips" -> R.string.world_oxp_backup_completed_with_skips
-    "world_oxp_backup_deny_missing_export_perm" -> R.string.world_oxp_backup_deny_missing_export_perm
-    "world_oxp_backup_deny_missing_full_perms" -> R.string.world_oxp_backup_deny_missing_full_perms
-    "world_oxp_backup_deny_missing_metadata" -> R.string.world_oxp_backup_deny_missing_metadata
     "world_oxp_backup_deny_not_creator" -> R.string.world_oxp_backup_deny_not_creator
-    "world_oxp_backup_deny_not_owner" -> R.string.world_oxp_backup_deny_not_owner
-    "world_oxp_backup_deny_unsupported_asset" -> R.string.world_oxp_backup_deny_unsupported_asset
-    "world_oxp_backup_entry_limit_exceeded_summary" -> R.string.world_oxp_backup_entry_limit_exceeded_summary
-    "world_oxp_backup_export_button" -> R.string.world_oxp_backup_export_button
     "world_oxp_backup_failed_downloads_detail" -> R.string.world_oxp_backup_failed_downloads_detail
-    else -> 0
-}
-
-internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_oxp_backup_failed_summary" -> R.string.world_oxp_backup_failed_summary
-    "world_oxp_backup_include_contents_summary" -> R.string.world_oxp_backup_include_contents_summary
-    "world_oxp_backup_include_contents_title" -> R.string.world_oxp_backup_include_contents_title
     "world_oxp_backup_interrupted_summary" -> R.string.world_oxp_backup_interrupted_summary
-    "world_oxp_backup_inventory_load_warning" -> R.string.world_oxp_backup_inventory_load_warning
-    "world_oxp_backup_item_permitted" -> R.string.world_oxp_backup_item_permitted
     "world_oxp_backup_limit_exceeded_summary" -> R.string.world_oxp_backup_limit_exceeded_summary
-    "world_oxp_backup_open_output_error" -> R.string.world_oxp_backup_open_output_error
-    "world_oxp_backup_phase_auditing" -> R.string.world_oxp_backup_phase_auditing
-    "world_oxp_backup_phase_downloading" -> R.string.world_oxp_backup_phase_downloading
-    "world_oxp_backup_phase_inventory" -> R.string.world_oxp_backup_phase_inventory
-    "world_oxp_backup_phase_writing" -> R.string.world_oxp_backup_phase_writing
-    "world_oxp_backup_restricted_section" -> R.string.world_oxp_backup_restricted_section
-    "world_oxp_backup_subtitle" -> R.string.world_oxp_backup_subtitle
     "world_oxp_backup_summary_counts" -> R.string.world_oxp_backup_summary_counts
-    "world_oxp_backup_title" -> R.string.world_oxp_backup_title
-    "world_oxp_import_archive_section" -> R.string.world_oxp_import_archive_section
     "world_oxp_import_badge_full_permitted" -> R.string.world_oxp_import_badge_full_permitted
-    "world_oxp_import_cancel_button" -> R.string.world_oxp_import_cancel_button
     "world_oxp_import_cancelled_summary" -> R.string.world_oxp_import_cancelled_summary
-    "world_oxp_import_capacity_label" -> R.string.world_oxp_import_capacity_label
-    "world_oxp_import_capacity_needed" -> R.string.world_oxp_import_capacity_needed
-    "world_oxp_import_capacity_remaining" -> R.string.world_oxp_import_capacity_remaining
-    "world_oxp_import_capacity_remaining_unknown" -> R.string.world_oxp_import_capacity_remaining_unknown
-    "world_oxp_import_change_file" -> R.string.world_oxp_import_change_file
-    "world_oxp_import_close_button" -> R.string.world_oxp_import_close_button
     "world_oxp_import_completed_linked" -> R.string.world_oxp_import_completed_linked
     "world_oxp_import_completed_unlinked" -> R.string.world_oxp_import_completed_unlinked
-    "world_oxp_import_confirm_fee_accept" -> R.string.world_oxp_import_confirm_fee_accept
-    "world_oxp_import_confirm_fee_cancel" -> R.string.world_oxp_import_confirm_fee_cancel
     "world_oxp_import_confirm_fee_message" -> R.string.world_oxp_import_confirm_fee_message
-    "world_oxp_import_confirm_fee_title" -> R.string.world_oxp_import_confirm_fee_title
-    "world_oxp_import_cross_grid_section" -> R.string.world_oxp_import_cross_grid_section
     "world_oxp_import_empty_hint" -> R.string.world_oxp_import_empty_hint
-    "world_oxp_import_error_empty" -> R.string.world_oxp_import_error_empty
-    "world_oxp_import_error_invalid_manifest" -> R.string.world_oxp_import_error_invalid_manifest
-    "world_oxp_import_error_invalid_zip" -> R.string.world_oxp_import_error_invalid_zip
-    "world_oxp_import_error_missing_manifest" -> R.string.world_oxp_import_error_missing_manifest
-    "world_oxp_import_error_open_file" -> R.string.world_oxp_import_error_open_file
-    "world_oxp_import_error_safety_limit" -> R.string.world_oxp_import_error_safety_limit
     "world_oxp_import_error_too_large" -> R.string.world_oxp_import_error_too_large
-    "world_oxp_import_error_unsupported_version" -> R.string.world_oxp_import_error_unsupported_version
-    "world_oxp_import_estimated_fee_label" -> R.string.world_oxp_import_estimated_fee_label
-    "world_oxp_import_estimated_fee_unquoted" -> R.string.world_oxp_import_estimated_fee_unquoted
     "world_oxp_import_estimated_fee_value" -> R.string.world_oxp_import_estimated_fee_value
     "world_oxp_import_interrupted_summary" -> R.string.world_oxp_import_interrupted_summary
-    "world_oxp_import_legacy_coords_banner" -> R.string.world_oxp_import_legacy_coords_banner
-    "world_oxp_import_legacy_coords_summary" -> R.string.world_oxp_import_legacy_coords_summary
-    "world_oxp_import_legacy_coords_toggle" -> R.string.world_oxp_import_legacy_coords_toggle
     "world_oxp_import_load_error" -> R.string.world_oxp_import_load_error
     "world_oxp_import_memory_trimmed_notice" -> R.string.world_oxp_import_memory_trimmed_notice
-    "world_oxp_import_parcel_label" -> R.string.world_oxp_import_parcel_label
     "world_oxp_import_permission_allowed" -> R.string.world_oxp_import_permission_allowed
-    "world_oxp_import_permission_denied" -> R.string.world_oxp_import_permission_denied
-    "world_oxp_import_phase_linking" -> R.string.world_oxp_import_phase_linking
-    "world_oxp_import_phase_restoring" -> R.string.world_oxp_import_phase_restoring
-    "world_oxp_import_phase_rezzing" -> R.string.world_oxp_import_phase_rezzing
-    "world_oxp_import_phase_uploading" -> R.string.world_oxp_import_phase_uploading
-    "world_oxp_import_pick_file" -> R.string.world_oxp_import_pick_file
-    "world_oxp_import_preflight_section" -> R.string.world_oxp_import_preflight_section
-    "world_oxp_import_quote_error" -> R.string.world_oxp_import_quote_error
-    "world_oxp_import_quoting" -> R.string.world_oxp_import_quoting
-    "world_oxp_import_refresh_quote" -> R.string.world_oxp_import_refresh_quote
-    "world_oxp_import_restore_scripts_toggle" -> R.string.world_oxp_import_restore_scripts_toggle
-    "world_oxp_import_rez_button" -> R.string.world_oxp_import_rez_button
-    "world_oxp_import_subtitle" -> R.string.world_oxp_import_subtitle
-    "world_oxp_import_title" -> R.string.world_oxp_import_title
-    "world_oxp_import_upload_assets_toggle" -> R.string.world_oxp_import_upload_assets_toggle
-    "world_physics_legend_convex_hull" -> R.string.world_physics_legend_convex_hull
-    "world_physics_legend_none" -> R.string.world_physics_legend_none
-    "world_physics_legend_prim" -> R.string.world_physics_legend_prim
-    "world_physics_opacity_label" -> R.string.world_physics_opacity_label
     "world_physics_range_label" -> R.string.world_physics_range_label
     "world_physics_shapes_summary" -> R.string.world_physics_shapes_summary
     "world_physics_shapes_title" -> R.string.world_physics_shapes_title
     "world_places_action_delete" -> R.string.world_places_action_delete
-    "world_pose_stand_ao_paused" -> R.string.world_pose_stand_ao_paused
     "world_pose_stand_auto_stand" -> R.string.world_pose_stand_auto_stand
-    "world_pose_stand_hud_ao_default_name" -> R.string.world_pose_stand_hud_ao_default_name
-    "world_pose_stand_hud_ao_hint" -> R.string.world_pose_stand_hud_ao_hint
-    "world_pose_stand_local_preview" -> R.string.world_pose_stand_local_preview
-    "world_pose_stand_off" -> R.string.world_pose_stand_off
-    "world_pose_stand_on" -> R.string.world_pose_stand_on
-    "world_pose_stand_stance_arms_downward" -> R.string.world_pose_stand_stance_arms_downward
-    "world_pose_stand_stance_arms_forward" -> R.string.world_pose_stand_stance_arms_forward
-    "world_pose_stand_stance_arms_straight" -> R.string.world_pose_stand_stance_arms_straight
-    "world_pose_stand_stance_arms_upward" -> R.string.world_pose_stand_stance_arms_upward
-    "world_pose_stand_stance_neutral_sit" -> R.string.world_pose_stand_stance_neutral_sit
-    "world_pose_stand_stance_neutral_stand" -> R.string.world_pose_stand_stance_neutral_stand
-    "world_pose_stand_stance_t_pose" -> R.string.world_pose_stand_stance_t_pose
     "world_posture_controls_cd" -> R.string.world_posture_controls_cd
     "world_quick_prefs_audio_master_mute" -> R.string.world_quick_prefs_audio_master_mute
     "world_quick_prefs_avatar_nameplate_mode_briefly" -> R.string.world_quick_prefs_avatar_nameplate_mode_briefly
@@ -1374,7 +256,6 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_quick_prefs_disable_camera_constraints_summary" -> R.string.world_quick_prefs_disable_camera_constraints_summary
     "world_quick_prefs_disable_camera_constraints_title" -> R.string.world_quick_prefs_disable_camera_constraints_title
     "world_quick_prefs_double_tap_land_section" -> R.string.world_quick_prefs_double_tap_land_section
-    "world_quick_prefs_double_tap_land_summary" -> R.string.world_quick_prefs_double_tap_land_summary
     "world_quick_prefs_lookat_dont_send_any_summary" -> R.string.world_quick_prefs_lookat_dont_send_any_summary
     "world_quick_prefs_lookat_dont_send_any_title" -> R.string.world_quick_prefs_lookat_dont_send_any_title
     "world_quick_prefs_lookat_hide_others_summary" -> R.string.world_quick_prefs_lookat_hide_others_summary
@@ -1399,33 +280,8 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_quick_prefs_sky_preset_region" -> R.string.world_quick_prefs_sky_preset_region
     "world_quick_prefs_sky_preset_sunrise" -> R.string.world_quick_prefs_sky_preset_sunrise
     "world_quick_prefs_sky_preset_sunset" -> R.string.world_quick_prefs_sky_preset_sunset
-    "world_render_metadata_avatar_joints_summary" -> R.string.world_render_metadata_avatar_joints_summary
-    "world_render_metadata_avatar_joints_title" -> R.string.world_render_metadata_avatar_joints_title
-    "world_render_metadata_bounding_boxes_summary" -> R.string.world_render_metadata_bounding_boxes_summary
-    "world_render_metadata_bounding_boxes_title" -> R.string.world_render_metadata_bounding_boxes_title
-    "world_render_metadata_collision_skeleton_summary" -> R.string.world_render_metadata_collision_skeleton_summary
-    "world_render_metadata_collision_skeleton_title" -> R.string.world_render_metadata_collision_skeleton_title
-    "world_render_metadata_group_avatar_rigging" -> R.string.world_render_metadata_group_avatar_rigging
-    "world_render_metadata_group_geometry" -> R.string.world_render_metadata_group_geometry
-    "world_render_metadata_group_lighting_probes" -> R.string.world_render_metadata_group_lighting_probes
-    "world_render_metadata_group_performance_textures" -> R.string.world_render_metadata_group_performance_textures
-    "world_render_metadata_lights_summary" -> R.string.world_render_metadata_lights_summary
-    "world_render_metadata_lights_title" -> R.string.world_render_metadata_lights_title
-    "world_render_metadata_lod_info_summary" -> R.string.world_render_metadata_lod_info_summary
-    "world_render_metadata_lod_info_title" -> R.string.world_render_metadata_lod_info_title
     "world_render_metadata_range_label" -> R.string.world_render_metadata_range_label
-    "world_render_metadata_raycast_summary" -> R.string.world_render_metadata_raycast_summary
-    "world_render_metadata_raycast_title" -> R.string.world_render_metadata_raycast_title
-    "world_render_metadata_reflection_probes_summary" -> R.string.world_render_metadata_reflection_probes_summary
-    "world_render_metadata_reflection_probes_title" -> R.string.world_render_metadata_reflection_probes_title
-    "world_render_metadata_section_subtitle" -> R.string.world_render_metadata_section_subtitle
     "world_render_metadata_section_title" -> R.string.world_render_metadata_section_title
-    "world_render_metadata_surface_normals_summary" -> R.string.world_render_metadata_surface_normals_summary
-    "world_render_metadata_surface_normals_title" -> R.string.world_render_metadata_surface_normals_title
-    "world_render_metadata_texture_density_summary" -> R.string.world_render_metadata_texture_density_summary
-    "world_render_metadata_texture_density_title" -> R.string.world_render_metadata_texture_density_title
-    "world_render_metadata_triangle_count_summary" -> R.string.world_render_metadata_triangle_count_summary
-    "world_render_metadata_triangle_count_title" -> R.string.world_render_metadata_triangle_count_title
     "world_shared_media_error_no_browser" -> R.string.world_shared_media_error_no_browser
     "world_show_object_updates_summary" -> R.string.world_show_object_updates_summary
     "world_show_object_updates_title" -> R.string.world_show_object_updates_title
@@ -1437,54 +293,13 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_sound_world_master_percent" -> R.string.world_sound_world_master_percent
     "world_sound_world_master_volume" -> R.string.world_sound_world_master_volume
     "world_studio_discard_edits_title" -> R.string.world_studio_discard_edits_title
-    "world_studio_unsaved_edits" -> R.string.world_studio_unsaved_edits
-    "world_teleport_history_collapse_cd" -> R.string.world_teleport_history_collapse_cd
-    "world_teleport_history_empty" -> R.string.world_teleport_history_empty
     "world_teleport_history_search_cd" -> R.string.world_teleport_history_search_cd
     "world_terrain_sculpt_blocked_parcel" -> R.string.world_terrain_sculpt_blocked_parcel
-    "world_terrain_sculpt_blocked_parcel_detail" -> R.string.world_terrain_sculpt_blocked_parcel_detail
     "world_terrain_sculpt_blocked_region" -> R.string.world_terrain_sculpt_blocked_region
-    "world_terrain_sculpt_blocked_region_detail" -> R.string.world_terrain_sculpt_blocked_region_detail
-    "world_terrain_sculpt_close_cd" -> R.string.world_terrain_sculpt_close_cd
-    "world_terrain_sculpt_elevation_unknown" -> R.string.world_terrain_sculpt_elevation_unknown
-    "world_terrain_sculpt_elevation_z" -> R.string.world_terrain_sculpt_elevation_z
-    "world_terrain_sculpt_keypad_apply_dab" -> R.string.world_terrain_sculpt_keypad_apply_dab
-    "world_terrain_sculpt_keypad_sample_center_z" -> R.string.world_terrain_sculpt_keypad_sample_center_z
-    "world_terrain_sculpt_mode_camera" -> R.string.world_terrain_sculpt_mode_camera
-    "world_terrain_sculpt_mode_sculpt" -> R.string.world_terrain_sculpt_mode_sculpt
-    "world_terrain_sculpt_radius_label" -> R.string.world_terrain_sculpt_radius_label
-    "world_terrain_sculpt_radius_value" -> R.string.world_terrain_sculpt_radius_value
-    "world_terrain_sculpt_ring_badge" -> R.string.world_terrain_sculpt_ring_badge
-    "world_terrain_sculpt_ring_blocked" -> R.string.world_terrain_sculpt_ring_blocked
-    "world_terrain_sculpt_ring_locked_badge" -> R.string.world_terrain_sculpt_ring_locked_badge
-    "world_terrain_sculpt_ring_sample_badge" -> R.string.world_terrain_sculpt_ring_sample_badge
-    "world_terrain_sculpt_sample_z" -> R.string.world_terrain_sculpt_sample_z
-    "world_terrain_sculpt_sample_z_locked" -> R.string.world_terrain_sculpt_sample_z_locked
-    "world_terrain_sculpt_sample_z_picking" -> R.string.world_terrain_sculpt_sample_z_picking
-    "world_terrain_sculpt_size_large_short" -> R.string.world_terrain_sculpt_size_large_short
-    "world_terrain_sculpt_size_medium_short" -> R.string.world_terrain_sculpt_size_medium_short
-    "world_terrain_sculpt_size_small_short" -> R.string.world_terrain_sculpt_size_small_short
-    "world_terrain_sculpt_strength_label" -> R.string.world_terrain_sculpt_strength_label
-    "world_terrain_sculpt_strength_value" -> R.string.world_terrain_sculpt_strength_value
-    "world_terrain_sculpt_title" -> R.string.world_terrain_sculpt_title
-    "world_terrain_sculpt_undo" -> R.string.world_terrain_sculpt_undo
-    "world_terrain_sculpt_undo_cd" -> R.string.world_terrain_sculpt_undo_cd
     "world_tool_dock_collapse" -> R.string.world_tool_dock_collapse
     "world_tool_dock_expand" -> R.string.world_tool_dock_expand
-    "world_tp_history_clear_recent_cd" -> R.string.world_tp_history_clear_recent_cd
     "world_tp_history_clear_search_cd" -> R.string.world_tp_history_clear_search_cd
-    "world_tp_history_close_recent_cd" -> R.string.world_tp_history_close_recent_cd
-    "world_tp_history_teleport_to_cd" -> R.string.world_tp_history_teleport_to_cd
     "world_wireframe_mode_summary" -> R.string.world_wireframe_mode_summary
     "world_wireframe_mode_title" -> R.string.world_wireframe_mode_title
-    "world_zen_mode_enter_cd" -> R.string.world_zen_mode_enter_cd
-    "world_zen_mode_exit_cd" -> R.string.world_zen_mode_exit_cd
-    "shell_stargate_sector_armory" -> R.string.shell_stargate_sector_armory
-    "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
-    "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
-    "shell_stargate_sector_comms" -> R.string.shell_stargate_sector_comms
-    "shell_stargate_sector_contacts" -> R.string.shell_stargate_sector_contacts
-    "shell_stargate_sector_gate_room" -> R.string.shell_stargate_sector_gate_room
-    "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
     else -> 0
 }

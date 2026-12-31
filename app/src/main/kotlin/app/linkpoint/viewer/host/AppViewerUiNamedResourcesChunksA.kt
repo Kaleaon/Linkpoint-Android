@@ -3,628 +3,80 @@ package app.linkpoint.viewer.host
 import app.linkpoint.viewer.R
 
 internal fun resolveStringResChunk0(name: String): Int = when (name) {
-    "a11y_dpad_capture_active" -> R.string.a11y_dpad_capture_active
     "a11y_state_collapsed" -> R.string.a11y_state_collapsed
     "a11y_state_expanded" -> R.string.a11y_state_expanded
     "action_cancel" -> R.string.action_cancel
     "action_retry" -> R.string.action_retry
     "action_undo" -> R.string.action_undo
-    "appearance_param_eyes_color" -> R.string.appearance_param_eyes_color
-    "appearance_param_eyes_lightness" -> R.string.appearance_param_eyes_lightness
-    "appearance_param_gloves_finger_length" -> R.string.appearance_param_gloves_finger_length
-    "appearance_param_gloves_length" -> R.string.appearance_param_gloves_length
-    "appearance_param_hair_back_fringe" -> R.string.appearance_param_hair_back_fringe
-    "appearance_param_hair_blonde" -> R.string.appearance_param_hair_blonde
-    "appearance_param_hair_eyebrow_density" -> R.string.appearance_param_hair_eyebrow_density
-    "appearance_param_hair_front" -> R.string.appearance_param_hair_front
-    "appearance_param_hair_front_fringe" -> R.string.appearance_param_hair_front_fringe
-    "appearance_param_hair_red" -> R.string.appearance_param_hair_red
-    "appearance_param_hair_side_fringe" -> R.string.appearance_param_hair_side_fringe
-    "appearance_param_hair_sides" -> R.string.appearance_param_hair_sides
-    "appearance_param_hair_volume" -> R.string.appearance_param_hair_volume
-    "appearance_param_hair_white" -> R.string.appearance_param_hair_white
-    "appearance_param_jacket_collar_back" -> R.string.appearance_param_jacket_collar_back
-    "appearance_param_jacket_collar_front" -> R.string.appearance_param_jacket_collar_front
-    "appearance_param_jacket_length" -> R.string.appearance_param_jacket_length
-    "appearance_param_jacket_open_front" -> R.string.appearance_param_jacket_open_front
-    "appearance_param_jacket_sleeve_length" -> R.string.appearance_param_jacket_sleeve_length
-    "appearance_param_pants_fit" -> R.string.appearance_param_pants_fit
-    "appearance_param_pants_length" -> R.string.appearance_param_pants_length
-    "appearance_param_pants_waist_height" -> R.string.appearance_param_pants_waist_height
-    "appearance_param_physics_belly_bounce" -> R.string.appearance_param_physics_belly_bounce
-    "appearance_param_physics_belly_damping" -> R.string.appearance_param_physics_belly_damping
-    "appearance_param_physics_belly_drag" -> R.string.appearance_param_physics_belly_drag
-    "appearance_param_physics_belly_gain" -> R.string.appearance_param_physics_belly_gain
-    "appearance_param_physics_belly_gravity" -> R.string.appearance_param_physics_belly_gravity
-    "appearance_param_physics_belly_mass" -> R.string.appearance_param_physics_belly_mass
-    "appearance_param_physics_belly_spring" -> R.string.appearance_param_physics_belly_spring
-    "appearance_param_physics_breast_bounce" -> R.string.appearance_param_physics_breast_bounce
-    "appearance_param_physics_breast_cleavage" -> R.string.appearance_param_physics_breast_cleavage
-    "appearance_param_physics_breast_cleavage_damping" -> R.string.appearance_param_physics_breast_cleavage_damping
-    "appearance_param_physics_breast_cleavage_gain" -> R.string.appearance_param_physics_breast_cleavage_gain
-    "appearance_param_physics_breast_cleavage_spring" -> R.string.appearance_param_physics_breast_cleavage_spring
-    "appearance_param_physics_breast_damping" -> R.string.appearance_param_physics_breast_damping
-    "appearance_param_physics_breast_drag" -> R.string.appearance_param_physics_breast_drag
-    "appearance_param_physics_breast_gain" -> R.string.appearance_param_physics_breast_gain
-    "appearance_param_physics_breast_gravity" -> R.string.appearance_param_physics_breast_gravity
-    "appearance_param_physics_breast_mass" -> R.string.appearance_param_physics_breast_mass
-    "appearance_param_physics_breast_spring" -> R.string.appearance_param_physics_breast_spring
-    "appearance_param_physics_breast_sway" -> R.string.appearance_param_physics_breast_sway
-    "appearance_param_physics_breast_sway_damping" -> R.string.appearance_param_physics_breast_sway_damping
-    "appearance_param_physics_breast_sway_gain" -> R.string.appearance_param_physics_breast_sway_gain
-    "appearance_param_physics_breast_sway_spring" -> R.string.appearance_param_physics_breast_sway_spring
-    "appearance_param_physics_butt_bounce" -> R.string.appearance_param_physics_butt_bounce
-    "appearance_param_physics_butt_bounce_damping" -> R.string.appearance_param_physics_butt_bounce_damping
-    "appearance_param_physics_butt_bounce_gain" -> R.string.appearance_param_physics_butt_bounce_gain
-    "appearance_param_physics_butt_bounce_spring" -> R.string.appearance_param_physics_butt_bounce_spring
-    "appearance_param_physics_butt_drag" -> R.string.appearance_param_physics_butt_drag
-    "appearance_param_physics_butt_gravity" -> R.string.appearance_param_physics_butt_gravity
-    "appearance_param_physics_butt_mass" -> R.string.appearance_param_physics_butt_mass
-    "appearance_param_physics_butt_sway" -> R.string.appearance_param_physics_butt_sway
-    "appearance_param_physics_butt_sway_damping" -> R.string.appearance_param_physics_butt_sway_damping
-    "appearance_param_physics_butt_sway_gain" -> R.string.appearance_param_physics_butt_sway_gain
-    "appearance_param_physics_butt_sway_spring" -> R.string.appearance_param_physics_butt_sway_spring
-    "appearance_param_shape_arm_length" -> R.string.appearance_param_shape_arm_length
-    "appearance_param_shape_attached_earlobes" -> R.string.appearance_param_shape_attached_earlobes
-    "appearance_param_shape_belly_size" -> R.string.appearance_param_shape_belly_size
-    "appearance_param_shape_body_fat" -> R.string.appearance_param_shape_body_fat
-    "appearance_param_shape_body_thickness" -> R.string.appearance_param_shape_body_thickness
-    "appearance_param_shape_breast_buoyancy" -> R.string.appearance_param_shape_breast_buoyancy
-    "appearance_param_shape_breast_cleavage" -> R.string.appearance_param_shape_breast_cleavage
-    "appearance_param_shape_breast_size" -> R.string.appearance_param_shape_breast_size
-    "appearance_param_shape_bridge_width" -> R.string.appearance_param_shape_bridge_width
-    "appearance_param_shape_brow_size" -> R.string.appearance_param_shape_brow_size
-    "appearance_param_shape_butt_size" -> R.string.appearance_param_shape_butt_size
-    "appearance_param_shape_cheek_bones" -> R.string.appearance_param_shape_cheek_bones
-    "appearance_param_shape_chin_angle" -> R.string.appearance_param_shape_chin_angle
-    "appearance_param_shape_chin_cleft" -> R.string.appearance_param_shape_chin_cleft
-    "appearance_param_shape_chin_depth" -> R.string.appearance_param_shape_chin_depth
-    "appearance_param_shape_chin_neck" -> R.string.appearance_param_shape_chin_neck
-    "appearance_param_shape_crooked_nose" -> R.string.appearance_param_shape_crooked_nose
-    "appearance_param_shape_ear_angle" -> R.string.appearance_param_shape_ear_angle
-    "appearance_param_shape_ear_size" -> R.string.appearance_param_shape_ear_size
-    "appearance_param_shape_ear_tips" -> R.string.appearance_param_shape_ear_tips
-    "appearance_param_shape_egg_head" -> R.string.appearance_param_shape_egg_head
-    "appearance_param_shape_eye_bags" -> R.string.appearance_param_shape_eye_bags
-    "appearance_param_shape_eye_depth" -> R.string.appearance_param_shape_eye_depth
-    "appearance_param_shape_eye_opening" -> R.string.appearance_param_shape_eye_opening
-    "appearance_param_shape_eye_pop" -> R.string.appearance_param_shape_eye_pop
-    "appearance_param_shape_eye_size" -> R.string.appearance_param_shape_eye_size
-    "appearance_param_shape_eye_spacing" -> R.string.appearance_param_shape_eye_spacing
-    "appearance_param_shape_eyelash_length" -> R.string.appearance_param_shape_eyelash_length
-    "appearance_param_shape_face_shear" -> R.string.appearance_param_shape_face_shear
-    "appearance_param_shape_foot_size" -> R.string.appearance_param_shape_foot_size
-    "appearance_param_shape_forehead_angle" -> R.string.appearance_param_shape_forehead_angle
-    "appearance_param_shape_gender_male" -> R.string.appearance_param_shape_gender_male
-    "appearance_param_shape_hand_size" -> R.string.appearance_param_shape_hand_size
-    "appearance_param_shape_head_length" -> R.string.appearance_param_shape_head_length
-    "appearance_param_shape_head_shape" -> R.string.appearance_param_shape_head_shape
-    "appearance_param_shape_head_size" -> R.string.appearance_param_shape_head_size
-    "appearance_param_shape_head_stretch" -> R.string.appearance_param_shape_head_stretch
-    "appearance_param_shape_height" -> R.string.appearance_param_shape_height
-    "appearance_param_shape_hip_length" -> R.string.appearance_param_shape_hip_length
-    "appearance_param_shape_hip_width" -> R.string.appearance_param_shape_hip_width
-    "appearance_param_shape_inner_eye_corner" -> R.string.appearance_param_shape_inner_eye_corner
-    "appearance_param_shape_jaw_angle" -> R.string.appearance_param_shape_jaw_angle
-    "appearance_param_shape_jaw_jut" -> R.string.appearance_param_shape_jaw_jut
-    "appearance_param_shape_jaw_shape" -> R.string.appearance_param_shape_jaw_shape
-    "appearance_param_shape_jowls" -> R.string.appearance_param_shape_jowls
-    "appearance_param_shape_knee_angle" -> R.string.appearance_param_shape_knee_angle
-    "appearance_param_shape_leg_length" -> R.string.appearance_param_shape_leg_length
-    "appearance_param_shape_leg_muscles" -> R.string.appearance_param_shape_leg_muscles
-    "appearance_param_shape_lip_cleft" -> R.string.appearance_param_shape_lip_cleft
-    "appearance_param_shape_lip_cleft_depth" -> R.string.appearance_param_shape_lip_cleft_depth
-    "appearance_param_shape_lip_fullness" -> R.string.appearance_param_shape_lip_fullness
-    "appearance_param_shape_lip_ratio" -> R.string.appearance_param_shape_lip_ratio
-    "appearance_param_shape_lip_thickness" -> R.string.appearance_param_shape_lip_thickness
-    "appearance_param_shape_lip_width" -> R.string.appearance_param_shape_lip_width
-    "appearance_param_shape_love_handles" -> R.string.appearance_param_shape_love_handles
-    "appearance_param_shape_lower_bridge" -> R.string.appearance_param_shape_lower_bridge
-    "appearance_param_shape_lower_cheeks" -> R.string.appearance_param_shape_lower_cheeks
-    "appearance_param_shape_mouth_corner" -> R.string.appearance_param_shape_mouth_corner
-    "appearance_param_shape_mouth_position" -> R.string.appearance_param_shape_mouth_position
-    "appearance_param_shape_neck_length" -> R.string.appearance_param_shape_neck_length
-    "appearance_param_shape_neck_thickness" -> R.string.appearance_param_shape_neck_thickness
-    "appearance_param_shape_nose_size" -> R.string.appearance_param_shape_nose_size
-    "appearance_param_shape_nose_thickness" -> R.string.appearance_param_shape_nose_thickness
-    "appearance_param_shape_nose_tip_angle" -> R.string.appearance_param_shape_nose_tip_angle
-    "appearance_param_shape_nose_tip_shape" -> R.string.appearance_param_shape_nose_tip_shape
-    "appearance_param_shape_nose_width" -> R.string.appearance_param_shape_nose_width
-    "appearance_param_shape_nostril_division" -> R.string.appearance_param_shape_nostril_division
-    "appearance_param_shape_nostril_width" -> R.string.appearance_param_shape_nostril_width
-    "appearance_param_shape_outer_eye_corner" -> R.string.appearance_param_shape_outer_eye_corner
-    "appearance_param_shape_package" -> R.string.appearance_param_shape_package
-    "appearance_param_shape_pectorals" -> R.string.appearance_param_shape_pectorals
-    "appearance_param_shape_puffy_eyelids" -> R.string.appearance_param_shape_puffy_eyelids
-    "appearance_param_shape_saddle_bags" -> R.string.appearance_param_shape_saddle_bags
-    "appearance_param_shape_shift_mouth" -> R.string.appearance_param_shape_shift_mouth
-    "appearance_param_shape_shoulders" -> R.string.appearance_param_shape_shoulders
-    "appearance_param_shape_torso_length" -> R.string.appearance_param_shape_torso_length
-    "appearance_param_shape_torso_muscles_female" -> R.string.appearance_param_shape_torso_muscles_female
-    "appearance_param_shape_torso_muscles_male" -> R.string.appearance_param_shape_torso_muscles_male
-    "appearance_param_shape_upper_bridge" -> R.string.appearance_param_shape_upper_bridge
-    "appearance_param_shape_upper_cheeks" -> R.string.appearance_param_shape_upper_cheeks
-    "appearance_param_shape_upper_chin_cleft" -> R.string.appearance_param_shape_upper_chin_cleft
-    "appearance_param_shape_upper_eyelid_fold" -> R.string.appearance_param_shape_upper_eyelid_fold
-    "appearance_param_shirt_bottom_length" -> R.string.appearance_param_shirt_bottom_length
-    "appearance_param_shirt_collar_back" -> R.string.appearance_param_shirt_collar_back
-    "appearance_param_shirt_collar_front" -> R.string.appearance_param_shirt_collar_front
-    "appearance_param_shirt_fit" -> R.string.appearance_param_shirt_fit
-    "appearance_param_shirt_sleeve_length" -> R.string.appearance_param_shirt_sleeve_length
-    "appearance_param_shoes_heel_height" -> R.string.appearance_param_shoes_heel_height
-    "appearance_param_shoes_height" -> R.string.appearance_param_shoes_height
-    "appearance_param_shoes_platform_height" -> R.string.appearance_param_shoes_platform_height
-    "appearance_param_shoes_toe_thickness" -> R.string.appearance_param_shoes_toe_thickness
-    "appearance_param_skin_blush" -> R.string.appearance_param_skin_blush
-    "appearance_param_skin_body_freckles" -> R.string.appearance_param_skin_body_freckles
-    "appearance_param_skin_color" -> R.string.appearance_param_skin_color
-    "appearance_param_skin_eyeliner" -> R.string.appearance_param_skin_eyeliner
-    "appearance_param_skin_freckles" -> R.string.appearance_param_skin_freckles
-    "appearance_param_skin_lip_pinkness" -> R.string.appearance_param_skin_lip_pinkness
-    "appearance_param_skin_lipgloss" -> R.string.appearance_param_skin_lipgloss
-    "appearance_param_skin_lipstick" -> R.string.appearance_param_skin_lipstick
-    "appearance_param_skin_pigment" -> R.string.appearance_param_skin_pigment
-    "appearance_param_skin_rosy_complexion" -> R.string.appearance_param_skin_rosy_complexion
-    "appearance_param_skin_tone_hue" -> R.string.appearance_param_skin_tone_hue
-    "appearance_param_skirt_length" -> R.string.appearance_param_skirt_length
-    "appearance_param_skirt_poofiness" -> R.string.appearance_param_skirt_poofiness
-    "appearance_param_skirt_slit_back" -> R.string.appearance_param_skirt_slit_back
-    "appearance_param_skirt_slit_front" -> R.string.appearance_param_skirt_slit_front
-    "appearance_param_socks_length" -> R.string.appearance_param_socks_length
-    "appearance_param_underpants_length" -> R.string.appearance_param_underpants_length
-    "appearance_param_underpants_waist_height" -> R.string.appearance_param_underpants_waist_height
-    "appearance_param_undershirt_bottom_length" -> R.string.appearance_param_undershirt_bottom_length
-    "appearance_param_undershirt_collar_back" -> R.string.appearance_param_undershirt_collar_back
-    "appearance_param_undershirt_collar_front" -> R.string.appearance_param_undershirt_collar_front
-    "appearance_param_undershirt_sleeve_length" -> R.string.appearance_param_undershirt_sleeve_length
-    "appearance_texture_slot_aux1_universal_tattoo" -> R.string.appearance_texture_slot_aux1_universal_tattoo
-    "appearance_texture_slot_aux2_universal_tattoo" -> R.string.appearance_texture_slot_aux2_universal_tattoo
-    "appearance_texture_slot_aux3_universal_tattoo" -> R.string.appearance_texture_slot_aux3_universal_tattoo
-    "appearance_texture_slot_eyes_alpha" -> R.string.appearance_texture_slot_eyes_alpha
-    "appearance_texture_slot_eyes_iris" -> R.string.appearance_texture_slot_eyes_iris
-    "appearance_texture_slot_eyes_universal_tattoo" -> R.string.appearance_texture_slot_eyes_universal_tattoo
-    "appearance_texture_slot_hair" -> R.string.appearance_texture_slot_hair
-    "appearance_texture_slot_hair_alpha" -> R.string.appearance_texture_slot_hair_alpha
-    "appearance_texture_slot_hair_universal_tattoo" -> R.string.appearance_texture_slot_hair_universal_tattoo
-    "appearance_texture_slot_head_alpha" -> R.string.appearance_texture_slot_head_alpha
-    "appearance_texture_slot_head_bodypaint" -> R.string.appearance_texture_slot_head_bodypaint
-    "appearance_texture_slot_head_tattoo" -> R.string.appearance_texture_slot_head_tattoo
-    "appearance_texture_slot_head_universal_tattoo" -> R.string.appearance_texture_slot_head_universal_tattoo
-    "appearance_texture_slot_left_arm_universal_tattoo" -> R.string.appearance_texture_slot_left_arm_universal_tattoo
-    "appearance_texture_slot_left_leg_universal_tattoo" -> R.string.appearance_texture_slot_left_leg_universal_tattoo
-    "appearance_texture_slot_lower_alpha" -> R.string.appearance_texture_slot_lower_alpha
-    "appearance_texture_slot_lower_bodypaint" -> R.string.appearance_texture_slot_lower_bodypaint
-    "appearance_texture_slot_lower_jacket" -> R.string.appearance_texture_slot_lower_jacket
-    "appearance_texture_slot_lower_pants" -> R.string.appearance_texture_slot_lower_pants
-    "appearance_texture_slot_lower_shoes" -> R.string.appearance_texture_slot_lower_shoes
-    "appearance_texture_slot_lower_socks" -> R.string.appearance_texture_slot_lower_socks
-    "appearance_texture_slot_lower_tattoo" -> R.string.appearance_texture_slot_lower_tattoo
-    "appearance_texture_slot_lower_underpants" -> R.string.appearance_texture_slot_lower_underpants
-    "appearance_texture_slot_lower_universal_tattoo" -> R.string.appearance_texture_slot_lower_universal_tattoo
-    "appearance_texture_slot_skirt" -> R.string.appearance_texture_slot_skirt
-    "appearance_texture_slot_skirt_universal_tattoo" -> R.string.appearance_texture_slot_skirt_universal_tattoo
-    else -> 0
-}
-
-internal fun resolveStringResChunk1(name: String): Int = when (name) {
-    "appearance_texture_slot_upper_alpha" -> R.string.appearance_texture_slot_upper_alpha
-    "appearance_texture_slot_upper_bodypaint" -> R.string.appearance_texture_slot_upper_bodypaint
-    "appearance_texture_slot_upper_gloves" -> R.string.appearance_texture_slot_upper_gloves
-    "appearance_texture_slot_upper_jacket" -> R.string.appearance_texture_slot_upper_jacket
-    "appearance_texture_slot_upper_shirt" -> R.string.appearance_texture_slot_upper_shirt
-    "appearance_texture_slot_upper_tattoo" -> R.string.appearance_texture_slot_upper_tattoo
-    "appearance_texture_slot_upper_undershirt" -> R.string.appearance_texture_slot_upper_undershirt
-    "appearance_texture_slot_upper_universal_tattoo" -> R.string.appearance_texture_slot_upper_universal_tattoo
-    "appearance_wearable_category_eye_pigment" -> R.string.appearance_wearable_category_eye_pigment
-    "appearance_wearable_category_eyebrows" -> R.string.appearance_wearable_category_eyebrows
-    "appearance_wearable_category_facial_detail" -> R.string.appearance_wearable_category_facial_detail
-    "appearance_wearable_category_gloves_fit" -> R.string.appearance_wearable_category_gloves_fit
-    "appearance_wearable_category_hair_color" -> R.string.appearance_wearable_category_hair_color
-    "appearance_wearable_category_hair_style" -> R.string.appearance_wearable_category_hair_style
-    "appearance_wearable_category_jacket_fit" -> R.string.appearance_wearable_category_jacket_fit
-    "appearance_wearable_category_pants_fit" -> R.string.appearance_wearable_category_pants_fit
-    "appearance_wearable_category_shirt_fit" -> R.string.appearance_wearable_category_shirt_fit
-    "appearance_wearable_category_shoes_fit" -> R.string.appearance_wearable_category_shoes_fit
-    "appearance_wearable_category_skin_pigment" -> R.string.appearance_wearable_category_skin_pigment
-    "appearance_wearable_category_skirt_fit" -> R.string.appearance_wearable_category_skirt_fit
-    "appearance_wearable_category_socks_fit" -> R.string.appearance_wearable_category_socks_fit
-    "appearance_wearable_category_underpants_fit" -> R.string.appearance_wearable_category_underpants_fit
-    "appearance_wearable_category_undershirt_fit" -> R.string.appearance_wearable_category_undershirt_fit
     "appearance_wearable_shape_hover_label" -> R.string.appearance_wearable_shape_hover_label
-    "ar_inspector_launch_build_studio" -> R.string.ar_inspector_launch_build_studio
-    "ar_inspector_launch_build_studio_cd" -> R.string.ar_inspector_launch_build_studio_cd
     "async_state_empty_default" -> R.string.async_state_empty_default
     "async_state_error_default" -> R.string.async_state_error_default
     "async_state_timeout_default" -> R.string.async_state_timeout_default
     "automation_camera_preset_reset" -> R.string.automation_camera_preset_reset
     "automation_duplicate_button" -> R.string.automation_duplicate_button
     "automation_save_button" -> R.string.automation_save_button
-    "avatar_render_settings_add_resident" -> R.string.avatar_render_settings_add_resident
-    "avatar_render_settings_add_resident_dialog_title" -> R.string.avatar_render_settings_add_resident_dialog_title
     "avatar_render_settings_always_show_friends_summary" -> R.string.avatar_render_settings_always_show_friends_summary
     "avatar_render_settings_always_show_friends_summary_unlimited" -> R.string.avatar_render_settings_always_show_friends_summary_unlimited
     "avatar_render_settings_always_show_friends_title" -> R.string.avatar_render_settings_always_show_friends_title
-    "avatar_render_settings_clear_all" -> R.string.avatar_render_settings_clear_all
-    "avatar_render_settings_clear_all_confirm" -> R.string.avatar_render_settings_clear_all_confirm
-    "avatar_render_settings_clear_all_title" -> R.string.avatar_render_settings_clear_all_title
-    "avatar_render_settings_empty_filtered_subtitle" -> R.string.avatar_render_settings_empty_filtered_subtitle
-    "avatar_render_settings_empty_filtered_title" -> R.string.avatar_render_settings_empty_filtered_title
-    "avatar_render_settings_empty_subtitle" -> R.string.avatar_render_settings_empty_subtitle
-    "avatar_render_settings_empty_title" -> R.string.avatar_render_settings_empty_title
-    "avatar_render_settings_filter_all" -> R.string.avatar_render_settings_filter_all
-    "avatar_render_settings_filter_always_render" -> R.string.avatar_render_settings_filter_always_render
     "avatar_render_settings_filter_jellydoll" -> R.string.avatar_render_settings_filter_jellydoll
-    "avatar_render_settings_friend_label" -> R.string.avatar_render_settings_friend_label
-    "avatar_render_settings_meta_friend_and_updated" -> R.string.avatar_render_settings_meta_friend_and_updated
     "avatar_render_settings_open_button" -> R.string.avatar_render_settings_open_button
     "avatar_render_settings_open_button_with_count" -> R.string.avatar_render_settings_open_button_with_count
-    "avatar_render_settings_search_placeholder" -> R.string.avatar_render_settings_search_placeholder
     "avatar_render_settings_show_friends_only_summary" -> R.string.avatar_render_settings_show_friends_only_summary
     "avatar_render_settings_show_friends_only_title" -> R.string.avatar_render_settings_show_friends_only_title
-    "avatar_render_settings_updated_last_week" -> R.string.avatar_render_settings_updated_last_week
-    "avatar_render_settings_updated_on" -> R.string.avatar_render_settings_updated_on
-    "avatar_render_settings_updated_today" -> R.string.avatar_render_settings_updated_today
-    "avatar_render_settings_updated_yesterday" -> R.string.avatar_render_settings_updated_yesterday
     "bedtime_wind_down_action_away" -> R.string.bedtime_wind_down_action_away
     "bedtime_wind_down_action_disconnect" -> R.string.bedtime_wind_down_action_disconnect
     "bedtime_wind_down_action_pause" -> R.string.bedtime_wind_down_action_pause
     "bedtime_wind_down_cancel_timer" -> R.string.bedtime_wind_down_cancel_timer
-    "bedtime_wind_down_chip_active_cd" -> R.string.bedtime_wind_down_chip_active_cd
-    "bedtime_wind_down_chip_inactive_cd" -> R.string.bedtime_wind_down_chip_inactive_cd
-    "bedtime_wind_down_custom_apply" -> R.string.bedtime_wind_down_custom_apply
-    "bedtime_wind_down_custom_label" -> R.string.bedtime_wind_down_custom_label
-    "bedtime_wind_down_custom_minutes_hint" -> R.string.bedtime_wind_down_custom_minutes_hint
     "bedtime_wind_down_extend_15m" -> R.string.bedtime_wind_down_extend_15m
-    "bedtime_wind_down_fade_duration_label" -> R.string.bedtime_wind_down_fade_duration_label
-    "bedtime_wind_down_fade_seconds_value" -> R.string.bedtime_wind_down_fade_seconds_value
-    "bedtime_wind_down_fading_in_minutes" -> R.string.bedtime_wind_down_fading_in_minutes
-    "bedtime_wind_down_fading_now" -> R.string.bedtime_wind_down_fading_now
-    "bedtime_wind_down_fading_soon" -> R.string.bedtime_wind_down_fading_soon
-    "bedtime_wind_down_inactive_subtitle" -> R.string.bedtime_wind_down_inactive_subtitle
-    "bedtime_wind_down_notification_preview_active" -> R.string.bedtime_wind_down_notification_preview_active
-    "bedtime_wind_down_notification_preview_inactive" -> R.string.bedtime_wind_down_notification_preview_inactive
-    "bedtime_wind_down_panel_configure" -> R.string.bedtime_wind_down_panel_configure
-    "bedtime_wind_down_preset_minutes" -> R.string.bedtime_wind_down_preset_minutes
-    "bedtime_wind_down_title" -> R.string.bedtime_wind_down_title
-    "bedtime_wind_down_when_ends_label" -> R.string.bedtime_wind_down_when_ends_label
-    "block_keypad_bounds_max_error" -> R.string.block_keypad_bounds_max_error
-    "block_keypad_bounds_min_error" -> R.string.block_keypad_bounds_min_error
-    "block_keypad_bounds_range_error" -> R.string.block_keypad_bounds_range_error
-    "block_keypad_clear_value_cd" -> R.string.block_keypad_clear_value_cd
-    "block_keypad_decimal_cd" -> R.string.block_keypad_decimal_cd
     "block_keypad_hardware_hint" -> R.string.block_keypad_hardware_hint
-    "block_keypad_hide_onscreen_pad" -> R.string.block_keypad_hide_onscreen_pad
-    "block_keypad_next_axis" -> R.string.block_keypad_next_axis
-    "block_keypad_show_onscreen_pad" -> R.string.block_keypad_show_onscreen_pad
     "bom_layer_this_channel" -> R.string.bom_layer_this_channel
-    "calendar_picker_confirm" -> R.string.calendar_picker_confirm
     "calendar_start_date_label" -> R.string.calendar_start_date_label
     "calendar_start_time_label" -> R.string.calendar_start_time_label
     "camera_permission_recovery_ar_inspector_body" -> R.string.camera_permission_recovery_ar_inspector_body
     "camera_permission_recovery_ar_inspector_title" -> R.string.camera_permission_recovery_ar_inspector_title
     "camera_permission_recovery_color_eyedropper_body" -> R.string.camera_permission_recovery_color_eyedropper_body
     "camera_permission_recovery_color_eyedropper_title" -> R.string.camera_permission_recovery_color_eyedropper_title
-    "camera_permission_recovery_eep_lighting_body" -> R.string.camera_permission_recovery_eep_lighting_body
-    "camera_permission_recovery_eep_lighting_title" -> R.string.camera_permission_recovery_eep_lighting_title
     "camera_permission_recovery_live_face_body" -> R.string.camera_permission_recovery_live_face_body
     "camera_permission_recovery_live_face_title" -> R.string.camera_permission_recovery_live_face_title
     "camera_permission_recovery_passthrough_body" -> R.string.camera_permission_recovery_passthrough_body
     "camera_permission_recovery_passthrough_title" -> R.string.camera_permission_recovery_passthrough_title
-    "camera_permission_recovery_pose_body" -> R.string.camera_permission_recovery_pose_body
     "camera_permission_recovery_pose_title" -> R.string.camera_permission_recovery_pose_title
-    "camera_permission_recovery_texture_body" -> R.string.camera_permission_recovery_texture_body
     "camera_permission_recovery_texture_title" -> R.string.camera_permission_recovery_texture_title
-    "chat_im_inbox_filter_clear_cd" -> R.string.chat_im_inbox_filter_clear_cd
-    "chat_im_inbox_filter_empty" -> R.string.chat_im_inbox_filter_empty
     "chat_im_inbox_filter_placeholder" -> R.string.chat_im_inbox_filter_placeholder
-    "chat_im_inbox_filter_reset" -> R.string.chat_im_inbox_filter_reset
-    "chat_inline_search_clear_cd" -> R.string.chat_inline_search_clear_cd
     "chat_inline_search_close_cd" -> R.string.chat_inline_search_close_cd
-    "chat_inline_search_next_cd" -> R.string.chat_inline_search_next_cd
-    "chat_inline_search_no_matches_announcement" -> R.string.chat_inline_search_no_matches_announcement
-    "chat_inline_search_older_logs" -> R.string.chat_inline_search_older_logs
     "chat_inline_search_open_cd" -> R.string.chat_inline_search_open_cd
     "chat_inline_search_placeholder" -> R.string.chat_inline_search_placeholder
-    "chat_inline_search_prev_cd" -> R.string.chat_inline_search_prev_cd
-    "chat_jump_to_bottom_cd" -> R.string.chat_jump_to_bottom_cd
-    "chat_keyword_alert_badge" -> R.string.chat_keyword_alert_badge
     "chat_keyword_alert_state_a11y" -> R.string.chat_keyword_alert_state_a11y
     "chat_link_clipboard_link_label" -> R.string.chat_link_clipboard_link_label
     "chat_link_clipboard_message_label" -> R.string.chat_link_clipboard_message_label
     "chat_link_copy_link" -> R.string.chat_link_copy_link
     "chat_link_copy_message" -> R.string.chat_link_copy_message
     "chat_link_copy_specific_link" -> R.string.chat_link_copy_specific_link
-    "chat_link_menu_trigger_cd" -> R.string.chat_link_menu_trigger_cd
     "chat_link_open_copy_menu_a11y" -> R.string.chat_link_open_copy_menu_a11y
     "chat_link_open_link" -> R.string.chat_link_open_link
     "chat_link_open_specific_link" -> R.string.chat_link_open_specific_link
-    "cmd_palette_extract_aliases_fly_off" -> R.string.cmd_palette_extract_aliases_fly_off
-    "cmd_palette_extract_aliases_privacy_off" -> R.string.cmd_palette_extract_aliases_privacy_off
-    "cmd_palette_extract_aliases_sit" -> R.string.cmd_palette_extract_aliases_sit
-    "cmd_palette_extract_aliases_stand" -> R.string.cmd_palette_extract_aliases_stand
-    "cmd_palette_extract_aliases_weather_clear" -> R.string.cmd_palette_extract_aliases_weather_clear
-    "cmd_palette_extract_aliases_weather_rain" -> R.string.cmd_palette_extract_aliases_weather_rain
-    "cmd_palette_extract_aliases_weather_storm" -> R.string.cmd_palette_extract_aliases_weather_storm
-    "cmd_palette_extract_prefixes_get_inventory_summary" -> R.string.cmd_palette_extract_prefixes_get_inventory_summary
-    "cmd_palette_extract_prefixes_search_scene_objects" -> R.string.cmd_palette_extract_prefixes_search_scene_objects
-    "cmd_palette_extract_prefixes_send_local_chat" -> R.string.cmd_palette_extract_prefixes_send_local_chat
-    "cmd_palette_extract_prefixes_teleport_to_slurl" -> R.string.cmd_palette_extract_prefixes_teleport_to_slurl
-    "cmd_palette_extract_prefixes_wear_or_detach_inventory" -> R.string.cmd_palette_extract_prefixes_wear_or_detach_inventory
-    "cmd_palette_routine_battery_saver_synonyms" -> R.string.cmd_palette_routine_battery_saver_synonyms
-    "cmd_palette_routine_club_arrival_synonyms" -> R.string.cmd_palette_routine_club_arrival_synonyms
-    "cmd_palette_routine_commute_mode_synonyms" -> R.string.cmd_palette_routine_commute_mode_synonyms
-    "cmd_palette_routine_generic_synonyms" -> R.string.cmd_palette_routine_generic_synonyms
-    "cmd_palette_routine_photo_studio_synonyms" -> R.string.cmd_palette_routine_photo_studio_synonyms
-    "cmd_palette_routine_privacy_shield_synonyms" -> R.string.cmd_palette_routine_privacy_shield_synonyms
-    "cmd_palette_routine_safety_check_synonyms" -> R.string.cmd_palette_routine_safety_check_synonyms
-    "cmd_palette_routine_stealth_away_synonyms" -> R.string.cmd_palette_routine_stealth_away_synonyms
-    "cmd_palette_shortcut_open_appearance_desc" -> R.string.cmd_palette_shortcut_open_appearance_desc
-    "cmd_palette_shortcut_open_appearance_synonyms" -> R.string.cmd_palette_shortcut_open_appearance_synonyms
-    "cmd_palette_shortcut_open_appearance_title" -> R.string.cmd_palette_shortcut_open_appearance_title
-    "cmd_palette_shortcut_open_friends_desc" -> R.string.cmd_palette_shortcut_open_friends_desc
-    "cmd_palette_shortcut_open_friends_synonyms" -> R.string.cmd_palette_shortcut_open_friends_synonyms
-    "cmd_palette_shortcut_open_friends_title" -> R.string.cmd_palette_shortcut_open_friends_title
-    "cmd_palette_shortcut_open_gestures_desc" -> R.string.cmd_palette_shortcut_open_gestures_desc
-    "cmd_palette_shortcut_open_gestures_synonyms" -> R.string.cmd_palette_shortcut_open_gestures_synonyms
-    "cmd_palette_shortcut_open_gestures_title" -> R.string.cmd_palette_shortcut_open_gestures_title
-    "cmd_palette_shortcut_open_groups_desc" -> R.string.cmd_palette_shortcut_open_groups_desc
-    "cmd_palette_shortcut_open_groups_synonyms" -> R.string.cmd_palette_shortcut_open_groups_synonyms
     "cmd_palette_shortcut_open_groups_title" -> R.string.cmd_palette_shortcut_open_groups_title
-    "cmd_palette_shortcut_open_inventory_desc" -> R.string.cmd_palette_shortcut_open_inventory_desc
-    "cmd_palette_shortcut_open_inventory_synonyms" -> R.string.cmd_palette_shortcut_open_inventory_synonyms
-    "cmd_palette_shortcut_open_inventory_title" -> R.string.cmd_palette_shortcut_open_inventory_title
-    "cmd_palette_shortcut_open_outfits_desc" -> R.string.cmd_palette_shortcut_open_outfits_desc
-    "cmd_palette_shortcut_open_outfits_synonyms" -> R.string.cmd_palette_shortcut_open_outfits_synonyms
-    "cmd_palette_shortcut_open_outfits_title" -> R.string.cmd_palette_shortcut_open_outfits_title
-    "cmd_palette_shortcut_open_places_desc" -> R.string.cmd_palette_shortcut_open_places_desc
-    "cmd_palette_shortcut_open_places_synonyms" -> R.string.cmd_palette_shortcut_open_places_synonyms
-    "cmd_palette_shortcut_open_places_title" -> R.string.cmd_palette_shortcut_open_places_title
-    "cmd_palette_shortcut_open_preferences_desc" -> R.string.cmd_palette_shortcut_open_preferences_desc
-    "cmd_palette_shortcut_open_preferences_synonyms" -> R.string.cmd_palette_shortcut_open_preferences_synonyms
-    "cmd_palette_shortcut_open_preferences_title" -> R.string.cmd_palette_shortcut_open_preferences_title
-    "cmd_palette_shortcut_open_radar_desc" -> R.string.cmd_palette_shortcut_open_radar_desc
-    "cmd_palette_shortcut_open_radar_synonyms" -> R.string.cmd_palette_shortcut_open_radar_synonyms
-    "cmd_palette_shortcut_open_radar_title" -> R.string.cmd_palette_shortcut_open_radar_title
-    "cmd_palette_shortcut_take_snapshot_desc" -> R.string.cmd_palette_shortcut_take_snapshot_desc
-    "cmd_palette_shortcut_take_snapshot_synonyms" -> R.string.cmd_palette_shortcut_take_snapshot_synonyms
-    "cmd_palette_shortcut_take_snapshot_title" -> R.string.cmd_palette_shortcut_take_snapshot_title
-    "cmd_palette_shortcut_teleport_home_desc" -> R.string.cmd_palette_shortcut_teleport_home_desc
-    "cmd_palette_shortcut_teleport_home_synonyms" -> R.string.cmd_palette_shortcut_teleport_home_synonyms
-    "cmd_palette_shortcut_teleport_home_title" -> R.string.cmd_palette_shortcut_teleport_home_title
-    "cmd_palette_shortcut_toggle_build_tools_desc" -> R.string.cmd_palette_shortcut_toggle_build_tools_desc
-    "cmd_palette_shortcut_toggle_build_tools_synonyms" -> R.string.cmd_palette_shortcut_toggle_build_tools_synonyms
-    "cmd_palette_shortcut_toggle_build_tools_title" -> R.string.cmd_palette_shortcut_toggle_build_tools_title
-    "cmd_palette_shortcut_toggle_mini_map_desc" -> R.string.cmd_palette_shortcut_toggle_mini_map_desc
-    "cmd_palette_shortcut_toggle_mini_map_synonyms" -> R.string.cmd_palette_shortcut_toggle_mini_map_synonyms
-    "cmd_palette_shortcut_toggle_mini_map_title" -> R.string.cmd_palette_shortcut_toggle_mini_map_title
-    "cmd_palette_shortcut_toggle_world_map_desc" -> R.string.cmd_palette_shortcut_toggle_world_map_desc
-    "cmd_palette_shortcut_toggle_world_map_synonyms" -> R.string.cmd_palette_shortcut_toggle_world_map_synonyms
-    "cmd_palette_shortcut_toggle_world_map_title" -> R.string.cmd_palette_shortcut_toggle_world_map_title
     "cmd_palette_slot_apply_avatar_pose_preset_label" -> R.string.cmd_palette_slot_apply_avatar_pose_preset_label
-    "cmd_palette_slot_apply_avatar_pose_preset_opt_editorial" -> R.string.cmd_palette_slot_apply_avatar_pose_preset_opt_editorial
-    "cmd_palette_slot_apply_avatar_pose_preset_opt_heroic" -> R.string.cmd_palette_slot_apply_avatar_pose_preset_opt_heroic
-    "cmd_palette_slot_apply_avatar_pose_preset_opt_relaxed" -> R.string.cmd_palette_slot_apply_avatar_pose_preset_opt_relaxed
-    "cmd_palette_slot_apply_avatar_pose_preset_opt_reset" -> R.string.cmd_palette_slot_apply_avatar_pose_preset_opt_reset
-    "cmd_palette_slot_apply_avatar_pose_preset_opt_wave" -> R.string.cmd_palette_slot_apply_avatar_pose_preset_opt_wave
-    "cmd_palette_slot_configure_viewer_settings_graphics_preset_label" -> R.string.cmd_palette_slot_configure_viewer_settings_graphics_preset_label
-    else -> 0
-}
-
-internal fun resolveStringResChunk2(name: String): Int = when (name) {
-    "cmd_palette_slot_configure_viewer_settings_graphics_preset_opt_high" -> R.string.cmd_palette_slot_configure_viewer_settings_graphics_preset_opt_high
-    "cmd_palette_slot_configure_viewer_settings_graphics_preset_opt_low" -> R.string.cmd_palette_slot_configure_viewer_settings_graphics_preset_opt_low
-    "cmd_palette_slot_configure_viewer_settings_graphics_preset_opt_medium" -> R.string.cmd_palette_slot_configure_viewer_settings_graphics_preset_opt_medium
-    "cmd_palette_slot_configure_viewer_settings_graphics_preset_opt_ultra" -> R.string.cmd_palette_slot_configure_viewer_settings_graphics_preset_opt_ultra
-    "cmd_palette_slot_configure_viewer_settings_privacy_shield_enabled_label" -> R.string.cmd_palette_slot_configure_viewer_settings_privacy_shield_enabled_label
-    "cmd_palette_slot_configure_viewer_settings_privacy_shield_enabled_opt_false" -> R.string.cmd_palette_slot_configure_viewer_settings_privacy_shield_enabled_opt_false
-    "cmd_palette_slot_configure_viewer_settings_privacy_shield_enabled_opt_true" -> R.string.cmd_palette_slot_configure_viewer_settings_privacy_shield_enabled_opt_true
     "cmd_palette_slot_control_movement_action_label" -> R.string.cmd_palette_slot_control_movement_action_label
-    "cmd_palette_slot_control_movement_action_opt_back" -> R.string.cmd_palette_slot_control_movement_action_opt_back
-    "cmd_palette_slot_control_movement_action_opt_fly_off" -> R.string.cmd_palette_slot_control_movement_action_opt_fly_off
-    "cmd_palette_slot_control_movement_action_opt_fly_on" -> R.string.cmd_palette_slot_control_movement_action_opt_fly_on
-    "cmd_palette_slot_control_movement_action_opt_forward" -> R.string.cmd_palette_slot_control_movement_action_opt_forward
-    "cmd_palette_slot_control_movement_action_opt_stop" -> R.string.cmd_palette_slot_control_movement_action_opt_stop
-    "cmd_palette_slot_get_inventory_summary_query_label" -> R.string.cmd_palette_slot_get_inventory_summary_query_label
-    "cmd_palette_slot_get_inventory_summary_query_placeholder" -> R.string.cmd_palette_slot_get_inventory_summary_query_placeholder
-    "cmd_palette_slot_rez_prim_shape_label" -> R.string.cmd_palette_slot_rez_prim_shape_label
-    "cmd_palette_slot_rez_prim_shape_opt_box" -> R.string.cmd_palette_slot_rez_prim_shape_opt_box
-    "cmd_palette_slot_rez_prim_shape_opt_cylinder" -> R.string.cmd_palette_slot_rez_prim_shape_opt_cylinder
-    "cmd_palette_slot_rez_prim_shape_opt_prism" -> R.string.cmd_palette_slot_rez_prim_shape_opt_prism
-    "cmd_palette_slot_rez_prim_shape_opt_sphere" -> R.string.cmd_palette_slot_rez_prim_shape_opt_sphere
-    "cmd_palette_slot_rez_prim_shape_opt_torus" -> R.string.cmd_palette_slot_rez_prim_shape_opt_torus
-    "cmd_palette_slot_search_scene_objects_query_label" -> R.string.cmd_palette_slot_search_scene_objects_query_label
-    "cmd_palette_slot_search_scene_objects_query_placeholder" -> R.string.cmd_palette_slot_search_scene_objects_query_placeholder
     "cmd_palette_slot_send_local_chat_message_label" -> R.string.cmd_palette_slot_send_local_chat_message_label
-    "cmd_palette_slot_send_local_chat_message_placeholder" -> R.string.cmd_palette_slot_send_local_chat_message_placeholder
-    "cmd_palette_slot_set_camera_preset_preset_label" -> R.string.cmd_palette_slot_set_camera_preset_preset_label
-    "cmd_palette_slot_set_camera_preset_preset_opt_behind" -> R.string.cmd_palette_slot_set_camera_preset_preset_opt_behind
-    "cmd_palette_slot_set_camera_preset_preset_opt_front" -> R.string.cmd_palette_slot_set_camera_preset_preset_opt_front
-    "cmd_palette_slot_set_camera_preset_preset_opt_left" -> R.string.cmd_palette_slot_set_camera_preset_preset_opt_left
-    "cmd_palette_slot_set_camera_preset_preset_opt_overhead" -> R.string.cmd_palette_slot_set_camera_preset_preset_opt_overhead
-    "cmd_palette_slot_set_camera_preset_preset_opt_reset" -> R.string.cmd_palette_slot_set_camera_preset_preset_opt_reset
-    "cmd_palette_slot_set_camera_preset_preset_opt_right" -> R.string.cmd_palette_slot_set_camera_preset_preset_opt_right
-    "cmd_palette_slot_set_camera_preset_preset_opt_shoulder" -> R.string.cmd_palette_slot_set_camera_preset_preset_opt_shoulder
-    "cmd_palette_slot_set_eep_environment_preset_label" -> R.string.cmd_palette_slot_set_eep_environment_preset_label
-    "cmd_palette_slot_set_eep_environment_preset_opt_midday" -> R.string.cmd_palette_slot_set_eep_environment_preset_opt_midday
-    "cmd_palette_slot_set_eep_environment_preset_opt_midnight" -> R.string.cmd_palette_slot_set_eep_environment_preset_opt_midnight
-    "cmd_palette_slot_set_eep_environment_preset_opt_shared" -> R.string.cmd_palette_slot_set_eep_environment_preset_opt_shared
-    "cmd_palette_slot_set_eep_environment_preset_opt_sunrise" -> R.string.cmd_palette_slot_set_eep_environment_preset_opt_sunrise
-    "cmd_palette_slot_set_eep_environment_preset_opt_sunset" -> R.string.cmd_palette_slot_set_eep_environment_preset_opt_sunset
-    "cmd_palette_slot_set_weather_preset_label" -> R.string.cmd_palette_slot_set_weather_preset_label
-    "cmd_palette_slot_set_weather_preset_opt_blizzard" -> R.string.cmd_palette_slot_set_weather_preset_opt_blizzard
-    "cmd_palette_slot_set_weather_preset_opt_clear" -> R.string.cmd_palette_slot_set_weather_preset_opt_clear
-    "cmd_palette_slot_set_weather_preset_opt_gentle_snow" -> R.string.cmd_palette_slot_set_weather_preset_opt_gentle_snow
-    "cmd_palette_slot_set_weather_preset_opt_light_rain" -> R.string.cmd_palette_slot_set_weather_preset_opt_light_rain
-    "cmd_palette_slot_set_weather_preset_opt_misty_fog" -> R.string.cmd_palette_slot_set_weather_preset_opt_misty_fog
-    "cmd_palette_slot_set_weather_preset_opt_northern_lights" -> R.string.cmd_palette_slot_set_weather_preset_opt_northern_lights
-    "cmd_palette_slot_set_weather_preset_opt_thunderstorm" -> R.string.cmd_palette_slot_set_weather_preset_opt_thunderstorm
     "cmd_palette_slot_sit_or_stand_action_label" -> R.string.cmd_palette_slot_sit_or_stand_action_label
-    "cmd_palette_slot_sit_or_stand_action_opt_sit" -> R.string.cmd_palette_slot_sit_or_stand_action_opt_sit
-    "cmd_palette_slot_sit_or_stand_action_opt_stand" -> R.string.cmd_palette_slot_sit_or_stand_action_opt_stand
     "cmd_palette_slot_teleport_history_action_action_label" -> R.string.cmd_palette_slot_teleport_history_action_action_label
-    "cmd_palette_slot_teleport_history_action_action_opt_back" -> R.string.cmd_palette_slot_teleport_history_action_action_opt_back
-    "cmd_palette_slot_teleport_history_action_action_opt_forward" -> R.string.cmd_palette_slot_teleport_history_action_action_opt_forward
-    "cmd_palette_slot_teleport_history_action_action_opt_home" -> R.string.cmd_palette_slot_teleport_history_action_action_opt_home
-    "cmd_palette_slot_teleport_history_action_action_opt_list" -> R.string.cmd_palette_slot_teleport_history_action_action_opt_list
     "cmd_palette_slot_teleport_to_slurl_destination_label" -> R.string.cmd_palette_slot_teleport_to_slurl_destination_label
-    "cmd_palette_slot_teleport_to_slurl_destination_placeholder" -> R.string.cmd_palette_slot_teleport_to_slurl_destination_placeholder
     "cmd_palette_slot_voice_media_control_action_label" -> R.string.cmd_palette_slot_voice_media_control_action_label
-    "cmd_palette_slot_voice_media_control_action_opt_hang_up" -> R.string.cmd_palette_slot_voice_media_control_action_opt_hang_up
-    "cmd_palette_slot_voice_media_control_action_opt_toggle_master_mute" -> R.string.cmd_palette_slot_voice_media_control_action_opt_toggle_master_mute
-    "cmd_palette_slot_voice_media_control_action_opt_toggle_mute" -> R.string.cmd_palette_slot_voice_media_control_action_opt_toggle_mute
-    "cmd_palette_slot_voice_media_control_action_opt_toggle_speaker" -> R.string.cmd_palette_slot_voice_media_control_action_opt_toggle_speaker
     "cmd_palette_slot_wear_or_detach_inventory_action_label" -> R.string.cmd_palette_slot_wear_or_detach_inventory_action_label
-    "cmd_palette_slot_wear_or_detach_inventory_action_opt_detach_item" -> R.string.cmd_palette_slot_wear_or_detach_inventory_action_opt_detach_item
-    "cmd_palette_slot_wear_or_detach_inventory_action_opt_wear_item" -> R.string.cmd_palette_slot_wear_or_detach_inventory_action_opt_wear_item
-    "cmd_palette_slot_wear_or_detach_inventory_action_opt_wear_outfit" -> R.string.cmd_palette_slot_wear_or_detach_inventory_action_opt_wear_outfit
     "cmd_palette_slot_wear_or_detach_inventory_query_label" -> R.string.cmd_palette_slot_wear_or_detach_inventory_query_label
-    "cmd_palette_slot_wear_or_detach_inventory_query_placeholder" -> R.string.cmd_palette_slot_wear_or_detach_inventory_query_placeholder
-    "cmd_palette_tool_apply_avatar_pose_desc" -> R.string.cmd_palette_tool_apply_avatar_pose_desc
-    "cmd_palette_tool_apply_avatar_pose_synonyms" -> R.string.cmd_palette_tool_apply_avatar_pose_synonyms
-    "cmd_palette_tool_apply_avatar_pose_title" -> R.string.cmd_palette_tool_apply_avatar_pose_title
-    "cmd_palette_tool_assert_app_state_desc" -> R.string.cmd_palette_tool_assert_app_state_desc
-    "cmd_palette_tool_assert_app_state_synonyms" -> R.string.cmd_palette_tool_assert_app_state_synonyms
-    "cmd_palette_tool_assert_app_state_title" -> R.string.cmd_palette_tool_assert_app_state_title
-    "cmd_palette_tool_capture_ui_desc" -> R.string.cmd_palette_tool_capture_ui_desc
-    "cmd_palette_tool_capture_ui_synonyms" -> R.string.cmd_palette_tool_capture_ui_synonyms
-    "cmd_palette_tool_capture_ui_title" -> R.string.cmd_palette_tool_capture_ui_title
-    "cmd_palette_tool_capture_viewport_and_scene_desc" -> R.string.cmd_palette_tool_capture_viewport_and_scene_desc
-    "cmd_palette_tool_capture_viewport_and_scene_synonyms" -> R.string.cmd_palette_tool_capture_viewport_and_scene_synonyms
-    "cmd_palette_tool_capture_viewport_and_scene_title" -> R.string.cmd_palette_tool_capture_viewport_and_scene_title
-    "cmd_palette_tool_configure_viewer_settings_desc" -> R.string.cmd_palette_tool_configure_viewer_settings_desc
-    "cmd_palette_tool_configure_viewer_settings_synonyms" -> R.string.cmd_palette_tool_configure_viewer_settings_synonyms
-    "cmd_palette_tool_configure_viewer_settings_title" -> R.string.cmd_palette_tool_configure_viewer_settings_title
-    "cmd_palette_tool_control_movement_desc" -> R.string.cmd_palette_tool_control_movement_desc
-    "cmd_palette_tool_control_movement_synonyms" -> R.string.cmd_palette_tool_control_movement_synonyms
-    "cmd_palette_tool_control_movement_title" -> R.string.cmd_palette_tool_control_movement_title
-    "cmd_palette_tool_edit_object_desc" -> R.string.cmd_palette_tool_edit_object_desc
-    "cmd_palette_tool_edit_object_synonyms" -> R.string.cmd_palette_tool_edit_object_synonyms
-    "cmd_palette_tool_edit_object_title" -> R.string.cmd_palette_tool_edit_object_title
-    "cmd_palette_tool_get_app_diagnostics_desc" -> R.string.cmd_palette_tool_get_app_diagnostics_desc
-    "cmd_palette_tool_get_app_diagnostics_synonyms" -> R.string.cmd_palette_tool_get_app_diagnostics_synonyms
-    "cmd_palette_tool_get_app_diagnostics_title" -> R.string.cmd_palette_tool_get_app_diagnostics_title
-    "cmd_palette_tool_get_app_state_desc" -> R.string.cmd_palette_tool_get_app_state_desc
-    "cmd_palette_tool_get_app_state_synonyms" -> R.string.cmd_palette_tool_get_app_state_synonyms
-    "cmd_palette_tool_get_app_state_title" -> R.string.cmd_palette_tool_get_app_state_title
-    "cmd_palette_tool_get_avatar_status_desc" -> R.string.cmd_palette_tool_get_avatar_status_desc
-    "cmd_palette_tool_get_avatar_status_synonyms" -> R.string.cmd_palette_tool_get_avatar_status_synonyms
-    "cmd_palette_tool_get_avatar_status_title" -> R.string.cmd_palette_tool_get_avatar_status_title
-    "cmd_palette_tool_get_camera_and_weather_desc" -> R.string.cmd_palette_tool_get_camera_and_weather_desc
-    "cmd_palette_tool_get_camera_and_weather_synonyms" -> R.string.cmd_palette_tool_get_camera_and_weather_synonyms
-    "cmd_palette_tool_get_camera_and_weather_title" -> R.string.cmd_palette_tool_get_camera_and_weather_title
-    "cmd_palette_tool_get_diagnostics_bundle_desc" -> R.string.cmd_palette_tool_get_diagnostics_bundle_desc
-    "cmd_palette_tool_get_diagnostics_bundle_synonyms" -> R.string.cmd_palette_tool_get_diagnostics_bundle_synonyms
-    "cmd_palette_tool_get_diagnostics_bundle_title" -> R.string.cmd_palette_tool_get_diagnostics_bundle_title
-    "cmd_palette_tool_get_inventory_summary_desc" -> R.string.cmd_palette_tool_get_inventory_summary_desc
-    "cmd_palette_tool_get_inventory_summary_synonyms" -> R.string.cmd_palette_tool_get_inventory_summary_synonyms
-    "cmd_palette_tool_get_inventory_summary_title" -> R.string.cmd_palette_tool_get_inventory_summary_title
-    "cmd_palette_tool_get_mcp_status_desc" -> R.string.cmd_palette_tool_get_mcp_status_desc
-    "cmd_palette_tool_get_mcp_status_synonyms" -> R.string.cmd_palette_tool_get_mcp_status_synonyms
-    "cmd_palette_tool_get_mcp_status_title" -> R.string.cmd_palette_tool_get_mcp_status_title
-    "cmd_palette_tool_get_nearby_avatars_desc" -> R.string.cmd_palette_tool_get_nearby_avatars_desc
-    "cmd_palette_tool_get_nearby_avatars_synonyms" -> R.string.cmd_palette_tool_get_nearby_avatars_synonyms
-    "cmd_palette_tool_get_nearby_avatars_title" -> R.string.cmd_palette_tool_get_nearby_avatars_title
-    "cmd_palette_tool_get_recent_chat_desc" -> R.string.cmd_palette_tool_get_recent_chat_desc
-    "cmd_palette_tool_get_recent_chat_synonyms" -> R.string.cmd_palette_tool_get_recent_chat_synonyms
-    "cmd_palette_tool_get_recent_chat_title" -> R.string.cmd_palette_tool_get_recent_chat_title
-    "cmd_palette_tool_get_social_summary_desc" -> R.string.cmd_palette_tool_get_social_summary_desc
-    "cmd_palette_tool_get_social_summary_synonyms" -> R.string.cmd_palette_tool_get_social_summary_synonyms
-    "cmd_palette_tool_get_social_summary_title" -> R.string.cmd_palette_tool_get_social_summary_title
-    "cmd_palette_tool_get_ui_tree_desc" -> R.string.cmd_palette_tool_get_ui_tree_desc
-    "cmd_palette_tool_get_ui_tree_synonyms" -> R.string.cmd_palette_tool_get_ui_tree_synonyms
-    "cmd_palette_tool_get_ui_tree_title" -> R.string.cmd_palette_tool_get_ui_tree_title
-    "cmd_palette_tool_list_saved_accounts_desc" -> R.string.cmd_palette_tool_list_saved_accounts_desc
-    "cmd_palette_tool_list_saved_accounts_synonyms" -> R.string.cmd_palette_tool_list_saved_accounts_synonyms
-    "cmd_palette_tool_list_saved_accounts_title" -> R.string.cmd_palette_tool_list_saved_accounts_title
-    "cmd_palette_tool_manage_session_desc" -> R.string.cmd_palette_tool_manage_session_desc
-    "cmd_palette_tool_manage_session_synonyms" -> R.string.cmd_palette_tool_manage_session_synonyms
-    "cmd_palette_tool_manage_session_title" -> R.string.cmd_palette_tool_manage_session_title
-    "cmd_palette_tool_navigate_app_desc" -> R.string.cmd_palette_tool_navigate_app_desc
-    "cmd_palette_tool_navigate_app_synonyms" -> R.string.cmd_palette_tool_navigate_app_synonyms
-    "cmd_palette_tool_navigate_app_title" -> R.string.cmd_palette_tool_navigate_app_title
-    "cmd_palette_tool_rename_object_desc" -> R.string.cmd_palette_tool_rename_object_desc
-    "cmd_palette_tool_rename_object_synonyms" -> R.string.cmd_palette_tool_rename_object_synonyms
-    "cmd_palette_tool_rename_object_title" -> R.string.cmd_palette_tool_rename_object_title
-    "cmd_palette_tool_rez_prim_desc" -> R.string.cmd_palette_tool_rez_prim_desc
-    "cmd_palette_tool_rez_prim_synonyms" -> R.string.cmd_palette_tool_rez_prim_synonyms
-    "cmd_palette_tool_rez_prim_title" -> R.string.cmd_palette_tool_rez_prim_title
-    "cmd_palette_tool_run_app_test_suite_desc" -> R.string.cmd_palette_tool_run_app_test_suite_desc
-    "cmd_palette_tool_run_app_test_suite_synonyms" -> R.string.cmd_palette_tool_run_app_test_suite_synonyms
-    "cmd_palette_tool_run_app_test_suite_title" -> R.string.cmd_palette_tool_run_app_test_suite_title
-    "cmd_palette_tool_search_scene_objects_desc" -> R.string.cmd_palette_tool_search_scene_objects_desc
-    "cmd_palette_tool_search_scene_objects_synonyms" -> R.string.cmd_palette_tool_search_scene_objects_synonyms
-    "cmd_palette_tool_search_scene_objects_title" -> R.string.cmd_palette_tool_search_scene_objects_title
-    "cmd_palette_tool_select_ao_set_desc" -> R.string.cmd_palette_tool_select_ao_set_desc
-    "cmd_palette_tool_select_ao_set_synonyms" -> R.string.cmd_palette_tool_select_ao_set_synonyms
-    "cmd_palette_tool_select_ao_set_title" -> R.string.cmd_palette_tool_select_ao_set_title
-    "cmd_palette_tool_send_local_chat_desc" -> R.string.cmd_palette_tool_send_local_chat_desc
-    "cmd_palette_tool_send_local_chat_synonyms" -> R.string.cmd_palette_tool_send_local_chat_synonyms
-    "cmd_palette_tool_send_local_chat_title" -> R.string.cmd_palette_tool_send_local_chat_title
-    "cmd_palette_tool_send_social_message_desc" -> R.string.cmd_palette_tool_send_social_message_desc
-    "cmd_palette_tool_send_social_message_synonyms" -> R.string.cmd_palette_tool_send_social_message_synonyms
-    "cmd_palette_tool_send_social_message_title" -> R.string.cmd_palette_tool_send_social_message_title
-    "cmd_palette_tool_set_camera_preset_desc" -> R.string.cmd_palette_tool_set_camera_preset_desc
-    "cmd_palette_tool_set_camera_preset_synonyms" -> R.string.cmd_palette_tool_set_camera_preset_synonyms
-    "cmd_palette_tool_set_camera_preset_title" -> R.string.cmd_palette_tool_set_camera_preset_title
-    "cmd_palette_tool_set_cinematic_look_desc" -> R.string.cmd_palette_tool_set_cinematic_look_desc
-    "cmd_palette_tool_set_cinematic_look_synonyms" -> R.string.cmd_palette_tool_set_cinematic_look_synonyms
-    "cmd_palette_tool_set_cinematic_look_title" -> R.string.cmd_palette_tool_set_cinematic_look_title
-    "cmd_palette_tool_set_eep_environment_desc" -> R.string.cmd_palette_tool_set_eep_environment_desc
-    "cmd_palette_tool_set_eep_environment_synonyms" -> R.string.cmd_palette_tool_set_eep_environment_synonyms
-    "cmd_palette_tool_set_eep_environment_title" -> R.string.cmd_palette_tool_set_eep_environment_title
-    "cmd_palette_tool_set_weather_desc" -> R.string.cmd_palette_tool_set_weather_desc
-    "cmd_palette_tool_set_weather_synonyms" -> R.string.cmd_palette_tool_set_weather_synonyms
-    "cmd_palette_tool_set_weather_title" -> R.string.cmd_palette_tool_set_weather_title
-    "cmd_palette_tool_sit_or_stand_desc" -> R.string.cmd_palette_tool_sit_or_stand_desc
-    "cmd_palette_tool_sit_or_stand_synonyms" -> R.string.cmd_palette_tool_sit_or_stand_synonyms
-    "cmd_palette_tool_sit_or_stand_title" -> R.string.cmd_palette_tool_sit_or_stand_title
-    "cmd_palette_tool_stop_movement_desc" -> R.string.cmd_palette_tool_stop_movement_desc
-    "cmd_palette_tool_stop_movement_synonyms" -> R.string.cmd_palette_tool_stop_movement_synonyms
-    "cmd_palette_tool_stop_movement_title" -> R.string.cmd_palette_tool_stop_movement_title
-    "cmd_palette_tool_teleport_history_action_desc" -> R.string.cmd_palette_tool_teleport_history_action_desc
-    "cmd_palette_tool_teleport_history_action_synonyms" -> R.string.cmd_palette_tool_teleport_history_action_synonyms
-    "cmd_palette_tool_teleport_history_action_title" -> R.string.cmd_palette_tool_teleport_history_action_title
-    "cmd_palette_tool_teleport_to_slurl_desc" -> R.string.cmd_palette_tool_teleport_to_slurl_desc
-    "cmd_palette_tool_teleport_to_slurl_synonyms" -> R.string.cmd_palette_tool_teleport_to_slurl_synonyms
-    "cmd_palette_tool_teleport_to_slurl_title" -> R.string.cmd_palette_tool_teleport_to_slurl_title
-    "cmd_palette_tool_trigger_bug_report_desc" -> R.string.cmd_palette_tool_trigger_bug_report_desc
-    "cmd_palette_tool_trigger_bug_report_synonyms" -> R.string.cmd_palette_tool_trigger_bug_report_synonyms
-    "cmd_palette_tool_trigger_bug_report_title" -> R.string.cmd_palette_tool_trigger_bug_report_title
-    "cmd_palette_tool_trigger_hud_macro_desc" -> R.string.cmd_palette_tool_trigger_hud_macro_desc
-    "cmd_palette_tool_trigger_hud_macro_synonyms" -> R.string.cmd_palette_tool_trigger_hud_macro_synonyms
-    "cmd_palette_tool_trigger_hud_macro_title" -> R.string.cmd_palette_tool_trigger_hud_macro_title
-    "cmd_palette_tool_ui_interact_desc" -> R.string.cmd_palette_tool_ui_interact_desc
-    "cmd_palette_tool_ui_interact_synonyms" -> R.string.cmd_palette_tool_ui_interact_synonyms
-    "cmd_palette_tool_ui_interact_title" -> R.string.cmd_palette_tool_ui_interact_title
-    "cmd_palette_tool_voice_media_control_desc" -> R.string.cmd_palette_tool_voice_media_control_desc
-    "cmd_palette_tool_voice_media_control_synonyms" -> R.string.cmd_palette_tool_voice_media_control_synonyms
-    "cmd_palette_tool_voice_media_control_title" -> R.string.cmd_palette_tool_voice_media_control_title
-    "cmd_palette_tool_walk_to_position_desc" -> R.string.cmd_palette_tool_walk_to_position_desc
-    "cmd_palette_tool_walk_to_position_synonyms" -> R.string.cmd_palette_tool_walk_to_position_synonyms
-    "cmd_palette_tool_walk_to_position_title" -> R.string.cmd_palette_tool_walk_to_position_title
-    "cmd_palette_tool_wear_or_detach_inventory_desc" -> R.string.cmd_palette_tool_wear_or_detach_inventory_desc
-    "cmd_palette_tool_wear_or_detach_inventory_synonyms" -> R.string.cmd_palette_tool_wear_or_detach_inventory_synonyms
-    "cmd_palette_tool_wear_or_detach_inventory_title" -> R.string.cmd_palette_tool_wear_or_detach_inventory_title
     "commerce_inventory_shopping_too_close" -> R.string.commerce_inventory_shopping_too_close
     "commerce_inventory_shopping_too_notecard_body_utf_8" -> R.string.commerce_inventory_shopping_too_notecard_body_utf_8
     "commerce_ledger_amount" -> R.string.commerce_ledger_amount
     "commerce_ledger_projected_balance" -> R.string.commerce_ledger_projected_balance
     "commerce_linden_payment_modal_current_balance" -> R.string.commerce_linden_payment_modal_current_balance
     "commerce_notecard_discard_body" -> R.string.commerce_notecard_discard_body
-    else -> 0
-}
-
-internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "commerce_notecard_discard_title" -> R.string.commerce_notecard_discard_title
     "commerce_notecard_edit_title" -> R.string.commerce_notecard_edit_title
     "commerce_notecard_save_action" -> R.string.commerce_notecard_save_action
     "commerce_notecard_unsaved_changes" -> R.string.commerce_notecard_unsaved_changes
-    "commerce_upload_format_animation_binary" -> R.string.commerce_upload_format_animation_binary
-    "commerce_upload_format_bvh" -> R.string.commerce_upload_format_bvh
-    "commerce_upload_format_bvh_to_sl_binary" -> R.string.commerce_upload_format_bvh_to_sl_binary
     "commerce_upload_format_ogg_vorbis" -> R.string.commerce_upload_format_ogg_vorbis
     "commerce_upload_format_riff_wave" -> R.string.commerce_upload_format_riff_wave
-    "commerce_upload_format_sl_binary" -> R.string.commerce_upload_format_sl_binary
     "commerce_upload_format_wav_to_ogg" -> R.string.commerce_upload_format_wav_to_ogg
     "core_appearance_bake_in_progress" -> R.string.core_appearance_bake_in_progress
     "core_appearance_bake_requesting" -> R.string.core_appearance_bake_requesting
@@ -689,327 +141,38 @@ internal fun resolveStringResChunk3(name: String): Int = when (name) {
     "core_contact_link_error_invalid_web_address" -> R.string.core_contact_link_error_invalid_web_address
     "core_contact_link_error_unsupported_web_scheme" -> R.string.core_contact_link_error_unsupported_web_scheme
     "core_contact_link_error_url_credentials_not_allowed" -> R.string.core_contact_link_error_url_credentials_not_allowed
-    "core_disconnect_capabilities_expired" -> R.string.core_disconnect_capabilities_expired
-    "core_disconnect_capabilities_unreachable" -> R.string.core_disconnect_capabilities_unreachable
-    "core_disconnect_capabilities_unreachable_detail" -> R.string.core_disconnect_capabilities_unreachable_detail
-    "core_disconnect_event_queue_expired" -> R.string.core_disconnect_event_queue_expired
-    "core_disconnect_event_queue_unresponsive" -> R.string.core_disconnect_event_queue_unresponsive
-    "core_disconnect_in_region" -> R.string.core_disconnect_in_region
-    "core_disconnect_kicked_detail" -> R.string.core_disconnect_kicked_detail
-    "core_disconnect_kicked_generic" -> R.string.core_disconnect_kicked_generic
-    "core_disconnect_other_detail" -> R.string.core_disconnect_other_detail
-    "core_disconnect_sentence" -> R.string.core_disconnect_sentence
-    "core_disconnect_simulator_unresponsive" -> R.string.core_disconnect_simulator_unresponsive
     "core_error_capability_unavailable" -> R.string.core_error_capability_unavailable
     "core_error_generic" -> R.string.core_error_generic
     "core_error_insufficient_permissions" -> R.string.core_error_insufficient_permissions
     "core_error_offline" -> R.string.core_error_offline
     "core_error_server_request_failed" -> R.string.core_error_server_request_failed
     "core_error_timeout" -> R.string.core_error_timeout
-    "core_login_account_disabled" -> R.string.core_login_account_disabled
-    "core_login_already_logged_in" -> R.string.core_login_already_logged_in
-    "core_login_bad_credentials" -> R.string.core_login_bad_credentials
-    "core_login_connection_error" -> R.string.core_login_connection_error
-    "core_login_critical_message" -> R.string.core_login_critical_message
-    "core_login_critical_message_detail" -> R.string.core_login_critical_message_detail
-    "core_login_failed_generic" -> R.string.core_login_failed_generic
-    "core_login_grid_refused_detail" -> R.string.core_login_grid_refused_detail
-    "core_login_http_status" -> R.string.core_login_http_status
-    "core_login_invalid_avatar_name" -> R.string.core_login_invalid_avatar_name
-    "core_login_invalid_input" -> R.string.core_login_invalid_input
-    "core_login_invalid_start_location" -> R.string.core_login_invalid_start_location
-    "core_login_local_grid_failed" -> R.string.core_login_local_grid_failed
-    "core_login_mfa_challenge" -> R.string.core_login_mfa_challenge
-    "core_login_mfa_challenge_detail" -> R.string.core_login_mfa_challenge_detail
-    "core_login_mfa_failed" -> R.string.core_login_mfa_failed
-    "core_login_mfa_failed_detail" -> R.string.core_login_mfa_failed_detail
-    "core_login_missing_avatar_name" -> R.string.core_login_missing_avatar_name
-    "core_login_missing_password" -> R.string.core_login_missing_password
-    "core_login_redirect_cross_domain" -> R.string.core_login_redirect_cross_domain
-    "core_login_redirect_disallowed_target" -> R.string.core_login_redirect_disallowed_target
-    "core_login_redirect_https_downgrade" -> R.string.core_login_redirect_https_downgrade
-    "core_login_redirect_invalid_initial_url" -> R.string.core_login_redirect_invalid_initial_url
-    "core_login_redirect_invalid_target" -> R.string.core_login_redirect_invalid_target
-    "core_login_response_too_large" -> R.string.core_login_response_too_large
-    "core_login_timeout" -> R.string.core_login_timeout
-    "core_login_too_many_redirects" -> R.string.core_login_too_many_redirects
-    "core_login_tos_not_accepted" -> R.string.core_login_tos_not_accepted
-    "core_login_tos_required" -> R.string.core_login_tos_required
-    "core_login_update_required" -> R.string.core_login_update_required
-    "core_login_xmlrpc_fault" -> R.string.core_login_xmlrpc_fault
-    "core_notice_ancestor_contains_protected_folder" -> R.string.core_notice_ancestor_contains_protected_folder
-    "core_notice_ancestor_contains_worn_item" -> R.string.core_notice_ancestor_contains_worn_item
-    "core_notice_ancestor_contains_worn_item_add_object" -> R.string.core_notice_ancestor_contains_worn_item_add_object
-    "core_notice_ancestor_contains_worn_item_delete" -> R.string.core_notice_ancestor_contains_worn_item_delete
-    "core_notice_ancestor_contains_worn_item_empty" -> R.string.core_notice_ancestor_contains_worn_item_empty
-    "core_notice_ancestor_contains_worn_item_rez" -> R.string.core_notice_ancestor_contains_worn_item_rez
-    "core_notice_ancestor_contains_worn_item_share" -> R.string.core_notice_ancestor_contains_worn_item_share
-    "core_notice_attachment_limit_reached" -> R.string.core_notice_attachment_limit_reached
-    "core_notice_cannot_copy_link" -> R.string.core_notice_cannot_copy_link
     "core_notice_cannot_create_in_cof" -> R.string.core_notice_cannot_create_in_cof
-    "core_notice_cannot_create_in_library_folder" -> R.string.core_notice_cannot_create_in_library_folder
-    "core_notice_cannot_create_in_library_gesture" -> R.string.core_notice_cannot_create_in_library_gesture
-    "core_notice_cannot_create_in_library_landmark" -> R.string.core_notice_cannot_create_in_library_landmark
-    "core_notice_cannot_create_in_library_material" -> R.string.core_notice_cannot_create_in_library_material
-    "core_notice_cannot_create_in_library_notecard" -> R.string.core_notice_cannot_create_in_library_notecard
-    "core_notice_cannot_create_in_library_script" -> R.string.core_notice_cannot_create_in_library_script
-    "core_notice_cannot_create_in_library_upload" -> R.string.core_notice_cannot_create_in_library_upload
-    "core_notice_cannot_create_in_library_wearable" -> R.string.core_notice_cannot_create_in_library_wearable
-    "core_notice_cannot_create_in_trash_generic" -> R.string.core_notice_cannot_create_in_trash_generic
-    "core_notice_cannot_create_in_trash_script" -> R.string.core_notice_cannot_create_in_trash_script
-    "core_notice_cannot_create_in_trash_wearable" -> R.string.core_notice_cannot_create_in_trash_wearable
-    "core_notice_cannot_move_folder_into_self" -> R.string.core_notice_cannot_move_folder_into_self
-    "core_notice_cannot_move_folder_into_self_named" -> R.string.core_notice_cannot_move_folder_into_self_named
-    "core_notice_cannot_place_in_cof" -> R.string.core_notice_cannot_place_in_cof
-    "core_notice_cannot_place_in_library" -> R.string.core_notice_cannot_place_in_library
-    "core_notice_cannot_remove_required_body_part" -> R.string.core_notice_cannot_remove_required_body_part
     "core_notice_cannot_remove_required_body_part_named" -> R.string.core_notice_cannot_remove_required_body_part_named
-    "core_notice_cannot_target_attachment_attach" -> R.string.core_notice_cannot_target_attachment_attach
-    "core_notice_cannot_target_attachment_delete" -> R.string.core_notice_cannot_target_attachment_delete
-    "core_notice_cannot_target_attachment_return" -> R.string.core_notice_cannot_target_attachment_return
-    "core_notice_cannot_target_attachment_take" -> R.string.core_notice_cannot_target_attachment_take
-    "core_notice_cannot_target_attachment_take_copy" -> R.string.core_notice_cannot_target_attachment_take_copy
-    "core_notice_cannot_target_attachment_trash" -> R.string.core_notice_cannot_target_attachment_trash
-    "core_notice_cannot_target_avatar_attach" -> R.string.core_notice_cannot_target_avatar_attach
-    "core_notice_cannot_target_avatar_delete" -> R.string.core_notice_cannot_target_avatar_delete
-    "core_notice_cannot_target_avatar_return" -> R.string.core_notice_cannot_target_avatar_return
-    "core_notice_cannot_target_avatar_take" -> R.string.core_notice_cannot_target_avatar_take
-    "core_notice_cannot_target_avatar_take_copy" -> R.string.core_notice_cannot_target_avatar_take_copy
-    "core_notice_cannot_target_avatar_trash" -> R.string.core_notice_cannot_target_avatar_trash
-    "core_notice_capabilities_expired_restoring" -> R.string.core_notice_capabilities_expired_restoring
-    "core_notice_circuit_unanswered" -> R.string.core_notice_circuit_unanswered
-    "core_notice_cof_folder_cannot_remove" -> R.string.core_notice_cof_folder_cannot_remove
-    "core_notice_cof_folder_cannot_update" -> R.string.core_notice_cof_folder_cannot_update
-    "core_notice_cof_folder_cannot_wear" -> R.string.core_notice_cof_folder_cannot_wear
-    "core_notice_cof_folders_protected" -> R.string.core_notice_cof_folders_protected
-    "core_notice_cof_item_add_object" -> R.string.core_notice_cof_item_add_object
-    "core_notice_cof_item_copy" -> R.string.core_notice_cof_item_copy
-    "core_notice_cof_item_create_link" -> R.string.core_notice_cof_item_create_link
-    "core_notice_cof_item_delete" -> R.string.core_notice_cof_item_delete
-    "core_notice_cof_item_move" -> R.string.core_notice_cof_item_move
-    "core_notice_cof_item_move_trash" -> R.string.core_notice_cof_item_move_trash
-    "core_notice_cof_item_rename" -> R.string.core_notice_cof_item_rename
-    "core_notice_cof_load_before_save_failed" -> R.string.core_notice_cof_load_before_save_failed
-    "core_notice_cof_load_before_update_failed" -> R.string.core_notice_cof_load_before_update_failed
-    "core_notice_cof_sync_delete_link_failed" -> R.string.core_notice_cof_sync_delete_link_failed
-    "core_notice_cof_sync_layer_order_failed" -> R.string.core_notice_cof_sync_layer_order_failed
-    "core_notice_cof_sync_load_failed" -> R.string.core_notice_cof_sync_load_failed
-    "core_notice_cof_sync_refresh_failed" -> R.string.core_notice_cof_sync_refresh_failed
-    "core_notice_cof_sync_save_link_failed" -> R.string.core_notice_cof_sync_save_link_failed
-    "core_notice_copy_to_my_inventory_failed" -> R.string.core_notice_copy_to_my_inventory_failed
-    "core_notice_create_outfit_folder_failed" -> R.string.core_notice_create_outfit_folder_failed
-    "core_notice_create_personal_folder_failed" -> R.string.core_notice_create_personal_folder_failed
-    "core_notice_destination_coords_unavailable" -> R.string.core_notice_destination_coords_unavailable
-    "core_notice_destination_folder_not_found" -> R.string.core_notice_destination_folder_not_found
-    "core_notice_editable_in_trash" -> R.string.core_notice_editable_in_trash
-    "core_notice_editable_library_read_only" -> R.string.core_notice_editable_library_read_only
-    "core_notice_editable_link_not_loaded" -> R.string.core_notice_editable_link_not_loaded
-    "core_notice_editable_no_modify" -> R.string.core_notice_editable_no_modify
-    "core_notice_event_queue_error" -> R.string.core_notice_event_queue_error
-    "core_notice_event_queue_gone" -> R.string.core_notice_event_queue_gone
-    "core_notice_folder_inside_protected_ancestor" -> R.string.core_notice_folder_inside_protected_ancestor
-    "core_notice_generic_detail" -> R.string.core_notice_generic_detail
-    "core_notice_gestures_disabled" -> R.string.core_notice_gestures_disabled
-    "core_notice_group_ban_failed" -> R.string.core_notice_group_ban_failed
-    "core_notice_group_ban_failed_detail" -> R.string.core_notice_group_ban_failed_detail
-    "core_notice_group_ban_http_failed" -> R.string.core_notice_group_ban_http_failed
-    "core_notice_group_eject_failed" -> R.string.core_notice_group_eject_failed
-    "core_notice_group_join_failed" -> R.string.core_notice_group_join_failed
-    "core_notice_group_land_contribution_negative" -> R.string.core_notice_group_land_contribution_negative
-    "core_notice_group_leave_failed" -> R.string.core_notice_group_leave_failed
-    "core_notice_inv_copy_item_failed" -> R.string.core_notice_inv_copy_item_failed
     "core_notice_inv_create_folder_failed" -> R.string.core_notice_inv_create_folder_failed
-    "core_notice_inv_delete_folder_failed" -> R.string.core_notice_inv_delete_folder_failed
-    "core_notice_inv_delete_item_failed" -> R.string.core_notice_inv_delete_item_failed
-    "core_notice_inv_empty_folder_failed" -> R.string.core_notice_inv_empty_folder_failed
     "core_notice_inv_move_folder_failed" -> R.string.core_notice_inv_move_folder_failed
-    "core_notice_inv_move_item_failed" -> R.string.core_notice_inv_move_item_failed
-    "core_notice_inv_pin_favorite_failed" -> R.string.core_notice_inv_pin_favorite_failed
-    "core_notice_inv_remove_outfit_item_failed" -> R.string.core_notice_inv_remove_outfit_item_failed
-    "core_notice_inv_rename_folder_failed" -> R.string.core_notice_inv_rename_folder_failed
-    "core_notice_inv_rename_item_failed" -> R.string.core_notice_inv_rename_item_failed
-    "core_notice_inv_unpin_favorite_failed" -> R.string.core_notice_inv_unpin_favorite_failed
-    else -> 0
-}
-
-internal fun resolveStringResChunk4(name: String): Int = when (name) {
-    "core_notice_inv_update_item_permissions_failed" -> R.string.core_notice_inv_update_item_permissions_failed
-    "core_notice_inventory_root_unavailable" -> R.string.core_notice_inventory_root_unavailable
-    "core_notice_item_already_rezzing" -> R.string.core_notice_item_already_rezzing
-    "core_notice_item_cannot_be_rezzed" -> R.string.core_notice_item_cannot_be_rezzed
-    "core_notice_item_in_trash_activate_gesture" -> R.string.core_notice_item_in_trash_activate_gesture
     "core_notice_item_in_trash_attach" -> R.string.core_notice_item_in_trash_attach
-    "core_notice_item_in_trash_copy" -> R.string.core_notice_item_in_trash_copy
-    "core_notice_item_in_trash_link" -> R.string.core_notice_item_in_trash_link
-    "core_notice_item_in_trash_play_gesture" -> R.string.core_notice_item_in_trash_play_gesture
-    "core_notice_item_in_trash_rez" -> R.string.core_notice_item_in_trash_rez
-    "core_notice_item_in_trash_wear" -> R.string.core_notice_item_in_trash_wear
-    "core_notice_item_inside_protected_folder" -> R.string.core_notice_item_inside_protected_folder
-    "core_notice_library_folder_cannot_empty" -> R.string.core_notice_library_folder_cannot_empty
-    "core_notice_library_folder_read_only" -> R.string.core_notice_library_folder_read_only
-    "core_notice_library_folder_read_only_named" -> R.string.core_notice_library_folder_read_only_named
-    "core_notice_library_item_add_object" -> R.string.core_notice_library_item_add_object
-    "core_notice_library_item_create_link" -> R.string.core_notice_library_item_create_link
-    "core_notice_library_item_delete" -> R.string.core_notice_library_item_delete
-    "core_notice_library_item_modify" -> R.string.core_notice_library_item_modify
-    "core_notice_library_item_move" -> R.string.core_notice_library_item_move
-    "core_notice_library_item_move_trash" -> R.string.core_notice_library_item_move_trash
-    "core_notice_library_item_rename" -> R.string.core_notice_library_item_rename
-    "core_notice_library_item_share" -> R.string.core_notice_library_item_share
-    "core_notice_linked_item_load_failed" -> R.string.core_notice_linked_item_load_failed
-    "core_notice_max_worn_wearables" -> R.string.core_notice_max_worn_wearables
-    "core_notice_no_copy_permission" -> R.string.core_notice_no_copy_permission
     "core_notice_no_modify_object" -> R.string.core_notice_no_modify_object
-    "core_notice_no_modify_script" -> R.string.core_notice_no_modify_script
-    "core_notice_no_transfer_object_drop" -> R.string.core_notice_no_transfer_object_drop
-    "core_notice_not_connected" -> R.string.core_notice_not_connected
-    "core_notice_outfit_folder_load_failed" -> R.string.core_notice_outfit_folder_load_failed
     "core_notice_outfit_op_in_progress" -> R.string.core_notice_outfit_op_in_progress
-    "core_notice_outfit_updated_refresh_failed" -> R.string.core_notice_outfit_updated_refresh_failed
-    "core_notice_parcel_details_unavailable" -> R.string.core_notice_parcel_details_unavailable
-    "core_notice_payment_failed" -> R.string.core_notice_payment_failed
-    "core_notice_payment_failed_detail" -> R.string.core_notice_payment_failed_detail
-    "core_notice_personal_inventory_not_ready" -> R.string.core_notice_personal_inventory_not_ready
-    "core_notice_region_crossing_failed" -> R.string.core_notice_region_crossing_failed
-    "core_notice_region_crossing_failed_detail" -> R.string.core_notice_region_crossing_failed_detail
-    "core_notice_region_restart_cancelled" -> R.string.core_notice_region_restart_cancelled
-    "core_notice_region_restart_cancelled_region" -> R.string.core_notice_region_restart_cancelled_region
-    "core_notice_remove_stale_outfit_links_failed" -> R.string.core_notice_remove_stale_outfit_links_failed
-    "core_notice_resident_not_in_region" -> R.string.core_notice_resident_not_in_region
-    "core_notice_resident_not_nearby" -> R.string.core_notice_resident_not_nearby
-    "core_notice_rez_link_open_original" -> R.string.core_notice_rez_link_open_original
-    "core_notice_rlva_always_run_restricted" -> R.string.core_notice_rlva_always_run_restricted
-    "core_notice_rlva_attach_default_point_restricted" -> R.string.core_notice_rlva_attach_default_point_restricted
-    "core_notice_rlva_attach_objects_restricted" -> R.string.core_notice_rlva_attach_objects_restricted
-    "core_notice_rlva_attach_point_restricted" -> R.string.core_notice_rlva_attach_point_restricted
-    "core_notice_rlva_attach_shared_folder_restricted" -> R.string.core_notice_rlva_attach_shared_folder_restricted
     "core_notice_rlva_buy_restricted" -> R.string.core_notice_rlva_buy_restricted
     "core_notice_rlva_detach_locked_restricted" -> R.string.core_notice_rlva_detach_locked_restricted
-    "core_notice_rlva_detach_point_restricted" -> R.string.core_notice_rlva_detach_point_restricted
-    "core_notice_rlva_detach_restricted" -> R.string.core_notice_rlva_detach_restricted
-    "core_notice_rlva_detach_shared_folder_restricted" -> R.string.core_notice_rlva_detach_shared_folder_restricted
-    "core_notice_rlva_environment_restricted" -> R.string.core_notice_rlva_environment_restricted
-    "core_notice_rlva_flying_restricted" -> R.string.core_notice_rlva_flying_restricted
-    "core_notice_rlva_gesture_restricted" -> R.string.core_notice_rlva_gesture_restricted
-    "core_notice_rlva_ground_sitting_restricted" -> R.string.core_notice_rlva_ground_sitting_restricted
     "core_notice_rlva_im_restricted" -> R.string.core_notice_rlva_im_restricted
     "core_notice_rlva_interact_restricted" -> R.string.core_notice_rlva_interact_restricted
-    "core_notice_rlva_outfit_restricted" -> R.string.core_notice_rlva_outfit_restricted
     "core_notice_rlva_pay_restricted" -> R.string.core_notice_rlva_pay_restricted
-    "core_notice_rlva_public_chat_restricted" -> R.string.core_notice_rlva_public_chat_restricted
     "core_notice_rlva_remove_wearable_restricted" -> R.string.core_notice_rlva_remove_wearable_restricted
-    "core_notice_rlva_reorder_wearable_restricted" -> R.string.core_notice_rlva_reorder_wearable_restricted
-    "core_notice_rlva_replace_attachments_restricted" -> R.string.core_notice_rlva_replace_attachments_restricted
-    "core_notice_rlva_replace_default_point_restricted" -> R.string.core_notice_rlva_replace_default_point_restricted
-    "core_notice_rlva_replace_locked_point_restricted" -> R.string.core_notice_rlva_replace_locked_point_restricted
-    "core_notice_rlva_replace_point_restricted" -> R.string.core_notice_rlva_replace_point_restricted
     "core_notice_rlva_setgroup_restricted" -> R.string.core_notice_rlva_setgroup_restricted
-    "core_notice_rlva_shape_restricted" -> R.string.core_notice_rlva_shape_restricted
-    "core_notice_rlva_sit_distance_exceeded" -> R.string.core_notice_rlva_sit_distance_exceeded
-    "core_notice_rlva_sitting_restricted" -> R.string.core_notice_rlva_sitting_restricted
-    "core_notice_rlva_standing_up_restricted" -> R.string.core_notice_rlva_standing_up_restricted
-    "core_notice_rlva_teleport_home_restricted" -> R.string.core_notice_rlva_teleport_home_restricted
-    "core_notice_rlva_teleport_landmark_restricted" -> R.string.core_notice_rlva_teleport_landmark_restricted
-    "core_notice_rlva_teleport_location_restricted" -> R.string.core_notice_rlva_teleport_location_restricted
-    "core_notice_rlva_teleport_lure_restricted" -> R.string.core_notice_rlva_teleport_lure_restricted
-    "core_notice_rlva_teleport_request_restricted" -> R.string.core_notice_rlva_teleport_request_restricted
-    "core_notice_rlva_teleport_seated_restricted" -> R.string.core_notice_rlva_teleport_seated_restricted
-    "core_notice_rlva_touch_distance_exceeded" -> R.string.core_notice_rlva_touch_distance_exceeded
     "core_notice_rlva_viewnote_restricted" -> R.string.core_notice_rlva_viewnote_restricted
     "core_notice_rlva_viewscript_restricted" -> R.string.core_notice_rlva_viewscript_restricted
-    "core_notice_save_new_shape_failed" -> R.string.core_notice_save_new_shape_failed
-    "core_notice_save_shape_failed" -> R.string.core_notice_save_shape_failed
-    "core_notice_some_stale_outfit_links_failed" -> R.string.core_notice_some_stale_outfit_links_failed
-    "core_notice_stand_up_before_flying" -> R.string.core_notice_stand_up_before_flying
-    "core_notice_stand_up_before_moving" -> R.string.core_notice_stand_up_before_moving
-    "core_notice_system_folder_cannot_empty" -> R.string.core_notice_system_folder_cannot_empty
-    "core_notice_system_folder_protected" -> R.string.core_notice_system_folder_protected
-    "core_notice_teleport_failed" -> R.string.core_notice_teleport_failed
-    "core_notice_teleport_failed_detail" -> R.string.core_notice_teleport_failed_detail
-    "core_notice_teleport_timed_out" -> R.string.core_notice_teleport_timed_out
-    "core_notice_temp_attachment_cannot_drop" -> R.string.core_notice_temp_attachment_cannot_drop
-    "core_notice_trash_folder_cannot_remove" -> R.string.core_notice_trash_folder_cannot_remove
-    "core_notice_trash_folder_cannot_update" -> R.string.core_notice_trash_folder_cannot_update
-    "core_notice_trash_folder_cannot_wear" -> R.string.core_notice_trash_folder_cannot_wear
-    "core_notice_unable_to_sit" -> R.string.core_notice_unable_to_sit
-    "core_notice_update_outfit_layer_order_failed" -> R.string.core_notice_update_outfit_layer_order_failed
-    "core_notice_update_outfit_links_failed" -> R.string.core_notice_update_outfit_links_failed
-    "core_notice_use_move_to_trash" -> R.string.core_notice_use_move_to_trash
-    "core_notice_user_folder_cannot_empty" -> R.string.core_notice_user_folder_cannot_empty
-    "core_notice_user_folder_protected" -> R.string.core_notice_user_folder_protected
-    "core_notice_wearables_syncing" -> R.string.core_notice_wearables_syncing
-    "core_notice_worn_item_cannot_add_object" -> R.string.core_notice_worn_item_cannot_add_object
-    "core_notice_worn_item_cannot_add_object_generic" -> R.string.core_notice_worn_item_cannot_add_object_generic
-    "core_notice_worn_item_cannot_delete" -> R.string.core_notice_worn_item_cannot_delete
-    "core_notice_worn_item_cannot_delete_generic" -> R.string.core_notice_worn_item_cannot_delete_generic
-    "core_notice_worn_item_cannot_rez" -> R.string.core_notice_worn_item_cannot_rez
-    "core_notice_worn_item_cannot_rez_generic" -> R.string.core_notice_worn_item_cannot_rez_generic
-    "core_notice_worn_item_cannot_share" -> R.string.core_notice_worn_item_cannot_share
-    "core_notice_worn_item_cannot_share_generic" -> R.string.core_notice_worn_item_cannot_share_generic
-    "core_notice_worn_item_cannot_trash" -> R.string.core_notice_worn_item_cannot_trash
-    "core_notice_worn_item_cannot_trash_generic" -> R.string.core_notice_worn_item_cannot_trash_generic
-    "core_recovery_custom_error" -> R.string.core_recovery_custom_error
-    "core_recovery_retries_exhausted" -> R.string.core_recovery_retries_exhausted
     "custom_grid_accounts_intact_note" -> R.string.custom_grid_accounts_intact_note
     "custom_grid_allow_cleartext_detail" -> R.string.custom_grid_allow_cleartext_detail
     "custom_grid_allow_cleartext_title" -> R.string.custom_grid_allow_cleartext_title
     "custom_grid_allow_insecure_tls_detail" -> R.string.custom_grid_allow_insecure_tls_detail
     "custom_grid_allow_insecure_tls_title" -> R.string.custom_grid_allow_insecure_tls_title
     "custom_grid_cache_namespace_notice" -> R.string.custom_grid_cache_namespace_notice
-    "custom_grid_edit_subtitle" -> R.string.custom_grid_edit_subtitle
     "custom_grid_edit_title" -> R.string.custom_grid_edit_title
     "custom_grid_info_destinations_label" -> R.string.custom_grid_info_destinations_label
-    "custom_grid_info_help_label" -> R.string.custom_grid_info_help_label
-    "custom_grid_info_password_label" -> R.string.custom_grid_info_password_label
-    "custom_grid_info_register_label" -> R.string.custom_grid_info_register_label
-    "custom_grid_info_splash_label" -> R.string.custom_grid_info_splash_label
-    "custom_grid_nearby_heading" -> R.string.custom_grid_nearby_heading
-    "custom_grid_nearby_item_cd" -> R.string.custom_grid_nearby_item_cd
     "custom_grid_nearby_scanning" -> R.string.custom_grid_nearby_scanning
-    "custom_grid_refresh_failed_error" -> R.string.custom_grid_refresh_failed_error
-    "custom_grid_refresh_info" -> R.string.custom_grid_refresh_info
-    "custom_grid_refresh_success" -> R.string.custom_grid_refresh_success
-    "custom_grid_resolved_info_title" -> R.string.custom_grid_resolved_info_title
-    "custom_grid_save_changes" -> R.string.custom_grid_save_changes
-    "debug_settings_action_apply" -> R.string.debug_settings_action_apply
-    "debug_settings_action_copy" -> R.string.debug_settings_action_copy
-    "debug_settings_action_reset" -> R.string.debug_settings_action_reset
-    "debug_settings_applied_status" -> R.string.debug_settings_applied_status
-    "debug_settings_boolean_off" -> R.string.debug_settings_boolean_off
-    "debug_settings_boolean_on" -> R.string.debug_settings_boolean_on
-    "debug_settings_boolean_summary" -> R.string.debug_settings_boolean_summary
-    "debug_settings_category_all" -> R.string.debug_settings_category_all
-    "debug_settings_changed_only" -> R.string.debug_settings_changed_only
-    "debug_settings_clear_search_cd" -> R.string.debug_settings_clear_search_cd
-    "debug_settings_copied_status" -> R.string.debug_settings_copied_status
-    "debug_settings_empty_changed" -> R.string.debug_settings_empty_changed
-    "debug_settings_empty_search" -> R.string.debug_settings_empty_search
-    "debug_settings_error_disallowed_endpoint" -> R.string.debug_settings_error_disallowed_endpoint
-    "debug_settings_error_forbidden_key" -> R.string.debug_settings_error_forbidden_key
-    "debug_settings_error_invalid_locale" -> R.string.debug_settings_error_invalid_locale
-    "debug_settings_error_invalid_number" -> R.string.debug_settings_error_invalid_number
-    "debug_settings_error_invalid_translation_lang" -> R.string.debug_settings_error_invalid_translation_lang
-    "debug_settings_error_non_finite_float" -> R.string.debug_settings_error_non_finite_float
-    "debug_settings_error_type_mismatch" -> R.string.debug_settings_error_type_mismatch
-    "debug_settings_modified_badge" -> R.string.debug_settings_modified_badge
-    "debug_settings_open_btn" -> R.string.debug_settings_open_btn
-    "debug_settings_open_cd" -> R.string.debug_settings_open_cd
-    "debug_settings_reset_status" -> R.string.debug_settings_reset_status
-    "debug_settings_search_label" -> R.string.debug_settings_search_label
-    "debug_settings_search_placeholder" -> R.string.debug_settings_search_placeholder
     "debug_settings_title" -> R.string.debug_settings_title
-    "debug_settings_type_boolean" -> R.string.debug_settings_type_boolean
-    "debug_settings_type_float" -> R.string.debug_settings_type_float
-    "debug_settings_type_int" -> R.string.debug_settings_type_int
-    "debug_settings_type_long" -> R.string.debug_settings_type_long
-    "debug_settings_type_string" -> R.string.debug_settings_type_string
-    "debug_settings_undid_status" -> R.string.debug_settings_undid_status
-    "debug_settings_value_label" -> R.string.debug_settings_value_label
-    "desktop_floater_geometry_done" -> R.string.desktop_floater_geometry_done
-    "desktop_floater_geometry_popover_title" -> R.string.desktop_floater_geometry_popover_title
-    "desktop_floater_geometry_reset" -> R.string.desktop_floater_geometry_reset
-    "desktop_floater_geometry_section_move" -> R.string.desktop_floater_geometry_section_move
-    "desktop_floater_geometry_section_resize" -> R.string.desktop_floater_geometry_section_resize
     "desktop_floater_move_down_cd" -> R.string.desktop_floater_move_down_cd
     "desktop_floater_move_left_cd" -> R.string.desktop_floater_move_left_cd
     "desktop_floater_move_right_cd" -> R.string.desktop_floater_move_right_cd
@@ -1018,433 +181,39 @@ internal fun resolveStringResChunk4(name: String): Int = when (name) {
     "desktop_floater_resize_shorter_cd" -> R.string.desktop_floater_resize_shorter_cd
     "desktop_floater_resize_taller_cd" -> R.string.desktop_floater_resize_taller_cd
     "desktop_floater_resize_wider_cd" -> R.string.desktop_floater_resize_wider_cd
-    "dest_grid_console_all_count" -> R.string.dest_grid_console_all_count
-    "dest_grid_console_clear" -> R.string.dest_grid_console_clear
-    "dest_grid_console_clear_filter" -> R.string.dest_grid_console_clear_filter
-    "dest_grid_console_cleared_notice" -> R.string.dest_grid_console_cleared_notice
-    "dest_grid_console_copy" -> R.string.dest_grid_console_copy
-    "dest_grid_console_download" -> R.string.dest_grid_console_download
-    "dest_grid_console_download_failed_notice" -> R.string.dest_grid_console_download_failed_notice
-    "dest_grid_console_downloaded_notice" -> R.string.dest_grid_console_downloaded_notice
-    "dest_grid_console_empty" -> R.string.dest_grid_console_empty
-    "dest_grid_console_empty_all_severities_off" -> R.string.dest_grid_console_empty_all_severities_off
-    "dest_grid_console_empty_filter_no_match" -> R.string.dest_grid_console_empty_filter_no_match
-    "dest_grid_console_empty_query_no_match" -> R.string.dest_grid_console_empty_query_no_match
-    "dest_grid_console_empty_title" -> R.string.dest_grid_console_empty_title
-    "dest_grid_console_errors_count" -> R.string.dest_grid_console_errors_count
-    "dest_grid_console_errors_empty" -> R.string.dest_grid_console_errors_empty
-    "dest_grid_console_export_create_failed" -> R.string.dest_grid_console_export_create_failed
-    "dest_grid_console_export_open_failed" -> R.string.dest_grid_console_export_open_failed
-    "dest_grid_console_export_unknown_error" -> R.string.dest_grid_console_export_unknown_error
-    "dest_grid_console_filter_label" -> R.string.dest_grid_console_filter_label
-    else -> 0
-}
-
-internal fun resolveStringResChunk5(name: String): Int = when (name) {
     "dest_grid_console_info_count" -> R.string.dest_grid_console_info_count
-    "dest_grid_console_no_match_title" -> R.string.dest_grid_console_no_match_title
     "dest_grid_console_pause" -> R.string.dest_grid_console_pause
-    "dest_grid_console_resume" -> R.string.dest_grid_console_resume
     "dest_grid_console_severity_error" -> R.string.dest_grid_console_severity_error
     "dest_grid_console_severity_info" -> R.string.dest_grid_console_severity_info
     "dest_grid_console_severity_warn" -> R.string.dest_grid_console_severity_warn
     "dest_grid_console_title" -> R.string.dest_grid_console_title
-    "dest_grid_console_warn_count" -> R.string.dest_grid_console_warn_count
-    "dev_open_grid_console" -> R.string.dev_open_grid_console
-    "dev_open_offline_grid" -> R.string.dev_open_offline_grid
-    "diagnostics_active_agents_label" -> R.string.diagnostics_active_agents_label
-    "diagnostics_active_objects_label" -> R.string.diagnostics_active_objects_label
-    "diagnostics_active_scripts_label" -> R.string.diagnostics_active_scripts_label
-    "diagnostics_copy_system_info" -> R.string.diagnostics_copy_system_info
-    "diagnostics_copy_telemetry" -> R.string.diagnostics_copy_telemetry
-    "diagnostics_frame_time_label" -> R.string.diagnostics_frame_time_label
-    "diagnostics_http_asset_inbound_label" -> R.string.diagnostics_http_asset_inbound_label
-    "diagnostics_live_telemetry_title" -> R.string.diagnostics_live_telemetry_title
-    "diagnostics_network_panel_subtitle" -> R.string.diagnostics_network_panel_subtitle
-    "diagnostics_network_panel_title" -> R.string.diagnostics_network_panel_title
-    "diagnostics_packet_loss_label" -> R.string.diagnostics_packet_loss_label
-    "diagnostics_packet_loss_meter_cd" -> R.string.diagnostics_packet_loss_meter_cd
-    "diagnostics_packet_loss_target" -> R.string.diagnostics_packet_loss_target
-    "diagnostics_physics_fps_label" -> R.string.diagnostics_physics_fps_label
-    "diagnostics_physics_panel_subtitle" -> R.string.diagnostics_physics_panel_subtitle
-    "diagnostics_physics_panel_title" -> R.string.diagnostics_physics_panel_title
     "diagnostics_ping_rtt_label" -> R.string.diagnostics_ping_rtt_label
-    "diagnostics_ping_rtt_meter_cd" -> R.string.diagnostics_ping_rtt_meter_cd
-    "diagnostics_ping_rtt_target" -> R.string.diagnostics_ping_rtt_target
-    "diagnostics_prim_meter_cd" -> R.string.diagnostics_prim_meter_cd
-    "diagnostics_region_prims_label" -> R.string.diagnostics_region_prims_label
-    "diagnostics_region_product_label" -> R.string.diagnostics_region_product_label
-    "diagnostics_script_frame_time_label" -> R.string.diagnostics_script_frame_time_label
     "diagnostics_sim_fps_label" -> R.string.diagnostics_sim_fps_label
-    "diagnostics_sim_fps_meter_cd" -> R.string.diagnostics_sim_fps_meter_cd
-    "diagnostics_sim_fps_target" -> R.string.diagnostics_sim_fps_target
-    "diagnostics_sim_host_label" -> R.string.diagnostics_sim_host_label
-    "diagnostics_sim_pps_label" -> R.string.diagnostics_sim_pps_label
-    "diagnostics_spare_time_label" -> R.string.diagnostics_spare_time_label
-    "diagnostics_system_info_copied" -> R.string.diagnostics_system_info_copied
-    "diagnostics_telemetry_age_days" -> R.string.diagnostics_telemetry_age_days
-    "diagnostics_telemetry_age_hours" -> R.string.diagnostics_telemetry_age_hours
-    "diagnostics_telemetry_age_minutes" -> R.string.diagnostics_telemetry_age_minutes
-    "diagnostics_telemetry_age_seconds" -> R.string.diagnostics_telemetry_age_seconds
-    "diagnostics_telemetry_age_unknown" -> R.string.diagnostics_telemetry_age_unknown
-    "diagnostics_telemetry_copied" -> R.string.diagnostics_telemetry_copied
-    "diagnostics_telemetry_region_unknown" -> R.string.diagnostics_telemetry_region_unknown
-    "diagnostics_telemetry_stale_message" -> R.string.diagnostics_telemetry_stale_message
-    "diagnostics_telemetry_stale_title" -> R.string.diagnostics_telemetry_stale_title
-    "diagnostics_telemetry_subtitle_live" -> R.string.diagnostics_telemetry_subtitle_live
-    "diagnostics_telemetry_subtitle_no_sample" -> R.string.diagnostics_telemetry_subtitle_no_sample
-    "diagnostics_telemetry_subtitle_stale" -> R.string.diagnostics_telemetry_subtitle_stale
-    "diagnostics_telemetry_subtitle_stale_unknown_age" -> R.string.diagnostics_telemetry_subtitle_stale_unknown_age
-    "diagnostics_time_dilation_label" -> R.string.diagnostics_time_dilation_label
-    "diagnostics_time_dilation_meter_cd" -> R.string.diagnostics_time_dilation_meter_cd
-    "diagnostics_time_dilation_target" -> R.string.diagnostics_time_dilation_target
-    "diagnostics_udp_inbound_label" -> R.string.diagnostics_udp_inbound_label
-    "diagnostics_udp_outbound_label" -> R.string.diagnostics_udp_outbound_label
-    "enum_abuse_report_category_age_adult_on_teen" -> R.string.enum_abuse_report_category_age_adult_on_teen
-    "enum_abuse_report_category_age_play" -> R.string.enum_abuse_report_category_age_play
-    "enum_abuse_report_category_assault_combat_sandbox" -> R.string.enum_abuse_report_category_assault_combat_sandbox
-    "enum_abuse_report_category_assault_safe_area" -> R.string.enum_abuse_report_category_assault_safe_area
-    "enum_abuse_report_category_assault_shooting_pushing" -> R.string.enum_abuse_report_category_assault_shooting_pushing
-    "enum_abuse_report_category_disclosure_monitoring_conversations" -> R.string.enum_abuse_report_category_disclosure_monitoring_conversations
-    "enum_abuse_report_category_disclosure_posted_logs" -> R.string.enum_abuse_report_category_disclosure_posted_logs
-    "enum_abuse_report_category_disclosure_real_world_info" -> R.string.enum_abuse_report_category_disclosure_real_world_info
-    "enum_abuse_report_category_disturbing_peace_advert_spam" -> R.string.enum_abuse_report_category_disturbing_peace_advert_spam
-    "enum_abuse_report_category_disturbing_peace_excessive_scripts" -> R.string.enum_abuse_report_category_disturbing_peace_excessive_scripts
-    "enum_abuse_report_category_disturbing_peace_object_littering" -> R.string.enum_abuse_report_category_disturbing_peace_object_littering
-    "enum_abuse_report_category_disturbing_peace_region_resources" -> R.string.enum_abuse_report_category_disturbing_peace_region_resources
-    "enum_abuse_report_category_disturbing_peace_repetitive_spam" -> R.string.enum_abuse_report_category_disturbing_peace_repetitive_spam
-    "enum_abuse_report_category_fraud_land" -> R.string.enum_abuse_report_category_fraud_land
-    "enum_abuse_report_category_fraud_linden_dollar" -> R.string.enum_abuse_report_category_fraud_linden_dollar
-    "enum_abuse_report_category_fraud_pyramid_scheme" -> R.string.enum_abuse_report_category_fraud_pyramid_scheme
-    "enum_abuse_report_category_fraud_us_dollar" -> R.string.enum_abuse_report_category_fraud_us_dollar
-    "enum_abuse_report_category_harassment_ad_farms" -> R.string.enum_abuse_report_category_harassment_ad_farms
-    "enum_abuse_report_category_harassment_defamation" -> R.string.enum_abuse_report_category_harassment_defamation
-    "enum_abuse_report_category_harassment_impeding_movement" -> R.string.enum_abuse_report_category_harassment_impeding_movement
-    "enum_abuse_report_category_harassment_sexual" -> R.string.enum_abuse_report_category_harassment_sexual
-    "enum_abuse_report_category_harassment_solicitations" -> R.string.enum_abuse_report_category_harassment_solicitations
-    "enum_abuse_report_category_harassment_verbal_abuse" -> R.string.enum_abuse_report_category_harassment_verbal_abuse
-    "enum_abuse_report_category_indecency_avatar_name" -> R.string.enum_abuse_report_category_indecency_avatar_name
-    "enum_abuse_report_category_indecency_inappropriate_in_mature" -> R.string.enum_abuse_report_category_indecency_inappropriate_in_mature
-    "enum_abuse_report_category_indecency_mature_in_pg" -> R.string.enum_abuse_report_category_indecency_mature_in_pg
-    "enum_abuse_report_category_indecency_offensive_content" -> R.string.enum_abuse_report_category_indecency_offensive_content
-    "enum_abuse_report_category_intolerance" -> R.string.enum_abuse_report_category_intolerance
-    "enum_abuse_report_category_ip_content_removal" -> R.string.enum_abuse_report_category_ip_content_removal
-    "enum_abuse_report_category_ip_copybot" -> R.string.enum_abuse_report_category_ip_copybot
-    "enum_abuse_report_category_land_encroachment_objects" -> R.string.enum_abuse_report_category_land_encroachment_objects
-    "enum_abuse_report_category_land_encroachment_particles" -> R.string.enum_abuse_report_category_land_encroachment_particles
-    "enum_abuse_report_category_land_encroachment_trees" -> R.string.enum_abuse_report_category_land_encroachment_trees
-    "enum_abuse_report_category_other" -> R.string.enum_abuse_report_category_other
-    "enum_abuse_report_category_wagering_gambling" -> R.string.enum_abuse_report_category_wagering_gambling
-    "enum_ao_slot_crouch" -> R.string.enum_ao_slot_crouch
-    "enum_ao_slot_crouch_short_label" -> R.string.enum_ao_slot_crouch_short_label
-    "enum_ao_slot_crouch_walk" -> R.string.enum_ao_slot_crouch_walk
-    "enum_ao_slot_crouch_walk_short_label" -> R.string.enum_ao_slot_crouch_walk_short_label
-    "enum_ao_slot_fall" -> R.string.enum_ao_slot_fall
-    "enum_ao_slot_fall_short_label" -> R.string.enum_ao_slot_fall_short_label
-    "enum_ao_slot_fly" -> R.string.enum_ao_slot_fly
-    "enum_ao_slot_fly_down" -> R.string.enum_ao_slot_fly_down
-    "enum_ao_slot_fly_down_short_label" -> R.string.enum_ao_slot_fly_down_short_label
-    "enum_ao_slot_fly_short_label" -> R.string.enum_ao_slot_fly_short_label
-    "enum_ao_slot_fly_slow" -> R.string.enum_ao_slot_fly_slow
-    "enum_ao_slot_fly_slow_short_label" -> R.string.enum_ao_slot_fly_slow_short_label
-    "enum_ao_slot_fly_up" -> R.string.enum_ao_slot_fly_up
-    "enum_ao_slot_fly_up_short_label" -> R.string.enum_ao_slot_fly_up_short_label
-    "enum_ao_slot_ground_sit" -> R.string.enum_ao_slot_ground_sit
-    "enum_ao_slot_ground_sit_short_label" -> R.string.enum_ao_slot_ground_sit_short_label
-    "enum_ao_slot_hover" -> R.string.enum_ao_slot_hover
-    "enum_ao_slot_hover_short_label" -> R.string.enum_ao_slot_hover_short_label
-    "enum_ao_slot_jump" -> R.string.enum_ao_slot_jump
-    "enum_ao_slot_jump_short_label" -> R.string.enum_ao_slot_jump_short_label
-    "enum_ao_slot_land" -> R.string.enum_ao_slot_land
     "enum_ao_slot_land_short_label" -> R.string.enum_ao_slot_land_short_label
-    "enum_ao_slot_pre_jump" -> R.string.enum_ao_slot_pre_jump
-    "enum_ao_slot_pre_jump_short_label" -> R.string.enum_ao_slot_pre_jump_short_label
-    "enum_ao_slot_run" -> R.string.enum_ao_slot_run
-    "enum_ao_slot_run_short_label" -> R.string.enum_ao_slot_run_short_label
-    "enum_ao_slot_sit" -> R.string.enum_ao_slot_sit
-    "enum_ao_slot_sit_short_label" -> R.string.enum_ao_slot_sit_short_label
-    "enum_ao_slot_soft_land" -> R.string.enum_ao_slot_soft_land
-    "enum_ao_slot_soft_land_short_label" -> R.string.enum_ao_slot_soft_land_short_label
-    "enum_ao_slot_stand" -> R.string.enum_ao_slot_stand
-    "enum_ao_slot_stand_short_label" -> R.string.enum_ao_slot_stand_short_label
-    "enum_ao_slot_swim_down" -> R.string.enum_ao_slot_swim_down
-    "enum_ao_slot_swim_down_short_label" -> R.string.enum_ao_slot_swim_down_short_label
-    "enum_ao_slot_swim_forward" -> R.string.enum_ao_slot_swim_forward
-    "enum_ao_slot_swim_forward_short_label" -> R.string.enum_ao_slot_swim_forward_short_label
-    "enum_ao_slot_swim_idle" -> R.string.enum_ao_slot_swim_idle
-    "enum_ao_slot_swim_idle_short_label" -> R.string.enum_ao_slot_swim_idle_short_label
-    "enum_ao_slot_swim_up" -> R.string.enum_ao_slot_swim_up
-    "enum_ao_slot_swim_up_short_label" -> R.string.enum_ao_slot_swim_up_short_label
-    "enum_ao_slot_turn_left" -> R.string.enum_ao_slot_turn_left
-    "enum_ao_slot_turn_left_short_label" -> R.string.enum_ao_slot_turn_left_short_label
-    "enum_ao_slot_turn_right" -> R.string.enum_ao_slot_turn_right
-    "enum_ao_slot_turn_right_short_label" -> R.string.enum_ao_slot_turn_right_short_label
-    "enum_ao_slot_typing" -> R.string.enum_ao_slot_typing
-    "enum_ao_slot_typing_short_label" -> R.string.enum_ao_slot_typing_short_label
-    "enum_ao_slot_walk" -> R.string.enum_ao_slot_walk
-    "enum_ao_slot_walk_short_label" -> R.string.enum_ao_slot_walk_short_label
-    "enum_asset_blacklist_type_object" -> R.string.enum_asset_blacklist_type_object
-    "enum_asset_blacklist_type_sound" -> R.string.enum_asset_blacklist_type_sound
     "enum_asset_blacklist_type_texture" -> R.string.enum_asset_blacklist_type_texture
-    "enum_attachment_point_alt_left_ear" -> R.string.enum_attachment_point_alt_left_ear
-    "enum_attachment_point_alt_left_eye" -> R.string.enum_attachment_point_alt_left_eye
-    "enum_attachment_point_alt_right_ear" -> R.string.enum_attachment_point_alt_right_ear
-    "enum_attachment_point_alt_right_eye" -> R.string.enum_attachment_point_alt_right_eye
-    "enum_attachment_point_avatar_center" -> R.string.enum_attachment_point_avatar_center
-    "enum_attachment_point_chest" -> R.string.enum_attachment_point_chest
-    "enum_attachment_point_chin" -> R.string.enum_attachment_point_chin
-    "enum_attachment_point_groin" -> R.string.enum_attachment_point_groin
-    "enum_attachment_point_hud_bottom" -> R.string.enum_attachment_point_hud_bottom
-    "enum_attachment_point_hud_bottom_left" -> R.string.enum_attachment_point_hud_bottom_left
-    "enum_attachment_point_hud_bottom_right" -> R.string.enum_attachment_point_hud_bottom_right
-    "enum_attachment_point_hud_center" -> R.string.enum_attachment_point_hud_center
-    "enum_attachment_point_hud_center_2" -> R.string.enum_attachment_point_hud_center_2
-    "enum_attachment_point_hud_top" -> R.string.enum_attachment_point_hud_top
-    "enum_attachment_point_hud_top_left" -> R.string.enum_attachment_point_hud_top_left
-    "enum_attachment_point_hud_top_right" -> R.string.enum_attachment_point_hud_top_right
-    "enum_attachment_point_jaw" -> R.string.enum_attachment_point_jaw
-    "enum_attachment_point_left_ear" -> R.string.enum_attachment_point_left_ear
-    "enum_attachment_point_left_eyeball" -> R.string.enum_attachment_point_left_eyeball
-    "enum_attachment_point_left_foot" -> R.string.enum_attachment_point_left_foot
-    "enum_attachment_point_left_forearm" -> R.string.enum_attachment_point_left_forearm
-    "enum_attachment_point_left_hand" -> R.string.enum_attachment_point_left_hand
-    "enum_attachment_point_left_hind_foot" -> R.string.enum_attachment_point_left_hind_foot
-    "enum_attachment_point_left_hip" -> R.string.enum_attachment_point_left_hip
-    "enum_attachment_point_left_lower_leg" -> R.string.enum_attachment_point_left_lower_leg
-    "enum_attachment_point_left_pec" -> R.string.enum_attachment_point_left_pec
-    "enum_attachment_point_left_ring_finger" -> R.string.enum_attachment_point_left_ring_finger
-    "enum_attachment_point_left_shoulder" -> R.string.enum_attachment_point_left_shoulder
-    "enum_attachment_point_left_upper_arm" -> R.string.enum_attachment_point_left_upper_arm
-    "enum_attachment_point_left_upper_leg" -> R.string.enum_attachment_point_left_upper_leg
-    "enum_attachment_point_left_wing" -> R.string.enum_attachment_point_left_wing
-    "enum_attachment_point_mouth" -> R.string.enum_attachment_point_mouth
-    "enum_attachment_point_neck" -> R.string.enum_attachment_point_neck
-    "enum_attachment_point_nose" -> R.string.enum_attachment_point_nose
     "enum_attachment_point_numbered" -> R.string.enum_attachment_point_numbered
     "enum_attachment_point_pelvis" -> R.string.enum_attachment_point_pelvis
-    "enum_attachment_point_right_ear" -> R.string.enum_attachment_point_right_ear
-    "enum_attachment_point_right_eyeball" -> R.string.enum_attachment_point_right_eyeball
-    "enum_attachment_point_right_foot" -> R.string.enum_attachment_point_right_foot
-    "enum_attachment_point_right_forearm" -> R.string.enum_attachment_point_right_forearm
     "enum_attachment_point_right_hand" -> R.string.enum_attachment_point_right_hand
-    "enum_attachment_point_right_hind_foot" -> R.string.enum_attachment_point_right_hind_foot
-    "enum_attachment_point_right_hip" -> R.string.enum_attachment_point_right_hip
-    "enum_attachment_point_right_lower_leg" -> R.string.enum_attachment_point_right_lower_leg
-    "enum_attachment_point_right_pec" -> R.string.enum_attachment_point_right_pec
-    "enum_attachment_point_right_ring_finger" -> R.string.enum_attachment_point_right_ring_finger
-    "enum_attachment_point_right_shoulder" -> R.string.enum_attachment_point_right_shoulder
-    "enum_attachment_point_right_upper_arm" -> R.string.enum_attachment_point_right_upper_arm
-    "enum_attachment_point_right_upper_leg" -> R.string.enum_attachment_point_right_upper_leg
-    "enum_attachment_point_right_wing" -> R.string.enum_attachment_point_right_wing
     "enum_attachment_point_skull" -> R.string.enum_attachment_point_skull
-    "enum_attachment_point_spine" -> R.string.enum_attachment_point_spine
-    "enum_attachment_point_stomach" -> R.string.enum_attachment_point_stomach
-    "enum_attachment_point_tail_base" -> R.string.enum_attachment_point_tail_base
-    "enum_attachment_point_tail_tip" -> R.string.enum_attachment_point_tail_tip
-    else -> 0
-}
-
-internal fun resolveStringResChunk6(name: String): Int = when (name) {
-    "enum_attachment_point_tongue" -> R.string.enum_attachment_point_tongue
-    "enum_bom_channel_aux1" -> R.string.enum_bom_channel_aux1
-    "enum_bom_channel_aux2" -> R.string.enum_bom_channel_aux2
-    "enum_bom_channel_aux3" -> R.string.enum_bom_channel_aux3
-    "enum_bom_channel_eyes" -> R.string.enum_bom_channel_eyes
-    "enum_bom_channel_hair" -> R.string.enum_bom_channel_hair
-    "enum_bom_channel_head" -> R.string.enum_bom_channel_head
-    "enum_bom_channel_left_arm" -> R.string.enum_bom_channel_left_arm
-    "enum_bom_channel_left_leg" -> R.string.enum_bom_channel_left_leg
-    "enum_bom_channel_lower_body" -> R.string.enum_bom_channel_lower_body
     "enum_bom_channel_short_aux1" -> R.string.enum_bom_channel_short_aux1
     "enum_bom_channel_short_aux2" -> R.string.enum_bom_channel_short_aux2
     "enum_bom_channel_short_aux3" -> R.string.enum_bom_channel_short_aux3
-    "enum_bom_channel_short_eyes" -> R.string.enum_bom_channel_short_eyes
-    "enum_bom_channel_short_hair" -> R.string.enum_bom_channel_short_hair
-    "enum_bom_channel_short_head" -> R.string.enum_bom_channel_short_head
     "enum_bom_channel_short_left_arm" -> R.string.enum_bom_channel_short_left_arm
-    "enum_bom_channel_short_left_leg" -> R.string.enum_bom_channel_short_left_leg
-    "enum_bom_channel_short_lower_body" -> R.string.enum_bom_channel_short_lower_body
-    "enum_bom_channel_short_skirt" -> R.string.enum_bom_channel_short_skirt
-    "enum_bom_channel_short_upper_body" -> R.string.enum_bom_channel_short_upper_body
-    "enum_bom_channel_skirt" -> R.string.enum_bom_channel_skirt
-    "enum_bom_channel_upper_body" -> R.string.enum_bom_channel_upper_body
-    "enum_bug_report_severity_fatal_crash" -> R.string.enum_bug_report_severity_fatal_crash
-    "enum_bug_report_severity_native_or_anr" -> R.string.enum_bug_report_severity_native_or_anr
-    "enum_bug_report_severity_network_error" -> R.string.enum_bug_report_severity_network_error
-    "enum_bug_report_severity_non_fatal_error" -> R.string.enum_bug_report_severity_non_fatal_error
     "enum_bug_report_severity_renderer_error" -> R.string.enum_bug_report_severity_renderer_error
-    "enum_bug_report_severity_user_feedback" -> R.string.enum_bug_report_severity_user_feedback
-    "enum_bug_report_status_dismissed" -> R.string.enum_bug_report_status_dismissed
-    "enum_bug_report_status_failed" -> R.string.enum_bug_report_status_failed
-    "enum_bug_report_status_pending" -> R.string.enum_bug_report_status_pending
-    "enum_bug_report_status_sent" -> R.string.enum_bug_report_status_sent
-    "enum_cache_bucket_downloads_description" -> R.string.enum_cache_bucket_downloads_description
-    "enum_cache_bucket_gltf_assets_description" -> R.string.enum_cache_bucket_gltf_assets_description
-    "enum_cache_bucket_meshes_assets_description" -> R.string.enum_cache_bucket_meshes_assets_description
-    "enum_cache_bucket_sounds_description" -> R.string.enum_cache_bucket_sounds_description
-    "enum_cache_bucket_streaming_description" -> R.string.enum_cache_bucket_streaming_description
-    "enum_cache_bucket_textures_description" -> R.string.enum_cache_bucket_textures_description
     "enum_camera_mode_flycam" -> R.string.enum_camera_mode_flycam
-    "enum_camera_mode_focus" -> R.string.enum_camera_mode_focus
-    "enum_camera_mode_free_pan" -> R.string.enum_camera_mode_free_pan
-    "enum_camera_mode_mouselook" -> R.string.enum_camera_mode_mouselook
-    "enum_camera_mode_orbit" -> R.string.enum_camera_mode_orbit
-    "enum_camera_rail_easing_ease_in" -> R.string.enum_camera_rail_easing_ease_in
-    "enum_camera_rail_easing_ease_in_out" -> R.string.enum_camera_rail_easing_ease_in_out
-    "enum_camera_rail_easing_ease_out" -> R.string.enum_camera_rail_easing_ease_out
-    "enum_camera_rail_easing_linear" -> R.string.enum_camera_rail_easing_linear
-    "enum_camera_snap_preset_behind" -> R.string.enum_camera_snap_preset_behind
-    "enum_camera_snap_preset_front" -> R.string.enum_camera_snap_preset_front
-    "enum_camera_snap_preset_left" -> R.string.enum_camera_snap_preset_left
-    "enum_camera_snap_preset_overhead" -> R.string.enum_camera_snap_preset_overhead
-    "enum_camera_snap_preset_right" -> R.string.enum_camera_snap_preset_right
-    "enum_camera_snap_preset_shoulder" -> R.string.enum_camera_snap_preset_shoulder
-    "enum_controls_section_filter_all" -> R.string.enum_controls_section_filter_all
-    "enum_controls_section_filter_bindings" -> R.string.enum_controls_section_filter_bindings
-    "enum_controls_section_filter_controller" -> R.string.enum_controls_section_filter_controller
-    "enum_controls_section_filter_tuning" -> R.string.enum_controls_section_filter_tuning
     "enum_graphics_settings_tab_general" -> R.string.enum_graphics_settings_tab_general
     "enum_graphics_settings_tab_hardware" -> R.string.enum_graphics_settings_tab_hardware
-    "enum_graphics_settings_tab_lighting" -> R.string.enum_graphics_settings_tab_lighting
-    "enum_graphics_settings_tab_mesh_avatars" -> R.string.enum_graphics_settings_tab_mesh_avatars
-    "enum_grid_search_land_type_all" -> R.string.enum_grid_search_land_type_all
-    "enum_grid_search_land_type_auction" -> R.string.enum_grid_search_land_type_auction
-    "enum_grid_search_land_type_estate" -> R.string.enum_grid_search_land_type_estate
-    "enum_grid_search_land_type_mainland" -> R.string.enum_grid_search_land_type_mainland
-    "enum_grid_search_place_category_adult" -> R.string.enum_grid_search_place_category_adult
-    "enum_grid_search_place_category_any" -> R.string.enum_grid_search_place_category_any
-    "enum_grid_search_place_category_arts" -> R.string.enum_grid_search_place_category_arts
-    "enum_grid_search_place_category_business" -> R.string.enum_grid_search_place_category_business
-    "enum_grid_search_place_category_educational" -> R.string.enum_grid_search_place_category_educational
-    "enum_grid_search_place_category_gaming" -> R.string.enum_grid_search_place_category_gaming
-    "enum_grid_search_place_category_hangout" -> R.string.enum_grid_search_place_category_hangout
-    "enum_grid_search_place_category_linden" -> R.string.enum_grid_search_place_category_linden
-    "enum_grid_search_place_category_newcomer" -> R.string.enum_grid_search_place_category_newcomer
-    "enum_grid_search_place_category_other" -> R.string.enum_grid_search_place_category_other
-    "enum_grid_search_place_category_park" -> R.string.enum_grid_search_place_category_park
-    "enum_grid_search_place_category_rental" -> R.string.enum_grid_search_place_category_rental
-    "enum_grid_search_place_category_residential" -> R.string.enum_grid_search_place_category_residential
     "enum_grid_search_place_category_shopping" -> R.string.enum_grid_search_place_category_shopping
-    "enum_grid_search_place_category_stage" -> R.string.enum_grid_search_place_category_stage
     "enum_grid_search_sort_order_area_desc" -> R.string.enum_grid_search_sort_order_area_desc
-    "enum_grid_search_sort_order_default" -> R.string.enum_grid_search_sort_order_default
-    "enum_grid_search_sort_order_dwell_desc" -> R.string.enum_grid_search_sort_order_dwell_desc
     "enum_grid_search_sort_order_name_asc" -> R.string.enum_grid_search_sort_order_name_asc
     "enum_grid_search_sort_order_per_meter_asc" -> R.string.enum_grid_search_sort_order_per_meter_asc
-    "enum_grid_search_sort_order_price_asc" -> R.string.enum_grid_search_sort_order_price_asc
-    "enum_grid_search_sort_order_price_desc" -> R.string.enum_grid_search_sort_order_price_desc
-    "enum_grid_search_tab_groups" -> R.string.enum_grid_search_tab_groups
     "enum_grid_splash_tab_destinations" -> R.string.enum_grid_splash_tab_destinations
-    "enum_grid_splash_tab_info" -> R.string.enum_grid_splash_tab_info
-    "enum_grid_splash_tab_splash" -> R.string.enum_grid_splash_tab_splash
-    "enum_link_service_discord" -> R.string.enum_link_service_discord
-    "enum_link_service_telegram" -> R.string.enum_link_service_telegram
-    "enum_link_service_web" -> R.string.enum_link_service_web
-    "enum_maturity_rating_adult" -> R.string.enum_maturity_rating_adult
     "enum_maturity_rating_general" -> R.string.enum_maturity_rating_general
-    "enum_maturity_rating_moderate" -> R.string.enum_maturity_rating_moderate
-    "enum_mcp_access_scope_internet_relay" -> R.string.enum_mcp_access_scope_internet_relay
-    "enum_mcp_access_scope_internet_relay_summary" -> R.string.enum_mcp_access_scope_internet_relay_summary
-    "enum_mcp_access_scope_lan" -> R.string.enum_mcp_access_scope_lan
-    "enum_mcp_access_scope_lan_summary" -> R.string.enum_mcp_access_scope_lan_summary
-    "enum_mcp_access_scope_loopback" -> R.string.enum_mcp_access_scope_loopback
-    "enum_mcp_access_scope_loopback_summary" -> R.string.enum_mcp_access_scope_loopback_summary
     "enum_mcp_access_scope_remote_public" -> R.string.enum_mcp_access_scope_remote_public
-    "enum_mcp_access_scope_remote_public_summary" -> R.string.enum_mcp_access_scope_remote_public_summary
-    "enum_mcp_audit_decision_allowed" -> R.string.enum_mcp_audit_decision_allowed
-    "enum_mcp_audit_decision_approved_once" -> R.string.enum_mcp_audit_decision_approved_once
-    "enum_mcp_audit_decision_approved_session" -> R.string.enum_mcp_audit_decision_approved_session
-    "enum_mcp_audit_decision_denied_by_policy" -> R.string.enum_mcp_audit_decision_denied_by_policy
-    "enum_mcp_audit_decision_denied_by_user" -> R.string.enum_mcp_audit_decision_denied_by_user
     "enum_mcp_audit_decision_error" -> R.string.enum_mcp_audit_decision_error
-    "enum_mcp_audit_decision_killed" -> R.string.enum_mcp_audit_decision_killed
-    "enum_mcp_audit_decision_timed_out" -> R.string.enum_mcp_audit_decision_timed_out
-    "enum_mcp_permission_profile_full_app_test" -> R.string.enum_mcp_permission_profile_full_app_test
-    "enum_mcp_permission_profile_full_app_test_description" -> R.string.enum_mcp_permission_profile_full_app_test_description
-    "enum_mcp_permission_profile_full_control" -> R.string.enum_mcp_permission_profile_full_control
-    "enum_mcp_permission_profile_full_control_description" -> R.string.enum_mcp_permission_profile_full_control_description
-    "enum_mcp_permission_profile_interactive_ask" -> R.string.enum_mcp_permission_profile_interactive_ask
-    "enum_mcp_permission_profile_interactive_ask_description" -> R.string.enum_mcp_permission_profile_interactive_ask_description
-    "enum_mcp_permission_profile_safe_default" -> R.string.enum_mcp_permission_profile_safe_default
-    "enum_mcp_permission_profile_safe_default_description" -> R.string.enum_mcp_permission_profile_safe_default_description
-    "enum_mcp_tool_category_app_control" -> R.string.enum_mcp_tool_category_app_control
-    "enum_mcp_tool_category_creative" -> R.string.enum_mcp_tool_category_creative
-    "enum_mcp_tool_category_navigation" -> R.string.enum_mcp_tool_category_navigation
-    "enum_mcp_tool_category_read_only" -> R.string.enum_mcp_tool_category_read_only
-    "enum_mcp_tool_category_social" -> R.string.enum_mcp_tool_category_social
-    "enum_mcp_tool_category_testing" -> R.string.enum_mcp_tool_category_testing
-    "enum_mcp_tool_category_world_build" -> R.string.enum_mcp_tool_category_world_build
-    "enum_mcp_tool_permission_allow" -> R.string.enum_mcp_tool_permission_allow
-    "enum_mcp_tool_permission_ask" -> R.string.enum_mcp_tool_permission_ask
-    "enum_mcp_tool_permission_off" -> R.string.enum_mcp_tool_permission_off
-    "enum_mean_collision_type_bump_description" -> R.string.enum_mean_collision_type_bump_description
-    "enum_mean_collision_type_none_description" -> R.string.enum_mean_collision_type_none_description
-    "enum_mean_collision_type_physical_object_description" -> R.string.enum_mean_collision_type_physical_object_description
-    "enum_mean_collision_type_push_object_description" -> R.string.enum_mean_collision_type_push_object_description
-    "enum_mean_collision_type_scripted_object_description" -> R.string.enum_mean_collision_type_scripted_object_description
-    "enum_mean_collision_type_selected_object_description" -> R.string.enum_mean_collision_type_selected_object_description
-    "enum_mean_collision_type_unknown_description" -> R.string.enum_mean_collision_type_unknown_description
-    "enum_mesh_anomaly_type_degenerate_normals" -> R.string.enum_mesh_anomaly_type_degenerate_normals
-    "enum_mesh_anomaly_type_inverted_uv_coords" -> R.string.enum_mesh_anomaly_type_inverted_uv_coords
-    "enum_mesh_anomaly_type_negative_bind_shape_determinant" -> R.string.enum_mesh_anomaly_type_negative_bind_shape_determinant
-    "enum_mesh_anomaly_type_negative_inverse_bind_determinant" -> R.string.enum_mesh_anomaly_type_negative_inverse_bind_determinant
-    "enum_mesh_anomaly_type_negative_object_scale" -> R.string.enum_mesh_anomaly_type_negative_object_scale
-    "enum_mesh_anomaly_type_negative_texture_entry_repeats" -> R.string.enum_mesh_anomaly_type_negative_texture_entry_repeats
-    "enum_mesh_anomaly_type_out_of_range_uvs" -> R.string.enum_mesh_anomaly_type_out_of_range_uvs
-    "enum_mesh_anomaly_type_reversed_normals" -> R.string.enum_mesh_anomaly_type_reversed_normals
-    "enum_mesh_asset_source_kind_avatar_body" -> R.string.enum_mesh_asset_source_kind_avatar_body
-    "enum_mesh_asset_source_kind_llmesh" -> R.string.enum_mesh_asset_source_kind_llmesh
-    "enum_mesh_asset_source_kind_prim_volume" -> R.string.enum_mesh_asset_source_kind_prim_volume
     "enum_mesh_asset_source_kind_sculpt" -> R.string.enum_mesh_asset_source_kind_sculpt
-    "enum_mute_type_agent" -> R.string.enum_mute_type_agent
-    "enum_mute_type_by_name" -> R.string.enum_mute_type_by_name
-    "enum_mute_type_external" -> R.string.enum_mute_type_external
-    "enum_mute_type_group" -> R.string.enum_mute_type_group
     "enum_palette_family_daylight" -> R.string.enum_palette_family_daylight
-    "enum_parcel_category_adult" -> R.string.enum_parcel_category_adult
-    "enum_parcel_category_arts" -> R.string.enum_parcel_category_arts
-    "enum_parcel_category_business" -> R.string.enum_parcel_category_business
-    "enum_parcel_category_educational" -> R.string.enum_parcel_category_educational
-    "enum_parcel_category_gaming" -> R.string.enum_parcel_category_gaming
-    "enum_parcel_category_hangout" -> R.string.enum_parcel_category_hangout
-    "enum_parcel_category_linden" -> R.string.enum_parcel_category_linden
-    "enum_parcel_category_newcomer" -> R.string.enum_parcel_category_newcomer
-    "enum_parcel_category_none" -> R.string.enum_parcel_category_none
-    "enum_parcel_category_other" -> R.string.enum_parcel_category_other
-    "enum_parcel_category_park" -> R.string.enum_parcel_category_park
-    "enum_parcel_category_rental" -> R.string.enum_parcel_category_rental
-    "enum_parcel_category_residential" -> R.string.enum_parcel_category_residential
     "enum_parcel_category_shopping" -> R.string.enum_parcel_category_shopping
-    "enum_parcel_category_stage" -> R.string.enum_parcel_category_stage
-    "enum_photo_look_filter_arctic_frost" -> R.string.enum_photo_look_filter_arctic_frost
-    "enum_photo_look_filter_cyber_neon" -> R.string.enum_photo_look_filter_cyber_neon
-    "enum_photo_look_filter_golden_film" -> R.string.enum_photo_look_filter_golden_film
     "enum_photo_look_filter_neutral" -> R.string.enum_photo_look_filter_neutral
-    "enum_photo_look_filter_noir" -> R.string.enum_photo_look_filter_noir
-    "enum_photo_look_filter_pastel_dream" -> R.string.enum_photo_look_filter_pastel_dream
-    "enum_pose_bone_group_face" -> R.string.enum_pose_bone_group_face
-    "enum_pose_bone_group_hands" -> R.string.enum_pose_bone_group_hands
-    "enum_pose_bone_group_head_spine" -> R.string.enum_pose_bone_group_head_spine
-    "enum_pose_bone_group_left_arm" -> R.string.enum_pose_bone_group_left_arm
-    "enum_pose_bone_group_legs" -> R.string.enum_pose_bone_group_legs
-    "enum_pose_bone_group_right_arm" -> R.string.enum_pose_bone_group_right_arm
-    "enum_pose_joint_ankle_left" -> R.string.enum_pose_joint_ankle_left
-    "enum_pose_joint_ankle_right" -> R.string.enum_pose_joint_ankle_right
-    "enum_pose_joint_chest" -> R.string.enum_pose_joint_chest
-    "enum_pose_joint_collar_left" -> R.string.enum_pose_joint_collar_left
-    "enum_pose_joint_collar_right" -> R.string.enum_pose_joint_collar_right
-    "enum_pose_joint_elbow_left" -> R.string.enum_pose_joint_elbow_left
-    "enum_pose_joint_elbow_right" -> R.string.enum_pose_joint_elbow_right
-    "enum_pose_joint_face_cheek_lower_left" -> R.string.enum_pose_joint_face_cheek_lower_left
-    "enum_pose_joint_face_cheek_lower_right" -> R.string.enum_pose_joint_face_cheek_lower_right
-    "enum_pose_joint_face_cheek_upper_left" -> R.string.enum_pose_joint_face_cheek_upper_left
-    "enum_pose_joint_face_cheek_upper_right" -> R.string.enum_pose_joint_face_cheek_upper_right
-    "enum_pose_joint_face_eyebrow_center_left" -> R.string.enum_pose_joint_face_eyebrow_center_left
-    "enum_pose_joint_face_eyebrow_center_right" -> R.string.enum_pose_joint_face_eyebrow_center_right
-    "enum_pose_joint_face_eyebrow_inner_left" -> R.string.enum_pose_joint_face_eyebrow_inner_left
-    "enum_pose_joint_face_eyebrow_inner_right" -> R.string.enum_pose_joint_face_eyebrow_inner_right
-    "enum_pose_joint_face_eyebrow_outer_left" -> R.string.enum_pose_joint_face_eyebrow_outer_left
-    "enum_pose_joint_face_eyebrow_outer_right" -> R.string.enum_pose_joint_face_eyebrow_outer_right
-    "enum_pose_joint_face_eyelid_lower_left" -> R.string.enum_pose_joint_face_eyelid_lower_left
     else -> 0
 }

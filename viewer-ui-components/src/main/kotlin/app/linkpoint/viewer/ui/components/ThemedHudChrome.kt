@@ -65,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -90,6 +89,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Applies [LocalLinkpointLook.current.monoFontFamily] and tabular numerals (`tnum`) so live
@@ -448,14 +448,19 @@ fun Modifier.themedChromeSurfaceDecoration(
         )
 
         SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
-            val tactical = cyberpunkTacticalColors(
-                colorScheme = colorScheme,
+            val frameColors = resolveCyberpunkTacticalFrameColors(
                 accentColor = accentColor,
-                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+                containerColor = frameContainerColor
+                    ?: artDecoSurfaceBackground
+                    ?: containerColorOverride
+                    ?: colorScheme.surfaceContainerLow,
+                colorScheme = colorScheme,
+                topSurfaceColor = topSurfaceColor,
                 highContrast = highContrast,
             )
             treatmentModifier.cyberpunkCornerTicks(
-                color = tactical.tick,
+                color = frameColors.bottomBorderColor,
+                topColor = frameColors.topBorderColor,
                 cornerRadii = resolveCyberpunkChromeCornerRadii(
                     cornerRadii = cornerRadii,
                     cornerRadius = cornerRadius,
@@ -1850,13 +1855,13 @@ fun AudioMuteHudChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     ThemedHudChip(
-        label = stringResource(if (muted) ViewerResourceBridge.stringResByName("shell_chrome_audio_off", "Audio Off") else ViewerResourceBridge.stringResByName("shell_chrome_audio_on", "Audio On")),
+        label = stringResource(if (muted) UiComponentsR.string.shell_chrome_audio_off else UiComponentsR.string.shell_chrome_audio_on),
         icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
         active = !muted,
         accent = if (muted) cs.error else cs.primary,
         role = Role.Switch,
         checked = muted,
-        contentDescription = viewerStringResource("shell_master_audio_mute_label", "Mute world audio"),
+        contentDescription = stringResource(UiComponentsR.string.shell_master_audio_mute_label),
         stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
             muted,
             viewerStringResource("shell_master_audio_mute_state_muted", "Muted"),
