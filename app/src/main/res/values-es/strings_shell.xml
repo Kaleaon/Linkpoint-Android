@@ -2169,6 +2169,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slurl_webview_renderer_closed">El renderizador de la vista previa web se cerró: toca Recargar o Abrir en el navegador.</string>
     <string name="shell_soft_key_back">Atrás</string>
     <string name="shell_soft_key_close">Cerrar</string>
+    <string name="shell_soft_key_dismiss">Descartar</string>
     <string name="shell_soft_key_options">Opciones</string>
     <string name="shell_soft_key_select">Seleccionar</string>
     <string name="shell_split_cockpit_pane_search">Buscar</string>
@@ -2316,7 +2317,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_inventory_trash_confirm_body">¿Mover «%1$s» a la papelera?</string>
     <string name="split_detail_inventory_trash_failed">No se pudo mover «%1$s» a la papelera</string>
     <string name="split_detail_inventory_trashed_notice">Movido «%1$s» a la papelera</string>
-    <string name="split_detail_inventory_wear_failed">No se pudo vestir «%1$s»</string>
     <string name="split_detail_label_area">Área</string>
     <string name="split_detail_label_balance">Saldo</string>
     <string name="split_detail_label_blocked_objects">Objetos</string>
