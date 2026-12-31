@@ -2180,7 +2180,7 @@
     <string name="shell_more_block_uuid_clip_label">معرّف محظور</string>
     <string name="shell_more_block_uuid_optional">UUID (اختياري)</string>
     <string name="shell_more_contact_deleted_undo">تم حذف جهة الاتصال \"%1$s\"</string>
-    <string name="shell_more_controller_l_stick_move_r">المراقب المالي: حركـة مـن طراز L-Stick Camera ; Jump %1$s ; Fly %2$s</string>
+    <string name="shell_more_controller_l_stick_move_r">وحدة التحكم: عصا اليسار للحركة · عصا اليمين للكاميرا · القفز %1$s · الطيران %2$s</string>
     <string name="shell_more_copy">نسخ</string>
     <string name="shell_more_developer_settings_3d_hud_log">إعدادات المطوّر (واجهة 3D HUD: %1$s · تصدير السجل: %2$s · الأداء: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">تصفية المقيمين والكائنات والأصوات المحظورة</string>
