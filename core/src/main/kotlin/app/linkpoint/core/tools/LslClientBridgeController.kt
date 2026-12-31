@@ -476,8 +476,34 @@ class LslClientBridgeController(
     }
 
     /**
-     * Synchronize Flight Assist with `ViewerSession.setFlying`, `clearFlightState`, RLVa, sit state,
-     * and current avatar altitude.
+     * Synchronize Flight Assist and MoveLock from an authoritative locomotion snapshot.
+     *
+     * Updates all tracked locomotion fields under [lock] and evaluates both
+     * [syncFlightAssistLocked] and [syncMoveLockLocked] in a single pass so seated,
+     * flight, altitude, RLVa, and intentional movement transitions never desync.
+     */
+    fun syncLocomotionState(
+        isFlying: Boolean,
+        isSeated: Boolean,
+        isMovingIntentionally: Boolean,
+        rlvaCanFly: Boolean,
+        altitudeMeters: Float? = null,
+    ) {
+        var commandsToSend: List<Pair<Int, String>> = emptyList()
+        synchronized(lock) {
+            commandsToSend = applyLocomotionStateLocked(
+                isFlying = isFlying,
+                isSeated = isSeated,
+                isMovingIntentionally = isMovingIntentionally,
+                rlvaCanFly = rlvaCanFly,
+                altitudeMeters = altitudeMeters,
+            )
+        }
+        dispatchCommands(commandsToSend)
+    }
+
+    /**
+     * Synchronize Flight Assist and MoveLock with flight, RLVa, sit state, and current altitude.
      */
     fun onFlightStateChanged(
         isFlying: Boolean,
@@ -487,25 +513,18 @@ class LslClientBridgeController(
     ) {
         var commandsToSend: List<Pair<Int, String>> = emptyList()
         synchronized(lock) {
-            lastKnownFlying = isFlying
-            lastKnownSeated = isSeated
-            lastKnownRlvaCanFly = rlvaCanFly
-            if (altitudeMeters != null && altitudeMeters.isFinite()) {
-                lastKnownAltitudeMeters = altitudeMeters
-            }
-            val cmds = mutableListOf<Pair<Int, String>>()
-            syncFlightAssistLocked(cmds)
-            if (isSeated && moveLockActive) {
-                // Sitting anchors the avatar on the seat; release MoveLock cleanly.
-                syncMoveLockLocked(cmds)
-            }
-            commandsToSend = cmds
-            publishLocked()
+            commandsToSend = applyLocomotionStateLocked(
+                isFlying = isFlying,
+                isSeated = isSeated,
+                isMovingIntentionally = lastKnownMovingIntentionally,
+                rlvaCanFly = rlvaCanFly,
+                altitudeMeters = altitudeMeters,
+            )
         }
         dispatchCommands(commandsToSend)
     }
 
-    /** Update current avatar altitude (meters) and re-evaluate Flight Assist boost activation. */
+    /** Update current avatar altitude (meters) and re-evaluate Flight Assist and MoveLock. */
     fun onAltitudeChanged(
         altitudeMeters: Float,
         isFlying: Boolean = lastKnownFlying,
@@ -515,19 +534,13 @@ class LslClientBridgeController(
         if (!altitudeMeters.isFinite()) return
         var commandsToSend: List<Pair<Int, String>> = emptyList()
         synchronized(lock) {
-            lastKnownAltitudeMeters = altitudeMeters
-            lastKnownFlying = isFlying
-            lastKnownSeated = isSeated
-            lastKnownRlvaCanFly = rlvaCanFly
-            if (connectionState != LslBridgeConnectionState.CONNECTED || !config.enabled) {
-                return
-            }
-            val cmds = mutableListOf<Pair<Int, String>>()
-            syncFlightAssistLocked(cmds)
-            commandsToSend = cmds
-            if (cmds.isNotEmpty()) {
-                publishLocked()
-            }
+            commandsToSend = applyLocomotionStateLocked(
+                isFlying = isFlying,
+                isSeated = isSeated,
+                isMovingIntentionally = lastKnownMovingIntentionally,
+                rlvaCanFly = rlvaCanFly,
+                altitudeMeters = altitudeMeters,
+            )
         }
         dispatchCommands(commandsToSend)
     }
@@ -542,15 +555,36 @@ class LslClientBridgeController(
     ) {
         var commandsToSend: List<Pair<Int, String>> = emptyList()
         synchronized(lock) {
-            if (lastKnownMovingIntentionally == isMoving && lastKnownSeated == isSeated) return
-            lastKnownMovingIntentionally = isMoving
-            lastKnownSeated = isSeated
-            val cmds = mutableListOf<Pair<Int, String>>()
-            syncMoveLockLocked(cmds)
-            commandsToSend = cmds
-            publishLocked()
+            commandsToSend = applyLocomotionStateLocked(
+                isFlying = lastKnownFlying,
+                isSeated = isSeated,
+                isMovingIntentionally = isMoving,
+                rlvaCanFly = lastKnownRlvaCanFly,
+                altitudeMeters = lastKnownAltitudeMeters,
+            )
         }
         dispatchCommands(commandsToSend)
+    }
+
+    private fun applyLocomotionStateLocked(
+        isFlying: Boolean,
+        isSeated: Boolean,
+        isMovingIntentionally: Boolean,
+        rlvaCanFly: Boolean,
+        altitudeMeters: Float?,
+    ): List<Pair<Int, String>> {
+        lastKnownFlying = isFlying
+        lastKnownSeated = isSeated
+        lastKnownMovingIntentionally = isMovingIntentionally
+        lastKnownRlvaCanFly = rlvaCanFly
+        if (altitudeMeters != null && altitudeMeters.isFinite()) {
+            lastKnownAltitudeMeters = altitudeMeters
+        }
+        val cmds = mutableListOf<Pair<Int, String>>()
+        syncFlightAssistLocked(cmds)
+        syncMoveLockLocked(cmds)
+        publishLocked()
+        return cmds
     }
 
     /** Toggle Flight Assist preference directly. */
@@ -595,7 +629,7 @@ class LslClientBridgeController(
                 queueOrBuildCommandLocked(CMD_MOVELOCK, payload)?.let { cmd ->
                     cmds += cmd
                     moveLockActive = target
-                    moveLockTemporarilyReleased = !target && config.moveLockEnabled && config.moveLockAutoRelease && lastKnownMovingIntentionally
+                    moveLockTemporarilyReleased = !target && config.moveLockEnabled && config.moveLockAutoRelease && lastKnownMovingIntentionally && !lastKnownSeated
                     pendingMoveLockTarget = null
                 }
             }

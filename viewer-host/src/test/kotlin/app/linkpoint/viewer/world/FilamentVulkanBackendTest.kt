@@ -551,11 +551,105 @@ class FilamentVulkanBackendTest {
     }
 
     @Test
+    fun `resolveGpuRenderer persists and restores GL_MAX_TEXTURE_SIZE across launches keyed by fingerprint`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        val fingerprintV1 = "vendor/device/14/build-v1:user/release-keys"
+        val fingerprintV2 = "vendor/device/15/build-v2:user/release-keys"
+        val maxTexProbeCalls = AtomicInteger(0)
+
+        // 1. Cold launch probes renderer and GL_MAX_TEXTURE_SIZE and persists both
+        val coldRenderer = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprintV1,
+            allowEglProbe = true,
+            eglProbe = { "Adreno (TM) 740" },
+            maxTextureSizeProbe = {
+                maxTexProbeCalls.incrementAndGet()
+                16384
+            },
+        )
+        assertEquals("Adreno (TM) 740", coldRenderer)
+        assertEquals(16384, prefs.cachedGpuMaxTextureSize)
+        assertEquals(16384, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+        assertEquals(1, maxTexProbeCalls.get())
+
+        // 2. Repeat launch (fresh in-memory cache) restores GL_MAX_TEXTURE_SIZE with allowEglProbe = false
+        RenderBackendProbe.resetGpuRendererCacheForTests()
+        assertEquals(0, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+
+        val repeatRenderer = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprintV1,
+            allowEglProbe = false,
+            eglProbe = { error("Must not probe EGL on repeat launch") },
+            maxTextureSizeProbe = { error("Must not probe GL_MAX_TEXTURE_SIZE on repeat launch") },
+        )
+        assertEquals("Adreno (TM) 740", repeatRenderer)
+        assertEquals(16384, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+
+        // 3. Upgraded install (renderer + fingerprint persisted, maxTextureSize missing = 0):
+        //    cold main-thread read (allowEglProbe = false) must NOT probe EGL;
+        //    renderer-thread read (allowEglProbe = true) triggers a one-shot probe and persists it.
+        RenderBackendProbe.resetGpuRendererCacheForTests()
+        prefs.cachedGpuMaxTextureSize = 0
+        val upgradedProbeCalls = AtomicInteger(0)
+
+        val upgradedCold = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprintV1,
+            allowEglProbe = false,
+            eglProbe = { error("Must not probe EGL when allowEglProbe is false") },
+            maxTextureSizeProbe = { error("Must not probe GL_MAX_TEXTURE_SIZE when allowEglProbe is false") },
+        )
+        assertEquals("Adreno (TM) 740", upgradedCold)
+        assertEquals(0, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+
+        val upgradedOneShot = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprintV1,
+            allowEglProbe = true,
+            eglProbe = { error("Renderer was already cached") },
+            maxTextureSizeProbe = {
+                upgradedProbeCalls.incrementAndGet()
+                8192
+            },
+        )
+        assertEquals("Adreno (TM) 740", upgradedOneShot)
+        assertEquals(1, upgradedProbeCalls.get())
+        assertEquals(8192, prefs.cachedGpuMaxTextureSize)
+        assertEquals(8192, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+
+        // 4. Fingerprint change invalidates stale GL_MAX_TEXTURE_SIZE
+        RenderBackendProbe.resetGpuRendererCacheForTests()
+        val mismatchedCold = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprintV2,
+            allowEglProbe = false,
+            eglProbe = { error("Must not probe EGL when allowEglProbe is false") },
+        )
+        assertEquals("", mismatchedCold)
+        assertEquals(0, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+
+        val refreshed = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprintV2,
+            allowEglProbe = true,
+            eglProbe = { "Adreno (TM) 750" },
+            maxTextureSizeProbe = { 16384 },
+        )
+        assertEquals("Adreno (TM) 750", refreshed)
+        assertEquals(16384, prefs.cachedGpuMaxTextureSize)
+        assertEquals(16384, RenderBackendProbe.probeGpuMaxTextureSize(allowEglProbe = false))
+    }
+
+    @Test
     fun `resolveGpuRenderer populates denylist selection in evaluatePreFlight and excludes keys from backup`() {
         assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_CACHED_GPU_RENDERER))
         assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT))
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_CACHED_GPU_MAX_TEXTURE_SIZE))
         assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_CACHED_GPU_RENDERER))
         assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT))
+        assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_CACHED_GPU_MAX_TEXTURE_SIZE))
 
         val denylistedPrefs = Prefs(InMemorySharedPreferences())
         val denylistedRenderer = RenderBackendProbe.resolveGpuRenderer(

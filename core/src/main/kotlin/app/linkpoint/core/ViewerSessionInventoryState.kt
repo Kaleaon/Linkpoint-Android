@@ -56,6 +56,8 @@ internal class ViewerSessionInventoryState(
     val _inventoryCrawlProgress = MutableStateFlow(InventoryCrawlProgress())
     var inventoryCrawlJob: Job? = null
     val _inventory = MutableStateFlow(InventoryState())
+
+    @Volatile var inventoryOriginScope: SessionOriginScope? = null
     val _marketplaceListings = MutableStateFlow(MarketplaceListingsState())
     var directDeliveryFolderFetcherOverride: (suspend (UUID, Boolean) -> Unit)? = null
     val inventoryLock = Any()
@@ -503,3 +505,8 @@ internal val ViewerSession.taskInventoryStatesBacking get() = inventoryState.tas
 internal val ViewerSession.scriptRunningStatesBacking get() = inventoryState.scriptRunningStatesBacking
 internal val ViewerSession.udpAssetUploader get() = inventoryState.udpAssetUploader
 internal val ViewerSession.directDeliveryDelegate get() = inventoryState.directDeliveryDelegate
+internal var ViewerSession.inventoryOriginScope: SessionOriginScope?
+    get() = inventoryState.inventoryOriginScope
+    set(value) {
+        inventoryState.inventoryOriginScope = value
+    }

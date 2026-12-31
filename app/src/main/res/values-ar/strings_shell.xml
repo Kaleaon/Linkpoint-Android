@@ -1330,6 +1330,8 @@
     <string name="shell_state_off">متوقف</string>
     <string name="shell_state_on">مفعّل</string>
     <string name="shell_subview_cache">التخزين المؤقت</string>
+    <string name="shell_subview_destinations_categories">الفئات</string>
+    <string name="shell_subview_destinations_featured">مميزة</string>
     <string name="shell_subview_world_camera_short">كاميرا</string>
     <string name="shell_subview_world_graphics_short">رسوم</string>
     <plurals name="shell_tab_unread_count">

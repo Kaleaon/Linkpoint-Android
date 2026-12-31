@@ -1178,6 +1178,8 @@ class OverlayMatrixCompletenessTest {
                 "Settings section composable with inline estate confirmation dialogs.",
             "FavoriteWearablesTab.kt#FavoriteWearablesTab" to
                 "Tab root composable with inline wearable action ThemedDialog; covered via OutfitsAppearanceScreen.",
+            "GraphicsSettingsSection.kt#GraphicsSettingsPanel" to
+                "Settings section composable with inline saved graphics preset delete ConfirmDestructiveDialog.",
             "GraphicsSettingsTabs.kt#GraphicsSavePresetDialog" to
                 "Internal graphics preset save ThemedDialog helper scoped to GraphicsSettingsTabs.",
             "GroupChatPanels.kt#LiveGroupRosterPanel" to

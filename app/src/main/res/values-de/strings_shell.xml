@@ -1118,6 +1118,8 @@
     <string name="shell_state_off">AUS</string>
     <string name="shell_state_on">EIN</string>
     <string name="shell_subview_cache">Zwischenspeicher</string>
+    <string name="shell_subview_destinations_categories">Kategorien</string>
+    <string name="shell_subview_destinations_featured">Empfohlen</string>
     <string name="shell_subview_world_camera_short">KAM</string>
     <string name="shell_subview_world_graphics_short">GRAF</string>
     <plurals name="shell_tab_unread_count">
