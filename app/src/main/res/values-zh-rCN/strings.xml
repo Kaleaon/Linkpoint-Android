@@ -82,6 +82,7 @@
         <item quantity="other">已将 %1$d 帧保存到 Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">已保存样片表：%1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">已关闭样片表工作室以释放内存。</string>
     <string name="contact_sheet_status_upload_unavailable">请连接到支持上传的网格，以将其上传到 SL 相册。</string>
     <string name="contact_sheet_status_uploaded_sl">已将样片表上传到 SL 相册。</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -1061,6 +1062,7 @@
     <string name="phototools_turnaround_action_cancel">取消样片</string>
     <string name="phototools_turnaround_action_capture">拍摄样片</string>
     <string name="phototools_turnaround_backdrop_title">影棚背景</string>
+    <string name="phototools_turnaround_constrained_cap">受限设备 — 仅限较低单格分辨率的 4 角度造型表。</string>
     <string name="phototools_turnaround_preset_4">4 角度造型表 (2×2)</string>
     <string name="phototools_turnaround_preset_6">6 角度商品表 (3×2)</string>
     <string name="phototools_turnaround_preset_8">8 角度 360° (4×2)</string>

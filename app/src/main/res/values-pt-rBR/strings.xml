@@ -88,6 +88,7 @@
         <item quantity="other">%1$d quadros salvos em Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Folha de contato salva: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">Estúdio de folha de contato fechado para liberar memória.</string>
     <string name="contact_sheet_status_upload_unavailable">Conecte-se a uma grade com suporte a envio para enviar ao Álbum de Fotos do SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Folha de contato enviada para o Álbum de Fotos do SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -1155,6 +1156,7 @@
     <string name="phototools_turnaround_action_cancel">Cancelar folha</string>
     <string name="phototools_turnaround_action_capture">Capturar folha</string>
     <string name="phototools_turnaround_backdrop_title">Fundo de estúdio</string>
+    <string name="phototools_turnaround_constrained_cap">Dispositivo limitado — restrito ao Lookbook 4 ângulos em resolução reduzida.</string>
     <string name="phototools_turnaround_preset_4">Lookbook 4 ângulos (2x2)</string>
     <string name="phototools_turnaround_preset_6">Vitrine 6 ângulos (3x2)</string>
     <string name="phototools_turnaround_preset_8">Órbita 360° 8 ângulos (4x2)</string>

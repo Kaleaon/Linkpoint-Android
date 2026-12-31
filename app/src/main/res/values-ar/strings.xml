@@ -97,6 +97,7 @@
         <item quantity="other">تم حفظ %1$d إطار في Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">تم حفظ لوحة الصور المصغّرة: %1$s</string>
+    <string name="contact_sheet_status_trimmed_memory">تم إغلاق استوديو ورقة الاتصال لتحرير الذاكرة.</string>
     <string name="contact_sheet_status_upload_unavailable">اتصل بشبكة تدعم الرفع لإرسال اللوحة إلى ألبوم صور SL.</string>
     <string name="contact_sheet_status_uploaded_sl">تم رفع لوحة الصور المصغّرة إلى ألبوم صور SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
@@ -1296,6 +1297,7 @@
     <string name="phototools_turnaround_action_cancel">إلغاء اللوحة</string>
     <string name="phototools_turnaround_action_capture">التقاط اللوحة</string>
     <string name="phototools_turnaround_backdrop_title">خلفية الاستوديو</string>
+    <string name="phototools_turnaround_constrained_cap">جهاز محدود الموارد — يقتصر على عرض 4 زوايا بدقة إطارات مخفّضة.</string>
     <string name="phototools_turnaround_preset_4">عرض 4 زوايا (&#x2066;2×2&#x2069;)</string>
     <string name="phototools_turnaround_preset_6">عرض متجر 6 زوايا (&#x2066;3×2&#x2069;)</string>
     <string name="phototools_turnaround_preset_8">دوران 360° بـ 8 زوايا (&#x2066;4×2&#x2069;)</string>
