@@ -1534,6 +1534,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
             minimapTopClearance = minimapClusters.minimapClearance.minimapTopClearance,
             minimapBudget = minimapClusters.minimapClearance.minimapBudget,
             extraHorizontalInsetDp = base.extraHudPadH,
+            minimapEndPadding = macroDesktop.minimapDensityTokens.listSpacing,
             sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
         )
     } else {
