@@ -441,6 +441,13 @@ def _is_ci_environment() -> bool:
     )
 
 
+ALLOWED_PROVENANCE_REFS = frozenset({"main", "refs/heads/main"})
+
+
+def is_valid_main_branch_ref(value: Any) -> bool:
+    return isinstance(value, str) and value.strip() in ALLOWED_PROVENANCE_REFS
+
+
 def is_valid_sha256_hex(value: Any) -> bool:
     return isinstance(value, str) and bool(_SHA256_HEX_RE.fullmatch(value.strip()))
 
@@ -1863,6 +1870,14 @@ def validate_baseline_document(
                 f"Baseline file {source!r} commit.sha must be a 40-character hexadecimal Git commit SHA "
                 f"(got {sha_val!r})"
             )
+        if require_run_provenance:
+            ref_val = commit_info.get("ref")
+            if not is_valid_main_branch_ref(ref_val):
+                raise ValueError(
+                    f"Baseline file {source!r} commit.ref must be a main-branch ref "
+                    f"('main' or 'refs/heads/main') when --require-run-provenance is enabled "
+                    f"(got {ref_val!r})"
+                )
         if "workflow" in commit_info or require_run_provenance:
             workflow_val = commit_info.get("workflow")
             if not isinstance(workflow_val, str) or not workflow_val.strip():
@@ -2316,6 +2331,14 @@ def validate_baseline_workflow_alignment(
             workflow_path,
             baseline_source=baseline_source,
         )
+    elif os.path.basename(workflow_path) == "benchmark-baseline-refresh.yml":
+        with open(os.path.abspath(workflow_path), encoding="utf-8") as fh:
+            refresh_active = _strip_yaml_comment_lines(fh.read())
+        if re.search(r"--warn-on-spread\b", refresh_active):
+            raise ValueError(
+                f"Benchmark refresh workflow {workflow_path!r} (checked against {baseline_source!r}) "
+                f"must not pass --warn-on-spread; candidate spread violations must fail closed after reruns."
+            )
 
 
 def _strip_yaml_comment_lines(text: str) -> str:
