@@ -44,6 +44,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 enum class TranscriptSearchField {
     SENDER,
@@ -457,12 +459,10 @@ fun InlineTranscriptSearchBar(
     val statusAnnouncement = when {
         !visible || !hasQuery -> ""
 
-        !hasMatches -> viewerStringResource("chat_inline_search_no_matches_announcement", "No matches found")
+        !hasMatches -> stringResource(UiComponentsR.string.chat_inline_search_no_matches_announcement)
 
-        else -> viewerPluralStringResource(
-            "chat_inline_search_match_announcement",
-            "Match %1\$d of %2\$d",
-            "Match %1\$d of %2\$d",
+        else -> pluralStringResource(
+            UiComponentsR.plurals.chat_inline_search_match_announcement,
             totalMatches,
             activeMatchIndex + 1,
             totalMatches,
@@ -580,7 +580,7 @@ fun InlineTranscriptSearchBar(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = viewerStringResource("chat_inline_search_clear_cd", "Clear search query"),
+                                contentDescription = stringResource(UiComponentsR.string.chat_inline_search_clear_cd),
                                 tint = inputCs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -718,7 +718,7 @@ fun InlineTranscriptSearchBar(
                                     .testTag("${testTagPrefix}_search_older_logs"),
                             ) {
                                 Text(
-                                    text = viewerStringResource("chat_inline_search_older_logs", "Search older logs"),
+                                    text = stringResource(UiComponentsR.string.chat_inline_search_older_logs),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = contentCs.primary,
                                 )
@@ -751,7 +751,7 @@ private fun InlineTranscriptSearchNavigationButtons(
     ) {
         Icon(
             imageVector = LinkpointIcons.Nav.ChevronUp,
-            contentDescription = viewerStringResource("chat_inline_search_prev_cd", "Previous match"),
+            contentDescription = stringResource(UiComponentsR.string.chat_inline_search_prev_cd),
         )
     }
 
@@ -764,7 +764,7 @@ private fun InlineTranscriptSearchNavigationButtons(
     ) {
         Icon(
             imageVector = LinkpointIcons.Nav.ChevronDown,
-            contentDescription = viewerStringResource("chat_inline_search_next_cd", "Next match"),
+            contentDescription = stringResource(UiComponentsR.string.chat_inline_search_next_cd),
         )
     }
 
@@ -855,7 +855,7 @@ fun ImInboxFilterBar(
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.ClearInput,
-                        contentDescription = viewerStringResource("chat_im_inbox_filter_clear_cd", "Clear conversation filter"),
+                        contentDescription = stringResource(UiComponentsR.string.chat_im_inbox_filter_clear_cd),
                     )
                 }
             }
@@ -887,7 +887,7 @@ fun ImInboxEmptyFilterState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = viewerStringResource("chat_im_inbox_filter_empty", "No conversations match \"%1\$s\".", query.trim()),
+            text = stringResource(UiComponentsR.string.chat_im_inbox_filter_empty, query.trim()),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -899,7 +899,7 @@ fun ImInboxEmptyFilterState(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("im_inbox_filter_reset_button"),
         ) {
-            Text(viewerStringResource("chat_im_inbox_filter_reset", "Clear filter"))
+            Text(stringResource(UiComponentsR.string.chat_im_inbox_filter_reset))
         }
     }
 }

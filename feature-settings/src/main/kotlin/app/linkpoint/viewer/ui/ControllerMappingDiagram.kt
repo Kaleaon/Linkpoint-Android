@@ -93,6 +93,7 @@ import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 /** Concise 1-2 word badge names shown inside physical controller button hotspots. */
 object ControllerMappingLabels {
@@ -133,41 +134,41 @@ object ControllerMappingLabels {
     @StringRes
     fun shortActionLabelRes(action: WorldAction?): Int = when (action) {
         null -> ViewerResourceBridge.stringResByName("settings_controller_mapping_unbound", "Unbound")
-        WorldAction.MOVE_FORWARD -> ViewerResourceBridge.stringResByName("settings_controller_action_short_move_forward", "Move Fwd")
-        WorldAction.MOVE_BACKWARD -> ViewerResourceBridge.stringResByName("settings_controller_action_short_move_backward", "Move Back")
-        WorldAction.TURN_LEFT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_turn_left", "Turn Left")
-        WorldAction.TURN_RIGHT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_turn_right", "Turn Right")
-        WorldAction.STRAFE_LEFT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_strafe_left", "Strafe L")
-        WorldAction.STRAFE_RIGHT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_strafe_right", "Strafe R")
-        WorldAction.JUMP_FLY_UP -> ViewerResourceBridge.stringResByName("settings_controller_action_short_jump_fly_up", "Jump / Up")
-        WorldAction.CROUCH_FLY_DOWN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_crouch_fly_down", "Crouch / Dn")
-        WorldAction.TOGGLE_FLY -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_fly", "Toggle Fly")
-        WorldAction.TOGGLE_RUN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_run", "Always Run")
+        WorldAction.MOVE_FORWARD -> FeatureSettingsR.string.settings_controller_action_short_move_forward
+        WorldAction.MOVE_BACKWARD -> FeatureSettingsR.string.settings_controller_action_short_move_backward
+        WorldAction.TURN_LEFT -> FeatureSettingsR.string.settings_controller_action_short_turn_left
+        WorldAction.TURN_RIGHT -> FeatureSettingsR.string.settings_controller_action_short_turn_right
+        WorldAction.STRAFE_LEFT -> FeatureSettingsR.string.settings_controller_action_short_strafe_left
+        WorldAction.STRAFE_RIGHT -> FeatureSettingsR.string.settings_controller_action_short_strafe_right
+        WorldAction.JUMP_FLY_UP -> FeatureSettingsR.string.settings_controller_action_short_jump_fly_up
+        WorldAction.CROUCH_FLY_DOWN -> FeatureSettingsR.string.settings_controller_action_short_crouch_fly_down
+        WorldAction.TOGGLE_FLY -> FeatureSettingsR.string.settings_controller_action_short_toggle_fly
+        WorldAction.TOGGLE_RUN -> FeatureSettingsR.string.settings_controller_action_short_toggle_run
         WorldAction.TOGGLE_MOUSELOOK -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_mouselook", "Mouselook")
         WorldAction.TOGGLE_FLYCAM -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_flycam", "Flycam")
-        WorldAction.RESET_CAMERA -> ViewerResourceBridge.stringResByName("settings_controller_action_short_reset_camera", "Reset Cam")
-        WorldAction.ZOOM_IN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_zoom_in", "Zoom In")
-        WorldAction.ZOOM_OUT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_zoom_out", "Zoom Out")
-        WorldAction.ORBIT_UP -> ViewerResourceBridge.stringResByName("settings_controller_action_short_orbit_up", "Orbit Up")
-        WorldAction.ORBIT_DOWN -> ViewerResourceBridge.stringResByName("settings_controller_action_short_orbit_down", "Orbit Down")
-        WorldAction.ORBIT_LEFT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_orbit_left", "Orbit Left")
-        WorldAction.ORBIT_RIGHT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_orbit_right", "Orbit Right")
-        WorldAction.INTERACT_RETICLE -> ViewerResourceBridge.stringResByName("settings_controller_action_short_interact_reticle", "Interact")
-        WorldAction.PRIMARY_FIRE -> ViewerResourceBridge.stringResByName("settings_controller_action_short_primary_fire", "Fire")
-        WorldAction.RELEASE_CONTROLS -> ViewerResourceBridge.stringResByName("settings_controller_action_short_release_controls", "Release Keys")
-        WorldAction.SIT_OR_STAND -> ViewerResourceBridge.stringResByName("settings_controller_action_short_sit_or_stand", "Sit / Stand")
-        WorldAction.SIT_ON_GROUND -> ViewerResourceBridge.stringResByName("settings_controller_action_short_sit_on_ground", "Ground Sit")
-        WorldAction.TOGGLE_VOICE_MUTE -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_voice_mute", "Voice Mic")
-        WorldAction.FOCUS_CHAT -> ViewerResourceBridge.stringResByName("settings_controller_action_short_focus_chat", "Local Chat")
-        WorldAction.TOGGLE_ZEN_HUD -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_zen_hud", "Hide HUD")
-        WorldAction.OPEN_QUICK_MENU -> ViewerResourceBridge.stringResByName("settings_controller_action_short_open_quick_menu", "Quick Menu")
-        WorldAction.TOGGLE_MASTER_MUTE -> ViewerResourceBridge.stringResByName("settings_controller_action_short_toggle_master_mute", "Mute Audio")
+        WorldAction.RESET_CAMERA -> FeatureSettingsR.string.settings_controller_action_short_reset_camera
+        WorldAction.ZOOM_IN -> FeatureSettingsR.string.settings_controller_action_short_zoom_in
+        WorldAction.ZOOM_OUT -> FeatureSettingsR.string.settings_controller_action_short_zoom_out
+        WorldAction.ORBIT_UP -> FeatureSettingsR.string.settings_controller_action_short_orbit_up
+        WorldAction.ORBIT_DOWN -> FeatureSettingsR.string.settings_controller_action_short_orbit_down
+        WorldAction.ORBIT_LEFT -> FeatureSettingsR.string.settings_controller_action_short_orbit_left
+        WorldAction.ORBIT_RIGHT -> FeatureSettingsR.string.settings_controller_action_short_orbit_right
+        WorldAction.INTERACT_RETICLE -> FeatureSettingsR.string.settings_controller_action_short_interact_reticle
+        WorldAction.PRIMARY_FIRE -> FeatureSettingsR.string.settings_controller_action_short_primary_fire
+        WorldAction.RELEASE_CONTROLS -> FeatureSettingsR.string.settings_controller_action_short_release_controls
+        WorldAction.SIT_OR_STAND -> FeatureSettingsR.string.settings_controller_action_short_sit_or_stand
+        WorldAction.SIT_ON_GROUND -> FeatureSettingsR.string.settings_controller_action_short_sit_on_ground
+        WorldAction.TOGGLE_VOICE_MUTE -> FeatureSettingsR.string.settings_controller_action_short_toggle_voice_mute
+        WorldAction.FOCUS_CHAT -> FeatureSettingsR.string.settings_controller_action_short_focus_chat
+        WorldAction.TOGGLE_ZEN_HUD -> FeatureSettingsR.string.settings_controller_action_short_toggle_zen_hud
+        WorldAction.OPEN_QUICK_MENU -> FeatureSettingsR.string.settings_controller_action_short_open_quick_menu
+        WorldAction.TOGGLE_MASTER_MUTE -> FeatureSettingsR.string.settings_controller_action_short_toggle_master_mute
     }
 
     @StringRes
     fun leftStickSummaryRes(mode: LeftStickMode): Int = when (mode) {
-        LeftStickMode.SL_STRAFE -> ViewerResourceBridge.stringResByName("settings_controller_left_stick_move_strafe", "Move & Strafe")
-        LeftStickMode.SL_TURN -> ViewerResourceBridge.stringResByName("settings_controller_left_stick_move_turn", "Move & Turn")
+        LeftStickMode.SL_STRAFE -> FeatureSettingsR.string.settings_controller_left_stick_move_strafe
+        LeftStickMode.SL_TURN -> FeatureSettingsR.string.settings_controller_left_stick_move_turn
     }
 
     /** Inverted axis letters for the right-stick summary, or null when neither axis inverts. */
@@ -352,21 +353,20 @@ fun VisualGameControllerPanel(
     val activePreset = remember(config) { config.matchingGamepadPreset() }
 
     val subtitleText = when {
-        connectedGamepads.isNotEmpty() -> viewerStringResource(
-            "settings_controller_mapping_subtitle_connected",
-            "Connected: %1\$s · Tap any button to bind",
+        connectedGamepads.isNotEmpty() -> stringResource(
+            FeatureSettingsR.string.settings_controller_mapping_subtitle_connected,
             connectedGamepads.joinToString(", "),
         )
 
         !config.gamepadEnabled ->
-            viewerStringResource("settings_controller_mapping_subtitle_disabled", "Controller disabled above · Tap any button to pre-configure SL bindings")
+            stringResource(FeatureSettingsR.string.settings_controller_mapping_subtitle_disabled)
 
         else ->
-            viewerStringResource("settings_controller_mapping_subtitle_tap", "Tap any physical button below to assign jumping, camera, or movement")
+            stringResource(FeatureSettingsR.string.settings_controller_mapping_subtitle_tap)
     }
 
     ThemedToolPanel(
-        title = viewerStringResource("settings_controller_mapping_panel_title", "Visual Controller Mapping"),
+        title = stringResource(FeatureSettingsR.string.settings_controller_mapping_panel_title),
         subtitle = subtitleText,
         accentColor = cs.secondary,
         widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
@@ -407,13 +407,13 @@ fun VisualGameControllerPanel(
             ) {
                 Icon(LinkpointIcons.Action.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(viewerStringResource("settings_controller_mapping_dia_clear_pad", "Clear Pad"))
+                Text(stringResource(FeatureSettingsR.string.settings_controller_mapping_dia_clear_pad))
             }
         }
 
         Text(
             text = activePreset?.let { stringResource(it.summaryRes) }
-                ?: viewerStringResource("settings_controller_mapping_custom_summary", "Custom mapping — tap any controller button on the diagram to edit or swap."),
+                ?: stringResource(FeatureSettingsR.string.settings_controller_mapping_custom_summary),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -571,7 +571,7 @@ fun VisualGameControllerPanel(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AnalogStickCard(
-                                stickTitle = viewerStringResource("settings_controller_left_stick", "Left Stick"),
+                                stickTitle = stringResource(FeatureSettingsR.string.settings_controller_left_stick),
                                 roleLabel = stringResource(ControllerMappingLabels.leftStickSummaryRes(config.leftStickMode)),
                                 axisX = liveState.leftStickX,
                                 axisY = liveState.leftStickY,
@@ -584,14 +584,13 @@ fun VisualGameControllerPanel(
                             )
 
                             AnalogStickCard(
-                                stickTitle = viewerStringResource("settings_controller_right_stick", "Right Stick"),
+                                stickTitle = stringResource(FeatureSettingsR.string.settings_controller_right_stick),
                                 roleLabel = ControllerMappingLabels.rightStickInvertedAxes(config)?.let { axes ->
-                                    viewerStringResource(
-                                        "settings_controller_right_stick_camera_rotate_inverted",
-                                        "Camera Rotate (Inv %1\$s)",
+                                    stringResource(
+                                        FeatureSettingsR.string.settings_controller_right_stick_camera_rotate_inverted,
                                         axes,
                                     )
-                                } ?: viewerStringResource("settings_controller_right_stick_camera_rotate", "Camera Rotate"),
+                                } ?: stringResource(FeatureSettingsR.string.settings_controller_right_stick_camera_rotate),
                                 axisX = liveState.rightStickX,
                                 axisY = liveState.rightStickY,
                                 clickSpec = GamepadButtonCatalog.byKeyCode(KeyEvent.KEYCODE_BUTTON_THUMBR)!!,
@@ -615,7 +614,7 @@ fun VisualGameControllerPanel(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
-                text = viewerStringResource("settings_controller_mapping_dia_left_stick_horizontal_axis", "Left Stick Horizontal Axis"),
+                text = stringResource(FeatureSettingsR.string.settings_controller_mapping_dia_left_stick_horizontal_axis),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurface,
             )
@@ -637,24 +636,21 @@ fun VisualGameControllerPanel(
             val statusLine = if (activeNames.isNotEmpty()) {
                 val action = config.actionForGamepadButton(liveState.pressedButtons.first())
                 if (action != null) {
-                    viewerStringResource(
-                        "settings_controller_mapping_pressed_action",
-                        "Pressed: %1\$s %2\$s %3\$s",
+                    stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_pressed_action,
                         activeNames.joinToString(" + "),
                         LocaleFormatters.directionalArrow(),
                         stringResource(action.labelRes),
                     )
                 } else {
-                    viewerStringResource(
-                        "settings_controller_mapping_pressed_unbound",
-                        "Pressed: %1\$s (Unbound)",
+                    stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_pressed_unbound,
                         activeNames.joinToString(" + "),
                     )
                 }
             } else {
-                viewerStringResource(
-                    "settings_controller_mapping_last_pressed",
-                    "Last button pressed: %1\$s",
+                stringResource(
+                    FeatureSettingsR.string.settings_controller_mapping_last_pressed,
                     KeyChord.gamepadButtonLabel(lastCode ?: 0),
                 )
             }
@@ -720,7 +716,7 @@ private fun ShoulderButtonHotspot(
     val boundLabel = stringResource(ControllerMappingLabels.shortActionLabelRes(boundAction))
     val localizedStatePulled = ControllerMappingAccessibility.quantizePercent10(analogPull)
         .takeIf { it > 0 }
-        ?.let { viewerStringResource("settings_controller_mapping_state_pulled", "Pulled %1\$d%%", it) }
+        ?.let { stringResource(FeatureSettingsR.string.settings_controller_mapping_state_pulled, it) }
     val isBound = boundAction != null
 
     val targetContainer = when {
@@ -1166,17 +1162,17 @@ private fun AnalogStickCard(
         ) {
             val quantizedX = ControllerMappingAccessibility.quantizeSignedPercent10(axisX)
             val quantizedY = ControllerMappingAccessibility.quantizeSignedPercent10(axisY)
-            val localizedCentered = viewerStringResource("settings_controller_stick_centered", "centered")
+            val localizedCentered = stringResource(FeatureSettingsR.string.settings_controller_stick_centered)
             val localizedDeflection = buildList {
                 if (quantizedX < 0) {
-                    add(viewerStringResource("settings_controller_stick_deflection_left", "left %1\$d%%", -quantizedX))
+                    add(stringResource(FeatureSettingsR.string.settings_controller_stick_deflection_left, -quantizedX))
                 } else if (quantizedX > 0) {
-                    add(viewerStringResource("settings_controller_stick_deflection_right", "right %1\$d%%", quantizedX))
+                    add(stringResource(FeatureSettingsR.string.settings_controller_stick_deflection_right, quantizedX))
                 }
                 if (quantizedY < 0) {
-                    add(viewerStringResource("settings_controller_stick_deflection_up", "up %1\$d%%", -quantizedY))
+                    add(stringResource(FeatureSettingsR.string.settings_controller_stick_deflection_up, -quantizedY))
                 } else if (quantizedY > 0) {
-                    add(viewerStringResource("settings_controller_stick_deflection_down", "down %1\$d%%", quantizedY))
+                    add(stringResource(FeatureSettingsR.string.settings_controller_stick_deflection_down, quantizedY))
                 }
             }.takeIf { it.isNotEmpty() }?.joinToString(", ")
             val socketBg = contentCs.surfaceContainerHighest
@@ -1261,10 +1257,9 @@ fun AssignGamepadButtonDialog(
     }
 
     ThemedDialog(
-        title = viewerStringResource("settings_controller_mapping_dia_bind", "Bind %1\$s", stringResource(buttonSpec.fullNameRes)),
-        subtitle = viewerStringResource(
-            "settings_controller_mapping_dia_sl_default_current",
-            "SL Default: %1\$s · Current: %2\$s",
+        title = stringResource(FeatureSettingsR.string.settings_controller_mapping_dia_bind, stringResource(buttonSpec.fullNameRes)),
+        subtitle = stringResource(
+            FeatureSettingsR.string.settings_controller_mapping_dia_sl_default_current,
             stringResource(buttonSpec.secondLifeHintRes),
             currentAction?.let { stringResource(it.labelRes) }
                 ?: viewerStringResource("settings_controller_mapping_unbound", "Unbound"),
@@ -1284,7 +1279,7 @@ fun AssignGamepadButtonDialog(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("assign_pad_unbind"),
                         variant = ThemedButtonVariant.TEXT,
-                    ) { Text(viewerStringResource("settings_controller_mapping_dia_unbind", "Unbind")) }
+                    ) { Text(stringResource(FeatureSettingsR.string.settings_controller_mapping_dia_unbind)) }
                 }
                 ThemedButton(
                     onClick = onDismiss,
@@ -1309,7 +1304,7 @@ fun AssignGamepadButtonDialog(
             ) {
                 Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(viewerStringResource("settings_controller_mapping_dia_sl_default", "SL Default"))
+                Text(stringResource(FeatureSettingsR.string.settings_controller_mapping_dia_sl_default))
             }
         },
     ) {
@@ -1352,22 +1347,19 @@ fun AssignGamepadButtonDialog(
                 val existingButton = config.gamepadBindings[action] ?: 0
                 val catLabel = stringResource(action.category.labelRes)
                 val existingNote = when {
-                    action == currentAction -> viewerStringResource(
-                        "settings_controller_mapping_currently_bound",
-                        "Currently bound to %1\$s",
+                    action == currentAction -> stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_currently_bound,
                         buttonSpec.shortGlyph,
                     )
 
-                    existingButton != 0 -> viewerStringResource(
-                        "settings_controller_mapping_currently_on_reassign",
-                        "%1\$s · Currently on %2\$s (will reassign)",
+                    existingButton != 0 -> stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_currently_on_reassign,
                         catLabel,
                         KeyChord.gamepadButtonLabel(existingButton),
                     )
 
-                    else -> viewerStringResource(
-                        "settings_controller_mapping_category_unbound",
-                        "%1\$s · Unbound",
+                    else -> stringResource(
+                        FeatureSettingsR.string.settings_controller_mapping_category_unbound,
                         catLabel,
                     )
                 }
@@ -1436,7 +1428,7 @@ fun VisualGamepadButtonPickerGrid(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Text(
-            text = viewerStringResource("settings_controller_mapping_dia_or_tap_a_physical_controller", "Or tap a physical controller button visually:"),
+            text = stringResource(FeatureSettingsR.string.settings_controller_mapping_dia_or_tap_a_physical_controller),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
         )
@@ -1450,7 +1442,7 @@ fun VisualGamepadButtonPickerGrid(
                     val owner = config.actionForGamepadButton(code)
                     val localizedFullName = stringResource(spec.fullNameRes)
                     val localizedCurrentlyOwner = owner?.let {
-                        viewerStringResource("settings_controller_mapping_currently_owner", "(currently %1\$s)", stringResource(it.labelRes))
+                        stringResource(FeatureSettingsR.string.settings_controller_mapping_currently_owner, stringResource(it.labelRes))
                     }
                     val isCurrent = currentCode == code
                     val isPressed = code in pressedButtons

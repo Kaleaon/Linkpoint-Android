@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 fun previewCardUsesShaderBackdrop(
     previewCardChrome: PreviewCardChrome,
@@ -594,11 +595,11 @@ fun LiveDesignPreviewCard(
                                             ) {
                                                 SettingsAccentBadge(text = stringResource(activePalette.family().labelRes), accent = contentCs.secondary)
                                                 if (LayoutPacks.isCanonical(activeLayout.key)) {
-                                                    SettingsAccentBadge(text = viewerStringResource("shell_appearance_canonical_badge", "Canonical"), accent = contentCs.primary)
+                                                    SettingsAccentBadge(text = stringResource(FeatureSettingsR.string.shell_appearance_canonical_badge), accent = contentCs.primary)
                                                 }
                                                 if (largeTypeEnabled) {
                                                     SettingsAccentBadge(
-                                                        text = viewerStringResource("settings_large_type_badge_on", "LARGE TYPE: ON"),
+                                                        text = stringResource(FeatureSettingsR.string.settings_large_type_badge_on),
                                                         accent = contentCs.primary,
                                                     )
                                                 }
@@ -652,7 +653,7 @@ fun LiveDesignPreviewCard(
                                                             if (if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light) {
                                                                 ViewerResourceBridge.stringResByName("enum_palette_family_daylight", "Daylight")
                                                             } else {
-                                                                ViewerResourceBridge.stringResByName("settings_appearance_mode_dark", "Dark")
+                                                                FeatureSettingsR.string.settings_appearance_mode_dark
                                                             },
                                                         ),
                                                         accent = lp.info,
@@ -730,7 +731,7 @@ fun LiveDesignPreviewCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = viewerStringResource("settings_appearance_corners_value", "Corners: %1\$s", stringResource(activeLayout.cornerProfile.labelRes)),
+                        text = stringResource(FeatureSettingsR.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -740,7 +741,7 @@ fun LiveDesignPreviewCard(
                         color = cs.outlineVariant,
                     )
                     Text(
-                        text = viewerStringResource("settings_appearance_density_value", "Density: %1\$s", stringResource(activeLayout.densityProfile.labelRes)),
+                        text = stringResource(FeatureSettingsR.string.settings_appearance_density_value, stringResource(activeLayout.densityProfile.labelRes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -750,7 +751,7 @@ fun LiveDesignPreviewCard(
                         color = cs.outlineVariant,
                     )
                     Text(
-                        text = viewerStringResource("settings_appearance_motion_value", "Motion: %1\$s", stringResource(activeLayout.motionProfile.labelRes)),
+                        text = stringResource(FeatureSettingsR.string.settings_appearance_motion_value, stringResource(activeLayout.motionProfile.labelRes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )

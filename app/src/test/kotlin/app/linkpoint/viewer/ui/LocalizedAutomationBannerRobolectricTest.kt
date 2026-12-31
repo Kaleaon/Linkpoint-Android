@@ -41,6 +41,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Locale
+import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class LocalizedAutomationBannerRobolectricTest {
@@ -225,8 +227,8 @@ class LocalizedAutomationBannerRobolectricTest {
             routineName = BuiltInRoutines.BATTERY_SAVER.name,
         )
         val builtInMessage = LocalizedAutomationBanner.formatMessage(esContext, builtInEvent)
-        val expectedEsBatterySaver = esContext.getString(R.string.quick_routine_battery_saver_name)
-        val expectedEsModerate = esContext.getString(R.string.automation_maturity_moderate)
+        val expectedEsBatterySaver = esContext.getString(ViewerHostR.string.quick_routine_battery_saver_name)
+        val expectedEsModerate = esContext.getString(UiComponentsR.string.automation_maturity_moderate)
         assertTrue("Expected localized built-in routine name", builtInMessage.contains(expectedEsBatterySaver))
         assertTrue("Expected localized maturity label", builtInMessage.contains(expectedEsModerate))
         assertFalse("Must not leak English 'Moderate'", builtInMessage.contains("Moderate"))

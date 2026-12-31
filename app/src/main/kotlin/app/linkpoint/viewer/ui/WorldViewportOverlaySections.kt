@@ -1124,7 +1124,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         extraHudPadTop = base.extraHudPadTop,
         extraHudPadBottom = base.extraHudPadBottom,
         macroStripObstacleBounds = null,
-        extraFixedObstacles = extraFixedObstacles,
+        extraFixedObstacles = extraFixedObstacles.filterNotNull(),
         keypadActive = keypadActive,
         desktopCameraHudActive = minimapClusters.showDesktopCameraHudContent,
         macroStripActive = minimapClusters.showMacroStripContent,

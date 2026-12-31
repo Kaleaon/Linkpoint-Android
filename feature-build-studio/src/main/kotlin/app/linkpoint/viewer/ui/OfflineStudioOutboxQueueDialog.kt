@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioBuildConflictResolution
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -34,6 +33,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 data class OfflineStudioOutboxQueueRequest(
     val projectName: String,
@@ -63,12 +63,12 @@ fun OfflineStudioOutboxQueueDialog(
     var conflictResolution by rememberSaveable { mutableStateOf(StudioBuildConflictResolution.PAUSE_ON_CONFLICT) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    val emptyProjectNameError = viewerStringResource("offline_build_outbox_error_project_name_required", "Enter a project name before queueing.")
+    val emptyProjectNameError = stringResource(BuildStudioR.string.offline_build_outbox_error_project_name_required)
     val emptySceneError = viewerStringResource("offline_build_outbox_error_empty_scene", "Add at least one prim before queueing to the Offline Outbox.")
 
     ThemedDialog(
-        title = viewerStringResource("offline_build_outbox_dialog_title", "Queue Build to Offline Outbox"),
-        subtitle = viewerStringResource("offline_build_outbox_dialog_subtitle", "Package the active scene into a .pfs archive for your next grid login"),
+        title = stringResource(BuildStudioR.string.offline_build_outbox_dialog_title),
+        subtitle = stringResource(BuildStudioR.string.offline_build_outbox_dialog_subtitle),
         onDismissRequest = {
             if (!isQueueing) {
                 onDismiss()
@@ -122,7 +122,7 @@ fun OfflineStudioOutboxQueueDialog(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offline_studio_outbox_confirm_button"),
             ) {
-                Text(viewerStringResource("world_build_rez_studio_plan_queue_offline_button", "Queue for Sync"))
+                Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_queue_offline_button))
             }
         },
     ) {
@@ -150,7 +150,7 @@ fun OfflineStudioOutboxQueueDialog(
                     projectName = it
                     validationError = null
                 },
-                label = { Text(viewerStringResource("offline_build_outbox_project_name_label", "Project name")) },
+                label = { Text(stringResource(BuildStudioR.string.offline_build_outbox_project_name_label)) },
                 singleLine = true,
                 enabled = !isQueueing,
                 modifier = Modifier
@@ -222,7 +222,7 @@ fun OfflineStudioOutboxQueueDialog(
             }
 
             Text(
-                text = viewerStringResource("offline_build_outbox_preflight_note", "Parcel eligibility, permissions, and upload fees will be verified on reconnect before rezzing."),
+                text = stringResource(BuildStudioR.string.offline_build_outbox_preflight_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("offline_studio_outbox_preflight_note"),
@@ -243,7 +243,7 @@ fun OfflineStudioOutboxQueueDialog(
 }
 
 fun StudioBuildConflictResolution.offlineOutboxLabelRes(): Int = when (this) {
-    StudioBuildConflictResolution.PAUSE_ON_CONFLICT -> ViewerResourceBridge.stringResByName("offline_build_outbox_conflict_pause", "Pause on Conflict")
-    StudioBuildConflictResolution.SKIP_CONFLICTS -> ViewerResourceBridge.stringResByName("offline_build_outbox_conflict_skip", "Skip Conflicts")
-    StudioBuildConflictResolution.OVERWRITE_REMOTE -> ViewerResourceBridge.stringResByName("offline_build_outbox_conflict_overwrite", "Overwrite Remote")
+    StudioBuildConflictResolution.PAUSE_ON_CONFLICT -> BuildStudioR.string.offline_build_outbox_conflict_pause
+    StudioBuildConflictResolution.SKIP_CONFLICTS -> BuildStudioR.string.offline_build_outbox_conflict_skip
+    StudioBuildConflictResolution.OVERWRITE_REMOTE -> BuildStudioR.string.offline_build_outbox_conflict_overwrite
 }

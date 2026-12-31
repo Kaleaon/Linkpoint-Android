@@ -107,7 +107,7 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      currentLinkpointWindowClass() instead of classifying BoxWithConstraints
      pane bounds).
  26. Unconfigured search, filter, and find ThemedTextField inputs across UI
-     roots (app, feature-settings, feature-build-studio, viewer-ui-components):
+     roots (app, feature-settings, feature-inventory, feature-social, feature-world-tools, feature-build-studio, viewer-ui-components):
      editable single-line search/filter/find inputs must use
      ThemedSearchTextField or explicitly configure ImeAction.Search and
      KeyboardActions.
@@ -235,6 +235,9 @@ TEST_KOTLIN_REL_PATHS = (
     Path("viewer-host-ui/src/test/kotlin"),
     Path("feature-build-studio/src/test/kotlin"),
     Path("feature-settings/src/test/kotlin"),
+    Path("feature-inventory/src/test/kotlin"),
+    Path("feature-social/src/test/kotlin"),
+    Path("feature-world-tools/src/test/kotlin"),
 )
 APP_TEST_KOTLIN_REL_PATHS = TEST_KOTLIN_REL_PATHS
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
@@ -248,6 +251,9 @@ VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH = Path("viewer-ui-components/src/main/
 VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH = Path("viewer-host-ui/src/main/kotlin")
 FEATURE_BUILD_STUDIO_MAIN_KOTLIN_REL_PATH = Path("feature-build-studio/src/main/kotlin")
 FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-settings/src/main/kotlin")
+FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-inventory/src/main/kotlin")
+FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-social/src/main/kotlin")
+FEATURE_SETTINGS_MAIN_KOTLIN_REL_PATH = Path("feature-world-tools/src/main/kotlin")
 COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     VIEWER_UI_COMPONENTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_HOST_UI_MAIN_KOTLIN_REL_PATH,
@@ -514,13 +520,17 @@ WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
         "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/SpatialPinSheets.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapLegendSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapSearchAndControls.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldOverlaySheetHost.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt",
     }
 )
 
@@ -1962,6 +1972,9 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         "viewer-ui-components/src/main/kotlin/",
         "feature-build-studio/src/main/kotlin/",
         "feature-settings/src/main/kotlin/",
+        "feature-inventory/src/main/kotlin/",
+        "feature-social/src/main/kotlin/",
+        "feature-world-tools/src/main/kotlin/",
     )
     raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
     material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")
@@ -1978,20 +1991,38 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         if alias_call.search(source):
             errors.append(f"{path}: Material loading fallback calls are forbidden (skin-native dispatch is exhaustive)")
 
+    def _resolve_ui_source(name: str, fallback_prefixes: tuple[str, ...] = ()) -> str:
+        primary = ui_prefix + name
+        if primary in main_sources:
+            return primary
+        for prefix in fallback_prefixes:
+            candidate = prefix + name
+            if candidate in main_sources:
+                return candidate
+        return primary
+
+    ui_module_prefixes = (
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/",
+    )
     info_paths = [
-        ui_prefix + name for name in (
+        _resolve_ui_source(name, ui_module_prefixes)
+        for name in (
             "InfoScreens.kt", "InventoryScreen.kt", "GroupsScreen.kt", "InventoryHeaderAndBreadcrumbs.kt"
         )
     ]
-    profile = ui_prefix + "ProfileScreen.kt"
+    profile = _resolve_ui_source("ProfileScreen.kt", ui_module_prefixes)
     profile_extras_paths = [
-        ui_prefix + name for name in (
+        _resolve_ui_source(name, ui_module_prefixes)
+        for name in (
             "ProfileExtrasDialog.kt",
             "ProfileExtrasCoreTabs.kt",
             "ProfileExtrasPicksAndClassifiedsTabs.kt",
         )
     ]
-    recovery = ui_prefix + "ErrorRecoveryComponents.kt"
+    recovery = _resolve_ui_source("ErrorRecoveryComponents.kt", ui_module_prefixes)
     secondary_paths = [*info_paths, profile, *profile_extras_paths, recovery]
     # A synthetic or sparse module fixture may contain none of these screens.
     # Once any is present, require the entire original secondary-view contract.
@@ -2001,25 +2032,35 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
                 errors.append(f"{path}: missing required loading contract source")
         info = "\n".join(main_sources.get(path, "") for path in info_paths)
         profile_extras = "\n".join(main_sources.get(path, "") for path in profile_extras_paths)
-        required_groups = [
+        required_groups: list[tuple[str, str, tuple[str | tuple[str, ...], ...]]] = [
             ("inventory/people screens", info, (
-                "LinkpointLoadingState(", "R.string.loading_folder_contents",
-                "R.plurals.inventory_folder_item_count", "LiveRegionMode.Polite",
+                "LinkpointLoadingState(",
+                ("R.string.loading_folder_contents", 'stringResByName("loading_folder_contents"'),
+                ("R.plurals.inventory_folder_item_count", 'pluralsResByName("inventory_folder_item_count"'),
+                "LiveRegionMode.Polite",
             )),
             (profile, main_sources.get(profile, ""), (
-                "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
+                ("R.string.loading_profile", 'stringResByName("loading_profile"'),
+                "AsyncLoadState.Loading(loadingProfileLabel)",
             )),
             ("profile extras dialog", profile_extras, (
-                "R.string.loading_profile", "SkeletonCardList(", "SkeletonDetail(",
+                ("R.string.loading_profile", 'stringResByName("loading_profile"'),
+                "SkeletonCardList(",
+                "SkeletonDetail(",
             )),
             (recovery, main_sources.get(recovery, ""), (
-                "LinkpointLoadingState(", "LinkpointLoadingLayout.Inline",
-                "R.string.error_recovery_reconnecting", "R.string.error_recovery_retrying",
+                "LinkpointLoadingState(",
+                "LinkpointLoadingLayout.Inline",
+                ("R.string.error_recovery_reconnecting", 'stringResByName("error_recovery_reconnecting"'),
+                ("R.string.error_recovery_retrying", 'stringResByName("error_recovery_retrying"'),
             )),
         ]
         for path, source, tokens in required_groups:
             for token in tokens:
-                if token not in source:
+                if isinstance(token, tuple):
+                    if not any(alt in source for alt in token):
+                        errors.append(f"{path}: required loading contract missing {token[0]!r}")
+                elif token not in source:
                     errors.append(f"{path}: required loading contract missing {token!r}")
     return errors
 

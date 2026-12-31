@@ -3059,7 +3059,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |lib_task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug :feature-inventory:lintDebug :feature-social:lintDebug :feature-world-tools:lintDebug].each do |lib_task|
         if lint_run.match?(/(?:^|\s)#{Regexp.escape(lib_task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): library task #{lib_task} must run in lib-lint-debug, not app-lint-debug"
         end
@@ -3103,7 +3103,7 @@ else
       errors << "reusable-verify.yml (job lib-lint-debug): must run library :lintDebug tasks"
     else
       lib_lint_run = lib_lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :viewer-host-ui:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug :feature-inventory:lintDebug :feature-social:lintDebug :feature-world-tools:lintDebug].each do |task|
         unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
         end
@@ -3133,6 +3133,9 @@ else
         upload_path.include?("viewer-host-ui/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-build-studio/build/reports/lint-results-*.*") &&
         upload_path.include?("feature-settings/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-inventory/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-social/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-world-tools/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
     unless has_lib_lint_report_upload
@@ -3267,6 +3270,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host-ui:testDebugUnitTest
   :feature-build-studio:testDebugUnitTest
   :feature-settings:testDebugUnitTest
+  :feature-inventory:testDebugUnitTest
+  :feature-social:testDebugUnitTest
+  :feature-world-tools:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
   :app:checkDebugAarMetadata
@@ -3281,6 +3287,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host-ui:lintDebug
   :feature-build-studio:lintDebug
   :feature-settings:lintDebug
+  :feature-inventory:lintDebug
+  :feature-social:lintDebug
+  :feature-world-tools:lintDebug
   :app:lintDebug
   :viewer-contracts:lintRelease
   :world:lintRelease
@@ -3293,6 +3302,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host-ui:lintRelease
   :feature-build-studio:lintRelease
   :feature-settings:lintRelease
+  :feature-inventory:lintRelease
+  :feature-social:lintRelease
+  :feature-world-tools:lintRelease
   :app:lintRelease
 ]
 required_ci_baseline_tasks.each do |task|
@@ -3586,11 +3598,17 @@ required_common_verification_tasks = %w[
   :viewer-host-ui:compileDebugUnitTestKotlin
   :feature-build-studio:compileDebugUnitTestKotlin
   :feature-settings:compileDebugUnitTestKotlin
+  :feature-inventory:compileDebugUnitTestKotlin
+  :feature-social:compileDebugUnitTestKotlin
+  :feature-world-tools:compileDebugUnitTestKotlin
   :viewer-ui-state:compileReleaseKotlin
   :viewer-ui-components:compileReleaseKotlin
   :viewer-host-ui:compileReleaseKotlin
   :feature-build-studio:compileReleaseKotlin
   :feature-settings:compileReleaseKotlin
+  :feature-inventory:compileReleaseKotlin
+  :feature-social:compileReleaseKotlin
+  :feature-world-tools:compileReleaseKotlin
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
   :app:compileDebugUnitTestKotlin
