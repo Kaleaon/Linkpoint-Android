@@ -11,6 +11,7 @@ import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesResolvedTextureBinding
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
+import app.linkpoint.viewer.world.gles.GlesShaderProfile
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesShadowBatchScratch
 import app.linkpoint.viewer.world.gles.GlesUniformBuffers
@@ -144,12 +145,35 @@ class GlesStaticInstancingTest {
     }
 
     @Test
-    fun colorBatchingKeepsSingletonsAndMismatchedMaterialColorUvOrCullStateUnbatched() {
+    fun colorBatchingGroupsDistinctRgbaColorsAcrossLitAndUnlitItems() {
+        val litItems = listOf(
+            staticItem(1, colorR = 1f, colorG = 0.2f, colorB = 0.3f, colorA = 1f),
+            staticItem(2, colorR = 0.4f, colorG = 0.8f, colorB = 0.5f, colorA = 0.9f),
+            staticItem(3, colorR = 0.2f, colorG = 0.5f, colorB = 0.9f, colorA = 0.75f),
+        )
+        val litBatches = GlesDrawListPlanner.planDrawLists(litItems).opaqueBatches
+        assertEquals(1, litBatches.size)
+        assertTrue("Distinct-color lit items with matching materials must batch together", litBatches[0].isInstanced)
+        assertEquals(3, litBatches[0].instanceCount)
+        assertEquals(GlesShaderProgramId.PRIM_LIT, litBatches[0].programId)
+
+        val unlitItems = listOf(
+            staticItem(4, fullbright = true, colorR = 0.9f, colorG = 0.1f, colorB = 0.2f, colorA = 1f),
+            staticItem(5, fullbright = true, colorR = 0.1f, colorG = 0.9f, colorB = 0.3f, colorA = 1f),
+        )
+        val unlitBatches = GlesDrawListPlanner.planDrawLists(unlitItems).opaqueBatches
+        assertEquals(1, unlitBatches.size)
+        assertTrue("Distinct-color unlit items with matching materials must batch together", unlitBatches[0].isInstanced)
+        assertEquals(2, unlitBatches[0].instanceCount)
+        assertEquals(GlesShaderProgramId.PRIM_UNLIT, unlitBatches[0].programId)
+    }
+
+    @Test
+    fun colorBatchingKeepsSingletonsAndMismatchedMaterialUvOrCullStateUnbatched() {
         val base = staticItem(1)
         val variants = listOf(
             base,
             staticItem(2, mesh = "cylinder_mesh"),
-            staticItem(3, colorR = 0.5f),
             staticItem(4, repeatU = 2f),
             staticItem(5, offsetV = 0.25f),
             staticItem(6, cosRot = 0f, sinRot = 1f),
@@ -169,7 +193,7 @@ class GlesStaticInstancingTest {
 
         val batches = GlesDrawListPlanner.planDrawLists(variants).opaqueBatches
         assertEquals(variants.size, batches.size)
-        assertTrue("Every distinct material/color/UV/cull variant must stay unbatched", batches.none { it.isInstanced })
+        assertTrue("Every distinct material/UV/cull variant must stay unbatched", batches.none { it.isInstanced })
     }
 
     @Test
@@ -257,11 +281,30 @@ class GlesStaticInstancingTest {
         assertEquals(1, built.opaqueBatches.size)
         assertTrue(built.opaqueBatches[0].isInstanced)
 
-        // Patch object 2 to a different color tint -> batch must split into 2 singletons.
+        // Patch object 2 to a different color tint -> stays in 1 instanced batch with updated per-instance color.
         assertTrue(
             cache.replaceObjectItems(
                 localId = 2L,
                 newItems = listOf(staticItem(2, mesh = "crate", textureGlId = 1, colorR = 0.25f, diffuseTextureId = texId)),
+            ),
+        )
+        val afterColorPatch = cache.getOrRebuild(
+            sceneVersion = 1L,
+            glowOn = false,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            hasPendingTextures = false,
+        ) { error("Expected cache hit") }
+        assertEquals(1, afterColorPatch.opaqueBatches.size)
+        assertTrue(afterColorPatch.opaqueBatches[0].isInstanced)
+        assertEquals(0.25f, afterColorPatch.opaqueBatches[0].items.first { it.localId == 2L }.colorR, 0f)
+
+        // Patch object 2 to a different UV repeat -> batch must split into 2 singletons.
+        assertTrue(
+            cache.replaceObjectItems(
+                localId = 2L,
+                newItems = listOf(staticItem(2, mesh = "crate", textureGlId = 1, repeatU = 2f, diffuseTextureId = texId)),
             ),
         )
         val afterPatch = cache.getOrRebuild(
@@ -275,7 +318,7 @@ class GlesStaticInstancingTest {
         assertEquals(2, afterPatch.opaqueBatches.size)
         assertTrue(afterPatch.opaqueBatches.none { it.isInstanced })
 
-        // Patch object 2 back to matching color, then incrementally rebind diffuse texture.
+        // Patch object 2 back to matching UV repeat, then incrementally rebind diffuse texture.
         assertTrue(
             cache.replaceObjectItems(
                 localId = 2L,
@@ -411,6 +454,12 @@ class GlesStaticInstancingTest {
         )
         assertEquals(expectedInstancedIds, GlesShaderCatalog.INSTANCED_PROGRAM_IDS.toSet())
 
+        val colorInstancedIds = setOf(
+            GlesShaderProgramId.PRIM_LIT,
+            GlesShaderProgramId.PRIM_LIT_EXT,
+            GlesShaderProgramId.PRIM_UNLIT,
+        )
+
         for (id in GlesShaderProgramId.entries) {
             val pair = GlesShaderCatalog.instancedShaderPair(id)
             if (id in expectedInstancedIds) {
@@ -425,6 +474,10 @@ class GlesStaticInstancingTest {
                     "${id.name} VS must size uInstanceModels to MAX_INSTANCES_PER_BATCH",
                     "highp mat4 uInstanceModels[${GlesShaderCatalog.MAX_INSTANCES_PER_BATCH}]" in p.vertexSource,
                 )
+                assertTrue(
+                    "${id.name} VS must size uInstanceColors to MAX_INSTANCES_PER_BATCH",
+                    "highp vec4 uInstanceColors[${GlesShaderCatalog.MAX_INSTANCES_PER_BATCH}]" in p.vertexSource,
+                )
                 assertTrue("${id.name} VS must index gl_InstanceID", "uInstanceModels[gl_InstanceID]" in p.vertexSource)
                 assertFalse("${id.name} instanced VS must not declare uniform mat4 uModel", "uniform mat4 uModel;" in p.vertexSource)
 
@@ -437,13 +490,39 @@ class GlesStaticInstancingTest {
                     )
                 }
 
-                // Reuse the exact existing ES 3.0 fragment shader.
-                val baseEs3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
-                assertEquals(
-                    "${id.name} instanced variant must reuse the exact ES 3.0 fragment shader",
-                    baseEs3.fragmentSource,
-                    p.fragmentSource,
-                )
+                if (id in colorInstancedIds) {
+                    for (profile in GlesShaderProfile.entries) {
+                        val profiled = requireNotNull(GlesShaderCatalog.instancedShaderPair(id, profile = profile))
+                        assertTrue(
+                            "${id.name} ($profile) VS must read uInstanceColors[gl_InstanceID]",
+                            "vInstanceColor = uInstanceColors[gl_InstanceID];" in profiled.vertexSource,
+                        )
+                        assertTrue(
+                            "${id.name} ($profile) VS must declare flat out vInstanceColor",
+                            "flat out vec4 vInstanceColor;" in profiled.vertexSource,
+                        )
+                        assertTrue(
+                            "${id.name} ($profile) FS must declare flat in vInstanceColor",
+                            "flat in vec4 vInstanceColor;" in profiled.fragmentSource,
+                        )
+                        assertTrue(
+                            "${id.name} ($profile) FS must multiply tex by vInstanceColor",
+                            "vec4 base = tex * vInstanceColor;" in profiled.fragmentSource,
+                        )
+                        assertFalse(
+                            "${id.name} ($profile) instanced FS must not declare uniform vec4 uColor",
+                            "uniform vec4 uColor;" in profiled.fragmentSource,
+                        )
+                    }
+                } else {
+                    // Shadow instanced variants reuse the exact existing ES 3.0 fragment shader.
+                    val baseEs3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
+                    assertEquals(
+                        "${id.name} instanced variant must reuse the exact ES 3.0 fragment shader",
+                        baseEs3.fragmentSource,
+                        p.fragmentSource,
+                    )
+                }
             } else {
                 assertFalse("${id.name} must not report instancing support", GlesShaderCatalog.supportsInstancing(id))
                 assertNull("${id.name} must return null instanced shader pair", pair)
@@ -455,7 +534,10 @@ class GlesStaticInstancingTest {
     fun uniformBuffersInstancePaletteLayoutAndPackingStayWithinEs3Limits() {
         assertEquals(2, GlesShaderCatalog.UBO_INSTANCE_BINDING)
         assertEquals(64, GlesShaderCatalog.MAX_INSTANCES_PER_BATCH)
-        assertEquals(4096, GlesShaderCatalog.INSTANCE_UBO_BYTES)
+        assertEquals(1024, GlesShaderCatalog.INSTANCE_MODEL_FLOATS)
+        assertEquals(256, GlesShaderCatalog.INSTANCE_COLOR_FLOATS)
+        assertEquals(1280, GlesShaderCatalog.INSTANCE_UBO_FLOATS)
+        assertEquals(5120, GlesShaderCatalog.INSTANCE_UBO_BYTES)
         assertTrue(
             "InstanceUniforms must fit within ES 3.0 minimum GL_MAX_UNIFORM_BLOCK_SIZE (16,384 bytes)",
             GlesShaderCatalog.INSTANCE_UBO_BYTES <= 16_384,
@@ -465,16 +547,41 @@ class GlesStaticInstancingTest {
             staticItem(
                 id = idx.toLong(),
                 modelMatrix = translationMatrix(idx.toFloat(), idx * 2f, idx * 3f),
+                colorR = (idx % 10) * 0.1f,
+                colorG = ((idx + 3) % 10) * 0.1f,
+                colorB = ((idx + 7) % 10) * 0.1f,
+                colorA = 0.5f + (idx % 5) * 0.1f,
             )
         }
         val out = FloatArray(GlesShaderCatalog.INSTANCE_UBO_FLOATS)
-        val packed = GlesUniformBuffers.packInstanceMatrices(items = items, out = out)
+        val packed = GlesUniformBuffers.packInstances(items = items, out = out)
         assertEquals(64, packed)
+        assertEquals(5120, GlesUniformBuffers.computeInstanceUploadByteCount(packed))
+        val colorBase = GlesShaderCatalog.INSTANCE_MODEL_FLOATS
         for (i in 0 until 64) {
             assertEquals(i.toFloat(), out[i * 16 + 12], 0f)
             assertEquals(i * 2f, out[i * 16 + 13], 0f)
             assertEquals(i * 3f, out[i * 16 + 14], 0f)
             assertEquals(1f, out[i * 16 + 15], 0f)
+            assertEquals((i % 10) * 0.1f, out[colorBase + i * 4], 0f)
+            assertEquals(((i + 3) % 10) * 0.1f, out[colorBase + i * 4 + 1], 0f)
+            assertEquals(((i + 7) % 10) * 0.1f, out[colorBase + i * 4 + 2], 0f)
+            assertEquals(0.5f + (i % 5) * 0.1f, out[colorBase + i * 4 + 3], 0f)
+        }
+
+        // Partial batch packing must place colors at the std140 color array offset (float 1,024 / byte 4,096).
+        val partialOut = FloatArray(GlesShaderCatalog.INSTANCE_UBO_FLOATS) { -1f }
+        val partialPacked = GlesUniformBuffers.packInstances(items = items, startIndex = 5, count = 3, out = partialOut)
+        assertEquals(3, partialPacked)
+        assertEquals(4096 + 3 * 16, GlesUniformBuffers.computeInstanceUploadByteCount(partialPacked))
+        assertEquals(0, GlesUniformBuffers.computeInstanceUploadByteCount(0))
+        for (i in 0 until 3) {
+            val srcIdx = 5 + i
+            assertEquals(srcIdx.toFloat(), partialOut[i * 16 + 12], 0f)
+            assertEquals((srcIdx % 10) * 0.1f, partialOut[colorBase + i * 4], 0f)
+            assertEquals(((srcIdx + 3) % 10) * 0.1f, partialOut[colorBase + i * 4 + 1], 0f)
+            assertEquals(((srcIdx + 7) % 10) * 0.1f, partialOut[colorBase + i * 4 + 2], 0f)
+            assertEquals(0.5f + (srcIdx % 5) * 0.1f, partialOut[colorBase + i * 4 + 3], 0f)
         }
 
         val buffers = GlesUniformBuffers()
@@ -603,13 +710,13 @@ class GlesStaticInstancingTest {
     fun frameAndInstanceUboRingsAlignOffsetsWrapCleanlyAndResetOnContextLoss() {
         val ubos = GlesUniformBuffers()
 
-        // Default alignment (256 B): frame block (960 B) rounds up to 1,024 B; instance block (4,096 B) stays 4,096 B.
+        // Default alignment (256 B): frame block (960 B) rounds up to 1,024 B; instance block (5,120 B) stays 5,120 B.
         assertEquals(256, ubos.uboOffsetAlignment)
         assertEquals(960, GlesUniformBuffers.FRAME_UBO_BYTES)
         assertEquals(1024, ubos.frameRing.slotStrideBytes)
         assertEquals(1024 * GlesUniformBuffers.FRAME_RING_SLOTS, ubos.frameRing.capacityBytes)
-        assertEquals(4096, ubos.instanceRing.slotStrideBytes)
-        assertEquals(4096 * GlesUniformBuffers.INSTANCE_RING_SLOTS, ubos.instanceRing.capacityBytes)
+        assertEquals(5120, ubos.instanceRing.slotStrideBytes)
+        assertEquals(5120 * GlesUniformBuffers.INSTANCE_RING_SLOTS, ubos.instanceRing.capacityBytes)
 
         // Driver reporting 0 or invalid alignment falls back to 256 B; small alignment clamps to 16 B.
         ubos.configureRings(0)
@@ -619,7 +726,7 @@ class GlesStaticInstancingTest {
         ubos.configureRings(4)
         assertEquals(16, ubos.uboOffsetAlignment)
         assertEquals(960, ubos.frameRing.slotStrideBytes)
-        assertEquals(4096, ubos.instanceRing.slotStrideBytes)
+        assertEquals(5120, ubos.instanceRing.slotStrideBytes)
 
         // 7+ frame passes advance without wrapping or orphaning mid-frame.
         for (pass in 0 until 7) {
@@ -630,12 +737,12 @@ class GlesStaticInstancingTest {
         // Advance through all instance ring slots and verify wraparound orphans at offset 0.
         for (slot in 0 until GlesUniformBuffers.INSTANCE_RING_SLOTS) {
             assertFalse("Instance slot $slot must not orphan before wrap", ubos.instanceRing.advance())
-            assertEquals(slot * 4096, ubos.instanceRing.lastOffsetBytes)
+            assertEquals(slot * 5120, ubos.instanceRing.lastOffsetBytes)
         }
         assertTrue("Instance ring wraparound must orphan at offset 0", ubos.instanceRing.advance())
         assertEquals(0, ubos.instanceRing.lastOffsetBytes)
         assertFalse(ubos.instanceRing.advance())
-        assertEquals(4096, ubos.instanceRing.lastOffsetBytes)
+        assertEquals(5120, ubos.instanceRing.lastOffsetBytes)
 
         // beginFrame() resets both frame and instance cursors to 0 while keeping writtenSinceOrphan = true.
         ubos.beginFrame()
@@ -650,7 +757,7 @@ class GlesStaticInstancingTest {
         ubos.resetAfterContextLoss()
         assertEquals(256, ubos.uboOffsetAlignment)
         assertEquals(1024, ubos.frameRing.slotStrideBytes)
-        assertEquals(4096, ubos.instanceRing.slotStrideBytes)
+        assertEquals(5120, ubos.instanceRing.slotStrideBytes)
         assertEquals(0, ubos.frameRing.nextOffsetBytes)
         assertEquals(0, ubos.instanceRing.nextOffsetBytes)
         assertFalse(ubos.frameRing.writtenSinceOrphan)

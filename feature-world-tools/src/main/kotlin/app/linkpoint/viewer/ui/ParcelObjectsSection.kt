@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
@@ -41,7 +42,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -119,11 +119,14 @@ fun ParcelObjectsSection(
                     color = contentCs.onSurfaceVariant,
                 )
             }
-            ThemedLinearTrack(
-                progress = primFraction,
-                fillColor = if (primFraction >= 0.90f) contentCs.error else contentCs.primary,
+            val hasPrimCounts = parcel.totalPrims != null && parcel.maxPrims != null && (parcel.maxPrims ?: 0) > 0
+            CapacitySegmentedMeter(
+                ratio = if (hasPrimCounts) primFraction else null,
+                segments = 24,
+                isLive = hasPrimCounts,
+                height = 10.dp,
                 contentDescription = stringResource(ViewerResourceBridge.stringResByName("parcel_prim_usage_meter_cd")),
-                modifier = Modifier.fillMaxWidth().height(8.dp),
+                modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_usage_meter"),
             )
         }
     }
@@ -207,23 +210,23 @@ fun ParcelObjectsSection(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_object_owners_title))
-        ThemedButton(
-            onClick = onRefreshOwners,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_owners_refresh"),
-        ) {
-            Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_refresh_owners))
-        }
-    }
+    AdaptiveCompactEntityHeader(
+        title = {
+            ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_object_owners_title))
+        },
+        trailing = {
+            ThemedButton(
+                onClick = onRefreshOwners,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_owners_refresh"),
+            ) {
+                Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_refresh_owners))
+            }
+        },
+    )
 
     if (objectOwners.isEmpty()) {
         LinkpointStateBlock(

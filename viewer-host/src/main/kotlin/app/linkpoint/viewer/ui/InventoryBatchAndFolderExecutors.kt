@@ -604,7 +604,11 @@ internal suspend fun InventoryActionLogic.executeCreateFolderFromSelectionImpl(
             undoCommand = null,
         )
     }
-    val succeededEntries = snapshotEntries.filter { it.id !in moveResult.failedIds }
+    val succeededEntries = if (moveResult.succeeded > 0) {
+        snapshotEntries.filter { it.id in moveResult.succeededIds }
+    } else {
+        emptyList()
+    }
     val undoCommand = if (succeededEntries.isNotEmpty()) {
         InventoryUndoCommand.Move(
             entries = succeededEntries,

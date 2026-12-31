@@ -11,6 +11,9 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
+import app.linkpoint.core.scene.localExposureLuminanceProxy
+import app.linkpoint.viewer.world.gles.GlesLightUniform
 import app.linkpoint.viewer.world.gles.GlesParticleDepthSource
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesProgram
@@ -18,6 +21,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.buildGlesGodRaysShader
+import app.linkpoint.viewer.world.gles.glesLocalLightsExposureLuminance
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesAdaptiveExposureEnabled
 import app.linkpoint.viewer.world.gles.resolveGlesGodRaysDepthPlan
@@ -29,6 +33,7 @@ import app.linkpoint.viewer.world.gles.shouldRunGlesShaderWarmup
 import app.linkpoint.viewer.world.gles.shouldUseGlesGodRaysDepthOcclusion
 import app.linkpoint.viewer.world.gles.shouldUseGlesHalfResGodRays
 import app.linkpoint.viewer.world.gles.syncGlesInteriorLighting
+import app.linkpoint.viewer.world.gles.updateGlesAdaptiveExposure
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
@@ -802,5 +807,144 @@ class GlesRenderPassPolicyTest {
         assertTrue("ES 2.0 shader must keep early radial cutoff", "if (verticalMask <= 0.001 || dist >= MAX_RADIAL_DIST)" in es2Fs)
         assertFalse("ES 2.0 shader must not sample uSceneDepthMap", "uSceneDepthMap" in es2Fs)
         assertFalse("ES 2.0 shader must not declare uCompositeMode", "uCompositeMode" in es2Fs)
+    }
+
+    @Test
+    fun `updateGlesAdaptiveExposure meters local lights and probe ambiance at frame cadence while preserving Phototools override`() {
+        val dt = 1f / 60f
+        val noonLighting = Lighting().apply {
+            ambient = floatArrayOf(0.35f, 0.38f, 0.45f)
+            lightColor = floatArrayOf(0.9f, 0.85f, 0.75f)
+            sky = floatArrayOf(0.36f, 0.56f, 0.86f)
+        }
+        val nightLighting = Lighting().apply {
+            ambient = floatArrayOf(0.01f, 0.01f, 0.015f)
+            lightColor = floatArrayOf(0.008f, 0.008f, 0.015f)
+            sky = floatArrayOf(0.01f, 0.015f, 0.04f)
+        }
+
+        // Entering a shaded probe-enclosed room under bright noon sky (GLES sky fallback via localProbeAmbiance)
+        // smoothly raises AdaptiveExposure.ev frame by frame without waiting for 2 Hz env sync.
+        val glesExposure = AdaptiveExposure()
+        var prevEv = glesExposure.ev
+        repeat(60) {
+            val _ = updateGlesAdaptiveExposure(
+                lighting = noonLighting,
+                adaptiveExposure = glesExposure,
+                adaptiveExposureEnabled = true,
+                dtSeconds = dt,
+                probeSh = null,
+                localProbeAmbiance = 0.1f,
+                localLightLuminance = 0f,
+            )
+            assertTrue("EV should rise monotonically into shaded interior", glesExposure.ev >= prevEv)
+            prevEv = glesExposure.ev
+        }
+        assertTrue("Expected positive EV after 1s inside shaded probe on GLES", glesExposure.ev > 0.25f)
+
+        // Exiting back outdoors converges smoothly back to the noon sky baseline.
+        val indoorEv = glesExposure.ev
+        repeat(120) {
+            val _ = updateGlesAdaptiveExposure(
+                lighting = noonLighting,
+                adaptiveExposure = glesExposure,
+                adaptiveExposureEnabled = true,
+                dtSeconds = dt,
+                probeSh = null,
+                localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+                localLightLuminance = 0f,
+            )
+        }
+        assertTrue("Exiting to outdoor noon sky should reduce EV", glesExposure.ev < indoorEv)
+        assertTrue("Outdoor noon sky should settle at or below 0 EV", glesExposure.ev <= 0f)
+
+        // Approaching bright budgeted GLES local lights in a dark night scene lowers exposure smoothly.
+        val nightExposure = AdaptiveExposure()
+        repeat(180) {
+            val _ = updateGlesAdaptiveExposure(
+                lighting = nightLighting,
+                adaptiveExposure = nightExposure,
+                adaptiveExposureEnabled = true,
+                dtSeconds = dt,
+            )
+        }
+        assertTrue("Dark night room should start at positive EV", nightExposure.ev > 0.5f)
+
+        val nightclubLights = listOf(
+            GlesLightUniform(x = 2f, y = 0f, z = 0f, radius = 10f, r = 1f, g = 1f, b = 1f, intensity = 1f),
+            GlesLightUniform(x = 2.5f, y = 0.5f, z = 0f, radius = 10f, r = 1f, g = 0.9f, b = 0.85f, intensity = 1f),
+        )
+        val localLum = glesLocalLightsExposureLuminance(
+            lights = nightclubLights,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            fwdX = 1f,
+            fwdY = 0f,
+            fwdZ = 0f,
+        )
+        assertTrue(
+            "Expected GLES local light luminance above reference, got $localLum",
+            localLum > AdaptiveExposure.REFERENCE_LUMINANCE,
+        )
+        repeat(60) {
+            val _ = updateGlesAdaptiveExposure(
+                lighting = nightLighting,
+                adaptiveExposure = nightExposure,
+                adaptiveExposureEnabled = true,
+                dtSeconds = dt,
+                localLightLuminance = localLum,
+            )
+        }
+        assertTrue("Bright local lights must pull GLES adaptive EV negative", nightExposure.ev < 0f)
+
+        // Phototools manual exposure override bypasses EEP v2 bounds identically on GLES and Filament.
+        val eepV2Sky = Env.normalizeSky(
+            mapOf(
+                "sky_version" to 2,
+                "hdr_min" to -2.0,
+                "hdr_max" to 3.0,
+                "hdr_offset" to 1.5,
+            ),
+        )
+        val overrideLook = CinematicLookSettings.DEFAULT.copy(exposureEv = 0.5f)
+        assertTrue(CinematicLook.hasPhototoolsExposureOverride(overrideLook))
+        val overrideDisabledEv = updateGlesAdaptiveExposure(
+            lighting = nightLighting,
+            adaptiveExposure = nightExposure,
+            adaptiveExposureEnabled = false,
+            dtSeconds = dt,
+            sky = eepV2Sky,
+            look = overrideLook,
+        )
+        assertEquals(0f, overrideDisabledEv, 1e-6f)
+        assertEquals(0f, nightExposure.ev, 1e-6f)
+
+        // Filament updateAdaptiveExposureForSky with probe SH override raises EV smoothly across frames.
+        val filamentExposure = AdaptiveExposure()
+        val darkProbeSh = FloatArray(27).apply {
+            this[0] = 0.03f
+            this[1] = 0.03f
+            this[2] = 0.04f
+        }
+        val filamentProxy = localExposureLuminanceProxy(
+            ambient = noonLighting.ambient,
+            lightColor = noonLighting.lightColor,
+            probeSh = darkProbeSh,
+            localProbeAmbiance = 0f,
+        )
+        var lastFilamentEv = 0f
+        repeat(180) {
+            lastFilamentEv = updateAdaptiveExposureForSky(
+                adaptiveExposure = filamentExposure,
+                enabled = true,
+                lighting = noonLighting,
+                dtSeconds = dt,
+                sky = eepV2Sky,
+                look = CinematicLookSettings.DEFAULT,
+                luminanceProxyOverride = filamentProxy,
+            )
+        }
+        assertTrue("Filament probe SH metering should adapt smoothly above EEP offset, got $lastFilamentEv", lastFilamentEv > 1.5f)
     }
 }

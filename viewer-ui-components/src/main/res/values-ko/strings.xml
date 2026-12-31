@@ -1630,6 +1630,7 @@
     <string name="inventory_hygiene_badge_keep">유지</string>
     <string name="inventory_hygiene_badge_no_copy_protected">복사 불가 · 보호됨</string>
     <string name="inventory_hygiene_badge_worn_protected">착용 중 · 보호됨</string>
+    <string name="inventory_hygiene_batch_limit_notice">상위 %1$d / %2$d개 표시 중 — 이 배치를 정리하면 남은 항목이 표시됩니다.</string>
     <string name="inventory_hygiene_bloat_counts">%1$s · %2$s</string>
     <string name="inventory_hygiene_bloat_empty">순위를 매길 항목이 있는 개인 폴더가 없습니다.</string>
     <string name="inventory_hygiene_bloat_rank">#%1$d</string>

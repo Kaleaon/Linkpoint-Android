@@ -747,10 +747,13 @@ fun BuildStudioLegacyBumpinessDropdown(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = bumpLabel)
+                Text(
+                    text = bumpLabel,
+                    modifier = Modifier.weight(1f),
+                )
                 Icon(
                     imageVector = LinkpointIcons.Nav.ArrowDropDown,
                     contentDescription = null,

@@ -889,6 +889,209 @@ class BackgroundGeometryWorkerTest {
         }
     }
 
+    @Test
+    fun `records failed oversized uncompactable rigged mesh once stops re-enqueue and clears on invalidate`() {
+        val worker = BackgroundGeometryWorker(threadName = "test-rigged-oversized-fail")
+        try {
+            val oversizedFace = riggedMultiJointFace(jointCount = 5)
+            val key = SharedGeometryKey.RiggedMesh(
+                assetId = UUID.randomUUID(),
+                lod = "high_lod",
+                maxBoneIndex = 4,
+                maxBonesLimit = 4,
+                meshLevelCompacted = true,
+            )
+            val spec = GeometryBuildSpec.RiggedMesh(
+                rawFaces = listOf(oversizedFace),
+                skinJointCount = 5,
+                maxBones = 4,
+                compactJoints = true,
+            )
+
+            assertFalse(worker.hasFailedRiggedMesh(key))
+            assertFalse(worker.hasPendingRiggedMeshFailures())
+            assertTrue(worker.enqueue(key, spec, distanceSq = 9f, localId = 42L))
+            assertTrue(worker.awaitIdleForTest(5_000L))
+
+            assertNull("Oversized uncompactable rigged mesh must not publish ready geometry", worker.pollReady())
+            assertTrue("Worker must record failed rigged mesh key", worker.hasFailedRiggedMesh(key))
+            assertTrue("Worker must report pending rigged mesh failure notification", worker.hasPendingRiggedMeshFailures())
+            assertEquals(listOf(key), worker.drainFailedRiggedMeshes())
+            assertFalse("Pending failure notification must clear after drain", worker.hasPendingRiggedMeshFailures())
+            assertTrue("Second drain must be empty", worker.drainFailedRiggedMeshes().isEmpty())
+            assertTrue("Failed key must remain recorded after drain", worker.hasFailedRiggedMesh(key))
+
+            // Re-enqueueing a known failed key in the same epoch must be rejected immediately.
+            assertFalse(worker.enqueue(key, spec, distanceSq = 4f, localId = 42L))
+            assertFalse(worker.hasPendingWork())
+            assertFalse(worker.hasPendingRiggedMeshFailures())
+
+            // Invalidating clears failed keys so the new epoch can retry cleanly.
+            worker.invalidate()
+            assertFalse(worker.hasFailedRiggedMesh(key))
+            assertTrue(worker.enqueue(key, spec, distanceSq = 4f, localId = 42L))
+            assertTrue(worker.awaitIdleForTest(5_000L))
+            assertTrue(worker.hasFailedRiggedMesh(key))
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `records rigged mesh packing failure and never marks stale or cancelled jobs as failed`() {
+        val failingPackerCalls = AtomicInteger(0)
+        val failWorker = BackgroundGeometryWorker(
+            threadName = "test-rigged-pack-fail",
+            riggedFacePacker = { _, _, _, _, _ ->
+                failingPackerCalls.incrementAndGet()
+                throw IllegalStateException("simulated rigged pack failure")
+            },
+        )
+        try {
+            val key = SharedGeometryKey.RiggedMesh(UUID.randomUUID(), "high_lod", 3, 8, meshLevelCompacted = true)
+            val spec = GeometryBuildSpec.RiggedMesh(
+                rawFaces = listOf(riggedMultiJointFace(jointCount = 4)),
+                skinJointCount = 4,
+                maxBones = 8,
+                compactJoints = true,
+            )
+            assertTrue(failWorker.enqueue(key, spec, distanceSq = 4f, localId = 1L))
+            assertTrue(failWorker.awaitIdleForTest(5_000L))
+            assertEquals(1, failingPackerCalls.get())
+            assertNull(failWorker.pollReady())
+            assertTrue(failWorker.hasFailedRiggedMesh(key))
+            assertEquals(listOf(key), failWorker.drainFailedRiggedMeshes())
+            assertFalse(failWorker.enqueue(key, spec, distanceSq = 1f, localId = 1L))
+            assertEquals(1, failingPackerCalls.get())
+        } finally {
+            failWorker.shutdown()
+        }
+
+        // Stale job cancelled by invalidate() while in-flight must not be marked failed.
+        val staleStarted = CountDownLatch(1)
+        val staleRelease = CountDownLatch(1)
+        val staleWorker = BackgroundGeometryWorker(
+            threadName = "test-rigged-stale-not-failed",
+            riggedFacePacker = { _, _, _, _, _ ->
+                staleStarted.countDown()
+                val _ = staleRelease.await(5, TimeUnit.SECONDS)
+                throw IllegalStateException("stale failure should be ignored")
+            },
+        )
+        try {
+            val staleKey = SharedGeometryKey.RiggedMesh(UUID.randomUUID(), "high_lod", 3, 8, meshLevelCompacted = true)
+            val spec = GeometryBuildSpec.RiggedMesh(
+                rawFaces = listOf(riggedMultiJointFace(jointCount = 4)),
+                skinJointCount = 4,
+                maxBones = 8,
+                compactJoints = true,
+            )
+            assertTrue(staleWorker.enqueue(staleKey, spec, distanceSq = 4f, localId = 2L))
+            assertTrue(staleStarted.await(5, TimeUnit.SECONDS))
+            staleWorker.invalidate()
+            staleRelease.countDown()
+            assertTrue(staleWorker.awaitIdleForTest(5_000L))
+            assertFalse("Stale invalidated job must not be marked failed", staleWorker.hasFailedRiggedMesh(staleKey))
+            assertTrue(staleWorker.drainFailedRiggedMeshes().isEmpty())
+        } finally {
+            staleRelease.countDown()
+            staleWorker.shutdown()
+        }
+
+        // Job cancelled by shutdown() while in-flight must not be marked failed.
+        val closedStarted = CountDownLatch(1)
+        val closedRelease = CountDownLatch(1)
+        val closedWorker = BackgroundGeometryWorker(
+            threadName = "test-rigged-closed-not-failed",
+            riggedFacePacker = { _, _, _, _, _ ->
+                closedStarted.countDown()
+                val _ = closedRelease.await(5, TimeUnit.SECONDS)
+                throw IllegalStateException("closed failure should be ignored")
+            },
+        )
+        try {
+            val closedKey = SharedGeometryKey.RiggedMesh(UUID.randomUUID(), "high_lod", 3, 8, meshLevelCompacted = true)
+            val spec = GeometryBuildSpec.RiggedMesh(
+                rawFaces = listOf(riggedMultiJointFace(jointCount = 4)),
+                skinJointCount = 4,
+                maxBones = 8,
+                compactJoints = true,
+            )
+            assertTrue(closedWorker.enqueue(closedKey, spec, distanceSq = 4f, localId = 3L))
+            assertTrue(closedStarted.await(5, TimeUnit.SECONDS))
+            closedWorker.shutdown()
+            closedRelease.countDown()
+            assertTrue(closedWorker.awaitTerminationForTest(5_000L))
+            assertFalse("Closed worker job must not be marked failed", closedWorker.hasFailedRiggedMesh(closedKey))
+            assertTrue(closedWorker.drainFailedRiggedMeshes().isEmpty())
+        } finally {
+            closedRelease.countDown()
+            closedWorker.shutdown()
+        }
+    }
+
+    @Test
+    fun `bounds failed rigged mesh keys to maxFailedRiggedMeshKeys`() {
+        val worker = BackgroundGeometryWorker(
+            threadName = "test-rigged-failed-bound",
+            maxFailedRiggedMeshKeys = 2,
+        )
+        try {
+            val oversizedSpec = GeometryBuildSpec.RiggedMesh(
+                rawFaces = listOf(riggedMultiJointFace(jointCount = 5)),
+                skinJointCount = 5,
+                maxBones = 4,
+                compactJoints = true,
+            )
+            val k1 = SharedGeometryKey.RiggedMesh(UUID(0L, 1L), "high_lod", 4, 4, meshLevelCompacted = true)
+            val k2 = SharedGeometryKey.RiggedMesh(UUID(0L, 2L), "high_lod", 4, 4, meshLevelCompacted = true)
+            val k3 = SharedGeometryKey.RiggedMesh(UUID(0L, 3L), "high_lod", 4, 4, meshLevelCompacted = true)
+
+            assertTrue(worker.enqueue(k1, oversizedSpec, distanceSq = 1f))
+            assertTrue(worker.awaitIdleForTest(5_000L))
+            assertTrue(worker.enqueue(k2, oversizedSpec, distanceSq = 1f))
+            assertTrue(worker.awaitIdleForTest(5_000L))
+            assertTrue(worker.enqueue(k3, oversizedSpec, distanceSq = 1f))
+            assertTrue(worker.awaitIdleForTest(5_000L))
+
+            assertFalse("Oldest failed key must be evicted when bound is exceeded", worker.hasFailedRiggedMesh(k1))
+            assertTrue(worker.hasFailedRiggedMesh(k2))
+            assertTrue(worker.hasFailedRiggedMesh(k3))
+            assertEquals(listOf(k2, k3), worker.drainFailedRiggedMeshes())
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    private fun riggedMultiJointFace(jointCount: Int): MeshFace {
+        val vertexCount = jointCount.coerceAtLeast(3)
+        val positions = FloatArray(vertexCount * 3) { i -> (i % 3).toFloat() * 0.25f }
+        val normals = FloatArray(vertexCount * 3) { i -> if (i % 3 == 2) 1f else 0f }
+        val uvs = FloatArray(vertexCount * 2) { 0f }
+        val triCount = vertexCount - 2
+        val indices = IntArray(triCount * 3)
+        for (t in 0 until triCount) {
+            indices[t * 3] = 0
+            indices[t * 3 + 1] = t + 1
+            indices[t * 3 + 2] = t + 2
+        }
+        val skinJoints = IntArray(vertexCount * 4)
+        val skinWeights = FloatArray(vertexCount * 4)
+        for (v in 0 until vertexCount) {
+            skinJoints[v * 4] = v % jointCount
+            skinWeights[v * 4] = 1f
+        }
+        return MeshFace(
+            faceIndex = 0,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            indices = indices,
+            skinJoints = skinJoints,
+            skinWeights = skinWeights,
+        )
+    }
+
     private fun bufferBytes(buffer: ByteBuffer): ByteArray {
         val dup = buffer.duplicate()
         val out = ByteArray(dup.remaining())

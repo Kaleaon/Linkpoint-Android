@@ -12,6 +12,7 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.world.SavedMediaStoreSnapshot
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
+import app.linkpoint.viewer.world.SnapshotOutfitCredit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +44,7 @@ data class SnapshotJournalEntry(
     val gridY: Int? = null,
     val slurl: String? = null,
     val hasThumbnail: Boolean = false,
+    val outfitCredits: List<SnapshotOutfitCredit> = emptyList(),
 ) {
     /** True when this entry has both region grid coordinates and a region name for World Map pins. */
     val isGeoTagged: Boolean
@@ -51,6 +53,10 @@ data class SnapshotJournalEntry(
     /** True when this entry has at least a region name and SLURL for offline teleport handoff. */
     val hasTeleportLocation: Boolean
         get() = !regionName.isNullOrBlank() && !slurl.isNullOrBlank()
+
+    /** True when this entry preserves one or more outfit credit attributions. */
+    val hasOutfitCredits: Boolean
+        get() = outfitCredits.isNotEmpty()
 }
 
 /**
@@ -59,6 +65,7 @@ data class SnapshotJournalEntry(
  */
 object SnapshotJournalCodec {
     private const val HEADER_V1 = "v1"
+    private const val HEADER_V2 = "v2"
 
     private fun esc(s: String): String = s.replace("\\", "\\\\")
         .replace("|", "\\p")
@@ -85,9 +92,99 @@ object SnapshotJournalCodec {
         return sb.toString()
     }
 
+    private fun escCreditField(s: String): String = s.replace("\\", "\\\\")
+        .replace("|", "\\p")
+        .replace(";", "\\s")
+        .replace("~", "\\t")
+        .replace("\r", "")
+        .replace("\n", "")
+
+    private fun unescCreditField(s: String): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    '\\' -> sb.append('\\')
+                    'p' -> sb.append('|')
+                    's' -> sb.append(';')
+                    't' -> sb.append('~')
+                    else -> sb.append(s[i + 1])
+                }
+                i += 2
+            } else {
+                sb.append(ch)
+                i++
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun splitUnescaped(raw: String, delimiter: Char): List<String> {
+        if (raw.isEmpty()) return emptyList()
+        val out = ArrayList<String>()
+        val sb = StringBuilder()
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch == '\\' && i + 1 < raw.length) {
+                sb.append(ch).append(raw[i + 1])
+                i += 2
+            } else if (ch == delimiter) {
+                out += sb.toString()
+                sb.setLength(0)
+                i++
+            } else {
+                sb.append(ch)
+                i++
+            }
+        }
+        out += sb.toString()
+        return out
+    }
+
+    private fun encodeOutfitCredits(credits: List<SnapshotOutfitCredit>): String {
+        if (credits.isEmpty()) return ""
+        return credits.asSequence()
+            .filter { it.normalizedItemName().isNotEmpty() }
+            .joinToString(";") { credit ->
+                buildString {
+                    append(escCreditField(credit.normalizedSlot())).append('~')
+                    append(escCreditField(credit.normalizedItemName())).append('~')
+                    append(escCreditField(credit.normalizedCreatorName().orEmpty())).append('~')
+                    append(escCreditField(credit.normalizedCreatorId().orEmpty()))
+                }
+            }
+    }
+
+    private fun decodeOutfitCredits(raw: String): List<SnapshotOutfitCredit> {
+        if (raw.isBlank()) return emptyList()
+        val out = ArrayList<SnapshotOutfitCredit>()
+        for (record in splitUnescaped(raw, ';')) {
+            if (record.isEmpty()) continue
+            val fields = splitUnescaped(record, '~')
+            if (fields.size < 2) continue
+            val slot = unescCreditField(fields[0]).trim()
+            val itemName = unescCreditField(fields[1]).trim()
+            if (itemName.isEmpty()) continue
+            val creatorName = fields.getOrNull(2)?.let { unescCreditField(it).trim() }?.takeIf { it.isNotEmpty() }
+            val creatorId = fields.getOrNull(3)?.let { unescCreditField(it).trim() }?.takeIf { it.isNotEmpty() }
+            out += SnapshotOutfitCredit(
+                itemName = itemName,
+                slot = slot,
+                creatorName = creatorName,
+                creatorId = creatorId,
+                isHud = false,
+                included = true,
+            )
+        }
+        return out
+    }
+
     fun encode(entries: List<SnapshotJournalEntry>): String {
         val sb = StringBuilder(entries.size * 128 + 8)
-        sb.append(HEADER_V1).append('\n')
+        sb.append(HEADER_V2).append('\n')
         for (e in entries) {
             sb.append(e.id).append('|')
                 .append(esc(e.contentUri)).append('|')
@@ -102,7 +199,8 @@ object SnapshotJournalCodec {
                 .append(e.z?.toString().orEmpty()).append('|')
                 .append(e.gridX?.toString().orEmpty()).append('|')
                 .append(e.gridY?.toString().orEmpty()).append('|')
-                .append(esc(e.slurl.orEmpty()))
+                .append(esc(e.slurl.orEmpty())).append('|')
+                .append(encodeOutfitCredits(e.outfitCredits))
                 .append('\n')
         }
         return sb.toString()
@@ -113,7 +211,7 @@ object SnapshotJournalCodec {
         val out = ArrayList<SnapshotJournalEntry>()
         val seen = HashSet<UUID>()
         for (line in raw.lineSequence()) {
-            if (line.isBlank() || line == HEADER_V1) continue
+            if (line.isBlank() || line == HEADER_V1 || line == HEADER_V2) continue
             val parts = line.split('|')
             if (parts.size < 14) continue
             val id = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull() ?: continue
@@ -132,6 +230,7 @@ object SnapshotJournalCodec {
             val gridX = parts[11].trim().toIntOrNull()
             val gridY = parts[12].trim().toIntOrNull()
             val slurl = unesc(parts[13]).trim().takeIf { it.isNotEmpty() }
+            val outfitCredits = if (parts.size >= 15) decodeOutfitCredits(parts[14]) else emptyList()
             out += SnapshotJournalEntry(
                 id = id,
                 contentUri = contentUri,
@@ -147,6 +246,7 @@ object SnapshotJournalCodec {
                 gridX = gridX,
                 gridY = gridY,
                 slurl = slurl,
+                outfitCredits = outfitCredits,
             )
         }
         return out
@@ -362,6 +462,7 @@ class SnapshotJournalStore(
             gridY = if (allowLocation) metadata.effectiveGridY() else null,
             slurl = if (allowLocation) metadata.effectiveSlurl() else null,
             hasThumbnail = thumbnailWebpBytes != null && thumbnailWebpBytes.isNotEmpty(),
+            outfitCredits = metadata?.effectiveOutfitCredits().orEmpty(),
         )
 
         val storedEntry = synchronized(lock) {

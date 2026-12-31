@@ -1036,7 +1036,11 @@ private fun ContactEditor(
     var error by remember { mutableStateOf<String?>(null) }
     val density = LocalLinkpointLook.current.densityTokens
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(density.screenPadding),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(density.screenPadding)
+            .shellOverlayBottomPadding(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         val contactTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {

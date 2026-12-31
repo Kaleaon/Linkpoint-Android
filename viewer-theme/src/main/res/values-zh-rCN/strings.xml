@@ -4,7 +4,7 @@
     <string name="enum_corner_profile_rounded">圆角</string>
     <string name="enum_corner_profile_sharp">直角</string>
     <string name="enum_density_profile_comfortable">舒适</string>
-    <string name="enum_palette_family_all">全部( A)</string>
+    <string name="enum_palette_family_all">全部</string>
     <string name="enum_palette_family_console_amber">控制台与琥珀</string>
     <string name="enum_shadow_policy_bevel">斜面</string>
     <string name="enum_shadow_policy_elevated">悬浮阴影</string>

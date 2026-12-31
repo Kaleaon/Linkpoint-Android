@@ -68,6 +68,7 @@ object SharedWorldLightResolver {
         scene: SceneStore,
         poseCoordinator: SharedAvatarPoseCoordinator,
         nowNanos: Long,
+        renderAttachedLights: Boolean = true,
     ): Long {
         var poseMix = 0L
         var hasActiveKinematics = false
@@ -75,6 +76,7 @@ object SharedWorldLightResolver {
             if (o.light == null || isHudLightObject(scene, o)) return@forEachLightObject
             val attachRoot = scene.attachmentRoot(o)
             if (attachRoot != null) {
+                if (!renderAttachedLights) return@forEachLightObject
                 val ownerId = attachRoot.parentId
                 val ownerPoseRevision = poseCoordinator.stateFor(ownerId)?.poseRevision ?: -1L
                 poseMix += mix64(
@@ -86,6 +88,7 @@ object SharedWorldLightResolver {
             }
         }
         var rev = mix64(scene.lightVersion)
+        rev = mix64(rev xor if (renderAttachedLights) 1L else 0L)
         rev = mix64(rev xor poseMix)
         if (hasActiveKinematics) {
             rev = mix64(rev xor nowNanos)
@@ -97,7 +100,8 @@ object SharedWorldLightResolver {
      * Resolves a single world-space light transform for [obj] into [attachmentScratch].
      *
      * Returns `false` when [obj] has no light parameters, is a HUD attachment (root, child, or
-     * orphan), or its parent/owner transform cannot be resolved.
+     * orphan), is a body attachment while [renderAttachedLights] is `false`, or its parent/owner
+     * transform cannot be resolved.
      */
     fun resolveLightTransformInto(
         obj: SimObject,
@@ -106,11 +110,13 @@ object SharedWorldLightResolver {
         ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache,
         attachmentScratch: SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch,
         nowNanos: Long,
+        renderAttachedLights: Boolean = true,
     ): Boolean {
         if (obj.light == null || isHudLightObject(scene, obj)) return false
         val attachRoot = scene.attachmentRoot(obj)
         if (attachRoot != null) {
             if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) return false
+            if (!renderAttachedLights) return false
             val ownerEntry = ownerTransformCache.resolve(
                 ownerLocalId = attachRoot.parentId,
                 scene = scene,
@@ -148,7 +154,8 @@ object SharedWorldLightResolver {
     }
 
     /**
-     * Iterates every non-HUD world light in [scene] and invokes [action] with its resolved
+     * Iterates every non-HUD world light in [scene] (optionally excluding body-attached avatar
+     * lights when [renderAttachedLights] is `false`) and invokes [action] with its resolved
      * world-space position and rotation, reusing [ownerTransformCache] and [attachmentScratch].
      */
     inline fun forEachResolvedWorldLight(
@@ -158,6 +165,7 @@ object SharedWorldLightResolver {
         attachmentScratch: SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch,
         nowNanos: Long,
         beginOwnerCacheFrame: Boolean = true,
+        renderAttachedLights: Boolean = true,
         action: (
             obj: SimObject,
             light: LightParams,
@@ -177,6 +185,7 @@ object SharedWorldLightResolver {
                     ownerTransformCache = ownerTransformCache,
                     attachmentScratch = attachmentScratch,
                     nowNanos = nowNanos,
+                    renderAttachedLights = renderAttachedLights,
                 )
             ) {
                 return@forEachLightObject
