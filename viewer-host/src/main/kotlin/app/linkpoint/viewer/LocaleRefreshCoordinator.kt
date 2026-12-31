@@ -8,6 +8,8 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.RentLeaseStore
+import app.linkpoint.viewer.data.TenantLeaseRecord
+import app.linkpoint.viewer.data.TenantLeaseStore
 import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
@@ -220,12 +222,21 @@ object LocaleRefreshCoordinator {
     ) {
         val store = RentLeaseStore(File(appContext.filesDir, RentLeaseStore.DIRECTORY_NAME))
         val persistedLeases = store.loadAllPersisted()
-        if (persistedLeases.isEmpty()) return
+        val tenantStore = TenantLeaseStore(File(appContext.filesDir, TenantLeaseStore.DIRECTORY_NAME))
+        val persistedTenants = tenantStore.loadAllPersisted()
+        if (persistedLeases.isEmpty() && persistedTenants.isEmpty()) return
         val leasesBySeries = LinkedHashMap<String, RentLeaseRecord>(persistedLeases.size)
         for (lease in persistedLeases) {
             val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
             if (seriesId !in leasesBySeries) {
                 leasesBySeries[seriesId] = lease
+            }
+        }
+        val tenantsBySeries = LinkedHashMap<String, TenantLeaseRecord>(persistedTenants.size)
+        for (tenantLease in persistedTenants) {
+            val seriesId = EventCalendarIntents.tenantLeaseRenewalSeriesId(tenantLease.id, tenantLease.gridScope)
+            if (seriesId !in tenantsBySeries) {
+                tenantsBySeries[seriesId] = tenantLease
             }
         }
         val nowMs = System.currentTimeMillis()
@@ -237,6 +248,24 @@ object LocaleRefreshCoordinator {
                 draft = draft,
                 nowMs = nowMs,
             )
+        }
+        for (tenantLease in tenantsBySeries.values) {
+            val renewalDraft = EventCalendarIntents.fromTenantLeaseRenewal(tenantLease, context = context)
+            val _ = EventReminderScheduler.updateReminderSeriesLocale(
+                context = context,
+                seriesId = EventCalendarIntents.tenantLeaseRenewalSeriesId(tenantLease.id, tenantLease.gridScope),
+                draft = renewalDraft,
+                nowMs = nowMs,
+            )
+            if (tenantLease.gracePeriodDays > 0) {
+                val graceDraft = EventCalendarIntents.fromTenantLeaseGraceExpiry(tenantLease, context = context)
+                val _ = EventReminderScheduler.updateReminderSeriesLocale(
+                    context = context,
+                    seriesId = EventCalendarIntents.tenantLeaseGraceSeriesId(tenantLease.id, tenantLease.gridScope),
+                    draft = graceDraft,
+                    nowMs = nowMs,
+                )
+            }
         }
     }
 }
