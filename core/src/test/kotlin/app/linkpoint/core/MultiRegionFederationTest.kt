@@ -410,9 +410,9 @@ class MultiRegionFederationTest {
                         simIp = "127.0.0.1",
                         simPort = east.socket.localPort,
                     )
-                    eastEntry.heightmap.put(TerrainPatch(x = 1, y = 1, heights = FloatArray(16 * 16) { 35f }))
+                    eastEntry.getOrCreateHeightmap().put(TerrainPatch(x = 1, y = 1, heights = FloatArray(16 * 16) { 35f }))
                     val preloadedEastPrimId = UUID.randomUUID()
-                    eastEntry.scene.putObject(
+                    eastEntry.getOrCreateScene().putObject(
                         SimObject(
                             localId = 202L,
                             fullId = preloadedEastPrimId,
@@ -460,8 +460,8 @@ class MultiRegionFederationTest {
                     // Departed west region must be demoted into worldRegions as a neighbor entry
                     val demotedWest = session.worldRegions.get(westHandle)
                     assertNotNull("Departed west region should be demoted into worldRegions", demotedWest)
-                    assertEquals(1, demotedWest?.heightmap?.patchCount)
-                    assertNotNull(demotedWest?.scene?.get(101L))
+                    assertEquals(1, demotedWest?.heightmapOrNull?.patchCount)
+                    assertNotNull(demotedWest?.sceneOrNull?.get(101L))
                 } finally {
                     session.logout()
                     scope.cancel()

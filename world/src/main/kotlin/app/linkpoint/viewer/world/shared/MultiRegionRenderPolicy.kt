@@ -141,7 +141,8 @@ object MultiRegionRenderPolicy {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val visibleNeighbors = ArrayList<Pair<RegionWorldEntry, Float>>(neighbors.size)
         for (entry in neighbors) {
-            if (entry.scene.size == 0) continue
+            val regionScene = entry.sceneOrNull ?: continue
+            if (regionScene.size == 0) continue
             val offset = RegionWorldStore.computeOffsetMeters(rootHandle, entry.handle)
             val dSq = regionDistanceSq(offset.dx, offset.dy, entry.regionSizeX, entry.regionSizeY, camX, camY)
             if (dSq <= maxDistSq) {
@@ -157,10 +158,10 @@ object MultiRegionRenderPolicy {
 
         for (rIdx in 0 until regionLimit) {
             val entry = visibleNeighbors[rIdx].first
+            val regionScene = entry.sceneOrNull ?: continue
             val offset = RegionWorldStore.computeOffsetMeters(rootHandle, entry.handle)
             val offsetX = offset.dx
             val offsetY = offset.dy
-            val regionScene = entry.scene
             regionScene.forEachObject { obj ->
                 if (AttachmentPoint.isHud(obj.attachmentPoint)) return@forEachObject
                 val fullId = obj.fullId

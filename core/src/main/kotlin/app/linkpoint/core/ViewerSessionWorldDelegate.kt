@@ -114,6 +114,7 @@ internal class ViewerSessionWorldDelegate(
     override val configuredDrawDistanceMeters: Float get() = with(session) { agentUpdateCoordinator.drawDistanceMeters }
     override val isMouselookActive: Boolean get() = with(session) { (controlFlags and AgentControl.MOUSELOOK) != 0L }
     override fun applyDeviceTier(newTier: DeviceTier, syncLocalMeshBudget: Boolean) = with(session) { applyDeviceTierImpl(newTier, syncLocalMeshBudget) }
+    override fun setBatterySaverEnabled(enabled: Boolean) = with(session) { setBatterySaverEnabledImpl(enabled) }
     override fun activeSimConsoleCapability(): RegionDebugConsoleCapability = with(session) { activeSimConsoleCapabilityInternal() }
     override fun hasSimConsoleCapability(): Boolean = with(session) { activeSimConsoleCapability() != RegionDebugConsoleCapability.NONE }
     override suspend fun sendRegionDebugConsoleCommand(command: String): Boolean = with(session) { sendRegionDebugConsoleCommandInternal(command) }

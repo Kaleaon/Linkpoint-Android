@@ -564,7 +564,8 @@ internal fun GlesEnvironmentPasses.updateNeighborTerrainsImpl(
     val neighborBudget = (maxChunksPerFrame / 2).coerceAtLeast(1)
     for (entry in entries) {
         if (activeHandles.size >= caps.maxNeighborRegions) break
-        if (entry.heightmap.patchCount == 0) continue
+        val entryHeightmap = entry.heightmapOrNull ?: continue
+        if (entryHeightmap.patchCount == 0) continue
         val offset = RegionWorldStore.computeOffsetMeters(rootRegion.handle, entry.handle)
         if (!MultiRegionRenderPolicy.isNeighborRegionWithinDrawDistance(
                 offsetX = offset.dx,
@@ -589,7 +590,7 @@ internal fun GlesEnvironmentPasses.updateNeighborTerrainsImpl(
         val scaleX = (entry.regionSizeX.coerceAtLeast(256f)) / 256f
         val scaleY = (entry.regionSizeY.coerceAtLeast(256f)) / 256f
         val _ = nt.updater.update(
-            h = entry.heightmap,
+            h = entryHeightmap,
             info = entry.terrainInfo,
             gridX = entry.gridX,
             gridY = entry.gridY,

@@ -63,9 +63,9 @@ class MultiRegionRenderTest {
         val neH = filledHeightmap { x, y -> 10f + 0.1f * (256 + x) + 0.2f * (256 + y) }
 
         val store = RegionWorldStore()
-        store.getOrCreate(eastHandle).heightmap.copyFrom(eastH)
-        store.getOrCreate(northHandle).heightmap.copyFrom(northH)
-        store.getOrCreate(neHandle).heightmap.copyFrom(neH)
+        store.getOrCreate(eastHandle).getOrCreateHeightmap().copyFrom(eastH)
+        store.getOrCreate(northHandle).getOrCreateHeightmap().copyFrom(northH)
+        store.getOrCreate(neHandle).getOrCreateHeightmap().copyFrom(neH)
 
         val rootRegion = RegionInfo(name = "Root", access = 13, handle = rootHandle, waterHeight = 20f)
         val snapshots = TerrainEdgeStitcher.buildRegionSnapshots(
@@ -260,7 +260,7 @@ class MultiRegionRenderTest {
         val store = RegionWorldStore()
         val east = store.getOrCreate(eastHandle)
         // Add self avatar (must be excluded) and 20 neighbor prims
-        east.scene.putObject(
+        east.getOrCreateScene().putObject(
             SimObject(
                 localId = 1L,
                 fullId = selfId,
@@ -271,7 +271,7 @@ class MultiRegionRenderTest {
             ),
         )
         for (i in 1..20) {
-            east.scene.putObject(
+            east.getOrCreateScene().putObject(
                 SimObject(
                     localId = 100L + i,
                     fullId = UUID.randomUUID(),
@@ -303,5 +303,48 @@ class MultiRegionRenderTest {
         assertEquals("Must enforce maxNeighborObjects cap", 5, candidates.size)
         assertFalse("Self avatar must be excluded from neighbor candidates", candidates.any { it.obj.fullId == selfId })
         assertEquals("Nearest neighbor prim must be at offset 256 + 1 = 257", 257f, candidates[0].worldPos.x, 0.01f)
+    }
+
+    @Test
+    fun renderPolicyAndTerrainStitcherHandleMutedNeighborEntriesWithoutAllocatingPayloads() {
+        val rootHandle = handleOf(1000, 1000)
+        val eastHandle = handleOf(1001, 1000)
+        val westHandle = handleOf(999, 1000)
+        val store = RegionWorldStore()
+        val east = store.getOrCreate(eastHandle)
+        val west = store.getOrCreate(westHandle)
+        assertFalse(east.hasScene)
+        assertFalse(east.hasHeightmap)
+        assertFalse(west.hasScene)
+        assertFalse(west.hasHeightmap)
+
+        val rootRegion = RegionInfo(name = "Root", access = 13, handle = rootHandle, waterHeight = 20f)
+        val rootHeightmap = filledHeightmap { _, _ -> 20f }
+        val snapshots = TerrainEdgeStitcher.buildRegionSnapshots(
+            rootHandle = rootHandle,
+            rootRegion = rootRegion,
+            rootHeightmap = rootHeightmap,
+            neighbors = store.neighborEntries(excludeHandle = rootHandle),
+        )
+        assertEquals("Only root heightmap should be included when neighbors are muted", 1, snapshots.size)
+
+        val candidates = MultiRegionRenderPolicy.collectVisibleNeighborCandidates(
+            rootHandle = rootHandle,
+            worldRegions = store,
+            camX = 250f,
+            camY = 128f,
+            camZ = 25f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            selfAvatarId = null,
+            derenderedIds = emptySet(),
+            caps = MultiRegionRenderPolicy.resolveCaps(DeviceTier.CONSTRAINED),
+            nowNanos = 1_000_000L,
+        )
+        assertTrue(candidates.isEmpty())
+        assertFalse("Reading muted neighbor must not allocate SceneStore", east.hasScene)
+        assertFalse("Reading muted neighbor must not allocate Heightmap", east.hasHeightmap)
+        assertFalse("Reading muted neighbor must not allocate SceneStore", west.hasScene)
+        assertFalse("Reading muted neighbor must not allocate Heightmap", west.hasHeightmap)
     }
 }

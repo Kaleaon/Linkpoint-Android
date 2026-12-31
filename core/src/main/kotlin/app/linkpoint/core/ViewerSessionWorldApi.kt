@@ -256,6 +256,9 @@ interface ViewerSessionWorldApi {
     val isMouselookActive: Boolean
     fun applyDeviceTier(newTier: DeviceTier, syncLocalMeshBudget: Boolean = true)
 
+    /** Update whether Battery Saver is active so neighbor world storage caps scale immediately. */
+    fun setBatterySaverEnabled(enabled: Boolean)
+
     /** Returns the active simulator console capability advertised by the current region. */
     fun activeSimConsoleCapability(): RegionDebugConsoleCapability
 

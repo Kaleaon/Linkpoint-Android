@@ -315,6 +315,23 @@ internal fun ViewerSession.applyDeviceTierImpl(newTier: DeviceTier, syncLocalMes
     }
 
     trimServerDmHistoryToCaps(defaults)
+    worldRegions.updateBudget(defaults.resolveNeighborStorageBudget(batterySaverEnabled = batterySaverEnabled))
+    val _ = rebalanceNeighborStorage(
+        hysteresisMeters = 0f,
+        sendUpdates = true,
+        resetTrimCap = true,
+    )
+}
+
+internal fun ViewerSession.setBatterySaverEnabledImpl(enabled: Boolean) {
+    if (batterySaverEnabled == enabled) return
+    batterySaverEnabled = enabled
+    worldRegions.updateBudget(tierDefaults.resolveNeighborStorageBudget(batterySaverEnabled = enabled))
+    val _ = rebalanceNeighborStorage(
+        hysteresisMeters = 0f,
+        sendUpdates = true,
+        resetTrimCap = true,
+    )
 }
 
 internal fun ViewerSession.createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = run {
