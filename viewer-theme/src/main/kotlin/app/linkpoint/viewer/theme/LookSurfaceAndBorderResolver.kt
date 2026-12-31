@@ -253,8 +253,7 @@ fun resolveSurfaceAndBorderTokens(
         CardStyle.BEVEL -> colorScheme.surfaceContainer
         CardStyle.GLOSS -> colorScheme.surfaceContainerLow
         CardStyle.FROSTED -> colorScheme.surfaceContainerLow
-        CardStyle.RULE -> Color.Transparent
-        CardStyle.QUIET -> colorScheme.surfaceContainerLow
+        CardStyle.RULE, CardStyle.QUIET -> Color.Transparent
         CardStyle.CAP -> colorScheme.surfaceContainer
         CardStyle.TONAL -> colorScheme.surfaceContainer
         CardStyle.CHAMFER -> colorScheme.surfaceContainerLow
@@ -495,7 +494,7 @@ fun resolveSurfaceAndBorderTokens(
 
     val cardAccentBarWidth = when (look.card) {
         CardStyle.CAP -> lcarsTokens.cardAccentBarWidth
-        CardStyle.FLAT -> 4.dp
+        CardStyle.FLAT, CardStyle.SOFT -> 4.dp
         else -> 0.dp
     }
     val cardAccentBarColor = when (look.card) {

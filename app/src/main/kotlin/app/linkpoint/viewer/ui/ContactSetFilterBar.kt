@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,12 +16,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,15 +38,24 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveTintedSurfaceText
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.hairlineChipTabUnderline
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 
 /**
  * Horizontal Contact Sets filter bar shown in [FriendsScreen].
@@ -83,70 +97,148 @@ internal fun ContactSetFilterBar(
             }
             val selected = selectedSetId == set.id
             val swatch = Color(set.colorArgb)
-            val chipColors = if (selected) {
-                cs.resolveTintedSurfaceText(
+            if (!look.chipsEnabled) {
+                val stateTokens = rememberThemedControlStateTokens()
+                val underlineAccent = ColorContrast.ensureMinContrast(swatch, cs.surface, look.chromeFloor)
+                val hairlineTokens = resolveHairlineChipTabTokens(
+                    selected = selected,
+                    enabled = true,
                     look = look,
-                    tintColor = swatch,
-                    tintAlpha = 0.24f,
-                    preferredContentColor = cs.onSurface,
-                    preferredSecondaryContentColor = cs.onSurfaceVariant,
-                    preferredBorderColor = swatch,
+                    colorScheme = cs,
                     highContrast = highContrast,
+                    stateTokens = stateTokens,
+                    accent = underlineAccent,
                 )
-            } else {
-                null
-            }
-            val performUiAudio = rememberUiAudioPerformer()
-            ThemedSurface(
-                onClick = {
-                    performUiAudio(UiInteractionSound.SELECTION_TICK)
-                    onSelectSet(if (selected) null else set.id)
-                },
-                shape = look.badgeShape,
-                containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
-                border = chipColors?.borderColor?.let {
-                    look.borderStroke(
-                        color = it,
-                        width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
-                    )
-                },
-                playInteractionSound = false,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(look.badgeShape)
-                    .semantics {
-                        role = Role.Button
-                        this.selected = selected
-                    }
-                    .testTag("contact_sets_filter_${set.id}"),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                ) {
+                val interactionSource = remember { MutableInteractionSource() }
+                CompositionLocalProvider(LocalFocusRingShape provides hairlineTokens.shape) {
                     Box(
                         modifier = Modifier
-                            .size(9.dp)
-                            .clip(look.swatchShape)
-                            .background(swatch),
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointFocusRingIndicator(interactionSource, shape = hairlineTokens.shape)
+                            .clip(hairlineTokens.shape)
+                            .background(hairlineTokens.containerColor)
+                            .hairlineChipTabUnderline(hairlineTokens)
+                            .themedInteractiveState(
+                                interactionSource = interactionSource,
+                                enabled = true,
+                                shape = hairlineTokens.shape,
+                                pointerIcon = PointerIcon.Hand,
+                                stateTokens = stateTokens,
+                                drawBorder = false,
+                            )
+                            .audioSelectable(
+                                selected = selected,
+                                interactionSource = interactionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Button,
+                                sound = UiInteractionSound.SELECTION_TICK,
+                                suppressWhenSelected = false,
+                                hapticEffect = HapticEffect.SELECTION_TICK,
+                                onClick = { onSelectSet(if (selected) null else set.id) },
+                            )
+                            .testTag("contact_sets_filter_${set.id}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                                vertical = LocalLinkpointDensity.current.controlVerticalPadding,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(look.swatchShape)
+                                    .background(swatch),
+                            )
+                            Text(
+                                text = "${set.name} ($memberCount)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = hairlineTokens.contentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!set.notifyPresence) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Comms.NotificationsMuted,
+                                    contentDescription = stringResource(R.string.social_contact_sets_alerts_muted),
+                                    tint = hairlineTokens.contentColor,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val chipColors = if (selected) {
+                    cs.resolveTintedSurfaceText(
+                        look = look,
+                        tintColor = swatch,
+                        tintAlpha = 0.24f,
+                        preferredContentColor = cs.onSurface,
+                        preferredSecondaryContentColor = cs.onSurfaceVariant,
+                        preferredBorderColor = swatch,
+                        highContrast = highContrast,
                     )
-                    Text(
-                        text = "${set.name} ($memberCount)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = chipColors?.contentColor ?: contentCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!set.notifyPresence) {
-                        Icon(
-                            imageVector = LinkpointIcons.Comms.NotificationsMuted,
-                            contentDescription = stringResource(R.string.social_contact_sets_alerts_muted),
-                            tint = chipColors?.secondaryContentColor ?: contentCs.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
+                } else {
+                    null
+                }
+                val performUiAudio = rememberUiAudioPerformer()
+                ThemedSurface(
+                    onClick = {
+                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                        onSelectSet(if (selected) null else set.id)
+                    },
+                    shape = look.badgeShape,
+                    containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
+                    border = chipColors?.borderColor?.let {
+                        look.borderStroke(
+                            color = it,
+                            width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
                         )
+                    },
+                    playInteractionSound = false,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(look.badgeShape)
+                        .semantics {
+                            role = Role.Button
+                            this.selected = selected
+                        }
+                        .testTag("contact_sets_filter_${set.id}"),
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Row(
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(look.swatchShape)
+                                .background(swatch),
+                        )
+                        Text(
+                            text = "${set.name} ($memberCount)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = chipColors?.contentColor ?: contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!set.notifyPresence) {
+                            Icon(
+                                imageVector = LinkpointIcons.Comms.NotificationsMuted,
+                                contentDescription = stringResource(R.string.social_contact_sets_alerts_muted),
+                                tint = chipColors?.secondaryContentColor ?: contentCs.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                     }
                 }
             }
