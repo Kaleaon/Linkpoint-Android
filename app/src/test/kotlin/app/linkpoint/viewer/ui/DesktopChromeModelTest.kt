@@ -1964,6 +1964,7 @@ class DesktopChromeModelTest {
                     colorScheme = cs,
                     isSharpBevel = isSharpBevel,
                     isGlossTreatment = treatment == SurfaceTreatment.GLOSS,
+                    isAquaPorcelain = treatment == SurfaceTreatment.AQUA_PORCELAIN,
                     useFrostedGlass = useFrostedGlass,
                 )
                 val taskbarContainer = resolveDesktopBarContainerColor(
@@ -1976,6 +1977,10 @@ class DesktopChromeModelTest {
                 if (isSharpBevel) {
                     assertEquals("DesktopMenuBar/${pack.key} sharp bevel must use cs.surface", cs.surface, menuBarContainer)
                     assertEquals("DesktopTaskbar/${pack.key} sharp bevel must use cs.surface", cs.surface, taskbarContainer)
+                }
+                if (treatment == SurfaceTreatment.AQUA_PORCELAIN) {
+                    assertEquals("DesktopMenuBar/${pack.key} Aqua porcelain must use cs.surfaceContainerHigh", cs.surfaceContainerHigh, menuBarContainer)
+                    assertEquals("DesktopMenuBar/${pack.key} Aqua porcelain must match DesktopTaskbar", taskbarContainer, menuBarContainer)
                 }
 
                 // 1 & 2. DesktopMenuBar and DesktopTaskbar

@@ -370,7 +370,7 @@ internal fun TranscriptList(
             val accentBarColor = ColorContrast.ensureMinContrast(
                 fg = mirroredAccentRaw,
                 bg = mirroredBgOpaque,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = look.chromeFloor,
             )
             baseSurfaceStyle.copy(
                 containerColor = mirroredContainer,

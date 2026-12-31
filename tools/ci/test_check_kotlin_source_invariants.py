@@ -6235,6 +6235,60 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_hardcoded_aa_contrast_floor_invariant_rejects_literals_and_allows_threaded_floors(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import find_hardcoded_aa_contrast_floor_violations
+
+        bad_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import app.linkpoint.viewer.theme.ColorContrast",
+                "fun resolveBadge(fg: Color, bg: Color): Color {",
+                "    val text = ColorContrast.ensureMinContrast(fg, bg, ColorContrast.WCAG_AA_TEXT)",
+                "    val border = ColorContrast.ensureMinContrast(fg, bg, minRatio = ColorContrast.WCAG_AA_CHROME)",
+                "    if (ColorContrast.contrastRatio(text, bg) < ColorContrast.WCAG_AA_TEXT) return bg",
+                "    return border",
+                "}",
+            ]
+        )
+        violations = find_hardcoded_aa_contrast_floor_violations(
+            bad_source,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticBadge.kt",
+        )
+        self.assertEqual(len(violations), 3)
+        self.assertIn("SyntheticBadge.kt:4:", violations[0])
+        self.assertIn("SyntheticBadge.kt:5:", violations[1])
+        self.assertIn("SyntheticBadge.kt:6:", violations[2])
+
+        good_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui",
+                "import app.linkpoint.viewer.theme.ColorContrast",
+                "// Never pass ColorContrast.WCAG_AA_TEXT directly.",
+                "fun resolveBadge(",
+                "    fg: Color,",
+                "    bg: Color,",
+                "    look: ResolvedLook? = null,",
+                "    highContrast: Boolean = false,",
+                "    textFloor: Double = ColorContrast.WCAG_AA_TEXT,",
+                "    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,",
+                "): Color {",
+                "    val resolvedText = look?.textFloor ?: ColorContrast.WCAG_AA_TEXT",
+                "    val resolvedChrome = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME",
+                "    val guarded = maxOf(resolvedText, ColorContrast.WCAG_AA_TEXT)",
+                "    return ColorContrast.ensureMinContrast(fg, bg, guarded)",
+                "}",
+            ]
+        )
+        self.assertEqual(
+            find_hardcoded_aa_contrast_floor_violations(
+                good_source,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticBadge.kt",
+            ),
+            [],
+        )
+
     def test_unthemed_audio_interactive_per_chain_scanner(self) -> None:
         from ui_semantic_token_invariants import find_unthemed_audio_interactive_violations
 
@@ -6639,7 +6693,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ),
                 violations,
             )
-
 
 if __name__ == "__main__":
     unittest.main()
