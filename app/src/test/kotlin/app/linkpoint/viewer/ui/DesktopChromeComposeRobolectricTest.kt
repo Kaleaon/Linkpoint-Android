@@ -9602,12 +9602,32 @@ class DesktopChromeComposeRobolectricTest {
             expectedSunken,
             bevels.single().sunken,
         )
-        val clickableModifier = modifiers.firstOrNull { it.javaClass.simpleName == "ClickableElement" }
-        assertNotNull(
-            "$testTag must install a ClickableElement modifier",
-            clickableModifier,
+        val focusIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "LinkpointFocusRingElement" }
+        val bevelIndex = modifiers.indexOfFirst { it is Bevel3DFrameElement }
+        assertTrue(
+            "$testTag must install LinkpointFocusRingElement in modifier chain, got ${modifiers.map { it.javaClass.simpleName }}",
+            focusIndex >= 0,
         )
-        val indicationField = clickableModifier!!.javaClass.declaredFields.firstOrNull {
+        assertTrue(
+            "$testTag LinkpointFocusRingElement ($focusIndex) must precede Bevel3DFrameElement ($bevelIndex) so focus ring paints after bevel",
+            focusIndex < bevelIndex,
+        )
+        val hoverableIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "HoverableElement" }
+        assertTrue(
+            "$testTag must install HoverableElement via themedInteractiveState, got ${modifiers.map { it.javaClass.simpleName }}",
+            hoverableIndex >= 0,
+        )
+        val clickableIndex = modifiers.indexOfFirst { it.javaClass.simpleName == "ClickableElement" }
+        assertTrue(
+            "$testTag must install a ClickableElement modifier",
+            clickableIndex >= 0,
+        )
+        assertTrue(
+            "$testTag HoverableElement ($hoverableIndex) must sit between Bevel3DFrameElement ($bevelIndex) and ClickableElement ($clickableIndex)",
+            hoverableIndex in (bevelIndex + 1) until clickableIndex,
+        )
+        val clickableModifier = modifiers[clickableIndex]
+        val indicationField = clickableModifier.javaClass.declaredFields.firstOrNull {
             it.name == "indicationNodeFactory"
         }
         assertNotNull(
@@ -9618,6 +9638,10 @@ class DesktopChromeComposeRobolectricTest {
         assertNull(
             "$testTag must pass indication = null (no Material ripple) under LayoutPacks.RETRO_OS",
             indicationField.get(clickableModifier),
+        )
+        assertTrue(
+            "$testTag must expose SemanticsActions.RequestFocus for keyboard traversal",
+            semanticsNode.config.contains(SemanticsActions.RequestFocus),
         )
     }
 
@@ -9640,8 +9664,10 @@ class DesktopChromeComposeRobolectricTest {
     @Test
     fun desktopMenuButtonsRow_retroOsOverflowChevrons_render48dpBevelSkipFadeAndScrollInLtrAndRtl() {
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
 
         composeRule.setContent {
+            inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
@@ -9722,6 +9748,16 @@ class DesktopChromeComposeRobolectricTest {
             "Win95 RTL menu start chevron click must decrease scroll offset",
             horizontalScrollValue("desktop_menu_buttons_row") < afterRtlEndClick,
         )
+
+        // Keyboard focusability: menu overflow chevron accepts focus under InputMode.Keyboard.
+        composeRule.runOnUiThread {
+            val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end").assertIsFocused()
     }
 
     @Test
@@ -9730,8 +9766,10 @@ class DesktopChromeComposeRobolectricTest {
             floater.copy(isOpen = true, isFocused = index == 0)
         }
         var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var inputModeMgr: androidx.compose.ui.input.InputModeManager? = null
 
         composeRule.setContent {
+            inputModeMgr = androidx.compose.ui.platform.LocalInputModeManager.current
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 LinkpointTheme(
                     palette = Palettes.byKey("win95"),
@@ -9815,6 +9853,18 @@ class DesktopChromeComposeRobolectricTest {
                 "Win95 RTL $stripTag start chevron click must decrease scroll offset",
                 horizontalScrollValue(stripTag) < afterRtlEndClick,
             )
+        }
+
+        // Keyboard focusability: taskbar floater pill and dock overflow chevrons accept focus.
+        composeRule.runOnUiThread {
+            val _ = inputModeMgr?.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+        }
+        composeRule.waitForIdle()
+        for ((_, _, endTag) in strips) {
+            val _ = composeRule.onNodeWithTag(endTag)
+                .performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(endTag).assertIsFocused()
         }
     }
 
