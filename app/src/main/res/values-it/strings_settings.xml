@@ -1113,6 +1113,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">Rimuovi evidenziazione 3D per %1$s</string>
     <string name="settings_parcel_admin_highlight_group_label">Gruppo</string>
     <string name="settings_parcel_admin_highlight_others_label">Altri</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Proprietario</string>
     <string name="settings_parcel_admin_highlight_selected">Evidenzia selezionati (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d proprietari</item>

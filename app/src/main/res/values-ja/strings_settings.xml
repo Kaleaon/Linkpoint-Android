@@ -1003,6 +1003,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">%1$s の3Dハイライトを解除</string>
     <string name="settings_parcel_admin_highlight_group_label">グループ</string>
     <string name="settings_parcel_admin_highlight_others_label">その他</string>
+    <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
     <string name="settings_parcel_admin_highlight_selected">選択中をハイライト (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="other">%1$d人の所有者</item>

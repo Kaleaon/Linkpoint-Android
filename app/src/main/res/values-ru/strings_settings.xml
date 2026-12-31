@@ -1168,6 +1168,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">Снять 3D-подсветку для %1$s</string>
     <string name="settings_parcel_admin_highlight_group_label">Группа</string>
     <string name="settings_parcel_admin_highlight_others_label">Прочие</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Владелец</string>
     <string name="settings_parcel_admin_highlight_selected">Подсветить выбранных (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">Владельцев: %1$d</item>

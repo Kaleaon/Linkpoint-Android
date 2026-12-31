@@ -1003,6 +1003,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">清除 %1$s 的 3D 高亮</string>
     <string name="settings_parcel_admin_highlight_group_label">群组</string>
     <string name="settings_parcel_admin_highlight_others_label">其他</string>
+    <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
     <string name="settings_parcel_admin_highlight_selected">高亮所选 (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="other">%1$d 位所有者</item>

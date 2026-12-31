@@ -1063,6 +1063,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">Clear 3D highlight for %1$s</string>
     <string name="settings_parcel_admin_highlight_group_label">Group</string>
     <string name="settings_parcel_admin_highlight_others_label">Others</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Owner</string>
     <string name="settings_parcel_admin_highlight_selected">Highlight Selected (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d owner</item>

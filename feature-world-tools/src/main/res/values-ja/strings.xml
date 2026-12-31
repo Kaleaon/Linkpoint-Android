@@ -1060,6 +1060,7 @@
     <string name="settings_land_experiences_unsupported_title">ここではエクスペリエンス非対応です</string>
     <string name="settings_parcel_admin_auto_return_apply">適用</string>
     <string name="settings_parcel_admin_auto_return_label">自動返却時間（分、0 = オフ）</string>
+    <string name="settings_parcel_admin_category_actions_title">カテゴリ別にハイライトと返却</string>
     <string name="settings_parcel_admin_no_object_owners">この区画にはまだオブジェクトが報告されていません。</string>
     <string name="settings_parcel_admin_no_object_owners_title">区画にオブジェクトがありません</string>
     <string name="settings_parcel_admin_object_owners_title">オブジェクト所有者</string>
@@ -1067,6 +1068,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">グループ · プリム数: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">更新</string>
     <string name="settings_parcel_admin_return_selected">選択項目を返却 (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">所有者を表示</string>
     <string name="settings_parcel_bounds_area">選択範囲: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">選択範囲: —</string>
     <string name="settings_sound_music_stream_summary">Media3 エンジン · SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS、.pls/.m3u 対応</string>

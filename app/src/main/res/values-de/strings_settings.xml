@@ -1058,6 +1058,7 @@
     <string name="settings_parcel_admin_hide_owner_cd">3D-Hervorhebung für %1$s aufheben</string>
     <string name="settings_parcel_admin_highlight_group_label">Gruppe</string>
     <string name="settings_parcel_admin_highlight_others_label">Andere</string>
+    <string name="settings_parcel_admin_highlight_owner_label">Eigentümer</string>
     <string name="settings_parcel_admin_highlight_selected">Ausgewählte hervorheben (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="one">%1$d Eigentümer</item>

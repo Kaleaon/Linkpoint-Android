@@ -1085,6 +1085,7 @@
     <string name="settings_land_experiences_unsupported_title">Experiences not supported here</string>
     <string name="settings_parcel_admin_auto_return_apply">Apply</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Return Minutes (0 = off)</string>
+    <string name="settings_parcel_admin_category_actions_title">Highlight &amp; Return by Category</string>
     <string name="settings_parcel_admin_no_object_owners">No objects reported on this parcel yet.</string>
     <string name="settings_parcel_admin_no_object_owners_title">No parcel objects</string>
     <string name="settings_parcel_admin_object_owners_title">Object Owners</string>
@@ -1092,6 +1093,7 @@
     <string name="settings_parcel_admin_owner_group_prim_summary">Group · Prims: %1$d</string>
     <string name="settings_parcel_admin_refresh_owners">Refresh</string>
     <string name="settings_parcel_admin_return_selected">Return Selected (%1$d)</string>
+    <string name="settings_parcel_admin_show_owner_category">Show Owner</string>
     <string name="settings_parcel_bounds_area">Selected area: %1$s m²</string>
     <string name="settings_parcel_bounds_area_none">Selected area: —</string>
     <string name="settings_sound_music_stream_summary">Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
