@@ -1153,7 +1153,7 @@ internal fun AvatarHealthCrowdDietCard(
                     .testTag("avatar_health_crowd_diet_summary"),
             )
 
-            if (isTryOnActive && !crowdDietState.active) {
+            if (isTryOnActive) {
                 Text(
                     text = stringResource(R.string.crowd_diet_notice_try_on_active),
                     style = MaterialTheme.typography.labelMedium,
@@ -1182,7 +1182,7 @@ internal fun AvatarHealthCrowdDietCard(
                 ThemedButton(
                     onClick = onRestoreOutfit,
                     variant = ThemedButtonVariant.PRIMARY,
-                    enabled = canMutateOutfit && !crowdDietState.isBusy,
+                    enabled = canMutateOutfit && !isTryOnActive && !crowdDietState.isBusy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)

@@ -1253,6 +1253,7 @@
         <item quantity="other">عرض أعلى %1$d من أصل %2$d نسيج</item>
     </plurals>
     <string name="texture_console_vram_summary">ذاكرة الفيديو &#x2066;%1$s / %2$s&#x2069; ميجابايت (%3$s)</string>
+    <string name="try_on_notice_crowd_diet_active">استعد زيك من وضع تخفيف الزحام قبل بدء تجربة القياس.</string>
     <string name="unpack_banner_done_title">تم تفريغ %1$s</string>
     <string name="unpack_banner_error_title">تعذر تفريغ %1$s</string>
     <string name="unpack_banner_unconfirmed_title">النسخ غير مؤكد — بقي الصندوق في العالم</string>
@@ -2742,6 +2743,14 @@
         <item quantity="other">فشلت تحديثات الوسائط على %1$d كائن.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_warning_retry_reconcile">شغّل المزامنة مجددًا لإعادة محاولة التحديثات غير المكتملة.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_flag_finalizations">
+        <item quantity="zero">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
+        <item quantity="one">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائن واحد (%1$d).</item>
+        <item quantity="two">تم تخطي علامات الفيزياء والعناصر المؤقتة على كائنين (%1$d).</item>
+        <item quantity="few">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنات.</item>
+        <item quantity="many">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائنًا.</item>
+        <item quantity="other">تم تخطي علامات الفيزياء والعناصر المؤقتة على %1$d كائن.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="zero">تم تخطي %1$d مجموعة مرتبطة لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>
         <item quantity="one">تم تخطي مجموعة مرتبطة واحدة (%1$d) لأن أحد الكائنات لا يزال مرتبطًا بجذر آخر.</item>

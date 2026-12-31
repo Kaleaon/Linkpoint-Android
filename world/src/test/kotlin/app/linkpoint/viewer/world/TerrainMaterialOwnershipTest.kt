@@ -372,4 +372,76 @@ class TerrainMaterialOwnershipTest {
             assertEquals("${tex.label} must be destroyed exactly once", 1, tex.destroyCount)
         }
     }
+
+    @Test(timeout = 15_000L)
+    fun `live eviction of borrowing neighbor leaves shared default arrays alive`() {
+        val composition = FakeTexture("composition")
+        val defaultDetail = FakeTexture("shared-defaultDetail")
+        val defaultNormal = FakeTexture("shared-defaultNormal")
+        val defaultMr = FakeTexture("shared-defaultMr")
+        val defaultEmissive = FakeTexture("shared-defaultEmissive")
+
+        val destroyQueue = DeferredTextureDestroyQueue<FakeTexture>(
+            frameDelay = DeferredTextureDestroyQueue.DEFAULT_FRAME_DELAY,
+            isAlive = { it.alive },
+            destroy = { it.destroyCount++ },
+        )
+        val dim = 4
+        val sliceRgba = ByteArray(dim * dim * 4) { 0xFF.toByte() }
+        val pool = NativeBufferPool(minSlabBytes = 64, maxRetainedSlabBytes = 256, maxTotalRetainedBytes = 1024L)
+        val uploader = TerrainPbrArrayUploader(
+            dim = dim,
+            supportsRgba8Mipmaps = false,
+            stagingPool = pool,
+            createTexture = { _, _ -> FakeTexture("neighbor-pbr-detail") },
+            createSrgbTexture = { _, _ -> FakeTexture("neighbor-pbr-detail") },
+            bindTexture = { _, _ -> },
+            uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+            generateMipmaps = {},
+            destroyTexture = { tex -> val _ = destroyQueue.destroyImmediately(tex) },
+        )
+        uploader.uploadDetailSlice(0, sliceRgba)
+        val pbrDetail = uploader.detailArrayTex!!
+
+        teardownTerrainResources(
+            deferGpuResources = true,
+            compositionTexture = composition,
+            defaultDetailArray = defaultDetail,
+            defaultNormalArray = defaultNormal,
+            defaultMrArray = defaultMr,
+            defaultEmissiveArray = defaultEmissive,
+            resetChunksAndBuffers = {},
+            retireMaterials = {},
+            destroyMaterialsImmediately = {},
+            destroyPbrArrays = { releaseTexture ->
+                uploader.destroy(onDestroyTexture = releaseTexture)
+            },
+            retireTexture = { tex -> val _ = destroyQueue.enqueue(tex) },
+            destroyTextureImmediately = { tex -> val _ = destroyQueue.destroyImmediately(tex) },
+            clearCpuCaches = {},
+            ownsDefaultArrays = false,
+        )
+
+        // Only per-region textures (composition + pbrDetail) are queued; shared default arrays stay untouched.
+        assertEquals(2, destroyQueue.pendingCount)
+        assertTrue(destroyQueue.isPendingDestroy(composition))
+        assertTrue(destroyQueue.isPendingDestroy(pbrDetail))
+        for (sharedDefault in listOf(defaultDetail, defaultNormal, defaultMr, defaultEmissive)) {
+            assertFalse(
+                "${sharedDefault.label} must not be queued for destruction by a borrowing neighbor",
+                destroyQueue.isPendingDestroy(sharedDefault),
+            )
+        }
+
+        // Draining the deferred queue destroys per-region textures and leaves shared defaults alive.
+        assertEquals(0, destroyQueue.onFrameCompleted())
+        assertEquals(0, destroyQueue.onFrameCompleted())
+        assertEquals(2, destroyQueue.onFrameCompleted())
+        assertEquals(1, composition.destroyCount)
+        assertEquals(1, pbrDetail.destroyCount)
+        for (sharedDefault in listOf(defaultDetail, defaultNormal, defaultMr, defaultEmissive)) {
+            assertTrue("${sharedDefault.label} must remain alive after neighbor eviction", sharedDefault.alive)
+            assertEquals(0, sharedDefault.destroyCount)
+        }
+    }
 }
