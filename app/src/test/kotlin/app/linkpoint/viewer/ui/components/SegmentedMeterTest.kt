@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -16,11 +17,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.resolveChamferedRectVertices
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -157,18 +161,22 @@ class SegmentedMeterTest {
     fun geometryResolverPrioritizesChamferBeforeCornerProfile() {
         val cyber = resolveSegmentedMeterGeometry(LayoutPacks.CYBERPUNK, LayoutPacks.CYBERPUNK.cornerProfile, 8.dp)
         assertEquals(SegmentedMeterCornerStyle.CHAMFER, cyber.cornerStyle)
+        assertEquals(ChamferMode.ASYMMETRIC_TWO_CORNER, cyber.chamferMode)
         assertTrue(cyber.cornerSizeDp >= 2.dp)
 
         val stargate = resolveSegmentedMeterGeometry(LayoutPacks.STARGATE, LayoutPacks.STARGATE.cornerProfile, 8.dp)
         assertEquals(SegmentedMeterCornerStyle.CHAMFER, stargate.cornerStyle)
+        assertEquals(ChamferMode.SYMMETRIC_FOUR_CORNER, stargate.chamferMode)
         assertTrue(stargate.cornerSizeDp >= 2.dp)
 
         val metro = resolveSegmentedMeterGeometry(LayoutPacks.METRO, LayoutPacks.METRO.cornerProfile, 8.dp)
         assertEquals(SegmentedMeterCornerStyle.SHARP, metro.cornerStyle)
+        assertEquals(ChamferMode.NONE, metro.chamferMode)
         assertEquals(0.dp, metro.cornerSizeDp)
 
         val polished = resolveSegmentedMeterGeometry(LayoutPacks.POLISHED, LayoutPacks.POLISHED.cornerProfile, 8.dp)
         assertEquals(SegmentedMeterCornerStyle.ROUNDED, polished.cornerStyle)
+        assertEquals(ChamferMode.NONE, polished.chamferMode)
         assertEquals(2.dp, polished.cornerSizeDp)
     }
 
@@ -374,5 +382,58 @@ class SegmentedMeterTest {
         val _ = rtlNode.assertIsDisplayed()
         val _ = rtlNode.assertContentDescriptionEquals("Simulator FPS: 30.0 of 45.0")
         val _ = rtlNode.assertRangeInfoEquals(ProgressBarRangeInfo(30.0f, 0f..45f, 15))
+    }
+
+    @Test
+    fun chamferedSegmentVerticesDistinguishCyberpunkLtrRtlAndStargateSymmetric() {
+        val cyber = resolveSegmentedMeterGeometry(LayoutPacks.CYBERPUNK, LayoutPacks.CYBERPUNK.cornerProfile, 8.dp)
+        val stargate = resolveSegmentedMeterGeometry(LayoutPacks.STARGATE, LayoutPacks.STARGATE.cornerProfile, 8.dp)
+
+        val cyberLtr = resolveChamferedRectVertices(
+            left = 0f,
+            top = 0f,
+            width = 16f,
+            height = 8f,
+            cutPx = 2f,
+            chamferMode = cyber.chamferMode,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        val cyberRtl = resolveChamferedRectVertices(
+            left = 0f,
+            top = 0f,
+            width = 16f,
+            height = 8f,
+            cutPx = 2f,
+            chamferMode = cyber.chamferMode,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+        val stargateLtr = resolveChamferedRectVertices(
+            left = 0f,
+            top = 0f,
+            width = 16f,
+            height = 8f,
+            cutPx = 2f,
+            chamferMode = stargate.chamferMode,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+        val stargateRtl = resolveChamferedRectVertices(
+            left = 0f,
+            top = 0f,
+            width = 16f,
+            height = 8f,
+            cutPx = 2f,
+            chamferMode = stargate.chamferMode,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+
+        assertEquals(6, cyberLtr.size)
+        assertEquals(6, cyberRtl.size)
+        assertTrue(Offset(0f, 0f) in cyberLtr)
+        assertFalse(Offset(16f, 0f) in cyberLtr)
+        assertTrue(Offset(16f, 0f) in cyberRtl)
+        assertFalse(Offset(0f, 0f) in cyberRtl)
+
+        assertEquals(8, stargateLtr.size)
+        assertEquals(stargateLtr, stargateRtl)
     }
 }

@@ -5729,6 +5729,156 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun quoteAssetUploadsRejectsMalformedGltfMaterialsWithoutQuotingAndKeepsValidMaterialsQuotable() = runTest {
+        val malformedJsonMatId = UUID.fromString("53000000-0000-4000-8000-000000000011")
+        val invalidUtf8MatId = UUID.fromString("53000000-0000-4000-8000-000000000012")
+        val emptyMaterialsArrayMatId = UUID.fromString("53000000-0000-4000-8000-000000000013")
+        val missingMaterialsFieldMatId = UUID.fromString("53000000-0000-4000-8000-000000000014")
+        val validPbrMatId = UUID.fromString("53000000-0000-4000-8000-000000000015")
+        val validRawGltfMatId = UUID.fromString("53000000-0000-4000-8000-000000000016")
+        val validRawGltfJson = GltfMaterial().toGltfJson()
+
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "MixedGltfQuotePrim",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(
+                malformedJsonMatId,
+                invalidUtf8MatId,
+                emptyMaterialsArrayMatId,
+                missingMaterialsFieldMatId,
+                validPbrMatId,
+                validRawGltfMatId,
+            ),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-quote-gltf-validation", projectName = "Quote glTF Validation"),
+            prims = listOf(prim),
+            pbrMaterials = mapOf(validPbrMatId to GltfMaterial()),
+            assets = mapOf(
+                malformedJsonMatId to PfsBundledAsset(
+                    id = malformedJsonMatId,
+                    extension = "gltf",
+                    bytes = "{not-valid-gltf".toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                invalidUtf8MatId to PfsBundledAsset(
+                    id = invalidUtf8MatId,
+                    extension = "gltf",
+                    bytes = byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0xFD.toByte()),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                emptyMaterialsArrayMatId to PfsBundledAsset(
+                    id = emptyMaterialsArrayMatId,
+                    extension = "gltf",
+                    bytes = """{"asset":{"version":"2.0"},"materials":[]}""".toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                missingMaterialsFieldMatId to PfsBundledAsset(
+                    id = missingMaterialsFieldMatId,
+                    extension = "gltf",
+                    bytes = """{"asset":{"version":"2.0"}}""".toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+                validRawGltfMatId to PfsBundledAsset(
+                    id = validRawGltfMatId,
+                    extension = "gltf",
+                    bytes = validRawGltfJson.toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val session = FakeStudioPlanRezSession()
+        val quotedMaterialNames = Collections.synchronizedList(ArrayList<String>())
+        session.onQuoteMaterial = { name ->
+            val _ = quotedMaterialNames.add(name)
+        }
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val quote = coordinator.quoteAssetUploads(project)
+
+        assertEquals(
+            listOf(
+                malformedJsonMatId,
+                invalidUtf8MatId,
+                emptyMaterialsArrayMatId,
+                missingMaterialsFieldMatId,
+            ),
+            quote.missingMaterialPayloadIds,
+        )
+        assertEquals(setOf(validPbrMatId, validRawGltfMatId), quote.materialQuotesByLocalId.keys)
+        assertEquals(2, quotedMaterialNames.size)
+        assertEquals(
+            setOf(
+                "Material ${validPbrMatId.toString().take(8)}",
+                "Material ${validRawGltfMatId.toString().take(8)}",
+            ),
+            quotedMaterialNames.toSet(),
+        )
+        assertTrue(
+            "Expected no quoteMat calls for malformed materials, got ${session.callLog}",
+            session.callLog.filter { it.startsWith("quoteMat:") }.size == 2,
+        )
+    }
+
+    @Test
+    fun quoteAssetUploadsSkipsAlreadyPromotedMalformedMaterialWithoutFlaggingMissing() = runTest {
+        val promotedMalformedMatId = UUID.fromString("53000000-0000-4000-8000-000000000021")
+        val promotedServerMatId = UUID.fromString("63000000-0000-4000-8000-000000000021")
+        val prim = LocalScenePrim(
+            localId = 1L,
+            name = "PromotedMalformedMatPrim",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            materialIds = listOf(promotedMalformedMatId),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-promoted-malformed-mat", projectName = "Promoted Malformed"),
+            prims = listOf(prim),
+            assets = mapOf(
+                promotedMalformedMatId to PfsBundledAsset(
+                    id = promotedMalformedMatId,
+                    extension = "gltf",
+                    bytes = "{not-valid-gltf".toByteArray(Charsets.UTF_8),
+                    kind = PfsAssetKind.GLTF_MATERIAL,
+                ),
+            ),
+        )
+
+        val session = FakeStudioPlanRezSession()
+        val provenance = StudioBuildManifestProvenance.VerifiedToken("test-token")
+        val manifest = StudioBuildSyncManifest(
+            accountScope = "test-account",
+            projectId = project.manifest.projectId,
+            projectName = project.manifest.projectName,
+            regionId = canonicalRegionIdentity(session.region.value),
+            provenanceToken = "test-token",
+            promotedMaterials = mapOf(promotedMalformedMatId.toString() to promotedServerMatId.toString()),
+        )
+
+        val coordinator = StudioPlanRezCoordinator(session = session)
+        val quote = coordinator.quoteAssetUploads(
+            project = project,
+            manifest = manifest,
+            provenance = provenance,
+        )
+
+        assertTrue(quote.missingMaterialPayloadIds.isEmpty())
+        assertTrue(quote.materialQuotesByLocalId.isEmpty())
+        assertTrue(session.callLog.none { it.startsWith("quoteMat:") })
+    }
+
+    @Test
     fun uploadBundledAssetsFalseSanitizesNewestRichSurfaceTextureRoutesAndBoundFallback() = runTest {
         val session = FakeStudioPlanRezSession()
         val blocked = UUID.fromString("31000000-0000-4000-8000-000000000011")
