@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import java.util.UUID
 
@@ -209,6 +210,67 @@ fun AutoPilotStatusBanner(
     }
 }
 
+@Composable
+internal fun PeopleHubTabBar(
+    entries: List<SubViewEntry>,
+    selectedTab: PeopleHubTab,
+    onSelectTab: (PeopleHubTab) -> Unit,
+    friendsCount: Int,
+    nearbyFlow: StateFlow<List<NearbyAvatar>>,
+    groupsCount: Int,
+    recentPeopleCount: Int,
+    contactsCount: Int,
+    pendingFriendOfferCount: Int,
+    unreadNotices: Int,
+    modifier: Modifier = Modifier,
+    onComposed: (() -> Unit)? = null,
+    content: @Composable (nearbyCount: Int) -> Unit = { nearbyCount ->
+        ThemedSegmentedSubViewBar(
+            entries = entries,
+            selectedId = selectedTab.name.lowercase(),
+            onSelect = { selectedId ->
+                PeopleHubTab.entries.firstOrNull { it.name.equals(selectedId, ignoreCase = true) }?.let(onSelectTab)
+            },
+            modifier = modifier,
+            scrollable = true,
+            labelProvider = { entry ->
+                val hubTab = PeopleHubTab.entries.firstOrNull { it.name.equals(entry.id, ignoreCase = true) }
+                val countSuffix = when (hubTab) {
+                    PeopleHubTab.FRIENDS -> if (friendsCount > 0) " ($friendsCount)" else ""
+                    PeopleHubTab.NEARBY -> if (nearbyCount > 0) " ($nearbyCount)" else ""
+                    PeopleHubTab.GROUPS -> if (groupsCount > 0) " ($groupsCount)" else ""
+                    PeopleHubTab.RECENT -> if (recentPeopleCount > 0) " ($recentPeopleCount)" else ""
+                    PeopleHubTab.CONTACTS -> if (contactsCount > 0) " ($contactsCount)" else ""
+                    null -> ""
+                }
+                "${entry.label}$countSuffix"
+            },
+            badgeCountProvider = { entry ->
+                when (entry.id) {
+                    PeopleHubTab.FRIENDS.name.lowercase() -> pendingFriendOfferCount
+                    PeopleHubTab.GROUPS.name.lowercase() -> unreadNotices
+                    else -> 0
+                }
+            },
+            badgeTagProvider = { entry ->
+                when (entry.id) {
+                    PeopleHubTab.FRIENDS.name.lowercase() -> "people_tab_friends_badge"
+                    PeopleHubTab.GROUPS.name.lowercase() -> "people_tab_groups_badge"
+                    else -> null
+                }
+            },
+            testTagProvider = { entry -> "people_hub_tab_${entry.id}" },
+        )
+    },
+) {
+    onComposed?.invoke()
+    val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
+    val nearbyCount by remember(nearbyState) {
+        derivedStateOf { nearbyWithIdentity(nearbyState.value).size }
+    }
+    content(nearbyCount)
+}
+
 /**
  * Unified People hub uniting Friends, Nearby (Radar), Groups, Recent, and Contacts under one navigation
  * destination (phone `Tab.PEOPLE` and wide-screen `SplitCockpitPane.PEOPLE`).
@@ -216,8 +278,6 @@ fun AutoPilotStatusBanner(
 @Composable
 fun PeopleHubScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val rawNearby by host.visibleNearby.collectAsStateWithLifecycle()
-    val nearby = remember(rawNearby) { nearbyWithIdentity(rawNearby) }
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
     LaunchedEffect(host) {
@@ -264,42 +324,17 @@ fun PeopleHubScreen(host: ViewerHost) {
     )
     val imeVisible = rememberImeVisible()
     val renderParentHubTabs: @Composable () -> Unit = {
-        ThemedSegmentedSubViewBar(
+        PeopleHubTabBar(
             entries = hubEntries,
-            selectedId = selectedTab.name.lowercase(),
-            onSelect = { selectedId ->
-                PeopleHubTab.entries.firstOrNull { it.name.equals(selectedId, ignoreCase = true) }?.let {
-                    selectedTab = it
-                }
-            },
-            scrollable = true,
-            labelProvider = { entry ->
-                val hubTab = PeopleHubTab.entries.firstOrNull { it.name.equals(entry.id, ignoreCase = true) }
-                val countSuffix = when (hubTab) {
-                    PeopleHubTab.FRIENDS -> if (friends.isNotEmpty()) " (${friends.size})" else ""
-                    PeopleHubTab.NEARBY -> if (nearby.isNotEmpty()) " (${nearby.size})" else ""
-                    PeopleHubTab.GROUPS -> if (groups.isNotEmpty()) " (${groups.size})" else ""
-                    PeopleHubTab.RECENT -> if (recentPeople.isNotEmpty()) " (${recentPeople.size})" else ""
-                    PeopleHubTab.CONTACTS -> if (contacts.isNotEmpty()) " (${contacts.size})" else ""
-                    null -> ""
-                }
-                "${entry.label}$countSuffix"
-            },
-            badgeCountProvider = { entry ->
-                when (entry.id) {
-                    PeopleHubTab.FRIENDS.name.lowercase() -> pendingFriendOfferCount
-                    PeopleHubTab.GROUPS.name.lowercase() -> unreadNotices
-                    else -> 0
-                }
-            },
-            badgeTagProvider = { entry ->
-                when (entry.id) {
-                    PeopleHubTab.FRIENDS.name.lowercase() -> "people_tab_friends_badge"
-                    PeopleHubTab.GROUPS.name.lowercase() -> "people_tab_groups_badge"
-                    else -> null
-                }
-            },
-            testTagProvider = { entry -> "people_hub_tab_${entry.id}" },
+            selectedTab = selectedTab,
+            onSelectTab = { selectedTab = it },
+            friendsCount = friends.size,
+            nearbyFlow = host.visibleNearby,
+            groupsCount = groups.size,
+            recentPeopleCount = recentPeople.size,
+            contactsCount = contacts.size,
+            pendingFriendOfferCount = pendingFriendOfferCount,
+            unreadNotices = unreadNotices,
         )
     }
 

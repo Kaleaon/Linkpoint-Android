@@ -64,6 +64,8 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private const val VOICE_CONTROLS_ACTION_ACCEPT_INCOMING = "accept_incoming_call"
 private const val VOICE_CONTROLS_ACTION_SWITCH_SPATIAL = "switch_to_spatial"
@@ -285,8 +287,12 @@ fun VoiceControlsSheet(
     val state by voice.state.collectAsStateWithLifecycle()
     val availability by voice.availability.collectAsStateWithLifecycle()
     val failure by voice.failure.collectAsStateWithLifecycle()
-    val participants by voice.participants.collectAsStateWithLifecycle()
-    val peerVolumes by voice.peerVolumes.collectAsStateWithLifecycle()
+    val participantCountFlow = remember(voice) {
+        voice.participants.map { it.size }.distinctUntilChanged()
+    }
+    val participantCount by participantCountFlow.collectAsStateWithLifecycle(
+        initialValue = voice.participants.value.size,
+    )
     val isSpatialChannel by voice.isSpatialChannel.collectAsStateWithLifecycle()
     val processing by host.session.voiceProcessingSettings.collectAsStateWithLifecycle()
     val micMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
@@ -416,13 +422,13 @@ fun VoiceControlsSheet(
             append(
                 when {
                     !isSpatialChannel && activeMultiagentCall?.isGroupCall == true ->
-                        pluralStringResource(R.plurals.social_voice_status_group_connected, participants.size, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_group_connected, participantCount, participantCount)
 
                     !isSpatialChannel ->
-                        pluralStringResource(R.plurals.social_voice_status_call_connected, participants.size, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_call_connected, participantCount, participantCount)
 
                     else ->
-                        pluralStringResource(R.plurals.social_voice_status_spatial_connected, participants.size, participants.size)
+                        pluralStringResource(R.plurals.social_voice_status_spatial_connected, participantCount, participantCount)
                 },
             )
             if (audioFocusSuspended) append(audioPausedSuffix)
@@ -801,74 +807,16 @@ fun VoiceControlsSheet(
         }
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        ThemedSectionTitle(stringResource(R.string.social_voice_active_speakers_header, participants.size))
-
-        if (participants.isEmpty()) {
-            // Mirror c1196: empty-speakers notice -> ThemedInline NEUTRAL
-            // polite, incumbent bodySmall kept, no bottom action.
-            ThemedInlineStatusBanner(
-                message = if (state == VoiceSessionState.CONNECTED) {
-                    stringResource(R.string.social_voice_no_speakers_connected)
-                } else {
-                    stringResource(R.string.social_voice_no_speakers_idle)
-                },
-                tone = StatusBadgeTone.NEUTRAL,
-                textStyle = MaterialTheme.typography.bodySmall,
-                liveRegionMode = LiveRegionMode.Polite,
-            )
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
-                val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
-                participants.values.sortedByDescending { it.speaking }.forEach { p ->
-                    key(p.agentId) {
-                        val savedVolume = remember(p.agentId, p.gain, peerVolumes) {
-                            voice.peerVolumeFor(p)
-                        }
-                        val isSelf = p.agentId == host.session.selfId
-                        val showModeratorAction = canModerateSpatial && isSpatialChannel && !isSelf
-                        ParticipantMixerRow(
-                            participant = p,
-                            displayName = resolveVoiceParticipantDisplayName(
-                                agentId = p.agentId,
-                                rawName = host.session.knownName(p.agentId),
-                                selfId = host.session.selfId,
-                                hideNames = hideNames,
-                                anonymousResidentLabel = anonymousResidentLabel,
-                            ),
-                            volume = savedVolume,
-                            onVolumeChange = { vol -> voice.setPeerVolume(p.agentId, vol) },
-                            onToggleMute = { muted -> voice.setPeerMuted(p.agentId, muted) },
-                            canModerate = showModeratorAction,
-                            moderationBusy = moderationActionState.isBusy,
-                            hideNames = hideNames,
-                            isSelf = isSelf,
-                            onModeratorToggleMute = if (showModeratorAction) {
-                                { shouldMute ->
-                                    val _ = host.voiceActionCoordinator.tryLaunch(
-                                        scope = scope,
-                                        group = VoiceActionGroup.MODERATION,
-                                        runningLabel = busyModeratingLabel,
-                                        formatFailure = { formatVoiceFailure(ctx, it, speakerModFailedMsg) },
-                                    ) {
-                                        if (shouldMute) {
-                                            voice.moderateMuteResult(p.agentId)
-                                        } else {
-                                            voice.moderateUnmuteResult(p.agentId)
-                                        }
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-            }
-        }
+        VoiceParticipantMixerSection(
+            host = host,
+            state = state,
+            canModerateSpatial = canModerateSpatial,
+            isSpatialChannel = isSpatialChannel,
+            moderationBusy = moderationActionState.isBusy,
+            scope = scope,
+            busyModeratingLabel = busyModeratingLabel,
+            speakerModFailedMsg = speakerModFailedMsg,
+        )
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         VoiceMicrophoneInputCard(host = host)
@@ -933,5 +881,94 @@ fun VoiceControlsSheet(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             content = panelBody,
         )
+    }
+}
+
+@Composable
+private fun VoiceParticipantMixerSection(
+    host: ViewerHost,
+    state: VoiceSessionState,
+    canModerateSpatial: Boolean,
+    isSpatialChannel: Boolean,
+    moderationBusy: Boolean,
+    scope: CoroutineScope,
+    busyModeratingLabel: String,
+    speakerModFailedMsg: String,
+) {
+    val ctx = LocalContext.current
+    val voice = host.session.voice
+    val participants by voice.participants.collectAsStateWithLifecycle()
+    val peerVolumes by voice.peerVolumes.collectAsStateWithLifecycle()
+    val sortedParticipants = remember(participants) {
+        participants.values.sortedByDescending { it.speaking }
+    }
+
+    ThemedSectionTitle(stringResource(R.string.social_voice_active_speakers_header, participants.size))
+
+    if (sortedParticipants.isEmpty()) {
+        // Mirror c1196: empty-speakers notice -> ThemedInline NEUTRAL
+        // polite, incumbent bodySmall kept, no bottom action.
+        ThemedInlineStatusBanner(
+            message = if (state == VoiceSessionState.CONNECTED) {
+                stringResource(R.string.social_voice_no_speakers_connected)
+            } else {
+                stringResource(R.string.social_voice_no_speakers_idle)
+            },
+            tone = StatusBadgeTone.NEUTRAL,
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = LiveRegionMode.Polite,
+        )
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
+            val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+            sortedParticipants.forEach { p ->
+                key(p.agentId) {
+                    val savedVolume = remember(p.agentId, p.gain, peerVolumes) {
+                        voice.peerVolumeFor(p)
+                    }
+                    val isSelf = p.agentId == host.session.selfId
+                    val showModeratorAction = canModerateSpatial && isSpatialChannel && !isSelf
+                    ParticipantMixerRow(
+                        participant = p,
+                        displayName = resolveVoiceParticipantDisplayName(
+                            agentId = p.agentId,
+                            rawName = host.session.knownName(p.agentId),
+                            selfId = host.session.selfId,
+                            hideNames = hideNames,
+                            anonymousResidentLabel = anonymousResidentLabel,
+                        ),
+                        volume = savedVolume,
+                        onVolumeChange = { vol -> voice.setPeerVolume(p.agentId, vol) },
+                        onToggleMute = { muted -> voice.setPeerMuted(p.agentId, muted) },
+                        canModerate = showModeratorAction,
+                        moderationBusy = moderationBusy,
+                        hideNames = hideNames,
+                        isSelf = isSelf,
+                        onModeratorToggleMute = if (showModeratorAction) {
+                            { shouldMute ->
+                                val _ = host.voiceActionCoordinator.tryLaunch(
+                                    scope = scope,
+                                    group = VoiceActionGroup.MODERATION,
+                                    runningLabel = busyModeratingLabel,
+                                    formatFailure = { formatVoiceFailure(ctx, it, speakerModFailedMsg) },
+                                ) {
+                                    if (shouldMute) {
+                                        voice.moderateMuteResult(p.agentId)
+                                    } else {
+                                        voice.moderateUnmuteResult(p.agentId)
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
     }
 }

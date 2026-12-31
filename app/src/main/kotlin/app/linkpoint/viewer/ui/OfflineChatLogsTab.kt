@@ -212,7 +212,7 @@ internal fun OfflineChatLogsTab(
                     OfflineChatStatus(
                         message = context.getString(
                             R.string.offline_hub_chat_export_failed,
-                            err.message?.takeIf { it.isNotBlank() } ?: "—",
+                            err.toUserFacingError(context, fallbackMessage = "—", logTag = "OfflineChatLogsTab"),
                         ),
                         isError = true,
                     )
@@ -347,7 +347,7 @@ internal fun OfflineChatLogsTab(
                                             status = OfflineChatStatus(
                                                 message = context.getString(
                                                     R.string.offline_hub_chat_share_failed,
-                                                    error.message?.takeIf { it.isNotBlank() } ?: "—",
+                                                    error.toUserFacingError(context, fallbackMessage = "—", logTag = "OfflineChatLogsTab"),
                                                 ),
                                                 isError = true,
                                             )

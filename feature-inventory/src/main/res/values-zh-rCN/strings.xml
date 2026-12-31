@@ -553,7 +553,7 @@
     <string name="social_info_add_to_outfit">添加到 Outfit</string>
     <string name="social_info_add_to_outfit_desc">添加可穿戴和附件而不去掉当前装束</string>
     <string name="social_info_assign_to_stand_walk_run">指派到站、走、跑、飞、坐或其他AO槽</string>
-    <string name="social_info_attach_wear_clothing_body_parts">用此文件夹替换当前服装附件( A)</string>
+    <string name="social_info_attach_wear_clothing_body_parts">用此文件夹替换当前服装与附件</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · 当前文件夹</string>
     <string name="social_info_choose_attachment_point_mode">选择附件点并添加或替换模式</string>
     <string name="social_info_create_link">创建链接…</string>
@@ -575,7 +575,7 @@
     <string name="social_info_protected_system_folders">被保护的系统文件夹不能被重新命名,移动,或被删除.</string>
     <string name="social_info_read_notecard">读取便笺卡</string>
     <string name="social_info_remove_from_current_outfit_desc">脱下此文件夹中已穿戴的衣物、附件和手势</string>
-    <string name="social_info_rename">重命名( E)</string>
+    <string name="social_info_rename">重命名</string>
     <string name="social_info_restore_from_trash">从回收站恢复</string>
     <string name="social_info_rezzes_box_copies_contents_into">刷新框, 将内容复制到文件夹中, 然后清理</string>
     <string name="social_info_take_off">脱去</string>

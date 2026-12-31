@@ -500,7 +500,7 @@ private fun PipelineStepPill(
 
         else -> null
     }
-    val border = statusColors?.borderColor ?: cs.outlineVariant
+    val border = statusColors?.borderColor ?: look.controlBorder
     val bg = statusColors?.containerColor ?: cs.surfaceContainerLowest
     val glyphColor = statusColors?.titleAccentColor ?: cs.onSurfaceVariant
     val labelColor = statusColors?.primaryTextColor ?: cs.onSurface
@@ -596,7 +596,7 @@ fun NonMeshAssetInspectionCard(
                                 .heightIn(min = 160.dp, max = 200.dp)
                                 .clip(LocalLinkpointLook.current.tileShape)
                                 .background(contentCs.surfaceContainerLowest)
-                                .themedBorder(color = contentCs.outlineVariant, shape = LocalLinkpointLook.current.tileShape),
+                                .themedBorder(shape = LocalLinkpointLook.current.tileShape),
                         )
                     }
                     TelemetryStatRow(

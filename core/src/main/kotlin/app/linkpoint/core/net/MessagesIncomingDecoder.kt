@@ -654,6 +654,19 @@ private fun Messages.parseIncomingPrimaryOrNull(id: Int, r: WireReader): Incomin
         Incoming.AvatarProperties(avatar, image, partner, about, born, url, r.u32(), flImage, flAbout)
     }
 
+    Msg.UserInfoReply -> {
+        val agentId = r.uuid()
+        val imViaEmail = r.bool()
+        val directoryVisibility = r.str1()
+        val email = r.str2()
+        Incoming.UserInfoReply(
+            agentId = agentId,
+            imViaEmail = imViaEmail,
+            directoryVisibility = directoryVisibility,
+            email = email,
+        )
+    }
+
     Msg.AvatarGroupsReply -> {
         r.uuid() // AgentID
         val avatar = r.uuid()

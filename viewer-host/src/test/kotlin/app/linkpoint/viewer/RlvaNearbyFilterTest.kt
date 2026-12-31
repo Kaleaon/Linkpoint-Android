@@ -46,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Collections
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -326,7 +327,9 @@ class RlvaNearbyFilterTest {
         host.saveCustomRoutine(wearRoutine)
         host.saveCustomRoutine(summaryRoutine)
 
-        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        // The host wear collector publishes from its own scope when the privacy
+        // policy changes, so gateway callbacks arrive off the test thread.
+        val dispatched = Collections.synchronizedList(mutableListOf<Pair<String, DataMap>>())
         try {
             WearPresencePublisher.resetForTesting()
             WearCompanionPublisher.resetForTesting()
@@ -350,13 +353,22 @@ class RlvaNearbyFilterTest {
             )
             assertFalse(outfitHandled)
             assertFalse(outfitCallbackCalled)
-            val publishedFromHandler = dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
-            assertEquals(1, publishedFromHandler.size)
-            val emptySnapFromHandler = WearCompanionDataMapCodec.outfitsFromDataMap(publishedFromHandler.single().second)
-            assertTrue(emptySnapFromHandler.connected)
-            assertNull(emptySnapFromHandler.activeOutfitId)
-            assertNull(emptySnapFromHandler.activeOutfitTitle)
-            assertTrue(emptySnapFromHandler.outfits.isEmpty())
+            // Applying @showinv=n makes the host wear collector proactively
+            // republish redacted (empty) outfits when the privacy policy
+            // changes, and the handler republishes again on rejection, so the
+            // exact count is timing-dependent. Every publish must be the
+            // empty, connected, no-active-outfit snapshot: fail closed.
+            val publishedFromHandler = synchronized(dispatched) {
+                dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+            }
+            assertTrue(publishedFromHandler.isNotEmpty())
+            for ((_, dataMap) in publishedFromHandler) {
+                val emptySnapFromHandler = WearCompanionDataMapCodec.outfitsFromDataMap(dataMap)
+                assertTrue(emptySnapFromHandler.connected)
+                assertNull(emptySnapFromHandler.activeOutfitId)
+                assertNull(emptySnapFromHandler.activeOutfitTitle)
+                assertTrue(emptySnapFromHandler.outfits.isEmpty())
+            }
 
             // 2. executeRemoteWearOutfit (triggerRemoteWearOutfit path) must reject and republish empty outfits.
             dispatched.clear()
@@ -373,11 +385,19 @@ class RlvaNearbyFilterTest {
             )
             assertFalse(remoteExecuted)
             assertFalse(remoteWearCalled)
-            val publishedFromRemote = dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
-            assertEquals(1, publishedFromRemote.size)
-            val emptySnapFromRemote = WearCompanionDataMapCodec.outfitsFromDataMap(publishedFromRemote.single().second)
-            assertTrue(emptySnapFromRemote.connected)
-            assertTrue(emptySnapFromRemote.outfits.isEmpty())
+            // As above, a late collector republish may join the handler's own
+            // republish; every published snapshot must stay empty/redacted.
+            val publishedFromRemote = synchronized(dispatched) {
+                dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+            }
+            assertTrue(publishedFromRemote.isNotEmpty())
+            for ((_, dataMap) in publishedFromRemote) {
+                val emptySnapFromRemote = WearCompanionDataMapCodec.outfitsFromDataMap(dataMap)
+                assertTrue(emptySnapFromRemote.connected)
+                assertNull(emptySnapFromRemote.activeOutfitId)
+                assertNull(emptySnapFromRemote.activeOutfitTitle)
+                assertTrue(emptySnapFromRemote.outfits.isEmpty())
+            }
 
             // 3. handleWearRunQuickRoutine must block inventory-touching routines but allow non-inventory routines.
             val startedRoutineIds = mutableListOf<String>()
@@ -474,3 +494,4 @@ class RlvaNearbyFilterTest {
         }
     }
 }
+

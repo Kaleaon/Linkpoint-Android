@@ -79,30 +79,39 @@ class NavigationLayoutSettingsTest {
                 NavigationLayoutSettings.KEY_FRIENDS,
                 NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_WORLD,
-                NavigationLayoutSettings.KEY_INVENTORY,
                 NavigationLayoutSettings.KEY_MORE,
             ),
             defaultSettings.compactDestinationOrder(),
         )
         assertFalse(NavigationLayoutSettings.KEY_RADAR in defaultSettings.compactDestinationOrder())
-        assertTrue(NavigationLayoutSettings.KEY_INVENTORY in defaultSettings.compactDestinationOrder())
+        assertFalse(NavigationLayoutSettings.KEY_INVENTORY in defaultSettings.compactDestinationOrder())
         assertFalse(NavigationLayoutSettings.KEY_GROUPS in defaultSettings.compactDestinationOrder())
+        assertEquals(
+            listOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MAP,
+                NavigationLayoutSettings.KEY_WORLD,
+                NavigationLayoutSettings.KEY_INVENTORY,
+                NavigationLayoutSettings.KEY_MORE,
+            ),
+            defaultSettings.withCompactPrimarySlots(NavigationLayoutSettings.MAX_COMPACT_PRIMARY_SLOTS).compactDestinationOrder(),
+        )
     }
 
     @Test
-    fun wideDestinationOrderAlwaysProjectsSixSlotPrimarySliceIndependentOfCompactSlots() {
+    fun wideDestinationOrderAlwaysProjectsFiveSlotPrimarySliceIndependentOfCompactSlots() {
         val expectedDefault = listOf(
             NavigationLayoutSettings.KEY_CHAT,
             NavigationLayoutSettings.KEY_FRIENDS,
             NavigationLayoutSettings.KEY_MAP,
             NavigationLayoutSettings.KEY_WORLD,
-            NavigationLayoutSettings.KEY_INVENTORY,
             NavigationLayoutSettings.KEY_MORE,
         )
         assertEquals(expectedDefault, NavigationLayoutSettings.DEFAULT.wideDestinationOrder())
         assertEquals(
             expectedDefault,
-            NavigationLayoutSettings.DEFAULT.withCompactPrimarySlots(5).wideDestinationOrder(),
+            NavigationLayoutSettings.DEFAULT.withCompactPrimarySlots(6).wideDestinationOrder(),
         )
         assertEquals(
             expectedDefault,
@@ -119,7 +128,6 @@ class NavigationLayoutSettingsTest {
                 NavigationLayoutSettings.KEY_FRIENDS,
                 NavigationLayoutSettings.KEY_GROUPS,
                 NavigationLayoutSettings.KEY_WORLD,
-                NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_MORE,
             ),
             NavigationLayoutPreset.SOCIAL.toSettings().wideDestinationOrder(),
@@ -130,7 +138,6 @@ class NavigationLayoutSettingsTest {
                 NavigationLayoutSettings.KEY_INVENTORY,
                 NavigationLayoutSettings.KEY_OBJECTS,
                 NavigationLayoutSettings.KEY_PARCEL,
-                NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_MORE,
             ),
             NavigationLayoutPreset.BUILDER.toSettings().wideDestinationOrder(),
@@ -141,20 +148,18 @@ class NavigationLayoutSettingsTest {
                 NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_INVENTORY,
-                NavigationLayoutSettings.KEY_FRIENDS,
                 NavigationLayoutSettings.KEY_MORE,
             ),
             NavigationLayoutPreset.EXPLORER.toSettings().wideDestinationOrder(),
         )
 
-        // Swapping two on-rail items updates order within the 6-slot slice without adding secondaries.
+        // Swapping two on-rail items updates order within the 5-slot slice without adding secondaries.
         assertEquals(
             listOf(
                 NavigationLayoutSettings.KEY_FRIENDS,
                 NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_WORLD,
-                NavigationLayoutSettings.KEY_INVENTORY,
                 NavigationLayoutSettings.KEY_MORE,
             ),
             NavigationLayoutSettings.DEFAULT
@@ -162,23 +167,22 @@ class NavigationLayoutSettingsTest {
                 .wideDestinationOrder(),
         )
 
-        // Hiding an on-rail item promotes the next visible destination into the 6th slot.
+        // Hiding an on-rail item promotes the next visible destination into the 5th slot.
         assertEquals(
             listOf(
                 NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_FRIENDS,
-                NavigationLayoutSettings.KEY_MAP,
                 NavigationLayoutSettings.KEY_WORLD,
-                NavigationLayoutSettings.KEY_GROUPS,
+                NavigationLayoutSettings.KEY_INVENTORY,
                 NavigationLayoutSettings.KEY_MORE,
             ),
             NavigationLayoutSettings.DEFAULT
-                .withHidden(NavigationLayoutSettings.KEY_INVENTORY, true)
+                .withHidden(NavigationLayoutSettings.KEY_MAP, true)
                 .wideDestinationOrder(),
         )
 
-        // Moving MORE before WORLD past slot 6 retains both in relative order.
-        val moreBeforeWorldPastSix = NavigationLayoutSettings(
+        // Moving MORE before WORLD past slot 5 retains both in relative order.
+        val moreBeforeWorldPastFive = NavigationLayoutSettings(
             destinationOrder = listOf(
                 NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_FRIENDS,
@@ -195,11 +199,10 @@ class NavigationLayoutSettingsTest {
                 NavigationLayoutSettings.KEY_CHAT,
                 NavigationLayoutSettings.KEY_FRIENDS,
                 NavigationLayoutSettings.KEY_MAP,
-                NavigationLayoutSettings.KEY_INVENTORY,
                 NavigationLayoutSettings.KEY_MORE,
                 NavigationLayoutSettings.KEY_WORLD,
             ),
-            moreBeforeWorldPastSix.wideDestinationOrder(),
+            moreBeforeWorldPastFive.wideDestinationOrder(),
         )
 
         // Hiding all non-protected destinations reduces the wide slice to [world, more].
@@ -391,10 +394,10 @@ class NavigationLayoutSettingsTest {
     @Test
     fun firstReadMigratesLegacyCompactGroupsSlotAndClearsLegacyKey() {
         val cases = listOf(
-            "MAP" to listOf("chat", "friends", "groups", "world", "inventory", "more"),
-            "FRIENDS" to listOf("chat", "groups", "map", "world", "inventory", "more"),
-            "INVENTORY" to listOf("chat", "friends", "map", "world", "groups", "more"),
-            "CHAT" to listOf("groups", "friends", "map", "world", "inventory", "more"),
+            "MAP" to listOf("chat", "friends", "groups", "world", "more"),
+            "FRIENDS" to listOf("chat", "groups", "map", "world", "more"),
+            "INVENTORY" to listOf("chat", "friends", "map", "world", "more"),
+            "CHAT" to listOf("groups", "friends", "map", "world", "more"),
         )
         for ((legacySlot, expectedCompact) in cases) {
             val sp = NavTestSharedPreferences()
@@ -439,7 +442,7 @@ class NavigationLayoutSettingsTest {
 
         val migrated = targetPrefs.navigationLayoutSettings
         assertEquals(
-            listOf("chat", "groups", "map", "world", "inventory", "more"),
+            listOf("chat", "groups", "map", "world", "more"),
             migrated.compactDestinationOrder(),
         )
         assertEquals("", targetPrefs.compactGroupsSlot)
@@ -464,7 +467,7 @@ class NavigationLayoutSettingsTest {
         val prefs = Prefs(sp)
         val custom = NavigationLayoutPreset.BUILDER.toSettings()
             .toggleHidden(NavigationLayoutSettings.KEY_TRANSACTIONS)
-            .withCompactPrimarySlots(5)
+            .withCompactPrimarySlots(6)
 
         prefs.navigationLayoutSettings = custom
 
@@ -495,7 +498,7 @@ class NavigationLayoutSettingsTest {
     fun backupWithoutHiddenTabsClearsStaleLocalHiddenTabsOnImport() {
         val sourceSp = NavTestSharedPreferences()
         val sourcePrefs = Prefs(sourceSp)
-        val noHiddenLayout = NavigationLayoutPreset.SOCIAL.toSettings().withCompactPrimarySlots(5)
+        val noHiddenLayout = NavigationLayoutPreset.SOCIAL.toSettings().withCompactPrimarySlots(6)
         sourcePrefs.navigationLayoutSettings = noHiddenLayout
         assertFalse(
             "Source store without hidden tabs should omit nav_layout_hidden_v1",
@@ -568,7 +571,7 @@ class NavigationLayoutSettingsTest {
         assertEquals("", targetPrefs.compactGroupsSlot)
         assertEquals(expectedMigrated, targetPrefs.navigationLayoutSettings)
         assertEquals(
-            listOf("chat", "friends", "groups", "world", "inventory", "more"),
+            listOf("chat", "friends", "groups", "world", "more"),
             targetPrefs.navigationLayoutSettings.compactDestinationOrder(),
         )
     }
@@ -590,7 +593,7 @@ class NavigationLayoutSettingsTest {
         val targetPrefs = Prefs(targetSp)
         val customized = NavigationLayoutPreset.BUILDER.toSettings()
             .withHidden(NavigationLayoutSettings.KEY_OUTFITS, true)
-            .withCompactPrimarySlots(5)
+            .withCompactPrimarySlots(6)
         targetPrefs.navigationLayoutSettings = customized
         // Also seed a stale legacy key to verify all four keys are cleared.
         targetSp.edit().putString(KEY_COMPACT_GROUPS_SLOT, "CHAT").apply()
@@ -703,7 +706,7 @@ class NavigationLayoutSettingsTest {
         // Custom / non-default layouts take precedence over legacy compactGroupsSlot.
         val explorer = NavigationLayoutPreset.EXPLORER.toSettings()
         assertEquals(explorer, explorer.withLegacyCompactGroupsSlot("INVENTORY"))
-        val reducedSlots = defaultSettings.withCompactPrimarySlots(5)
+        val reducedSlots = defaultSettings.withCompactPrimarySlots(4)
         assertEquals(reducedSlots, reducedSlots.withLegacyCompactGroupsSlot("MAP"))
     }
 }

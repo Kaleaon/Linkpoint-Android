@@ -51,6 +51,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp")
@@ -529,5 +530,69 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         val _ = composeRule.onNodeWithText(emptyFilterMsg)
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun quickSlurlTeleportExceptionsShowInlineErrorAndKeepDrawerOpen() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        host.openPlacesDrawer(PlacesTab.FAVORITES)
+
+        var nextException: Throwable = IOException("Region lookup timed out after 15s")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.fillMaxSize()) {
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
+                    if (open) {
+                        PlacesDrawer(
+                            host = host,
+                            onDismiss = host::closePlacesDrawer,
+                            performQuickTeleport = { _, _, _, _ ->
+                                throw nextException
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cases = listOf(
+            IOException("Region lookup timed out after 15s") to "Region lookup timed out after 15s",
+            IllegalArgumentException("Unknown region: MissingRegion123") to "MissingRegion123",
+        )
+
+        for ((exception, rawLeakToken) in cases) {
+            nextException = exception
+            composeRule.onNodeWithTag("places_slurl_input").performTextClearance()
+            composeRule.onNodeWithTag("places_slurl_input").performTextInput("secondlife://MissingRegion123/128/128/30")
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("places_slurl_go_button")
+                .assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "Drawer must stay open when quick teleport throws ${exception::class.java.simpleName}",
+                host.placesDrawerOpen.value,
+            )
+            val statusNode = composeRule.onNodeWithTag("places_status_message").assertIsDisplayed()
+            val statusText = statusNode.fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Text)
+                ?.joinToString(separator = "") { it.text }
+                .orEmpty()
+            assertTrue(
+                "Expected non-blank inline status error for ${exception::class.java.simpleName}",
+                statusText.isNotBlank(),
+            )
+            assertFalse(
+                "Inline status error must not leak raw exception details: '$statusText'",
+                statusText.contains(rawLeakToken),
+            )
+        }
     }
 }

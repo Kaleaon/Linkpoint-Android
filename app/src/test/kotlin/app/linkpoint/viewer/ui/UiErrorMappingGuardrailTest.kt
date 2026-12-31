@@ -25,11 +25,40 @@ class UiErrorMappingGuardrailTest {
     }
 
     @Test
+    fun viewerControllersHaveNoClassSimpleNameOrUnallowlistedRawThrowableMessageLeaks() {
+        val controllerFiles = UiErrorMappingScanner.resolveViewerControllerFiles()
+        assertTrue(
+            "Expected OfflineBuildStudioController.kt to be included in viewer controller scan",
+            controllerFiles.any { (name, _) -> name == "OfflineBuildStudioController.kt" },
+        )
+        assertFalse(
+            "OfflineBuildStudioController.kt must not be in LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST",
+            "OfflineBuildStudioController.kt" in UiErrorMappingScanner.LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST,
+        )
+        val report = UiErrorMappingScanner.scanViewerControllers(controllerFiles)
+        assertTrue(report.formatFailures(), report.isClean)
+    }
+
+    @Test
     fun migratedHighTrafficAndSimpleNameFilesAreAbsentFromLegacyAllowlist() {
         val migratedFiles = setOf(
             "AppearancePicker.kt",
+            "AssetUploadBulkQueue.kt",
             "AutoReplaceSettingsScreen.kt",
             "BackupRestoreResetSection.kt",
+            "BuildStudioMediaSection.kt",
+            "BuildStudioPbrSection.kt",
+            "BuildStudioScriptRecompileSheet.kt",
+            "BuildStudioSheet.kt",
+            "CockpitDragAndDrop.kt",
+            "EepCameraLightingCaptureDialog.kt",
+            "GestureEditorDialog.kt",
+            "InventoryLinkManagerSheet.kt",
+            "InventorySharePickerSheet.kt",
+            "LslScriptEditorDialog.kt",
+            "LslScriptEditorPanels.kt",
+            "LslScriptEditorStateEffects.kt",
+            "PlanetScreen.kt",
             "ShapeXmlImportPreviewSheet.kt",
             "WorldAoDrawer.kt",
             "DestinationScreens.kt",
@@ -79,6 +108,13 @@ class UiErrorMappingGuardrailTest {
                         e.message ?: e::class.simpleName.orEmpty()
                     }
                 }
+                fun badJavaSimpleName(): String {
+                    return try {
+                        riskyOp()
+                    } catch (e: Exception) {
+                        e::class.java.simpleName
+                    }
+                }
                 fun badOnFailure(res: Result<Unit>): String? {
                     var errorText: String? = null
                     res.onFailure { err ->
@@ -94,9 +130,8 @@ class UiErrorMappingGuardrailTest {
         val simpleNameViolations = violations.filter { it.kind == ViolationKind.CLASS_SIMPLE_NAME }
         val rawMessageViolations = violations.filter { it.kind == ViolationKind.RAW_THROWABLE_MESSAGE }
 
-        assertEquals(1, simpleNameViolations.size)
-        assertEquals(8, simpleNameViolations.single().lineNumber)
-        assertEquals(listOf(8, 14, 18), rawMessageViolations.map { it.lineNumber })
+        assertEquals(listOf(8, 15), simpleNameViolations.map { it.lineNumber })
+        assertEquals(listOf(8, 21, 25), rawMessageViolations.map { it.lineNumber })
     }
 
     @Test
@@ -116,7 +151,15 @@ class UiErrorMappingGuardrailTest {
                     return try {
                         riskyOp()
                     } catch (e: Exception) {
-                        val _ = Log.w("CleanScreen", "Failed (${'$'}{e::class.simpleName}): ${'$'}{e.message}", e)
+                        val _ = Log.w(
+                            "CleanScreen",
+                            "Failed (${'$'}{e::class.java.simpleName}): ${'$'}{e.message}",
+                            e,
+                        )
+                        bugReporter.recordBreadcrumb(
+                            "clean",
+                            "Diagnostic breadcrumb: ${'$'}{e.message ?: e::class.simpleName}",
+                        )
                         if (e.message == disconnectedMsg || e.message?.contains("offline") == true) {
                             disconnectedMsg
                         } else {

@@ -323,4 +323,242 @@ class CellularDataSaverTest {
 
         job.cancel()
     }
+
+    @Test
+    fun `resolveRuntime coordinates textures, preloading, mesh concurrency, parcel audio, and voice bitrate without altering Wi-Fi preferences`() {
+        val balanced = CellularDataSaverPolicy.resolveRuntime(
+            savedMaxTextureDimension = 1024,
+            savedPredictivePreloading = true,
+            baseMeshMaxConcurrent = 6,
+            baseMeshMaxDecodeConcurrent = 4,
+            saverActive = true,
+            preset = CellularDataSaverPreset.BALANCED,
+        )
+        assertEquals(512, balanced.maxTextureDimension)
+        assertFalse(balanced.predictivePreloadingEnabled)
+        assertEquals(4, balanced.meshMaxConcurrent)
+        assertEquals(2, balanced.meshMaxDecodeConcurrent)
+        assertTrue(balanced.parcelAudioGated)
+        assertNull(balanced.maxVoiceBitrateBps)
+
+        val strict = CellularDataSaverPolicy.resolveRuntime(
+            savedMaxTextureDimension = 1024,
+            savedPredictivePreloading = true,
+            baseMeshMaxConcurrent = 6,
+            baseMeshMaxDecodeConcurrent = 4,
+            saverActive = true,
+            preset = CellularDataSaverPreset.STRICT,
+        )
+        assertEquals(256, strict.maxTextureDimension)
+        assertEquals(2, strict.meshMaxConcurrent)
+        assertEquals(1, strict.meshMaxDecodeConcurrent)
+        assertTrue(strict.parcelAudioGated)
+        assertEquals(24_000, strict.maxVoiceBitrateBps)
+
+        val ultra = CellularDataSaverPolicy.resolveRuntime(
+            savedMaxTextureDimension = 1024,
+            savedPredictivePreloading = true,
+            baseMeshMaxConcurrent = 6,
+            baseMeshMaxDecodeConcurrent = 4,
+            saverActive = true,
+            preset = CellularDataSaverPreset.ULTRA,
+        )
+        assertEquals(128, ultra.maxTextureDimension)
+        assertEquals(1, ultra.meshMaxConcurrent)
+        assertEquals(1, ultra.meshMaxDecodeConcurrent)
+        assertTrue(ultra.parcelAudioGated)
+        assertEquals(16_000, ultra.maxVoiceBitrateBps)
+
+        // When saver is inactive (e.g. returned to Wi-Fi), all saved/base Wi-Fi limits are restored intact.
+        val wifiRestored = CellularDataSaverPolicy.resolveRuntime(
+            savedMaxTextureDimension = 1024,
+            savedPredictivePreloading = true,
+            baseMeshMaxConcurrent = 6,
+            baseMeshMaxDecodeConcurrent = 4,
+            saverActive = false,
+            preset = CellularDataSaverPreset.ULTRA,
+        )
+        assertEquals(1024, wifiRestored.maxTextureDimension)
+        assertTrue(wifiRestored.predictivePreloadingEnabled)
+        assertEquals(6, wifiRestored.meshMaxConcurrent)
+        assertEquals(4, wifiRestored.meshMaxDecodeConcurrent)
+        assertFalse(wifiRestored.parcelAudioGated)
+        assertNull(wifiRestored.maxVoiceBitrateBps)
+    }
+
+    @Test
+    fun `MeteredSessionTrafficTracker attributes 8 subsystem buckets, reconciles residual otherBytes, and zeroes all buckets on reset`() {
+        val mib = CellularDataSaverPolicy.BYTES_PER_MIB
+        var nowMs = 1_000L
+        var uidBytes: Long? = 10L * mib
+        var counters = MeteredSubsystemCounters(
+            texturesBytes = 1L * mib,
+            meshesBytes = 1L * mib,
+            materialsBytes = 0L,
+            sculptsBytes = 0L,
+            udpBytes = 1L * mib,
+            parcelAudioBytes = 0L,
+            voiceBytes = 0L,
+        )
+        val tracker = MeteredSessionTrafficTracker(
+            uidBytesProvider = { uidBytes },
+            subsystemCountersProvider = { counters },
+            clockMs = { nowMs },
+        )
+
+        // Unmetered baseline & Wi-Fi activity must not be attributed.
+        assertEquals(0L, tracker.sample(isMeteredNow = false))
+        nowMs += 30_000L
+        uidBytes = 20L * mib
+        counters = counters.copy(texturesBytes = 5L * mib, meshesBytes = 3L * mib)
+        assertEquals(0L, tracker.sample(isMeteredNow = false))
+        assertEquals(MeteredTrafficBreakdown.EMPTY, tracker.meteredTrafficSnapshot.value.breakdown)
+
+        // Transition onto metered network at 20 MiB baseline.
+        assertEquals(0L, tracker.sample(isMeteredNow = true))
+
+        // Metered interval: 10 MiB UID total, with 8.5 MiB attributed across subsystems -> 1.5 MiB residual OTHER.
+        nowMs += 60_000L
+        uidBytes = 30L * mib
+        counters = MeteredSubsystemCounters(
+            texturesBytes = 9L * mib, // +4 MiB
+            meshesBytes = 5L * mib, // +2 MiB
+            materialsBytes = mib / 2, // +0.5 MiB
+            sculptsBytes = mib / 2, // +0.5 MiB
+            udpBytes = 2L * mib, // +1 MiB
+            parcelAudioBytes = mib / 4, // +0.25 MiB
+            voiceBytes = mib / 4, // +0.25 MiB
+        )
+        val total = tracker.sample(isMeteredNow = true, sessionBudgetMb = 100, hourlyBudgetMb = 250)
+        assertEquals(10L * mib, total)
+
+        val snapshot = tracker.meteredTrafficSnapshot.value
+        assertEquals(10L * mib, snapshot.sessionBytes)
+        assertEquals(4L * mib, snapshot.breakdown.texturesBytes)
+        assertEquals(2L * mib, snapshot.breakdown.meshesBytes)
+        assertEquals(mib / 2, snapshot.breakdown.materialsBytes)
+        assertEquals(mib / 2, snapshot.breakdown.sculptsBytes)
+        assertEquals(1L * mib, snapshot.breakdown.udpBytes)
+        assertEquals(mib / 4, snapshot.breakdown.parcelAudioBytes)
+        assertEquals(mib / 4, snapshot.breakdown.voiceBytes)
+        assertEquals(mib + (mib / 2), snapshot.breakdown.otherBytes)
+        assertEquals(10L * mib, snapshot.breakdown.totalBytes)
+        assertEquals(MeteredTrafficSubsystem.TEXTURES, snapshot.breakdown.topSubsystem)
+
+        // Rolling hourly burn rate: 10 MiB in 60s -> 600 MiB/hr (> 250 MB/hr target).
+        val mbPerHour = snapshot.forecast.mbPerHour ?: error("Expected non-null burn rate after 60s metered window")
+        assertEquals(600.0, mbPerHour, 1.0)
+        assertTrue(snapshot.forecast.projectedHourlyExceedsTarget)
+        // Remaining session budget: 90 MiB at 10 MiB/min -> ~9 min.
+        assertEquals(9, snapshot.forecast.estimatedMinutesToSessionBudget)
+
+        // Session reset zeroes flat counter, all 8 breakdown buckets, and forecast.
+        tracker.resetSession(isMeteredNow = true)
+        assertEquals(0L, tracker.meteredSessionBytes.value)
+        assertEquals(MeteredSessionTrafficSnapshot.EMPTY, tracker.meteredTrafficSnapshot.value)
+        for (subsystem in MeteredTrafficSubsystem.entries) {
+            assertEquals(0L, tracker.meteredTrafficSnapshot.value.breakdown.bytesFor(subsystem))
+        }
+    }
+
+    @Test
+    fun `ThermalPresetCoordinator enforces opt-in gating and hysteresis without mutating saved user preset`() {
+        val coordinator = ThermalPresetCoordinator(
+            stepDownHoldMs = 15_000L,
+            cooldownHoldMs = 45_000L,
+        )
+        val coolTelemetry = app.linkpoint.core.diagnostics.ThermalGovernorTelemetry(
+            budgetTier = "STANDARD",
+            emaFrameTimeMs = 16.0f,
+            targetFrameTimeMs = 16.7f,
+            thermalPressure = "NORMAL",
+            thermalHeadroom = 0.25f,
+            thermalHeadroomTier = "COOL",
+            effectiveBatterySaver = false,
+            androidGameMode = "STANDARD",
+            preferPowerEfficiency = false,
+            gpuOverloaded = false,
+        )
+        val hotTelemetry = app.linkpoint.core.diagnostics.ThermalGovernorTelemetry(
+            budgetTier = "CONSERVATIVE",
+            emaFrameTimeMs = 34.0f,
+            targetFrameTimeMs = 16.7f,
+            thermalPressure = "SEVERE",
+            thermalHeadroom = 0.90f,
+            thermalHeadroomTier = "HOT",
+            effectiveBatterySaver = false,
+            androidGameMode = "STANDARD",
+            preferPowerEfficiency = false,
+            gpuOverloaded = true,
+        )
+
+        // 1. Opt-in disabled -> never steps down even under sustained severe heat + GPU overload.
+        val disabled = coordinator.evaluate(
+            telemetry = hotTelemetry,
+            nowMs = 20_000L,
+            thermalCoordinationEnabled = false,
+            userSaverActive = true,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertFalse(disabled.thermalStepDownActive)
+        assertEquals(CellularDataSaverPreset.BALANCED, disabled.effectivePreset)
+        assertEquals(ThermalHealthLevel.HOT, disabled.healthLevel)
+
+        // 2. Brief thermal spike (< 15s) -> does not trigger step-down.
+        val spikeStart = coordinator.evaluate(
+            telemetry = hotTelemetry,
+            nowMs = 100_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = true,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertFalse(spikeStart.thermalStepDownActive)
+        assertEquals(CellularDataSaverPreset.BALANCED, spikeStart.effectivePreset)
+
+        val spikeBeforeHold = coordinator.evaluate(
+            telemetry = hotTelemetry,
+            nowMs = 114_999L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = true,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertFalse(spikeBeforeHold.thermalStepDownActive)
+
+        // 3. Sustained pressure (>= 15s) -> steps down BALANCED -> STRICT.
+        val steppedDown = coordinator.evaluate(
+            telemetry = hotTelemetry,
+            nowMs = 115_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = true,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(steppedDown.thermalStepDownActive)
+        assertTrue(steppedDown.effectiveSaverActive)
+        assertEquals(CellularDataSaverPreset.STRICT, steppedDown.effectivePreset)
+        assertEquals(ThermalStepDownReason.THERMAL_AND_GPU, steppedDown.reason)
+
+        // 4. Brief cool dip (< 45s) -> holds step-down without oscillating.
+        val briefCool = coordinator.evaluate(
+            telemetry = coolTelemetry,
+            nowMs = 130_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = true,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(briefCool.thermalStepDownActive)
+        assertEquals(CellularDataSaverPreset.STRICT, briefCool.effectivePreset)
+        assertEquals(ThermalHealthLevel.COOL, briefCool.healthLevel)
+
+        // 5. Sustained cool (>= 45s after cool start at 130s -> 175s) -> restores BALANCED.
+        val restored = coordinator.evaluate(
+            telemetry = coolTelemetry,
+            nowMs = 175_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = true,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertFalse(restored.thermalStepDownActive)
+        assertEquals(CellularDataSaverPreset.BALANCED, restored.effectivePreset)
+        assertEquals(ThermalStepDownReason.NONE, restored.reason)
+    }
 }
