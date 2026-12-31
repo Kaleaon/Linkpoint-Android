@@ -1,1 +1,0 @@
-attachment_point_picker_dialog|overlay_matrix_font_scale_1.5x_320dp|collapsed_node|node#4 (child='attach_picker_point_0', ancestor='hinge_safe_dialog_pane')
