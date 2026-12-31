@@ -184,4 +184,29 @@ class ErrorRecoveryModalComposeRobolectricTest {
         assertTrue("Sending label must be non-blank", sendingLabel.isNotBlank())
         assertEquals("Could not capture diagnostic bug report.", captureFailed)
     }
+
+    @Test
+    fun disconnectedSafeHomeButtonNavigatesToProvidedSafeHomeDestination() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        triggerRecoveryError(app, code = "DISCONNECTED_HOME_TEST", category = "network")
+        var fallbackTarget: NavDestination? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                ErrorRecoveryModal(
+                    host = app.host,
+                    onNavigateFallback = { fallbackTarget = it },
+                    safeHomeDestination = NavDestination.FRIENDS,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithText(app.getString(R.string.shell_error_recovery_safe_home))
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(NavDestination.FRIENDS, fallbackTarget)
+    }
 }
