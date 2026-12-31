@@ -1093,84 +1093,6 @@ internal fun HygieneFindingsBadge(
 }
 
 @Composable
-private fun DuplicateAssetGroupCard(
-    group: DuplicateAssetGroup,
-    selectedIds: Set<UUID>,
-    onToggleCopy: (UUID) -> Unit,
-) {
-    val density = LocalLinkpointDensity.current
-    val selectedInGroup = group.copies.count { it.item.id in selectedIds }
-    val unselectedInGroup = group.copies.size - selectedInGroup
-
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("inventory_hygiene_dup_group_${group.assetId}"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = density.compactSpacing),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = LocaleFormatters.isolateBidi(group.displayName),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                    Text(
-                        text = stringResource(
-                            UiComponentsR.string.inventory_hygiene_dup_group_subtitle,
-                            assetTypeDisplayName(group.assetType),
-                            pluralStringResource(
-                                UiComponentsR.plurals.inventory_hygiene_copy_count,
-                                group.copyCount,
-                                group.copyCount,
-                            ),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                }
-                if (selectedInGroup > 0) {
-                    Text(
-                        text = pluralStringResource(
-                            UiComponentsR.plurals.inventory_hygiene_surplus_selected,
-                            selectedInGroup,
-                            selectedInGroup,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.primary,
-                        modifier = Modifier
-                            .padding(start = density.compactSpacing)
-                            .testTag("inventory_hygiene_dup_selected_count_${group.assetId}"),
-                    )
-                }
-            }
-            group.copies.forEach { copy ->
-                ThemedHorizontalDivider()
-                val isSelected = copy.item.id in selectedIds
-                val isLastUnselected = !isSelected && unselectedInGroup <= 1
-                DuplicateCopyRow(
-                    copy = copy,
-                    selected = isSelected,
-                    canSelect = !isLastUnselected,
-                    onToggle = { onToggleCopy(copy.item.id) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun HygieneCrawlBlockedCard(
     isConnected: Boolean,
     isCrawling: Boolean,
@@ -1311,7 +1233,7 @@ private fun HygieneEmptyState(
 }
 
 @Composable
-private fun assetTypeDisplayName(assetType: Int): String = when (assetType) {
+internal fun assetTypeDisplayName(assetType: Int): String = when (assetType) {
     0 -> stringResource(UiComponentsR.string.inventory_hygiene_type_texture)
     1 -> stringResource(UiComponentsR.string.inventory_hygiene_type_sound)
     3 -> stringResource(UiComponentsR.string.inventory_hygiene_type_landmark)
