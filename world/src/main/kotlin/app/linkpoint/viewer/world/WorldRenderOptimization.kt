@@ -436,6 +436,26 @@ object WorldRenderOptimization {
     )
 
     /**
+     * Resolve deterministic terrain triplanar fade distances `(fadeStartMeters, fadeEndMeters)`
+     * from [enabled] and [deviceTier] without consulting `basePresetLevel`.
+     */
+    fun resolveTerrainTriplanarFadeBounds(
+        enabled: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Pair<Float, Float> {
+        if (!enabled) return 0f to 0f
+        return when (deviceTier) {
+            DeviceTier.HIGH_END ->
+                GraphicsPreset.ULTRA.terrainTriplanarFadeStartMeters to GraphicsPreset.ULTRA.terrainTriplanarFadeEndMeters
+
+            DeviceTier.STANDARD ->
+                GraphicsPreset.HIGH.terrainTriplanarFadeStartMeters to GraphicsPreset.HIGH.terrainTriplanarFadeEndMeters
+
+            DeviceTier.CONSTRAINED -> 0f to 0f
+        }
+    }
+
+    /**
      * Resolve the cloud shading tier (`uCloudQuality` in `materials/clouds.mat`) from the active
      * [presetLevel], [deviceTier], [batterySaverEnabled], [thermalThrottling], [gpuOverloaded],
      * and [postProcessingSupported] flags.
@@ -526,6 +546,20 @@ object WorldRenderOptimization {
         userDrawDistanceMeters: Float,
         drawDistanceScale: Float,
     ): Float = resolveEffectiveDrawDistanceMetersImpl(userDrawDistanceMeters = userDrawDistanceMeters, drawDistanceScale = drawDistanceScale)
+
+    /**
+     * Resolve the far plane for frustum culling, avatar skinning ceilings, and projected world
+     * labels so remote avatars beyond a governor-reduced world draw distance are not clipped.
+     */
+    fun resolveFrustumFarDistanceMeters(
+        effectiveWorldDrawDistanceMeters: Float,
+        effectiveAvatarDrawDistanceMeters: Float?,
+        marginMeters: Float = 0f,
+    ): Float = resolveFrustumFarDistanceMetersImpl(
+        effectiveWorldDrawDistanceMeters = effectiveWorldDrawDistanceMeters,
+        effectiveAvatarDrawDistanceMeters = effectiveAvatarDrawDistanceMeters,
+        marginMeters = marginMeters,
+    )
 
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 
@@ -748,6 +782,20 @@ object WorldRenderOptimization {
         snapshot,
         scope = scope,
         excludeAntiAliasing = excludeAntiAliasing,
+    )
+
+    /**
+     * Detect which SL [GraphicsPreset] matches the world-graphics fields of [snapshot], ignoring
+     * decoupled avatar fidelity settings and excluding anti-aliasing when [activeBackend] is
+     * [RenderEngineBackend.OPENGL_ES].
+     */
+    fun matchingWorldPreset(
+        snapshot: GraphicsQualitySnapshot,
+        activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+    ): GraphicsPreset? = matchingPreset(
+        snapshot,
+        scope = GraphicsPresetApplyScope.WORLD_ONLY,
+        excludeAntiAliasing = activeBackend == RenderEngineBackend.OPENGL_ES,
     )
 
     /**

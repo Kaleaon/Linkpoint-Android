@@ -43,7 +43,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -598,12 +598,12 @@ fun BuildStudioShapeTab(
     }
 
     ThemedSectionTitle(viewerStringResource("world_build_section_prim_type_preset", "Prim Type Preset"))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ThemedRadioChipGroup(
+        horizontalSpacing = density.listSpacing,
+        verticalSpacing = density.listSpacing,
     ) {
         for (preset in PrimPreset.entries) {
-            ThemedChip(
+            RadioChip(
                 selected = !isSculptMode &&
                     shapeParams.pathCurve == preset.pathCurve &&
                     (shapeParams.profileCurve and BuildStudioShapeLogic.PROFILE_CURVE_MASK) == preset.profileCurve,
@@ -644,19 +644,15 @@ fun BuildStudioShapeTab(
                     }
                 },
                 label = { Text(stringResource(preset.labelRes())) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_prim_preset_${preset.name.lowercase()}"),
+                modifier = Modifier.testTag("build_prim_preset_${preset.name.lowercase()}"),
             )
         }
-        ThemedChip(
+        RadioChip(
             selected = isSculptMode,
             enabled = canEdit,
             onClick = { isSculptMode = true },
             label = { Text(viewerStringResource("world_build_studio_prim_type_sculpted", "Sculpted")) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("build_prim_preset_sculpted"),
+            modifier = Modifier.testTag("build_prim_preset_sculpted"),
         )
     }
 
@@ -718,19 +714,17 @@ fun BuildStudioShapeTab(
             }
 
             ThemedSectionTitle(viewerStringResource("world_build_studio_sculpt_stitching", "Stitching Type"))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ThemedRadioChipGroup(
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
             ) {
                 for (stitching in SculptStitchingType.entries) {
-                    ThemedChip(
+                    RadioChip(
                         selected = sculptStitching == stitching.code,
                         enabled = canEdit,
                         onClick = { sculptStitching = stitching.code },
                         label = { Text(stringResource(stitching.labelRes)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag(stitching.testTag),
+                        modifier = Modifier.testTag(stitching.testTag),
                     )
                 }
             }
@@ -801,22 +795,20 @@ fun BuildStudioShapeTab(
         }
 
         ThemedSectionTitle(viewerStringResource("world_build_studio_hollow_shape", "Hollow Shape"))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ThemedRadioChipGroup(
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
         ) {
             val activeHollowBits = shapeParams.profileCurve and BuildStudioShapeLogic.HOLLOW_SHAPE_MASK
             for (hollowShape in PrimHollowShape.entries) {
-                ThemedChip(
+                RadioChip(
                     selected = activeHollowBits == hollowShape.bits,
                     enabled = canEdit,
                     onClick = {
                         onShapeParamsChange(BuildStudioShapeLogic.withHollowShape(shapeParams, hollowShape))
                     },
                     label = { Text(stringResource(hollowShape.labelRes)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(hollowShape.testTag),
+                    modifier = Modifier.testTag(hollowShape.testTag),
                 )
             }
         }

@@ -265,6 +265,7 @@ internal fun resolveStringResChunk22(name: String): Int = when (name) {
     "world_build_rez_studio_plan_conflict_skip_button" -> R.string.world_build_rez_studio_plan_conflict_skip_button
     "world_build_rez_studio_plan_connected_li_warning" -> R.string.world_build_rez_studio_plan_connected_li_warning
     "world_build_rez_studio_plan_delete_remote_toggle" -> R.string.world_build_rez_studio_plan_delete_remote_toggle
+    "world_build_rez_platform_chip" -> R.string.world_build_rez_platform_chip
     "world_build_rez_studio_plan_delete_remote_toggle_summary" -> R.string.world_build_rez_studio_plan_delete_remote_toggle_summary
     "world_build_rez_studio_plan_empty_hint" -> R.string.world_build_rez_studio_plan_empty_hint
     "world_build_rez_studio_plan_error_open_file" -> R.string.world_build_rez_studio_plan_error_open_file
@@ -963,6 +964,7 @@ internal fun resolveStringResChunk25(name: String): Int = when (name) {
     "world_build_studio_status_multi_select_on" -> R.string.world_build_studio_status_multi_select_on
     "world_build_studio_status_removed_item" -> R.string.world_build_studio_status_removed_item
     "world_build_studio_status_rezzed_foliage" -> R.string.world_build_studio_status_rezzed_foliage
+    "world_build_studio_status_rezzed_platform" -> R.string.world_build_studio_status_rezzed_platform
     "world_build_studio_status_rezzed_preset" -> R.string.world_build_studio_status_rezzed_preset
     "world_build_studio_status_rezzed_random_grass" -> R.string.world_build_studio_status_rezzed_random_grass
     "world_build_studio_status_rezzed_random_tree" -> R.string.world_build_studio_status_rezzed_random_tree

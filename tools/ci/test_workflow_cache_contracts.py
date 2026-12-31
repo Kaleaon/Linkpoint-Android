@@ -2210,6 +2210,74 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             "app-checks must not launch a second cold JVM with a wiped --project-cache-dir",
         )
 
+    def test_split_lib_unit_tests_and_benchmark_dex_jobs_use_isolated_caches_and_readonly_setup_gradle(
+        self,
+    ) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
+        jobs = wf["jobs"]
+
+        lib_job = jobs["lib-unit-tests"]
+        dex_job = jobs["app-benchmark-dex-check"]
+
+        for job_id, job, expected_scope, expected_build_cache_key in (
+            (
+                "lib-unit-tests",
+                lib_job,
+                "lib-unit-tests-shard-${{ matrix.shard_index }}-of-3",
+                "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+            ),
+            (
+                "app-benchmark-dex-check",
+                dex_job,
+                "app-benchmark-dex-check",
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}",
+            ),
+        ):
+            steps = job.get("steps") or []
+            setup_gradle_steps = [
+                step
+                for step in steps
+                if isinstance(step, dict)
+                and str(step.get("uses") or "").startswith("gradle/actions/setup-gradle@")
+            ]
+            self.assertEqual(len(setup_gradle_steps), 1, f"{job_id}: expected 1 setup-gradle step")
+            self.assertIs(
+                (setup_gradle_steps[0].get("with") or {}).get("cache-read-only"),
+                True,
+                f"{job_id}: must keep setup-gradle cache-read-only: true",
+            )
+
+            build_cache_steps = [
+                step
+                for step in steps
+                if isinstance(step, dict) and step.get("id") == "restore-build-cache"
+            ]
+            self.assertEqual(len(build_cache_steps), 1, f"{job_id}: expected 1 build-cache restore step")
+            self.assertEqual(
+                (build_cache_steps[0].get("with") or {}).get("key"),
+                expected_build_cache_key,
+            )
+
+            config_cache_steps = [
+                step
+                for step in steps
+                if isinstance(step, dict)
+                and step.get("uses") == "./.github/actions/setup-gradle-config-cache"
+            ]
+            self.assertEqual(len(config_cache_steps), 1, f"{job_id}: expected 1 config-cache restore step")
+            cc_with = config_cache_steps[0].get("with") or {}
+            self.assertEqual(cc_with.get("scope"), expected_scope)
+            self.assertEqual(cc_with.get("key-version"), "v5")
+            task_sig = str(cc_with.get("task-signature") or "")
+            self.assertIn("-Plinkpoint.skipNativeBuild=true", task_sig)
+            self.assertIn("-Plinkpoint.skipFilamentMaterials=true", task_sig)
+            if job_id == "lib-unit-tests":
+                self.assertIn("-Plinkpoint.maxConcurrentTestModules=2", task_sig)
+                self.assertNotIn(":app:mergeDexBenchmark", task_sig)
+            else:
+                self.assertIn(":app:mergeDexBenchmark", task_sig)
+                self.assertNotIn("testDebugUnitTest", task_sig)
+
     def test_skip_filament_materials_flag_guardrails_across_all_workflows(self) -> None:
         blocked_task_re = re.compile(
             r"(?:^|[\s'\"(=:]):?(?:app:)?(?:assemble\w*|bundle(?!\w*ClassesTo(?:Compile|Runtime)Jar\b)\w*|"
