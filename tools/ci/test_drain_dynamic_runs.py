@@ -246,6 +246,26 @@ class DrainDynamicRunsTest(unittest.TestCase):
                 summary = summary_file.read_text(encoding="utf-8") if summary_file.exists() else ""
                 return proc, after, summary
 
+            # Default-off (omitting --include-in-progress) and explicit --no-include-in-progress
+            # must only fetch status=queued and never touch in_progress runs.
+            for default_args in (
+                ["--no-dry-run", "--min-queued-threshold", "0"],
+                ["--no-dry-run", "--min-queued-threshold", "0", "--no-include-in-progress"],
+            ):
+                with self.subTest(args=default_args):
+                    proc_def, after_def, summary_def = run_cli(default_args)
+                    self.assertEqual(proc_def.returncode, 0, msg=proc_def.stderr)
+                    self.assertEqual(after_def.get("cancelled_ids"), [301])
+                    self.assertNotIn(303, after_def.get("cancelled_ids", []))
+                    fetched_def = [
+                        call[3]
+                        for call in after_def.get("calls", [])
+                        if call[:3] == ["api", "--paginate", "--slurp"]
+                    ]
+                    self.assertTrue(any("status=queued" in ep for ep in fetched_def))
+                    self.assertFalse(any("status=in_progress" in ep for ep in fetched_def))
+                    self.assertNotIn("Total in-progress workflow runs", summary_def)
+
             # Dry-run with --include-in-progress previews both 301 and 303, never 302/304.
             proc_dry, after_dry, summary_dry = run_cli(
                 ["--min-queued-threshold", "0", "--include-in-progress"]
@@ -416,6 +436,24 @@ class DrainDynamicRunsTest(unittest.TestCase):
         md = format_drain_summary_markdown(empty_plan, dry_run=True)
         self.assertIn("Skipped cancellation", md)
         self.assertIn(CUTOVER_RUNBOOK_PATH, md)
+
+    def test_cutover_runbook_step_3_recommends_local_cli_when_queue_saturated(self) -> None:
+        runbook_path = REPO_ROOT / CUTOVER_RUNBOOK_PATH
+        self.assertTrue(runbook_path.is_file(), f"Missing cutover runbook: {runbook_path}")
+        content = runbook_path.read_text(encoding="utf-8")
+        step3_start = content.index("## Step 3:")
+        step4_start = content.index("## Step 4:", step3_start)
+        step3 = content[step3_start:step4_start]
+        self.assertIn("tools/ci/drain_dynamic_runs.py", step3)
+        self.assertIn("--include-in-progress", step3)
+        self.assertIn("--no-dry-run", step3)
+        self.assertIn("workflow_dispatch", step3)
+        self.assertIn("wait in the Actions queue", step3)
+        # Local CLI option must appear before the Actions workflow option in Step 3.
+        self.assertLess(
+            step3.index("tools/ci/drain_dynamic_runs.py"),
+            step3.index("gh workflow run drain-dynamic-runs.yml"),
+        )
 
 
 if __name__ == "__main__":

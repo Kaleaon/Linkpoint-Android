@@ -927,18 +927,11 @@ internal class ViewerHostRenderDomainImpl(
     internal fun persistInventorySnapshotAsync(
         state: InventoryState,
         accountScope: String?,
-    ): Job? {
-        with(host) {
-            if (state.folders.isEmpty() && state.items.isEmpty()) return null
-            val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            return trackInventorySnapshotWriteJob(targetScope) { epoch ->
-                val _ = offlineInventorySnapshotStore.saveSnapshot(
-                    accountScope = targetScope,
-                    state = state,
-                    expectedEpoch = epoch,
-                )
-            }
-        }
+    ): Job? = with(host) {
+        persistInventorySnapshotGuardedAsync(
+            state = state,
+            accountScope = accountScope,
+        )
     }
 
     /**
