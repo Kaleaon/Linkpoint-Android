@@ -31,6 +31,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
+import app.linkpoint.viewer.theme.resolveSegmentedTextActiveUnderlineWidth
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 
 /**
@@ -835,6 +836,7 @@ data class ThemedTabRowStyle(
     val indicatorShape: Shape,
     val showDivider: Boolean = true,
     val showIndicator: Boolean = true,
+    val indicatorHeight: Dp? = null,
 )
 
 fun resolveThemedTabRowStyle(
@@ -858,6 +860,7 @@ fun resolveThemedTabRowStyle(
             indicatorShape = RectangleShape,
             showDivider = false,
             showIndicator = showIndicator,
+            indicatorHeight = 2.dp,
         )
     }
     if (look.look.seg == SegStyle.TEXT) {
@@ -870,6 +873,7 @@ fun resolveThemedTabRowStyle(
             indicatorShape = RectangleShape,
             showDivider = true,
             showIndicator = showIndicator,
+            indicatorHeight = resolveSegmentedTextActiveUnderlineWidth(look),
         )
     }
     val containerColor = look.sectionSurface

@@ -555,7 +555,7 @@ fun resolveFloaterChromeInternal(
     }
     val actionButtonBorderWidth = if (isBevelActionButton || isBorderlessTonal) 0.dp else 1.dp
     val actionButtonUseBevel = isBevelActionButton
-    val actionButtonAlpha = if (isBevelActionButton) {
+    val actionButtonAlpha = if (isBevelActionButton || isBrutalist) {
         1f
     } else {
         resolveActionButtonAlpha(

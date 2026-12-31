@@ -266,11 +266,10 @@ data class LayoutPack(
             bottomStart = 10.dp,
         )
 
-        look.card == CardStyle.CHAMFER -> CutCornerShape(
-            topStart = cornerMedium.coerceAtLeast(6.dp),
-            topEnd = 0.dp,
-            bottomStart = cornerMedium.coerceAtLeast(6.dp),
-            bottomEnd = 0.dp,
+        look.card == CardStyle.CHAMFER -> resolveLeadingEdgeChamferShape(
+            chamferMode = chamferMode,
+            cyberpunkCutSize = CYBERPUNK_CHAMFER_CUT_SIZE,
+            symmetricCutSize = cornerMedium.coerceAtLeast(6.dp),
         )
 
         collapsesToZeroCornerRadius -> RoundedCornerShape(0.dp)
@@ -285,7 +284,7 @@ data class LayoutPack(
 
     /** Sheet drag handle shape: chamfered bar on chamfer packs, flat square bar on zero-radius sharp packs, micro-radius bar on sharp micro-radius packs, capsule pill otherwise. */
     fun dragHandleShape(): CornerBasedShape = when {
-        look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
+        look.card == CardStyle.CHAMFER -> resolveMicroChromeChamferShape(chamferMode)
         collapsesToZeroCornerRadius -> RoundedCornerShape(0.dp)
         isSharpCorners -> RoundedCornerShape(cornerSmall)
         else -> RoundedCornerShape(999.dp)

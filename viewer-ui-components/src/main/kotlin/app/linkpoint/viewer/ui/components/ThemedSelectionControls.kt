@@ -83,6 +83,18 @@ import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.util.Locale
 
 /**
+ * Returns whether [ThemedChip] should delegate to [ThemedHairlineChipTab] in chip-disabled layout
+ * packs (such as Metro or Swiss Grid). Only non-toggleable [Role.Tab] chips use the borderless
+ * hairline tab representation; action, toggle, radio, and untyped chips stay framed via
+ * `FilterChip` / `AssistChip`.
+ */
+fun shouldRouteThemedChipToHairlineTab(
+    chipsEnabled: Boolean,
+    role: Role?,
+    checked: Boolean?,
+): Boolean = !chipsEnabled && role == Role.Tab && checked == null
+
+/**
  * Semantic look-driven chip wrapper replacing raw Material 3 `FilterChip` and `AssistChip` across
  * screen files. Applies [LocalLinkpointLook] chip shape, border, and WCAG-verified active/inactive
  * colors while preserving >= 48dp minimum touch target size.
@@ -308,7 +320,7 @@ fun ThemedChip(
     val chipMergeModifier =
         if (mergeChipSemantics) Modifier.semantics(mergeDescendants = true) {} else Modifier
 
-    if (!look.chipsEnabled) {
+    if (shouldRouteThemedChipToHairlineTab(chipsEnabled = look.chipsEnabled, role = role, checked = checked)) {
         val hairlineTokens = resolveHairlineChipTabTokens(
             selected = effectiveSelected ?: if (active) true else null,
             enabled = enabled,
@@ -320,14 +332,7 @@ fun ThemedChip(
         ThemedHairlineChipTab(
             onClick = onClick,
             label = if (compactHairline) label else densityPaddedLabel,
-            modifier = chipMergeModifier.then(modifier).themedInteractiveState(
-                interactionSource = resolvedInteractionSource,
-                enabled = enabled,
-                shape = hairlineTokens.shape,
-                pointerIcon = PointerIcon.Hand,
-                stateTokens = stateTokens,
-                drawBorder = false,
-            ),
+            modifier = chipMergeModifier.then(modifier),
             selected = selected,
             enabled = enabled,
             playInteractionSound = playInteractionSound,
@@ -960,6 +965,7 @@ fun ThemedHorizontalDivider(
                 isLight = lp.isLight,
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
+                highContrast = highContrast,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
             Column(modifier = modifier) {
@@ -1031,6 +1037,7 @@ fun ThemedVerticalDivider(
                 isLight = lp.isLight,
                 colorScheme = cs,
                 specularHighlight = lp.specularHighlight,
+                highContrast = highContrast,
             )
             val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
             Box(modifier = modifier) {
@@ -1108,7 +1115,6 @@ fun ThemedTabRow(
     val inAeroGlossHost = LocalAeroGlossHost.current
     val isRetroBevel = look.usesRetroBevelChrome()
     val isPivot = look.look.seg == SegStyle.PIVOT
-    val isTextSeg = look.look.seg == SegStyle.TEXT
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val isAquaPorcelain = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
@@ -1228,24 +1234,25 @@ fun ThemedTabRow(
             edgePadding = 0.dp,
             indicator = {
                 if (tabRowStyle.showIndicator) {
-                    if (isPivot || isTextSeg) {
+                    val indicatorHeight = tabRowStyle.indicatorHeight
+                    val indicatorModifier = Modifier
+                        .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
+                        .testTag(THEMED_TAB_ROW_INDICATOR_TAG)
+                    val resolvedIndicatorShape = if (isPivot) RectangleShape else indicatorShape
+                    if (indicatorHeight != null) {
                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier
-                                .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
-                                .testTag(THEMED_TAB_ROW_INDICATOR_TAG),
+                            modifier = indicatorModifier,
                             width = Dp.Unspecified,
-                            height = 2.dp,
+                            height = indicatorHeight,
                             color = contentColor,
-                            shape = if (isPivot) RectangleShape else indicatorShape,
+                            shape = resolvedIndicatorShape,
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier
-                                .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
-                                .testTag(THEMED_TAB_ROW_INDICATOR_TAG),
+                            modifier = indicatorModifier,
                             width = Dp.Unspecified,
                             color = contentColor,
-                            shape = indicatorShape,
+                            shape = resolvedIndicatorShape,
                         )
                     }
                 }
@@ -1261,24 +1268,25 @@ fun ThemedTabRow(
             contentColor = contentColor,
             indicator = {
                 if (tabRowStyle.showIndicator) {
-                    if (isPivot || isTextSeg) {
+                    val indicatorHeight = tabRowStyle.indicatorHeight
+                    val indicatorModifier = Modifier
+                        .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
+                        .testTag(THEMED_TAB_ROW_INDICATOR_TAG)
+                    val resolvedIndicatorShape = if (isPivot) RectangleShape else indicatorShape
+                    if (indicatorHeight != null) {
                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier
-                                .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
-                                .testTag(THEMED_TAB_ROW_INDICATOR_TAG),
+                            modifier = indicatorModifier,
                             width = Dp.Unspecified,
-                            height = 2.dp,
+                            height = indicatorHeight,
                             color = contentColor,
-                            shape = if (isPivot) RectangleShape else indicatorShape,
+                            shape = resolvedIndicatorShape,
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier
-                                .tabIndicatorOffset(selectedTabIndex, matchContentSize = true)
-                                .testTag(THEMED_TAB_ROW_INDICATOR_TAG),
+                            modifier = indicatorModifier,
                             width = Dp.Unspecified,
                             color = contentColor,
-                            shape = indicatorShape,
+                            shape = resolvedIndicatorShape,
                         )
                     }
                 }
