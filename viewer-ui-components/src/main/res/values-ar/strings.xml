@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">تم التقاط عنصر التحكم. استخدم الأسهم للضبط وزر الرجوع للخروج.</string>
+    <string name="account_scope_grid_subtitle">%1$s · تنطبق التغييرات على هذا الحساب فقط</string>
+    <string name="account_scope_reset_action">إعادة تعيين لهذا الحساب</string>
+    <string name="account_scope_saved_for">محفوظ لحساب %1$s</string>
     <string name="alpha_body_map_action_next_zone">منطقة الجسم التالية</string>
     <string name="alpha_body_map_action_previous_zone">منطقة الجسم السابقة</string>
     <string name="alpha_body_map_action_toggle_zone">تبديل %1$s</string>

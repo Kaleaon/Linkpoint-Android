@@ -23,25 +23,11 @@ import app.linkpoint.viewer.data.antiSpamEventThreshold
 import app.linkpoint.viewer.data.antiSpamIncludeOwnObjects
 import app.linkpoint.viewer.data.antiSpamNewlineCap
 import app.linkpoint.viewer.data.antiSpamWindowSeconds
-import app.linkpoint.viewer.data.autoAcceptFriendTp
-import app.linkpoint.viewer.data.autoAwayOnBackground
-import app.linkpoint.viewer.data.autoAwayTimeoutSeconds
-import app.linkpoint.viewer.data.autoResponseEnabled
-import app.linkpoint.viewer.data.autoResponseMessage
-import app.linkpoint.viewer.data.autoResponseMutedEnabled
-import app.linkpoint.viewer.data.autoResponseMutedMessage
-import app.linkpoint.viewer.data.autoResponseNonFriendsEnabled
-import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
 import app.linkpoint.viewer.data.autoSendDictatedChat
-import app.linkpoint.viewer.data.awayMessage
 import app.linkpoint.viewer.data.batterySaverEnabled
 import app.linkpoint.viewer.data.biometricPaymentConfirmEnabled
 import app.linkpoint.viewer.data.biometricPaymentThresholdLinden
 import app.linkpoint.viewer.data.biometricSavedAccountUnlockEnabled
-import app.linkpoint.viewer.data.busyAutoDeclineInventory
-import app.linkpoint.viewer.data.busyAutoDeclineTp
-import app.linkpoint.viewer.data.busyExemptFriendsFromTpDecline
-import app.linkpoint.viewer.data.busyMessage
 import app.linkpoint.viewer.data.chatAiDigestEnabled
 import app.linkpoint.viewer.data.chatAiDigestUnreadThreshold
 import app.linkpoint.viewer.data.chatAiOptOutThreadIds
@@ -50,7 +36,6 @@ import app.linkpoint.viewer.data.chatAiSmartReplyEnabled
 import app.linkpoint.viewer.data.chatAiWifiOnly
 import app.linkpoint.viewer.data.chatAllowMuPose
 import app.linkpoint.viewer.data.chatAutoCloseOoc
-import app.linkpoint.viewer.data.chatAutoReplaceEnabled
 import app.linkpoint.viewer.data.chatAutoSplitLongMessages
 import app.linkpoint.viewer.data.chatBarCommandLineEnabled
 import app.linkpoint.viewer.data.chatFontSize
@@ -85,14 +70,11 @@ import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadCameraBookmarks
 import app.linkpoint.viewer.data.loadCameraRails
 import app.linkpoint.viewer.data.loadChatAiOptOutThreadIds
-import app.linkpoint.viewer.data.loadChatAutoReplaceLists
 import app.linkpoint.viewer.data.loadChatRecentEmojis
 import app.linkpoint.viewer.data.loadChatTranslationAutoThreadIds
 import app.linkpoint.viewer.data.loadContacts
 import app.linkpoint.viewer.data.loadCustomGrids
-import app.linkpoint.viewer.data.loadKeywordAlertConfig
 import app.linkpoint.viewer.data.loadRlvaTrustPolicy
-import app.linkpoint.viewer.data.loadRlvaTrustedOwners
 import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.loadSavedGraphicsPresets
 import app.linkpoint.viewer.data.loadVoiceProcessingSettings
@@ -135,8 +117,6 @@ import app.linkpoint.viewer.data.resolveChatTranslationTargetLanguage
 import app.linkpoint.viewer.data.restoreDebugSettingRollback
 import app.linkpoint.viewer.data.restoreSettingsRollback
 import app.linkpoint.viewer.data.rezPlatformSizeMeters
-import app.linkpoint.viewer.data.rlvaEnabled
-import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
 import app.linkpoint.viewer.data.sendImTypingIndicators
 import app.linkpoint.viewer.data.sendLocalTypingIndicators
 import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
@@ -144,8 +124,6 @@ import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
 import app.linkpoint.viewer.data.showGroupChatInLocalChat
 import app.linkpoint.viewer.data.showImsInLocalChat
-import app.linkpoint.viewer.data.syncAndroidDndToBusy
-import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
 import app.linkpoint.viewer.data.voiceHardwarePttBinding
 import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.data.wayfindingHapticsEnabled
@@ -366,8 +344,6 @@ class ViewerHostSettingsBackupController(
         host.chatAutoCloseOoc.value = prefs.chatAutoCloseOoc
         host.chatAutoSplitLongMessages.value = prefs.chatAutoSplitLongMessages
         host.syncChatOutboundOptionsToSession()
-        host.chatAutoReplaceEnabled.value = prefs.chatAutoReplaceEnabled
-        host.chatAutoReplaceLists.value = prefs.loadChatAutoReplaceLists()
         host.recentEmojiShortcodes.value = prefs.loadChatRecentEmojis()
         val reloadedMouselookVis = prefs.mouselookSelfVisibility
         host.mouselookSelfVisibility.value = reloadedMouselookVis
@@ -449,22 +425,14 @@ class ViewerHostSettingsBackupController(
         host.notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
         host.notifyMissedVoiceCalls.value = prefs.notifyMissedVoiceCalls
         host.notifyAppUpdates.value = prefs.notifyAppUpdates
-        host.keywordAlertConfig.value = prefs.loadKeywordAlertConfig()
         if (syncNotificationTones) {
             host.toneRequestCoordinator.syncFromPrefs(
                 targetChannelKey = targetToneChannelKey,
                 previousPersistedTones = previousPersistedTones,
             )
         }
-        host.rlvaEnabled.value = prefs.rlvaEnabled
-        host.rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
-        val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(activeGridScope)
-        host.rlvaTrustedOwners.value = reloadedRlvaOwners
         val reloadedRlvaPolicy = prefs.loadRlvaTrustPolicy(activeGridScope)
         host.rlvaTrustPolicy.value = reloadedRlvaPolicy
-        host.session.setRlvaEnabled(prefs.rlvaEnabled)
-        host.session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
-        host.session.setRlvaTrustedOwners(reloadedRlvaOwners)
         host.session.setRlvaTrustPolicy(reloadedRlvaPolicy)
         val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
         host.lovenseConfig.value = reloadedLovenseConfig
@@ -476,26 +444,6 @@ class ViewerHostSettingsBackupController(
         host.reloadAutomationPrefs(activeGridScope, cancelPendingTriggers = true)
         host.reloadAccountScopedPreferencesFromStore()
         host.notifyVipFriendIm.value = prefs.notifyVipFriendIm
-        host.setSyncAndroidDndToBusy(prefs.syncAndroidDndToBusy)
-        host.session.updatePresenceConfig(
-            host.session.presenceConfig.value.copy(
-                awayMessage = prefs.awayMessage,
-                busyMessage = prefs.busyMessage,
-                busyAutoDeclineTp = prefs.busyAutoDeclineTp,
-                autoAcceptFriendTp = prefs.autoAcceptFriendTp,
-                busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
-                busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
-                autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
-                autoAwayOnBackground = prefs.autoAwayOnBackground,
-                autoResponseEnabled = prefs.autoResponseEnabled,
-                autoResponseMessage = prefs.autoResponseMessage,
-                autoResponseNonFriendsEnabled = prefs.autoResponseNonFriendsEnabled,
-                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
-                autoResponseMutedEnabled = prefs.autoResponseMutedEnabled,
-                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
-                vipFriendsSkipAutoReply = prefs.vipFriendsSkipAutoReply,
-            ),
-        )
 
         // Advanced & Storage (preserves disk caches and Keystore secrets)
         host.developerModeEnabled.value = prefs.developerModeEnabled

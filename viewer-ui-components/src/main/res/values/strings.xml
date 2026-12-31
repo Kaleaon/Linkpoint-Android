@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Control captured. Use arrows to adjust, Back to exit.</string>
+    <string name="account_scope_grid_subtitle">%1$s · Changes apply only to this account</string>
+    <string name="account_scope_reset_action">Reset for this account</string>
+    <string name="account_scope_saved_for">Saved for %1$s</string>
     <string name="alpha_body_map_action_next_zone">Next body zone</string>
     <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
     <string name="alpha_body_map_action_toggle_zone">Toggle %1$s</string>

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">コントロールを操作中です。矢印キーで調整し、戻るキーで終了します。</string>
+    <string name="account_scope_grid_subtitle">%1$s · 変更はこのアカウントにのみ適用されます</string>
+    <string name="account_scope_reset_action">このアカウントをリセット</string>
+    <string name="account_scope_saved_for">%1$s 用に保存</string>
     <string name="alpha_body_map_action_next_zone">次の部位</string>
     <string name="alpha_body_map_action_previous_zone">前の部位</string>
     <string name="alpha_body_map_action_toggle_zone">%1$sを切り替え</string>
