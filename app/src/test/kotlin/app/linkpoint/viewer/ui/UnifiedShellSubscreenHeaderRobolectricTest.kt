@@ -363,4 +363,91 @@ class UnifiedShellSubscreenHeaderRobolectricTest {
             assertEquals(expectedOnBackground, style.color)
         }
     }
+
+    @Test
+    fun pressShellAndInlineMoreHeadersRenderReturnToTabActionWithMinTouchTarget() {
+        val host = testHost()
+        var hostInShell by mutableStateOf(true)
+        var returnedTo: NavDestination? = null
+
+        composeRule.setContent {
+            val controller = remember { ShellSubscreenHeaderController() }
+            val moreHeaderHostCallback: ((ShellSubscreenHeader?) -> Unit)? = remember(controller, hostInShell) {
+                if (hostInShell) {
+                    { header -> controller.set("more_subscreen", header) }
+                } else {
+                    null
+                }
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                CompositionLocalProvider(
+                    LocalShellSubscreenHeaderController provides controller,
+                    LocalMoreSubscreenHeaderHost provides moreHeaderHostCallback,
+                ) {
+                    Box(Modifier.size(width = 411.dp, height = 840.dp)) {
+                        if (hostInShell) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.BOTTOM_EDITORIAL,
+                                state = makeState(
+                                    pack = LayoutPacks.PRESS,
+                                    selected = NavDestination.MORE,
+                                    subscreenHeader = controller.activeHeader,
+                                ),
+                            ) {
+                                Box(Modifier.fillMaxSize()) {
+                                    MoreScreen(
+                                        host = host,
+                                        returnDestination = NavDestination.WORLD,
+                                        onReturnToDestination = { returnedTo = it },
+                                    )
+                                }
+                            }
+                        } else {
+                            MoreScreen(
+                                host = host,
+                                returnDestination = NavDestination.WORLD,
+                                onReturnToDestination = { returnedTo = it },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        try {
+            composeRule.runOnUiThread {
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+            composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+            val _ = composeRule.onNodeWithTag("more_return_tab_chip")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals("Press shell header return chip should route back to WORLD", NavDestination.WORLD, returnedTo)
+
+            returnedTo = null
+            composeRule.runOnUiThread {
+                hostInShell = false
+                val _ = host.requestAppNavigation(moreScreen = MoreScreen.SETTINGS.name)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag("more_back_button").assertCountEquals(1)
+            composeRule.onAllNodesWithTag("more_return_tab_chip").assertCountEquals(1)
+            val _ = composeRule.onNodeWithTag("more_return_tab_chip")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals("Press inline header return chip should route back to WORLD", NavDestination.WORLD, returnedTo)
+        } finally {
+            host.pendingMoreNavigation.value = null
+        }
+    }
 }

@@ -69,7 +69,8 @@ internal fun inventoryItemSaver(
 /**
  * Holder for [InventoryUiState] modal/picker state backed by [rememberSaveable] so
  * Photo Picker and SAF launchers inside [ChangeThumbnailSheet], [AssetUploadScreen],
- * and [LslScriptEditorDialog] stay mounted across Activity recreation.
+ * [LslScriptEditorDialog], and [InventoryItemTagEditorDialog] stay mounted across
+ * Activity recreation.
  */
 internal class InventoryModalSaveableStates(
     val changeThumbnailTargetState: MutableState<InventoryTarget?> = mutableStateOf(null),
@@ -78,17 +79,18 @@ internal class InventoryModalSaveableStates(
     val uploadTargetFolderIdState: MutableState<UUID?> = mutableStateOf(null),
     val editingScriptState: MutableState<InventoryItem?> = mutableStateOf(null),
     val editingScriptIsNewState: MutableState<Boolean> = mutableStateOf(false),
+    val taggingTargetState: MutableState<InventoryTarget?> = mutableStateOf(null),
 )
 
 @Composable
 internal fun rememberInventoryModalSaveableStates(host: ViewerHost): InventoryModalSaveableStates {
-    val changeThumbnailTargetSaver = remember(host) {
+    val targetSaver = remember(host) {
         inventoryTargetSaver(
             findFolder = { folderId -> host.session.inventory.value.folders[folderId] },
             findItem = { itemId -> host.session.inventory.value.findItem(itemId) },
         )
     }
-    val changeThumbnailTargetState = rememberSaveable(stateSaver = changeThumbnailTargetSaver) {
+    val changeThumbnailTargetState = rememberSaveable(stateSaver = targetSaver) {
         mutableStateOf<InventoryTarget?>(null)
     }
     val showAssetUploadState = rememberSaveable { mutableStateOf(false) }
@@ -103,6 +105,9 @@ internal fun rememberInventoryModalSaveableStates(host: ViewerHost): InventoryMo
         mutableStateOf<InventoryItem?>(null)
     }
     val editingScriptIsNewState = rememberSaveable { mutableStateOf(false) }
+    val taggingTargetState = rememberSaveable(stateSaver = targetSaver) {
+        mutableStateOf<InventoryTarget?>(null)
+    }
     return remember(
         changeThumbnailTargetState,
         showAssetUploadState,
@@ -110,6 +115,7 @@ internal fun rememberInventoryModalSaveableStates(host: ViewerHost): InventoryMo
         uploadTargetFolderIdState,
         editingScriptState,
         editingScriptIsNewState,
+        taggingTargetState,
     ) {
         InventoryModalSaveableStates(
             changeThumbnailTargetState = changeThumbnailTargetState,
@@ -118,6 +124,7 @@ internal fun rememberInventoryModalSaveableStates(host: ViewerHost): InventoryMo
             uploadTargetFolderIdState = uploadTargetFolderIdState,
             editingScriptState = editingScriptState,
             editingScriptIsNewState = editingScriptIsNewState,
+            taggingTargetState = taggingTargetState,
         )
     }
 }

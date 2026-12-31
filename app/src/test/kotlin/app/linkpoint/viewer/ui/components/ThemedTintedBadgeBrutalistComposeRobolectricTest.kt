@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,8 +23,12 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.NotificationAlertSeverity
+import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -229,6 +235,159 @@ class ThemedTintedBadgeBrutalistComposeRobolectricTest {
             "Non-Brutalist badge with showBorder=false and useDefaultBorder=false must omit border",
             emptyList<BorderInfo>(),
             borders,
+        )
+    }
+
+    @Test
+    fun terminalBadgeRendersOpaqueWireframeBorderAnd4dpBadgeShapeEvenWhenShowBorderIsFalseAndCustomShapePassed() {
+        val palette = Palettes.ALL.first()
+        val expectedTerminalBg = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = false)
+            .surfaceContainerLowest
+            .copy(alpha = 1f)
+        val expectedBadgeShape = RoundedCornerShape(4.dp)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                ThemedTintedBadge(
+                    text = "3 LAYERS",
+                    tintColor = MaterialTheme.colorScheme.primary,
+                    tintAlpha = 0.16f,
+                    shape = RoundedCornerShape(12.dp),
+                    showBorder = false,
+                    useDefaultBorder = false,
+                    modifier = Modifier.testTag("terminal_tinted_badge"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val badgeNode = composeRule.onNodeWithTag("terminal_tinted_badge")
+        val _ = badgeNode.assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("3 LAYERS").assertIsDisplayed()
+
+        val aaLayoutInfo = badgeNode.fetchSemanticsNode().layoutInfo
+        val aaBackgrounds = extractBackgroundColors(aaLayoutInfo)
+        assertTrue(
+            "Terminal badge must paint opaque surfaceContainerLowest background with 4dp badgeShape, got $aaBackgrounds",
+            aaBackgrounds.any { (color, shape) ->
+                color == expectedTerminalBg && color.alpha == 1.0f && shape == expectedBadgeShape
+            },
+        )
+        val aaBorders = extractBorders(aaLayoutInfo)
+        assertTrue(
+            "Terminal badge must render a 1.dp opaque 4dp-corner border even when showBorder=false, got $aaBorders",
+            aaBorders.any { border ->
+                border.width == 1.dp &&
+                    border.color != null &&
+                    border.color.alpha == 1.0f &&
+                    border.shape == expectedBadgeShape
+            },
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val hcLayoutInfo = badgeNode.fetchSemanticsNode().layoutInfo
+        val hcBorders = extractBorders(hcLayoutInfo)
+        assertTrue(
+            "High-Contrast Terminal badge must render a 2.dp opaque 4dp-corner border, got $hcBorders",
+            hcBorders.any { border ->
+                border.width == 2.dp &&
+                    border.color != null &&
+                    border.color.alpha == 1.0f &&
+                    border.shape == expectedBadgeShape
+            },
+        )
+    }
+
+    @Test
+    fun terminalStateBlockDiagnosticLogBannerAndNotificationCardRenderOpaqueWireframeBorders() {
+        val palette = Palettes.ALL.first()
+        var capturedLogBorderColor: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = false,
+            ) {
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                val lp = LocalLinkpoint.current
+                capturedLogBorderColor = look.resolveInteractiveBorderColor(
+                    color = cs.primary,
+                    containerColor = cs.surfaceContainerLowest,
+                )
+                val notifStyle = resolveNotificationCardSurfaceStyle(
+                    look = look,
+                    colorScheme = cs,
+                    isActive = true,
+                    isUnread = true,
+                    isCautionCard = false,
+                    alertSeverity = NotificationAlertSeverity.WARNING,
+                    successColor = lp.ok,
+                )
+                Column {
+                    LinkpointStateBlock(
+                        message = "No inventory items found",
+                        title = "Region Offline",
+                        kind = StateBlockKind.EMPTY,
+                        diagnosticLog = "ERR 503: Region handshake timeout",
+                        scrollable = false,
+                        modifier = Modifier.testTag("terminal_state_block"),
+                    )
+                    LinkpointInlineStatusBanner(
+                        feedback = AsyncActionFeedback.Error("Teleport failed"),
+                        testTag = "terminal_inline_banner",
+                    )
+                    ThemedCard(
+                        containerColor = notifStyle.containerColor,
+                        border = notifStyle.border,
+                        accentBarColor = notifStyle.accentBarColor,
+                        modifier = Modifier.testTag("terminal_notification_card"),
+                    ) {
+                        Text("Warning notification")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("REGION OFFLINE").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("ERR 503: Region handshake timeout").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Teleport failed").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Warning notification").assertIsDisplayed()
+
+        val stateBlockBorders = extractBorders(
+            composeRule.onNodeWithTag("terminal_state_block").fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Terminal state block must render opaque 1.dp wireframe borders (card, icon box, and diagnostic log), got $stateBlockBorders",
+            stateBlockBorders.count { it.width == 1.dp && it.color != null && it.color.alpha == 1.0f } >= 3,
+        )
+        assertTrue(
+            "Terminal diagnostic log box must use primary wireframe border ($capturedLogBorderColor), got $stateBlockBorders",
+            stateBlockBorders.any { it.width == 1.dp && it.color == capturedLogBorderColor },
+        )
+
+        val bannerBorders = extractBorders(
+            composeRule.onNodeWithTag("terminal_inline_banner").fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Terminal inline status banner must render an opaque 1.dp wireframe border, got $bannerBorders",
+            bannerBorders.any { it.width == 1.dp && it.color != null && it.color.alpha == 1.0f },
+        )
+
+        val notificationBorders = extractBorders(
+            composeRule.onNodeWithTag("terminal_notification_card").fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Terminal notification card must render an opaque 1.dp wireframe border, got $notificationBorders",
+            notificationBorders.any { it.width == 1.dp && it.color != null && it.color.alpha == 1.0f },
         )
     }
 }
