@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +49,10 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.net.CellularDataSaverPolicy
+import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.net.MeteredTrafficSubsystem
+import app.linkpoint.viewer.net.ThermalHealthLevel
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -60,11 +65,13 @@ import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PipBoySegmentedPhosphorGauge
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
@@ -75,7 +82,25 @@ import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+
+/**
+ * Resident-facing Mobile Health summary state rendered inside [WorldPerformanceMonitorOverlay].
+ * Combines plain-language thermal health, top metered data consumer, hourly burn-rate forecast,
+ * and one-tap preset/thermal-coordination actions.
+ */
+data class MobileHealthOverlayState(
+    val thermalHealthLevel: ThermalHealthLevel = ThermalHealthLevel.UNKNOWN,
+    val thermalStepDownActive: Boolean = false,
+    val effectivePreset: CellularDataSaverPreset = CellularDataSaverPreset.BALANCED,
+    val savedPreset: CellularDataSaverPreset = CellularDataSaverPreset.BALANCED,
+    val thermalCoordinationEnabled: Boolean = false,
+    val topSubsystem: MeteredTrafficSubsystem? = null,
+    val topSubsystemBytes: Long = 0L,
+    val hourlyForecastMbPerHour: Double? = null,
+    val meteredSessionBytes: Long = 0L,
+)
 
 /**
  * Expanded live Performance Monitor Overlay displayed on [WorldScreen] when activated from
@@ -103,6 +128,9 @@ fun WorldPerformanceMonitorOverlay(
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
     onOpenTextureConsole: (() -> Unit)? = null,
+    mobileHealthState: MobileHealthOverlayState? = null,
+    onSelectDataSaverPreset: ((CellularDataSaverPreset) -> Unit)? = null,
+    onToggleThermalCoordination: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -405,6 +433,20 @@ fun WorldPerformanceMonitorOverlay(
                         modifier = Modifier.testTag("world_perf_overlay_art_deco_divider"),
                     )
                 } else {
+                    ThemedHorizontalDivider(
+                        style = ThemedDividerStyle.SUBTLE,
+                        color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
+                    )
+                }
+
+                if (mobileHealthState != null) {
+                    PerfOverlayMobileHealthCard(
+                        state = mobileHealthState,
+                        bodyTextStyle = bodyTextStyle,
+                        rowSpacing = rowSpacing,
+                        onSelectDataSaverPreset = onSelectDataSaverPreset,
+                        onToggleThermalCoordination = onToggleThermalCoordination,
+                    )
                     ThemedHorizontalDivider(
                         style = ThemedDividerStyle.SUBTLE,
                         color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
@@ -1203,4 +1245,163 @@ private fun formatLatencySummary(
     } else {
         "$avgText (${percentiles.joinToString("/")})"
     }
+}
+
+@Composable
+private fun PerfOverlayMobileHealthCard(
+    state: MobileHealthOverlayState,
+    bodyTextStyle: TextStyle,
+    rowSpacing: Dp,
+    onSelectDataSaverPreset: ((CellularDataSaverPreset) -> Unit)?,
+    onToggleThermalCoordination: ((Boolean) -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val thermalLabel = when (state.thermalHealthLevel) {
+        ThermalHealthLevel.COOL -> stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_thermal_cool)
+        ThermalHealthLevel.WARM -> stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_thermal_warm)
+        ThermalHealthLevel.HOT -> stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_thermal_hot)
+        ThermalHealthLevel.CRITICAL -> stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_thermal_critical)
+        ThermalHealthLevel.UNKNOWN -> "—"
+    }
+    val thermalColor = when (state.thermalHealthLevel) {
+        ThermalHealthLevel.COOL -> lp.ok
+        ThermalHealthLevel.WARM -> lp.warn
+        ThermalHealthLevel.HOT -> lp.warn
+        ThermalHealthLevel.CRITICAL -> cs.error
+        ThermalHealthLevel.UNKNOWN -> cs.onSurfaceVariant
+    }
+    val topSubsystemLabel = when (state.topSubsystem) {
+        MeteredTrafficSubsystem.TEXTURES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_textures)
+        MeteredTrafficSubsystem.MESHES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_meshes)
+        MeteredTrafficSubsystem.MATERIALS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_materials)
+        MeteredTrafficSubsystem.SCULPTS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_sculpts)
+        MeteredTrafficSubsystem.UDP -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_udp)
+        MeteredTrafficSubsystem.PARCEL_AUDIO -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_parcel_audio)
+        MeteredTrafficSubsystem.VOICE -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_voice)
+        MeteredTrafficSubsystem.OTHER -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_other)
+        null -> "—"
+    }
+    val dataRateText = when {
+        state.hourlyForecastMbPerHour != null -> stringResource(
+            FeatureSettingsR.string.settings_cellular_data_saver_forecast_rate_mb_hr,
+            LocaleFormatters.formatDecimal(state.hourlyForecastMbPerHour, decimals = 1),
+        )
+
+        state.meteredSessionBytes > 0L -> stringResource(
+            FeatureSettingsR.string.settings_cellular_data_saver_usage_label,
+            LocaleFormatters.formatDecimal(
+                CellularDataSaverPolicy.bytesToMegabytes(state.meteredSessionBytes),
+                decimals = 1,
+            ),
+        )
+
+        else -> "—"
+    }
+    val effectivePresetShortLabel = mobileHealthPresetLabel(state.effectivePreset)
+
+    ThemedSurface(
+        containerColor = cs.surfaceVariant,
+        shape = look.tileShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("world_perf_overlay_mobile_health_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.compactSpacing, vertical = density.microSpacing),
+            verticalArrangement = Arrangement.spacedBy(rowSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_title),
+                    style = bodyTextStyle.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.thermalStepDownActive) {
+                    Text(
+                        text = stringResource(
+                            FeatureWorldToolsR.string.world_perf_overlay_mobile_health_thermal_stepdown,
+                            effectivePresetShortLabel,
+                        ),
+                        style = bodyTextStyle,
+                        color = lp.warn,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("world_perf_overlay_mobile_health_stepdown"),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(
+                    FeatureWorldToolsR.string.world_perf_overlay_mobile_health_thermal,
+                    thermalLabel,
+                ),
+                style = bodyTextStyle,
+                color = thermalColor,
+                modifier = Modifier.testTag("world_perf_overlay_mobile_health_thermal"),
+            )
+            Text(
+                text = stringResource(
+                    FeatureWorldToolsR.string.world_perf_overlay_mobile_health_data,
+                    topSubsystemLabel,
+                    dataRateText,
+                ),
+                style = bodyTextStyle,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_perf_overlay_mobile_health_data"),
+            )
+            if (onSelectDataSaverPreset != null || onToggleThermalCoordination != null) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                ) {
+                    if (onSelectDataSaverPreset != null) {
+                        for (preset in CellularDataSaverPreset.entries) {
+                            ThemedChip(
+                                label = mobileHealthPresetLabel(preset),
+                                selected = state.savedPreset == preset,
+                                accent = cs.primary,
+                                role = Role.RadioButton,
+                                onClick = { onSelectDataSaverPreset(preset) },
+                                modifier = Modifier.testTag("world_perf_overlay_preset_${preset.key}"),
+                            )
+                        }
+                    }
+                    if (onToggleThermalCoordination != null) {
+                        ThemedChip(
+                            label = stringResource(
+                                if (state.thermalCoordinationEnabled) {
+                                    FeatureWorldToolsR.string.world_perf_overlay_mobile_health_thermal_auto_on
+                                } else {
+                                    FeatureWorldToolsR.string.world_perf_overlay_mobile_health_thermal_auto_off
+                                },
+                            ),
+                            selected = state.thermalCoordinationEnabled,
+                            accent = cs.secondary,
+                            role = Role.Switch,
+                            onClick = { onToggleThermalCoordination(!state.thermalCoordinationEnabled) },
+                            modifier = Modifier.testTag("world_perf_overlay_thermal_toggle"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun mobileHealthPresetLabel(preset: CellularDataSaverPreset): String = when (preset) {
+    CellularDataSaverPreset.BALANCED -> stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_preset_balanced)
+    CellularDataSaverPreset.STRICT -> stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_preset_strict)
+    CellularDataSaverPreset.ULTRA -> stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_preset_ultra)
 }

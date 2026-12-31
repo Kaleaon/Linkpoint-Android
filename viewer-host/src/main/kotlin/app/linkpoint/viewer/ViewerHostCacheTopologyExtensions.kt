@@ -56,6 +56,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     assetBlacklistStore.clearAll()
     mediaDomainFilterStore.clearAll()
     lindenLedger.reset()
+    merchantReplyTemplates.reset()
     performanceDeckController.reset()
     landWatchdog.reset()
     parcelAudio.clearAccountScope()
@@ -324,6 +325,7 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                     cacheBucketLabel(bucket),
                 )
             }
+            val _ = advanceCacheTopologyEpoch()
             val needsStreamReset = bucket == CacheBucket.STREAMING
             withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
                 try {
@@ -367,9 +369,7 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                         CacheBucket.GLTF_ASSETS -> {
                             materials.clear()
                             legacyMaterials.clear()
-                            sharedRenderPool.splitSpecularPackCache.clear()
-                            sharedRenderPool.splitTransmissionThicknessPackCache.clear()
-                            sharedRenderPool.ormRepackPackCache.clear()
+                            sharedRenderPool.clearPbrMaterialPackCaches()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                             _assetCacheClearGeneration.update { it + 1L }
                         }

@@ -313,7 +313,7 @@ fun TextureConsoleSheet(
             )
             val containerColor = if (isFrozen) contentCs.primaryContainer else contentCs.surfaceContainer
             val contentColor = if (isFrozen) contentCs.onPrimaryContainer else contentCs.onSurface
-            val borderColor = if (isFrozen) contentCs.primary else contentCs.outlineVariant
+            val borderColor = if (isFrozen) contentCs.primary else look.controlBorder
             ThemedClickableSurface(
                 onClick = onToggleFreeze,
                 shape = look.chipShape,
@@ -707,10 +707,7 @@ private fun TextureConsoleSummaryStrip(
                 .background(cs.surfaceContainerHighest)
                 .then(
                     if (useFlatWireframeChrome) {
-                        Modifier.themedBorder(
-                            border = look.borderStroke(color = cs.outlineVariant),
-                            shape = look.progressTrackShape,
-                        )
+                        Modifier.themedBorder(shape = look.progressTrackShape)
                     } else {
                         Modifier
                     },

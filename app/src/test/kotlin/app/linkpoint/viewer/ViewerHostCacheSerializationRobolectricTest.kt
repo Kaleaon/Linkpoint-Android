@@ -47,6 +47,7 @@ import app.linkpoint.viewer.world.shared.PackedSpecularResult
 import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -492,6 +493,25 @@ class ViewerHostCacheSerializationRobolectricTest {
         } finally {
             host.webViewStorage.backend = originalBackend
         }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun clearCacheBucketAdvancesCacheTopologyEpoch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        switchOnIoBlocking(host, Grid.AGNI)
+        awaitIdleBlocking(host)
+
+        val epochBefore = host.cacheTopologyEpoch.get()
+        host.clearCacheBucket(CacheBucket.SOUNDS)
+        awaitCacheOperationNotRunning(host)
+        awaitIdleBlocking(host)
+
+        assertTrue(
+            "clearCacheBucket must advance cacheTopologyEpoch (before=$epochBefore, after=${host.cacheTopologyEpoch.get()})",
+            host.cacheTopologyEpoch.get() > epochBefore,
+        )
     }
 
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
@@ -2204,39 +2224,9 @@ class ViewerHostCacheSerializationRobolectricTest {
                     estimatedBytes = 32L,
                 ),
             )
-            val specularPackKey = SplitSpecularKey(
-                specularTextureId = UUID.randomUUID(),
-                specularTextureTransform = TextureTransform(),
-                specularColorTextureId = UUID.randomUUID(),
-                specularColorTextureTransform = TextureTransform(),
-                targetMaxDimension = 64,
-            )
-            val specularPackedTexture = TextureData(
-                width = 4,
-                height = 4,
-                hasAlpha = true,
-                levels = listOf(ByteArray(4 * 4 * 4)),
-                isFullyTransparent = false,
-                isTopDown = false,
-                pixelFormat = TexturePixelFormat.RGBA8,
-            )
-            val _ = host.sharedRenderPool.splitSpecularPackCache.put(
-                specularPackKey,
-                PackedSpecularResult(
-                    data = specularPackedTexture,
-                    bakedTransforms = false,
-                    outputTransform = TextureTransform(),
-                    estimatedBytes = 64L,
-                ),
-            )
-            val ormPackKey = OrmRepackKey(
-                mrTextureId = UUID.randomUUID(),
-                occlusionTextureId = UUID.randomUUID(),
-                targetMaxDimension = 64,
-                mrTransform = TextureTransform(),
-                occlusionTransform = TextureTransform(),
-            )
-            val ormPackedTexture = TextureData(
+            assertEquals(1, host.sharedRenderPool.splitTransmissionThicknessPackCache.size)
+
+            val rgbaTexture = TextureData(
                 width = 4,
                 height = 4,
                 hasAlpha = false,
@@ -2245,29 +2235,78 @@ class ViewerHostCacheSerializationRobolectricTest {
                 isTopDown = false,
                 pixelFormat = TexturePixelFormat.RGBA8,
             )
-            val _ = host.sharedRenderPool.ormRepackPackCache.put(
-                ormPackKey,
-                OrmRepackResult(
-                    data = ormPackedTexture,
+            val specularKey = SplitSpecularKey(
+                specularTextureId = UUID.randomUUID(),
+                specularTextureTransform = TextureTransform(),
+                specularColorTextureId = UUID.randomUUID(),
+                specularColorTextureTransform = TextureTransform(),
+                targetMaxDimension = 64,
+            )
+            val _ = host.sharedRenderPool.splitSpecularPackCache.put(
+                specularKey,
+                PackedSpecularResult(
+                    data = rgbaTexture,
+                    bakedTransforms = false,
                     outputTransform = TextureTransform(),
                     estimatedBytes = 64L,
                 ),
             )
             assertEquals(1, host.sharedRenderPool.splitSpecularPackCache.size)
-            assertEquals(1, host.sharedRenderPool.splitTransmissionThicknessPackCache.size)
+
+            val ormKey = OrmRepackKey(
+                mrTextureId = UUID.randomUUID(),
+                occlusionTextureId = UUID.randomUUID(),
+                targetMaxDimension = 64,
+            )
+            val _ = host.sharedRenderPool.ormRepackPackCache.put(
+                ormKey,
+                OrmRepackResult(
+                    data = rgbaTexture,
+                    outputTransform = TextureTransform(),
+                    estimatedBytes = 64L,
+                ),
+            )
             assertEquals(1, host.sharedRenderPool.ormRepackPackCache.size)
+
+            val inFlightOrmKey = OrmRepackKey(
+                mrTextureId = UUID.randomUUID(),
+                occlusionTextureId = UUID.randomUUID(),
+                targetMaxDimension = 64,
+            )
+            val ormFetchStarted = CountDownLatch(1)
+            val ormJobCancelled = CountDownLatch(1)
+            val ormFetchGate = CompletableDeferred<Unit>()
+            assertNull(
+                host.sharedRenderPool.ormRepackPackCache.getOrEnqueue(
+                    key = inFlightOrmKey,
+                    fetchUncompressed = { _, _ ->
+                        ormFetchStarted.countDown()
+                        try {
+                            ormFetchGate.await()
+                            rgbaTexture
+                        } catch (e: CancellationException) {
+                            ormJobCancelled.countDown()
+                            throw e
+                        }
+                    },
+                ),
+            )
+            assertTrue(
+                "In-flight ORM repack job must start before GLTF_ASSETS bucket clear",
+                ormFetchStarted.await(5L, TimeUnit.SECONDS),
+            )
 
             val genBefore = host.assetCacheClearGeneration.value
             host.clearCacheBucket(CacheBucket.GLTF_ASSETS)
             awaitCacheOperationNotRunning(host)
             awaitIdleBlocking(host)
 
-            assertEquals(
-                "GLTF_ASSETS bucket clear must flush splitSpecularPackCache",
-                0,
-                host.sharedRenderPool.splitSpecularPackCache.size,
+            assertTrue(
+                "GLTF_ASSETS bucket clear must cancel in-flight ORM repack jobs",
+                ormJobCancelled.await(5L, TimeUnit.SECONDS),
             )
-            assertNull(host.sharedRenderPool.splitSpecularPackCache.get(specularPackKey))
+            val _ = ormFetchGate.complete(Unit)
+
             assertEquals(
                 "GLTF_ASSETS bucket clear must flush splitTransmissionThicknessPackCache",
                 0,
@@ -2275,11 +2314,18 @@ class ViewerHostCacheSerializationRobolectricTest {
             )
             assertNull(host.sharedRenderPool.splitTransmissionThicknessPackCache.get(packKey))
             assertEquals(
+                "GLTF_ASSETS bucket clear must flush splitSpecularPackCache",
+                0,
+                host.sharedRenderPool.splitSpecularPackCache.size,
+            )
+            assertNull(host.sharedRenderPool.splitSpecularPackCache.get(specularKey))
+            assertEquals(
                 "GLTF_ASSETS bucket clear must flush ormRepackPackCache",
                 0,
                 host.sharedRenderPool.ormRepackPackCache.size,
             )
-            assertNull(host.sharedRenderPool.ormRepackPackCache.get(ormPackKey))
+            assertNull(host.sharedRenderPool.ormRepackPackCache.get(ormKey))
+            assertNull(host.sharedRenderPool.ormRepackPackCache.get(inFlightOrmKey))
             assertEquals(
                 "GLTF_ASSETS bucket clear must increment assetCacheClearGeneration",
                 genBefore + 1L,

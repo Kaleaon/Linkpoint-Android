@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,10 +157,11 @@ fun ContactSheetStudioSheet(
         uploadState is SnapshotUploadState.Uploading
     val isRetaking = retakingTileIndex != null
     val isBusy = savingSheet || savingFrames || isUploading || isRetaking
-    val canDismiss = uploadState !is SnapshotUploadState.Uploading && !savingSheet && !savingFrames
+    val canDismiss = !isBusy
+    val currentOnCanDismissChange by rememberUpdatedState(onCanDismissChange)
 
     LaunchedEffect(canDismiss) {
-        onCanDismissChange(canDismiss)
+        currentOnCanDismissChange(canDismiss)
     }
 
     LaunchedEffect(tiles.size) {
@@ -176,6 +178,7 @@ fun ContactSheetStudioSheet(
         onDispose {
             activeUploadJob?.cancel()
             activeUploadJob = null
+            currentOnCanDismissChange(true)
         }
     }
 
