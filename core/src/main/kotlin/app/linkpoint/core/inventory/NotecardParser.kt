@@ -7,6 +7,19 @@ import java.util.Locale
 import java.util.UUID
 
 /**
+ * Typed, pure-Kotlin reasons why an inventory item cannot be embedded inside a Second Life
+ * notecard. UI layers map these values to localized string resources.
+ */
+enum class NotecardEmbedBlockedReason {
+    LINK_ITEM,
+    LIBRARY_ITEM,
+    TRASH_ITEM,
+    MISSING_COPY_AND_TRANSFER,
+    NO_COPY,
+    NO_TRANSFER,
+}
+
+/**
  * Structured metadata for a single `inv_item` record inside a Second Life / OpenSim
  * notecard's `LLEmbeddedItems` block.
  */
@@ -466,19 +479,36 @@ object NotecardParser {
     /**
      * Enforces Second Life notecard embedding eligibility: allows only non-link, non-Library,
      * non-Trash items where `ownerMask` includes both `PERM_COPY` (`0x8000L`) and
-     * `PERM_TRANSFER` (`0x2000L`). Returns `null` when eligible, or a human-readable reason.
+     * `PERM_TRANSFER` (`0x2000L`). Returns `null` when eligible, or a typed blocking reason.
+     */
+    fun embedEligibilityReason(
+        state: InventoryState,
+        item: InventoryItem,
+    ): NotecardEmbedBlockedReason? = when {
+        item.isLink -> NotecardEmbedBlockedReason.LINK_ITEM
+        state.isLibraryItem(item) -> NotecardEmbedBlockedReason.LIBRARY_ITEM
+        state.isItemInTrash(item) -> NotecardEmbedBlockedReason.TRASH_ITEM
+        !item.canCopy && !item.canTransfer -> NotecardEmbedBlockedReason.MISSING_COPY_AND_TRANSFER
+        !item.canCopy -> NotecardEmbedBlockedReason.NO_COPY
+        !item.canTransfer -> NotecardEmbedBlockedReason.NO_TRANSFER
+        else -> null
+    }
+
+    /**
+     * Enforces Second Life notecard embedding eligibility for non-UI diagnostic callers: returns
+     * `null` when eligible, or an English diagnostic reason string.
      */
     fun embedEligibilityError(
         state: InventoryState,
         item: InventoryItem,
-    ): String? = when {
-        item.isLink -> "Inventory links cannot be embedded in notecards."
-        state.isLibraryItem(item) -> "Library items cannot be embedded in notecards."
-        state.isItemInTrash(item) -> "Items in Trash cannot be embedded in notecards."
-        !item.canCopy && !item.canTransfer -> "Item requires Copy and Transfer permissions to embed."
-        !item.canCopy -> "No-copy items cannot be embedded in notecards."
-        !item.canTransfer -> "No-transfer items cannot be embedded in notecards."
-        else -> null
+    ): String? = when (embedEligibilityReason(state, item)) {
+        NotecardEmbedBlockedReason.LINK_ITEM -> "Inventory links cannot be embedded in notecards."
+        NotecardEmbedBlockedReason.LIBRARY_ITEM -> "Library items cannot be embedded in notecards."
+        NotecardEmbedBlockedReason.TRASH_ITEM -> "Items in Trash cannot be embedded in notecards."
+        NotecardEmbedBlockedReason.MISSING_COPY_AND_TRANSFER -> "Item requires Copy and Transfer permissions to embed."
+        NotecardEmbedBlockedReason.NO_COPY -> "No-copy items cannot be embedded in notecards."
+        NotecardEmbedBlockedReason.NO_TRANSFER -> "No-transfer items cannot be embedded in notecards."
+        null -> null
     }
 
     /**

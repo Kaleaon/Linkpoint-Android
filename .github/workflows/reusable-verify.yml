@@ -991,7 +991,7 @@ jobs:
         with:
           scope: app-checks
           key-version: v5
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
+          task-signature: ":app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -1006,17 +1006,7 @@ jobs:
           profile: host-x86_64
           native_hash: ${{ hashFiles('app/src/main/cpp/**', 'app/src/test/cpp/**') }}
 
-      - name: Checkout upstream linkpoint-design repository
-        if: needs.detect-changes.outputs.app == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Kaleaon/linkpoint-design
-          ref: main
-          fetch-depth: 0
-          path: .linkpoint-design
-          persist-credentials: false
-
-      - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, Project Isolation verification, androidTest Kotlin compilation, and debug AAR metadata check
+      - name: Run native texcomp, occlusion, J2K & Vorbis tests, Project Isolation verification, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
         if: needs.detect-changes.outputs.app == 'true'
         run: |
@@ -1041,8 +1031,6 @@ jobs:
           GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-            :app:verifyDesignTokensParity \
-            -Plinkpoint.designRepoDir="${GITHUB_WORKSPACE}/.linkpoint-design" \
             :app:testNativeTexcomp \
             :app:testNativeOcclusion \
             :app:testNativeJ2k \

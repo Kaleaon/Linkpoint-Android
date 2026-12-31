@@ -822,6 +822,11 @@ internal fun resolveStringResChunk24(name: String): Int = when (name) {
     "world_build_studio_remove_from_object_title" -> R.string.world_build_studio_remove_from_object_title
     "world_build_studio_repeat_u" -> R.string.world_build_studio_repeat_u
     "world_build_studio_repeat_v" -> R.string.world_build_studio_repeat_v
+    "world_build_studio_repeats_per_meter" -> R.string.world_build_studio_repeats_per_meter
+    "world_build_studio_repeats_per_meter_all_faces_hint" -> R.string.world_build_studio_repeats_per_meter_all_faces_hint
+    "world_build_studio_repeats_per_meter_apply" -> R.string.world_build_studio_repeats_per_meter_apply
+    "world_build_studio_repeats_per_meter_face_dimensions" -> R.string.world_build_studio_repeats_per_meter_face_dimensions
+    "world_build_studio_repeats_per_meter_invalid_error" -> R.string.world_build_studio_repeats_per_meter_invalid_error
     "world_build_studio_revolutions" -> R.string.world_build_studio_revolutions
     "world_build_studio_rgb_channels" -> R.string.world_build_studio_rgb_channels
     "world_build_studio_rot_x" -> R.string.world_build_studio_rot_x
