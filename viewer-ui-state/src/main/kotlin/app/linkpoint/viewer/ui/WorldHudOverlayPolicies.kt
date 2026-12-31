@@ -184,11 +184,10 @@ fun computeMinimapAndBannerClearance(
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
     )
-    val minimapEndPaddingForBanner = if (sideToolbarEndClearanceDp > 0.dp) {
-        maxOf(10.dp + extraHorizontalInsetDp, sideToolbarEndClearanceDp)
-    } else {
-        10.dp
-    }
+    val minimapEndPaddingForBanner = maxOf(
+        densityTokens.listSpacing + extraHorizontalInsetDp.coerceAtLeast(0.dp),
+        sideToolbarEndClearanceDp.coerceAtLeast(0.dp),
+    )
     val topBannerLayout = computeTopBannerSlotLayout(
         viewportWidthDp = viewportWidthDp,
         minimapVisible = !zenMode && minimapVisible && !anyBottomSheetExpanded,
