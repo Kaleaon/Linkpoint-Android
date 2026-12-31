@@ -375,6 +375,34 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     LaunchedEffect(renderer, disableCameraConstraints) {
         renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
     }
+    val flycamSpeedMetersPerSec = host.flycamSpeedMetersPerSec.collectAsStateWithLifecycle().value
+    val flycamFeathering = host.flycamFeathering.collectAsStateWithLifecycle().value
+    val flycamAutoLeveling = host.flycamAutoLeveling.collectAsStateWithLifecycle().value
+    val flycamEnabled = host.flycamEnabled.collectAsStateWithLifecycle().value
+    LaunchedEffect(renderer, flycamSpeedMetersPerSec, flycamFeathering, flycamAutoLeveling) {
+        renderer.cameraRig.flycamSpeedMetersPerSec = flycamSpeedMetersPerSec
+        renderer.cameraRig.flycamFeathering = flycamFeathering
+        renderer.cameraRig.flycamAutoLeveling = flycamAutoLeveling
+    }
+    LaunchedEffect(renderer, host) {
+        renderer.cameraRig.modeFlow.collect { mode ->
+            host.syncFlycamActive(mode == app.linkpoint.core.scene.CameraMode.FLYCAM)
+        }
+    }
+    LaunchedEffect(renderer, host, flycamEnabled) {
+        val rigIsFlycam = renderer.cameraRig.mode == app.linkpoint.core.scene.CameraMode.FLYCAM
+        if (flycamEnabled != rigIsFlycam) {
+            renderer.cameraRig.selectMode(
+                target = if (flycamEnabled) {
+                    app.linkpoint.core.scene.CameraMode.FLYCAM
+                } else {
+                    app.linkpoint.core.scene.CameraMode.ORBIT
+                },
+                avatarYaw = host.session.bodyYawRadians,
+            )
+            host.syncFlycamActive(renderer.cameraRig.mode == app.linkpoint.core.scene.CameraMode.FLYCAM)
+        }
+    }
     LaunchedEffect(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
         val clampedFormat = SnapshotCapture.clampFormatForDevice(
             format = selectedSnapshotFormat,

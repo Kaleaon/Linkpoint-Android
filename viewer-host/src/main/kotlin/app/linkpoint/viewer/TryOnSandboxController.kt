@@ -72,6 +72,8 @@ sealed class TryOnPostSessionHandoff {
 
 /** Narrow session boundary used by [TryOnSandboxController] for JVM unit testing. */
 interface TryOnSandboxGateway {
+    fun isCrowdDietActive(): Boolean = false
+    fun crowdDietActiveNotice(): String = ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE.fallbackText
     fun captureSnapshot(): TryOnOutfitSnapshot
     fun computeDiff(baseline: TryOnOutfitSnapshot): TryOnOutfitDiff
     suspend fun revertToSnapshot(snapshot: TryOnOutfitSnapshot): TryOnRevertResult
@@ -108,6 +110,9 @@ class TryOnSandboxController(
         demoName: String,
         wearAction: suspend () -> OutfitActionResult,
     ): OutfitActionResult = mutex.withLock {
+        if (gateway.isCrowdDietActive()) {
+            return@withLock OutfitActionResult.Failed(gateway.crowdDietActiveNotice())
+        }
         val cleanName = demoName.ifBlank { "Demo" }
         _handoff.value = null
         val existing = _session.value

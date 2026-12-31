@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.attachmentOccupancySnapshot
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AttachConflictPreview
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
 private fun buildBomAttachmentSummaries(
@@ -185,20 +187,19 @@ fun BomLayerManagerTab(
 
     val cofId = host.session.currentOutfitFolderId()
     val cofLoaded = cofId != null && cofId in inv.loaded
-    LaunchedEffect(cofId, cofLoaded) {
-        if (cofId != null && !cofLoaded) {
-            refreshing = true
-            try {
-                val err = executeInventoryFolderFetch(context.getString(R.string.bom_layer_error_refresh_cof)) {
-                    host.session.fetchInventoryFolder(cofId)
-                }
-                if (err != null) {
-                    statusIsError = true
-                    status = err
-                }
-            } finally {
-                refreshing = false
+    LaunchedEffect(isConnected, cofId, cofLoaded) {
+        if (!isConnected || cofId == null || cofLoaded) return@LaunchedEffect
+        refreshing = true
+        try {
+            val err = executeInventoryFolderFetch(context.getString(R.string.bom_layer_error_refresh_cof)) {
+                host.session.fetchInventoryFolder(cofId)
             }
+            if (err != null) {
+                statusIsError = true
+                status = err
+            }
+        } finally {
+            refreshing = false
         }
     }
     val cofItems = cofId?.let { inv.items[it] }.orEmpty()
@@ -382,9 +383,11 @@ fun BomLayerManagerTab(
                         }
                     }
                     ThemedIconButton(
+                        enabled = isConnected && !refreshing,
                         onClick = {
+                            if (!isConnected || refreshing) return@ThemedIconButton
+                            refreshing = true
                             scope.launch {
-                                refreshing = true
                                 try {
                                     val _ = runCatching { host.session.requestAgentWearables() }
                                     if (cofId != null) {
@@ -781,12 +784,35 @@ fun BomLayerManagerTab(
                             val detachId = att.detachItemId
                             val localId = att.localId
                             if (detachId == null && localId == null) return@AttachmentSummaryRow
-                            val pointName = if (att.attachmentPoint != 0) att.attachmentPointLabel else ""
+                            val canonicalPointName = if (att.attachmentPoint > 0) {
+                                AttachmentPoints.ALL
+                                    .firstOrNull { it.first == att.attachmentPoint }
+                                    ?.second
+                                    ?.lowercase(Locale.ROOT)
+                                    .orEmpty()
+                            } else {
+                                ""
+                            }
                             val result = runCatching {
                                 when {
-                                    detachId != null -> host.session.detachInventoryItemResult(detachId, pointName)
-                                    localId != null -> host.session.detachWornObjectResult(localId, pointName)
-                                    else -> return@AttachmentSummaryRow
+                                    att.isTemporary && localId != null -> {
+                                        host.session.detachWornObjectResult(localId, canonicalPointName)
+                                    }
+
+                                    detachId != null -> {
+                                        val pointName = canonicalPointName.ifEmpty {
+                                            host.session.resolveAttachmentPointName(detachId).orEmpty()
+                                        }
+                                        host.session.detachInventoryItemResult(detachId, pointName)
+                                    }
+
+                                    localId != null -> {
+                                        host.session.detachWornObjectResult(localId, canonicalPointName)
+                                    }
+
+                                    else -> {
+                                        return@AttachmentSummaryRow
+                                    }
                                 }
                             }.getOrElse {
                                 if (it is CancellationException) throw it
