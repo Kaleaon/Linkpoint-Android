@@ -25,7 +25,7 @@ world/src/test/kotlin/app/linkpoint/viewer/world/PlanetRendererOptimizationTest.
 world/src/test/kotlin/app/linkpoint/viewer/world/RenderMemoryBudgetTest.kt 1
 world/src/test/kotlin/app/linkpoint/viewer/world/RetainedGlesDrawCacheLifecycleTest.kt 2
 world/src/test/kotlin/app/linkpoint/viewer/world/SharedRenderResourcePoolTest.kt 6
-world/src/test/kotlin/app/linkpoint/viewer/world/SharedWorldHelpersTest.kt 5
+world/src/test/kotlin/app/linkpoint/viewer/world/SharedWorldHelpersTest.kt 3
 world/src/test/kotlin/app/linkpoint/viewer/world/TerrainDetailLifecycleTest.kt 2
 world/src/test/kotlin/app/linkpoint/viewer/world/TextureMemoryTierProbeTest.kt 1
 world/src/test/kotlin/app/linkpoint/viewer/world/TextureUsageRoutingTest.kt 1
