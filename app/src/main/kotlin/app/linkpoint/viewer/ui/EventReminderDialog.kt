@@ -274,7 +274,14 @@ internal fun EventReminderPickerDialog(
 
     val useExplicitSave = onSaveReminder != null
     val existingKit = existingReminder?.readyKit
-    var selectedLeadTime by remember(draft.id, existingReminder?.leadTimeMinutes) {
+    val existingLeadTimeMinutes = existingReminder?.leadTimeMinutes
+    val existingOutfitFolderId = existingKit?.outfitFolderId
+    val existingOutfitLabel = existingKit?.outfitLabel
+    val existingLookPresetId = existingKit?.lookPresetId
+    val existingLookPresetName = existingKit?.lookPresetName
+    val existingInviteFriendIds = existingKit?.inviteFriendIds
+    val existingSendOfflineSlurl = existingKit?.sendOfflineSlurl
+    var selectedLeadTime by remember(draft.id, existingLeadTimeMinutes) {
         mutableStateOf(
             existingReminder?.let { ReminderLeadTime.fromMinutes(it.leadTimeMinutes) }
                 ?: ReminderLeadTime.MINUTES_15,
@@ -283,28 +290,28 @@ internal fun EventReminderPickerDialog(
     var readyKitExpanded by remember(draft.id, initialReadyKitExpanded, existingKit) {
         mutableStateOf(initialReadyKitExpanded || (existingKit != null && !existingKit.isEmpty))
     }
-    var selectedOutfitId by remember(draft.id, existingKit?.outfitFolderId) {
-        mutableStateOf(existingKit?.outfitFolderId)
+    var selectedOutfitId by remember(draft.id, existingOutfitFolderId) {
+        mutableStateOf(existingOutfitFolderId)
     }
-    var selectedOutfitLabel by remember(draft.id, existingKit?.outfitLabel) {
-        mutableStateOf(existingKit?.outfitLabel)
+    var selectedOutfitLabel by remember(draft.id, existingOutfitLabel) {
+        mutableStateOf(existingOutfitLabel)
     }
-    var selectedLookPresetId by remember(draft.id, existingKit?.lookPresetId) {
-        mutableStateOf(existingKit?.lookPresetId)
+    var selectedLookPresetId by remember(draft.id, existingLookPresetId) {
+        mutableStateOf(existingLookPresetId)
     }
-    var selectedLookPresetName by remember(draft.id, existingKit?.lookPresetName) {
-        mutableStateOf(existingKit?.lookPresetName)
+    var selectedLookPresetName by remember(draft.id, existingLookPresetName) {
+        mutableStateOf(existingLookPresetName)
     }
-    var selectedFriendIds by remember(draft.id, existingKit?.inviteFriendIds) {
+    var selectedFriendIds by remember(draft.id, existingInviteFriendIds) {
         mutableStateOf(
-            existingKit?.inviteFriendIds
+            existingInviteFriendIds
                 ?.distinct()
                 ?.take(EventReadyKit.MAX_INVITE_FRIENDS)
                 .orEmpty(),
         )
     }
-    var sendOfflineSlurl by remember(draft.id, existingKit?.sendOfflineSlurl) {
-        mutableStateOf(existingKit?.sendOfflineSlurl == true)
+    var sendOfflineSlurl by remember(draft.id, existingSendOfflineSlurl) {
+        mutableStateOf(existingSendOfflineSlurl == true)
     }
     var activeSubPicker by remember(draft.id) { mutableStateOf<ReadyKitSubPicker?>(null) }
 
