@@ -356,14 +356,15 @@ internal fun ContactSetsManagerContent(
 
             is ContactSetManagerMode.EditSet -> {
                 val existing = currentMode.existing
-                var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
-                var selectedColor by remember(existing?.id) {
+                val existingSetId = existing?.id
+                var name by remember(existingSetId) { mutableStateOf(existing?.name.orEmpty()) }
+                var selectedColor by remember(existingSetId) {
                     mutableLongStateOf(existing?.colorArgb ?: ContactSets.DEFAULT_COLOR_ARGB)
                 }
-                var notifyPresence by remember(existing?.id) {
+                var notifyPresence by remember(existingSetId) {
                     mutableStateOf(existing?.notifyPresence ?: true)
                 }
-                var sortByOnline by remember(existing?.id) {
+                var sortByOnline by remember(existingSetId) {
                     mutableStateOf(existing?.sortByOnline ?: true)
                 }
                 Column(
