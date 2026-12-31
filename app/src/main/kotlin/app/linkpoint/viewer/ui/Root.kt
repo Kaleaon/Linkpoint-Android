@@ -406,6 +406,7 @@ internal fun ConnectingScreen(
         ),
         right = SoftKeyAction(
             label = cancelSoftKeyLabel,
+            allowDuringTextInput = true,
             onInvoke = { host.cancelLogin() },
         ),
     )
