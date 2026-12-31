@@ -429,6 +429,66 @@ data class InventoryState(
     }
 
     /**
+     * Resolves the Library starter avatar folder for Character Test under `Library/Clothing/Initial Outfits`
+     * (or `Library/Initial Outfits`). Prefers exact Second Life names (`"Male Shape & Outfit"` /
+     * `"Female Shape & Outfit"`), then deterministically falls back to classic or matching-gender
+     * starter folders for OpenSim grids, returning `null` if no suitable starter folder exists.
+     */
+    fun resolveCharacterTestStarterFolder(gender: CharacterTestGender): InventoryFolder? {
+        val (_, entries) = collectStarterOutfitEntries()
+        if (entries.isEmpty()) return null
+        val exactName = when (gender) {
+            CharacterTestGender.MALE -> "Male Shape & Outfit"
+            CharacterTestGender.FEMALE -> "Female Shape & Outfit"
+        }
+        entries.firstOrNull { it.folder.name.trim().equals(exactName, ignoreCase = true) }?.let { return it.folder }
+        val (positiveTokens, negativeTokens) = when (gender) {
+            CharacterTestGender.MALE -> MALE_STARTER_TOKENS to FEMALE_STARTER_TOKENS
+            CharacterTestGender.FEMALE -> FEMALE_STARTER_TOKENS to MALE_STARTER_TOKENS
+        }
+        fun matchesGender(name: String): Boolean {
+            val tokens = name.lowercase(java.util.Locale.US).split(NON_ALNUM_REGEX).filter { it.isNotEmpty() }.toSet()
+            return tokens.any { it in positiveTokens } && tokens.none { it in negativeTokens }
+        }
+        entries.firstOrNull { it.category == StarterAvatarCategory.CLASSIC && matchesGender(it.folder.name) }
+            ?.let { return it.folder }
+        return entries.firstOrNull { matchesGender(it.folder.name) }?.folder
+    }
+
+    /**
+     * Returns unloaded Library folder IDs along `Library -> Clothing -> Initial Outfits` and its
+     * starter category subfolders so Character Test can load starter folders on demand.
+     */
+    fun unloadedCharacterTestLibraryFolderIds(): List<UUID> {
+        val libRoot = libraryRootId ?: return emptyList()
+        if (libRoot !in loaded) return listOf(libRoot)
+        val starterRootId = resolveStarterOutfitsRootId()
+        if (starterRootId == null) {
+            val unloadedClothing = children(libRoot)
+                .filter { isLibraryFolder(it.id) && it.id !in loaded && (it.name.trim().equals("Clothing", ignoreCase = true) || it.typeDefault == 5) }
+                .map { it.id }
+            return unloadedClothing
+        }
+        if (starterRootId !in loaded) return listOf(starterRootId)
+        val result = ArrayList<UUID>()
+        val visited = HashSet<UUID>()
+        val _ = visited.add(starterRootId)
+        fun collectUnloaded(parentId: UUID, depth: Int) {
+            if (depth > 2) return
+            for (child in children(parentId)) {
+                if (!visited.add(child.id) || !isLibraryFolder(child.id) || child.typeDefault == 47) continue
+                if (child.id !in loaded) {
+                    val _ = result.add(child.id)
+                } else {
+                    collectUnloaded(child.id, depth + 1)
+                }
+            }
+        }
+        collectUnloaded(starterRootId, depth = 0)
+        return result
+    }
+
+    /**
      * Classifies whether a personal folder under `My Outfits` is a wearable outfit following
      * Firestorm `LLOutfitListBase::isOutfitFolder` rules:
      * - `FT_OUTFIT` (`typeDefault == 47`) is always a wearable outfit.
@@ -1912,5 +1972,15 @@ data class InventoryState(
                 val byDate = b.creationDate.compareTo(a.creationDate)
                 if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
             }
+
+        private val NON_ALNUM_REGEX = Regex("[^a-z0-9]+")
+        private val MALE_STARTER_TOKENS = setOf("male", "boy", "man", "men", "roth", "adam")
+        private val FEMALE_STARTER_TOKENS = setOf("female", "girl", "woman", "women", "ruth", "eve")
     }
+}
+
+/** Target starter avatar gender for Second Life / Firestorm Character Test recovery. */
+enum class CharacterTestGender {
+    MALE,
+    FEMALE,
 }
