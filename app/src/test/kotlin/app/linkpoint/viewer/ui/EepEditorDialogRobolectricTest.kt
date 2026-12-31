@@ -28,6 +28,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
@@ -423,5 +424,97 @@ class EepEditorDialogRobolectricTest {
         val _ = composeRule.onNodeWithTag("eep_save_cancel").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun texturePickersAndCollapsibleFixedControlsWorkAcrossSkyAndWaterTabs() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val customTexId = UUID.fromString("12345678-1234-4123-8123-123456789abc")
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val texturesFolderId = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val invFlow = invField.get(app.host.session) as MutableStateFlow<InventoryState>
+        val prevInv = invFlow.value
+        val prevEnv = app.host.session.environment.value
+        val textureItem = InventoryItem(
+            id = UUID.fromString("22222222-2222-4222-8222-222222222222"),
+            parentId = texturesFolderId,
+            name = "Full Moon HD",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = customTexId,
+        )
+        invFlow.value = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                texturesFolderId to InventoryFolder(texturesFolderId, rootId, "Textures", 0, 1),
+            ),
+            items = linkedMapOf(texturesFolderId to listOf(textureItem)),
+            loaded = setOf(rootId, texturesFolderId),
+        )
+        try {
+            mountConstrainedEepEditor(heightDp = 640)
+
+            // Sky tab shows Sun Disc and Moon Disc texture picker rows with >= 48dp touch targets.
+            val _ = composeRule.onNodeWithTag("eep_tex_sun").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_pick").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_reset").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("eep_tex_moon").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_sun_scale").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_moon_scale").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_glow_size").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_glow_focus").performScrollTo().assertIsDisplayed()
+
+            // Independent Moon Position accordion expands to reveal moon azimuth/elevation sliders.
+            composeRule.onNodeWithTag("eep_moon_az").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("eep_section_moon_position").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("eep_moon_az").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_moon_el").performScrollTo().assertIsDisplayed()
+
+            // Cloud Noise texture picker + Advanced Cloud Controls accordion.
+            val _ = composeRule.onNodeWithTag("eep_tex_cloud").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("eep_cloud_variance").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("eep_section_cloud_advanced").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("eep_cloud_r").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_cloud_scroll_x").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_cloud_variance").performScrollTo().assertIsDisplayed()
+
+            // Picking a Sun Disc texture opens InventoryAssetPickerSheet, updates preview, and Reset restores null.
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_pick").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_asset_picker_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("inventory_picker_item_${textureItem.id}").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(customTexId, app.host.session.environment.value.sample(0.0).sky.sunId)
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_value").assertTextEquals("Full Moon HD")
+
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_reset").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals(null, app.host.session.environment.value.sample(0.0).sky.sunId)
+
+            // Water tab exposes Water Normal texture picker, independent 2D wave sliders, and Normal/Refraction accordion.
+            val _ = composeRule.onNodeWithTag("eep_tab_water").performClick()
+            val _ = composeRule.onNodeWithTag("eep_tex_water_normal").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_tex_water_normal_pick").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("eep_tex_water_normal_reset").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("eep_wave1_x").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_wave1_y").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_wave2_x").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_wave2_y").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("eep_scale_above").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("eep_section_water_advanced").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("eep_normal_scale_x").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_scale_above").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_scale_below").performScrollTo().assertIsDisplayed()
+        } finally {
+            invFlow.value = prevInv
+            val prevSample = prevEnv.sample(0.0)
+            app.host.session.setFixedEnvironment(prevSample.sky, prevSample.water, null)
+        }
     }
 }
