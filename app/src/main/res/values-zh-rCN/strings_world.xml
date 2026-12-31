@@ -839,6 +839,7 @@
     <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_cd">重做%1$s</string>
     <string name="world_build_rez_platform_chip">生成平台 (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">参考净土地影响增量：~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="other">继续前请确认更新世界中的 %1$d 个现有图元。</item>
     </plurals>

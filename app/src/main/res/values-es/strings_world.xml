@@ -965,6 +965,7 @@
     <string name="world_build_move_to_inventory_cd">Mover elemento al inventario</string>
     <string name="world_build_redo_kind_cd">Rehacer %1$s</string>
     <string name="world_build_rez_platform_chip">Crear plataforma (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Diferencia neta orientativa de impacto en terreno: ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="one">Confirma la actualización de %1$d prim activo en el mundo antes de continuar.</item>
         <item quantity="other">Confirma la actualización de %1$d prims activos en el mundo antes de continuar.</item>

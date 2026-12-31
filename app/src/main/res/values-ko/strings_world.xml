@@ -839,6 +839,7 @@
     <string name="world_build_move_to_inventory_cd">아이템을 인벤토리로 이동</string>
     <string name="world_build_redo_kind_cd">%1$s 다시 실행</string>
     <string name="world_build_rez_platform_chip">플랫폼 레즈 (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">참고 순 랜드 임팩트 변화량: ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="other">계속하기 전에 인월드 라이브 프림 %1$d개의 업데이트를 승인하세요.</item>
     </plurals>

@@ -965,6 +965,7 @@
     <string name="world_build_move_to_inventory_cd">Mover item para o inventário</string>
     <string name="world_build_redo_kind_cd">Refazer %1$s</string>
     <string name="world_build_rez_platform_chip">Materializar plataforma (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Delta líquido orientativo de Land Impact: ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="one">Confirme a atualização de %1$d prim ativo no mundo antes de continuar.</item>
         <item quantity="other">Confirme a atualização de %1$d prims ativos no mundo antes de continuar.</item>

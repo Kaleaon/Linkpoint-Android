@@ -839,6 +839,7 @@
     <string name="world_build_move_to_inventory_cd">アイテムをインベントリへ移動</string>
     <string name="world_build_redo_kind_cd">%1$s をやり直す</string>
     <string name="world_build_rez_platform_chip">プラットフォームをRez (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">参考ランドインパクト純増分: ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="other">続行する前に、インワールドの既存プリム%1$d個の更新を承認してください。</item>
     </plurals>

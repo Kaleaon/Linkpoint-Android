@@ -965,6 +965,7 @@
     <string name="world_build_move_to_inventory_cd">Sposta elemento nell\'inventario</string>
     <string name="world_build_redo_kind_cd">Ripristina %1$s</string>
     <string name="world_build_rez_platform_chip">Rezza piattaforma (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Delta netto indicativo del Land Impact: ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="one">Conferma l\'aggiornamento di %1$d prim attivo nel mondo prima di continuare.</item>
         <item quantity="other">Conferma l\'aggiornamento di %1$d prim attivi nel mondo prima di continuare.</item>

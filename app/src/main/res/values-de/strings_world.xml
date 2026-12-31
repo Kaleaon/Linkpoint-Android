@@ -902,6 +902,7 @@
     <string name="world_build_move_to_inventory_cd">Objekt ins Inventar verschieben</string>
     <string name="world_build_redo_kind_cd">Wiederherstellen: %1$s</string>
     <string name="world_build_rez_platform_chip">Plattform rezzen (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Geschätzte Netto-Differenz (Land Impact): ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="one">Bestätige die Aktualisierung von %1$d Live-Prim in der Welt, bevor du fortfährst.</item>
         <item quantity="other">Bestätige die Aktualisierung von %1$d Live-Prims in der Welt, bevor du fortfährst.</item>

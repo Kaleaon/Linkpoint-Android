@@ -67,6 +67,7 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_build_foliage_tree_species_9" -> R.string.world_build_foliage_tree_species_9
     "world_build_move_to_inventory_cd" -> R.string.world_build_move_to_inventory_cd
     "world_build_rez_platform_chip" -> R.string.world_build_rez_platform_chip
+    "world_build_rez_studio_plan_advisory_li_delta_label" -> R.string.world_build_rez_studio_plan_advisory_li_delta_label
     "world_build_rez_studio_plan_blocker_linkset_distance" -> R.string.world_build_rez_studio_plan_blocker_linkset_distance
     "world_build_rez_studio_plan_error_open_file" -> R.string.world_build_rez_studio_plan_error_open_file
     "world_build_rez_studio_plan_failed_blocked_by_session" -> R.string.world_build_rez_studio_plan_failed_blocked_by_session

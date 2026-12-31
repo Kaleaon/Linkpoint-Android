@@ -1028,6 +1028,7 @@
     <string name="world_build_move_to_inventory_cd">Переместить предмет в инвентарь</string>
     <string name="world_build_redo_kind_cd">Повторить: %1$s</string>
     <string name="world_build_rez_platform_chip">Создать платформу (%1$s м)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Справочная чистая дельта Land Impact: ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="one">Подтвердите обновление %1$d существующего прима в мире перед продолжением.</item>
         <item quantity="few">Подтвердите обновление %1$d существующих примов в мире перед продолжением.</item>

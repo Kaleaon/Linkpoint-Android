@@ -1154,6 +1154,7 @@
     <string name="world_build_move_to_inventory_cd">نقل العنصر إلى المخزون</string>
     <string name="world_build_redo_kind_cd">إعادة %1$s</string>
     <string name="world_build_rez_platform_chip">إنشاء منصة (%1$s م)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">صافي فرق تأثير الأرض الإرشادي: ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="zero">أكّد تحديث %1$d كائن حي في العالم قبل المتابعة.</item>
         <item quantity="one">أكّد تحديث كائن حي واحد (%1$d) في العالم قبل المتابعة.</item>

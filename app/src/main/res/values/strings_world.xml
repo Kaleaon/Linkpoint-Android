@@ -905,6 +905,7 @@
     <string name="world_build_move_to_inventory_cd">Move item to inventory</string>
     <string name="world_build_redo_kind_cd">Redo %1$s</string>
     <string name="world_build_rez_platform_chip">Rez Platform (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Net advisory Land Impact delta: ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="one">Confirm updating %1$d live in-world prim before continuing.</item>
         <item quantity="other">Confirm updating %1$d live in-world prims before continuing.</item>

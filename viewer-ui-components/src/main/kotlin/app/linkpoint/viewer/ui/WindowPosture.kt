@@ -619,9 +619,15 @@ fun shouldUseCompactScriptConsoleUnifiedScroll(availableHeight: Dp): Boolean = a
 
 /**
  * Returns `true` when the post-disconnect chat sheet should render a unified compact list in
- * short containers (`< 360.dp`).
+ * short or large-font containers (`< 360.dp * max(1.0f, fontScale)`).
  */
-fun shouldUseUnifiedCompactDisconnectList(availableHeight: Dp): Boolean = availableHeight < COMPACT_DISCONNECT_LIST_MIN_HEIGHT
+fun shouldUseUnifiedCompactDisconnectList(
+    availableHeight: Dp,
+    fontScale: Float = 1.0f,
+): Boolean {
+    val safeScale = if (fontScale.isFinite() && fontScale > 1.0f) fontScale else 1.0f
+    return availableHeight < (COMPACT_DISCONNECT_LIST_MIN_HEIGHT.value * safeScale).dp
+}
 
 /**
  * Returns `true` when a HUD telemetry overlay (Lag Meter / Performance Overlay) is constrained

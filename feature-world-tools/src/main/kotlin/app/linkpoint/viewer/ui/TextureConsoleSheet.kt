@@ -30,6 +30,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -234,7 +235,7 @@ fun TextureConsoleSheet(
 
     // Retain the frozen snapshot locally so live parent recompositions do not overwrite rows while frozen.
     var displayedSnapshot by remember { mutableStateOf(snapshot) }
-    var displayedTrackedGpuMb by remember { mutableStateOf(trackedGpuMb) }
+    var displayedTrackedGpuMb by remember { mutableIntStateOf(trackedGpuMb) }
     var displayedAssetTelemetry by remember { mutableStateOf(assetTelemetry) }
     var displayedStreamerStats by remember { mutableStateOf(streamerStats) }
 

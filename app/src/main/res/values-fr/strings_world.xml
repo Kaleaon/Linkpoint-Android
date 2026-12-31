@@ -965,6 +965,7 @@
     <string name="world_build_move_to_inventory_cd">Déplacer l\'élément dans l\'inventaire</string>
     <string name="world_build_redo_kind_cd">Rétablir %1$s</string>
     <string name="world_build_rez_platform_chip">Rezzer plateforme (%1$sm)</string>
+    <string name="world_build_rez_studio_plan_advisory_li_delta_label">Delta net indicatif d\'impact terrain : ~%1$d LI</string>
     <plurals name="world_build_rez_studio_plan_blocker_in_place_update_approval">
         <item quantity="one">Confirmez la mise à jour de %1$d prim actif dans le monde avant de continuer.</item>
         <item quantity="other">Confirmez la mise à jour de %1$d prims actifs dans le monde avant de continuer.</item>

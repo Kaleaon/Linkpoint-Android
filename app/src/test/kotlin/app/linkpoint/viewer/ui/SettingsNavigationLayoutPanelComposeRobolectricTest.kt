@@ -9,6 +9,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1509,8 +1511,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
     @Test
     fun boundaryHandoffFallsBackToRowContainerWhenBothMoveButtonsDisable() {
         composeRule.setContent {
-            var index by remember { mutableStateOf(1) }
-            var totalCount by remember { mutableStateOf(2) }
+            var index by remember { mutableIntStateOf(1) }
+            var totalCount by remember { mutableIntStateOf(2) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 NavigationLayoutDestinationRow(
                     key = NavigationLayoutSettings.KEY_GROUPS,
@@ -1679,7 +1681,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
     @Test
     fun highFontScaleCompactDestinationRowWrapsTextWithoutClipping48dpActions() {
-        var fontScale by mutableStateOf(1.75f)
+        var fontScale by mutableFloatStateOf(1.75f)
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             val scaledDensity = Density(density = baseDensity.density, fontScale = fontScale)

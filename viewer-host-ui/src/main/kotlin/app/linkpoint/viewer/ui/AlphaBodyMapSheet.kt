@@ -29,7 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -196,7 +195,6 @@ fun AlphaBodyMapSheet(
     val density = LocalLinkpointDensity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
@@ -343,7 +341,8 @@ fun AlphaBodyMapSheet(
             }
         },
         paneTitleText = stringResource(ViewerResourceBridge.stringResByName("alpha_body_map_title", "Alpha Body Map")),
-        sheetState = sheetState,
+        canDismiss = !saving,
+        compactBodyHeaderReserve = 240.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -623,12 +622,14 @@ fun AlphaBodyMapSheet(
                         .linkpointPoliteStatus("$channelSummaryText. $previewStatusText", mergeDescendants = true)
                         .testTag("alpha_body_map_channel_strip"),
                 ) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(density.cardContentPadding),
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalSpacing = look.densityTokens.listSpacing,
+                        verticalSpacing = look.densityTokens.compactSpacing,
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = channelSummaryText,
@@ -636,7 +637,6 @@ fun AlphaBodyMapSheet(
                             color = contentCs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
