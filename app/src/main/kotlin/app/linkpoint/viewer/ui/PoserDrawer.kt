@@ -310,6 +310,7 @@ fun PoserDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        stargateChevronIndex = selectedGroup.ordinal,
         modifier = modifier.testTag("poser_drawer_panel"),
     ) {
         Column(
