@@ -2267,6 +2267,12 @@ KNOWN_EXPERIMENTAL_MATERIAL3_SYMBOLS = frozenset(
     }
 )
 
+KNOWN_EXPERIMENTAL_LAYOUT_SYMBOLS = frozenset(
+    {
+        "isImeVisible",
+    }
+)
+
 KNOWN_EXPERIMENTAL_TEXT_SYMBOLS = frozenset(
     {
         "UrlAnnotation",
@@ -2287,6 +2293,9 @@ _EXPERIMENTAL_MATERIAL3_OPT_IN_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(?:androidx\.compose\.material3\.)?ExperimentalMaterial3Api\s*::\s*class"
 )
 _KOTLIN_IMPORT_LINE_RE = re.compile(r"^[ \t]*import\s+[^\n]*$", re.MULTILINE)
+_KNOWN_EXPERIMENTAL_LAYOUT_SYMBOL_RE = re.compile(
+    r"\b(?:" + "|".join(sorted(KNOWN_EXPERIMENTAL_LAYOUT_SYMBOLS)) + r")\b"
+)
 _KNOWN_EXPERIMENTAL_TEXT_SYMBOL_RE = re.compile(
     r"\b(?:" + "|".join(sorted(KNOWN_EXPERIMENTAL_TEXT_SYMBOLS)) + r")\b"
 )
@@ -2302,6 +2311,7 @@ def find_obsolete_compose_opt_in_violations(source: str, rel_path: str) -> list[
 
     masked = mask_kotlin_strings_and_comments(source)
     violations: list[str] = []
+    layout_opt_in_lines: list[int] = []
     text_opt_in_lines: list[int] = []
     material3_opt_in_lines: list[int] = []
 
@@ -2314,10 +2324,7 @@ def find_obsolete_compose_opt_in_violations(source: str, rel_path: str) -> list[
 
         for layout_match in _STABILIZED_LAYOUT_OPT_IN_RE.finditer(args_text):
             line = masked.count("\n", 0, args_start + layout_match.start()) + 1
-            violations.append(
-                f"{rel_path}:{line}: obsolete Compose @OptIn(ExperimentalLayoutApi::class) "
-                f"(API stabilized in Compose BOM 2025.06.01; remove the opt-in and unused import)"
-            )
+            layout_opt_in_lines.append(line)
 
         for text_match in _EXPERIMENTAL_TEXT_OPT_IN_RE.finditer(args_text):
             line = masked.count("\n", 0, args_start + text_match.start()) + 1
@@ -2327,8 +2334,14 @@ def find_obsolete_compose_opt_in_violations(source: str, rel_path: str) -> list[
             line = masked.count("\n", 0, args_start + m3_match.start()) + 1
             material3_opt_in_lines.append(line)
 
-    if text_opt_in_lines or material3_opt_in_lines:
+    if layout_opt_in_lines or text_opt_in_lines or material3_opt_in_lines:
         body_without_imports = _KOTLIN_IMPORT_LINE_RE.sub("", masked)
+        if layout_opt_in_lines and not _KNOWN_EXPERIMENTAL_LAYOUT_SYMBOL_RE.search(body_without_imports):
+            for line in layout_opt_in_lines:
+                violations.append(
+                    f"{rel_path}:{line}: obsolete Compose @OptIn(ExperimentalLayoutApi::class) "
+                    f"(file references no known experimental Layout API symbols; remove the opt-in and unused import)"
+                )
         if text_opt_in_lines and not _KNOWN_EXPERIMENTAL_TEXT_SYMBOL_RE.search(body_without_imports):
             for line in text_opt_in_lines:
                 violations.append(

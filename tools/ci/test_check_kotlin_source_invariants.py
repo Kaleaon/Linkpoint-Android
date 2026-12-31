@@ -4790,6 +4790,23 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertIn("SampleFlow.kt:4:", layout_violations[0])
         self.assertIn("ExperimentalLayoutApi::class", layout_violations[0])
 
+        needed_layout_source = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.foundation.layout.ExperimentalLayoutApi\n"
+            "import androidx.compose.foundation.layout.WindowInsets\n"
+            "import androidx.compose.foundation.layout.isImeVisible\n"
+            "@OptIn(ExperimentalLayoutApi::class)\n"
+            "@Composable\n"
+            "fun sampleImeVisible(): Boolean = WindowInsets.isImeVisible\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                needed_layout_source,
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/SharedUiComponentPrimitives.kt",
+            ),
+            [],
+        )
+
         text_source = (
             "package app.linkpoint.viewer.theme\n"
             "import androidx.compose.ui.text.ExperimentalTextApi\n"
